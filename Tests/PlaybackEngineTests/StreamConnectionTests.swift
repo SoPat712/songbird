@@ -1,0 +1,466 @@
+import SongbirdModels
+import AVFAudio
+import Foundation
+@testable import PlaybackEngine
+import Synchronization
+import Testing
+
+/// One connection per song: an opening that would read the file's end, and an original whose
+/// header gives no length (as a FLAC written while streaming does), carry on with the first request;
+/// a response that has sent its last byte is over even if the server leaves it open; and a seek into
+/// what's already on the phone asks the server for nothing.
+@Suite(.patientLimit)
+struct StreamConnectionTests {
+    private static let sampleRate = StreamDecoderTests.sampleRate
+    private static let frameCount = Int(StreamDecoderTests.frameCount)
+
+    // MARK: Openings
+
+    @Test func anMP3WithATagAtItsEndOpensAndPlaysOnItsFirstConnection() async throws {
+        var data = try ProgressiveDecoderTests.fixture()
+        data.append(contentsOf: Array("TAG".utf8) + [UInt8](repeating: 0x20, count: 125))
+        let path = "/Audio/tagged-\(UUID().uuidString)/stream.mp3"
+        // The first 128 KB arrive, then the rest waits, as on a slow connection: the tag at the end is far off.
+        let url = ControlledStreamServer.register(data, path: path, initialBytes: 128 * 1024, declaresLength: true)
+        defer { ControlledStreamServer.finish(path) }
+        let cache = try StreamCache(url: url, configuration: ControlledStreamServer.configuration, jumpDistance: 16 * 1024)
+        defer { cache.cancel() }
+        cache.start()
+
+        let (source, read) = try await Task.detached {
+            let source = try SeekableFileSource(cache: cache, container: "mp3")
+            let first = try #require(try source.read(maxFrames: 512))
+            expectTone(first, at: 0, tolerance: 0.05)
+            return (source, Int(first.frameLength))
+        }.value
+        #expect(source.lengthInFrames == Int64(ProgressiveDecoderTests.frameCount))
+        #expect(ControlledStreamServer.requests(path).count == 1)
+
+        // The rest arrives on the same connection, and the tag plays as nothing.
+        ControlledStreamServer.finish(path)
+        let frames = try await Task.detached {
+            var frames = read
+            while let buffer = try source.read(maxFrames: 8192) { frames += Int(buffer.frameLength) }
+            return frames
+        }.value
+        #expect(frames == ProgressiveDecoderTests.frameCount)
+        #expect(ControlledStreamServer.requests(path).count == 1)
+    }
+
+    @Test func aResponseLeftOpenAfterItsLastByteIsOverAndItsConnectionCloses() async throws {
+        let body = Data((0..<(300 * 1024)).map { UInt8(truncatingIfNeeded: ($0 &* 5) ^ ($0 >> 6)) })
+        let path = "/left-open-\(UUID().uuidString)"
+        let url = RangeServer.register(body, path: path, leavesOpen: true)
+        let directory = try directory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let completion = CompletionRecorder()
+        let cache = try StreamCache.withCompletion({ completion.record($0) }) {
+            try StreamCache(url: url, directory: directory, configuration: RangeServer.configuration)
+        }
+        defer { cache.cancel() }
+        cache.start()
+
+        #expect(await completion.first() == body)
+        // The cache closes the connection the server left open, instead of it lingering for the song.
+        #expect(await waitForReconnectEvent { RangeServer.openConnections(path) == 0 })
+        #expect(RangeServer.cancellations(path) == 1)
+        #expect(RangeServer.requestedRanges(path) == ["bytes=0-"])
+        #expect(try await read(cache, at: body.count - 1024, count: 4096) == body.suffix(1024))
+    }
+
+    @Test func anOriginalWithNoLengthInItsHeaderPlaysToItsEndOnItsFirstConnection() async throws {
+        let directory = try directory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let data = try Self.streamingFLAC(StreamDecoderTests.encodedTone(.flac))
+        let path = "/Audio/ext-\(UUID().uuidString)/stream"
+        // Every byte arrives, but the server never ends the response.
+        let url = RangeServer.register(data, path: path, leavesOpen: true)
+        let completion = CompletionRecorder()
+        let frames = try await Task.detached {
+            try Self.withSource(url: url, directory: directory, completion: completion) { source in
+                #expect(source is ProgressiveDecoder)
+                #expect(source.knownLengthInFrames == nil)
+                let first = try #require(try source.read(maxFrames: 512))
+                expectTone(first, at: 0)
+                var frames = Int(first.frameLength)
+                while let buffer = try source.read(maxFrames: 8192) { frames += Int(buffer.frameLength) }
+                #expect(try source.read(maxFrames: 512) == nil)
+                return frames
+            }
+        }.value
+        #expect(Self.isWholeSong(frames))
+        #expect(RangeServer.requestedRanges(path) == ["bytes=0-"])
+        // The server's own file joins the song cache, and the connection is closed.
+        #expect(await completion.first() == data)
+        #expect(completion.count == 1)
+        #expect(await waitForReconnectEvent { RangeServer.openConnections(path) == 0 })
+    }
+
+    @Test func aStartPartWayThroughAnOriginalWithNoLengthReplacesTheFirstConnection() async throws {
+        let directory = try directory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let path = "/Audio/ext-\(UUID().uuidString)/stream"
+        // Each response sends every byte and stays open, so cancelling one shows.
+        let url = RangeServer.register(
+            try Self.streamingFLAC(StreamDecoderTests.encodedTone(.flac)), path: path, leavesOpen: true
+        )
+        try await Task.detached {
+            try Self.withSource(url: url, directory: directory, startTime: 2) { source in
+                #expect(source is ProgressiveDecoder)
+                #expect(source.position == 88_200)
+                expectTone(try #require(try source.read(maxFrames: 512)), at: 88_200)
+            }
+        }.value
+        // The download from the start is cancelled for the one from two seconds; nothing is left open.
+        #expect(RangeServer.requestedRanges(path) == ["bytes=0-", ""])
+        #expect(RangeServer.cancellations(path) >= 1)
+        #expect(await waitForReconnectEvent { RangeServer.openConnections(path) == 0 })
+    }
+
+    @Test func aStalledConnectionUnderAnAdoptedDownloadResumesWhereItStopped() async throws {
+        let directory = try directory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let data = try Self.streamingFLAC(StreamDecoderTests.encodedTone(.flac))
+        let path = "/Audio/ext-\(UUID().uuidString)/stream"
+        // The first 64 KB arrive, then the connection goes quiet, as in a dead zone.
+        let url = RangeServer.register(data, path: path, stallAfter: 64 * 1024)
+        let clock = ReconnectTestClock()
+        let cache = try StreamCache(
+            url: url, directory: directory, configuration: RangeServer.configuration,
+            reconnectPolicy: StreamReconnectPolicy(delays: [0.01, 0.02, 0.04], stallTimeout: 0.5),
+            openingTimeout: 0.5, clock: clock.clock
+        )
+        defer { cache.cancel() }
+        cache.start()
+        let reading = Task.detached {
+            let decoder = try ProgressiveDecoder(
+                url: url, headers: [:], container: "flac", startTime: 0, configuration: RangeServer.configuration,
+                timeout: 5, keepsDownload: true, directory: directory, adopting: cache
+            )
+            var frames = 0
+            while let buffer = try decoder.read(maxFrames: 8192) { frames += Int(buffer.frameLength) }
+            return frames
+        }
+        try #require(await waitForReconnectEvent { cache.downloadedCount == 64 * 1024 && clock.hasScheduled(after: 0.5) })
+        clock.advance(by: 0.5)
+        try #require(await waitForReconnectEvent { clock.hasScheduled(after: 0.01) })
+        clock.advance(by: 0.01)
+
+        // The download picks up where it stopped, and the decoder plays on to the song's end.
+        #expect(Self.isWholeSong(try await reading.value))
+        #expect(RangeServer.requestedRanges(path) == ["bytes=0-", "bytes=65536-"])
+    }
+
+    /// "Bad News" skipped straight to the next song: a FLAC written while streaming, once whole on
+    /// the phone (song cache or downloads), declared a length of zero and so ended before playing.
+    @Test func aFLACWithNoLengthInItsHeaderPlaysWholeFromTheFileOnThePhone() throws {
+        let data = try Self.streamingFLAC(StreamDecoderTests.encodedTone(.flac))
+        let file = try directory().appending(path: "cached.flac")
+        defer { try? FileManager.default.removeItem(at: file.deletingLastPathComponent()) }
+        try data.write(to: file)
+        let format = try #require(AVAudioFormat(standardFormatWithSampleRate: Self.sampleRate, channels: 2))
+        for startTime in [0.0, 2.0] {
+            let feeder = EngineFeeder(
+                stream: .file(url: file, headers: [:], container: "flac"), startTime: startTime, format: format,
+                factory: PCMSourceFactory { _, startTime in
+                    let decoder = try StreamDecoder(source: FileBytes(file), typeHint: StreamDecoder.typeHint(forContainer: "flac"))
+                    #expect(decoder.knownLengthInFrames == nil)
+                    if startTime > 0 { try decoder.seek(to: AVAudioFramePosition(startTime * Self.sampleRate)) }
+                    return decoder
+                }, offline: true
+            )
+            defer { feeder.cancel() }
+            feeder.request(through: AVAudioFramePosition(Self.frameCount) * 2)
+            feeder.fillSynchronously()
+            let snapshot = feeder.snapshot
+            #expect(snapshot.failure == nil)
+            #expect(snapshot.ended)
+            #expect(snapshot.generated == AVAudioFramePosition(Self.frameCount) - AVAudioFramePosition(startTime * Self.sampleRate))
+            let first = try #require(feeder.takeReady().first)
+            expectTone(first.buffer, at: AVAudioFramePosition(startTime * Self.sampleRate), gain: engineDeckGain)
+        }
+    }
+
+    // MARK: Seeking into what's here
+
+    /// A whole song on the phone, and a lyric tap forward took 15 seconds. Any request after
+    /// the first one here never answers, so a seek that asked the server would never play.
+    @Test(arguments: [false, true])
+    func aSeekForwardIntoAFullyReceivedFLACPlaysAtOnceWithoutARequest(noLengthInHeader: Bool) async throws {
+        let directory = try directory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let tone = noLengthInHeader
+            ? try Self.streamingFLAC(StreamDecoderTests.encodedTone(.flac)) : try StreamDecoderTests.referenceFLAC()
+        let path = "/Audio/ext-\(UUID().uuidString)/stream"
+        let url = RangeServer.register(tone, path: path, leavesOpen: true, holdsLaterRequests: true)
+        let track = PlayableTrack(
+            id: StreamDiagnostics.songID(from: url), title: "Tone", artist: "Test",
+            duration: Double(Self.frameCount) / Self.sampleRate, container: "flac"
+        )
+        let completion = CompletionRecorder()
+        let format = try #require(AVAudioFormat(standardFormatWithSampleRate: Self.sampleRate, channels: 2))
+        let feeder = EngineFeeder(
+            stream: .file(url: url, headers: [:], container: "flac"), startTime: 0, format: format,
+            factory: PCMSourceFactory { stream, startTime in
+                try StreamCache.withPlaybackContext(track: track) {
+                    try StreamCache.withCompletion({ completion.record($0) }) {
+                        try PCMSourceFactory.openNetworkSource(
+                            stream, startTime: startTime, configuration: RangeServer.configuration, directory: directory
+                        )
+                    }
+                }
+            }, offline: false
+        )
+        defer { feeder.cancel() }
+        feeder.request(through: 8192)
+        #expect(await completion.first() == tone)
+        try #require(await waitForReconnectEvent { feeder.loadedAudio?.isComplete == true })
+
+        let target = 4.5
+        let started = ContinuousClock.now
+        feeder.seek(to: target)
+        feeder.request(through: 8192)
+        let ready = await waitForReconnectEvent { feeder.snapshot.generated >= 8192 || feeder.snapshot.failure != nil }
+        let elapsed = started.duration(to: .now)
+        try #require(ready, "the seek waited \(elapsed) for audio")
+        #expect(feeder.snapshot.failure == nil)
+        let first = try #require(feeder.takeReady().first)
+        expectTone(first.buffer, at: AVAudioFramePosition(target * Self.sampleRate), gain: engineDeckGain)
+        #expect(RangeServer.requestedRanges(path) == ["bytes=0-"])
+    }
+
+    /// A seek back while playback waits at the edge of a slow download cuts that read short; the
+    /// reader opened for the seek takes the download over instead of asking the server again.
+    @Test func aSeekBackWhileWaitingForTheDownloadPlaysWhatsHereWithoutARequest() async throws {
+        let directory = try directory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let path = "/Audio/\(UUID().uuidString)/stream"
+        // About four seconds arrive, then the connection stalls; any other request never answers.
+        let url = RangeServer.register(
+            try StreamDecoderTests.referenceFLAC(), path: path, stallAfter: 128 * 1024, holdsLaterRequests: true
+        )
+        let format = try #require(AVAudioFormat(standardFormatWithSampleRate: Self.sampleRate, channels: 2))
+        let feeder = EngineFeeder(
+            stream: .file(url: url, headers: [:], container: "flac"), startTime: 0, format: format,
+            factory: PCMSourceFactory { stream, startTime in
+                try PCMSourceFactory.openNetworkSource(
+                    stream, startTime: startTime, configuration: RangeServer.configuration, directory: directory
+                )
+            }, offline: false
+        )
+        defer { feeder.cancel() }
+        feeder.request(through: AVAudioFramePosition(Self.frameCount))
+        try #require(await waitForReconnectEvent { feeder.snapshot.generated >= 44_100 })
+        // Decoding has used what arrived and waits for more.
+        var generated = feeder.snapshot.generated
+        while true {
+            try await Task.sleep(for: .milliseconds(100))
+            let now = feeder.snapshot.generated
+            if now == generated { break }
+            generated = now
+        }
+
+        let target = 0.25
+        feeder.seek(to: target)
+        feeder.request(through: 4096)
+        let ready = await waitForReconnectEvent { feeder.snapshot.generated >= 4096 || feeder.snapshot.failure != nil }
+        try #require(ready)
+        #expect(feeder.snapshot.failure == nil)
+        let first = try #require(feeder.takeReady().first)
+        expectTone(first.buffer, at: AVAudioFramePosition(target * Self.sampleRate), gain: engineDeckGain)
+        // Nothing opens the song again or asks for the seek; at most the stalled download resumes.
+        let requests = RangeServer.requestedRanges(path)
+        #expect(requests.first == "bytes=0-")
+        #expect(requests.dropFirst().allSatisfy { $0 == "bytes=\(128 * 1024)-" }, "\(requests)")
+        #expect(RangeServer.openConnections(path) == 1)
+    }
+
+    // MARK: The end of a song
+
+    /// A song sat at 3:05 of 3:05: its connection stayed open after the last byte. Whichever way the
+    /// song plays, its decoder reports the end, which is what moves the player on to the next song.
+    @Test(arguments: [false, true])
+    func aSongWhoseConnectionStaysOpenStillEnds(noLengthInHeader: Bool) async throws {
+        let directory = try directory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let tone = noLengthInHeader
+            ? try Self.streamingFLAC(StreamDecoderTests.encodedTone(.flac)) : try StreamDecoderTests.referenceFLAC()
+        let path = "/Audio/ext-\(UUID().uuidString)/stream"
+        let url = RangeServer.register(tone, path: path, leavesOpen: true)
+        let format = try #require(AVAudioFormat(standardFormatWithSampleRate: Self.sampleRate, channels: 2))
+        let feeder = EngineFeeder(
+            stream: .file(url: url, headers: [:], container: "flac"), startTime: 0, format: format,
+            factory: PCMSourceFactory { stream, startTime in
+                try PCMSourceFactory.openNetworkSource(
+                    stream, startTime: startTime, configuration: RangeServer.configuration, directory: directory
+                )
+            }, offline: false
+        )
+        defer { feeder.cancel() }
+        feeder.request(through: AVAudioFramePosition(Self.frameCount) * 2)
+        try #require(await waitForReconnectEvent { feeder.snapshot.ended || feeder.snapshot.failure != nil })
+        #expect(feeder.snapshot.failure == nil)
+        #expect(Self.isWholeSong(Int(feeder.snapshot.generated)))
+        #expect(RangeServer.requestedRanges(path) == ["bytes=0-"])
+        #expect(await waitForReconnectEvent { RangeServer.openConnections(path) == 0 })
+    }
+
+    // MARK: Copies on this iPhone
+
+    /// "Bad News" ended at once every time it played from a broken copy on the phone. A copy that
+    /// comes back empty gives itself up and the song streams instead, without showing an error.
+    @Test @MainActor func anEmptyCopyOnThePhoneIsThrownAwayAndTheSongStreams() async throws {
+        let resolver = CopyThenStreamResolver()
+        let player = AudioPlayer(
+            resolver: resolver, settings: Self.settings(),
+            sources: engineTestSources([
+                "empty-copy": .init(frames: 1_000, signal: .constant(0.2)),
+                "streamed": .init(frames: AVAudioFramePosition(Self.sampleRate * 6), signal: .constant(0.3)),
+            ]),
+            rendering: .offline(sampleRate: Self.sampleRate)
+        )
+        defer { player.stop() }
+        var errors: [String] = []
+        var advances: [String] = []
+        player.onError = { track, _ in errors.append(track.id) }
+        player.onAdvance = { advances.append($0.id) }
+        let song = PlayableTrack(id: "song", title: "Song", artist: "Test", duration: 6)
+        player.load(song, next: nil)
+        try await player.prepareForRendering()
+
+        // The copy ends almost at once, so the player gives it up and resolves the song again.
+        var rendered: [Float] = []
+        for _ in 0..<8 {
+            do {
+                let buffer = try player.render(frames: 1024)
+                rendered.append(contentsOf: UnsafeBufferPointer(start: buffer.floatChannelData![0], count: Int(buffer.frameLength)))
+            } catch AudioEngineFailure.sourceNotReady {
+                try await player.prepareForRendering()
+            }
+        }
+        #expect(resolver.discarded == ["song"])
+        #expect(errors.isEmpty)
+        #expect(advances.isEmpty)
+        #expect(player.currentTrack?.id == "song")
+        #expect(rendered.suffix(1024).allSatisfy { abs($0 - 0.3) < 1e-6 })
+    }
+
+    // MARK: Helpers
+
+    /// A FLAC decoded as it streams, with no length to trim it by, ends within its last block.
+    private static func isWholeSong(_ frames: Int) -> Bool {
+        frames > frameCount - 4096 && frames <= frameCount
+    }
+
+    private static func settings() -> PlaybackSettings {
+        var result = PlaybackSettings()
+        result.crossfadeSeconds = 0
+        result.normalization = .off
+        return result
+    }
+
+    private static func withSource<Value>(
+        url: URL, directory: URL, startTime: TimeInterval = 0, completion: CompletionRecorder? = nil,
+        operation: (any PCMSource) throws -> Value
+    ) throws -> Value {
+        let cancellation = EngineCancellation()
+        // Ends a read a regression leaves waiting on a connection that never closes.
+        let deadline = Task.detached {
+            try await Task.sleep(for: .seconds(20))
+            cancellation.cancel()
+        }
+        defer {
+            deadline.cancel()
+            cancellation.cancel()
+        }
+        let track = PlayableTrack(
+            id: StreamDiagnostics.songID(from: url), title: "Tone", artist: "Test",
+            duration: Double(frameCount) / sampleRate, container: "flac"
+        )
+        return try cancellation.withCurrent {
+            try StreamCache.withPlaybackContext(track: track) {
+                let open = {
+                    try PCMSourceFactory.openNetworkSource(
+                        .file(url: url, headers: [:], container: "flac"), startTime: startTime,
+                        configuration: RangeServer.configuration, directory: directory
+                    )
+                }
+                let source = try completion.map { recorder in
+                    try StreamCache.withCompletion({ recorder.record($0) }, operation: open)
+                } ?? open()
+                return try operation(source)
+            }
+        }
+    }
+
+    /// A FLAC as written while streaming: STREAMINFO keeps the format but gives no length or checksum.
+    static func streamingFLAC(_ data: Data) throws -> Data {
+        var bytes = [UInt8](data)
+        try #require(bytes.starts(with: Array("fLaC".utf8)))
+        try #require(bytes[4] & 0x7f == 0 && Array(bytes[5..<8]) == [0, 0, 34])
+        bytes[21] &= 0xf0
+        for index in 22..<42 { bytes[index] = 0 }
+        return Data(bytes)
+    }
+
+    private func read(_ cache: StreamCache, at offset: Int, count: Int) async throws -> Data {
+        try await Task.detached {
+            var bytes = [UInt8](repeating: 0, count: count)
+            let read = try bytes.withUnsafeMutableBytes {
+                try cache.read(into: $0.baseAddress!, offset: Int64(offset), count: $0.count)
+            }
+            return Data(bytes.prefix(read))
+        }.value
+    }
+
+    private func directory() throws -> URL {
+        let url = FileManager.default.temporaryDirectory.appending(path: "Stream connections \(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        return url
+    }
+}
+
+/// A file on the phone, as the song cache and downloads read it.
+private final class FileBytes: ByteSource {
+    private let data: Data
+
+    init(_ url: URL) throws { data = try Data(contentsOf: url) }
+
+    func length() throws -> Int64 { Int64(data.count) }
+
+    func read(into buffer: UnsafeMutableRawPointer, offset: Int64, count: Int) throws -> Int {
+        guard offset >= 0, offset < Int64(data.count), count > 0 else { return 0 }
+        let count = min(count, data.count - Int(offset))
+        data.withUnsafeBytes { buffer.copyMemory(from: $0.baseAddress!.advanced(by: Int(offset)), byteCount: count) }
+        return count
+    }
+}
+
+/// Plays a song from a broken copy on the phone until it's thrown away, then from the stream.
+private final class CopyThenStreamResolver: StreamResolving, LocalCopyDiscarding {
+    private let state = Mutex<[String]>([])
+
+    var discarded: [String] { state.withLock { $0 } }
+
+    func playsLocalCopy(of track: PlayableTrack) -> Bool { !state.withLock { $0.contains(track.id) } }
+
+    func source(for track: PlayableTrack) async throws -> StreamSource {
+        let name = state.withLock { $0.contains(track.id) } ? "streamed" : "empty-copy"
+        return .file(url: URL(filePath: "/engine-tests/\(name)"), headers: [:], container: "pcm")
+    }
+
+    func discardLocalCopy(of track: PlayableTrack) async {
+        state.withLock { $0.append(track.id) }
+    }
+}
+
+private func expectTone(
+    _ buffer: AVAudioPCMBuffer, at frame: AVAudioFramePosition, gain: Float = 1, tolerance: Float = 1e-3
+) {
+    for channel in 0..<2 {
+        let worst = (0..<min(64, Int(buffer.frameLength))).map {
+            abs(buffer.floatChannelData![channel][$0] - StreamDecoderTests.tone(frame: Int(frame) + $0, channel: channel) * gain)
+        }.max() ?? 1
+        #expect(worst < tolerance * gain, "channel \(channel) does not start at frame \(frame): \(worst)")
+    }
+}

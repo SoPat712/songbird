@@ -1,0 +1,476 @@
+import SongbirdModels
+import DesignSystem
+import PlaybackEngine
+import Player
+import ServerKit
+import SwiftUI
+
+struct SavedItemsView: View {
+    let songsOnly: Bool
+    @Environment(AccountManager.self) private var accounts
+    @Environment(PlayerController.self) private var player
+    @Environment(ItemFactsStore.self) private var factsStore: ItemFactsStore?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var items: [SearchHit] = []
+    @State private var isLoading = true
+    @State private var failedOperation: SavedItemsOperation?
+    @State private var generation = UUID()
+    @State private var loadedSource: LibrarySourceID?
+    @State private var nextStartIndex = 0
+    @State private var total = 0
+    @State private var seen: Set<String> = []
+    @State private var hasSnapshot = false
+    @State private var isRefreshing = false
+    @State private var shuffleTask: Task<Void, Never>?
+    @State private var isPreparingShuffle = false
+    @State private var downloads = DownloadManager.shared
+    /// The Favorites page's order, kept across launches (`FavoritesSort`).
+    @AppStorage("favoritesSort") private var sortChoice = FavoritesSort.title.rawValue
+
+    init(songsOnly: Bool = false) {
+        self.songsOnly = songsOnly
+    }
+
+    private var title: String {
+        songsOnly ? String(localized: "Favorites") : String(localized: "Recent favorites")
+    }
+    private var cacheKey: String { songsOnly ? "saved-songs" : "saved" }
+    private var sort: FavoritesSort { FavoritesSort(rawValue: sortChoice) ?? .title }
+    nonisolated private static func song(_ hit: SearchHit) -> LibraryTrack? {
+        if case .song(let song) = hit { song } else { nil }
+    }
+
+    /// The favorite songs in the chosen order, or by title where the list can't be put in it ("Recently favorited"
+    /// on a server that keeps no star dates); the mixed list of recent favorites keeps the server's.
+    private func ordered(_ hits: [SearchHit]) -> [SearchHit] {
+        guard songsOnly else { return hits }
+        return sort.resolved(among: FavoritesSort.choices(for: hits, song: Self.song)).ordered(hits, song: Self.song)
+    }
+    private var hasError: Bool { failedOperation != nil }
+    private var unfavoritedHitIDs: Set<String> {
+        Set(items.compactMap { hit in
+            guard case .song(let song) = hit, factsStore?.isFavorite(for: song.id) == false else { return nil }
+            return hit.id
+        })
+    }
+
+    var body: some View {
+        let connection = accounts.currentMusicConnection
+        let source = LibrarySourceID(accountID: accounts.currentAccountId, musicConnection: connection)
+        let isCurrent = loadedSource != nil && loadedSource?.accountID == source.accountID
+        let unfavorited = unfavoritedHitIDs
+        let visibleItems = items.filter { !unfavorited.contains($0.id) }
+        let showsPlaceholder = !isCurrent || (isLoading && !hasSnapshot)
+        let slots = PlaceholderRevealTiming.standard.slots(for: visibleItems.prefix(12).map(\.id))
+        // Offline mode, or a server that doesn't answer: the list is what it last saved, and a song that isn't on
+        // the phone keeps its row, dimmed.
+        let isOffline = OfflinePages.isOffline(accounts: accounts, downloads: downloads)
+
+        ScrollView {
+            VStack(spacing: 0) {
+                LibraryPageHeader(
+                    title: title, count: isCurrent && (hasSnapshot || !isLoading) ? total - unfavorited.count : nil,
+                    spokenCount: songsOnly ? HomeFormatting.songCount(total - unfavorited.count) : nil
+                )
+                PlaceholderReveal(isPlaceholder: showsPlaceholder) {
+                    LazyVStack(spacing: 0) {
+                        if isCurrent {
+                            ForEach(visibleItems) { hit in
+                                savedRow(hit, visibleItems: visibleItems, connection: connection, source: source)
+                                    .revealSlot(slots[hit.id])
+                            }
+                        }
+                        if showsPlaceholder {
+                            // The placeholder stands in while the first page loads.
+                        } else if isLoading, !isRefreshing {
+                            MoreRowsLoading(spokenLabel: String(localized: "Loading more favorites"))
+                        } else if hasError {
+                            PageLoadError(
+                                title: String(localized: "Couldn't load favorites"),
+                                spokenRetryLabel: String(localized: "Try loading favorites again"),
+                                retry: { await retry(connection: connection, source: source) }
+                            )
+                            .revealSlot(0)
+                        } else if visibleItems.isEmpty, isOffline, !hasSnapshot {
+                            // Offline with no list ever saved: the rows keep their shape, drawn empty and still.
+                            SavedPagePlaceholder()
+                                .revealSlot(0)
+                                .transition(.opacity)
+                        } else if visibleItems.isEmpty {
+                            ContentUnavailableView("No favorites yet", systemImage: "star")
+                                .revealSlot(0)
+                                .transition(.opacity)
+                        }
+                    }
+                    // A song unsaved from its menu leaves the list instead of vanishing.
+                    .animation(reduceMotion ? nil : SongbirdMotion.list, value: unfavorited)
+                } placeholder: {
+                    ShimmerSkeleton(showsTitle: false)
+                        .accessibilityLabel("Loading favorites")
+                }
+                .padding(.horizontal, 16)
+            }
+            .padding(.bottom, 20)
+        }
+        .phoneLandscapeReadingWidth()
+        .background(Color(.systemBackground))
+        .navigationTitle(title)
+        .hiddenNavigationTitle()
+        .tint(SongbirdColor.accent)
+        .toolbar {
+            // Sort and Shuffle in the top bar, where Songs, Albums and On this iPhone have them.
+            if songsOnly {
+                ToolbarItemGroup(placement: .topBarTrailing) {
+                    // "Recently favorited" is offered where the list says when its stars were set.
+                    let choices = FavoritesSort.choices(for: items, song: Self.song)
+                    let shown = sort.resolved(among: choices)
+                    LibrarySortMenu("Sort favorites", currentChoice: shown.title) {
+                        Picker("Sort favorites", selection: Binding(get: { shown.rawValue }, set: { sortChoice = $0 })) {
+                            ForEach(choices, id: \.self) { choice in
+                                Text(choice.title).tag(choice.rawValue)
+                            }
+                        }
+                    }
+                    Button {
+                        shuffle(visibleItems, connection: connection, source: source)
+                    } label: {
+                        Image(systemName: "shuffle")
+                            .accessibilityHidden(true)
+                    }
+                    .disabled(connection == nil || !isCurrent || visibleItems.isEmpty || isPreparingShuffle)
+                    .accessibilityLabel("Shuffle favorites")
+                }
+            }
+        }
+        .environment(\.onPhoneIndex, isOffline ? OnPhoneLibrary.shared.index(accountID: source.accountID) : nil)
+        .onChange(of: source) { cancelShuffle() }
+        .onChange(of: sortChoice) { items = ordered(items) }
+        .onDisappear { cancelShuffle() }
+        .task(id: SavedItemsLoad(source: source, isOffline: isOffline)) {
+            await AccountResponseCache.shared.use(accounts)
+            await SavedPages.use(accounts)
+            guard !Task.isCancelled else { return }
+            await load(connection: connection, source: source)
+        }
+        .refreshesItself(automatically: items.count <= QuietRefreshRule.longestListReloaded) {
+            // Offline, a pull looks for the server again; the list loads by itself once it answers.
+            if isOffline {
+                await OfflinePages.lookForServer(accounts: accounts, downloads: downloads)
+            } else {
+                await load(connection: connection, source: source)
+            }
+        }
+        .onChange(of: unfavorited, initial: true) {
+            guard !unfavorited.isEmpty, loadedSource == source else { return }
+            Task { await load(connection: connection, source: source) }
+        }
+        .onChange(of: isLoading) { _, loading in
+            if !loading, !hasError, visibleItems.isEmpty, nextStartIndex < total {
+                Task { await loadMore(connection: connection, source: source) }
+            }
+        }
+    }
+
+    private func savedRow(
+        _ hit: SearchHit, visibleItems: [SearchHit], connection: MusicAccountConnection?, source: LibrarySourceID
+    ) -> some View {
+        Group {
+            if case .song(let song) = hit {
+                // The artist and the album, as the Songs page says them: sorted by album, the artist alone left
+                // nothing on the page to say why the order was what it was.
+                LibrarySongRow(song: song, subtitle: [
+                    MediaTitleFormatting.artist(song.track.artist), MediaTitleFormatting.album(song.track.album),
+                ].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · "), play: {
+                    player.play([song.track])
+                }, isLibraryList: true)
+            } else {
+                savedCollectionRow(hit)
+            }
+        }
+        .onAppear {
+            guard !hasError, visibleItems.suffix(20).contains(where: { $0.id == hit.id }) else { return }
+            Task { await loadMore(connection: connection, source: source) }
+        }
+    }
+
+    private func savedCollectionRow(_ hit: SearchHit) -> some View {
+        SavedItemLink(hit: hit) {
+            OpeningRowLabel(
+                title: hit.displaySearchTitle, subtitle: hit.savedSubtitle, isRound: hit.searchIsArtist, showsDivider: true,
+                picture: {
+                    ArtworkImage(
+                        url: hit.searchArtworkURL, cornerRadius: hit.searchIsArtist ? 24 : SongbirdRadius.coverRow,
+                        placeholder: hit.searchPlaceholder
+                    )
+                },
+                trailing: {
+                    switch hit {
+                    case .album, .artist, .playlist:
+                        RowChevron()
+                    case .song:
+                        EmptyView()
+                    }
+                }
+            )
+        }
+    }
+
+    private func load(connection: MusicAccountConnection?, source: LibrarySourceID) async {
+        guard !Task.isCancelled,
+              source == LibrarySourceID(accountID: accounts.currentAccountId, musicConnection: accounts.currentMusicConnection) else { return }
+        let request = UUID()
+        generation = request
+        if loadedSource?.accountID != source.accountID {
+            items = []
+            nextStartIndex = 0
+            total = 0
+            seen = []
+            hasSnapshot = false
+        }
+        loadedSource = source
+        isRefreshing = true
+        isLoading = true
+        failedOperation = nil
+        defer { if generation == request { isLoading = false } }
+        if items.isEmpty, let cached = await ScreenResponseCache.loadPage(SearchHit.self, accountID: source.accountID, key: cacheKey) {
+            guard generation == request, !Task.isCancelled else { return }
+            items = ordered(cached.items)
+            hasSnapshot = true
+            seen = Set(items.map(\.id))
+            nextStartIndex = cached.nextStartIndex
+            total = cached.total
+        }
+        guard generation == request, !Task.isCancelled else { return }
+        let savedKey = SavedPages.key(cacheKey, libraries: source.musicLibraryIDs)
+        if OfflinePages.isOffline(accounts: accounts, downloads: downloads) {
+            // The list as it was last saved, with the server asked nothing: the copy in Application Support, which
+            // iOS doesn't purge and which holds every row that was ever loaded, where it has more than the page does.
+            if let saved = await SavedPages.list(SearchHit.self, accountID: source.accountID, key: savedKey).value,
+               saved.items.count > items.count {
+                guard generation == request, !Task.isCancelled else { return }
+                items = ordered(saved.items)
+                hasSnapshot = true
+                seen = Set(items.map(\.id))
+                total = saved.total
+            }
+            // No further page is asked for: the list ends where the saved one does.
+            nextStartIndex = total
+            return
+        }
+        guard let connection else {
+            failedOperation = hasSnapshot ? nil : .refresh
+            return
+        }
+        do {
+            let library = connection.musicLibrary
+            // The favorite songs are read to their end, because the phone puts them in order (`FavoritesSort`);
+            // the mixed list reads as far as the page had got.
+            let targetIndex = songsOnly ? Int.max : max(200, nextStartIndex)
+            let first = try await savedPage(in: library, startIndex: 0)
+            try Task.checkCancellation()
+            guard generation == request else { return }
+            var freshIDs: Set<String> = []
+            let firstItems = first.items.filter { freshIDs.insert($0.id).inserted }
+            var refreshed = firstItems
+            var offset = first.nextStartIndex
+            var refreshedTotal = first.total
+            while offset > 0, offset < min(targetIndex, refreshedTotal) {
+                let page = try await savedPage(in: library, startIndex: offset)
+                try Task.checkCancellation()
+                guard generation == request else { return }
+                refreshed.append(contentsOf: page.items.filter { freshIDs.insert($0.id).inserted })
+                refreshedTotal = page.total
+                if page.nextStartIndex <= offset { break }
+                offset = page.nextStartIndex
+            }
+            refreshed = ordered(refreshed)
+            if items != refreshed { items = refreshed }
+            seen = freshIDs
+            nextStartIndex = offset
+            total = refreshedTotal
+            hasSnapshot = true
+            // The quick copy for the next opening is the top of the list as shown, so it doesn't reshuffle when
+            // the whole list arrives.
+            let quick = songsOnly ? Array(refreshed.prefix(200)) : firstItems
+            await ScreenResponseCache.savePage(quick, total: first.total, nextStartIndex: first.nextStartIndex,
+                                               accountID: source.accountID, key: cacheKey)
+            await SavedPages.saveList(refreshed, total: refreshedTotal, accountID: source.accountID, key: savedKey)
+        } catch {
+            guard generation == request, !Task.isCancelled else { return }
+            failedOperation = .refresh
+        }
+    }
+
+    private func cancelShuffle() {
+        shuffleTask?.cancel()
+        shuffleTask = nil
+        isPreparingShuffle = false
+    }
+
+    /// Shuffles every favorite song. The page holds the first ones only, so the rest are fetched first; a tap on
+    /// another song meanwhile takes over (the request token).
+    private func shuffle(_ shown: [SearchHit], connection: MusicAccountConnection?, source: LibrarySourceID) {
+        guard let connection, !isPreparingShuffle else { return }
+        let loaded = shown.compactMap { hit -> PlayableTrack? in
+            guard case .song(let song) = hit else { return nil }
+            return song.track
+        }
+        // Offline, Shuffle plays the favorites that are on the phone; the rest of the list isn't fetched.
+        if OfflinePages.isOffline(accounts: accounts, downloads: downloads) {
+            let tracks = OnPhoneLibrary.shared.index(accountID: source.accountID).playable(loaded)
+            guard !tracks.isEmpty else { return }
+            player.play(tracks, context: QueueContext(kind: .songs, title: String(localized: "Favorites")), shuffle: true)
+            return
+        }
+        let token = player.beginPlaybackRequest()
+        // With the whole list on the page nothing more is fetched; while it is still arriving, the shuffle reads
+        // the list from its start, because the rows shown are the top of another order than the server's.
+        let hasWholeList = nextStartIndex >= total
+        let known = hasWholeList ? loaded : []
+        let start = hasWholeList ? nextStartIndex : 0
+        let count = total
+        isPreparingShuffle = true
+        shuffleTask?.cancel()
+        shuffleTask = Task {
+            defer { if !Task.isCancelled { isPreparingShuffle = false } }
+            let tracks = await FavoritesShuffle.tracks(
+                loaded: known, nextStartIndex: start, total: count
+            ) { try await connection.musicLibrary.favoriteSongs(startIndex: $0, limit: 200).songs.map(\.track) }
+            let current = LibrarySourceID(accountID: accounts.currentAccountId, musicConnection: accounts.currentMusicConnection)
+            guard !Task.isCancelled, !tracks.isEmpty, source == current else { return }
+            player.play(
+                tracks, context: QueueContext(kind: .songs, title: String(localized: "Favorites")),
+                shuffle: true, requestToken: token
+            )
+        }
+    }
+
+    private func retry(connection: MusicAccountConnection?, source: LibrarySourceID) async {
+        switch failedOperation {
+        case .refresh: await load(connection: connection, source: source)
+        case .page: await loadMore(connection: connection, source: source)
+        case nil: break
+        }
+    }
+
+    private func loadMore(connection: MusicAccountConnection?, source: LibrarySourceID) async {
+        guard loadedSource == source, !isLoading else { return }
+        guard !OfflinePages.isOffline(accounts: accounts, downloads: downloads) else { return }
+        if items.isEmpty, hasError {
+            await load(connection: connection, source: source)
+            return
+        }
+        // The favorite songs have no next page of their own order: the whole list is read again.
+        if songsOnly {
+            if hasError || nextStartIndex < total { await load(connection: connection, source: source) }
+            return
+        }
+        guard nextStartIndex < total, let connection else { return }
+        let request = generation
+        isRefreshing = false
+        isLoading = true
+        failedOperation = nil
+        defer { if generation == request { isLoading = false } }
+        do {
+            let page = try await savedPage(in: connection.musicLibrary, startIndex: nextStartIndex)
+            try Task.checkCancellation()
+            guard generation == request else { return }
+            items += page.items.filter { seen.insert($0.id).inserted }
+            total = page.nextStartIndex == nextStartIndex ? nextStartIndex : page.total
+            nextStartIndex = page.nextStartIndex
+        } catch {
+            guard generation == request, !Task.isCancelled else { return }
+            failedOperation = .page
+        }
+    }
+
+    private func savedPage(in library: any MusicLibraryClient, startIndex: Int) async throws -> (items: [SearchHit], total: Int, nextStartIndex: Int) {
+        guard songsOnly else { return try await library.savedItemsPage(startIndex: startIndex, limit: 200) }
+        let page = try await library.favoriteSongs(startIndex: startIndex, limit: 200)
+        return (page.songs.map { .song($0) }, page.total, startIndex + page.songs.count)
+    }
+}
+
+private enum SavedItemsOperation {
+    case refresh, page
+}
+
+/// What the page loads for: its source, and whether the server may be asked. A change of either loads again.
+private struct SavedItemsLoad: Hashable {
+    let source: LibrarySourceID
+    let isOffline: Bool
+}
+
+struct SavedItemTile: View {
+    let hit: SearchHit
+    @ScaledMetric(relativeTo: .subheadline) private var titleSize = 14
+
+    var body: some View {
+        SavedItemLink(hit: hit) {
+            VStack(alignment: .leading, spacing: 5) {
+                ArtworkImage(url: hit.searchArtworkURL, cornerRadius: SongbirdRadius.cover, placeholder: hit.searchPlaceholder)
+                    .aspectRatio(1, contentMode: .fit)
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(hit.displaySearchTitle)
+                        .font(.system(size: titleSize, weight: .semibold))
+                        .foregroundStyle(.primary)
+                    Text(hit.savedSubtitle)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                .fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(maxWidth: .infinity, minHeight: 44, alignment: .topLeading)
+            .contentShape(.rect)
+        }
+    }
+}
+
+private struct SavedItemLink<Content: View>: View {
+    let hit: SearchHit
+    let content: Content
+
+    init(hit: SearchHit, @ViewBuilder content: () -> Content) {
+        self.hit = hit
+        self.content = content()
+    }
+
+    var body: some View {
+        Group {
+            switch hit {
+            case .album(let album): NavigationLink(value: AnyHashable(album)) { content }.albumContextMenu(album)
+            case .artist(let artist): NavigationLink(value: AnyHashable(artist)) { content }
+            case .playlist(let playlist): NavigationLink(value: AnyHashable(playlist)) { content }
+            case .song(let song):
+                SavedSongButton(song: song, content: content)
+            }
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(hit.displaySearchTitle), \(hit.savedSubtitle)")
+    }
+}
+
+private struct SavedSongButton<Content: View>: View {
+    let song: LibraryTrack
+    let content: Content
+    @Environment(PlayerController.self) private var player
+
+    var body: some View {
+        Button { player.play([song.track]) } label: { content }
+            .songContextMenu(song)
+            .accessibilityLabel("\(MediaTitleFormatting.song(song.track.title)), \(MediaTitleFormatting.artist(song.track.artist))")
+    }
+}
+
+private extension SearchHit {
+    var savedSubtitle: String {
+        switch self {
+        case .song(let song): String(localized: "Song · \(MediaTitleFormatting.artist(song.track.artist))")
+        case .album(let album): String(localized: "Album · \(MediaTitleFormatting.artist(album.artist))")
+        case .artist: String(localized: "Artist")
+        case .playlist(let playlist): String(localized: "Playlist · \(HomeFormatting.songCount(playlist.songCount))")
+        }
+    }
+}

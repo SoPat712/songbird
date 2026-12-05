@@ -1,0 +1,238 @@
+import AVFAudio
+import Foundation
+@testable import PlaybackEngine
+import Synchronization
+import Testing
+
+@Suite(.patientLimit)
+struct ProgressiveConversionTests {
+    @Test func openingCanTimeOutWhileConversionIsStillBlocked() async throws {
+        let gate = ConversionGate(blockingCall: 1)
+        defer { gate.resume() }
+        let finished = Mutex(false)
+        let opening = Task.detached {
+            defer { finished.withLock { $0 = true } }
+            do {
+                let decoder = try Self.open(conversion: gate.conversion, timeout: 0.1)
+                withExtendedLifetime(decoder) {}
+                return Optional<ProgressiveDecoder.Failure>.none
+            } catch { return error as? ProgressiveDecoder.Failure }
+        }
+        let blocked = await waitForReconnectEvent { gate.isBlocked }
+        #expect(blocked)
+        let endedBeforeConversion = await waitForReconnectEvent { finished.withLock { $0 } }
+        gate.resume()
+        let failure = await opening.value
+        #expect(endedBeforeConversion)
+        #expect(failure == .timedOut || failure == .decode("Audio conversion timed out"))
+    }
+
+    @Test func aReaderTimesOutWithoutWaitingForABlockedConverterToReturn() async throws {
+        let gate = ConversionGate(blockingCall: 2)
+        defer { gate.resume() }
+        let opened = Mutex(false)
+        let opening = Task.detached {
+            let decoder = try Self.open(conversion: gate.conversion, timeout: 0.25, clock: ReconnectTestClock.frozen)
+            opened.withLock { $0 = true }
+            return decoder
+        }
+        let ready = await waitForReconnectEvent { opened.withLock { $0 } }
+        guard ready else {
+            gate.resume()
+            _ = try? await opening.value
+            Issue.record("Opening must leave the stream lock available during the next conversion")
+            return
+        }
+        let decoder = try await opening.value
+        let blocked = await waitForReconnectEvent { gate.isBlocked }
+        #expect(blocked)
+        let finished = Mutex(false)
+        let reading = Task.detached {
+            defer { finished.withLock { $0 = true } }
+            do {
+                while try decoder.read(maxFrames: 32_768) != nil {}
+                return Optional<ProgressiveDecoder.Failure>.none
+            } catch { return error as? ProgressiveDecoder.Failure }
+        }
+        let endedBeforeConversion = await waitForReconnectEvent { finished.withLock { $0 } }
+        gate.resume()
+        let failure = await reading.value
+        #expect(endedBeforeConversion)
+        #expect(failure == .decode("Audio conversion timed out"))
+    }
+
+    @Test func loadingAndCancellationCanFinishWhileConversionIsBlocked() async throws {
+        let gate = ConversionGate(blockingCall: 2)
+        defer { gate.resume() }
+        let cancellation = EngineCancellation()
+        let opened = Mutex(false)
+        let opening = Task.detached {
+            let decoder = try cancellation.withCurrent {
+                try Self.open(conversion: gate.conversion, timeout: 5, clock: ReconnectTestClock.frozen)
+            }
+            opened.withLock { $0 = true }
+            return decoder
+        }
+        let ready = await waitForReconnectEvent { opened.withLock { $0 } }
+        guard ready else {
+            gate.resume()
+            _ = try? await opening.value
+            Issue.record("Opening must finish while the next conversion is blocked")
+            return
+        }
+        let decoder = try await opening.value
+        let blocked = await waitForReconnectEvent { gate.isBlocked }
+        #expect(blocked)
+        let finished = Mutex(false)
+        let cancelling = Task.detached {
+            _ = decoder.loadedAudio
+            cancellation.cancel()
+            finished.withLock { $0 = true }
+        }
+        let endedBeforeConversion = await waitForReconnectEvent { finished.withLock { $0 } }
+        gate.resume()
+        await cancelling.value
+        #expect(endedBeforeConversion)
+        #expect(throws: ProgressiveDecoder.Failure.cancelled) { try decoder.read() }
+    }
+
+    @Test func aSeekDuringOpeningKeepsTheCompletedDownload() async throws {
+        let directory = FileManager.default.temporaryDirectory.appending(path: "Opening transcode \(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let path = "/Audio/\(UUID().uuidString)/stream.mp3"
+        let audio = try ProgressiveDecoderTests.fixture()
+        let url = ChunkedServer.register(audio, path: path)
+        let format = try #require(AVAudioFormat(standardFormatWithSampleRate: 44_100, channels: 2))
+        let gate = ConversionGate(blockingCall: 1)
+        defer { gate.resume() }
+        let completion = CompletionRecorder()
+        let openings = Mutex(0)
+        let feeder = EngineFeeder(
+            stream: .transcode(url: url, headers: [:], container: "mp3"), startTime: 0, format: format,
+            factory: PCMSourceFactory { _, startTime in
+                openings.withLock { $0 += 1 }
+                return try StreamCache.withCompletion({ completion.record($0) }) {
+                    try ProgressiveDecoder(
+                        url: url, headers: [:], container: "mp3", startTime: startTime,
+                        configuration: ChunkedServer.configuration, timeout: 5,
+                        keepsDownload: true, directory: directory, conversion: gate.conversion
+                    )
+                }
+            }, offline: false
+        )
+        defer { feeder.cancel() }
+        feeder.request(through: 8192)
+        #expect(await completion.first() == audio)
+        let blocked = await waitForReconnectEvent { gate.isBlocked }
+        try #require(blocked)
+        #expect(feeder.snapshot.generated == 0)
+
+        // Completion can precede the first PCM, so the seek replaces an initializer still waiting for it.
+        feeder.seek(to: 2.5)
+        feeder.request(through: 8192)
+        let reopened = await waitForReconnectEvent { openings.withLock { $0 == 2 } }
+        gate.resume()
+        try #require(reopened)
+        let ready = await waitForReconnectEvent { feeder.snapshot.generated >= 8192 || feeder.snapshot.failure != nil }
+        try #require(ready)
+        #expect(feeder.snapshot.failure == nil)
+        let first = try #require(feeder.takeReady().first)
+        for channel in 0..<2 {
+            let worst = (0..<min(64, Int(first.buffer.frameLength))).map {
+                abs(first.buffer.floatChannelData![channel][$0]
+                    - StreamDecoderTests.tone(frame: 110_250 + $0, channel: channel) * engineDeckGain)
+            }.max() ?? 1
+            #expect(worst < 0.05 * engineDeckGain)
+        }
+        #expect(ChunkedServer.requests(path).count == 1)
+        #expect(feeder.loadedAudio?.isComplete == true)
+        #expect(completion.count == 1)
+    }
+
+    @Test func cancellingAnOpeningClosesItsDownloadWhenTheDecodingThreadEnds() async throws {
+        let directory = FileManager.default.temporaryDirectory.appending(path: "Cancelled transcode \(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let path = "/Audio/\(UUID().uuidString)/stream.mp3"
+        let audio = try ProgressiveDecoderTests.fixture()
+        let url = ChunkedServer.register(audio, path: path)
+        let gate = ConversionGate(blockingCall: 1)
+        defer { gate.resume() }
+        let completion = CompletionRecorder()
+        let cancellation = EngineCancellation()
+        defer { cancellation.cancel() }
+        let finished = Mutex(false)
+        Thread {
+            defer { finished.withLock { $0 = true } }
+            do {
+                let decoder = try cancellation.withCurrent {
+                    try StreamCache.withCompletion({ completion.record($0) }) {
+                        try ProgressiveDecoder(
+                            url: url, headers: [:], container: "mp3", startTime: 0,
+                            configuration: ChunkedServer.configuration, timeout: 5,
+                            keepsDownload: true, directory: directory, conversion: gate.conversion
+                        )
+                    }
+                }
+                withExtendedLifetime(decoder) {}
+                Issue.record("The interrupted opening must end as cancelled")
+            } catch {
+                #expect(error as? ProgressiveDecoder.Failure == .cancelled)
+            }
+        }.start()
+        #expect(await completion.first() == audio)
+        let blocked = await waitForReconnectEvent { gate.isBlocked }
+        try #require(blocked)
+        cancellation.cancel()
+        let endedBeforeConversion = await waitForReconnectEvent { finished.withLock { $0 } }
+        #expect(endedBeforeConversion)
+        let closed = await waitForReconnectEvent {
+            (try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil).isEmpty) == true
+        }
+        #expect(closed)
+        #expect(ChunkedServer.requests(path).count == 1)
+    }
+
+    private static func open(
+        conversion: ProgressiveConversion, timeout: TimeInterval, clock: StreamClock = .live
+    ) throws -> ProgressiveDecoder {
+        let path = "/Audio/\(UUID().uuidString)/stream.mp3"
+        let url = ChunkedServer.register(try ProgressiveDecoderTests.fixture(), path: path)
+        return try ProgressiveDecoder(
+            url: url, headers: [:], container: "mp3", startTime: 0,
+            configuration: ChunkedServer.configuration, timeout: timeout,
+            clock: clock, conversion: conversion
+        )
+    }
+}
+
+private final class ConversionGate: Sendable {
+    private struct State {
+        var calls = 0
+        var blocked = false
+    }
+
+    private let state = Mutex(State())
+    private let release = DispatchSemaphore(value: 0)
+    private let blockingCall: Int
+
+    init(blockingCall: Int) { self.blockingCall = blockingCall }
+
+    var isBlocked: Bool { state.withLock { $0.blocked } }
+
+    var conversion: ProgressiveConversion {
+        ProgressiveConversion { [self] converter, output, input in
+            let shouldBlock = state.withLock {
+                $0.calls += 1
+                guard $0.calls == blockingCall else { return false }
+                $0.blocked = true
+                return true
+            }
+            if shouldBlock { release.wait() }
+            return ProgressiveConversion.live.convert(converter, output, input)
+        }
+    }
+
+    func resume() { release.signal() }
+}

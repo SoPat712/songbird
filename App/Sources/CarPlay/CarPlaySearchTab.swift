@@ -1,0 +1,146 @@
+import SongbirdModels
+import CarPlay
+import CarPlayContent
+import PlaybackEngine
+import ServerKit
+import UIKit
+
+/// Search (a provisional default): CarPlay audio apps can't show a keyboard, so this lists the
+/// phone's recent searches. A recent query opens its songs, albums and artists; any other recent opens or
+/// plays what it names. Kept to this file and one tab entry so it can be dropped in one small change.
+@MainActor
+final class CarPlaySearchTab: CarPlayTabContent {
+    private let list: CarPlayList
+    private weak var context: CarPlayContext?
+    private var state: CarPlayTabState?
+    private var recentJSON: String?
+
+    var template: CPListTemplate { list.template }
+
+    init(context: CarPlayContext) {
+        self.context = context
+        list = CarPlayList(title: String(localized: "Search"), context: context, asksSiri: true)
+        list.template.tabTitle = String(localized: "Search")
+        list.template.tabImage = UIImage(systemName: "magnifyingglass")
+    }
+
+    func update(_ state: CarPlayTabState) {
+        guard state != self.state else { return }
+        self.state = state
+        recentJSON = nil
+        showRecents()
+    }
+
+    /// The phone may have searched since; recents are re-read whenever the tab opens.
+    func didSelect() { showRecents() }
+
+    private func showRecents() {
+        guard let context, let state else { return }
+        guard !state.account.isOffline else {
+            recentJSON = nil
+            return list.showMessage(
+                String(localized: "You're offline"), subtitle: String(localized: "Search needs a connection to your music server.")
+            )
+        }
+        // The phone's Search tab keeps them per account (SearchView).
+        let key = "search.recent.\(state.account.accountID?.uuidString ?? "none")"
+        let json = UserDefaults.standard.string(forKey: key) ?? "[]"
+        guard json != recentJSON else { return }
+        recentJSON = json
+        let rows = SearchRecent.decode(json).prefix(context.maximumItemCount).map { recentRow($0, context: context) }
+        list.show([CarPlayListSection(header: String(localized: "Recent searches").carPlayHeader, rows: Array(rows))], ifEmpty: CarPlayMessage(
+            String(localized: "No recent searches"),
+            subtitle: String(localized: "Searches you make on your iPhone appear here.")
+        ))
+    }
+
+    private func recentRow(_ recent: SearchRecent, context: CarPlayContext) -> CarPlayRow {
+        let key: CarPlayItemKey? = switch recent.kind {
+        case .query: nil
+        case .song: .song(recent.id)
+        case .album: .collection(.album, recent.id)
+        case .artist: .collection(.artist, recent.id)
+        case .playlist: .collection(.playlist, recent.id)
+        }
+        let image: CarPlayRowImage = recent.kind == .query
+            ? .symbol("magnifyingglass") : .artwork([recent.artworkURL].compactMap { $0 })
+        return context.row(
+            recent.displayTitle, detail: recent.displaySubtitle, image: image, key: key, opens: recent.kind != .song
+        ) { [weak self] done in
+            guard let self else { return done() }
+            self.open(recent, then: done)
+        }
+    }
+
+    private func open(_ recent: SearchRecent, then done: @escaping () -> Void) {
+        guard let context else { return done() }
+        switch recent.hit {
+        case nil: search(recent.title, then: done)
+        case .album(let album)?: context.openAlbum(id: album.id, title: album.title, then: done)
+        case .artist(let artist)?: context.openArtist(id: artist.id, name: artist.name, then: done)
+        case .playlist(let playlist)?: context.openPlaylist(playlist, then: done)
+        case .song?: playSong(recent, then: done)
+        }
+    }
+
+    /// A recent song plays on its own, as the phone's recents do.
+    private func playSong(_ recent: SearchRecent, then done: @escaping () -> Void) {
+        guard let context, let library = context.library else { return done() }
+        let source = context.source
+        Task {
+            defer { done() }
+            guard let song = try? await library.songDetail(id: recent.id).song else {
+                return context.showAlert(String(localized: "Couldn't play this song. Try again."))
+            }
+            context.playNow(song.track, context: QueueContext(kind: .search, title: recent.title), source: source)
+        }
+    }
+
+    private func search(_ query: String, then done: @escaping () -> Void) {
+        guard let context, let library = context.library else { return done() }
+        let source = context.source
+        Task {
+            guard let results = try? await library.search(query, limit: 40) else {
+                done()
+                return context.showAlert(String(localized: "Couldn't search. Check your connection and try again."))
+            }
+            guard source == context.source else { return done() }
+            let page = CarPlayList(title: query, context: context)
+            let sections = Self.sections(for: results, query: query, source: source, context: context)
+            page.show(sections, ifEmpty: CarPlayMessage(
+                String(localized: "No results"), subtitle: String(localized: "Nothing in your library matches “\(query)”.")
+            ))
+            context.push(page.template, owner: page, then: done)
+        }
+    }
+
+    /// A query's songs, albums and artists; a song plays now and the queue stays, as on the phone.
+    private static func sections(
+        for results: SearchResults, query: String, source: LibrarySourceID, context: CarPlayContext
+    ) -> [CarPlayListSection] {
+        let searchContext = QueueContext(kind: .search, title: query)
+        return CarPlaySearch.sections(
+            results, maximumItemCount: context.maximumItemCount, maximumSectionCount: context.maximumSectionCount
+        ).map { section in
+            CarPlayListSection(header: header(section.kind), rows: section.hits.compactMap { hit -> CarPlayRow? in
+                switch hit {
+                case .song(let song):
+                    context.songRow(song.track) { [weak context] in
+                        context?.playNow(song.track, context: searchContext, source: source)
+                    }
+                case .album(let album): context.albumRow(album)
+                case .artist(let artist): context.artistRow(artist)
+                case .playlist: nil
+                }
+            })
+        }
+    }
+
+    private static func header(_ kind: CarPlaySearchSection.Kind) -> String {
+        switch kind {
+        case .songs: String(localized: "Songs", comment: "Browse or filter label.").carPlayHeader
+        case .albums: String(localized: "Albums", comment: "Browse or filter label.").carPlayHeader
+        case .artists: String(localized: "Artists", comment: "Browse or filter label.").carPlayHeader
+        }
+    }
+}

@@ -1,0 +1,148 @@
+import SongbirdModels
+import DesignSystem
+import Player
+import ServerKit
+import SwiftUI
+
+struct AlbumTrackRow: View {
+    let track: LibraryTrack
+    let number: Int
+    let isCurrent: Bool
+    /// Nil follows the player; only the current row reads it.
+    var isPlaying: Bool? = nil
+    let play: @MainActor () -> Void
+    @Environment(PlayerController.self) private var player: PlayerController?
+    @Environment(ItemFactsStore.self) private var factsStore: ItemFactsStore?
+    @Environment(AccountManager.self) private var accounts: AccountManager?
+    @State private var downloads = DownloadManager.shared
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.usesTabletLayout) private var usesTabletLayout
+    @ScaledMetric(relativeTo: .body) private var titleSize = 16
+    /// The track number's column, which the title starts 12 points after: the title 52 points in, Apple Music's
+    /// spacing (from 44, which left the number more space to its right than it needs).
+    @ScaledMetric(relativeTo: .subheadline) private var numberWidth = 24
+
+    var body: some View {
+        HStack(spacing: 0) {
+            button
+            SongRowMoreButton(song: track)
+                .padding(.trailing, 16)
+        }
+        .overlay(alignment: .bottom) {
+            Rectangle()
+                .fill(Color(.separator))
+                .frame(height: 0.5)
+                .padding(.leading, numberWidth + 12)
+                .padding(.trailing, 16)
+        }
+        .padding(.leading, 16)
+        // The star first, so it slides with the row.
+        // Left of the number, clear of a two-digit one.
+        .modifier(LovedSongMark(song: track, gutterWidth: 16, contentInset: 18))
+        .songContextMenu(track)
+    }
+
+    private var button: some View {
+        let isPlaying = isCurrent && (self.isPlaying ?? player?.isPlaying ?? false)
+        return Button(action: play) {
+            HStack(spacing: 12) {
+                Group {
+                    if isCurrent && !reduceMotion {
+                        AlbumPlayingIndicator(isPlaying: isPlaying)
+                            .foregroundStyle(SongbirdColor.accent)
+                    } else {
+                        Text(number.formatted())
+                            .font(.subheadline)
+                            .monospacedDigit()
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                .frame(minWidth: numberWidth)
+                .fixedSize(horizontal: true, vertical: false)
+                // The bars replace the number outright; a cross-fade drew them over the number.
+                .transaction { $0.animation = nil }
+                .accessibilityHidden(true)
+
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: 6) {
+                        Text(MediaTitleFormatting.song(track.track.title))
+                            .font(.system(size: titleSize, weight: isCurrent ? .semibold : .medium))
+                            .foregroundStyle(isCurrent ? SongbirdColor.accent : Color.primary)
+                            // A wrapped title's second line centered under the first on a test phone.
+                            .multilineTextAlignment(.leading)
+                        SongTitleExplicitMark(itemId: track.id, isExplicit: track.isExplicit)
+                    }
+                    HStack(alignment: .firstTextBaseline, spacing: 5) {
+                        Text(SongRowFormatting.subtitle(
+                            AlbumFormatting.trackSubtitle(featuring: track.featuring, playCount: track.withAllstarrPlayCount(factsStore).playCount),
+                            duration: track.track.duration
+                        ))
+                        if isDownloaded {
+                            Image(systemName: "arrow.down.circle.fill")
+                                .font(.footnote)
+                                .accessibilityHidden(true)
+                        }
+                    }
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                }
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+
+                SongRowAccessories(itemId: track.id, song: track)
+            }
+            .padding(.vertical, 8)
+            .frame(minHeight: 60)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .hoverEffect(.highlight, isEnabled: usesTabletLayout)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(accessibilityLabel(isPlaying: isPlaying))
+        .accessibilityHint("Play this song from the album")
+    }
+
+    private var isDownloaded: Bool {
+        guard let accountId = accounts?.currentAccountId else { return false }
+        return downloads.accountId == accountId && downloads.isDownloaded(track.id)
+    }
+
+    private func accessibilityLabel(isPlaying: Bool) -> String {
+        var parts = [String(localized: "Track \(number.formatted(.number.grouping(.never)))"), MediaTitleFormatting.song(track.track.title)]
+        if track.isExplicit == true { parts.append(String(localized: "Explicit")) }
+        if isCurrent { parts.append(isPlaying ? String(localized: "Now playing") : String(localized: "Paused")) }
+        parts.append(AlbumFormatting.trackSubtitle(featuring: track.featuring, playCount: track.withAllstarrPlayCount(factsStore).playCount))
+        if track.track.duration != nil { parts.append(AlbumFormatting.trackDuration(track.track.duration)) }
+        return parts.joined(separator: ", ")
+    }
+}
+
+private struct AlbumPlayingIndicator: View {
+    let isPlaying: Bool
+
+    var body: some View {
+        let playing = isPlaying
+        // Every display frame: three bars cost nothing, and a capped rate read as stutter on ProMotion.
+        FrameTimeline(paused: !playing) { date in
+            Canvas { canvas, size in
+                let time = date.timeIntervalSinceReferenceDate
+                let restingHeights = [0.7, 1.0, 0.5]
+                for index in 0..<3 {
+                    let fraction = playing
+                        ? 0.3 + 0.7 * (sin(time * 5 + Double(index) * 2) + 1) / 2
+                        : restingHeights[index]
+                    let height = size.height * fraction
+                    let rectangle = CGRect(
+                        x: CGFloat(index) * size.width / 3,
+                        y: size.height - height,
+                        width: size.width / 5,
+                        height: height
+                    )
+                    canvas.fill(Path(roundedRect: rectangle, cornerRadius: 1), with: .foreground)
+                }
+            }
+        }
+        .frame(width: 14, height: 14)
+        .accessibilityHidden(true)
+    }
+}

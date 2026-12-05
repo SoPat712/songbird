@@ -1,0 +1,126 @@
+import SongbirdModels
+import DesignSystem
+import SwiftUI
+
+private enum SongPreviewData {
+    static let song = LibraryTrack(
+        track: PlayableTrack(
+            id: "two-moons",
+            title: "Two Moons Over Ohio",
+            artist: "Juno Reyes & Ada Mirren",
+            artistId: "juno-reyes",
+            album: "Paper Moons",
+            albumId: "paper-moons",
+            trackNumber: 2,
+            duration: 252,
+            container: "flac"
+        ),
+        playCount: 22,
+        isExplicit: true
+    )
+
+    static let detail = SongDetail(
+        song: song,
+        albumTitle: "Paper Moons",
+        year: 2026,
+        quality: AudioQuality(codec: "flac", isLossless: true, bitDepth: 24, sampleRate: 96_000),
+        lastPlayed: Date(timeIntervalSince1970: 1_772_928_000),
+        credits: [
+            Credit(role: "Written by", names: ["Juno Reyes", "Ada Mirren"]),
+            Credit(role: "Produced by", names: ["T. Okafor"]),
+        ],
+        genres: ["indie folk"],
+        tags: ["duet", "late night", "calm · 82 bpm"]
+    )
+
+    static let palette = ArtworkPalette(
+        background: Color(red: 0.29, green: 0.06, blue: 0.14),
+        primaryText: .white,
+        secondaryText: .white.opacity(0.65),
+        isDark: true
+    )
+
+    static let provider = AllstarrProvider(id: "orbit", name: "Orbit", iconURL: nil)
+
+    static let audio = AllstarrAudioFacts(
+        format: "flac", codec: "flac", bitDepth: 24, sampleRate: 96_000, bitrate: nil
+    )
+
+    static let facts = ItemFacts(
+        id: song.id,
+        isExternal: true,
+        canonicalRecordingId: nil,
+        isrc: nil,
+        provider: provider,
+        audio: audio,
+        explicit: true,
+        saved: true,
+        keep: .init(state: .kept, progress: nil),
+        match: .init(state: "matched", confidence: 0.98, authority: "server"),
+        lyrics: .init(available: true, format: .word, source: "server")
+    )
+
+    static let playback = PlaybackFacts(
+        provider: provider,
+        accountScope: nil,
+        cached: true,
+        delivered: audio,
+        routeReason: nil,
+        itemId: song.id,
+        startedAt: Date(timeIntervalSince1970: 1_772_928_000)
+    )
+}
+
+private struct SongDetailsPreview: View {
+    var isLoading = false
+
+    var body: some View {
+        SongDetailsContent(
+            song: SongPreviewData.song,
+            detail: isLoading ? nil : SongPreviewData.detail,
+            palette: SongPreviewData.palette,
+            isLoading: isLoading,
+            hasError: false,
+            showArtist: {},
+            showAlbum: {},
+            close: {},
+            retry: {},
+            facts: isLoading ? nil : SongPreviewData.facts,
+            playback: isLoading ? nil : SongPreviewData.playback
+        )
+        .background { SongDetailsBackground(palette: SongPreviewData.palette) }
+        .preferredColorScheme(.dark)
+    }
+}
+
+#Preview("Song menu preview") {
+    SongMenuPreview(
+        song: SongPreviewData.song,
+        facts: SongPreviewData.facts,
+        playback: SongPreviewData.playback
+    )
+        .padding(16)
+}
+
+#Preview("Song Details") {
+    SongDetailsPreview()
+}
+
+#Preview("Song menu preview · Accessibility") {
+    SongMenuPreview(
+        song: SongPreviewData.song,
+        facts: SongPreviewData.facts,
+        playback: SongPreviewData.playback
+    )
+        .padding(16)
+        .dynamicTypeSize(.accessibility5)
+}
+
+#Preview("Song Details · Loading") {
+    SongDetailsPreview(isLoading: true)
+}
+
+#Preview("Song Details · Accessibility") {
+    SongDetailsPreview()
+        .dynamicTypeSize(.accessibility5)
+}

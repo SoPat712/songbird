@@ -1,0 +1,25 @@
+name: Feature request
+description: Suggest something Songbird should do.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What you'd like to do
+      description: The situation and what gets in your way today.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: How it could work
+      description: Optional. How you picture it, or an app that does it well.
+  - type: dropdown
+    id: server
+    attributes:
+      label: Which servers would it need?
+      options:
+        - Any server
+        - Jellyfin only
+        - Needs allstarr
+        - Not sure

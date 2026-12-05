@@ -1,0 +1,144 @@
+import CoreGraphics
+import DesignSystem
+import Foundation
+import Observation
+import SwiftUI
+
+/// Where the field behind Now Playing is, and the card in front of it that stands for the coming song. The card
+/// shows its song's field through itself (`AmbientWindow`), and when that song starts the field grows out of the
+/// card.
+@MainActor
+@Observable
+public final class AmbientPlace {
+    public static let shared = AmbientPlace()
+
+    public struct Card: Equatable, Sendable {
+        /// Whose card it is (the queue entry), so a card that goes away clears only its own word.
+        public var id: UUID
+        public var artworkURL: URL?
+        /// On screen, in global points.
+        public var frame: CGRect
+
+        public init(id: UUID, artworkURL: URL?, frame: CGRect) {
+            self.id = id
+            self.artworkURL = artworkURL
+            self.frame = frame
+        }
+    }
+
+    /// The card for the coming song, while one is on screen.
+    public var card: Card?
+    /// The card's frame this instant, from the list that scrolls it: the frame in `card` is from when it was last
+    /// laid out.
+    @ObservationIgnored public var cardFrameNow: (@MainActor () -> CGRect?)?
+    /// The field on screen, in global points.
+    public internal(set) var fieldFrame = CGRect.zero
+
+    public init() {}
+}
+
+/// The part of a cover's field that lies behind `frame`, as it will look behind Now Playing once the cover's song
+/// plays: the same colors in the same places, moving the same way. It is the background of the next-song card, so
+/// the card is a window onto the coming song's own backdrop.
+@MainActor
+public struct AmbientWindow: View {
+    let artworkURL: URL?
+    let palette: ArtworkPalette
+    let frame: CGRect
+    let dimming: Double
+    let legibilityRegion: CGRect
+    let place: AmbientPlace
+
+    @Environment(\.self) private var environment
+    @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var texture: AmbientTexture?
+    @State private var loadedSource: AmbientArtworkSource?
+
+    /// - Parameters:
+    ///   - frame: The window on screen, in global points.
+    ///   - dimming, legibilityRegion: As the field behind the page has them, so the window is shaded like it.
+    public init(
+        artworkURL: URL?, palette: ArtworkPalette, frame: CGRect, dimming: Double = 0.10,
+        legibilityRegion: CGRect = CGRect(x: 0, y: 0.14, width: 1, height: 0.86), place: AmbientPlace = .shared
+    ) {
+        self.artworkURL = artworkURL
+        self.palette = palette
+        self.frame = frame
+        self.dimming = dimming
+        self.legibilityRegion = legibilityRegion
+        self.place = place
+    }
+
+    public var body: some View {
+        let field = place.fieldFrame
+        let source = AmbientArtworkSource(
+            url: artworkURL, revision: ArtworkPipeline.shared.decodedImageRevision(for: artworkURL)
+        )
+        let appearance = AmbientBackground.appearance(
+            for: palette, in: environment, dimming: dimming, legibilityRegion: legibilityRegion
+        )
+        let scene = AmbientScene(
+            texture: loadedSource == source ? texture : AmbientMemo.texture(for: source), appearance: appearance
+        )
+        let offset = CGSize(width: field.minX - frame.minX, height: field.minY - frame.minY)
+        let size = field.size
+        // At the field's own rate: at twelve pictures a second the piece moved in steps beside the page's field
+        // (on a phone, the card's own gradient stuttered).
+        TimelineView(.animation(minimumInterval: 1 / AmbientFieldMotion.framesPerSecond, paused: scenePhase != .active)) { _ in
+            let now = ProcessInfo.processInfo.systemUptime
+            let phase = (AmbientMemo.motion?.phase(at: now) ?? 6) + AmbientMemo.beat.phaseOffset
+            Canvas(opaque: false, colorMode: .extendedLinear, rendersAsynchronously: true) { @Sendable context, _ in
+                guard size.width > 0, size.height > 0 else { return }
+                context.translateBy(x: offset.width, y: offset.height)
+                AmbientDrawing.draw(scene, in: &context, size: size, phase: phase)
+                AmbientDrawing.drawLegibility(
+                    appearance, contributions: [AmbientContribution(scene: scene, weight: 1)], brightness: 1,
+                    in: &context, size: size
+                )
+            }
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+        .task(id: source) { await load(source) }
+    }
+
+    /// Makes a cover's field ahead of showing a window onto it, so the window appears whole instead of going
+    /// from plain colors to the finished field in front of the listener. False when the cover can't be read.
+    public static func prepare(artworkURL: URL?) async -> Bool {
+        let source = AmbientArtworkSource(
+            url: artworkURL, revision: ArtworkPipeline.shared.decodedImageRevision(for: artworkURL)
+        )
+        if AmbientMemo.texture(for: source) != nil { return true }
+        guard let artworkURL, let image = try? await ArtworkPipeline.shared.decodedImage(for: artworkURL, pixelSize: 128),
+              let prepared = try? await AmbientTextureProcessor.shared.prepare(image) else { return false }
+        AmbientMemo.store(prepared, for: source)
+        return true
+    }
+
+    /// Makes the cover's texture and leaves it where the field behind Now Playing finds it, so the song's own
+    /// backdrop needs no wait when it starts.
+    private func load(_ source: AmbientArtworkSource) async {
+        if let ready = AmbientMemo.texture(for: source) {
+            texture = ready
+            loadedSource = source
+            return
+        }
+        guard let url = source.url else { return }
+        do {
+            let image = try await ArtworkPipeline.shared.decodedImage(for: url, pixelSize: 128)
+            let prepared = try await AmbientTextureProcessor.shared.prepare(image)
+            try Task.checkCancellation()
+            texture = prepared
+            loadedSource = source
+            AmbientMemo.store(prepared, for: source)
+            #if DEBUG
+            if AmbientSpreadTrace.isOn { AmbientSpreadTrace.log("SPREADTRACE card made its field for \(url.lastPathComponent)") }
+            #endif
+        } catch {
+            #if DEBUG
+            if AmbientSpreadTrace.isOn { AmbientSpreadTrace.log("SPREADTRACE card has no field for \(url.lastPathComponent): \(error)") }
+            #endif
+        }
+    }
+}

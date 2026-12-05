@@ -1,0 +1,174 @@
+import SongbirdModels
+import DesignSystem
+import ServerKit
+import SwiftUI
+
+struct QuickConnectView: View {
+    let server: ServerSummary
+    var allowsInsecureHTTP = false
+    /// The headers the server was found with, for one behind a protected address; sign-in sends and saves them.
+    var customHeaders = CustomHeaders()
+    /// The certificates the listener trusted to reach the server; sign-in saves them with the account.
+    var trustedCertificates = ServerTrustPins()
+    let onSignedIn: () -> Void
+
+    @Environment(AccountManager.self) private var accounts
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.isPhoneLandscape) private var isPhoneLandscape
+    @State private var session: QuickConnectSession?
+    @State private var errorMessage: String?
+    @ScaledMetric(relativeTo: .largeTitle) private var codeSize: CGFloat = 46
+
+    private var code: String? {
+        #if DEBUG
+        if UITestSupport.route?.isOnboarding == true { return "123456" }
+        #endif
+        return session?.code
+    }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: SongbirdSpacing.xl) {
+                VStack(alignment: .leading, spacing: SongbirdSpacing.s) {
+                    Text("Quick Connect").font(.largeTitle.bold())
+                    Text("Approve Songbird from a device where you're already signed in. No password needed.")
+                        .foregroundStyle(.secondary)
+                }
+
+                VStack(spacing: SongbirdSpacing.s) {
+                    Text("YOUR CODE")
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                    if let code {
+                        ViewThatFits(in: .horizontal) {
+                            Text(formatted(code))
+                                .fixedSize()
+                            Text(formatted(code).replacingOccurrences(of: " ", with: "\n"))
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        .font(.system(size: codeSize, weight: .bold, design: .monospaced))
+                        .tracking(6)
+                        .multilineTextAlignment(.center)
+                        .foregroundStyle(SongbirdColor.accent)
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel("Code \(code.map(String.init).joined(separator: " "))")
+                        HStack(spacing: SongbirdSpacing.s) {
+                            LoadingDots(size: .small)
+                                .controlSize(.small)
+                                .accessibilityHidden(true)
+                            Text("Waiting for approval…")
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                    } else if errorMessage == nil {
+                        LoadingDots().padding()
+                    }
+                    if let errorMessage {
+                        Text(errorMessage)
+                            .font(.subheadline)
+                            .foregroundStyle(.red)
+                            .multilineTextAlignment(.center)
+                    }
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 26)
+                .background(SongbirdColor.accent.opacity(0.09), in: .rect(cornerRadius: SongbirdRadius.cardLarge))
+
+                VStack(alignment: .leading, spacing: 14) {
+                    Step(number: 1, text: String(localized: "Open Jellyfin on a phone, computer or TV where you're signed in."))
+                    Step(number: 2, text: String(localized: "Go to your profile, then Quick Connect."))
+                    Step(number: 3, text: String(localized: "Enter this code. Songbird signs in by itself."))
+                }
+
+                if dynamicTypeSize.isAccessibilitySize || isPhoneLandscape {
+                    cancelButton
+                }
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.horizontal, SongbirdSpacing.xxl)
+            .padding(.top, SongbirdSpacing.s)
+            .padding(.bottom, SongbirdSpacing.l)
+            .phoneLandscapeReadingWidth()
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if !dynamicTypeSize.isAccessibilitySize && !isPhoneLandscape {
+                OnboardingBottomArea {
+                    cancelButton
+                        .padding(.horizontal, SongbirdSpacing.xxl)
+                        .padding(.bottom, SongbirdSpacing.s)
+                }
+            }
+        }
+        .task {
+            #if DEBUG
+            if UITestSupport.route?.isOnboarding == true { return }
+            #endif
+            await run()
+        }
+        #if DEBUG
+        .debugRouteLoaded("onboarding-quickconnect")
+        #endif
+    }
+
+    private var cancelButton: some View {
+        Button { dismiss() } label: {
+            Text("Cancel").fixedSize(horizontal: false, vertical: true)
+        }
+        .buttonStyle(.songbirdTinted)
+    }
+
+    private func run() async {
+        do {
+            let authentication = accounts.authentication(
+                at: server.address, allowsInsecureHTTP: allowsInsecureHTTP, customHeaders: customHeaders
+            )
+            let started = try await authentication.startQuickConnect(at: server.address)
+            session = started
+            // Poll every 3 s for up to 10 minutes; leaving the screen cancels the task.
+            for _ in 0..<200 {
+                try await Task.sleep(for: .seconds(3))
+                if try await authentication.isQuickConnectApproved(at: server.address, secret: started.secret) {
+                    let result = try await authentication.finishQuickConnect(at: server.address, secret: started.secret)
+                    try await accounts.addAccount(
+                        server: server, result: result, allowsInsecureHTTP: allowsInsecureHTTP,
+                        customHeaders: customHeaders, trustedCertificates: trustedCertificates
+                    )
+                    onSignedIn()
+                    return
+                }
+            }
+            errorMessage = ServerError.quickConnectExpired.localizedDescription
+        } catch is CancellationError {
+            return
+        } catch {
+            errorMessage = (error as? ServerError)?.localizedDescription ?? error.localizedDescription
+        }
+    }
+
+    private func formatted(_ code: String) -> String {
+        guard code.count == 6 else { return code }
+        return "\(code.prefix(3)) \(code.suffix(3))"
+    }
+}
+
+private struct Step: View {
+    let number: Int
+    let text: String
+    @ScaledMetric(relativeTo: .subheadline) private var numberSize: CGFloat = 26
+
+    var body: some View {
+        HStack(alignment: .top, spacing: SongbirdSpacing.m) {
+            Text(number.formatted())
+                .font(.subheadline.bold())
+                .frame(width: numberSize, height: numberSize)
+                .background(Color(.secondarySystemBackground), in: .circle)
+                .accessibilityHidden(true)
+            Text(text)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Step \(number). \(text)")
+    }
+}

@@ -1,0 +1,267 @@
+import DesignSystem
+import Player
+import SwiftUI
+
+private struct SettingsThemeIsSharedKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
+private extension EnvironmentValues {
+    /// True inside the account sheet, which draws one song background behind every Settings page.
+    var settingsThemeIsShared: Bool {
+        get { self[SettingsThemeIsSharedKey.self] }
+        set { self[SettingsThemeIsSharedKey.self] = newValue }
+    }
+}
+
+private struct SettingsTheme: ViewModifier {
+    var isSheet = false
+    @Environment(PlayerController.self) private var player: PlayerController?
+    @Environment(\.settingsThemeIsShared) private var isShared
+
+    func body(content: Content) -> some View {
+        if isShared && !isSheet {
+            // The sheet's background shows through, so a push doesn't restart its motion.
+            content.containerBackground(.clear, for: .navigation)
+        } else {
+            content
+                .modifier(SongTintedTheme(
+                    artworkURL: player?.currentTrack?.artworkURL,
+                    fallbackPalette: ArtworkPalette(
+                        background: Color(red: 0.24, green: 0.19, blue: 0.43),
+                        primaryText: .white, secondaryText: .white.opacity(0.6), isDark: true
+                    ).nowPlaying,
+                    isPlaying: player?.isPlaying ?? true,
+                    usesPresentationBackground: isSheet,
+                    controlTint: SongbirdColor.accent,
+                    secondaryOpacity: 0.6, tertiaryOpacity: 0.35
+                ))
+                .environment(\.settingsThemeIsShared, isSheet)
+        }
+    }
+}
+
+private struct SettingsSurface: ViewModifier {
+    var cornerRadius: CGFloat
+    var usesGlass: Bool
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.allstarrSheetPalette) private var palette
+
+    func body(content: Content) -> some View {
+        if reduceTransparency || !usesGlass {
+            content
+                .background(
+                    reduceTransparency ? palette.background : Color.white.opacity(0.07),
+                    in: .rect(cornerRadius: cornerRadius)
+                )
+                .overlay {
+                    RoundedRectangle(cornerRadius: cornerRadius)
+                        .strokeBorder(.white.opacity(0.14), lineWidth: 0.5)
+                }
+        } else {
+            content.glassEffect(.regular, in: .rect(cornerRadius: cornerRadius))
+        }
+    }
+}
+
+extension View {
+    func settingsTheme() -> some View {
+        modifier(SettingsTheme())
+    }
+
+    /// The Settings look for a whole sheet: its pages share one background instead of drawing their own.
+    func settingsSheetTheme() -> some View {
+        modifier(SettingsTheme(isSheet: true))
+    }
+
+    func settingsSurface(cornerRadius: CGFloat = SongbirdRadius.card, usesGlass: Bool = true) -> some View {
+        modifier(SettingsSurface(cornerRadius: cornerRadius, usesGlass: usesGlass))
+    }
+}
+
+struct SettingsCard<Content: View>: View {
+    var cornerRadius: CGFloat = SongbirdRadius.card
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        VStack(spacing: 0) { content }
+            .clipShape(.rect(cornerRadius: cornerRadius))
+            .settingsSurface(cornerRadius: cornerRadius)
+    }
+}
+
+struct SettingsSection<Content: View>: View {
+    let title: String
+    var footer: String? = nil
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(title)
+                .font(.subheadline.bold())
+                .foregroundStyle(.white)
+                .padding(.leading, 16)
+                .accessibilityAddTraits(.isHeader)
+            SettingsCard { content }
+            if let footer {
+                Text(footer)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, 16)
+            }
+        }
+    }
+}
+
+struct SettingsRowText: View {
+    let text: String
+    @ScaledMetric(relativeTo: .body) private var fontSize: CGFloat = 16
+
+    var body: some View {
+        Text(text)
+            .font(.system(size: fontSize))
+            .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+struct SettingsSymbol: View {
+    let name: String
+
+    var body: some View {
+        Image(systemName: name)
+            .font(.system(size: 16, weight: .semibold))
+            .foregroundStyle(.white)
+            .frame(width: 30, height: 30)
+            // The enclosing card supplies glass; a second layer uses a light fill.
+            .settingsSurface(cornerRadius: SongbirdRadius.card, usesGlass: false)
+            .accessibilityHidden(true)
+    }
+}
+
+struct SettingsSegmentedPicker<Selection: Hashable, Choices: View>: View {
+    let title: String
+    @Binding var selection: Selection
+    @ViewBuilder var choices: Choices
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    var body: some View {
+        Group {
+            if dynamicTypeSize.isAccessibilitySize {
+                Picker(title, selection: $selection) { choices }
+                    .pickerStyle(.inline)
+                    .labelsHidden()
+            } else {
+                Picker(title, selection: $selection) { choices }
+                    .pickerStyle(.segmented)
+            }
+        }
+        .frame(minHeight: 44)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 5)
+        .accessibilityLabel(title)
+    }
+}
+
+struct SettingsValueRow: View {
+    let title: String
+    let value: String
+    var showsDisclosure = false
+    /// The row opens a menu of choices where it stands: a small arrow down after the value, where a row that
+    /// opens a page has an arrow right at its end.
+    var opensMenu = false
+    var symbol: String? = nil
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    var body: some View {
+        HStack(spacing: 12) {
+            if let symbol {
+                SettingsSymbol(name: symbol)
+            }
+            let layout = dynamicTypeSize.isAccessibilitySize
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+                : AnyLayout(HStackLayout(spacing: 12))
+            layout {
+                SettingsRowText(text: title)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                HStack(spacing: 4) {
+                    Text(value)
+                        .font(.subheadline)
+                        .foregroundStyle(.white.opacity(0.6))
+                        .fixedSize(horizontal: false, vertical: true)
+                    if opensMenu {
+                        Image(systemName: "chevron.down")
+                            .font(.caption2.weight(.semibold))
+                            .foregroundStyle(.white.opacity(0.35))
+                            .accessibilityHidden(true)
+                    }
+                }
+            }
+            if showsDisclosure {
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(.white.opacity(0.35))
+                    .accessibilityHidden(true)
+            }
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 6)
+        .frame(minHeight: 46)
+        .contentShape(.rect)
+    }
+}
+
+/// A row that removes something (since 2026-11-30): its words in red at the
+/// row's left, and always a question before it acts. It stands in a card with other rows, or in a `SettingsCard`
+/// of its own.
+struct SettingsDestructiveRow: View {
+    let title: String
+    /// What it frees or removes, at the row's end.
+    var value = ""
+    /// The question asked first, such as "Remove all downloads?".
+    let question: String
+    /// What goes and what stays, under the question.
+    var message: String?
+    var isDisabled = false
+    var spokenLabel: String?
+    let action: @MainActor () -> Void
+    @State private var asks = false
+
+    var body: some View {
+        Button(role: .destructive) { asks = true } label: {
+            HStack(spacing: 12) {
+                SettingsRowText(text: title)
+                    .foregroundStyle(Color(.systemRed))
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                if !value.isEmpty {
+                    Text(value)
+                        .font(.subheadline)
+                        .foregroundStyle(.white.opacity(0.6))
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 6)
+            .frame(minHeight: 46)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .disabled(isDisabled)
+        .accessibilityLabel(spokenLabel ?? title)
+        .confirmationDialog(question, isPresented: $asks, titleVisibility: .visible) {
+            Button(title, role: .destructive, action: action)
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            if let message { Text(message) }
+        }
+    }
+}
+
+struct SettingsDivider: View {
+    var body: some View {
+        Rectangle()
+            .fill(.white.opacity(0.14))
+            .frame(height: 0.5)
+            .accessibilityHidden(true)
+    }
+}

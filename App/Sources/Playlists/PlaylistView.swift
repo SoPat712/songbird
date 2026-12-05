@@ -1,0 +1,888 @@
+import SongbirdModels
+import DesignSystem
+import Observation
+import PlaybackEngine
+import Player
+import ServerKit
+import SwiftUI
+
+/// A playlist's artwork, remembered display order, playback controls and editing.
+struct PlaylistView: View {
+    let summary: PlaylistSummary
+    let showsBackButton: Bool
+    private let initialSubtitle: String
+    @Environment(AccountManager.self) private var accounts
+    @Environment(PlayerController.self) private var player
+    @Environment(LibraryPlaybackCoordinator.self) private var playbackCoordinator
+    @Environment(PinnedPlaylists.self) private var pins
+    @Environment(ItemFactsStore.self) private var factsStore: ItemFactsStore?
+    @Environment(\.dismiss) private var dismiss
+    @State private var model = PlaylistModel()
+    @State private var openedSource: LibrarySourceID?
+    @State private var isEditing = false
+    @State private var playbackTask: Task<Void, Never>?
+    @State private var playbackRequest = UUID()
+    @State private var enqueueTask: Task<Void, Never>?
+    @State private var enqueueRequest = UUID()
+    @State private var showsPlaybackError = false
+    @State private var factsPrefetch = FactsPrefetcher()
+
+    init(summary: PlaylistSummary, showsBackButton: Bool = true) {
+        self.summary = summary
+        self.showsBackButton = showsBackButton
+        initialSubtitle = PlaylistFormatting.metadata(summary)
+    }
+
+    var body: some View {
+        let connection = accounts.currentMusicConnection
+        let source = LibrarySourceID(accountID: accounts.currentAccountId, musicConnection: connection)
+        PlaylistContent(
+            summary: model.detail?.summary ?? summary,
+            headerTitle: summary.name,
+            detail: model.detail,
+            rows: model.rows,
+            source: source,
+            headerSubtitle: model.headerSubtitle ?? initialSubtitle,
+            coverURLs: model.coverURLs.isEmpty ? summary.artworkURL.map { [$0] } ?? [] : model.coverURLs,
+            sort: Binding(get: { model.sort }, set: { isEditing = false; model.changeSort($0) }),
+            isPreparingSort: model.isPreparingSort,
+            isOrderReady: model.hasRestoredSort && !model.isPreparingSort && (!model.hasError || model.sort.isDefault),
+            isLoading: model.isLoading,
+            hasError: model.hasError,
+            isOffline: OfflinePages.isOffline(accounts: accounts),
+            isSaving: model.isSaving,
+            isPinned: pins.isPinned(summary.id),
+            isEditing: $isEditing,
+            play: { index, shuffle in
+                guard openedSource == source, !model.isSaving, !model.isPreparingSort,
+                      let detail = model.detail, !model.rows.isEmpty else { return }
+                startPlayback(detail: detail, index: index, shuffle: shuffle, source: source, connection: connection)
+            },
+            addToQueue: {
+                guard openedSource == source, !model.isSaving, !model.isPreparingSort,
+                      let detail = model.detail, !model.rows.isEmpty else { return }
+                enqueue(detail: detail, source: source, connection: connection)
+            },
+            togglePin: {
+                guard openedSource == source else { return }
+                if pins.isPinned(summary.id) { pins.unpin(summary.id) } else { pins.pin(model.detail?.summary ?? summary) }
+            },
+            retry: { await model.load(id: summary.id, connection: connection, accountID: source.accountID) },
+            rowAppeared: { index in
+                model.loadMore(near: index)
+                prefetchFacts(around: index)
+            },
+            loadMore: {
+                if model.nextStartIndex < model.total { model.loadNextPage() }
+                else { Task { await model.load(id: summary.id, connection: connection, accountID: source.accountID) } }
+            },
+            edit: {
+                if isEditing { isEditing = false }
+                else {
+                    Task {
+                        if await model.prepareForEditing(), openedSource == source { isEditing = true }
+                    }
+                }
+            },
+            move: model.move,
+            delete: model.delete,
+            showsBackButton: showsBackButton,
+            isRefreshing: model.isLoading,
+            supportsEditing: accounts.musicFeatures.showsPlaylistEditing,
+            supportsPins: accounts.musicFeatures.showsPlaylistPins
+        )
+        .task(id: source) {
+            await AccountResponseCache.shared.use(accounts)
+            guard !Task.isCancelled else { return }
+            if let openedSource, openedSource.accountID != source.accountID {
+                model.clear()
+                dismiss()
+                return
+            }
+            openedSource = source
+            isEditing = false
+            // Coming back from a page pushed on top shows what loaded moments ago; pull to refresh reloads.
+            if !model.isFresh(id: summary.id, source: source) {
+                await model.load(id: summary.id, connection: connection, accountID: source.accountID)
+            }
+            #if DEBUG
+            if !Task.isCancelled { UITestRouteSession.shared.loaded("playlist-first") }
+            #endif
+        }
+        // Ask for the sources of the songs around the visible rows as soon as they arrive, so row icons
+        // don't wait to appear. Not every song: a long playlist would push its first rows out of the cache.
+        // allstarr refreshed the mix this playlist publishes while it's open: reload it now.
+        .onChange(of: factsStore?.mixChanges[summary.id]) {
+            guard let openedSource, openedSource.accountID == accounts.currentAccountId else { return }
+            Task { await model.load(id: summary.id, connection: connection, accountID: openedSource.accountID) }
+        }
+        .onChange(of: PlaylistFactsWindow(rows: model.rows, generation: factsStore?.generation), initial: true) {
+            factsPrefetch.reset()
+            prefetchFacts(around: factsPrefetch.index)
+        }
+        .onChange(of: accounts.currentAccountId) {
+            playbackTask?.cancel()
+            playbackRequest = UUID()
+            enqueueTask?.cancel()
+            enqueueRequest = UUID()
+            model.clear()
+            dismiss()
+        }
+        .alert("Couldn't save playlist", isPresented: $model.showsEditError) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text("Your change couldn't be saved. Please try again.")
+        }
+        .alert("Couldn't load all songs", isPresented: $showsPlaybackError) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text("Please try again. Songs already loaded can keep playing.")
+        }
+        .alert("Couldn't remember playlist sort", isPresented: $model.showsSortError) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text("Your display order is available for this visit. It couldn't be saved for next time.")
+        }
+    }
+
+    private func startPlayback(detail: PlaylistDetail, index: Int?, shuffle: Bool, source: LibrarySourceID, connection: MusicAccountConnection?) {
+        guard let connection else { return }
+        playbackTask?.cancel()
+        enqueueTask?.cancel()
+        enqueueRequest = UUID()
+        let operation = UUID()
+        playbackRequest = operation
+        let requestToken = player.beginPlaybackRequest()
+        let context = QueueContext(kind: .playlist, id: summary.id, title: detail.summary.name)
+        if OfflinePages.isOffline(accounts: accounts) {
+            // Offline only the playlist's songs on this iPhone play, and no more of it is fetched.
+            guard let here = OfflinePages.onPhone(model.displayedTracks, startingAt: index, accountID: source.accountID) else { return }
+            let start = here.start ?? (shuffle ? Int.random(in: here.tracks.indices) : 0)
+            player.play(here.tracks, startingAt: start, context: context, shuffle: shuffle, requestToken: requestToken)
+            return
+        }
+        if !model.sort.isDefault || model.nextStartIndex >= model.total {
+            let tracks = model.displayedTracks
+            let start = index ?? (shuffle ? Int.random(in: tracks.indices) : 0)
+            player.play(tracks, startingAt: start, context: context, shuffle: shuffle, requestToken: requestToken)
+            return
+        }
+        let library = connection.musicLibrary
+        let offset = model.nextStartIndex
+        let total = max(model.total, detail.entries.count)
+        let start = index ?? (shuffle ? Int.random(in: 0..<total) : 0)
+        if detail.entries.indices.contains(start) {
+            player.play(detail.entries.map(\.song.track), startingAt: start, context: context, shuffle: shuffle, requestToken: requestToken)
+            playbackCoordinator.continueLoading(
+                library: library, playlistID: detail.summary.id, offset: offset, total: total,
+                seen: Set(detail.entries.map(\.id)), context: context, accounts: accounts, player: player, requestToken: requestToken
+            ) {
+                guard playbackIsCurrent(operation, source: source), player.playbackRequestToken == requestToken else { return }
+                showsPlaybackError = true
+            }
+            return
+        }
+        let generation = player.playGeneration
+        playbackTask = Task {
+            do {
+                let pageStart = start / 200 * 200
+                let page = try await library.playlistEntries(id: detail.summary.id, startIndex: pageStart, limit: 200)
+                try Task.checkCancellation()
+                guard playbackIsCurrent(operation, source: source), player.playGeneration == generation,
+                      player.playbackRequestToken == requestToken else { return }
+                guard page.entries.indices.contains(start - pageStart) else {
+                    showsPlaybackError = true
+                    return
+                }
+                player.play(page.entries.map(\.song.track), startingAt: start - pageStart, context: context, shuffle: shuffle, requestToken: requestToken)
+                playbackCoordinator.continueLoading(
+                    library: library, playlistID: detail.summary.id, offset: 0, total: page.total,
+                    skipping: pageStart..<(pageStart + page.entries.count), seen: Set(page.entries.map(\.id)),
+                    context: context, accounts: accounts, player: player, requestToken: requestToken
+                ) {
+                    guard playbackIsCurrent(operation, source: source), player.playbackRequestToken == requestToken else { return }
+                    showsPlaybackError = true
+                }
+            } catch {
+                guard !Task.isCancelled, playbackIsCurrent(operation, source: source), player.playGeneration == generation,
+                      player.playbackRequestToken == requestToken else { return }
+                showsPlaybackError = true
+            }
+        }
+    }
+
+    private func enqueue(detail: PlaylistDetail, source: LibrarySourceID, connection: MusicAccountConnection?) {
+        guard let connection else { return }
+        enqueueTask?.cancel()
+        let operation = UUID()
+        enqueueRequest = operation
+        let previousContext = player.queue.context
+        let displayedTracks = model.sort.isDefault ? nil : model.displayedTracks
+        enqueueTask = Task {
+            do {
+                let tracks: [PlayableTrack]
+                if let displayedTracks { tracks = displayedTracks }
+                else {
+                    let playlist = try await connection.musicLibrary.playlist(id: detail.summary.id)
+                    tracks = await Task.detached(priority: .userInitiated) { playlist.entries.map(\.song.track) }.value
+                }
+                try Task.checkCancellation()
+                guard enqueueRequest == operation, isCurrentSource(source), player.queue.context == previousContext else { return }
+                player.playLast(tracks)
+            } catch {
+                guard !Task.isCancelled, enqueueRequest == operation, isCurrentSource(source) else { return }
+                showsPlaybackError = true
+            }
+        }
+    }
+
+    private func prefetchFacts(around index: Int) {
+        let rows = model.rows
+        factsPrefetch.prefetch(count: rows.count, around: index, into: factsStore) { rows[$0].entry.song.id }
+    }
+
+    private func playbackIsCurrent(_ operation: UUID, source: LibrarySourceID) -> Bool {
+        playbackRequest == operation && isCurrentSource(source)
+    }
+
+    private func isCurrentSource(_ source: LibrarySourceID) -> Bool {
+        source == LibrarySourceID(accountID: accounts.currentAccountId, musicConnection: accounts.currentMusicConnection)
+    }
+}
+
+/// What changes the facts window: the rows' count or order, or a new facts store.
+private struct PlaylistFactsWindow: Equatable {
+    let count: Int
+    let first: String?
+    let last: String?
+    let generation: UUID?
+
+    init(rows: [PlaylistDisplayRow], generation: UUID?) {
+        count = rows.count
+        first = rows.first?.id
+        last = rows.last?.id
+        self.generation = generation
+    }
+}
+
+private struct PlaylistContent: View {
+    let summary: PlaylistSummary
+    let headerTitle: String
+    let detail: PlaylistDetail?
+    let rows: [PlaylistDisplayRow]
+    let source: LibrarySourceID
+    let headerSubtitle: String
+    let coverURLs: [URL]
+    @Binding var sort: PlaylistSortPreference
+    let isPreparingSort: Bool
+    let isOrderReady: Bool
+    let isLoading: Bool
+    let hasError: Bool
+    /// Offline, a playlist nothing was kept of shows its rows' places empty and still, not an error to retry.
+    var isOffline = false
+    let isSaving: Bool
+    let isPinned: Bool
+    @Binding var isEditing: Bool
+    let play: (Int?, Bool) -> Void
+    let addToQueue: () -> Void
+    let togglePin: () -> Void
+    let retry: @MainActor @Sendable () async -> Void
+    let rowAppeared: (Int) -> Void
+    let loadMore: () -> Void
+    let edit: () -> Void
+    let move: (IndexSet, Int) -> Void
+    let delete: (IndexSet) -> Void
+    var showsBackButton = true
+    var isRefreshing = false
+    var supportsEditing = true
+    var supportsPins = true
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.usesTabletLayout) private var usesTabletLayout
+    @Environment(\.isPhoneLandscape) private var isPhoneLandscape
+    @Environment(\.readingContentWidth) private var readingContentWidth
+    @State private var headerScroll = PlaylistHeaderScroll()
+    @State private var palette: ArtworkPalette?
+    @State private var coverIsUnderStatusBar = true
+
+    private var navigationColorScheme: ColorScheme? {
+        guard !usesTabletLayout, !isPhoneLandscape, coverIsUnderStatusBar, let palette else { return nil }
+        return palette.isDark ? .dark : .light
+    }
+
+    var body: some View {
+        GeometryReader { geometry in
+            content(width: geometry.size.width, topInset: geometry.safeAreaInsets.top)
+                .ignoresSafeArea(.container, edges: usesTabletLayout || isPhoneLandscape ? [] : .top)
+                .navigationTitle(summary.name)
+                .hiddenNavigationTitle()
+                .toolbar { navigationControls }
+                .toolbarColorScheme(navigationColorScheme, for: .navigationBar)
+                // No system haze over the cover: the bar follows the art instead, and the haze returns
+                // once the page has scrolled past the cover.
+                .scrollEdgeEffectHidden(coverIsUnderStatusBar && !usesTabletLayout && !isPhoneLandscape, for: .top)
+                .onScrollGeometryChange(for: Bool.self) { scrollGeometry in
+                    !usesTabletLayout && !isPhoneLandscape
+                        && scrollGeometry.contentOffset.y + scrollGeometry.contentInsets.top
+                            < PlaylistCoverHeader.portraitCoverHeight(for: geometry.size.width) - geometry.safeAreaInsets.top
+                } action: { _, isUnderStatusBar in
+                    coverIsUnderStatusBar = isUnderStatusBar
+                }
+                .onScrollGeometryChange(for: CGFloat.self) { geometry in
+                    max(0, -(geometry.contentOffset.y + geometry.contentInsets.top))
+                } action: { _, distance in
+                    headerScroll.pullDown = distance
+                }
+        }
+        .background(Color(.systemBackground))
+        .task(id: coverURLs.first) {
+            palette = nil
+            let loaded = await ArtworkPalette.load(from: coverURLs.first)
+            guard !Task.isCancelled else { return }
+            palette = loaded
+        }
+    }
+
+    private func content(width: CGFloat, topInset: CGFloat) -> some View {
+        List {
+            PlaylistHeader(
+                title: headerTitle,
+                subtitle: headerSubtitle,
+                coverURLs: coverURLs,
+                width: width,
+                topInset: topInset,
+                pullDown: 0,
+                canPlay: isOrderReady && !rows.isEmpty && !isSaving,
+                play: play,
+                titleMoved: { _ in },
+                sortDescription: sort.subtitle,
+                isPreparingSort: isPreparingSort,
+                scroll: headerScroll
+            )
+            .listRowInsets(EdgeInsets())
+            .listRowSeparator(.hidden)
+            .listRowBackground(Color.clear)
+
+            if detail != nil {
+                ForEach(rows) { row in
+                    PlaylistSongRow(row: row, source: source) { play(row.index, false) }
+                        .equatable()
+                        // The skeleton row can't outlive the list's diff, so each song covers its own placeholder row.
+                        .revealSlot(row.index, over: row.index < 6 ? ShimmerSkeletonRow(index: row.index) : nil)
+                        .padding(.top, row.index == 0 ? 6 : 0)
+                        .disabled(isEditing || !isOrderReady)
+                        .modifier(LovedSongMark(song: row.entry.song, gutterWidth: 16))
+                        .songContextMenu(row.entry.song, swipes: [.leading], swipeGutter: 16)
+                        .deleteDisabled(!canEditEntries)
+                        .moveDisabled(!canEditEntries)
+                        .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
+                        .listRowSeparator(.hidden)
+                        .listRowBackground(Color(.systemBackground))
+                        .onAppear { rowAppeared(row.index) }
+                }
+                .onMove(perform: canEditEntries ? move : nil)
+                .onDelete(perform: canEditEntries ? delete : nil)
+                if hasError {
+                    InlineLoadError(
+                        message: String(localized: "Couldn't load playlist"),
+                        spokenRetryLabel: String(localized: "Try loading playlist again"),
+                        retry: {
+                            if sort.isDefault { loadMore() } else { await retry() }
+                        }
+                    )
+                    .frame(maxWidth: .infinity)
+                    .listRowSeparator(.hidden)
+                    .transition(.opacity)
+                }
+            } else if isLoading {
+                ShimmerSkeleton(showsTitle: false)
+                    .padding(.top, 6)
+                    .accessibilityLabel("Loading playlist")
+                    .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
+                    .listRowSeparator(.hidden)
+                    .listRowBackground(Color(.systemBackground))
+            } else if hasError, isOffline {
+                SavedPagePlaceholder()
+                    .padding(.top, 6)
+                    .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
+                    .listRowSeparator(.hidden)
+                    .listRowBackground(Color(.systemBackground))
+            } else if hasError {
+                InlineLoadError(
+                    message: String(localized: "Couldn't load playlist"),
+                    spokenRetryLabel: String(localized: "Try loading playlist again"), retry: retry
+                )
+                .frame(maxWidth: .infinity)
+                .revealSlot(0)
+                .listRowSeparator(.hidden)
+            }
+        }
+        .placeholderReveal(isPlaceholder: detail == nil && isLoading)
+        .listStyle(.plain)
+        .frame(maxWidth: readingContentWidth)
+        .frame(maxWidth: .infinity)
+        .contentMargins(.top, 0, for: .scrollContent)
+        .environment(\.editMode, .constant(isEditing ? .active : .inactive))
+        .scrollContentBackground(.hidden)
+        .refreshesItself(automatically: !isEditing && !isSaving) {
+            guard !isSaving else { return }
+            await retry()
+        }
+        .tint(SongbirdColor.accent)
+    }
+
+    private var canEditEntries: Bool {
+        supportsEditing && isEditing && sort.isDefault && detail?.canEdit == true && !isSaving && !isRefreshing && !isPreparingSort
+    }
+
+    @ToolbarContentBuilder
+    private var navigationControls: some ToolbarContent {
+        ToolbarItemGroup(placement: .topBarTrailing) {
+            // Sort in the top bar, where every list page keeps it; it was inside the menu beside it.
+            Menu {
+                Picker("Sort by", selection: Binding(
+                    get: { sort.option },
+                    set: { sort = PlaylistSortPreference(option: $0, isReversed: sort.isReversed) }
+                )) {
+                    ForEach(PlaylistSortOption.allCases, id: \.self) { option in
+                        Text(option.title).tag(option)
+                    }
+                }
+                .pickerStyle(.inline)
+                Toggle("Reverse Order", isOn: Binding(
+                    get: { sort.isReversed },
+                    set: { sort = PlaylistSortPreference(option: sort.option, isReversed: $0) }
+                ))
+            } label: {
+                navigationIcon("arrow.up.arrow.down")
+            }
+            .tint(nil)
+            .disabled(isSaving || isRefreshing)
+            .accessibilityLabel("Sort playlist")
+            .accessibilityValue(sort.option.title)
+            Menu {
+                if supportsEditing, detail?.canEdit == true {
+                    Button(isEditing ? String(localized: "Done Editing") : String(localized: "Edit Playlist"), systemImage: isEditing ? "checkmark" : "pencil") {
+                        edit()
+                    }
+                    .disabled(isSaving || isRefreshing || isPreparingSort)
+                    .accessibilityLabel(isEditing ? String(localized: "Done editing playlist") : String(localized: "Edit playlist"))
+                }
+                Button("Add to Queue", systemImage: "text.line.last.and.arrowtriangle.forward", action: addToQueue)
+                    .disabled(!isOrderReady || rows.isEmpty || isSaving)
+                if supportsPins {
+                    Button(isPinned ? String(localized: "Unpin") : String(localized: "Pin to Top"), systemImage: isPinned ? "pin.slash" : "pin", action: togglePin)
+                }
+                Button("Shuffle", systemImage: "shuffle") { play(nil, true) }
+                    .disabled(!isOrderReady || rows.isEmpty || isSaving)
+                PlaylistHideMenuItem(playlist: summary)
+                PlaylistDownloadMenuItems(playlist: summary, detail: detail.flatMap { $0.entries.count >= $0.summary.songCount ? $0 : nil })
+            } label: {
+                navigationIcon("ellipsis")
+            }
+            .tint(nil)
+            .accessibilityLabel("More playlist actions")
+        }
+    }
+
+    private func navigationIcon(_ name: String) -> some View {
+        Image(systemName: name)
+            .foregroundStyle(.primary)
+            .accessibilityHidden(true)
+    }
+}
+
+@MainActor
+@Observable
+private final class PlaylistHeaderScroll {
+    var pullDown: CGFloat = 0
+}
+
+private struct PlaylistHeader: View {
+    let title: String
+    let subtitle: String
+    let coverURLs: [URL]
+    let width: CGFloat
+    let topInset: CGFloat
+    let pullDown: CGFloat
+    let canPlay: Bool
+    let play: @MainActor (Int?, Bool) -> Void
+    let titleMoved: (CGFloat) -> Void
+    var sortDescription: String? = nil
+    var isPreparingSort = false
+    var scroll: PlaylistHeaderScroll? = nil
+    @Environment(\.usesTabletLayout) private var usesTabletLayout
+    @Environment(\.isPhoneLandscape) private var isPhoneLandscape
+    @Environment(\.readingContentWidth) private var readingContentWidth
+    @ScaledMetric(relativeTo: .caption) private var statusHeight = 20
+
+    var body: some View {
+        VStack(spacing: 10) {
+            PlaylistCoverHeader(
+                eyebrow: String(localized: "PLAYLIST"), title: title, subtitle: subtitle,
+                coverURLs: coverURLs, width: width, topInset: topInset,
+                pullDown: scroll?.pullDown ?? pullDown, titleMoved: titleMoved,
+                keepsSubtitleOnOneLine: true,
+                canPlayInLandscape: canPlay,
+                playInLandscape: play
+            )
+            HStack(spacing: 8) {
+                Text(sortDescription ?? " ")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .accessibilityHidden(sortDescription == nil)
+                Spacer(minLength: 0)
+                if isPreparingSort {
+                    LoadingDots(size: .small)
+                        .controlSize(.mini)
+                        .accessibilityLabel("Loading playlist order")
+                }
+            }
+            .frame(height: statusHeight)
+            .padding(.horizontal, 16)
+            .frame(maxWidth: readingContentWidth)
+            if !isPhoneLandscape {
+                PlaylistPlaybackButtons(title: title, canPlay: canPlay, play: play)
+                    .padding(.horizontal, 16)
+                    .frame(maxWidth: usesTabletLayout ? 900 : .infinity)
+            }
+        }
+    }
+}
+
+/// The scrolling artwork and title shared by mix and playlist pages.
+struct PlaylistCoverHeader: View {
+    let eyebrow: String
+    let title: String
+    let subtitle: String
+    let coverURLs: [URL]
+    let width: CGFloat
+    let topInset: CGFloat
+    let pullDown: CGFloat
+    let titleMoved: (CGFloat) -> Void
+    var keepsSubtitleOnOneLine = false
+    var canPlayInLandscape = false
+    var playInLandscape: @MainActor (Int?, Bool) -> Void = { _, _ in }
+    @Environment(\.self) private var environment
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.usesTabletLayout) private var usesTabletLayout
+    @Environment(\.isPhoneLandscape) private var isPhoneLandscape
+
+    private var background: Color { Color(.systemBackground) }
+    private var coverSize: CGFloat { max(1, usesTabletLayout ? min(width, 420) : width) }
+    private var coverHeight: CGFloat {
+        usesTabletLayout || isPhoneLandscape ? coverSize : Self.portraitCoverHeight(for: coverSize)
+    }
+
+    static func portraitCoverHeight(for width: CGFloat) -> CGFloat {
+        (max(1, width) * 1.15).rounded()
+    }
+
+    private var secondaryText: Color {
+        let text = Color.secondary.resolve(in: environment)
+        let page = background.resolve(in: environment)
+        // Check the remaining artwork at both luminance extremes behind the text fade.
+        for artwork in [Float(0), Float(1)] {
+            let red = page.red * 0.96 + artwork * 0.04
+            let green = page.green * 0.96 + artwork * 0.04
+            let blue = page.blue * 0.96 + artwork * 0.04
+            let backdrop = luminance(red, green, blue)
+            let foreground = luminance(
+                text.red * text.opacity + red * (1 - text.opacity),
+                text.green * text.opacity + green * (1 - text.opacity),
+                text.blue * text.opacity + blue * (1 - text.opacity)
+            )
+            if (max(foreground, backdrop) + 0.05) / (min(foreground, backdrop) + 0.05) < 4.5 {
+                return .primary.opacity(0.6)
+            }
+        }
+        return .secondary
+    }
+
+    private func luminance(_ red: Float, _ green: Float, _ blue: Float) -> Double {
+        func linear(_ component: Float) -> Double {
+            let value = Double(component)
+            return value <= 0.04045 ? value / 12.92 : pow((value + 0.055) / 1.055, 2.4)
+        }
+        return 0.2126 * linear(red) + 0.7152 * linear(green) + 0.0722 * linear(blue)
+    }
+
+    var body: some View {
+        if isPhoneLandscape {
+            PhoneLandscapeHeader {
+                PlaylistMosaic(urls: coverURLs)
+                    .clipShape(.rect(cornerRadius: SongbirdRadius.cover))
+            } information: {
+                VStack(alignment: .leading, spacing: 16) {
+                    details
+                    PlaylistPlaybackButtons(title: title, canPlay: canPlayInLandscape, play: playInLandscape)
+                }
+            }
+        } else if usesTabletLayout {
+            VStack(alignment: .leading, spacing: 0) {
+                cover
+                details
+                    .padding(.horizontal, SongbirdSpacing.page)
+                    .padding(.bottom, 14)
+            }
+            .frame(width: coverSize)
+            .frame(maxWidth: .infinity)
+        } else {
+            details
+                .background {
+                    GeometryReader { geometry in
+                        // Protect the entire text block, including wrapped accessibility text.
+                        LinearGradient(
+                            stops: [
+                                .init(color: .clear, location: 0),
+                                .init(color: background.opacity(0.96), location: min(1, 32 / max(1, geometry.size.height))),
+                                .init(color: background, location: 1),
+                            ],
+                            startPoint: .top, endPoint: .bottom
+                        )
+                    }
+                    .padding(.horizontal, -SongbirdSpacing.page)
+                    .padding(.top, -32)
+                    .padding(.bottom, -14)
+                }
+                .padding(.horizontal, SongbirdSpacing.page)
+                .padding(.bottom, 14)
+                .padding(.top, topInset + 16)
+                .frame(width: coverSize)
+                .frame(minHeight: coverHeight, alignment: .bottomLeading)
+                .background(alignment: .top) { cover }
+        }
+    }
+
+    private var cover: some View {
+        PlaylistMosaic(urls: coverURLs)
+            .frame(width: coverHeight, height: coverHeight)
+            .frame(width: coverSize, height: coverHeight)
+            .clipped()
+            .overlay {
+                LinearGradient(
+                    stops: usesTabletLayout ? [
+                        .init(color: .clear, location: 0.5),
+                        .init(color: background.opacity(0.55), location: 0.72),
+                        .init(color: background, location: 1),
+                    ] : [
+                        .init(color: .clear, location: 0),
+                        .init(color: .clear, location: 0.68),
+                        .init(color: background.opacity(0.7), location: 0.84),
+                        .init(color: background, location: 1),
+                    ],
+                    startPoint: .top, endPoint: .bottom
+                )
+            }
+            .scaleEffect(reduceMotion ? 1 : 1 + pullDown / coverHeight, anchor: .bottom)
+            .accessibilityHidden(true)
+    }
+
+    private var details: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text(eyebrow)
+                .font(.caption2.bold())
+                .tracking(1.2)
+                .foregroundStyle(.primary.opacity(0.75))
+            Text(title)
+                .font(.largeTitle.weight(.heavy))
+                .tracking(-0.5)
+                .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
+                .padding(.top, 4)
+                .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxY } action: { titleMoved($0) }
+            Text(subtitle)
+                .font(.subheadline)
+                .foregroundStyle(secondaryText)
+                .lineLimit(isPhoneLandscape || dynamicTypeSize.isAccessibilitySize ? nil : 1)
+                .padding(.top, 6)
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .foregroundStyle(.primary)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(eyebrow), \(title), \(subtitle)")
+        .accessibilityAddTraits(.isHeader)
+    }
+}
+
+/// Play and Shuffle on every page about one thing: a playlist, a mix, a genre, an album, an artist, a decade
+/// (one pair since 2026-11-30). Equal widths, Play in the accent, 48 points high;
+/// they stack at the accessibility text sizes.
+struct PlaylistPlaybackButtons: View {
+    let title: String
+    let canPlay: Bool
+    /// The page is gathering the songs a press asked for: dots stand in Play's icon and neither button answers.
+    var isPreparing = false
+    let play: @MainActor (Int?, Bool) -> Void
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @ScaledMetric(relativeTo: .body) private var buttonSize = 16
+
+    var body: some View {
+        let layout = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(spacing: 12))
+            : AnyLayout(HStackLayout(spacing: 12))
+        // At the accessibility sizes the buttons are stacked and as tall as their words need: held to the fixed
+        // height, the glass grew past its frame and Play ran into Shuffle.
+        let height = max(48, buttonSize + 24)
+        let tallest: CGFloat? = dynamicTypeSize.isAccessibilitySize ? nil : height
+        GlassEffectContainer(spacing: 12) {
+            layout {
+                Button { play(0, false) } label: {
+                    actionLabel(String(localized: "Play"), icon: "play.fill", weight: .bold, isWaiting: isPreparing)
+                }
+                .buttonStyle(.glassProminent)
+                // The artist page's Play, the swipe pills and the All chip: one accent, with its own text color
+                // (it was the deeper violet with white text here).
+                .tint(SongbirdColor.accent)
+                .foregroundStyle(SongbirdColor.onAccent)
+                .frame(maxWidth: .infinity)
+                .frame(minHeight: height, maxHeight: tallest)
+                .accessibilityLabel("Play \(title)")
+                .accessibilityValue(isPreparing ? String(localized: "Loading songs") : "")
+                Button { play(nil, true) } label: {
+                    actionLabel(String(localized: "Shuffle"), icon: "shuffle", weight: .semibold)
+                }
+                .buttonStyle(.glass)
+                .tint(nil)
+                .frame(maxWidth: .infinity)
+                .frame(minHeight: height, maxHeight: tallest)
+                .accessibilityLabel("Shuffle \(title)")
+            }
+            .buttonSizing(.flexible)
+            .buttonBorderShape(.capsule)
+            .controlSize(.large)
+            .disabled(!canPlay || isPreparing)
+        }
+    }
+
+    private func actionLabel(_ text: String, icon: String, weight: Font.Weight, isWaiting: Bool = false) -> some View {
+        HStack(spacing: 8) {
+            if isWaiting {
+                LoadingDots(size: .small, color: SongbirdColor.onAccent)
+                    .accessibilityHidden(true)
+            } else {
+                Image(systemName: icon)
+                    .font(.system(size: icon == "shuffle" ? 18 : 16, weight: weight))
+                    .accessibilityHidden(true)
+            }
+            Text(text)
+        }
+        .font(.system(size: buttonSize, weight: weight))
+        .frame(maxWidth: .infinity)
+    }
+}
+
+private struct PlaylistSongRow: View, Equatable {
+    let row: PlaylistDisplayRow
+    let source: LibrarySourceID?
+    let play: () -> Void
+    @Environment(AccountManager.self) private var accounts: AccountManager?
+    @Environment(\.usesTabletLayout) private var usesTabletLayout
+
+    private var song: LibraryTrack { row.entry.song }
+
+    nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.row == rhs.row && lhs.source == rhs.source
+    }
+
+    var body: some View {
+        HStack(spacing: 0) {
+            button
+            SongRowMoreButton(song: song)
+        }
+        .overlay(alignment: .bottom) {
+            Rectangle()
+                .fill(Color(.separator))
+                .frame(height: 0.5)
+                .padding(.leading, 56)
+        }
+    }
+
+    private var button: some View {
+        Button(action: play) {
+            SongRowLabel(
+                song: song, subtitle: row.subtitle, keepsToOneLine: true,
+                // Facts arrive later; reserve the source and kept-copy width before they do.
+                accessoryWidth: accounts?.currentMusicConnection?.isAllstarr == true ? 52 : 0
+            )
+        }
+        .buttonStyle(.plain)
+        .hoverEffect(.highlight, isEnabled: usesTabletLayout)
+        .foregroundStyle(.primary)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(row.accessibilityLabel)
+        .accessibilityHint("Play from this song")
+    }
+}
+
+
+#if DEBUG
+private struct PlaylistPreviewContent: View {
+    @Environment(\.usesTabletLayout) private var usesTabletLayout
+    @Environment(\.isPhoneLandscape) private var isPhoneLandscape
+
+    var body: some View {
+        NavigationStack {
+            GeometryReader { geometry in
+                ScrollView {
+                    VStack(spacing: 0) {
+                        PlaylistHeader(
+                            title: "Night Drives",
+                            subtitle: "32 songs · 2 hr 4 min · Updated Oct 28", coverURLs: [],
+                            width: geometry.size.width, topInset: geometry.safeAreaInsets.top, pullDown: 0,
+                            canPlay: true, play: { _, _ in }, titleMoved: { _ in }
+                        )
+                        SongRowsPreview {
+                            PlaylistSongRow(row: PlaylistDisplayRow(
+                                entry: PlaylistDetail.Entry(id: "kindling-entry", song: LibraryTrack(track: PlayableTrack(
+                                    id: "kindling", title: "Kindling", artist: "The Lantern Choir", album: "Ember Season", duration: 238
+                                ), isFavorite: true)), index: 0
+                            ), source: nil) {}
+                                .modifier(LovedSongMark(song: LibraryTrack(track: PlayableTrack(
+                                    id: "kindling", title: "Kindling", artist: "The Lantern Choir", duration: 238
+                                ), isFavorite: true), gutterWidth: 16))
+                        }
+                            .padding(.horizontal, 16)
+                            .padding(.top, 6)
+                            .frame(maxWidth: usesTabletLayout ? 900 : .infinity)
+                    }
+                }
+                .contentMargins(.top, 0, for: .scrollContent)
+                .ignoresSafeArea(.container, edges: usesTabletLayout || isPhoneLandscape ? [] : .top)
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbarBackground(.hidden, for: .navigationBar)
+                .scrollEdgeEffectStyle(.soft, for: .top)
+            }
+            .background(Color(.systemBackground))
+        }
+    }
+}
+
+#Preview("Playlist header") {
+    PlaylistPreviewContent()
+        .preferredColorScheme(.light)
+}
+
+#Preview("Playlist · Dark") {
+    PlaylistPreviewContent()
+        .preferredColorScheme(.dark)
+}
+
+#Preview("Playlist · Landscape", traits: .fixedLayout(width: 844, height: 390)) {
+    PlaylistPreviewContent()
+        .environment(\.verticalSizeClass, .compact)
+        .preferredColorScheme(.dark)
+}
+
+#Preview("Playlist · Accessibility") {
+    PlaylistPreviewContent()
+        .environment(\.dynamicTypeSize, .accessibility5)
+        .preferredColorScheme(.dark)
+}
+
+#Preview("Playlist · iPad", traits: .fixedLayout(width: 1_024, height: 1_000)) {
+    PlaylistPreviewContent()
+        .environment(\.usesTabletLayout, true)
+}
+#endif

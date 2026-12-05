@@ -1,0 +1,30 @@
+# macOS
+.DS_Store
+
+# Xcode
+xcuserdata/
+*.xcuserstate
+DerivedData/
+build/
+
+# Tuist (projects are generated from the manifests)
+*.xcodeproj
+*.xcworkspace
+Derived/
+.build/
+Tuist/.build
+
+# Swift Package Manager
+.swiftpm/
+
+__pycache__/
+
+# Local secrets, signing and test accounts never live in the repo
+*.env
+*.p8
+*.mobileprovision
+
+# Documentation: only the files listed here belong to the project
+/docs/*
+!/docs/ARCHITECTURE.md
+!/docs/images/

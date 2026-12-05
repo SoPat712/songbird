@@ -1,0 +1,131 @@
+import CryptoKit
+import Foundation
+import SongbirdModels
+import SubsonicAPI
+
+/// Native token-and-salt authentication for Subsonic and OpenSubsonic accounts.
+public struct SubsonicAuthClient: ServerAuthenticating {
+    private let transport: (any HTTPTransport)?
+    private let securityPolicy: TransportSecurityPolicy
+
+    /// Creates an authenticator using the native API transport or an injected test transport.
+    public init(
+        transport: (any HTTPTransport)? = nil,
+        securityPolicy: TransportSecurityPolicy = TransportSecurityPolicy()
+    ) {
+        self.transport = transport
+        self.securityPolicy = securityPolicy
+    }
+
+    /// Restricts authentication and redirects to the permissions confirmed during sign-in.
+    public func withTransportSecurityPolicy(_ policy: TransportSecurityPolicy) -> any ServerAuthenticating {
+        SubsonicAuthClient(transport: transport, securityPolicy: policy)
+    }
+
+    /// Verifies a native signed ping before returning credentials for secure account storage.
+    public func signIn(at address: URL, username: String, password: String) async throws -> SignInResult {
+        let connection = try await authenticate(at: address, username: username, credentials: .password(password))
+        let summary = try await SubsonicServerProbe(transport: transport).summary(at: address, securityPolicy: securityPolicy)
+        return SignInResult(
+            serverId: summary.id, userId: connection.username, userName: connection.username,
+            accessToken: try StoredSubsonicCredentials.encode(.password(password))
+        )
+    }
+
+    func authenticate(at address: URL, username: String, credentials: SubsonicCredentials) async throws -> SubsonicConnection {
+        try securityPolicy.validate(address)
+        guard address.user == nil, address.password == nil, !username.isEmpty else { throw ServerError.wrongCredentials }
+        let underlying = transport ?? SubsonicSessionTransport(session: .api, securityPolicy: securityPolicy)
+        let connection = SubsonicConnection(
+            baseURL: address, username: username, credentials: credentials, securityPolicy: securityPolicy,
+            transport: AccountSubsonicTransport(underlying: underlying)
+        )
+        do {
+            _ = try await connection.loadCapabilities()
+            try Task.checkCancellation()
+            return connection
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch let error as SwiftSonicError where error.isAuthenticationFailure {
+            throw ServerError.wrongCredentials
+        } catch SubsonicLibraryError.apiKeyAuthenticationUnavailable {
+            throw SubsonicLibraryError.apiKeyAuthenticationUnavailable
+        } catch {
+            // Native error payloads and URL-loading errors may carry signed URLs or server text.
+            throw ServerError.serverProblem
+        }
+    }
+}
+
+// The versioned payload is written only to TokenStore, never to database settings or account rows.
+enum StoredSubsonicCredentials {
+    private struct Payload: Codable, CustomStringConvertible, CustomDebugStringConvertible {
+        let version: Int
+        let kind: String
+        let secret: String
+        var description: String { "StoredSubsonicCredentials(***)" }
+        var debugDescription: String { description }
+    }
+
+    private static let prefix = "songbird.subsonic.v1."
+
+    static func isStoredCredential(_ token: String?) -> Bool { token?.hasPrefix(prefix) == true }
+
+    // Native secrets use a version-5 UUID namespace, separate from ordinary version-4 account token keys.
+    static func storageID(for accountId: UUID) -> UUID {
+        let namespace = "me.joshpatra.songbird.subsonic.credentials.v1.\(accountId.uuidString.lowercased())"
+        var bytes = Array(SHA256.hash(data: Data(namespace.utf8)).prefix(16))
+        bytes[6] = (bytes[6] & 0x0f) | 0x50
+        bytes[8] = (bytes[8] & 0x3f) | 0x80
+        return UUID(uuid: (
+            bytes[0], bytes[1], bytes[2], bytes[3], bytes[4], bytes[5], bytes[6], bytes[7],
+            bytes[8], bytes[9], bytes[10], bytes[11], bytes[12], bytes[13], bytes[14], bytes[15]
+        ))
+    }
+
+    static func encode(_ credentials: SubsonicCredentials) throws -> String {
+        let payload: Payload
+        switch credentials {
+        case .password(let value): payload = Payload(version: 1, kind: "password", secret: value)
+        case .apiKey(let value): payload = Payload(version: 1, kind: "apiKey", secret: value)
+        }
+        return prefix + (try JSONEncoder().encode(payload)).base64EncodedString()
+    }
+
+    static func decode(_ token: String?) -> SubsonicCredentials? {
+        guard let token, token.hasPrefix(prefix), let data = Data(base64Encoded: String(token.dropFirst(prefix.count))),
+              let payload = try? JSONDecoder().decode(Payload.self, from: data), payload.version == 1 else { return nil }
+        switch payload.kind {
+        case "password": return .password(payload.secret)
+        case "apiKey": return payload.secret.isEmpty ? nil : .apiKey(payload.secret)
+        default: return nil
+        }
+    }
+}
+
+// Strip server-provided failure text before the native client's capability-discovery logging can see it.
+struct AccountSubsonicTransport: HTTPTransport {
+    let underlying: any HTTPTransport
+
+    func data(for request: URLRequest) async throws -> (Data, HTTPURLResponse) {
+        let result: (Data, HTTPURLResponse)
+        do {
+            result = try await underlying.data(for: request)
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch let error as URLError {
+            throw URLError(error.code)
+        } catch {
+            throw URLError(.badServerResponse)
+        }
+        guard var root = try? JSONSerialization.jsonObject(with: result.0) as? [String: Any],
+              var response = root["subsonic-response"] as? [String: Any],
+              let failure = response["error"] as? [String: Any] else { return result }
+        response["error"] = [
+            "code": failure["code"] ?? 0,
+            "message": "The server could not complete this request."
+        ]
+        root["subsonic-response"] = response
+        return ((try? JSONSerialization.data(withJSONObject: root)) ?? result.0, result.1)
+    }
+}

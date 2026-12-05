@@ -1,0 +1,468 @@
+import SongbirdModels
+import DesignSystem
+import ServerKit
+import SwiftUI
+
+enum SearchFilter: String, CaseIterable {
+    case all = "All"
+    case songs = "Songs"
+    case lyrics = "Lyrics"
+    case albums = "Albums"
+    case artists = "Artists"
+
+    var title: String {
+        switch self {
+        case .all: String(localized: "All", comment: "Browse or filter label.")
+        case .songs: String(localized: "Songs", comment: "Browse or filter label.")
+        case .lyrics: String(localized: "Lyrics", comment: "Browse or filter label.")
+        case .albums: String(localized: "Albums", comment: "Browse or filter label.")
+        case .artists: String(localized: "Artists", comment: "Browse or filter label.")
+        }
+    }
+
+    func includes(_ hit: SearchHit) -> Bool {
+        switch (self, hit) {
+        case (.all, _), (.songs, .song), (.albums, .album), (.artists, .artist): true
+        default: false
+        }
+    }
+}
+
+struct SearchResultsContent: View {
+    let query: String
+    let results: SearchResults?
+    let isLoading: Bool
+    let hasError: Bool
+    let supportsLyricsSearch: Bool
+    @Binding var filter: SearchFilter
+    let playingID: String?
+    let open: @MainActor (SearchHit) -> Void
+    let play: @MainActor (SearchHit) -> Void
+    let retry: @MainActor () -> Void
+    var lyricHits: [LyricSearchHit] = []
+    var lyricArtworkURLs: [String: URL] = [:]
+    /// The All tab's Lyrics section, under the top result.
+    var allLyrics: [LyricSearchHit] = []
+    var allLyricArtworkURLs: [String: URL] = [:]
+    /// The All tab's lyric answer is still on its way.
+    var awaitsAllLyrics = false
+    var lyricPlayingID: String?
+    var playLyric: @MainActor (LyricSearchHit, Bool) -> Void = { _, _ in }
+    /// The Lyrics tab's second group: songs found by lyrics services.
+    var serviceLyrics = ServiceLyricGroup()
+    var isSearchingServices = false
+    var rankedSnapshot: RankedSearchSnapshot?
+    /// Nil on plain Jellyfin, where search has no service marks.
+    var libraryProvider: AllstarrProvider?
+    /// The current search has run for more than 0.6 s; quicker ones show no progress line at all.
+    @State private var isSlow = false
+    @Environment(\.usesTabletLayout) private var usesTabletLayout
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var isTouchingResults = false
+    @State private var isScrollingResults = false
+    @State private var resultsAreAtTop = true
+    @State private var scrollPosition = ScrollPosition(edge: .top)
+
+    private var displayHits: [SearchHit] {
+        searchDisplayHits(results: results, sections: rankedSnapshot?.sections)
+    }
+
+    private var hits: [SearchHit] { displayHits.filter(filter.includes) }
+
+    private var top: SearchHit? {
+        filter == .all ? searchTopResult(query: query, proposed: results?.top, hits: displayHits) : nil
+    }
+    private var resultIDs: [String] { [top?.id].compactMap { $0 } + hits.map(\.id) }
+    /// What stands at the top of All as things are now; the rows show it once the list rests at the top.
+    private var lead: SearchLead? {
+        guard filter == .all else { return nil }
+        return searchLead(
+            query: query, top: top, lyrics: supportsLyricsSearch ? allLyrics : [],
+            awaitsLyrics: supportsLyricsSearch && awaitsAllLyrics
+        )
+    }
+    /// A top result that waits for the lyric answer isn't on screen yet, so it doesn't count.
+    private var hasResults: Bool { !hits.isEmpty || lead != nil || !allLyrics.isEmpty }
+    /// Nothing to show yet and something still being asked: the placeholder stands for all of it. It used to go
+    /// when the library answered with nothing, and "Searching your services…" then stood alone at the top until
+    /// the services' results pushed it to the bottom.
+    private var awaitsFirstResults: Bool {
+        (isLoading || isSearchingServices || (filter == .all && awaitsAllLyrics)) && !hasResults && !hasError
+    }
+    /// The line under the results that says more are being looked for. Only once a search has run for a while, so
+    /// typing never shifts or flashes what is already on screen, and only under results: it has
+    /// one place, the end of the list.
+    private var showsProgressLine: Bool { isSlow && hasResults && (isSearchingServices || isLoading) }
+
+    private func provider(for hit: SearchHit) -> SearchResultOrigin? {
+        guard let source = results?.sources[hit.id] else { return nil }
+        return SearchResultOrigin(
+            provider: source.searchProvider(library: libraryProvider),
+            alsoOn: source.alsoOn.map { $0.searchProvider(library: libraryProvider) }, source: source
+        )
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            filters
+            ScrollView {
+                LazyVStack(spacing: 0) {
+                    if filter == .lyrics && supportsLyricsSearch {
+                        LyricSearchResults(
+                            query: query, hits: lyricHits, artworkURLs: lyricArtworkURLs,
+                            isLoading: isLoading, hasError: hasError, playingID: lyricPlayingID,
+                            play: playLyric, retry: retry, services: serviceLyrics
+                        )
+                    } else {
+                        PlaceholderReveal(isPlaceholder: awaitsFirstResults, spacing: 14) {
+                            resultsList
+                        } placeholder: {
+                            ShimmerSkeleton(showsTitle: false)
+                                .padding(.horizontal, 16)
+                                .accessibilityLabel("Searching")
+                        }
+                        if showsProgressLine {
+                            HStack(spacing: 8) {
+                                LoadingDots(size: .small, color: .secondary).accessibilityHidden(true)
+                                Text(isSearchingServices ? "Searching your services…" : "Searching…")
+                                    .font(.footnote).foregroundStyle(.secondary)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 8)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .accessibilityElement(children: .combine)
+                            .transition(.opacity)
+                        }
+                    }
+                }
+                .padding(.bottom, 20)
+                .frame(maxWidth: usesTabletLayout ? 900 : .infinity)
+                .frame(maxWidth: .infinity)
+                .animation(reduceMotion ? nil : SongbirdMotion.quick, value: showsProgressLine)
+            }
+            // Nothing on screen moves under a finger. Watched without taking part: a SwiftUI drag gesture here
+            // let a song's tap through beside its touch-and-hold menu (`PassiveTouchObserver`).
+            .gesture(PassiveTouchObserver { touching in
+                if isTouchingResults != touching { isTouchingResults = touching }
+                #if DEBUG
+                // `-SongbirdDebugSearchTouch`: says on stderr when a finger lands on the results and leaves.
+                if ProcessInfo.processInfo.arguments.contains("-SongbirdDebugSearchTouch") {
+                    FileHandle.standardError.write(Data("SEARCHTOUCH \(touching)\n".utf8))
+                }
+                #endif
+            })
+            .onScrollPhaseChange { _, phase in
+                isScrollingResults = phase == .tracking || phase == .interacting || phase == .decelerating
+            }
+            .onScrollGeometryChange(for: Bool.self) { geometry in
+                geometry.contentOffset.y + geometry.contentInsets.top <= 1
+            } action: { _, atTop in
+                resultsAreAtTop = atTop
+            }
+            .scrollPosition($scrollPosition)
+            .defaultScrollAnchor(.top, for: .sizeChanges)
+            // Looking through the results puts the keyboard away.
+            .scrollDismissesKeyboard(.immediately)
+            // Reordering a finished search must never make the scroll view follow a moved result.
+            .onChange(of: resultIDs) {
+                guard resultsAreAtTop, !isTouchingResults, !isScrollingResults else { return }
+                Task { @MainActor in scrollPosition.scrollTo(edge: .top) }
+            }
+            .onChange(of: filter) { scrollPosition.scrollTo(edge: .top) }
+            .onChange(of: query) { scrollPosition.scrollTo(edge: .top) }
+            .environment(\.searchRefresh, retry)
+            .task(id: isLoading || isSearchingServices) {
+                guard isLoading || isSearchingServices else {
+                    isSlow = false
+                    return
+                }
+                do { try await Task.sleep(for: .milliseconds(600)) } catch { return }
+                isSlow = true
+            }
+        }
+        .padding(.top, 6)
+        .frame(maxWidth: usesTabletLayout ? 900 : .infinity)
+        .phoneLandscapeReadingWidth()
+        .frame(maxWidth: .infinity)
+    }
+
+    @ViewBuilder private var resultsList: some View {
+        RankedSearchRows(
+            query: query, hits: hits, top: top, filter: filter, playingID: playingID,
+            isInteracting: isTouchingResults || isScrollingResults, isAtTop: resultsAreAtTop,
+            isFinished: rankedSnapshot?.done == true || !isSearchingServices,
+            showsEmpty: !isLoading && !isSearchingServices && !hasError && !(filter == .all && awaitsAllLyrics),
+            provider: { provider(for: $0) }, open: open, play: play,
+            seeAll: { filter = $0 },
+            lyrics: filter == .all && supportsLyricsSearch ? allLyrics : [], lyricArtworkURLs: allLyricArtworkURLs,
+            awaitsLyrics: filter == .all && supportsLyricsSearch && awaitsAllLyrics,
+            lyricPlayingID: lyricPlayingID, playLyric: playLyric
+        )
+        .id("\(query)-\(filter.rawValue)")
+
+        if hasError {
+            PageLoadError(
+                title: String(localized: "Couldn't load results"),
+                spokenRetryLabel: String(localized: "Try searching again"), retry: { retry() }
+            )
+        }
+    }
+
+    private var filters: some View {
+        FilterChips(
+            options: SearchFilter.allCases.filter { $0 != .lyrics || supportsLyricsSearch }, selection: $filter,
+            animates: false
+        ) { $0.title }
+        // The row keeps the room its 44-point chips had before they shared a view with the other chip rows.
+        .padding(.vertical, 4)
+        .padding(.bottom, 8)
+    }
+}
+
+private struct RankedSearchRows: View {
+    let query: String
+    let hits: [SearchHit]
+    let top: SearchHit?
+    let filter: SearchFilter
+    let playingID: String?
+    let isInteracting: Bool
+    let isAtTop: Bool
+    let isFinished: Bool
+    let showsEmpty: Bool
+    let provider: @MainActor (SearchHit) -> SearchResultOrigin?
+    let open: @MainActor (SearchHit) -> Void
+    let play: @MainActor (SearchHit) -> Void
+    let seeAll: @MainActor (SearchFilter) -> Void
+    /// Songs whose lyrics hold what was typed, for the section under the top result.
+    let lyrics: [LyricSearchHit]
+    let lyricArtworkURLs: [String: URL]
+    /// The lyric answer hasn't come yet; the top of the tab may wait for it (`searchLead`).
+    let awaitsLyrics: Bool
+    let lyricPlayingID: String?
+    let playLyric: @MainActor (LyricSearchHit, Bool) -> Void
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var shown: [SearchHit]
+    @State private var shownTop: SearchHit?
+    /// The Lyrics section as it stands; like the top result it changes only while the list rests at the top.
+    @State private var shownLyrics: [LyricSearchHit]
+    @State private var shownAwaitsLyrics: Bool
+    @State private var freezesOrder = false
+    @State private var returnedToTop = false
+
+    init(
+        query: String, hits: [SearchHit], top: SearchHit?, filter: SearchFilter, playingID: String?,
+        isInteracting: Bool, isAtTop: Bool, isFinished: Bool, showsEmpty: Bool,
+        provider: @escaping @MainActor (SearchHit) -> SearchResultOrigin?,
+        open: @escaping @MainActor (SearchHit) -> Void, play: @escaping @MainActor (SearchHit) -> Void,
+        seeAll: @escaping @MainActor (SearchFilter) -> Void,
+        lyrics: [LyricSearchHit] = [], lyricArtworkURLs: [String: URL] = [:], awaitsLyrics: Bool = false,
+        lyricPlayingID: String? = nil,
+        playLyric: @escaping @MainActor (LyricSearchHit, Bool) -> Void = { _, _ in }
+    ) {
+        self.query = query
+        self.hits = hits
+        self.top = top
+        self.filter = filter
+        self.playingID = playingID
+        self.isInteracting = isInteracting
+        self.isAtTop = isAtTop
+        self.isFinished = isFinished
+        self.showsEmpty = showsEmpty
+        self.provider = provider
+        self.open = open
+        self.play = play
+        self.seeAll = seeAll
+        self.lyrics = lyrics
+        self.lyricArtworkURLs = lyricArtworkURLs
+        self.awaitsLyrics = awaitsLyrics
+        self.lyricPlayingID = lyricPlayingID
+        self.playLyric = playLyric
+        _shown = State(initialValue: hits)
+        _shownTop = State(initialValue: top)
+        _shownLyrics = State(initialValue: lyrics)
+        _shownAwaitsLyrics = State(initialValue: awaitsLyrics)
+        _freezesOrder = State(initialValue: isInteracting || !isAtTop)
+    }
+
+    var body: some View {
+        LazyVStack(spacing: 0) {
+            switch filter {
+            case .all:
+                let lead = searchLead(query: query, top: shownTop, lyrics: shownLyrics, awaitsLyrics: shownAwaitsLyrics)
+                if let top = lead?.result {
+                    SearchTopResult(
+                        hit: top, provider: provider(top), isLoading: playingID == top.id,
+                        open: { open(top) }, play: { play(top) }
+                    )
+                    .padding(.horizontal, 16)
+                    .padding(.top, 6)
+                    .padding(.bottom, 4)
+                    .revealSlot(0)
+                    .transition(.opacity)
+                } else if let line = lead?.lyric {
+                    // The song whose lyrics hold the typed line leads, as it does on the Lyrics tab.
+                    LyricSearchBestMatch(
+                        hit: line, artworkURL: lyricArtworkURLs[line.id], isPreparingPlayback: lyricPlayingID == line.id,
+                        play: { playLyric(line, $0) }
+                    )
+                    .padding(.horizontal, 16)
+                    .padding(.top, 6)
+                    .padding(.bottom, 4)
+                    .revealSlot(0)
+                    .transition(.opacity)
+                }
+                // A typed line's song, with the line: the answer when the words aren't in any name.
+                // See all opens the Lyrics tab, which also asks the lyrics services.
+                let listedLyrics = shownLyrics.filter { $0.id != lead?.lyric?.id }
+                if !listedLyrics.isEmpty {
+                    sectionHeader(.lyrics)
+                        .revealSlot(1)
+                        .transition(.opacity)
+                    ForEach(listedLyrics) { hit in
+                        LyricSearchRow(
+                            hit: hit, artworkURL: lyricArtworkURLs[hit.id], hasResolvedLine: true,
+                            play: { playLyric(hit, $0) }
+                        )
+                        .disabled(lyricPlayingID == hit.id)
+                        .padding(.leading, 16)
+                        .padding(.trailing, 4)
+                        .revealSlot(2)
+                        .transition(.opacity)
+                    }
+                }
+                // Each section takes the placeholder's place a moment after the one above it.
+                let sections = searchAllSections(top: lead?.result, hits: shown)
+                ForEach(Array(sections.enumerated()), id: \.element.id) { index, section in
+                    let slot = 1 + index * 3
+                    sectionHeader(section.kind.filter)
+                        .revealSlot(slot)
+                    if section.kind == .songs {
+                        songRows(section.hits, firstSlot: slot + 1)
+                    } else {
+                        ScrollView(.horizontal) {
+                            LazyHStack(alignment: .top, spacing: 12) {
+                                ForEach(section.hits) { hit in
+                                    SearchCoverTile(hit: hit, origin: provider(hit)) { open(hit) }
+                                        .frame(width: 120)
+                                }
+                            }
+                            .padding(.horizontal, 16)
+                        }
+                        .scrollIndicators(.hidden)
+                        .revealSlot(slot + 1)
+                    }
+                }
+            case .songs:
+                songRows(shown, firstSlot: 0)
+            case .albums:
+                LazyVGrid(
+                    columns: Array(repeating: GridItem(.flexible(), spacing: AlbumGrid.columnSpacing, alignment: .top), count: dynamicTypeSize.isAccessibilitySize ? 1 : 2),
+                    alignment: .leading, spacing: AlbumGrid.rowSpacing
+                ) {
+                    ForEach(shown) { hit in
+                        SearchCoverTile(hit: hit, origin: provider(hit), showsSource: true) { open(hit) }
+                    }
+                }
+                .padding(.horizontal, 16)
+                .padding(.top, 8)
+                .revealSlot(0)
+            case .artists:
+                let slots = PlaceholderRevealTiming.standard.slots(for: shown.prefix(12).map(\.id))
+                ForEach(shown) { hit in
+                    SearchArtistRow(hit: hit, origin: provider(hit)) { open(hit) }
+                        .revealSlot(slots[hit.id])
+                }
+                .padding(.leading, 16)
+                .padding(.trailing, 4)
+            case .lyrics: EmptyView()
+            }
+
+            if shown.isEmpty && shownTop == nil && shownLyrics.isEmpty && lyrics.isEmpty && showsEmpty {
+                ContentUnavailableView {
+                    Label("No results for “\(query)”", systemImage: "magnifyingglass")
+                } description: {
+                    Text("Try a different spelling or fewer words.")
+                }
+            }
+        }
+        .onChange(of: hits, initial: true) { applyOrder() }
+        .onChange(of: top) { applyOrder() }
+        .onChange(of: lyrics) { applyOrder() }
+        .onChange(of: awaitsLyrics) { applyOrder() }
+        .onChange(of: isInteracting, initial: true) { _, interacting in
+            if interacting { freezesOrder = true }
+            releaseAtTopIfNeeded()
+        }
+        .onChange(of: isAtTop) { _, atTop in
+            if !atTop { freezesOrder = true }
+            returnedToTop = atTop && freezesOrder
+            releaseAtTopIfNeeded()
+        }
+        .onChange(of: isFinished) { releaseAtTopIfNeeded() }
+    }
+
+    /// Song rows; where they take a placeholder's place, the first few do so one after another from `firstSlot`.
+    @ViewBuilder
+    private func songRows(_ songs: [SearchHit], firstSlot: Int) -> some View {
+        let slots = PlaceholderRevealTiming.standard.slots(for: songs.prefix(12).map(\.id))
+        ForEach(songs) { hit in
+            if case .song(let song) = hit {
+                SearchSongRow(song: song, origin: provider(hit)) { open(hit) }
+                    .revealSlot(firstSlot + slots[hit.id])
+            }
+        }
+        .padding(.leading, 16)
+        .padding(.trailing, 4)
+    }
+
+    private func sectionHeader(_ scope: SearchFilter) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            SectionHeading(title: scope.title, size: .detail)
+            Spacer(minLength: 0)
+            SectionHeadingAction(
+                title: String(localized: "See all"), spokenTitle: String(localized: "See all \(scope.title)")
+            ) { seeAll(scope) }
+            .padding(.vertical, 8)
+        }
+        .padding(.horizontal, 16)
+        .padding(.top, 4)
+    }
+
+    private func applyOrder() {
+        // Freeze reached results until the listener returns to the top; new hits can still join their sections.
+        shown = SearchResultOrder.shown(
+            current: shown, incoming: hits, firstBelowViewport: shown.count,
+            interacting: freezesOrder || isInteracting || !isAtTop
+        )
+        if !freezesOrder && !isInteracting && isAtTop {
+            shownTop = top
+            // The lyric answer comes a moment after the first results; its section, or its song at the top, eases in.
+            if shownLyrics != lyrics || shownAwaitsLyrics != awaitsLyrics {
+                withAnimation(reduceMotion ? nil : SongbirdMotion.small) {
+                    shownLyrics = lyrics
+                    shownAwaitsLyrics = awaitsLyrics
+                }
+            }
+        }
+    }
+
+    private func releaseAtTopIfNeeded() {
+        guard freezesOrder, isAtTop, !isInteracting, returnedToTop || isFinished else { return }
+        freezesOrder = false
+        returnedToTop = false
+        applyOrder()
+    }
+}
+
+private extension SearchSectionKind {
+    /// The tab that shows all of a section.
+    var filter: SearchFilter {
+        switch self {
+        case .songs: .songs
+        case .albums: .albums
+        case .artists: .artists
+        }
+    }
+}

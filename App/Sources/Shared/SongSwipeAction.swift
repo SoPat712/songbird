@@ -1,0 +1,261 @@
+import Foundation
+import Observation
+import SwiftUI
+
+/// One thing a swipe on a song row can do.
+/// The raw values are what Settings saves, so one is never changed.
+///
+/// The queue has one action, Add to Queue: the song goes to the end of the listener's own queue, ahead of the rest
+/// of the album or playlist, and is moved from there in Up Next, as on
+/// Spotify. It was two, Play Next and Play Last; it keeps Play Last's saved
+/// name, and a saved Play Next is read as it.
+enum SongSwipeAction: String, CaseIterable, Identifiable, Sendable {
+    case addToQueue = "playLast"
+    case favorite, addToLibrary, addToPlaylist, goToAlbum, goToArtist, download, startRadio
+    case songDetails
+
+    /// What Play Next was saved as, before the queue had one action.
+    static let retiredPlayNext = "playNext"
+
+    var id: String { rawValue }
+
+    /// The action's name in Settings and for VoiceOver. A row says something closer where the song calls for it
+    /// ("Unfavorite", "Remove Download").
+    var title: String {
+        switch self {
+        case .addToQueue: String(localized: "Add to Queue")
+        case .favorite: String(localized: "Favorite")
+        case .addToLibrary: String(localized: "Add to Library")
+        case .addToPlaylist: String(localized: "Add to Playlist")
+        case .goToAlbum: String(localized: "Go to Album")
+        case .goToArtist: String(localized: "Go to Artist")
+        case .download: String(localized: "Download")
+        case .startRadio: String(localized: "Start Radio")
+        case .songDetails: String(localized: "Song Details")
+        }
+    }
+
+    /// The same glyphs as the long-press menu, except Add to Library, which is Apple Music's plus.
+    var symbol: String {
+        switch self {
+        case .addToQueue: "text.line.last.and.arrowtriangle.forward"
+        case .favorite: "star"
+        case .addToLibrary: "plus"
+        case .addToPlaylist: "text.badge.plus"
+        case .goToAlbum: "square.stack"
+        case .goToArtist: "person"
+        case .download: "arrow.down.circle"
+        case .startRadio: "dot.radiowaves.left.and.right"
+        case .songDetails: "info.circle"
+        }
+    }
+
+    /// The pill's color. Add to Queue is the orange Apple Music gives Play Last; the rest are told apart by colors
+    /// of about the same weight, so a white glyph reads on each.
+    var tint: Color {
+        switch self {
+        case .addToQueue: .orange
+        case .favorite: .pink
+        case .addToLibrary: .blue
+        case .addToPlaylist: .teal
+        case .goToAlbum: .purple
+        case .goToArtist: .brown
+        case .download: .green
+        case .startRadio: .cyan
+        case .songDetails: .gray
+        }
+    }
+
+    /// Apple Music draws Add to Library as a dark pill with the plus in color, not a colored pill.
+    var showsTintedGlyph: Bool { self == .addToLibrary }
+}
+
+/// Which actions a swipe shows on each side of a song row, in order: at most two a side, and none on both. The
+/// first action of a side is the one at the screen's edge, and the one a long swipe runs.
+struct SongSwipeSettings: Equatable, Sendable {
+    enum Side: String, CaseIterable, Identifiable, Sendable {
+        /// The row's leading edge, shown by swiping toward the trailing one (to the right in English).
+        case leading
+        case trailing
+
+        var id: String { rawValue }
+    }
+
+    /// Two a side: with three the swipe grew too big.
+    static let limit = 2
+    static let leadingKey = "songSwipe.leading"
+    static let trailingKey = "songSwipe.trailing"
+
+    /// Apple Music's sides: the queue on one, Add to Library on the other. The first of a side is the one at the
+    /// screen's edge and the one a long swipe runs. The queue's side holds Add to Queue alone, like Spotify's.
+    /// Favorite was here at first and was taken back the same evening; it can still be chosen in Settings.
+    static let standard = SongSwipeSettings(
+        leading: [.addToQueue], trailing: [.addToLibrary, .download]
+    )
+
+    private(set) var leading: [SongSwipeAction]
+    private(set) var trailing: [SongSwipeAction]
+
+    /// Takes the lists as they come and makes them fit: each action once, the leading side first, two a side.
+    init(leading: [SongSwipeAction], trailing: [SongSwipeAction]) {
+        let kept = Self.fitted(leading, without: [])
+        self.leading = kept
+        self.trailing = Self.fitted(trailing, without: kept)
+    }
+
+    /// The saved sides. A side never saved gets its default; one saved empty stays empty. Raw values this build
+    /// doesn't know (an action from a newer one) are dropped.
+    init(defaults: UserDefaults) {
+        self.init(
+            leading: Self.read(Self.leadingKey, from: defaults) ?? Self.standard.leading,
+            trailing: Self.read(Self.trailingKey, from: defaults) ?? Self.standard.trailing
+        )
+    }
+
+    subscript(side: Side) -> [SongSwipeAction] {
+        switch side {
+        case .leading: leading
+        case .trailing: trailing
+        }
+    }
+
+    /// The actions on neither side, in the enum's order: what Settings offers to add.
+    var unused: [SongSwipeAction] {
+        SongSwipeAction.allCases.filter { !leading.contains($0) && !trailing.contains($0) }
+    }
+
+    func side(of action: SongSwipeAction) -> Side? {
+        if leading.contains(action) { return .leading }
+        if trailing.contains(action) { return .trailing }
+        return nil
+    }
+
+    /// Puts an action that is on neither side in another's place, so a full side can be changed without taking
+    /// something off first. Returns whether anything changed.
+    @discardableResult
+    mutating func replace(_ action: SongSwipeAction, with other: SongSwipeAction) -> Bool {
+        guard let side = side(of: action), self.side(of: other) == nil,
+              let index = self[side].firstIndex(of: action) else { return false }
+        var actions = self[side]
+        actions[index] = other
+        set(actions, on: side)
+        return true
+    }
+
+    func canAdd(to side: Side) -> Bool {
+        self[side].count < Self.limit
+    }
+
+    /// Puts an action at the end of a side, taking it off the other side if it was there. False, with nothing
+    /// changed, when the side is full.
+    @discardableResult
+    mutating func add(_ action: SongSwipeAction, to side: Side) -> Bool {
+        if self[side].contains(action) { return true }
+        guard canAdd(to: side) else { return false }
+        remove(action)
+        set(self[side] + [action], on: side)
+        return true
+    }
+
+    mutating func remove(_ action: SongSwipeAction) {
+        leading.removeAll { $0 == action }
+        trailing.removeAll { $0 == action }
+    }
+
+    /// Moves an action up (negative) or down its own side, stopping at the ends.
+    mutating func move(_ action: SongSwipeAction, by steps: Int) {
+        guard let side = side(of: action) else { return }
+        var actions = self[side]
+        guard let index = actions.firstIndex(of: action) else { return }
+        let target = min(actions.count - 1, max(0, index + steps))
+        guard target != index else { return }
+        actions.remove(at: index)
+        actions.insert(action, at: target)
+        set(actions, on: side)
+    }
+
+    /// A list's drag to reorder, with the offsets `onMove` gives.
+    mutating func move(on side: Side, fromOffsets source: IndexSet, toOffset destination: Int) {
+        var actions = self[side]
+        let moving = source.filter { actions.indices.contains($0) }.map { actions[$0] }
+        guard !moving.isEmpty else { return }
+        let target = max(0, min(actions.count, destination))
+        // The destination counts the rows being moved; they leave before the others are counted again.
+        let insertion = target - source.filter { $0 < target }.count
+        actions.removeAll { moving.contains($0) }
+        actions.insert(contentsOf: moving, at: max(0, min(actions.count, insertion)))
+        set(actions, on: side)
+    }
+
+    func save(to defaults: UserDefaults) {
+        defaults.set(leading.map(\.rawValue), forKey: Self.leadingKey)
+        defaults.set(trailing.map(\.rawValue), forKey: Self.trailingKey)
+    }
+
+    private mutating func set(_ actions: [SongSwipeAction], on side: Side) {
+        switch side {
+        case .leading: leading = actions
+        case .trailing: trailing = actions
+        }
+    }
+
+    private static func fitted(_ actions: [SongSwipeAction], without taken: [SongSwipeAction]) -> [SongSwipeAction] {
+        var kept: [SongSwipeAction] = []
+        for action in actions where !taken.contains(action) && !kept.contains(action) && kept.count < limit {
+            kept.append(action)
+        }
+        return kept
+    }
+
+    private static func read(_ key: String, from defaults: UserDefaults) -> [SongSwipeAction]? {
+        defaults.stringArray(forKey: key)?.compactMap {
+            $0 == SongSwipeAction.retiredPlayNext ? .addToQueue : SongSwipeAction(rawValue: $0)
+        }
+    }
+}
+
+/// The swipe settings every song row reads, so a change in Settings shows at once on the rows behind it.
+@MainActor
+@Observable
+final class SongSwipeSettingsStore {
+    static let shared = SongSwipeSettingsStore()
+
+    private(set) var settings: SongSwipeSettings
+    private let defaults: UserDefaults
+
+    init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+        settings = SongSwipeSettings(defaults: defaults)
+    }
+
+    /// Changes the settings and saves them; a change that changes nothing saves nothing.
+    func update(_ change: (inout SongSwipeSettings) -> Void) {
+        var changed = settings
+        change(&changed)
+        guard changed != settings else { return }
+        settings = changed
+        changed.save(to: defaults)
+    }
+
+    func reset() {
+        update { $0 = .standard }
+    }
+}
+
+#if os(iOS)
+extension SongRowSwipeButton {
+    /// An action's pill. A row passes its own title, glyph or color where the song changes them ("Unfavorite",
+    /// a red Remove Download), and says when the action can't run for it.
+    init(
+        _ action: SongSwipeAction, title: String? = nil, symbol: String? = nil, tint: Color? = nil,
+        isEnabled: Bool = true, allowsFullSwipe: Bool = true, isDestructive: Bool = false,
+        perform: @escaping @MainActor () -> Void
+    ) {
+        self.init(
+            id: action.rawValue, title: title ?? action.title, symbol: symbol ?? action.symbol,
+            tint: tint ?? action.tint, style: action.showsTintedGlyph ? .glyph : .filled,
+            isEnabled: isEnabled, allowsFullSwipe: allowsFullSwipe, isDestructive: isDestructive, action: perform
+        )
+    }
+}
+#endif

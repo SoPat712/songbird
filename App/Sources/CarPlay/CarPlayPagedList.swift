@@ -1,0 +1,167 @@
+import CarPlay
+import CarPlayContent
+
+/// A list shown a page at a time, ending in More… while there's more. A list that reaches the car's item limit
+/// continues in a new one rather than growing. Rows already known (a cached page, or a whole album) show
+/// first; the server's first page replaces them in place when it arrives.
+@MainActor
+final class CarPlayPagedList<Item: Identifiable & Hashable & Sendable> where Item.ID == String {
+    typealias Fetch = @MainActor (_ startIndex: Int, _ limit: Int) async throws -> (items: [Item], total: Int)
+    typealias MakeRow = @MainActor (
+        _ context: CarPlayContext, _ item: Item, _ index: Int, _ list: CarPlayPagedList<Item>
+    ) -> CarPlayRow
+
+    static var pageSize: Int { 100 }
+
+    let list: CarPlayList
+    /// Where `items` start in the whole list.
+    let base: Int
+    private(set) var items: [Item]
+    /// The whole list's length, nil until the server says.
+    private(set) var total: Int?
+    /// Called with each first page the server returns, so it can be cached.
+    var onFirstPage: (@MainActor (_ items: [Item], _ total: Int) async -> Void)?
+    private let title: String?
+    private let header: String?
+    private let leading: [CarPlayListSection]
+    private let empty: CarPlayMessage
+    private let fetch: Fetch?
+    private let makeRow: MakeRow
+    private weak var context: CarPlayContext?
+    private var isLoading = false
+    private var hasFailed = false
+
+    init(
+        title: String?, context: CarPlayContext, base: Int = 0, items: [Item] = [], total: Int? = nil,
+        header: String? = nil, leading: [CarPlayListSection] = [], empty: CarPlayMessage,
+        fetch: Fetch?, makeRow: @escaping MakeRow
+    ) {
+        let items = Self.unique(items)
+        list = CarPlayList(title: title, context: context)
+        self.title = title
+        self.context = context
+        self.base = base
+        self.items = items
+        self.total = fetch == nil ? base + items.count : total
+        self.header = header
+        self.leading = leading
+        self.empty = empty
+        self.fetch = fetch
+        self.makeRow = makeRow
+        render()
+    }
+
+    /// Replaces the rows, as when a fresh copy of a cached album arrives; unchanged rows change nothing.
+    func replace(_ items: [Item], total: Int? = nil) {
+        let items = Self.unique(items)
+        let total = fetch == nil ? base + items.count : total
+        guard items != self.items || total != self.total else { return }
+        self.items = items
+        self.total = total
+        hasFailed = false
+        render()
+    }
+
+    /// Asks the server for this list's first page and shows it in place of what's there.
+    func refresh() {
+        guard let fetch, !isLoading else { return }
+        isLoading = true
+        hasFailed = false
+        if items.isEmpty { render() }
+        let limit = max(1, min(Self.pageSize, capacity - 1))
+        let start = base
+        Task { [weak self] in
+            do {
+                let page = try await fetch(start, limit)
+                guard let self else { return }
+                self.isLoading = false
+                let items = Self.unique(page.items)
+                let changed = items != self.items || page.total != self.total
+                self.items = items
+                self.total = page.total
+                if changed || items.isEmpty { self.render() }
+                if self.base == 0 { await self.onFirstPage?(items, page.total) }
+            } catch {
+                guard let self else { return }
+                self.isLoading = false
+                guard !(error is CancellationError) else { return }
+                self.hasFailed = true
+                if self.items.isEmpty { self.render() }
+            }
+        }
+    }
+
+    private var capacity: Int {
+        (context?.maximumItemCount ?? 100) - leading.reduce(0) { $0 + $1.rows.count }
+    }
+
+    private func render() {
+        guard let context else { return }
+        let layout = CarPlayPaging.layout(loaded: items.count, total: total.map { $0 - base }, maximumItemCount: capacity)
+        var rows = items.prefix(layout.visibleCount).enumerated().map { offset, item in
+            makeRow(context, item, base + offset, self)
+        }
+        switch layout.end {
+        case .none: break
+        case .more:
+            rows.append(context.moreRow { [weak self] done in
+                guard let self else { return done() }
+                self.loadMore(done)
+            })
+        case .continued:
+            let shown = layout.visibleCount
+            rows.append(context.moreRow { [weak self] done in
+                guard let self else { return done() }
+                self.continueInNewList(after: shown, done)
+            })
+        }
+        if rows.isEmpty, leading.allSatisfy(\.rows.isEmpty) {
+            if isLoading { list.showEmpty(.loading) }
+            else if hasFailed { list.showEmpty(.failed) }
+            else { list.showMessage(empty.title, subtitle: empty.subtitle) }
+            return
+        }
+        list.show(leading + [CarPlayListSection(header: header, rows: rows)], ifEmpty: empty)
+    }
+
+    private func loadMore(_ done: @escaping () -> Void) {
+        let limit = CarPlayPaging.nextPageLimit(loaded: items.count, maximumItemCount: capacity, pageSize: Self.pageSize)
+        guard let fetch, !isLoading, limit > 0 else { return done() }
+        isLoading = true
+        let start = base + items.count
+        Task { [weak self] in
+            defer { done() }
+            do {
+                let page = try await fetch(start, limit)
+                guard let self else { return }
+                self.isLoading = false
+                var seen = Set(self.items.map(\.id))
+                self.items += page.items.filter { seen.insert($0.id).inserted }
+                // A server that runs out early ends the list here.
+                self.total = page.items.isEmpty ? self.base + self.items.count : page.total
+                self.render()
+            } catch {
+                guard let self else { return }
+                self.isLoading = false
+                if !(error is CancellationError) {
+                    self.context?.showAlert(String(localized: "Couldn't load more. Try again."))
+                }
+            }
+        }
+    }
+
+    private func continueInNewList(after shown: Int, _ done: @escaping () -> Void) {
+        guard let context else { return done() }
+        let next = CarPlayPagedList(
+            title: title, context: context, base: base + shown, items: Array(items.dropFirst(shown)), total: total,
+            header: header, empty: empty, fetch: fetch, makeRow: makeRow
+        )
+        if next.items.isEmpty { next.refresh() }
+        context.push(next.list.template, owner: next, then: done)
+    }
+
+    private static func unique(_ items: [Item]) -> [Item] {
+        var seen: Set<String> = []
+        return items.filter { seen.insert($0.id).inserted }
+    }
+}

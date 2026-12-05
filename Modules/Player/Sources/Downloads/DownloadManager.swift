@@ -1,0 +1,576 @@
+import SongbirdModels
+import Foundation
+import Network
+import Observation
+import Persistence
+import PlaybackEngine
+import ServerKit
+
+/// Owns this account's downloads, storage preferences and automatic offline state.
+@MainActor
+@Observable
+public final class DownloadManager {
+    /// The app's shared download queue and background session.
+    public static let shared = DownloadManager()
+
+    /// The account whose downloads are presented.
+    public private(set) var accountId: UUID?
+    /// Download preferences for the selected account.
+    public private(set) var settings = DownloadSettings()
+    /// Queued, active, completed and failed songs; use `state(for:)` for live progress.
+    public private(set) var items: [DownloadItem] = []
+    /// Completed songs, updated only when their metadata or membership changes.
+    public private(set) var downloadedItems: [DownloadItem] = []
+    /// Identifies changes to the completed-song list for cached offline browsing.
+    public private(set) var downloadedItemsRevision = UUID()
+    /// Albums, playlists and saved songs kept by the selected account.
+    public private(set) var collections: [DownloadCollection] = []
+    /// Current account usage, total usage and device capacity.
+    public private(set) var storage = DownloadStorage()
+    /// The server check starts unknown, independently of the download engine's connection setup.
+    public private(set) var reachability = ReachabilityState()
+    /// True only when offline was requested or a server check failed.
+    /// Stored so every row reading it redraws only when it flips, not on each 30-second server check.
+    public private(set) var isOffline = false
+    /// Counts the phone's network changes (Wi-Fi, cellular, none), so the app can look among the account's addresses
+    /// again: home and remote addresses answer on different networks.
+    public private(set) var networkChanges = 0
+    /// A short explanation of the most recent download failure.
+    public private(set) var lastError: String?
+
+    private var downloadedIds: Set<String> = []
+    private var itemStates: [String: DownloadItemState] = [:]
+    @ObservationIgnored private var itemsRevision: UUID?
+    @ObservationIgnored private var completedRevision: UUID?
+    @ObservationIgnored private var snapshotSequence: UInt64 = 0
+    @ObservationIgnored private var collectionsRevision: UUID?
+    @ObservationIgnored private let engine: DownloadEngine
+    @ObservationIgnored private let reports: PendingReportQueue
+    @ObservationIgnored private var connection: MusicAccountConnection?
+    @ObservationIgnored private var monitor: NWPathMonitor?
+    @ObservationIgnored private var refreshTask: Task<Void, Never>?
+    @ObservationIgnored private var started = false
+    @ObservationIgnored private var activation = UUID()
+    @ObservationIgnored private var desiredAccountId: UUID?
+    @ObservationIgnored private var hasDesiredAccount = false
+    @ObservationIgnored private var isRefreshing = false
+    @ObservationIgnored private var needsCollectionRefresh = false
+    @ObservationIgnored private var backgroundCompletion: (@MainActor @Sendable () -> Void)?
+    @ObservationIgnored private var finishedBackgroundEvents = false
+    private let observesNetwork: Bool
+    /// Whether this manager's Offline mode switch closes the app's network gate (`OfflineGate`). Only the app's own
+    /// manager does: the gate is one for the whole process.
+    private let closesOfflineGate: Bool
+
+    private convenience init() {
+        let directory = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appending(path: "Downloads", directoryHint: .isDirectory)
+        self.init(directory: directory, database: { try AppDatabase.makeShared() }, closesOfflineGate: true)
+    }
+
+    init(
+        directory: URL,
+        database: @escaping @Sendable () throws -> AppDatabase,
+        transport: (any DownloadTransport)? = nil,
+        observesNetwork: Bool = true,
+        retryInterval: TimeInterval = 2,
+        progressInterval: Duration = .milliseconds(250),
+        closesOfflineGate: Bool = false
+    ) {
+        self.closesOfflineGate = closesOfflineGate
+        engine = DownloadEngine(
+            directory: directory, database: database, transport: transport,
+            retryInterval: retryInterval, progressInterval: progressInterval
+        )
+        reports = PendingReportQueue(database: database)
+        self.observesNetwork = observesNetwork
+    }
+
+    isolated deinit {
+        monitor?.cancel()
+        refreshTask?.cancel()
+    }
+
+    /// Reattaches the background session and restores persisted download state.
+    public func start() async {
+        guard !started else { return }
+        started = true
+        await engine.onBackgroundEvents { [weak self] in await self?.backgroundEventsDidFinish() }
+        await engine.observe { [weak self] snapshot in await self?.apply(snapshot) }
+        guard observesNetwork else { return }
+        let monitor = NWPathMonitor()
+        self.monitor = monitor
+        monitor.pathUpdateHandler = { [weak self] path in
+            let connected = path.status == .satisfied
+            let cellular = path.usesInterfaceType(.cellular) || path.isExpensive
+            Task { await self?.networkChanged(connected: connected, cellular: cellular) }
+        }
+        monitor.start(queue: DispatchQueue(label: "me.joshpatra.songbird.download-network"))
+        refreshTask = Task { [weak self] in
+            while !Task.isCancelled {
+                do { try await Task.sleep(for: .seconds(30)) } catch { return }
+                await self?.refresh(refreshCollections: false)
+            }
+        }
+    }
+
+    /// Restores authentication from the app's Keychain when the system wakes a background download.
+    public func resumeBackgroundDownloads(deviceName: String, version: String) async {
+        await start()
+        let token = activation
+        guard let (id, connection) = await engine.backgroundConnection(deviceName: deviceName, version: version) else { return }
+        guard token == activation else { return }
+        await activate(accountId: id, musicConnection: connection)
+    }
+
+    /// Switches presentation and preferences to an account without sharing its files.
+    public func activate(accountId: UUID?, connection: JellyfinConnection?) async {
+        await activate(accountId: accountId, musicConnection: connection.map(MusicAccountConnection.init))
+    }
+
+    /// Switches downloads to an account's native backend without sharing its files.
+    public func activate(accountId: UUID?, musicConnection connection: MusicAccountConnection?) async {
+        let token = UUID()
+        activation = token
+        desiredAccountId = accountId
+        hasDesiredAccount = true
+        let connectionChanged = self.accountId != accountId || self.connection?.baseURL != connection?.baseURL
+        if connectionChanged { updateReachability { $0 = ReachabilityState() } }
+        if self.accountId != accountId {
+            items = []
+            downloadedItems = []
+            downloadedItemsRevision = UUID()
+            downloadedIds = []
+            itemStates = [:]
+            itemsRevision = nil
+            completedRevision = nil
+            collectionsRevision = nil
+            collections = []
+            settings = DownloadSettings()
+            updateOffline()
+            if storage.accountBytes != 0 { storage.accountBytes = 0 }
+        }
+        self.accountId = accountId
+        self.connection = connection
+        await start()
+        guard activation == token else { return }
+        await engine.activate(accountId: accountId, musicConnection: connection)
+        guard activation == token else { return }
+        if let accountId, let connection {
+            let online = !isOffline
+            Task { await reports.configure(accountId: accountId, musicConnection: connection, online: online) }
+        }
+        if connectionChanged, observesNetwork { Task { await refresh() } }
+    }
+
+    func configure(connection: JellyfinConnection?) async -> UUID? {
+        await configure(musicConnection: connection.map(MusicAccountConnection.init))
+    }
+
+    func configure(musicConnection connection: MusicAccountConnection?) async -> UUID? {
+        let token = UUID()
+        activation = token
+        await start()
+        guard activation == token else { return nil }
+        if observesNetwork { await engine.pruneSignedOutAccounts() }
+        guard activation == token else { return nil }
+        let id = await engine.activatePersistedAccount(musicConnection: connection)
+        guard activation == token else { return nil }
+        if let id {
+            if accountId != id || self.connection?.baseURL != connection?.baseURL {
+                updateReachability { $0 = ReachabilityState() }
+            }
+            desiredAccountId = id
+            hasDesiredAccount = true
+            self.connection = connection
+            await engine.republish()
+            if let connection {
+                let online = !isOffline
+                Task { await reports.configure(accountId: id, musicConnection: connection, online: online) }
+            }
+            if observesNetwork { Task { await refresh() } }
+        } else if connection == nil {
+            desiredAccountId = nil
+            hasDesiredAccount = true
+            self.connection = nil
+            await engine.activate(accountId: nil, connection: nil)
+            Task { await reports.setOnline(false) }
+        }
+        return id
+    }
+
+    /// Saves this account's download preferences and applies its transfer policy.
+    public func update(settings: DownloadSettings) async {
+        guard let accountId else { return }
+        let shouldRefresh = settings.automaticallyDownloadSavedSongs && !self.settings.automaticallyDownloadSavedSongs
+        let returnsOnline = self.settings.offlineMode && !settings.offlineMode
+        // Before the engine is asked, so nothing goes out between the flip of the switch and its saving.
+        if closesOfflineGate { OfflineGate.setOfflineMode(settings.offlineMode, for: accountId) }
+        await engine.update(settings: settings, for: accountId)
+        await reports.setOnline(!isOffline)
+        if shouldRefresh || returnsOnline { await refresh() }
+    }
+
+    /// Uses the account manager's completed launch probe without interpreting a missing address as offline.
+    public func useReachability(_ phase: ServerReachability, accountId: UUID) {
+        guard self.accountId == accountId, phase.isResolved else { return }
+        updateReachability { $0.resolve(phase) }
+    }
+
+    /// Queues one song at `quality`, or at the account's download quality when none is chosen for this download.
+    /// A song already queued or downloaded keeps the quality it has.
+    public func download(_ track: PlayableTrack, quality: DownloadQuality? = nil) async {
+        guard let accountId else { return }
+        let collection = DownloadCollectionRecord(
+            accountId: accountId, id: track.albumId ?? "song-\(track.id)", kind: track.albumId == nil ? "songs" : "album",
+            title: track.album ?? track.title, subtitle: track.albumId == nil ? track.artist : "Album · \(track.artist)",
+            artworkURL: track.artworkURL, itemIds: [track.id]
+        )
+        await engine.enqueue([track], collection: collection, quality: quality ?? settings.quality)
+    }
+
+    /// Every song of the listener's own library, read from the server a page at a time: what downloading the whole
+    /// library would bring. Songs that only a service offers aren't part of it.
+    public func librarySongs() async throws -> [PlayableTrack] {
+        guard let accountId, let connection else { return [] }
+        let library = connection.musicLibrary
+        var songs: [PlayableTrack] = []
+        var seen: Set<String> = []
+        var offset = 0
+        while true {
+            let page = try await library.songs(startIndex: offset, limit: 200)
+            try Task.checkCancellation()
+            guard self.accountId == accountId else { throw CancellationError() }
+            songs.append(contentsOf: page.songs.map(\.track).filter { seen.insert($0.id).inserted })
+            offset += page.songs.count
+            if page.songs.isEmpty || offset >= page.total { return songs }
+        }
+    }
+
+    /// Queues `songs` album by album, the way single songs are kept, at `quality` or else the account's. A song
+    /// already queued or downloaded keeps the copy it has.
+    public func download(songs: [PlayableTrack], quality: DownloadQuality? = nil) async {
+        guard let accountId else { return }
+        var order: [String] = []
+        var albums: [String: [PlayableTrack]] = [:]
+        for track in songs {
+            let key = track.albumId ?? "song-\(track.id)"
+            if albums[key] == nil { order.append(key) }
+            albums[key, default: []].append(track)
+        }
+        let quality = quality ?? settings.quality
+        for (index, key) in order.enumerated() {
+            guard self.accountId == accountId, let tracks = albums[key], let first = tracks.first else { continue }
+            let collection = DownloadCollectionRecord(
+                accountId: accountId, id: key, kind: first.albumId == nil ? "songs" : "album",
+                title: first.album ?? first.title, subtitle: first.albumId == nil ? first.artist : "Album · \(first.artist)",
+                artworkURL: first.artworkURL, itemIds: tracks.map(\.id)
+            )
+            await engine.enqueue(tracks, collection: collection, quality: quality, announces: index == order.count - 1)
+        }
+    }
+
+    /// Downloads every song in a loaded album without refetching its track list, at `quality` when one is chosen for
+    /// this download.
+    public func download(album: AlbumDetail, quality: DownloadQuality? = nil) async {
+        guard let accountId else { return }
+        let collection = DownloadCollectionRecord(
+            accountId: accountId, id: album.id, kind: "album", title: album.summary.title,
+            subtitle: "Album · \(album.summary.artist)", artworkURL: album.summary.artworkURL, itemIds: album.tracks.map(\.id)
+        )
+        await engine.enqueue(album.tracks.map(\.track), collection: collection, quality: quality ?? settings.quality)
+    }
+
+    /// Fetches an album's songs and queues them for download, at `quality` when one is chosen for this download.
+    public func download(album: AlbumSummary, quality: DownloadQuality? = nil) async {
+        guard let accountId, let connection else { return }
+        do {
+            let detail = try await connection.musicLibrary.album(id: album.id)
+            guard self.accountId == accountId else { return }
+            await download(album: detail, quality: quality)
+        } catch { lastError = "This album couldn't be downloaded. Please try again." }
+    }
+
+    /// Downloads a playlist and keeps new songs in it downloaded on subsequent refreshes. With `quality`, this
+    /// playlist comes at that quality instead of the account's, and so do the songs added to it later.
+    public func download(playlist: PlaylistDetail, quality: DownloadQuality? = nil) async {
+        guard let accountId else { return }
+        let collection = DownloadCollectionRecord(
+            accountId: accountId, id: playlist.summary.id, kind: "playlist", title: playlist.summary.name,
+            subtitle: "Playlist · \(playlist.entries.count) songs", artworkURL: playlist.summary.artworkURL,
+            itemIds: playlist.entries.map(\.song.id)
+        )
+        await engine.enqueue(playlist.entries.map(\.song.track), collection: collection, quality: quality ?? settings.quality)
+    }
+
+    /// Fetches a playlist's complete track list before downloading it, at `quality` when one is chosen for this
+    /// download.
+    public func download(playlist: PlaylistSummary, quality: DownloadQuality? = nil) async {
+        guard let accountId, let connection else { return }
+        do {
+            let detail = try await connection.musicLibrary.playlist(id: playlist.id)
+            guard self.accountId == accountId else { return }
+            await download(playlist: detail, quality: quality)
+        } catch { lastError = "This playlist couldn't be downloaded. Please try again." }
+    }
+
+    /// Queues a newly saved song when automatic downloads are enabled for its account.
+    public func savedSongChanged(_ track: PlayableTrack, isSaved: Bool, accountId: UUID) async {
+        guard self.accountId == accountId, settings.automaticallyDownloadSavedSongs, isSaved else { return }
+        await engine.enqueue([track], collection: DownloadEngine.savedCollection(accountId: accountId, tracks: [track]), quality: settings.quality)
+    }
+
+    /// Removes a song's local file and its membership in downloaded collections.
+    public func remove(_ track: PlayableTrack) async {
+        guard let accountId else { return }
+        await engine.removeSong(accountId: accountId, itemId: track.id)
+    }
+
+    /// Removes a collection, retaining files that belong to another downloaded collection.
+    public func remove(_ collection: DownloadCollection) async {
+        guard let accountId else { return }
+        await engine.removeCollection(accountId: accountId, id: collection.itemId, kind: collection.kind.rawValue)
+    }
+
+    /// Removes an album's downloads, retaining songs kept by another downloaded collection.
+    public func remove(albumId: String) async {
+        guard let accountId else { return }
+        await engine.removeCollection(accountId: accountId, id: albumId, kind: "album")
+    }
+
+    /// Stops keeping a playlist downloaded and removes its otherwise unreferenced files.
+    public func remove(playlistId: String) async {
+        guard let accountId else { return }
+        await engine.removeCollection(accountId: accountId, id: playlistId, kind: "playlist")
+    }
+
+    /// Removes every download for the current account.
+    public func removeAll() async {
+        guard let accountId else { return }
+        await engine.removeAll(accountId: accountId)
+    }
+
+    /// The current account's state for a song, or nil when it has not been queued.
+    public func state(for itemId: String) -> DownloadState? { itemStates[itemId]?.state }
+
+    /// Whether a complete local file exists in the current account's download list.
+    public func isDownloaded(_ itemId: String) -> Bool { downloadedIds.contains(itemId) }
+
+    /// Whether the song can be played under the current offline policy.
+    public func canPlay(_ itemId: String) -> Bool { !isOffline || isDownloaded(itemId) }
+
+    /// Rechecks the server, updates downloaded playlists and saved songs, and flushes reports.
+    public func refresh() async {
+        await refresh(refreshCollections: true)
+    }
+
+    private func refresh(refreshCollections: Bool) async {
+        guard !settings.offlineMode, let accountId, let connection else { return }
+        if isRefreshing {
+            needsCollectionRefresh = needsCollectionRefresh || refreshCollections
+            return
+        }
+        isRefreshing = true
+        defer {
+            isRefreshing = false
+            if needsCollectionRefresh {
+                needsCollectionRefresh = false
+                Task { await refresh() }
+            }
+        }
+        let token = activation
+        let wasOffline = isOffline
+        let probeID = updateReachability { $0.beginChecking() }
+        // A cancelled check says nothing about the server; keep the current state.
+        var result = await Self.canReach(connection)
+        guard token == activation else { return }
+        // One failed check on a phone on the move (a cell handoff, a dead spot) isn't an outage: ask once more
+        // before treating a server that was answering as gone.
+        if result == false, !wasOffline {
+            try? await Task.sleep(for: .seconds(3))
+            guard token == activation else { return }
+            result = await Self.canReach(connection)
+            guard token == activation else { return }
+        }
+        updateReachability { $0.complete(result, probeID: probeID) }
+        guard let reachable = result else { return }
+        await engine.setServerReachable(reachable, accountId: accountId)
+        guard token == activation else { return }
+        await reports.setOnline(reachable && !isOffline)
+        guard token == activation else { return }
+        if reachable, refreshCollections || wasOffline {
+            await engine.refreshCollections(accountId: accountId, musicConnection: connection, settings: settings)
+        }
+    }
+
+    /// Keeps the system's background wake completion until all download events are persisted.
+    public func handleBackgroundEvents(identifier: String, completion: @escaping @MainActor @Sendable () -> Void) {
+        guard identifier == BackgroundDownloadTransport.identifier else { completion(); return }
+        backgroundCompletion = completion
+        Task {
+            await start()
+            if finishedBackgroundEvents { backgroundEventsDidFinish() }
+        }
+    }
+
+    func localSource(accountId: UUID, itemId: String) async -> StreamSource? {
+        await engine.localSource(accountId: accountId, itemId: itemId)
+    }
+
+    /// A downloaded file that came back empty, short or unplayable downloads again.
+    func discardBrokenDownload(accountId: UUID, itemId: String) async {
+        await engine.discardBrokenFile(accountId: accountId, itemId: itemId)
+    }
+
+    func resolverAccountId(connection: JellyfinConnection?) async -> UUID? {
+        await resolverAccountId(musicConnection: connection.map(MusicAccountConnection.init))
+    }
+
+    func resolverAccountId(musicConnection connection: MusicAccountConnection?) async -> UUID? {
+        await engine.resolverAccountId(musicConnection: connection)
+    }
+
+    func offlineForAccount(_ id: UUID?) async -> Bool { await engine.isOfflineForAccount(id) }
+
+    func offlineReason(for id: UUID?) async -> DownloadOfflineReason? { await engine.offlineReason(forAccount: id) }
+
+    /// The accounts still signed in, or nil when they can't be read.
+    func savedAccountIds() async -> Set<UUID>? { await engine.savedAccountIds() }
+
+    func playbackReporter(accountId: UUID?, connection: JellyfinConnection) -> (any PlaybackReporting)? {
+        playbackReporter(accountId: accountId, musicConnection: MusicAccountConnection(connection))
+    }
+
+    func playbackReporter(accountId: UUID?, musicConnection connection: MusicAccountConnection) -> (any PlaybackReporting)? {
+        accountId.map { DownloadPlaybackReporter(accountId: $0, musicConnection: connection, queue: reports) }
+    }
+
+    /// The reporter for an account whose server isn't known right now, as when the app was opened with no
+    /// connection: it keeps each play on the phone, and they are sent once the server is found again.
+    func playbackReporterKeepingPlays(accountId: UUID?) -> (any PlaybackReporting)? {
+        accountId.map { DownloadPlaybackReporter(accountId: $0, musicConnection: nil, queue: reports) }
+    }
+
+    private func apply(_ snapshot: DownloadSnapshot) {
+        guard snapshot.sequence > snapshotSequence else { return }
+        snapshotSequence = snapshot.sequence
+        guard !hasDesiredAccount || snapshot.accountId == desiredAccountId else {
+            var device = storage
+            device.totalBytes = snapshot.storage.totalBytes
+            device.freeBytes = snapshot.storage.freeBytes
+            device.capacityBytes = snapshot.storage.capacityBytes
+            if storage != device { storage = device }
+            return
+        }
+        let accountChanged = accountId != snapshot.accountId
+        accountId = snapshot.accountId
+        settings = snapshot.settings
+        updateOffline()
+        if closesOfflineGate, let accountId { OfflineGate.setOfflineMode(settings.offlineMode, for: accountId) }
+        if accountChanged || itemsRevision != snapshot.itemsRevision {
+            items = snapshot.items
+            // A skipped publication needs a full restore instead of an incomplete delta.
+            let replacesItems = accountChanged || itemsRevision == nil || itemsRevision != snapshot.previousItemsRevision
+            // Every row reads these; they're assigned once, and only when membership changes.
+            var states = replacesItems ? [:] : itemStates
+            var downloaded = replacesItems ? [] : downloadedIds
+            var statesChanged = replacesItems && !itemStates.isEmpty
+            for id in snapshot.removedItemIds {
+                if states.removeValue(forKey: id) != nil { statesChanged = true }
+                downloaded.remove(id)
+            }
+            for item in replacesItems ? snapshot.items : snapshot.itemUpdates {
+                if let value = states[item.id] {
+                    if value.state != item.state { value.state = item.state }
+                } else {
+                    states[item.id] = DownloadItemState(state: item.state)
+                    statesChanged = true
+                }
+                if item.isDownloaded { downloaded.insert(item.id) }
+                else { downloaded.remove(item.id) }
+            }
+            if statesChanged { itemStates = states }
+            if downloaded != downloadedIds { downloadedIds = downloaded }
+            itemsRevision = snapshot.itemsRevision
+        }
+        if accountChanged || completedRevision != snapshot.downloadedItemsRevision {
+            downloadedItems = snapshot.downloadedItems
+            completedRevision = snapshot.downloadedItemsRevision
+            downloadedItemsRevision = snapshot.downloadedItemsRevision
+        }
+        if accountChanged || collectionsRevision != snapshot.collectionsRevision {
+            collections = snapshot.collections
+            collectionsRevision = snapshot.collectionsRevision
+        }
+        if let progress = snapshot.progress, let value = itemStates[progress.itemId], value.state != progress.state {
+            value.state = progress.state
+        }
+        if storage != snapshot.storage { storage = snapshot.storage }
+        lastError = snapshot.error
+    }
+
+    /// Writes the server check only when it changed, then the offline state derived from it.
+    @discardableResult
+    private func updateReachability<Result>(_ change: (inout ReachabilityState) -> Result) -> Result {
+        var next = reachability
+        let result = change(&next)
+        if next != reachability { reachability = next }
+        updateOffline()
+        return result
+    }
+
+    private func updateOffline() {
+        let offline = settings.offlineMode || reachability.phase == .unreachable
+        if isOffline != offline { isOffline = offline }
+    }
+
+    private func networkChanged(connected: Bool, cellular: Bool) async {
+        networkChanges &+= 1
+        await engine.networkChanged(connected: connected, cellular: cellular)
+        await reports.setOnline(connected && !isOffline)
+        await refresh()
+    }
+
+    private func backgroundEventsDidFinish() {
+        finishedBackgroundEvents = true
+        guard let completion = backgroundCompletion else { return }
+        backgroundCompletion = nil
+        finishedBackgroundEvents = false
+        completion()
+    }
+
+    /// Whether the server answers, or nil when the check was cancelled before it could tell.
+    private nonisolated static func canReach(_ connection: MusicAccountConnection) async -> Bool? {
+        if connection.subsonic != nil {
+            do {
+                _ = try await connection.musicLibrary.musicLibraries()
+                return true
+            } catch is CancellationError {
+                return nil
+            } catch let error as URLError where error.code == .cancelled {
+                return nil
+            } catch { return false }
+        }
+        let url = connection.baseURL.appending(path: "System/Info/Public")
+        guard (try? connection.securityPolicy.validate(url)) != nil else { return false }
+        var request = URLRequest(url: url)
+        request.allHTTPHeaderFields = connection.headers
+        request.timeoutInterval = 8
+        do {
+            let (_, response) = try await connection.securityPolicy.data(for: request)
+            return (response as? HTTPURLResponse).map { (200..<300).contains($0.statusCode) } ?? false
+        } catch is CancellationError {
+            return nil
+        } catch let error as URLError where error.code == .cancelled {
+            return nil
+        } catch { return false }
+    }
+}
+
+@MainActor
+@Observable
+private final class DownloadItemState {
+    var state: DownloadState
+
+    init(state: DownloadState) { self.state = state }
+}

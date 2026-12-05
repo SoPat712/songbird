@@ -1,0 +1,1 @@
+../../App/Sources/Settings/StorageFormatting.swift

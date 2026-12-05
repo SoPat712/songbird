@@ -1,0 +1,374 @@
+import SongbirdModels
+import DesignSystem
+import SwiftUI
+
+struct ForYouDailyMixCard: View {
+    let mix: ForYouStoredMix
+    let isLoading: Bool
+    let open: @MainActor () -> Void
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @ScaledMetric(relativeTo: .subheadline) private var titleSize: CGFloat = 14
+
+    var body: some View {
+        Button(action: open) {
+            VStack(alignment: .leading, spacing: 5) {
+                ForYouMixArtwork(mix: mix, size: 150, cornerRadius: SongbirdRadius.cover, isLoading: isLoading)
+                Text(mix.summary.name)
+                    .font(.system(size: titleSize, weight: .semibold))
+                    .foregroundStyle(.primary)
+                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
+                if !mix.subtitle.isEmpty {
+                    Text(mix.subtitle)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
+                        .padding(.top, -3)
+                }
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(width: 150, alignment: .leading)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .disabled(!mix.isReady || isLoading)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(mix.summary.name), \(mix.subtitle)")
+        .accessibilityValue(isLoading ? String(localized: "Loading") : "")
+        .accessibilityHint(mix.isReady ? String(localized: "Open mix") : "")
+    }
+}
+
+/// An even Made for you tile: the cover runs down the tile's left edge, the title gets two
+/// lines and the subtitle one short one, so every row lines up.
+struct ForYouMixTile: View {
+    static let baseHeight: CGFloat = 60
+
+    let mix: ForYouStoredMix
+    let isLoading: Bool
+    let open: @MainActor () -> Void
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @ScaledMetric(relativeTo: .subheadline) private var titleSize: CGFloat = 13
+    @ScaledMetric(relativeTo: .subheadline) private var height: CGFloat = ForYouMixTile.baseHeight
+    @ScaledMetric(relativeTo: .caption) private var serviceIconSize: CGFloat = 14
+
+    var body: some View {
+        Button(action: open) {
+            if dynamicTypeSize.isAccessibilitySize {
+                // Large text wraps freely, so the tile grows instead of cutting titles short.
+                HStack(spacing: 10) {
+                    ForYouMixArtwork(mix: mix, size: 44, cornerRadius: SongbirdRadius.coverRow, isLoading: isLoading)
+                    labels
+                }
+                .padding(8)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(Color(.secondarySystemBackground), in: .rect(cornerRadius: SongbirdRadius.control))
+                .contentShape(.rect(cornerRadius: SongbirdRadius.control))
+            } else {
+                HStack(spacing: 10) {
+                    ForYouMixArtwork(mix: mix, size: height, cornerRadius: 0, isLoading: isLoading)
+                    labels
+                }
+                .padding(.trailing, 8)
+                .frame(maxWidth: .infinity, minHeight: height, maxHeight: mix.isFromYourServices ? nil : height, alignment: .leading)
+                .background(Color(.secondarySystemBackground))
+                .clipShape(.rect(cornerRadius: SongbirdRadius.control))
+                .contentShape(.rect(cornerRadius: SongbirdRadius.control))
+            }
+        }
+        .buttonStyle(.plain)
+        .disabled(!mix.isReady || isLoading)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(mix.isFromYourServices ? mix.serviceAccessibilityLabel : "\(mix.summary.name), \(mix.subtitle)")
+        .accessibilityValue(isLoading ? String(localized: "Loading") : "")
+        .accessibilityHint(mix.isReady ? String(localized: "Open mix") : "")
+    }
+
+    private var labels: some View {
+        VStack(alignment: .leading, spacing: 1) {
+            Text(mix.summary.name)
+                .font(.system(size: titleSize, weight: .semibold))
+                .foregroundStyle(.primary)
+                .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
+            if mix.isFromYourServices {
+                HStack(alignment: .top, spacing: 4) {
+                    if let provider = mix.serviceProvider {
+                        SongProviderIcon(provider: provider, size: serviceIconSize)
+                    }
+                    Text(mix.serviceLine)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            } else {
+                let subtitle = mix.tileSubtitle
+                if !subtitle.isEmpty {
+                    Text(subtitle)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
+                }
+            }
+        }
+        .fixedSize(horizontal: false, vertical: dynamicTypeSize.isAccessibilitySize || mix.isFromYourServices)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// Made for you as stacks: columns three mixes tall, filled from the top, two to a screen, swiping sideways.
+/// A column fills before the next one starts, so the last column is the only short one and the shelf ends with it.
+/// It was pages of six laid out across and then down: a last page of three put two mixes side by side over a third
+/// and left the rest of the page empty.
+struct ForYouMixPages: View {
+    let mixes: [ForYouStoredMix]
+    let openingMixID: String?
+    let open: @MainActor (ForYouStoredMix) -> Void
+    /// Offline, whether a mix has nothing on the phone: its tile is greyed and still opens.
+    var isUnavailable: (ForYouStoredMix) -> Bool = { _ in false }
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.isPhoneLandscape) private var isPhoneLandscape
+
+    /// Landscape trades a row for a column, keeping six on screen in the shorter screen.
+    static func shape(isPhoneLandscape: Bool) -> (rows: Int, columns: Int) {
+        isPhoneLandscape ? (2, 3) : (3, 2)
+    }
+
+    var body: some View {
+        let shape = Self.shape(isPhoneLandscape: isPhoneLandscape)
+        let stacks = ForYouFormatting.pages(mixes, size: shape.rows, isReady: \.isReady)
+        let peeks = stacks.count > shape.columns
+        if dynamicTypeSize.isAccessibilitySize {
+            // Large text gets every mix in one column instead of stacks too tall to swipe.
+            VStack(spacing: 12) {
+                ForEach(Array(stacks.joined().enumerated()), id: \.element.id) { index, mix in
+                    tile(mix)
+                        .revealSlot(index)
+                }
+            }
+            .padding(.horizontal, SongbirdSpacing.page)
+        } else {
+            ScrollView(.horizontal) {
+                HStack(alignment: .top, spacing: 12) {
+                    ForEach(Array(stacks.enumerated()), id: \.offset) { stackIndex, stack in
+                        VStack(spacing: 12) {
+                            ForEach(Array(stack.enumerated()), id: \.element.id) { index, mix in
+                                tile(mix)
+                                    .revealSlot(stackIndex * shape.rows + index)
+                            }
+                        }
+                        // A sliver of the next stack shows there's more to swipe to.
+                        .containerRelativeFrame(.horizontal) { length, _ in
+                            ((peeks ? length - 12 : length) - 12 * CGFloat(shape.columns - 1)) / CGFloat(shape.columns)
+                        }
+                    }
+                }
+                .scrollTargetLayout()
+            }
+            .contentMargins(.horizontal, SongbirdSpacing.page, for: .scrollContent)
+            .scrollTargetBehavior(.viewAligned)
+            .scrollIndicators(.hidden)
+        }
+    }
+
+    private func tile(_ mix: ForYouStoredMix) -> some View {
+        ForYouMixTile(mix: mix, isLoading: openingMixID == mix.id) { open(mix) }
+            .offlineDimmed(isUnavailable(mix)) { open(mix) }
+            .transition(.opacity)
+    }
+}
+
+/// Made for you's loading tiles, sized like the real ones so the section keeps its height as they arrive.
+struct ForYouMixGridSkeleton: View {
+    let columns: Int
+    let rows: Int
+    /// Offline, where nothing was saved: the same shapes, standing still, as nothing is on its way.
+    var isStill = false
+    @ScaledMetric(relativeTo: .subheadline) private var height: CGFloat = ForYouMixTile.baseHeight
+
+    var body: some View {
+        let grid = Grid(horizontalSpacing: 12, verticalSpacing: 12) {
+            ForEach(0..<rows, id: \.self) { row in
+                GridRow {
+                    ForEach(0..<columns, id: \.self) { column in
+                        tile
+                            .revealSlot(row * columns + column)
+                    }
+                }
+            }
+        }
+        Group {
+            if isStill { grid } else { grid.shimmering() }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(isStill ? Text("Nothing saved to show offline") : Text("Loading personal mixes"))
+    }
+
+    private var tile: some View {
+        HStack(spacing: 10) {
+            Rectangle()
+                .fill(Color(.tertiarySystemFill))
+                .frame(width: height, height: height)
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Loading mix")
+                    .font(.footnote)
+                Text("Made for you")
+                    .font(.caption)
+            }
+            .lineLimit(1)
+            .redacted(reason: .placeholder)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .frame(maxWidth: .infinity, minHeight: height, maxHeight: height, alignment: .leading)
+        .background(Color(.secondarySystemBackground))
+        .clipShape(.rect(cornerRadius: SongbirdRadius.control))
+    }
+}
+
+private struct ForYouMixArtwork: View {
+    let mix: ForYouStoredMix
+    let size: CGFloat
+    let cornerRadius: CGFloat
+    let isLoading: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        ZStack {
+            if mix.isReady {
+                MixArtwork(summary: mix.summary, cornerRadius: cornerRadius)
+            } else {
+                RoundedRectangle(cornerRadius: cornerRadius)
+                    .fill(Color(.tertiarySystemFill))
+                Image(systemName: stateSymbol)
+                    .font(.body.weight(.semibold))
+                    .foregroundStyle(.secondary)
+            }
+            if isLoading {
+                Group {
+                    RoundedRectangle(cornerRadius: cornerRadius)
+                        .fill(Color(.secondarySystemBackground))
+                    LoadingDots(size: .small)
+                }
+                .transition(.opacity)
+            }
+        }
+        .animation(reduceMotion ? nil : SongbirdMotion.quick, value: isLoading)
+        .frame(width: size, height: size)
+        .accessibilityHidden(true)
+    }
+
+    private var stateSymbol: String {
+        switch mix.summary.state {
+        case .building: "hourglass"
+        case .needsListening: "clock"
+        case .empty: "music.note"
+        case .ready: "music.note"
+        }
+    }
+}
+
+struct ForYouReleaseCard: View {
+    let release: AllstarrRelease
+    let isLoading: Bool
+    let open: @MainActor () -> Void
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        Button(action: open) {
+            VStack(alignment: .leading, spacing: 4) {
+                ArtworkImage(url: release.coverURL, cornerRadius: SongbirdRadius.cover, placeholder: .album)
+                    .frame(width: 120, height: 120)
+                    .overlay {
+                        if isLoading {
+                            Group {
+                                RoundedRectangle(cornerRadius: SongbirdRadius.cover).fill(Color(.secondarySystemBackground))
+                                LoadingDots(size: .small)
+                            }
+                            .transition(.opacity)
+                        }
+                    }
+                    .animation(reduceMotion ? nil : SongbirdMotion.quick, value: isLoading)
+                Text(MediaTitleFormatting.album(release.title))
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(.primary)
+                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
+                Text("\(MediaTitleFormatting.artist(release.artist.name)) · \(ForYouFormatting.kind(release))")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
+                    .padding(.top, -2)
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(width: 120, alignment: .leading)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .disabled(isLoading)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(MediaTitleFormatting.album(release.title)), \(MediaTitleFormatting.artist(release.artist.name)), \(ForYouFormatting.kind(release))")
+        .accessibilityValue(isLoading ? String(localized: "Loading") : "")
+        .accessibilityHint("Open release")
+        .albumContextMenu(release.album)
+        .prefetchExternalAlbum(id: release.albumId)
+    }
+}
+
+struct ForYouSectionMessage: View {
+    let title: String
+    let detail: String
+    var retry: (@MainActor () async -> Void)?
+
+    var body: some View {
+        if let retry {
+            // A part of the page that failed looks as it does everywhere (`InlineLoadError`,
+            // since 2026-11-30). It had a left-aligned look of its own here.
+            InlineLoadError(message: title, spokenRetryLabel: String(localized: "\(title). Try again"), retry: retry)
+                .frame(maxWidth: .infinity)
+        } else {
+            // Nothing failed: a section with nothing in it yet says so in two quiet lines.
+            VStack(alignment: .leading, spacing: 5) {
+                Text(title)
+                    .font(.subheadline.weight(.semibold))
+                Text(detail)
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+}
+
+struct ForYouCarouselSkeleton: View {
+    let artworkSize: CGFloat
+    let cornerRadius: CGFloat
+    /// Offline, where nothing was saved: the same shapes, standing still, as nothing is on its way.
+    var isStill = false
+
+    var body: some View {
+        ScrollView(.horizontal) {
+            let shapes = HStack(alignment: .top, spacing: 12) {
+                ForEach(0..<3, id: \.self) { index in
+                    VStack(alignment: .leading, spacing: 5) {
+                        RoundedRectangle(cornerRadius: cornerRadius)
+                            .fill(Color(.tertiarySystemFill))
+                            .frame(width: artworkSize, height: artworkSize)
+                        Text("Loading music")
+                            .font(.subheadline)
+                            .redacted(reason: .placeholder)
+                        Text("Made for you")
+                            .font(.caption)
+                            .redacted(reason: .placeholder)
+                    }
+                    .frame(width: artworkSize, alignment: .leading)
+                    .revealSlot(index)
+                }
+            }
+            .padding(.horizontal, SongbirdSpacing.page)
+            if isStill { shapes } else { shapes.shimmering() }
+        }
+        .scrollIndicators(.hidden)
+        .scrollDisabled(isStill)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(isStill ? Text("Nothing saved to show offline") : Text("Loading music"))
+    }
+}

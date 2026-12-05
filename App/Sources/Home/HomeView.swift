@@ -1,0 +1,352 @@
+import SongbirdModels
+import DesignSystem
+import PlaybackEngine
+import Player
+import ServerKit
+import SwiftUI
+import UIKit
+
+struct HomeView: View {
+    @Environment(AccountManager.self) private var accounts
+    @Environment(PlayerController.self) private var player
+    @Environment(BrowseRouter.self) private var router
+    @Environment(ItemFactsStore.self) private var itemFacts: ItemFactsStore?
+    @State private var model: HomeModel
+    @State private var actionError: HomeActionError?
+    @State private var downloads = DownloadManager.shared
+
+    init(model: HomeModel = HomeModel()) {
+        _model = State(initialValue: model)
+    }
+
+    var body: some View {
+        let connection = accounts.currentMusicConnection
+        let source = currentSource
+        let isCurrentSource = model.source == source || (model.source != nil && model.source?.accountID == source.accountID)
+        // Offline mode, or a server that doesn't answer: Home stays this page, drawn from what it last saved, and
+        // only what is on the phone is in full color and plays.
+        let isOffline = OfflinePages.isOffline(accounts: accounts, downloads: downloads)
+        let onPhone = isOffline ? OnPhoneLibrary.shared.index(accountID: source.accountID) : nil
+
+        TimelineView(.periodic(from: .now, by: 60)) { context in
+            HomeContent(
+                feed: isCurrentSource ? model.feed : nil,
+                isLoading: !isCurrentSource || model.isLoading,
+                hasError: isCurrentSource && model.hasError,
+                now: context.date,
+                refresh: {
+                    guard source == currentSource, model.source == source else { return }
+                    // Offline, a pull looks for the server again; Home loads by itself once it answers.
+                    if isOffline {
+                        await OfflinePages.lookForServer(accounts: accounts, downloads: downloads)
+                    } else {
+                        await model.refresh()
+                    }
+                },
+                playMix: { mix in
+                    guard source == currentSource, model.source == source else { return }
+                    let tracks = onPhone?.playable(mix.tracks) ?? mix.tracks
+                    guard !tracks.isEmpty else { return }
+                    player.play(
+                        tracks,
+                        context: QueueContext(kind: .mix, id: mix.id, title: mix.title)
+                    )
+                },
+                playSong: { song in
+                    guard source == currentSource, model.source == source else {
+                        actionError = .song(song.track.title)
+                        return
+                    }
+                    player.play([song.track])
+                },
+                storedMixes: isCurrentSource ? model.storedMixes : nil,
+                releases: isCurrentSource ? model.releases : [],
+                followedArtistCount: isCurrentSource ? model.followedArtistCount : 0,
+                loadingMixID: isCurrentSource ? model.loadingMixID : nil,
+                openStoredMix: { mix in
+                    guard source == currentSource, model.source == source else { return }
+                    Task {
+                        do {
+                            if let result = try await model.openMix(mix), source == currentSource {
+                                router.show(result)
+                            }
+                        } catch {
+                            guard source == currentSource, !(error is CancellationError) else { return }
+                            actionError = .mix
+                        }
+                    }
+                },
+                playStoredMix: { mix in
+                    guard source == currentSource, model.source == source else { return }
+                    Task {
+                        do {
+                            if let result = try await model.openMix(mix), source == currentSource {
+                                let tracks = onPhone?.playable(result.tracks) ?? result.tracks
+                                guard !tracks.isEmpty else { return }
+                                player.play(tracks, context: QueueContext(kind: .mix, id: result.id, title: result.title))
+                            }
+                        } catch {
+                            guard source == currentSource, !(error is CancellationError) else { return }
+                            actionError = .mix
+                        }
+                    }
+                },
+                openReleases: {
+                    guard source == currentSource, model.source == source else { return }
+                    router.show(AllstarrReleasesDestination(source: source, releases: model.releases))
+                },
+                failedSections: model.source == source ? model.failedSections : [],
+                loadingSections: isCurrentSource ? model.loadingSections : source.visibleSections,
+                visibleSections: source.visibleSections,
+                emptySections: isCurrentSource && isOffline ? model.emptySections : [],
+                savedMixSongs: isCurrentSource && isOffline ? model.savedMixSongs : [:]
+            )
+            .environment(\.onPhoneIndex, onPhone)
+        }
+        .task(id: HomeLoad(source: source, isOffline: isOffline)) {
+            await AccountResponseCache.shared.use(accounts)
+            await SavedPages.use(accounts)
+            guard !Task.isCancelled else { return }
+            if case .mix? = actionError { actionError = nil }
+            await model.load(
+                musicConnection: connection, source: source, capabilities: accounts.currentCapabilities,
+                isOffline: isOffline
+            )
+            #if DEBUG
+            if !Task.isCancelled { UITestRouteSession.shared.loaded("home") }
+            #endif
+        }
+        .onChange(of: itemFacts?.libraryRevision) {
+            Task {
+                guard model.source == currentSource else { return }
+                await model.refreshAfterCurrentRequest()
+            }
+        }
+        // A picture changed on the server, or an album that had none got one: Home's tiles for it were loaded with
+        // the old one or without, so Home loads again, once for however many changed together.
+        .task(id: ArtworkPipeline.shared.coverReplacements) {
+            guard ArtworkPipeline.shared.coverReplacements > 0 else { return }
+            do { try await Task.sleep(for: .milliseconds(600)) } catch { return }
+            guard model.source == currentSource else { return }
+            await model.refreshAfterCurrentRequest()
+        }
+        .task(id: player.currentTrack?.id) {
+            // Servers list a play once it has run for about half a minute; Home shows it then, without a reload.
+            guard let track = player.currentTrack else { return }
+            do { try await Task.sleep(for: .seconds(30)) } catch { return }
+            guard player.currentTrack?.id == track.id, model.source == currentSource else { return }
+            withAnimation(SongbirdMotion.list) { model.notePlayed(track) }
+        }
+        .alert(actionError?.title ?? String(localized: "Couldn't open mix"), isPresented: Binding(
+            get: { actionError != nil },
+            set: { if !$0 { actionError = nil } }
+        )) {
+            Button("OK", role: .cancel) { actionError = nil }
+                .accessibilityLabel(actionError?.dismissLabel ?? String(localized: "Dismiss message"))
+        } message: {
+            Text(actionError?.message ?? "")
+        }
+    }
+
+    private var currentSource: HomeSourceID {
+        HomeSourceID(
+            accountID: accounts.currentAccountId, musicConnection: accounts.currentMusicConnection,
+            capabilities: accounts.currentCapabilities, musicCapabilities: accounts.currentMusicCapabilities
+        )
+    }
+}
+
+/// What Home loads for: its source, and whether the server may be asked. A change of either loads again.
+private struct HomeLoad: Hashable {
+    let source: HomeSourceID
+    let isOffline: Bool
+}
+
+private enum HomeActionError {
+    case mix
+    case song(String)
+
+    var title: String {
+        switch self {
+        case .mix: String(localized: "Couldn't open mix")
+        case .song: String(localized: "Playback failed")
+        }
+    }
+
+    var message: String {
+        switch self {
+        case .mix: String(localized: "Try opening this mix again.")
+        case .song(let title): String(localized: "Couldn't play \(MediaTitleFormatting.song(title)).")
+        }
+    }
+
+    var dismissLabel: String {
+        switch self {
+        case .mix: String(localized: "Dismiss mix message")
+        case .song: String(localized: "Dismiss playback message")
+        }
+    }
+}
+
+struct HomeContent: View {
+    let feed: HomeFeed?
+    let isLoading: Bool
+    let hasError: Bool
+    let now: Date
+    let refresh: @MainActor @Sendable () async -> Void
+    let playMix: @MainActor (Mix) -> Void
+    let playSong: @MainActor (LibraryTrack) -> Void
+    var showsSongContextMenus = true
+    var storedMixes: [HomeStoredMix]?
+    var releases: [AllstarrRelease] = []
+    var followedArtistCount = 0
+    var loadingMixID: String?
+    var openStoredMix: @MainActor (HomeStoredMix) -> Void = { _ in }
+    var playStoredMix: @MainActor (HomeStoredMix) -> Void = { _ in }
+    var openReleases: @MainActor () -> Void = {}
+    var failedSections: [String] = []
+    var loadingSections: Set<HomeLoadingSection> = []
+    var visibleSections: Set<HomeLoadingSection>? = nil
+    /// Offline, the sections nothing was saved for: drawn in their own shape, empty.
+    var emptySections: Set<HomeLoadingSection> = []
+    /// Offline, each opened Made for you mix's songs, which say whether it has anything on the phone.
+    var savedMixSongs: [String: [String]] = [:]
+    @Environment(\.usesTabletLayout) private var usesTabletLayout
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.onPhoneIndex) private var onPhone
+    @Environment(ItemFactsStore.self) private var itemFacts: ItemFactsStore?
+    @State private var scrollPosition = ScrollPosition(edge: .top)
+
+    var body: some View {
+        let visibleFeed = HomeFeed(
+            madeForYou: visibleSections?.contains(.mixes) == false ? [] : feed?.madeForYou ?? [],
+            jumpBackIn: visibleSections?.contains(.jumpBackIn) == false ? [] : feed?.jumpBackIn ?? [],
+            recentlyPlayed: visibleSections?.contains(.recentlyPlayed) == false ? [] : feed?.recentlyPlayed ?? []
+        )
+        let visibleReleases = visibleSections?.contains(.releases) == false ? [] : releases
+        let visibleLoadingSections = visibleSections.map { loadingSections.intersection($0) } ?? loadingSections
+        let visibleEmptySections = visibleSections.map { emptySections.intersection($0) } ?? emptySections
+        // While New releases is still loading it counts as showing: a Just Dropped card that left when the
+        // releases arrived would move the row under the listener's thumb.
+        let showsNewReleases = !visibleReleases.isEmpty || visibleLoadingSections.contains(.releases)
+        let visibleStoredMixes = visibleSections?.contains(.mixes) == false ? nil : storedMixes.map { mixes in
+            MixPresentation.madeForYou(
+                mixes.filter { HomeFormatting.showsStoredMix($0.summary) }, showsNewReleases: showsNewReleases
+            ) { $0.summary }
+        }
+        let hasContent = !(visibleStoredMixes?.isEmpty ?? visibleFeed.madeForYou.isEmpty)
+            || !visibleFeed.jumpBackIn.isEmpty || !visibleFeed.recentlyPlayed.isEmpty || !visibleReleases.isEmpty
+        GeometryReader { geometry in
+            ScrollView {
+                VStack(alignment: .leading, spacing: usesTabletLayout ? 22 : 24) {
+                    if hasContent || !visibleLoadingSections.isEmpty || !visibleEmptySections.isEmpty {
+                        HomeSections(
+                            feed: visibleFeed,
+                            now: now,
+                            playMix: playMix,
+                            playSong: playSong,
+                            showsSongContextMenus: showsSongContextMenus,
+                            storedMixes: visibleStoredMixes,
+                            releases: visibleReleases,
+                            followedArtistCount: followedArtistCount,
+                            loadingMixID: loadingMixID,
+                            openStoredMix: openStoredMix,
+                            playStoredMix: playStoredMix,
+                            openReleases: openReleases,
+                            loadingSections: visibleLoadingSections,
+                            emptySections: visibleEmptySections,
+                            savedMixSongs: savedMixSongs
+                        )
+                        .padding(.leading, usesTabletLayout ? 4 : 0)
+                        .padding(.trailing, usesTabletLayout ? 16 : 0)
+                    } else if hasError {
+                        errorState
+                            .frame(maxWidth: .infinity, minHeight: max(0, geometry.size.height - 100))
+                            .transition(.opacity)
+                    } else if failedSections.isEmpty {
+                        ContentUnavailableView {
+                            Label("Play something and it'll show up here", systemImage: "music.note")
+                        }
+                        .frame(maxWidth: .infinity, minHeight: max(0, geometry.size.height - 100))
+                        .transition(.opacity)
+                    }
+                    if !isLoading, hasContent || !hasError {
+                        ForEach(failedSections, id: \.self) { section in
+                            sectionError(section)
+                                .padding(.horizontal, SongbirdSpacing.page)
+                                .transition(.opacity)
+                        }
+                    }
+                }
+                // Error and empty states fade in and out instead of replacing the sections at once.
+                .animation(reduceMotion ? nil : SongbirdMotion.quick, value: hasError)
+                .animation(reduceMotion ? nil : SongbirdMotion.quick, value: failedSections)
+                .padding(.top, 8)
+                .padding(.bottom, 24)
+                .phoneLandscapeReadingWidth()
+            }
+            .modifier(RootTabTitle(title: "Home"))
+            .scrollPosition($scrollPosition)
+            #if DEBUG
+            .onChange(of: isLoading, initial: true) {
+                if !isLoading, UITestSupport.route?.name == "home-scrolled" {
+                    scrollPosition.scrollTo(edge: .bottom)
+                    UITestRouteSession.shared.loaded("home-scrolled")
+                }
+            }
+            #endif
+            .refreshesItself { await refresh() }
+        }
+        .background(background)
+        .navigationTitle("Home")
+        .hiddenNavigationTitle()
+        .toolbar(.visible, for: .navigationBar)
+        .tint(SongbirdColor.accent)
+        .onChange(of: feed?.recentlyPlayed.map(\.song.id), initial: true) { prefetchFacts() }
+        .onChange(of: itemFacts?.generation) { prefetchFacts() }
+        // Back from offline, the rows ask for the facts they did without.
+        .onChange(of: onPhone == nil) { prefetchFacts() }
+    }
+
+    private func prefetchFacts() {
+        // Drawn from saved data, the rows do without their facts: nothing is asked of the server.
+        guard onPhone == nil else { return }
+        itemFacts?.prefetch(feed?.recentlyPlayed.map(\.song.id) ?? [])
+    }
+
+    private var errorState: some View {
+        PageLoadError(
+            title: String(localized: "Couldn't load Home"),
+            spokenRetryLabel: String(localized: "Try loading Home again"), retry: refresh
+        )
+        .frame(maxWidth: .infinity)
+    }
+
+    private func sectionError(_ section: String) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text("Couldn't load \(section)")
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+            Button {
+                Task { await refresh() }
+            } label: {
+                Text("Try Again")
+                    .frame(minWidth: 44, minHeight: 44)
+            }
+            .accessibilityLabel("Try loading \(section) again")
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var background: Color { Self.pageBackground }
+
+    /// Home's own background, which the offline notice above it shares.
+    static var pageBackground: Color {
+        Color(uiColor: UIColor { traits in
+            traits.userInterfaceStyle == .dark
+                ? UIColor(red: 11 / 255, green: 11 / 255, blue: 13 / 255, alpha: 1)
+                : .systemBackground
+        })
+    }
+}
+

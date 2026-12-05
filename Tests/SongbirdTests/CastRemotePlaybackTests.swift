@@ -1,0 +1,395 @@
+import SongbirdModels
+import CastKit
+@testable import Casting
+import Foundation
+import PlaybackEngine
+import Player
+import Testing
+
+@Suite(.serialized, .patientLimit)
+@MainActor
+struct CastRemotePlaybackTests {
+    @Test func queueLoadsElevenAndAppendsTenOnlyBelowTwentyRemaining() async throws {
+        let session = RemoteSessionFixture()
+        let target = makeTarget(session)
+        defer { target.detach() }
+        let queue = makeQueue(count: 60, isPlaying: false)
+        target.load(queue)
+        try await waitUntil { await session.snapshot().inserts.count == 1 }
+        let initial = await session.snapshot()
+        #expect(initial.loads.count == 1)
+        #expect(initial.loads.first?.items.count == 11)
+        #expect(initial.loads.first?.startIndex == 0)
+        #expect(initial.loads.first?.currentTime == 3)
+        #expect(initial.inserts.map(\.count) == [10])
+        let sent = (initial.loads.first?.items ?? []) + initial.inserts.flatMap { $0 }
+        #expect(sent.map { $0.media.customData?["entryID"] } == queue.entries.prefix(21).map { $0.id.uuidString })
+        #expect(sent.allSatisfy { $0.customData == $0.media.customData && $0.customData?["revision"] == queue.revision.uuidString })
+        #expect(sent.first?.autoplay == false)
+        #expect(sent.dropFirst().allSatisfy { $0.autoplay })
+
+        target.updateQueue(queue)
+        try await remainsTrue { await session.snapshot().inserts.count == 1 }
+        await session.publish(status(queue, index: 1, position: 4))
+        try await waitUntil { await session.snapshot().inserts.count == 2 }
+        let afterAdvance = await session.snapshot()
+        #expect(afterAdvance.inserts.map(\.count) == [10, 10])
+        target.updateQueue(queue)
+        try await remainsTrue { await session.snapshot().inserts.count == 2 }
+        await session.publish(status(queue, index: 11, position: 5))
+        try await waitUntil { await session.snapshot().inserts.count == 3 }
+        let final = await session.snapshot()
+        #expect(final.loads.count == 1)
+        #expect(final.inserts.map(\.count) == [10, 10, 10])
+    }
+
+    @Test func repeatOneLoadsOnlyTheCurrentOccurrence() async throws {
+        let session = RemoteSessionFixture()
+        let target = makeTarget(session)
+        defer { target.detach() }
+        let queue = makeQueue(count: 30, repeatMode: .one)
+        target.load(queue)
+        try await waitUntil { await session.snapshot().commands.contains(.play) }
+        target.updateQueue(queue)
+        let snapshot = await session.snapshot()
+        #expect(snapshot.loads.first?.items.count == 1)
+        #expect(snapshot.loads.first?.items.first?.customData?["entryID"] == queue.entries.first?.id.uuidString)
+        try await remainsTrue { await session.snapshot().inserts.isEmpty }
+    }
+
+    @Test func currentItemMapsDuplicateSongsByOccurrenceAndRejectsOldRevision() async throws {
+        let session = RemoteSessionFixture()
+        let target = makeTarget(session)
+        defer { target.detach() }
+        let observations = RemoteObservations()
+        target.onUpdate = { observations.states.append($0) }
+        target.onFailure = { observations.failures += 1 }
+        let queue = makeQueue(count: 3, duplicateSongs: true)
+        target.load(queue)
+        try await waitUntil { await session.snapshot().commands.contains(.play) }
+        await session.publish(status(queue, index: 1, position: 17, itemCustomDataOnly: true))
+        try await waitUntil { observations.states.last?.position == 17 }
+        #expect(observations.states.last?.entryID == queue.entries[1].id)
+        #expect(observations.states.last?.entryID != queue.entries[0].id)
+        #expect(observations.states.last?.duration == 60)
+
+        let replacement = makeQueue(count: 3)
+        target.load(replacement)
+        try await waitUntil { await session.snapshot().loads.count == 2 }
+        try await waitUntil { observations.states.last?.revision == replacement.revision }
+        let marker = observations.states.count
+        await session.publish(status(queue, index: 1, position: 44))
+        await session.publish(status(queue, index: 1, position: 44, state: .idle, idleReason: "ERROR"))
+        await session.publish(status(replacement, index: 2, position: 27))
+        try await waitUntil { observations.states.last?.position == 27 }
+        #expect(observations.states.last?.entryID == replacement.entries[2].id)
+        #expect(observations.states.dropFirst(marker).allSatisfy { $0.revision == replacement.revision && $0.position != 44 })
+        #expect(observations.failures == 0)
+    }
+
+    @Test func finishedIsReportedOnceForTheQueueRevision() async throws {
+        let session = RemoteSessionFixture()
+        let target = makeTarget(session)
+        defer { target.detach() }
+        let observations = RemoteObservations()
+        target.onUpdate = { observations.states.append($0) }
+        let queue = makeQueue(count: 1)
+        target.load(queue)
+        try await waitUntil { await session.snapshot().commands.contains(.play) }
+        let finished = status(queue, index: 0, position: 59, state: .idle, idleReason: "FINISHED")
+        await session.publish(finished)
+        try await waitUntil { observations.states.contains(where: \.hasFinished) }
+        await session.publish(finished)
+        target.captureState()
+        try await remainsTrue { observations.states.filter(\.hasFinished).count == 1 }
+        let completion = try #require(observations.states.first { $0.hasFinished })
+        #expect(completion.position == 60)
+        #expect(completion.status == .idle)
+        #expect(!completion.isPlaying)
+    }
+
+    @Test func receiverErrorReportsFailureOnce() async throws {
+        let session = RemoteSessionFixture()
+        let target = makeTarget(session)
+        defer { target.detach() }
+        let observations = RemoteObservations()
+        target.onFailure = { observations.failures += 1 }
+        let queue = makeQueue(count: 1)
+        target.load(queue)
+        try await waitUntil { await session.snapshot().commands.contains(.play) }
+        let failed = status(queue, index: 0, position: 4, state: .idle, idleReason: "ERROR")
+        await session.publish(failed)
+        try await waitUntil { observations.failures == 1 }
+        await session.publish(failed)
+        target.captureState()
+        try await remainsTrue { observations.failures == 1 }
+    }
+
+    @Test(arguments: [true, false])
+    func commandsDuringBlockedLoadReplayTheLatestSeekAndResumeState(playing: Bool) async throws {
+        let session = RemoteSessionFixture(blockLoad: true)
+        let target = makeTarget(session)
+        defer { target.detach() }
+        let observations = RemoteObservations()
+        target.onUpdate = { observations.states.append($0) }
+        target.load(makeQueue(count: 1))
+        try await waitUntil { await session.snapshot().loadBlocked }
+        target.pause()
+        target.seek(to: 9)
+        target.play()
+        target.seek(to: 17)
+        if !playing { target.pause() }
+        let blocked = await session.snapshot()
+        #expect(blocked.commands.isEmpty)
+        await session.releaseLoad()
+        let expected = RemoteSessionFixture.Command.seek(17, playing ? "PLAYBACK_START" : "PLAYBACK_PAUSE")
+        try await waitUntil { await session.snapshot().commands.contains(expected) }
+        let completed = await session.snapshot()
+        #expect(completed.loads.first?.currentTime == 3)
+        #expect(completed.commands == [expected])
+        try await waitUntil { observations.states.last?.isPlaying == playing }
+    }
+
+    @Test func streamFadeLeavesDeviceVolumeUnchangedWhenStopped() async throws {
+        let session = RemoteSessionFixture(supportsStreamVolume: true)
+        let target = makeTarget(session)
+        defer { target.detach() }
+        let observations = RemoteObservations()
+        target.onUpdate = { observations.states.append($0) }
+        target.onStop = { observations.stops += 1 }
+        target.load(makeQueue(count: 1))
+        try await waitUntil { !observations.states.isEmpty }
+        target.setVolume(0.25, rampDuration: 0.21)
+        try await waitUntil { await session.snapshot().commands.contains(.streamVolume(0.25)) }
+        target.stop()
+        try await waitUntil { observations.stops == 1 }
+        let commands = await session.snapshot().commands
+        let levels = commands.compactMap { command -> Double? in
+            if case .streamVolume(let level) = command { return level }
+            return nil
+        }
+        #expect(levels.count == 2)
+        #expect((levels.first ?? 0) > (levels.last ?? 0))
+        #expect(commands.filter { if case .deviceVolume = $0 { return true }; return false }.isEmpty)
+        #expect(commands.last == .stop)
+    }
+
+    @Test func deviceFadeRestoresTheOriginalLevelAfterStopping() async throws {
+        let session = RemoteSessionFixture(supportsStreamVolume: false)
+        let target = makeTarget(session)
+        defer { target.detach() }
+        let observations = RemoteObservations()
+        target.onStop = { observations.stops += 1 }
+        target.load(makeQueue(count: 1))
+        try await waitUntil { await session.snapshot().commands.contains(.play) }
+        try await waitUntil {
+            target.setVolume(0.25, rampDuration: 0)
+            return await session.snapshot().commands.contains { command in
+                if case .deviceVolume(let level) = command { return abs(level - 0.2) < 0.000_001 }
+                return false
+            }
+        }
+        target.stop()
+        try await waitUntil { observations.stops == 1 }
+        let commands = await session.snapshot().commands
+        #expect(commands.filter { if case .streamVolume = $0 { return true }; return false }.isEmpty)
+        #expect(Array(commands.suffix(2)) == [.stop, .deviceVolume(0.8)])
+    }
+
+    @Test func reconnectJoinsTheExistingQueueAndRejectsAnotherSendersMedia() async throws {
+        let original = RemoteSessionFixture()
+        let target = makeTarget(original)
+        defer { target.detach() }
+        let queue = makeQueue(count: 3)
+        let observations = RemoteObservations()
+        target.onUpdate = { observations.states.append($0) }
+        target.load(queue)
+        try await waitUntil { !observations.states.isEmpty }
+        target.suspendConnection()
+        let joined = status(queue, index: 1, position: 25)
+        #expect(target.canResume(joined))
+        #expect(!target.canResume(status(makeQueue(count: 3), index: 0, position: 0)))
+        let replacement = RemoteSessionFixture()
+        target.replaceSession(replacement)
+        await replacement.publish(joined)
+        try await waitUntil { observations.states.last?.position == 25 }
+        #expect(observations.states.last?.entryID == queue.entries[1].id)
+        #expect(await replacement.snapshot().loads.isEmpty)
+    }
+
+    @Test func lostSessionReturnsTheLastReceiverPositionPaused() async throws {
+        let session = RemoteSessionFixture()
+        let target = makeTarget(session)
+        defer { target.detach() }
+        let queue = makeQueue(count: 1)
+        let observations = RemoteObservations()
+        target.onUpdate = { observations.states.append($0) }
+        target.onDisconnect = { observations.disconnects += 1 }
+        target.load(queue)
+        try await waitUntil { !observations.states.isEmpty }
+        await session.publish(status(queue, index: 0, position: 19, state: .playing))
+        try await waitUntil { (observations.states.last?.position ?? 0) >= 19 }
+        target.suspendConnection()
+        target.sessionEnded()
+        let last = try #require(observations.states.last)
+        #expect(last.position == 19)
+        #expect(last.status == .paused)
+        #expect(!last.isPlaying)
+        #expect(observations.disconnects == 1)
+    }
+
+    private func makeTarget(_ session: RemoteSessionFixture) -> CastRemotePlayback {
+        CastRemotePlayback(session: session, deviceName: "Fixture speaker") { track in
+            CastMedia(contentID: "https://example.test/\(track.id).mp3", contentType: "audio/mpeg", duration: track.duration)
+        }
+    }
+
+    private func makeQueue(
+        count: Int, repeatMode: RepeatMode = .off, duplicateSongs: Bool = false, isPlaying: Bool = true
+    ) -> RemotePlaybackQueue {
+        let tracks = (0..<count).map { index in
+            PlayableTrack(id: duplicateSongs ? "same" : "song-\(index)", title: "Song", artist: "Artist", duration: 60)
+        }
+        var queue = PlayQueue()
+        queue.start(tracks)
+        queue.setRepeat(repeatMode)
+        return RemotePlaybackQueue(revision: UUID(), queue: queue, position: 3, isPlaying: isPlaying)
+    }
+
+    private func status(
+        _ queue: RemotePlaybackQueue, index: Int, position: Double, state: CastPlayerState = .paused,
+        idleReason: String? = nil, itemCustomDataOnly: Bool = false
+    ) -> CastMediaStatus {
+        let data = ["revision": queue.revision.uuidString, "entryID": queue.entries[index].id.uuidString]
+        let itemMedia = itemCustomDataOnly ? nil : CastMedia(
+            contentID: "https://example.test/same.mp3", contentType: "audio/mpeg", duration: 60, customData: data
+        )
+        return CastMediaStatus(
+            mediaSessionID: 41, playerState: state, idleReason: idleReason, currentTime: position,
+            media: CastMedia(contentID: "https://example.test/old.mp3", contentType: "audio/mpeg"),
+            currentItemID: index + 101,
+            items: [CastQueueItemStatus(itemID: index + 101, media: itemMedia, customData: data)]
+        )
+    }
+
+    private func waitUntil(_ predicate: @MainActor () async -> Bool) async throws {
+        let deadline = ContinuousClock.now.advanced(by: .seconds(2))
+        while ContinuousClock.now < deadline {
+            if await predicate() { return }
+            try await Task.sleep(for: .milliseconds(2))
+        }
+        throw RemoteFixtureError.deadlineExceeded
+    }
+
+    private func remainsTrue(_ predicate: @MainActor () async -> Bool) async throws {
+        let deadline = ContinuousClock.now.advanced(by: .milliseconds(30))
+        repeat {
+            let matches = await predicate()
+            #expect(matches)
+            if !matches { return }
+            try await Task.sleep(for: .milliseconds(2))
+        } while ContinuousClock.now < deadline
+    }
+}
+
+@MainActor
+private final class RemoteObservations {
+    var states: [RemotePlaybackState] = []
+    var failures = 0
+    var stops = 0
+    var disconnects = 0
+}
+
+private enum RemoteFixtureError: Error { case deadlineExceeded }
+
+private actor RemoteSessionFixture: CastPlaybackSession {
+    enum Command: Sendable, Equatable {
+        case play, pause, seek(Double, String?), stop, streamVolume(Double), deviceVolume(Double)
+    }
+
+    struct Load: Sendable {
+        let items: [CastQueueItem]
+        let startIndex: Int
+        let currentTime: Double
+    }
+
+    struct Snapshot: Sendable {
+        let loads: [Load]
+        let inserts: [[CastQueueItem]]
+        let commands: [Command]
+        let loadBlocked: Bool
+    }
+
+    private let mediaPair = AsyncStream<CastMediaStatus?>.makeStream(bufferingPolicy: .bufferingNewest(100))
+    private let receiverPair = AsyncStream<CastReceiverStatus>.makeStream(bufferingPolicy: .bufferingNewest(10))
+    private let supportsStreamVolume: Bool
+    private var blockLoad: Bool
+    private var loadGate: CheckedContinuation<Void, any Error>?
+    private var loads: [Load] = []
+    private var inserts: [[CastQueueItem]] = []
+    private var commands: [Command] = []
+
+    init(blockLoad: Bool = false, supportsStreamVolume: Bool = true) {
+        self.blockLoad = blockLoad
+        self.supportsStreamVolume = supportsStreamVolume
+        receiverPair.continuation.yield(CastReceiverStatus(
+            applications: [], volume: CastVolume(level: 0.8), isActiveInput: nil, isStandBy: nil
+        ))
+    }
+
+    deinit {
+        loadGate?.resume(throwing: CancellationError())
+        mediaPair.continuation.finish()
+        receiverPair.continuation.finish()
+    }
+
+    func snapshot() -> Snapshot {
+        Snapshot(loads: loads, inserts: inserts, commands: commands, loadBlocked: loadGate != nil)
+    }
+
+    func loadQueue(_ items: [CastQueueItem], startIndex: Int, currentTime: TimeInterval) async throws {
+        loads.append(Load(items: items, startIndex: startIndex, currentTime: currentTime))
+        if blockLoad {
+            try await withTaskCancellationHandler {
+                try await withCheckedThrowingContinuation { loadGate = $0 }
+            } onCancel: {
+                Task { await self.cancelLoad() }
+            }
+        }
+        try Task.checkCancellation()
+        let current = items[startIndex]
+        mediaPair.continuation.yield(CastMediaStatus(
+            mediaSessionID: 41, playerState: current.autoplay ? .playing : .paused, currentTime: currentTime,
+            media: current.media, volume: CastVolume(level: 0.6), currentItemID: startIndex + 101,
+            items: items.enumerated().map { index, item in
+                CastQueueItemStatus(itemID: index + 101, media: item.media, customData: item.customData)
+            }, supportedMediaCommands: supportsStreamVolume ? 4 : 0
+        ))
+    }
+
+    func releaseLoad() {
+        blockLoad = false
+        let continuation = loadGate
+        loadGate = nil
+        continuation?.resume()
+    }
+
+    private func cancelLoad() {
+        let continuation = loadGate
+        loadGate = nil
+        continuation?.resume(throwing: CancellationError())
+    }
+
+    func insertQueueItems(_ items: [CastQueueItem]) { inserts.append(items) }
+    func play() { commands.append(.play) }
+    func pause() { commands.append(.pause) }
+    func seek(to time: TimeInterval, resumeState: CastSeekResumeState?) {
+        commands.append(.seek(time, resumeState?.rawValue))
+    }
+    func stop() { commands.append(.stop) }
+    func setStreamVolume(_ level: Double) { commands.append(.streamVolume(level)) }
+    func setVolume(_ level: Double) { commands.append(.deviceVolume(level)) }
+    func mediaStatuses() -> AsyncStream<CastMediaStatus?> { mediaPair.stream }
+    func receiverStatuses() -> AsyncStream<CastReceiverStatus> { receiverPair.stream }
+    func publish(_ status: CastMediaStatus) { mediaPair.continuation.yield(status) }
+}

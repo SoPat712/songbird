@@ -1,0 +1,270 @@
+import Foundation
+import SongbirdModels
+
+/// Which service artists the server treats as the same act as one library artist, and which it was told are not.
+public struct AllstarrArtistLinks: Equatable, Sendable, Decodable {
+    public var links: [AllstarrArtistLink]
+    public var notSame: [AllstarrArtistLink]
+    /// Service artists of the same name that nothing proves or rules out (session feature `artistCandidates`):
+    /// the listener can say Same or Not the same of each. The server's first read of an artist asks the services
+    /// for up to three seconds and goes on in the background, so an empty list may fill on a later read.
+    public var candidates: [AllstarrArtistCandidate]
+
+    public init(
+        links: [AllstarrArtistLink] = [], notSame: [AllstarrArtistLink] = [], candidates: [AllstarrArtistCandidate] = []
+    ) {
+        self.links = links
+        self.notSame = notSame
+        self.candidates = candidates
+    }
+
+    private enum CodingKeys: String, CodingKey { case links, notSame, candidates }
+
+    /// Unknown or malformed entries are skipped rather than failing the whole answer.
+    public init(from decoder: any Decoder) throws {
+        let fields = try decoder.container(keyedBy: CodingKeys.self)
+        links = ((try? fields.decodeIfPresent([Lossy].self, forKey: .links)) ?? nil)?.compactMap(\.link) ?? []
+        notSame = ((try? fields.decodeIfPresent([Lossy].self, forKey: .notSame)) ?? nil)?.compactMap(\.link) ?? []
+        candidates = ((try? fields.decodeIfPresent([LossyCandidate].self, forKey: .candidates)) ?? nil)?
+            .compactMap(\.candidate) ?? []
+    }
+
+    private struct Lossy: Decodable {
+        let link: AllstarrArtistLink?
+        init(from decoder: any Decoder) { link = try? AllstarrArtistLink(from: decoder) }
+    }
+
+    private struct LossyCandidate: Decodable {
+        let candidate: AllstarrArtistCandidate?
+        init(from decoder: any Decoder) { candidate = try? AllstarrArtistCandidate(from: decoder) }
+    }
+}
+
+/// A service artist that might be the library artist: the same name and, so far, nothing more.
+public struct AllstarrArtistCandidate: Equatable, Sendable, Decodable {
+    /// The v2 artist id.
+    public var id: String
+    /// The ids Songbird opens, such as `ext-deezer-artist-…`.
+    public var aliases: [String]
+    public var source: String
+    public var sourceName: String?
+    public var name: String
+    /// The server's path to the artist's picture.
+    public var artworkPath: String?
+    /// The server's sentence for why it is offered, such as "Same name. No matched song or shared album yet."
+    public var reason: String?
+
+    private enum CodingKeys: String, CodingKey { case id, aliases, source, sourceName, name, artwork, reason }
+    private struct Artwork: Decodable { let url: String }
+
+    public init(
+        id: String, aliases: [String] = [], source: String, sourceName: String? = nil, name: String,
+        artworkPath: String? = nil, reason: String? = nil
+    ) {
+        self.id = id
+        self.aliases = aliases
+        self.source = source
+        self.sourceName = sourceName
+        self.name = name
+        self.artworkPath = artworkPath
+        self.reason = reason
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let fields = try decoder.container(keyedBy: CodingKeys.self)
+        id = try fields.decode(String.self, forKey: .id)
+        aliases = (try? fields.decodeIfPresent([String].self, forKey: .aliases)) ?? nil ?? []
+        source = try fields.decode(String.self, forKey: .source)
+        sourceName = (try? fields.decodeIfPresent(String.self, forKey: .sourceName)) ?? nil
+        name = try fields.decode(String.self, forKey: .name)
+        artworkPath = ((try? fields.decodeIfPresent(Artwork.self, forKey: .artwork)) ?? nil)?.url
+        reason = (try? fields.decodeIfPresent(String.self, forKey: .reason)) ?? nil
+    }
+
+    /// The id the artist's page opens by: its older service id when it has one.
+    public var pageID: String { aliases.first { $0.hasPrefix("ext-") } ?? aliases.first ?? id }
+}
+
+/// What a service artist is to the listener's library (session feature `artistIdentity`): proven to be one of its
+/// artists, or sharing a name with some that nothing ties it to or rules out.
+public struct AllstarrArtistIdentity: Equatable, Sendable, Decodable {
+    public struct LibraryArtist: Equatable, Sendable, Decodable {
+        /// The media server's id, which the library artist's page opens by.
+        public var libraryId: String
+        public var name: String
+        public var artworkPath: String?
+        /// "songs", "albums" or "fix" for a proven artist; the server's sentence in `reason` for one it could be.
+        public var by: String?
+        public var reason: String?
+
+        private enum CodingKeys: String, CodingKey { case libraryId, name, artwork, by, reason }
+        private struct Artwork: Decodable { let url: String }
+
+        public init(libraryId: String, name: String, artworkPath: String? = nil, by: String? = nil, reason: String? = nil) {
+            self.libraryId = libraryId
+            self.name = name
+            self.artworkPath = artworkPath
+            self.by = by
+            self.reason = reason
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let fields = try decoder.container(keyedBy: CodingKeys.self)
+            libraryId = try fields.decode(String.self, forKey: .libraryId)
+            name = try fields.decode(String.self, forKey: .name)
+            artworkPath = ((try? fields.decodeIfPresent(Artwork.self, forKey: .artwork)) ?? nil)?.url
+            by = (try? fields.decodeIfPresent(String.self, forKey: .by)) ?? nil
+            reason = (try? fields.decodeIfPresent(String.self, forKey: .reason)) ?? nil
+        }
+    }
+
+    /// The library artist this service artist is proven to be.
+    public var libraryArtist: LibraryArtist?
+    /// Library artists of the same name it isn't tied to.
+    public var couldBe: [LibraryArtist]
+
+    public init(libraryArtist: LibraryArtist? = nil, couldBe: [LibraryArtist] = []) {
+        self.libraryArtist = libraryArtist
+        self.couldBe = couldBe
+    }
+
+    private enum CodingKeys: String, CodingKey { case libraryArtist, couldBe }
+
+    public init(from decoder: any Decoder) throws {
+        let fields = try decoder.container(keyedBy: CodingKeys.self)
+        libraryArtist = (try? fields.decodeIfPresent(LibraryArtist.self, forKey: .libraryArtist)) ?? nil
+        couldBe = ((try? fields.decodeIfPresent([Lossy].self, forKey: .couldBe)) ?? nil)?.compactMap(\.artist) ?? []
+    }
+
+    private struct Lossy: Decodable {
+        let artist: LibraryArtist?
+        init(from decoder: any Decoder) { artist = try? LibraryArtist(from: decoder) }
+    }
+}
+
+/// One service artist joined to, or split from, a library artist.
+public struct AllstarrArtistLink: Equatable, Sendable, Decodable {
+    /// Matching songs or a shared album joined them, or someone fixed it by hand.
+    public enum Basis: String, Sendable, Decodable { case songs, albums, fix }
+    /// Who a hand fix applies to: the whole household (an admin's) or only this listener.
+    public enum Scope: String, Sendable, Decodable { case household, you }
+
+    /// The v2 artist id.
+    public var id: String
+    /// The ids Songbird opens, such as `ext-deezer-artist-…`.
+    public var aliases: [String]
+    public var source: String
+    public var sourceName: String?
+    public var basis: Basis
+    public var scope: Scope?
+    /// The library album the two share, when a shared album is what joined them.
+    public var album: String?
+
+    public init(
+        id: String, aliases: [String] = [], source: String, sourceName: String? = nil, basis: Basis = .songs,
+        scope: Scope? = nil, album: String? = nil
+    ) {
+        self.id = id
+        self.aliases = aliases
+        self.source = source
+        self.sourceName = sourceName
+        self.basis = basis
+        self.scope = scope
+        self.album = album
+    }
+
+    private enum CodingKeys: String, CodingKey { case id, aliases, source, sourceName, by, scope, album }
+
+    public init(from decoder: any Decoder) throws {
+        let fields = try decoder.container(keyedBy: CodingKeys.self)
+        id = try fields.decode(String.self, forKey: .id)
+        aliases = (try? fields.decodeIfPresent([String].self, forKey: .aliases)) ?? nil ?? []
+        source = try fields.decode(String.self, forKey: .source)
+        sourceName = (try? fields.decodeIfPresent(String.self, forKey: .sourceName)) ?? nil
+        basis = (try? fields.decodeIfPresent(Basis.self, forKey: .by)) ?? nil ?? .songs
+        scope = (try? fields.decodeIfPresent(Scope.self, forKey: .scope)) ?? nil
+        album = (try? fields.decodeIfPresent(String.self, forKey: .album)) ?? nil
+    }
+
+    /// Whether `itemID` names this service artist, by its v2 id or an alias.
+    public func matches(_ itemID: String) -> Bool { id == itemID || aliases.contains(itemID) }
+}
+
+public enum AllstarrArtistLinkError: Error, Equatable {
+    /// A listener can't undo the household's fix; only an admin can.
+    case householdFix
+}
+
+public extension AllstarrService {
+    /// The library artist's links, or nil on servers without artist links.
+    func artistLinks(libraryArtistID: String, session: URLSession = .api) async throws -> AllstarrArtistLinks? {
+        try await sendArtistLinks(
+            method: "GET", path: ["allstarr", "v2", "artists", libraryArtistID, "links"], body: nil, session: session
+        )
+    }
+
+    /// Joins (`same: true`) or splits (`same: false`) a library artist and a service artist; search and artist pages
+    /// follow at once.
+    func setArtistLink(
+        libraryArtistID: String, serviceArtistID: String, same: Bool, session: URLSession = .api
+    ) async throws -> AllstarrArtistLinks? {
+        try await sendArtistLinks(
+            method: "PUT", path: ["allstarr", "v2", "artists", libraryArtistID, "links", serviceArtistID],
+            body: try JSONEncoder().encode(["same": same]), session: session
+        )
+    }
+
+    /// Returns the pair to song matching.
+    func clearArtistLink(
+        libraryArtistID: String, serviceArtistID: String, session: URLSession = .api
+    ) async throws -> AllstarrArtistLinks? {
+        try await sendArtistLinks(
+            method: "DELETE", path: ["allstarr", "v2", "artists", libraryArtistID, "links", serviceArtistID], body: nil,
+            session: session
+        )
+    }
+
+    /// A candidate's or a library artist's picture, from the path the server named.
+    nonisolated func artistImageURL(_ path: String?) -> URL? { connection.allstarrArtistImageURL(path) }
+
+    /// What a service artist is to the listener's library, or nil where the server doesn't say (older servers, a
+    /// library artist's own id, an artist the server doesn't know).
+    func artistIdentity(serviceArtistID: String, session: URLSession = .api) async throws -> AllstarrArtistIdentity? {
+        guard supports(.v2ArtistIdentity) else { return nil }
+        var request = URLRequest(url: try connection.url(path: ["allstarr", "v2", "artists", serviceArtistID], query: []))
+        for (name, value) in connection.headers { request.setValue(value, forHTTPHeaderField: name) }
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        let (data, response) = try await connection.securityPolicy.data(for: request, session: session)
+        guard let response = response as? HTTPURLResponse else { throw URLError(.badServerResponse) }
+        switch response.statusCode {
+        case 200:
+            let identity = try JSONDecoder().decode(AllstarrArtistIdentity.self, from: data)
+            return identity.libraryArtist == nil && identity.couldBe.isEmpty ? nil : identity
+        case 404: return nil
+        default: throw AllstarrServiceError.response(status: response.statusCode, data: data)
+        }
+    }
+
+    private func sendArtistLinks(
+        method: String, path: [String], body: Data?, session: URLSession
+    ) async throws -> AllstarrArtistLinks? {
+        guard supports(.v2ArtistLinks) else { return nil }
+        var request = URLRequest(url: try connection.url(path: path, query: []))
+        request.httpMethod = method
+        for (name, value) in connection.headers { request.setValue(value, forHTTPHeaderField: name) }
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        if let body {
+            request.httpBody = body
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        }
+        let (data, response) = try await connection.securityPolicy.data(for: request, session: session)
+        guard let response = response as? HTTPURLResponse else { throw URLError(.badServerResponse) }
+        switch response.statusCode {
+        case 200: return try JSONDecoder().decode(AllstarrArtistLinks.self, from: data)
+        case 404: return nil
+        case 403 where (try? JSONDecoder().decode([String: String].self, from: data))?["code"] == "household_fix":
+            throw AllstarrArtistLinkError.householdFix
+        default: throw AllstarrServiceError.response(status: response.statusCode, data: data)
+        }
+    }
+}

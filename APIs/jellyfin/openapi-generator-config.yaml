@@ -1,0 +1,51 @@
+# Only the music operations Songbird uses. Add an operationId here when a feature needs a new endpoint.
+generate:
+  - types
+  - client
+accessModifier: public
+namingStrategy: idiomatic
+filter:
+  operations:
+    # Server and sign-in
+    - GetPublicSystemInfo
+    - GetPublicUsers
+    - AuthenticateUserByName
+    - GetQuickConnectEnabled
+    - InitiateQuickConnect
+    - GetQuickConnectState
+    - AuthenticateWithQuickConnect
+    - GetCurrentUser
+    # Browsing and search
+    - GetItems
+    - GetItem
+    - GetArtists
+    - GetAlbumArtists
+    - GetMusicGenres
+    - GetLatestMedia
+    - GetResumeItems
+    - GetSuggestions
+    - GetSimilarItems
+    - GetInstantMixFromItem
+    - GetSearchHints
+    - GetPlaylistItems
+    - CreatePlaylist
+    - AddItemToPlaylist
+    - RemoveItemFromPlaylist
+    - MoveItem
+    # The music library choice
+    - GetUserViews
+    # Whose a playlist is, for the playlist filter
+    - GetPlaylist
+    - GetPlaylistUser
+    # Pinned playlists
+    - GetDisplayPreferences
+    - UpdateDisplayPreferences
+    # Favorites
+    - MarkFavoriteItem
+    - UnmarkFavoriteItem
+    # Lyrics
+    - GetLyrics
+    # Playback reporting
+    - ReportPlaybackStart
+    - ReportPlaybackProgress
+    - ReportPlaybackStopped

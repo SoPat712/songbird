@@ -1,0 +1,499 @@
+import SongbirdModels
+import DesignSystem
+import Observation
+import PlaybackEngine
+import Player
+import ServerKit
+import SwiftUI
+
+/// The Search tab's start page and merged library results.
+struct SearchView: View {
+    @Environment(AccountManager.self) private var accounts
+
+    var body: some View {
+        let connection = accounts.currentMusicConnection
+        SearchAccountView(
+            source: LibrarySourceID(accountID: accounts.currentAccountId, musicConnection: connection),
+            connection: connection,
+            capabilities: accounts.currentCapabilities
+        )
+        .id(accounts.currentAccountId)
+    }
+}
+
+private struct SearchAccountView: View {
+    let source: LibrarySourceID
+    let connection: MusicAccountConnection?
+    let capabilities: AllstarrCapabilities?
+    @Environment(AccountManager.self) private var accounts
+    @Environment(PlayerController.self) private var player
+    @Environment(BrowseRouter.self) private var router
+    @AppStorage private var recentJSON: String
+    @State private var query = ""
+    @State private var filter = SearchFilter.all
+    @State private var isSearchPresented = false
+    @State private var retryID = 0
+    @State private var model = SearchModel()
+    @State private var shelves = SearchStartShelves.shared
+    @State private var pendingAction: SearchRecent?
+    @State private var actionRetryID = 0
+    @State private var failedAction: SearchRecent?
+    @State private var showsActionError = false
+    @State private var lyricAction: LyricPlaybackAction?
+    @State private var failedLyricAction: LyricPlaybackAction?
+    @State private var lyricSeek = LyricPlaybackSeek()
+
+    init(source: LibrarySourceID, connection: MusicAccountConnection?, capabilities: AllstarrCapabilities?) {
+        self.source = source
+        self.connection = connection
+        self.capabilities = capabilities
+        _recentJSON = AppStorage(wrappedValue: "[]", "search.recent.\(source.accountID?.uuidString ?? "none")")
+        #if DEBUG
+        if let route = UITestSupport.route, route.name == "search-results" || route.name == "search-lyrics" {
+            _query = State(initialValue: route.query)
+            // `-SongbirdDebugSearchFilter Songs` (or Albums, Artists) opens that tab for screenshots.
+            let requested = UserDefaults.standard.string(forKey: "SongbirdDebugSearchFilter").flatMap(SearchFilter.init(rawValue:))
+            _filter = State(initialValue: route.name == "search-lyrics" ? .lyrics : requested ?? .all)
+        }
+        #endif
+    }
+
+    private var term: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
+    private var recent: [SearchRecent] { SearchRecent.decode(recentJSON) }
+    private var supportsLyricsSearch: Bool {
+        MusicFeatureVisibility(music: connection?.capabilities ?? MusicServerCapabilities(), allstarr: capabilities).showsLyricSearch
+    }
+    private var isLyrics: Bool { supportsLyricsSearch && filter == .lyrics }
+    private var results: SearchResults? { model.source == source ? model.results : nil }
+    /// The start page's picks from the library, once they are this account's.
+    private var startShelves: SearchStartShelves? { shelves.scopeKey == source ? shelves : nil }
+    private var currentSource: LibrarySourceID {
+        LibrarySourceID(accountID: accounts.currentAccountId, musicConnection: accounts.currentMusicConnection)
+    }
+
+    var body: some View {
+        Group {
+            if term.isEmpty {
+                SearchStartContent(
+                    recent: recent,
+                    genres: startShelves?.genres ?? [],
+                    albums: startShelves?.albums ?? [],
+                    artists: startShelves?.artists ?? [],
+                    supportsLyricsSearch: supportsLyricsSearch,
+                    clear: { recentJSON = "[]" },
+                    openRecent: openRecent,
+                    openDecade: { router.show($0) },
+                    openGenre: { router.show($0) },
+                    openLyrics: {
+                        filter = .lyrics
+                        isSearchPresented = true
+                    },
+                    showsTitle: query.isEmpty
+                )
+            } else {
+                SearchResultsContent(
+                    query: term,
+                    results: results,
+                    isLoading: model.isLoading || model.source != source || model.query != term || model.isLyrics != isLyrics,
+                    hasError: model.source == source && model.query == term && model.hasError,
+                    supportsLyricsSearch: supportsLyricsSearch,
+                    filter: $filter,
+                    playingID: pendingAction?.identity,
+                    open: open,
+                    play: { beginPlayback(.init(hit: $0)) },
+                    retry: { retryID += 1 },
+                    // The last line's matches stay while the next is typed and searched (the list shows them dimmed);
+                    // dropping them for the moment between a keystroke and its search blanked the page.
+                    lyricHits: model.source == source && model.isLyrics ? model.lyricHits : [],
+                    lyricArtworkURLs: model.source == source ? model.lyricArtworkURLs : [:],
+                    allLyrics: model.source == source && !model.isLyrics ? model.allLyricHits : [],
+                    allLyricArtworkURLs: model.source == source ? model.allLyricArtworkURLs : [:],
+                    awaitsAllLyrics: model.source == source && model.query == term && !model.isLyrics && model.awaitsAllLyrics,
+                    lyricPlayingID: lyricAction?.hit.id,
+                    playLyric: beginLyricPlayback,
+                    serviceLyrics: ServiceLyricGroup(
+                        hits: model.source == source && model.isLyrics ? model.serviceLyricHits : [],
+                        isSearching: model.source == source && model.query == term && model.isLyrics
+                            && model.isSearchingLyricServices,
+                        unavailable: model.source == source && model.query == term ? model.lyricServicesUnavailable : [],
+                        play: playServiceLyric, find: findServiceLyric
+                    ),
+                    isSearchingServices: model.source == source && model.query == term && model.isSearchingServices,
+                    rankedSnapshot: model.source == source && model.query == term ? model.rankedSnapshot : nil,
+                    libraryProvider: connection?.isAllstarr == true ? capabilities?.library?.provider : nil
+                )
+            }
+        }
+        .background(Color(.systemBackground))
+        .navigationTitle(query.isEmpty ? String(localized: "Search") : "")
+        .hiddenNavigationTitle()
+        .toolbar(.visible, for: .navigationBar)
+        // Always shown: left to hide as the results scroll, the field was gone when it was looked for, and pulling
+        // the results down to bring it back left them stuck part of the way (2026-11-17).
+        .searchable(
+            text: $query,
+            isPresented: $isSearchPresented,
+            placement: .navigationBarDrawer(displayMode: .always),
+            prompt: supportsLyricsSearch ? String(localized: "Songs, artists, albums, lyrics") : String(localized: "Songs, artists, albums")
+        )
+        .onSubmit(of: .search) {
+            guard !term.isEmpty else { return }
+            remember(.init(query: term))
+        }
+        #if DEBUG
+        .task {
+            // `-SongbirdDebugRetype "<text>"`: types the text over the route's own some seconds in, a few letters at
+            // a time like a finger, to look at how results change from one search to the next.
+            guard let text = UserDefaults.standard.string(forKey: "SongbirdDebugRetype"), !text.isEmpty else { return }
+            try? await Task.sleep(for: .seconds(UserDefaults.standard.integer(forKey: "SongbirdDebugRetypeAfter").clamped(to: 1...60, or: 9)))
+            for end in stride(from: 3, through: text.count, by: 3) + [text.count] {
+                query = String(text.prefix(end))
+                try? await Task.sleep(for: .milliseconds(140))
+            }
+        }
+        #endif
+        .task(id: source) {
+            // The start page's genres, albums and artists: drawn once for this account and its music libraries.
+            guard let connection, source == currentSource else { return }
+            await shelves.load(library: connection.musicLibrary, scopeKey: source)
+        }
+        .task(id: SearchRequest(source: source, query: term, isLyrics: isLyrics, capabilities: capabilities, retryID: retryID)) {
+            await model.search(query: term, source: source, connection: connection, isLyrics: isLyrics, capabilities: capabilities)
+            #if DEBUG
+            if !Task.isCancelled, let route = UITestSupport.route,
+               route.name == "search" || route.name == "search-results" || route.name == "search-lyrics" {
+                UITestRouteSession.shared.loaded(route.name)
+            }
+            #endif
+        }
+        .task(id: SearchActionRequest(source: source, action: pendingAction, retryID: actionRetryID)) {
+            guard let action = pendingAction else { return }
+            await perform(action, requestID: actionRetryID)
+        }
+        .task(id: LyricPlaybackRequest(source: source, action: lyricAction)) {
+            guard let action = lyricAction else { return }
+            await performLyricPlayback(action)
+        }
+        .onChange(of: source) {
+            lyricAction = nil
+            lyricSeek.cancel()
+            failedLyricAction = nil
+            showsActionError = false
+        }
+        .onDisappear {
+            lyricAction = nil
+        }
+        .onChange(of: supportsLyricsSearch) {
+            if !supportsLyricsSearch && filter == .lyrics { filter = .all }
+        }
+        // Words handed over by another page: back to the tab's first page, with them typed in.
+        .onChange(of: SearchHandoff.shared.asks, initial: true) {
+            guard let words = SearchHandoff.shared.take() else { return }
+            router.path = []
+            filter = .all
+            query = words
+        }
+        .alert("Couldn't open this result", isPresented: $showsActionError) {
+            Button("Try Again") {
+                if let failedLyricAction {
+                    lyricAction = LyricPlaybackAction(
+                        hit: failedLyricAction.hit, query: failedLyricAction.query,
+                        fromLine: failedLyricAction.fromLine
+                    )
+                } else {
+                    pendingAction = failedAction
+                    actionRetryID += 1
+                }
+            }
+            .accessibilityLabel("Try opening this result again")
+            Button("Cancel", role: .cancel) {
+                failedAction = nil
+                failedLyricAction = nil
+            }
+            .accessibilityLabel("Cancel opening this result")
+        } message: {
+            Text("Check your connection and try again.")
+        }
+        .tint(SongbirdColor.accent)
+    }
+
+    private func remember(_ entry: SearchRecent) {
+        guard source.accountID != nil, source.accountID == accounts.currentAccountId else { return }
+        recentJSON = SearchRecent.encode([entry] + recent.filter { $0.identity != entry.identity })
+    }
+
+    private func openRecent(_ entry: SearchRecent) {
+        lyricAction = nil
+        lyricSeek.cancel()
+        pendingAction = nil
+        remember(entry)
+        if entry.kind == .query {
+            query = entry.title
+            filter = .all
+            retryID += 1
+        } else if entry.kind == .song {
+            beginPlayback(entry)
+        } else {
+            navigate(entry.hit)
+        }
+    }
+
+    /// Puts the keyboard away and leaves the search as typed: a song that starts playing left it up over the
+    /// results.
+    private func dismissKeyboard() {
+        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+    }
+
+    private func open(_ hit: SearchHit) {
+        guard source.accountID == accounts.currentAccountId, model.source == source else { return }
+        dismissKeyboard()
+        pendingAction = nil
+        lyricAction = nil
+        lyricSeek.cancel()
+        remember(.init(hit: hit))
+        if case .song(let song) = hit {
+            // The song alone, in place of the one playing; the other results are other guesses at the search, not
+            // what should play next.
+            player.playNow(song.track, context: QueueContext(kind: .search, title: model.resultsQuery))
+        } else {
+            navigate(hit)
+        }
+    }
+
+    private func navigate(_ hit: SearchHit?) {
+        guard source.accountID == accounts.currentAccountId, let hit else { return }
+        if connection?.isAllstarr == true, let origin = model.results?.sources[hit.id] {
+            switch hit {
+            case .album, .artist:
+                router.show(SearchDetailDestination(hit: hit, origin: origin, source: source))
+                return
+            case .song, .playlist: break
+            }
+        }
+        switch hit {
+        case .album(let album): router.show(album)
+        case .artist(let artist): router.show(artist)
+        case .playlist(let playlist): router.show(playlist)
+        case .song: break
+        }
+    }
+
+    private func beginPlayback(_ entry: SearchRecent) {
+        guard source.accountID == accounts.currentAccountId else { return }
+        dismissKeyboard()
+        lyricAction = nil
+        lyricSeek.cancel()
+        failedLyricAction = nil
+        if let hit = results?.merged.first(where: { $0.id == entry.identity }), case .song = hit {
+            open(hit)
+            return
+        }
+        remember(entry)
+        pendingAction = entry
+        actionRetryID += 1
+    }
+
+    private func beginLyricPlayback(_ hit: LyricSearchHit, fromLine: Bool) {
+        // From the Lyrics tab's own matches, or from the All tab's Lyrics section.
+        let isListed = model.isLyrics
+            ? model.resultsQuery == term && model.lyricHits.contains(where: { $0.id == hit.id })
+            : model.allLyricHits.contains(where: { $0.id == hit.id })
+        guard source == currentSource, model.source == source, isListed else { return }
+        dismissKeyboard()
+        pendingAction = nil
+        lyricSeek.cancel()
+        failedAction = nil
+        failedLyricAction = nil
+        remember(.init(query: term))
+        lyricAction = LyricPlaybackAction(hit: hit, query: term, fromLine: fromLine)
+    }
+
+    /// Plays a song a lyrics service found like any streamed search result, from its matched line when the line was
+    /// found in the song's lyrics.
+    private func playServiceLyric(_ hit: ServiceLyricHit, fromLineAt startMs: Int64?) {
+        guard source == currentSource, model.source == source, model.isLyrics, let track = hit.track,
+              model.serviceLyricHits.contains(where: { $0.id == hit.id }) else { return }
+        dismissKeyboard()
+        pendingAction = nil
+        lyricAction = nil
+        lyricSeek.cancel()
+        failedAction = nil
+        failedLyricAction = nil
+        remember(.init(query: term))
+        player.playNow(track, context: QueueContext(kind: .search, title: term))
+        if let startMs, let entryID = player.queue.current?.id {
+            lyricSeek.start(
+                player: player, accounts: accounts, source: source,
+                entryID: entryID, seconds: max(0, Double(startMs) / 1_000)
+            )
+        }
+        #if DEBUG
+        // `-SongbirdDebugServiceLyricLine`: says on stderr where the song is eight seconds later.
+        if ProcessInfo.processInfo.arguments.contains("-SongbirdDebugServiceLyricLine") {
+            let asked = startMs.map { String(format: "%.1f s", Double($0) / 1_000) } ?? "the start"
+            Task {
+                try? await Task.sleep(for: .seconds(8))
+                let line = "SERVICELINE playing \(player.currentTrack?.title ?? "-") at "
+                    + String(format: "%.1f s", player.position) + ", asked \(asked)\n"
+                FileHandle.standardError.write(Data(line.utf8))
+            }
+        }
+        #endif
+    }
+
+    /// A hit that nothing playable was matched to: the ordinary search looks for it by title and artist.
+    private func findServiceLyric(_ hit: ServiceLyricHit) {
+        filter = .all
+        query = "\(hit.title) \(hit.artist)"
+    }
+
+    private func performLyricPlayback(_ action: LyricPlaybackAction) async {
+        defer {
+            if lyricAction?.id == action.id { lyricAction = nil }
+        }
+        do {
+            guard let connection else { throw URLError(.notConnectedToInternet) }
+            let song = try await connection.musicLibrary.songDetail(id: action.hit.itemId).song
+            try Task.checkCancellation()
+            guard source == currentSource, lyricAction?.id == action.id else { return }
+            player.playNow(song.track, context: QueueContext(kind: .search, title: action.query))
+            if action.fromLine, let startMs = action.hit.startMs, let entryID = player.queue.current?.id {
+                lyricSeek.start(
+                    player: player, accounts: accounts, source: source,
+                    entryID: entryID, seconds: max(0, Double(startMs) / 1_000)
+                )
+            }
+        } catch {
+            guard !Task.isCancelled, source == currentSource, lyricAction?.id == action.id else { return }
+            failedLyricAction = action
+            showsActionError = true
+        }
+    }
+
+    private func perform(_ action: SearchRecent, requestID: Int) async {
+        defer {
+            if !Task.isCancelled && pendingAction == action && actionRetryID == requestID { pendingAction = nil }
+        }
+        do {
+            try Task.checkCancellation()
+            guard let connection else { throw URLError(.notConnectedToInternet) }
+            let library = connection.musicLibrary
+            let tracks: [PlayableTrack]
+            let context: QueueContext
+            switch action.kind {
+            case .song:
+                tracks = [try await library.songDetail(id: action.id).song.track]
+                context = QueueContext(kind: .search, title: action.title)
+            case .album:
+                let album = try await library.album(id: action.id)
+                tracks = album.tracks.map(\.track)
+                context = QueueContext(kind: .album, id: album.id, title: album.summary.title)
+            case .artist:
+                let artist = try await library.artist(id: action.id)
+                tracks = artist.topSongs.map(\.track)
+                context = QueueContext(kind: .artist, id: artist.summary.id, title: artist.summary.name)
+            case .playlist:
+                let playlist = try await library.playlist(id: action.id)
+                tracks = playlist.entries.map(\.song.track)
+                context = QueueContext(kind: .playlist, id: playlist.summary.id, title: playlist.summary.name)
+            case .query: return
+            }
+            try Task.checkCancellation()
+            guard source.accountID == accounts.currentAccountId,
+                  pendingAction == action, actionRetryID == requestID else { return }
+            guard let first = tracks.first else { throw URLError(.resourceUnavailable) }
+            if action.kind == .song {
+                player.playNow(first, context: context)
+            } else {
+                player.play(tracks, startingAt: 0, context: context)
+            }
+        } catch {
+            guard !Task.isCancelled, source.accountID == accounts.currentAccountId,
+                  pendingAction == action, actionRetryID == requestID else { return }
+            failedAction = action
+            showsActionError = true
+        }
+    }
+}
+
+private struct SearchRequest: Hashable {
+    let source: LibrarySourceID
+    let query: String
+    let isLyrics: Bool
+    let capabilities: AllstarrCapabilities?
+    let retryID: Int
+}
+
+private struct LyricPlaybackAction: Hashable {
+    let id = UUID()
+    let hit: LyricSearchHit
+    let query: String
+    let fromLine: Bool
+}
+
+private struct LyricPlaybackRequest: Hashable {
+    let source: LibrarySourceID
+    let action: LyricPlaybackAction?
+}
+
+@MainActor
+private final class LyricPlaybackSeek {
+    private struct Request {
+        let id = UUID()
+        let player: PlayerController
+        let accounts: AccountManager
+        let source: LibrarySourceID
+        let entryID: UUID
+        let seconds: TimeInterval
+    }
+
+    private enum Step { case wait, seek, cancel }
+    private var request: Request?
+
+    func start(player: PlayerController, accounts: AccountManager, source: LibrarySourceID, entryID: UUID, seconds: TimeInterval) {
+        let request = Request(player: player, accounts: accounts, source: source, entryID: entryID, seconds: seconds)
+        self.request = request
+        observe(id: request.id)
+    }
+
+    func cancel() { request = nil }
+
+    private func observe(id: UUID) {
+        guard let request, request.id == id else { return }
+        let step = withObservationTracking {
+            let source = LibrarySourceID(
+                accountID: request.accounts.currentAccountId, musicConnection: request.accounts.currentMusicConnection
+            )
+            guard request.source == source, request.player.queue.current?.id == request.entryID else { return Step.cancel }
+            switch request.player.status {
+            case .playing: return Step.seek
+            case .failed, .idle: return Step.cancel
+            case .loading, .buffering, .paused: return Step.wait
+            }
+        } onChange: {
+            // Retain the pending seek through navigation until playback starts or its queue changes.
+            Task { @MainActor in self.observe(id: id) }
+        }
+        switch step {
+        case .wait: break
+        case .cancel: cancel()
+        case .seek:
+            cancel()
+            request.player.seek(to: request.seconds)
+        }
+    }
+}
+
+private struct SearchActionRequest: Hashable {
+    let source: LibrarySourceID
+    let action: SearchRecent?
+    let retryID: Int
+}
+
+#if DEBUG
+private extension Int {
+    func clamped(to range: ClosedRange<Int>, or fallback: Int) -> Int {
+        self == 0 ? fallback : Swift.min(Swift.max(self, range.lowerBound), range.upperBound)
+    }
+}
+#endif

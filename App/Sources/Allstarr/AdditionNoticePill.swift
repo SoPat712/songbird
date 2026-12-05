@@ -1,0 +1,200 @@
+import DesignSystem
+import Player
+import ServerKit
+import SongbirdModels
+import SwiftUI
+
+/// The glass pill under the toolbar that says what a library add is doing and how it ended, and what the player
+/// did by itself (it moved on to the music on this iPhone when the connection didn't come back).
+struct AdditionNoticeOverlay: ViewModifier {
+    let update: AllstarrAdditionUpdate?
+    var playback: PlayerController.PlaybackNotice?
+    @State private var board = AdditionNoticeBoard()
+    /// The player's notice on screen; it leaves by itself, or at a tap.
+    @State private var playbackShown: PlayerController.PlaybackNotice?
+    @Environment(\.isPadDevice) private var isPadDevice
+    @State private var details: LibraryTrack?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    /// The toolbar's height and a little air: the pill sits under the page's title and the profile button, not
+    /// over them.
+    private static let toolbarClearance: CGFloat = 52
+
+    func body(content: Content) -> some View {
+        content
+            .overlay(alignment: .top) {
+                VStack(spacing: 8) {
+                    if let shown = board.shown {
+                        AdditionNoticePill(notice: shown.notice) { tapped() }
+                            .transition(.move(edge: .top).combined(with: .opacity))
+                    }
+                    if let playbackShown {
+                        AdditionNoticePill(notice: notice(for: playbackShown)) { self.playbackShown = nil }
+                            .transition(.move(edge: .top).combined(with: .opacity))
+                    }
+                }
+                .padding(.horizontal, 16)
+                .padding(.top, Self.toolbarClearance)
+            }
+            .animation(reduceMotion ? nil : SongbirdMotion.list, value: board.shown)
+            .animation(reduceMotion ? nil : SongbirdMotion.list, value: playbackShown)
+            .onChange(of: update) { show(update) }
+            .onChange(of: playback) { if let playback { playbackShown = playback } }
+            .task(id: playbackShown) {
+                guard let shown = playbackShown else { return }
+                do { try await Task.sleep(for: .seconds(6)) } catch { return }
+                if playbackShown == shown { playbackShown = nil }
+            }
+            .task(id: board.shown) {
+                // A result goes by itself; a problem waits for a tap. An add that stops sending word (the app was
+                // away, the connection dropped) doesn't sit there for good either.
+                guard let shown = board.shown else { return }
+                let stay: Duration
+                switch shown.notice.kind {
+                case .done: stay = .seconds(4)
+                case .working: stay = .seconds(90)
+                case .note: stay = .seconds(6)
+                case .problem: return
+                }
+                do { try await Task.sleep(for: stay) } catch { return }
+                board.leave(shown)
+            }
+            .sheet(item: $details) { SongDetailsSheet(song: $0) }
+            #if DEBUG
+            .task {
+                // `-SongbirdDebugAdditionNotice`: a made-up add walks through its steps and a second one is held,
+                // to look at the pill with no server.
+                guard ProcessInfo.processInfo.arguments.contains("-SongbirdDebugAdditionNotice") else { return }
+                func word(
+                    _ state: AllstarrLibraryState.State, _ step: AllstarrAdditionSteps.Step?, _ done: Int,
+                    id: String = "debug-1", title: String = "Paper Moons", libraryItemId: String? = nil, reason: String? = nil
+                ) -> AllstarrAdditionUpdate {
+                    AllstarrAdditionUpdate(
+                        id: id, itemId: "ext-debug", state: state, libraryItemId: libraryItemId, reason: reason,
+                        steps: AllstarrAdditionSteps(title: title, artist: "The Tin Lanterns", step: step, stepsDone: done, stepsTotal: 8, unit: .song)
+                    )
+                }
+                let script: [(Double, AllstarrAdditionUpdate)] = [
+                    (3, word(.adding, .fetching, 0)), (3, word(.adding, .checking, 1)), (3, word(.adding, .tagging, 4)),
+                    (3, word(.added, .scanning, 7)), (6, word(.added, nil, 8, libraryItemId: "debug-library")),
+                    (60, word(.needsLook, nil, 1, id: "debug-2", title: "Glass Harbor", reason: "The audio looks upsampled from a smaller file, so nothing was added.")),
+                ]
+                try? await Task.sleep(for: .seconds(4))
+                // With the player's own notice beside the add's, to see the two together.
+                playbackShown = PlayerController.PlaybackNotice(kind: .playingOnFromThePhone)
+                for (stay, update) in script {
+                    show(update)
+                    do { try await Task.sleep(for: .seconds(stay)) } catch { return }
+                }
+            }
+            #endif
+    }
+
+    private func notice(for playback: PlayerController.PlaybackNotice) -> AdditionNotice {
+        switch playback.kind {
+        case .playingOnFromThePhone:
+            AdditionNotice(
+                kind: .note(symbol: "wifi.slash"), title: String(localized: "No connection"),
+                detail: isPadDevice ? String(localized: "Playing what's on this iPad")
+                    : String(localized: "Playing what's on this iPhone")
+            )
+        case .smallerOnAWeakLine:
+            AdditionNotice(
+                kind: .note(symbol: "wifi.exclamationmark"), title: String(localized: "Weak connection"),
+                detail: String(localized: "Playing at lower quality for now")
+            )
+        }
+    }
+
+    private func show(_ update: AllstarrAdditionUpdate?) {
+        guard let update else { return }
+        board.receive(update)
+    }
+
+    private func tapped() {
+        // The tap puts this notice away; the add's next step brings the pill back.
+        guard let shown = board.tap() else { return }
+        // A song's details say the rest. While it is on its way there is nothing more to say yet, and an album
+        // has no details sheet.
+        if case .working = shown.notice.kind { return }
+        if shown.update.steps.unit != .album { openDetails(shown.update) }
+    }
+
+    private func openDetails(_ update: AllstarrAdditionUpdate) {
+        let track = PlayableTrack(
+            id: update.libraryItemId ?? update.itemId, title: update.steps.title ?? "", artist: update.steps.artist ?? ""
+        )
+        details = LibraryTrack(track: track)
+    }
+}
+
+private struct AdditionNoticePill: View {
+    let notice: AdditionNotice
+    let tap: () -> Void
+
+    var body: some View {
+        Button(action: tap) {
+            HStack(spacing: 10) {
+                icon
+                    .frame(width: 26, height: 26)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(notice.title)
+                        .font(.subheadline.weight(.semibold))
+                        .lineLimit(1)
+                    if let detail = notice.detail {
+                        Text(detail)
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(2)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+            }
+            // As wide as its words, and round at both ends; the trailing edge keeps a second line off the curve.
+            .padding(.leading, 14)
+            .padding(.trailing, 22)
+            .padding(.vertical, 9)
+            .frame(minHeight: 50)
+            .contentShape(.capsule)
+        }
+        .buttonStyle(.plain)
+        // A light tint towards the page keeps the words readable over whatever scrolls under the pill; untinted,
+        // the page's own words showed through them.
+        .glassEffect(.regular.tint(Color(.secondarySystemBackground).opacity(0.45)).interactive(), in: .capsule)
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isButton)
+    }
+
+    @ViewBuilder
+    private var icon: some View {
+        switch notice.kind {
+        case .working(let progress):
+            if let progress {
+                ProgressView(value: progress)
+                    .progressViewStyle(.circular)
+                    .tint(SongbirdColor.accent)
+            } else {
+                LoadingDots(size: .small)
+            }
+        case .done:
+            Image(systemName: "checkmark.circle.fill")
+                .font(.title3)
+                .foregroundStyle(SongbirdColor.accent)
+        case .problem:
+            Image(systemName: "exclamationmark.circle.fill")
+                .font(.title3)
+                .foregroundStyle(.orange)
+        case .note(let symbol):
+            Image(systemName: symbol)
+                .font(.body.weight(.semibold))
+                .foregroundStyle(.secondary)
+        }
+    }
+}
+
+extension View {
+    /// Shows the notice of a library add at the top of the screen.
+    func additionNotice(_ update: AllstarrAdditionUpdate?, playback: PlayerController.PlaybackNotice? = nil) -> some View {
+        modifier(AdditionNoticeOverlay(update: update, playback: playback))
+    }
+}

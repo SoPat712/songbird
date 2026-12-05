@@ -1,0 +1,97 @@
+import SongbirdModels
+
+/// The server's complete relevance order at one revision of a search.
+public struct RankedSearchSnapshot: Sendable, Equatable {
+    /// The increasing revision number within this search.
+    public var revision: Int
+    /// Whether the server has finished this search.
+    public var done: Bool
+    /// The provider IDs included in this search.
+    public var providers: [String]
+    /// The provider IDs that missed the server's deadline.
+    public var late: [String]
+    /// The server's current best match.
+    public var top: SearchHit?
+    /// Every match in the server's relevance order.
+    public var items: [SearchHit]
+    /// The server's independently ordered matches for each search category.
+    public var sections: RankedSearchSections
+    /// Where each match comes from, keyed by `SearchHit.id`.
+    public var sources: [String: SearchResultSource]
+
+    /// Creates a complete replacement snapshot; omitted collections are empty.
+    public init(
+        revision: Int, done: Bool = false, providers: [String] = [], late: [String] = [],
+        top: SearchHit? = nil, items: [SearchHit] = [], sections: RankedSearchSections = .init(),
+        sources: [String: SearchResultSource] = [:]
+    ) {
+        self.revision = revision
+        self.done = done
+        self.providers = providers
+        self.late = late
+        self.top = top
+        self.items = items
+        self.sections = sections
+        self.sources = sources
+    }
+}
+
+/// Category-specific relevance orders supplied by the search server.
+public struct RankedSearchSections: Sendable, Equatable {
+    /// The server's song order.
+    public var songs: [SearchHit]
+    /// The server's album order.
+    public var albums: [SearchHit]
+    /// The server's artist order.
+    public var artists: [SearchHit]
+    /// The server's playlist order.
+    public var playlists: [SearchHit]
+
+    /// Creates category orders, defaulting each category to empty.
+    public init(songs: [SearchHit] = [], albums: [SearchHit] = [], artists: [SearchHit] = [], playlists: [SearchHit] = []) {
+        self.songs = songs
+        self.albums = albums
+        self.artists = artists
+        self.playlists = playlists
+    }
+}
+
+/// Replaces ranked results at increasing revisions while retaining the first chosen top match.
+public struct RankedSearchResults: Sendable {
+    /// The latest accepted replacement, including its unmodified category orders.
+    public private(set) var snapshot: RankedSearchSnapshot?
+    /// The pinned top match followed by unique current items in server order.
+    public private(set) var results = SearchResults(top: nil, merged: [])
+    private var pinnedTop: SearchHit?
+    private var sources: [String: SearchResultSource] = [:]
+
+    /// Starts an empty accumulator for one search.
+    public init() {}
+
+    /// Accepts a newer revision and removes repeated underlying server item IDs.
+    @discardableResult
+    public mutating func receive(_ snapshot: RankedSearchSnapshot) -> Bool {
+        if let previous = self.snapshot, snapshot.revision <= previous.revision { return false }
+        self.snapshot = snapshot
+        if pinnedTop == nil { pinnedTop = snapshot.top }
+        // Earlier revisions' sources stay, so a pinned top keeps its icon after it leaves the snapshot.
+        sources.merge(snapshot.sources) { _, new in new }
+        var seen: Set<String> = []
+        let merged = ([pinnedTop].compactMap { $0 } + snapshot.items).filter {
+            seen.insert($0.rankedSearchID).inserted
+        }
+        results = SearchResults(top: pinnedTop, merged: merged, sources: sources)
+        return true
+    }
+}
+
+extension SearchHit {
+    var rankedSearchID: String {
+        switch self {
+        case .song(let song): song.id
+        case .album(let album): album.id
+        case .artist(let artist): artist.id
+        case .playlist(let playlist): playlist.id
+        }
+    }
+}

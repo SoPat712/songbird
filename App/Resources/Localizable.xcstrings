@@ -1,0 +1,18 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "Big" : {},
+    "Big, coming soon" : {},
+    "Close" : {},
+    "Coming soon" : {},
+    "Made by one person. No ads, no tracking. A tip helps keep it going." : {},
+    "Medium" : {},
+    "Medium, coming soon" : {},
+    "Small" : {},
+    "Small, coming soon" : {},
+    "Support Songbird" : {},
+    "Thank you for listening." : {},
+    "Tips coming soon" : {}
+  },
+  "version" : "1.0"
+}

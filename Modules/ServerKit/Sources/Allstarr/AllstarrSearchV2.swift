@@ -1,0 +1,211 @@
+import Foundation
+import SongbirdModels
+
+/// v2's search stream (`GET /allstarr/v2/search`): the same replacing snapshots as v1's ranked stream, in v2's own
+/// shapes. A song is a whole v2 track; an album, an artist and a playlist are summaries; and each, like every
+/// linked copy, names the id its page opens by: `libraryId` when it is in the listener's library, else its older
+/// `ext-` id in `aliases` (Allstarr e77710ed, 2026-11-19).
+enum AllstarrSearchV2 {
+    static func request(term: String, limit: Int, connection: JellyfinConnection) throws -> URLRequest {
+        var request = URLRequest(url: try connection.url(path: ["allstarr", "v2", "search"], query: [
+            URLQueryItem(name: "q", value: term), URLQueryItem(name: "limit", value: String(limit)),
+            URLQueryItem(name: "types", value: "songs,albums,artists,playlists"),
+        ]), cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 10)
+        for (name, value) in connection.headers { request.setValue(value, forHTTPHeaderField: name) }
+        request.setValue("application/x-ndjson", forHTTPHeaderField: "Accept")
+        return request
+    }
+
+    /// One line of the stream as the snapshot the search screen takes. A hit this build can't read is left out;
+    /// every list keeps the server's order.
+    static func snapshot(
+        from line: Data, connection: JellyfinConnection, library: SearchResultSource?
+    ) throws -> RankedSearchSnapshot {
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .custom { decoder in
+            try ServerDateTranscoder().decode(decoder.singleValueContainer().decode(String.self))
+        }
+        let line = try decoder.decode(Line.self, from: line)
+        var sources: [String: SearchResultSource] = [:]
+        func hit(_ entry: Lossy<Hit>) -> SearchHit? {
+            guard let entry = entry.value, let found = entry.hit(connection: connection) else { return nil }
+            let own = entry.source.flatMap { id in id.isEmpty ? nil : SearchResultSource(id: id, name: entry.sourceName) }
+            // A hit can come twice (the top match and its place in a list); the first copy's source stands, and a
+            // later one only fills what it lacked.
+            if let source = SearchResultSource.resolved(
+                own, for: found, library: library, alsoOn: entry.linked, namesakes: entry.namesakes
+            ) {
+                if var known = sources[found.id] {
+                    if known.name == nil { known.name = source.name }
+                    if known.alsoOn.isEmpty { known.alsoOn = source.alsoOn }
+                    if known.namesakes.isEmpty { known.namesakes = source.namesakes }
+                    sources[found.id] = known
+                } else {
+                    sources[found.id] = source
+                }
+            }
+            return found
+        }
+        let top = line.top.flatMap(hit)
+        let items = (line.items ?? []).compactMap(hit)
+        let sections = RankedSearchSections(
+            songs: (line.sections?.songs ?? []).compactMap(hit), albums: (line.sections?.albums ?? []).compactMap(hit),
+            artists: (line.sections?.artists ?? []).compactMap(hit),
+            playlists: (line.sections?.playlists ?? []).compactMap(hit)
+        )
+        return RankedSearchSnapshot(
+            revision: line.revision, done: line.done ?? false, providers: line.providers ?? [], late: line.late ?? [],
+            top: top, items: items, sections: sections, sources: sources
+        )
+    }
+
+    /// The id a page opens by: the media server's, else the older service id, else v2's own.
+    private static func pageID(libraryId: String?, aliases: [String]?, id: String) -> String {
+        libraryId ?? aliases?.first { $0.hasPrefix("ext-") } ?? aliases?.first ?? id
+    }
+
+    private static func cover(_ path: String?, libraryId: String?, connection: JellyfinConnection) -> URL? {
+        if let url = connection.allstarrResourceURL(path) {
+            CoverVersions.shared.note(url)
+            return url
+        }
+        // A library item whose summary names no cover has its own, as v1's items did.
+        return libraryId.flatMap {
+            try? connection.url(path: ["Items", $0, "Images", "Primary"], query: [
+                URLQueryItem(name: "fillWidth", value: "600"), URLQueryItem(name: "quality", value: "90"),
+            ])
+        }
+    }
+
+    private struct Line: Decodable {
+        let revision: Int
+        let done: Bool?
+        let providers: [String]?
+        let late: [String]?
+        let top: Lossy<Hit>?
+        let items: [Lossy<Hit>]?
+        let sections: Sections?
+    }
+
+    private struct Sections: Decodable {
+        let songs: [Lossy<Hit>]?
+        let albums: [Lossy<Hit>]?
+        let artists: [Lossy<Hit>]?
+        let playlists: [Lossy<Hit>]?
+    }
+
+    private struct Hit: Decodable {
+        let source: String?
+        let sourceName: String?
+        let track: BatchTrack?
+        let album: Album?
+        let artist: Artist?
+        let playlist: Playlist?
+        /// A song or album that stands for several proven copies lists each, its own first.
+        let alsoOn: [Linked]?
+
+        func hit(connection: JellyfinConnection) -> SearchHit? {
+            if let track {
+                let id = track.libraryItemId ?? track.aliases.first { $0.hasPrefix("ext-") } ?? track.aliases.first ?? track.id
+                return .song(LibraryTrack(
+                    track: PlayableTrack(
+                        id: id, title: track.title, artist: track.artists.map(\.name).joined(separator: ", "),
+                        artistId: track.artists.first?.pageID, album: track.album?.name, albumId: track.album?.pageID,
+                        discNumber: track.disc, trackNumber: track.track,
+                        duration: track.durationMs.map { Double($0) / 1_000 },
+                        artworkURL: AllstarrSearchV2.cover(
+                            track.artwork?.url, libraryId: track.album?.libraryId ?? track.libraryItemId, connection: connection
+                        ),
+                        trackGain: track.trackGainDb, albumGain: track.albumGainDb,
+                        container: track.format?.container, bitrate: track.format?.bitrate
+                    ),
+                    playCount: track.playCount ?? 0, isFavorite: track.saved, isExplicit: track.explicit
+                ))
+            }
+            if let album {
+                return .album(AlbumSummary(
+                    id: AllstarrSearchV2.pageID(libraryId: album.libraryId, aliases: album.aliases, id: album.id),
+                    title: album.title, artist: album.artists?.first?.name ?? "", year: album.year,
+                    artworkURL: AllstarrSearchV2.cover(album.artwork?.url, libraryId: album.libraryId, connection: connection)
+                ))
+            }
+            if let artist {
+                return .artist(ArtistSummary(
+                    id: AllstarrSearchV2.pageID(libraryId: artist.libraryId, aliases: artist.aliases, id: artist.id),
+                    name: artist.name, artworkURL: connection.allstarrArtistImageURL(artist.artwork?.url)
+                ))
+            }
+            if let playlist {
+                return .playlist(PlaylistSummary(
+                    id: AllstarrSearchV2.pageID(libraryId: playlist.libraryId, aliases: playlist.aliases, id: playlist.id),
+                    name: playlist.name, songCount: playlist.trackCount ?? 0, duration: 0,
+                    artworkURL: AllstarrSearchV2.cover(playlist.artwork?.url, libraryId: playlist.libraryId, connection: connection),
+                    dateCreated: nil
+                ))
+            }
+            return nil
+        }
+
+        /// The other places this hit is, each service once, in the server's order.
+        var linked: [SearchResultSource] {
+            var seen: Set<String> = []
+            return (artist?.alsoOn ?? alsoOn ?? []).compactMap { entry in
+                guard let id = entry.source, !id.isEmpty, seen.insert(id).inserted else { return nil }
+                return SearchResultSource(
+                    id: id, name: entry.sourceName?.isEmpty == false ? entry.sourceName : nil,
+                    itemID: entry.id.map { AllstarrSearchV2.pageID(libraryId: entry.libraryId, aliases: entry.aliases, id: $0) }
+                )
+            }
+        }
+
+        /// Library artists of the same name that a service artist isn't tied to.
+        var namesakes: [SearchNamesake] {
+            (artist?.namesakes ?? []).compactMap { entry in
+                guard let id = entry.libraryId ?? entry.id, !id.isEmpty else { return nil }
+                return SearchNamesake(id: id, name: entry.name)
+            }
+        }
+    }
+
+    private struct Album: Decodable {
+        let id: String
+        let title: String
+        let artists: [BatchTrack.Ref]?
+        let year: Int?
+        let artwork: BatchTrack.Artwork?
+        let libraryId: String?
+        let aliases: [String]?
+    }
+
+    private struct Artist: Decodable {
+        let id: String
+        let name: String
+        let artwork: BatchTrack.Artwork?
+        let alsoOn: [Linked]?
+        let namesakes: [BatchTrack.Ref]?
+        let libraryId: String?
+        let aliases: [String]?
+    }
+
+    private struct Playlist: Decodable {
+        let id: String
+        let name: String
+        let trackCount: Int?
+        let artwork: BatchTrack.Artwork?
+        let libraryId: String?
+        let aliases: [String]?
+    }
+
+    private struct Linked: Decodable {
+        let source: String?
+        let sourceName: String?
+        let id: String?
+        let libraryId: String?
+        let aliases: [String]?
+    }
+
+    private struct Lossy<Value: Decodable>: Decodable {
+        let value: Value?
+        init(from decoder: any Decoder) { value = try? Value(from: decoder) }
+    }
+}

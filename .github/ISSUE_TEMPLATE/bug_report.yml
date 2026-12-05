@@ -1,0 +1,58 @@
+name: Bug report
+description: Something in Songbird doesn't work the way it should.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for the report. Please leave out server addresses, account names and anything else personal.
+        Security problems go to SECURITY.md instead of an issue.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what happened instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open …
+        2. Tap …
+        3. …
+    validations:
+      required: true
+  - type: dropdown
+    id: server
+    attributes:
+      label: Server
+      options:
+        - Jellyfin
+        - Jellyfin with allstarr
+        - Navidrome
+        - Another OpenSubsonic server
+    validations:
+      required: true
+  - type: input
+    id: server-version
+    attributes:
+      label: Server version
+      placeholder: e.g. Jellyfin 10.11.2
+  - type: input
+    id: device
+    attributes:
+      label: Device and OS
+      placeholder: e.g. iPhone 17 Pro, iOS 26.2
+    validations:
+      required: true
+  - type: input
+    id: build
+    attributes:
+      label: Songbird version or commit
+  - type: textarea
+    id: extra
+    attributes:
+      label: Screenshots or recordings
+      description: Optional. Crop out anything personal.

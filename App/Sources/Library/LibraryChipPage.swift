@@ -1,0 +1,251 @@
+import SongbirdModels
+import DesignSystem
+import Observation
+import PlaybackEngine
+import Player
+import ServerKit
+import SwiftUI
+
+enum LibrarySection: String, CaseIterable, Hashable {
+    case playlists = "Playlists"
+    case artists = "Artists"
+    case albums = "Albums"
+    case songs = "Songs"
+    case onDevice = "On this iPhone"
+
+    var title: String {
+        switch self {
+        case .playlists: String(localized: "Playlists", comment: "Browse or filter label.")
+        case .artists: String(localized: "Artists", comment: "Browse or filter label.")
+        case .albums: String(localized: "Albums", comment: "Browse or filter label.")
+        case .songs: String(localized: "Songs", comment: "Browse or filter label.")
+        case .onDevice: String(localized: "On this iPhone", comment: "Browse or filter label.")
+        }
+    }
+}
+
+/// A Library chip destination; changing chips keeps the same page on the stack.
+@MainActor
+@Observable
+final class LibraryChipPage: Hashable {
+    var selection: LibrarySection
+    var initialAlbumSort: AlbumSort?
+
+    init(selection: LibrarySection, initialAlbumSort: AlbumSort? = nil) {
+        self.selection = selection
+        self.initialAlbumSort = initialAlbumSort
+    }
+
+    nonisolated static func == (lhs: LibraryChipPage, rhs: LibraryChipPage) -> Bool {
+        lhs === rhs
+    }
+
+    nonisolated func hash(into hasher: inout Hasher) {
+        hasher.combine(ObjectIdentifier(self))
+    }
+}
+
+struct LibraryChipPageView: View {
+    @Bindable var page: LibraryChipPage
+    @Environment(AccountManager.self) private var accounts
+    @Environment(PlayerController.self) private var player
+    @Environment(LibraryPlaybackCoordinator.self) private var playbackCoordinator
+    @AppStorage("library.albums.sort") private var albumSortValue = AlbumSort.recentlyAdded.rawValue
+    @State private var shuffleTask: Task<Void, Never>?
+    @State private var shuffleRequest = UUID()
+    @State private var isPreparingShuffle = false
+    @State private var showsShuffleError = false
+
+    private var selection: LibrarySection { page.selection }
+    private var albumSort: AlbumSort { AlbumSort(rawValue: albumSortValue) ?? .recentlyAdded }
+
+    var body: some View {
+        LibraryContent(selection: $page.selection) { AlbumsView() }
+            .onAppear {
+                if let sort = page.initialAlbumSort {
+                    albumSortValue = sort.rawValue
+                    page.initialAlbumSort = nil
+                }
+            }
+            .toolbar {
+                if selection == .albums {
+                    ToolbarItemGroup(placement: .topBarTrailing) {
+                        // Here rather than in the albums grid, so sort and Shuffle share one pill in this order.
+                        LibrarySortMenu("Sort albums", currentChoice: albumSort.libraryTitle) {
+                            Picker("Sort albums", selection: $albumSortValue) {
+                                ForEach(AlbumSort.allCases, id: \.self) { option in
+                                    Text(option.libraryTitle).tag(option.rawValue)
+                                }
+                            }
+                        }
+                        Button(action: shuffleAlbums) {
+                            Image(systemName: "shuffle")
+                                .accessibilityHidden(true)
+                        }
+                        .disabled(accounts.currentMusicConnection == nil || isPreparingShuffle)
+                        .accessibilityLabel("Shuffle all albums")
+                    }
+                }
+            }
+            .onChange(of: currentSource) {
+                shuffleTask?.cancel()
+                shuffleRequest = UUID()
+                isPreparingShuffle = false
+                showsShuffleError = false
+            }
+            .onChange(of: selection) { cancelShuffle() }
+            .onDisappear { cancelShuffle() }
+            .alert("Couldn't shuffle albums", isPresented: $showsShuffleError) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text("Please try again. Songs already loaded can keep playing.")
+            }
+    }
+
+    private var currentSource: LibrarySourceID {
+        LibrarySourceID(accountID: accounts.currentAccountId, musicConnection: accounts.currentMusicConnection)
+    }
+
+    private func cancelShuffle() {
+        shuffleTask?.cancel()
+        shuffleRequest = UUID()
+        isPreparingShuffle = false
+    }
+
+    private func shuffleAlbums() {
+        // Offline, Shuffle plays what is on the phone and asks the server for nothing.
+        if OfflinePages.isOffline(accounts: accounts) {
+            cancelShuffle()
+            let tracks = OnPhoneLibrary.shared.tracks(accountID: accounts.currentAccountId)
+            guard !tracks.isEmpty else { return }
+            player.play(tracks, context: QueueContext(kind: .songs, title: String(localized: "Albums")), shuffle: true)
+            return
+        }
+        guard let connection = accounts.currentMusicConnection else { return }
+        shuffleTask?.cancel()
+        let source = currentSource
+        let request = UUID()
+        shuffleRequest = request
+        let requestToken = player.beginPlaybackRequest()
+        isPreparingShuffle = true
+        let context = QueueContext(kind: .songs, id: request.uuidString, title: String(localized: "Albums"))
+        let previousQueue = player.queue
+        shuffleTask = Task {
+            defer { if shuffleRequest == request { isPreparingShuffle = false } }
+            do {
+                let library = connection.musicLibrary
+                let first = try await library.shuffleStart()
+                try Task.checkCancellation()
+                guard source == currentSource, shuffleRequest == request, !first.songs.isEmpty,
+                      player.queue == previousQueue, player.playbackRequestToken == requestToken else { return }
+                let tracks = first.songs.map(\.track)
+                player.play(tracks, context: context, shuffle: true, requestToken: requestToken)
+                isPreparingShuffle = false
+                playbackCoordinator.continueLoading(
+                    library: library, offset: first.nextStartIndex, total: first.total,
+                    seen: Set(tracks.map(\.id)), context: context, accounts: accounts, player: player, requestToken: requestToken
+                ) {
+                    guard source == currentSource, shuffleRequest == request,
+                          player.playbackRequestToken == requestToken else { return }
+                    showsShuffleError = true
+                }
+            } catch {
+                guard !Task.isCancelled, source == currentSource, shuffleRequest == request,
+                      player.playbackRequestToken == requestToken else { return }
+                showsShuffleError = true
+            }
+        }
+    }
+}
+
+struct LibraryContent<Albums: View>: View {
+    @Binding var selection: LibrarySection
+    let albums: Albums
+    @Environment(\.isPadDevice) private var isPadDevice
+
+    private var title: String {
+        isPadDevice && selection == .onDevice ? String(localized: "On this iPad") : selection.title
+    }
+
+    init(selection: Binding<LibrarySection>, @ViewBuilder albums: () -> Albums) {
+        _selection = selection
+        self.albums = albums()
+    }
+
+    var body: some View {
+        // Stacked, so the outgoing and incoming sections overlap while they crossfade.
+        ZStack {
+            switch selection {
+            case .playlists: PlaylistsView().transition(.opacity)
+            case .artists: ArtistsView().transition(.opacity)
+            case .albums: albums.transition(.opacity)
+            case .songs: SongsView().transition(.opacity)
+            case .onDevice: OnDeviceView(showsNavigationTitle: false).transition(.opacity)
+            }
+        }
+        .background(Color(.systemBackground))
+        .navigationTitle(title)
+        .hiddenNavigationTitle()
+        .tint(SongbirdColor.accent)
+    }
+}
+
+/// A Library page's sort choices, in the top bar's pill beside the page's own button, so no row of the page goes to them.
+struct LibrarySortMenu<Choices: View>: View {
+    let title: LocalizedStringKey
+    let currentChoice: String
+    let choices: Choices
+
+    init(_ title: LocalizedStringKey, currentChoice: String, @ViewBuilder choices: () -> Choices) {
+        self.title = title
+        self.currentChoice = currentChoice
+        self.choices = choices()
+    }
+
+    var body: some View {
+        Menu {
+            choices
+        } label: {
+            Image(systemName: "arrow.up.arrow.down")
+                .accessibilityHidden(true)
+        }
+        .accessibilityLabel(Text(title))
+        .accessibilityValue(currentChoice)
+    }
+}
+
+/// A Library page's top: the big title with its count beside it, then the list. The row of chips that
+/// repeated the Library tab's own list under every title is gone: the tab's list is where a page is chosen.
+struct LibraryPageHeader: View {
+    /// The page's top, for the A–Z slider's first letter.
+    static let topID = "library-page-top"
+
+    let title: String
+    /// The number beside the title; a blank keeps the title from moving when it arrives.
+    let count: Int?
+    /// The count in words for VoiceOver, such as "551 artists".
+    let spokenCount: String?
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        let layout = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2))
+            : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 12))
+        VStack(alignment: .leading, spacing: 0) {
+            layout {
+                BrowseContentTitle(title: title)
+                Text(count.map { $0.formatted() } ?? " ")
+                    .font(.subheadline.monospacedDigit())
+                    .foregroundStyle(.secondary)
+                    .contentTransition(.numericText(value: Double(count ?? 0)))
+                    .animation(reduceMotion ? nil : SongbirdMotion.list, value: count)
+                    .accessibilityLabel(spokenCount ?? count.map { $0.formatted() } ?? "")
+                    .accessibilityHidden(count == nil)
+            }
+            .padding(.horizontal, 16)
+            Spacer().frame(height: 12)
+        }
+        .id(Self.topID)
+    }
+}

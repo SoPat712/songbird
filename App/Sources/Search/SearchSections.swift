@@ -1,0 +1,185 @@
+import Foundation
+import SongbirdModels
+import ServerKit
+
+/// All and the category tabs use the same canonical category results. The global ranked list can be
+/// truncated independently, so it is only a fallback when the server omitted a category's order.
+func searchDisplayHits(results: SearchResults?, sections: RankedSearchSections?) -> [SearchHit] {
+    let merged = results?.merged ?? []
+    guard let sections else { return merged }
+    let songs = sections.songs.isEmpty ? merged.filter { if case .song = $0 { true } else { false } } : sections.songs
+    let albums = sections.albums.isEmpty ? merged.filter { if case .album = $0 { true } else { false } } : sections.albums
+    let artists = sections.artists.isEmpty ? merged.filter { if case .artist = $0 { true } else { false } } : sections.artists
+    let playlists = sections.playlists.isEmpty ? merged.filter { if case .playlist = $0 { true } else { false } } : sections.playlists
+    var seen: Set<String> = []
+    return (songs + albums + artists + playlists).filter { seen.insert($0.id).inserted }
+}
+
+/// The top result's rule: when the server proposes an album, a song whose title is exactly what
+/// was typed wins, first one titled exactly so, then one whose title only adds a version note ("Smooth Criminal -
+/// 2012 Remaster", "Smooth Criminal (Radio Edit)"). An album titled exactly as typed stays. Otherwise the server's
+/// proposal stands; partial song matches never displace it. Whatever comes out of that is shown only when it is a
+/// sure match for what was typed (`searchIsSureMatch`); otherwise there is no top result.
+func searchTopResult(query: String, proposed: SearchHit?, hits: [SearchHit]) -> SearchHit? {
+    guard let top = searchPreferredResult(query: query, proposed: proposed, hits: hits) else { return nil }
+    return searchIsSureMatch(top, for: query) ? top : nil
+}
+
+/// Whether every word typed is in the result's own names: its title or name, its artist, and for a song its album.
+/// A word still being typed counts by its start ("charl" for "Charli"). The server also proposes the nearest thing
+/// it has for words that are in no name, such as a line of lyrics, and that was shown as the top result
+/// (without a sure match there should be no top result).
+func searchIsSureMatch(_ hit: SearchHit, for query: String) -> Bool {
+    let typed = searchWords(query)
+    // Small words between names ("walk by griff", "hall and oates") are in no name and decide nothing.
+    let joining: Set<String> = ["a", "an", "and", "by", "feat", "featuring", "ft", "the", "vs", "with", "x"]
+    let telling = typed.filter { !joining.contains($0) }
+    let words = telling.isEmpty ? typed : telling
+    guard !words.isEmpty else { return true }
+    let names: [String] = switch hit {
+    case .song(let song): [song.track.title, song.track.artist, song.track.album ?? ""]
+    case .album(let album): [album.title, album.artist]
+    case .artist(let artist): [artist.name]
+    case .playlist(let playlist): [playlist.name]
+    }
+    let named = names.flatMap(searchWords)
+    // A name written with signs, "AC/DC" typed as "acdc", matches as one run of letters.
+    let run = named.joined()
+    return words.allSatisfy { word in named.contains { $0.hasPrefix(word) } || (word.count >= 3 && run.contains(word)) }
+}
+
+/// What stands at the top of the All tab.
+enum SearchLead: Equatable {
+    /// The top result's card.
+    case result(SearchHit)
+    /// The song whose lyrics hold the typed line, with the line.
+    case lyric(LyricSearchHit)
+
+    var result: SearchHit? {
+        if case .result(let hit) = self { hit } else { nil }
+    }
+
+    var lyric: LyricSearchHit? {
+        if case .lyric(let hit) = self { hit } else { nil }
+    }
+}
+
+/// The top of the All tab. A typed line found whole in a song's lyrics leads with that song when
+/// no name is a sure match. It also leads over a sure match that is another song and only on a service: a line from
+/// "Housewife" brought up a stranger's single titled with that very line, and the song itself was left out.
+/// A song of the library, an artist, an album or a playlist that is a sure match stands as before.
+///
+/// The lyric answer comes a second or more after the names. While it is on its way (`awaitsLyrics`), a search long
+/// enough to be a sentence shows no song from a service at the top, so the top doesn't show one song and then
+/// another; a shorter search shows its top result at once.
+func searchLead(query: String, top: SearchHit?, lyrics: [LyricSearchHit], awaitsLyrics: Bool) -> SearchLead? {
+    let line = lyrics.first
+    guard let top else { return line.map { .lyric($0) } }
+    guard LyricSearchLine.readsAsLine(query), case .song(let song) = top, song.id.hasPrefix("ext-") else {
+        return .result(top)
+    }
+    if let line {
+        let isSameSong = line.itemId == song.id
+            || LyricSearchLine.songKey(title: searchBaseTitle(line.title), artist: line.artist)
+                == LyricSearchLine.songKey(title: searchBaseTitle(song.track.title), artist: song.track.artist)
+        return isSameSong ? .result(top) : .lyric(line)
+    }
+    return awaitsLyrics && LyricSearchLine.readsAsSentence(query) ? nil : .result(top)
+}
+
+private func searchPreferredResult(query: String, proposed: SearchHit?, hits: [SearchHit]) -> SearchHit? {
+    guard let proposed, case .album(let album) = proposed else { return proposed }
+    let term = searchTitleKey(query)
+    guard !term.isEmpty else { return proposed }
+    let songs = hits.filter { if case .song = $0 { true } else { false } }
+    func song(where matches: (String) -> Bool) -> SearchHit? {
+        songs.first {
+            guard case .song(let song) = $0 else { return false }
+            return matches(song.track.title)
+        }
+    }
+    if let exact = song(where: { searchTitleKey($0) == term }) { return exact }
+    if searchTitleKey(album.title) == term { return proposed }
+    return song(where: { searchTitleKey(searchBaseTitle($0)) == term }) ?? proposed
+}
+
+/// A title without a trailing version note: "Song - 2012 Remaster", "Song (Live)" and "Song [Mono]" give "Song".
+func searchBaseTitle(_ title: String) -> String {
+    var base = title
+    for separator in [" - ", " (", " ["] {
+        if let range = base.range(of: separator), range.lowerBound > base.startIndex {
+            base = String(base[..<range.lowerBound])
+        }
+    }
+    return base
+}
+
+/// The words of a name or of what was typed, without case, accents, apostrophes or punctuation. A sign that stands
+/// for a letter inside a word reads as the letter: "P!nk" is "pink" and "A$AP" is "asap".
+private func searchWords(_ text: String) -> [String] {
+    var spelled = ""
+    var previous: Character?
+    let characters = Array(text)
+    for (index, character) in characters.enumerated() {
+        let next = index + 1 < characters.count ? characters[index + 1] : nil
+        let isInsideWord = previous?.isLetter == true && next?.isLetter == true
+        switch character {
+        case "$" where previous?.isLetter == true || next?.isLetter == true: spelled.append("s")
+        case "!" where isInsideWord: spelled.append("i")
+        case "@" where isInsideWord: spelled.append("a")
+        default: spelled.append(character)
+        }
+        previous = character
+    }
+    return spelled.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: Locale(identifier: "en_US_POSIX"))
+        .replacingOccurrences(of: "\u{2019}", with: "")
+        .replacingOccurrences(of: "\u{2018}", with: "")
+        .replacingOccurrences(of: "'", with: "")
+        .split(whereSeparator: { !$0.isLetter && !$0.isNumber })
+        .map(String.init)
+}
+
+private func searchTitleKey(_ text: String) -> String {
+    text.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: Locale(identifier: "en_US_POSIX"))
+        .replacingOccurrences(of: "\u{2019}", with: "'")
+        .replacingOccurrences(of: "\u{2018}", with: "'")
+        .split(whereSeparator: \.isWhitespace).joined(separator: " ")
+}
+
+enum SearchSectionKind: String, Identifiable, Sendable {
+    case songs, albums, artists
+
+    var id: String { rawValue }
+}
+
+struct SearchSection: Identifiable, Equatable, Sendable {
+    let kind: SearchSectionKind
+    let hits: [SearchHit]
+
+    var id: SearchSectionKind { kind }
+}
+
+func searchAllSections(top: SearchHit?, hits: [SearchHit]) -> [SearchSection] {
+    var songs: [SearchHit] = []
+    var albums: [SearchHit] = []
+    var artists: [SearchHit] = []
+
+    for hit in hits where hit.id != top?.id {
+        switch hit {
+        case .song:
+            if songs.count < 4 { songs.append(hit) }
+        case .album:
+            albums.append(hit)
+        case .artist:
+            artists.append(hit)
+        case .playlist:
+            continue
+        }
+    }
+
+    return [
+        SearchSection(kind: .songs, hits: songs),
+        SearchSection(kind: .albums, hits: albums),
+        SearchSection(kind: .artists, hits: artists),
+    ].filter { !$0.hits.isEmpty }
+}

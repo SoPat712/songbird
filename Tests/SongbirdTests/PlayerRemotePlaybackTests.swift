@@ -1,0 +1,355 @@
+import SongbirdModels
+import Foundation
+@testable import PlaybackEngine
+@testable import Player
+import Testing
+
+@Suite(.serialized, .patientLimit)
+@MainActor
+struct PlayerRemotePlaybackTests {
+    private func tracks(_ count: Int = 4) -> [PlayableTrack] {
+        (0..<count).map {
+            PlayableTrack(id: "song-\($0)", title: "Song \($0)", artist: "Artist", duration: 60, container: "flac")
+        }
+    }
+
+    @Test func takeoverPausesTheEngineAndForwardsTransportCommands() async throws {
+        let songs = tracks()
+        let fixture = try PlayerRegressionFixture(tracks: songs)
+        defer { fixture.cleanUp() }
+        let player = fixture.controller
+        player.play(songs)
+        try await fixture.audio.prepareForRendering()
+        player.seek(to: 12)
+        let entryID = try #require(player.queue.current?.id)
+        let target = RemotePlaybackRecorder()
+
+        player.setRemoteTarget(target)
+        let load = try #require(target.loads.last)
+        #expect(load.entries.first?.id == entryID)
+        #expect(load.position == 12)
+        #expect(load.isPlaying)
+        #expect(fixture.audio.status == .paused)
+        #expect(player.remoteDeviceName == "Living Room")
+        let timelineID = player.timingAnchor.timelineID
+
+        player.pause()
+        player.resume()
+        player.seek(to: 23)
+        #expect(target.commands == [.pause, .play, .seek(23)])
+        #expect(fixture.audio.status == .paused)
+        #expect(fixture.audio.position == 12)
+        #expect(player.position == 23)
+        #expect(player.timingAnchor.timelineID != timelineID)
+    }
+
+    @Test func skipsAndJumpsKeepTheLocalQueueInCharge() async throws {
+        let songs = tracks()
+        let fixture = try PlayerRegressionFixture(tracks: songs)
+        defer { fixture.cleanUp() }
+        let player = fixture.controller
+        player.play(songs)
+        try await fixture.audio.prepareForRendering()
+        let firstID = try #require(player.queue.current?.id)
+        let lastID = try #require(player.queue.continuePlaying.last?.id)
+        let target = RemotePlaybackRecorder()
+        player.setRemoteTarget(target)
+
+        player.next()
+        #expect(player.currentTrack == songs[1])
+        #expect(target.loads.last?.entries.first?.id == player.queue.current?.id)
+        #expect(target.loads.last?.position == 0)
+        player.previous()
+        #expect(player.queue.current?.id == firstID)
+        #expect(target.loads.last?.entries.first?.id == firstID)
+        player.jump(to: lastID)
+        #expect(player.queue.current?.id == lastID)
+        #expect(target.loads.last?.entries.first?.id == lastID)
+        #expect(fixture.audio.currentTrack == songs[0])
+        #expect(fixture.audio.status == .paused)
+    }
+
+    @Test func levelMeteringFollowsRequestsAndStopsWhileAnotherDevicePlays() async throws {
+        let songs = tracks()
+        let fixture = try PlayerRegressionFixture(tracks: songs)
+        defer { fixture.cleanUp() }
+        let player = fixture.controller
+        player.play(songs)
+        try await fixture.audio.prepareForRendering()
+        #expect(!fixture.audio.isMeteringLevels)
+
+        // Now Playing and a sheet over it each ask; measuring runs until both are done.
+        player.beginLevelMetering()
+        player.beginLevelMetering()
+        #expect(fixture.audio.isMeteringLevels)
+        #expect(player.audioLevels === fixture.audio.levelMeter)
+
+        let target = RemotePlaybackRecorder()
+        player.setRemoteTarget(target)
+        #expect(player.audioLevels == nil)
+        #expect(!fixture.audio.isMeteringLevels)
+        player.disconnectRemotePlayback()
+        #expect(player.audioLevels === fixture.audio.levelMeter)
+        #expect(fixture.audio.isMeteringLevels)
+
+        player.endLevelMetering()
+        #expect(fixture.audio.isMeteringLevels)
+        player.endLevelMetering()
+        #expect(!fixture.audio.isMeteringLevels)
+        // Tests render offline, which never taps the mix.
+        #expect(!fixture.audio.isMeasuringLevels)
+    }
+
+    @Test(arguments: [true, false])
+    func disconnectResumesLocallyAtTheRemotePosition(playing: Bool) async throws {
+        let songs = tracks()
+        let fixture = try PlayerRegressionFixture(tracks: songs)
+        defer { fixture.cleanUp() }
+        let player = fixture.controller
+        player.play(songs)
+        try await fixture.audio.prepareForRendering()
+        let target = RemotePlaybackRecorder()
+        player.setRemoteTarget(target)
+        let secondID = try #require(player.queue.continuePlaying.first?.id)
+        try target.report(entryID: secondID, position: 27, playing: playing)
+        #expect(player.currentTrack == songs[1])
+        #expect(player.position == 27)
+        #expect(player.status == (playing ? .playing : .paused))
+        #expect(player.timingAnchor.position == 27)
+        #expect(player.timingAnchor.outputLatency == 0)
+
+        target.onDisconnect?()
+        try await fixture.audio.prepareForRendering()
+        #expect(player.remoteDeviceName == nil)
+        #expect(player.queue.current?.id == secondID)
+        #expect(fixture.audio.currentTrack == songs[1])
+        #expect(fixture.audio.position == 27)
+        #expect(player.isPlaying == playing)
+        #expect(fixture.audio.status == (playing ? .playing : .paused))
+        #expect(target.stopCount == 1)
+    }
+
+    @Test func queueEditsShuffleAndRepeatReloadTheReceiverAtTheCurrentPosition() async throws {
+        let songs = tracks()
+        let fixture = try PlayerRegressionFixture(tracks: songs)
+        defer { fixture.cleanUp() }
+        let player = fixture.controller
+        player.play(Array(songs.prefix(3)))
+        try await fixture.audio.prepareForRendering()
+        let target = RemotePlaybackRecorder()
+        player.setRemoteTarget(target)
+        try target.report(position: 15)
+        let currentID = player.queue.current?.id
+
+        player.playNext([songs[3]])
+        #expect(target.loads.last?.entries.dropFirst().first?.track == songs[3])
+        let insertionID = try #require(player.queue.playingNext.first?.id)
+        player.move(entryID: insertionID, to: .continuePlaying, at: 1)
+        #expect(target.loads.last?.entries.dropFirst(2).first?.id == insertionID)
+        player.remove(insertionID)
+        #expect(target.loads.last?.entries.contains(where: { $0.id == insertionID }) == false)
+        player.setShuffle(true)
+        #expect(target.loads.last?.isShuffled == true)
+        player.setRepeat(.all)
+        #expect(target.loads.last?.repeatMode == .all)
+        #expect(target.loads.last?.entries.first?.id == currentID)
+        #expect(target.loads.last?.position == 15)
+        #expect(Set(target.loads.map(\.revision)).count == target.loads.count)
+    }
+
+    @Test func naturalAdvancesRequestMoreUpcomingEntriesWithoutReloading() async throws {
+        let songs = tracks(80)
+        let fixture = try PlayerRegressionFixture(tracks: songs)
+        defer { fixture.cleanUp() }
+        let player = fixture.controller
+        player.play(songs)
+        try await fixture.audio.prepareForRendering()
+        let target = RemotePlaybackRecorder()
+        player.setRemoteTarget(target)
+        let firstLoad = try #require(target.loads.last)
+        #expect(firstLoad.entries.count == 51)
+        let nextID = try #require(player.queue.continuePlaying.first?.id)
+        try target.report(entryID: nextID, position: 2)
+
+        #expect(target.loads.count == 1)
+        let update = try #require(target.updates.last)
+        #expect(update.revision == firstLoad.revision)
+        #expect(update.entries.first?.id == nextID)
+        #expect(update.entries.count == 51)
+        #expect(update.entries.last?.track == songs[51])
+        #expect(player.queue.history.last?.id == firstLoad.entries.first?.id)
+    }
+
+    @Test func duplicateSongsAdvanceByOccurrenceAndStaleLoadsAreIgnored() async throws {
+        let songs = tracks()
+        let fixture = try PlayerRegressionFixture(tracks: songs)
+        defer { fixture.cleanUp() }
+        let player = fixture.controller
+        player.play([songs[0], songs[0], songs[1]])
+        try await fixture.audio.prepareForRendering()
+        let target = RemotePlaybackRecorder()
+        player.setRemoteTarget(target)
+        let original = try #require(target.loads.last)
+        let duplicateID = try #require(player.queue.continuePlaying.first?.id)
+        try target.report(entryID: duplicateID, position: 3)
+        #expect(player.queue.current?.id == duplicateID)
+        #expect(player.queue.history.count == 1)
+
+        player.next()
+        target.onUpdate?(RemotePlaybackState(
+            revision: original.revision, entryID: duplicateID, position: 40,
+            status: .playing, isPlaying: true
+        ))
+        #expect(player.currentTrack == songs[1])
+        #expect(player.position == 0)
+    }
+
+    @Test func repeatOneReloadsTheSameOccurrenceWithANewPlaybackIdentity() async throws {
+        let songs = tracks()
+        let fixture = try PlayerRegressionFixture(tracks: songs)
+        defer { fixture.cleanUp() }
+        let player = fixture.controller
+        player.play(songs)
+        player.setRepeat(.one)
+        try await fixture.audio.prepareForRendering()
+        let target = RemotePlaybackRecorder()
+        player.setRemoteTarget(target)
+        let entryID = player.queue.current?.id
+        let playbackID = player.playbackID
+        try target.report(position: 60, finished: true)
+
+        #expect(player.queue.current?.id == entryID)
+        #expect(player.playbackID != playbackID)
+        #expect(target.loads.count == 2)
+        #expect(target.loads.last?.position == 0)
+        #expect(player.isPlaying)
+        player.next()
+        #expect(player.currentTrack == songs[1])
+    }
+
+    @Test func completionRetainsTheQueueAndResumeReloadsItsBeginning() async throws {
+        let songs = tracks(1)
+        let fixture = try PlayerRegressionFixture(tracks: songs)
+        defer { fixture.cleanUp() }
+        let player = fixture.controller
+        player.play(songs)
+        try await fixture.audio.prepareForRendering()
+        let target = RemotePlaybackRecorder()
+        player.setRemoteTarget(target)
+        try target.report(position: 60, finished: true)
+        #expect(player.status == .idle)
+        #expect(!player.isPlaying)
+        #expect(player.currentTrack == songs[0])
+        player.resume()
+        #expect(player.isPlaying)
+        #expect(target.loads.last?.position == 0)
+        #expect(target.loads.count == 2)
+    }
+
+    @Test func accountChangesStopTheRemoteWithoutResumingTheOldAccount() async throws {
+        let songs = tracks()
+        let fixture = try PlayerRegressionFixture(tracks: songs)
+        defer { fixture.cleanUp() }
+        let player = fixture.controller
+        player.play(songs)
+        try await fixture.audio.prepareForRendering()
+        let target = RemotePlaybackRecorder()
+        player.setRemoteTarget(target)
+        let oldCallback = try #require(target.onUpdate)
+        let oldQueue = try #require(target.loads.last)
+        let entryID = try #require(oldQueue.entries.first?.id)
+        let nextAccountID = UUID()
+
+        player.activateAccount(nextAccountID)
+        await player.waitForQueueRestoration()
+        oldCallback(RemotePlaybackState(
+            revision: oldQueue.revision, entryID: entryID, position: 40,
+            status: .playing, isPlaying: true
+        ))
+        #expect(player.accountId == nextAccountID)
+        #expect(player.remoteDeviceName == nil)
+        #expect(!player.isPlaying)
+        #expect(player.currentTrack == nil)
+        #expect(fixture.audio.status == .idle)
+        #expect(target.stopCount == 1)
+    }
+
+    @Test func skippingAtAPagingBoundaryWaitsWithoutRestartingTheOldSong() async throws {
+        let songs = tracks(2)
+        let fixture = try PlayerRegressionFixture(tracks: songs)
+        defer { fixture.cleanUp() }
+        let player = fixture.controller
+        player.play([songs[0]])
+        try await fixture.audio.prepareForRendering()
+        let target = RemotePlaybackRecorder()
+        player.setRemoteTarget(target)
+        player.setContextLoading(true)
+        player.next()
+        try target.report(position: 2, playing: false)
+
+        #expect(player.status == .buffering)
+        #expect(player.isPlaying)
+        #expect(target.loads.count == 1)
+        #expect(target.commands.last == .pause)
+        player.appendToContext([songs[1]])
+        #expect(player.currentTrack == songs[1])
+        #expect(target.loads.count == 2)
+        #expect(target.loads.last?.entries.first?.track == songs[1])
+        #expect(target.loads.last?.isPlaying == true)
+    }
+
+    @Test func completedRemoteQueueCanRestartLocallyAfterDisconnecting() async throws {
+        let songs = tracks(1)
+        let fixture = try PlayerRegressionFixture(tracks: songs)
+        defer { fixture.cleanUp() }
+        let player = fixture.controller
+        player.play(songs)
+        try await fixture.audio.prepareForRendering()
+        let target = RemotePlaybackRecorder()
+        player.setRemoteTarget(target)
+        try target.report(position: 60, finished: true)
+        target.onDisconnect?()
+        #expect(player.status == .idle)
+        #expect(!player.isPlaying)
+        #expect(player.position == 60)
+
+        player.resume()
+        try await fixture.audio.prepareForRendering()
+        #expect(player.isPlaying)
+        #expect(fixture.audio.currentTrack == songs[0])
+        #expect(fixture.audio.position == 0)
+    }
+}
+
+@MainActor
+private final class RemotePlaybackRecorder: RemotePlaybackTarget {
+    enum Command: Equatable {
+        case play, pause, seek(TimeInterval)
+    }
+
+    let deviceName = "Living Room"
+    var onUpdate: (@MainActor (RemotePlaybackState) -> Void)?
+    var onDisconnect: (@MainActor () -> Void)?
+    private(set) var loads: [RemotePlaybackQueue] = []
+    private(set) var updates: [RemotePlaybackQueue] = []
+    private(set) var commands: [Command] = []
+    private(set) var stopCount = 0
+
+    func load(_ queue: RemotePlaybackQueue) { loads.append(queue) }
+    func updateQueue(_ queue: RemotePlaybackQueue) { updates.append(queue) }
+    func play() { commands.append(.play) }
+    func pause() { commands.append(.pause) }
+    func seek(to seconds: TimeInterval) { commands.append(.seek(seconds)) }
+    func stop() { stopCount += 1 }
+    func setVolume(_ volume: Float, rampDuration: TimeInterval) {}
+
+    func report(entryID: UUID? = nil, position: TimeInterval, playing: Bool = true, finished: Bool = false) throws {
+        let queue = try #require(loads.last)
+        let firstID = try #require(queue.entries.first?.id)
+        onUpdate?(RemotePlaybackState(
+            revision: queue.revision, entryID: entryID ?? firstID, position: position,
+            duration: 60, status: finished ? .idle : (playing ? .playing : .paused),
+            isPlaying: playing && !finished, hasFinished: finished
+        ))
+    }
+}

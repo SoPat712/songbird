@@ -1,0 +1,2453 @@
+import SongbirdModels
+import CoreML
+import Foundation
+import Observation
+import OSLog
+import Persistence
+import PlaybackEngine
+import ServerKit
+
+/// The app's one playback brain: the queue, the engine, play reporting, the Lock Screen and the
+/// remote buttons, for the current account. Views read its state and call its methods; nothing
+/// else in the app talks to AudioPlayer directly.
+@MainActor
+@Observable
+public final class PlayerController {
+    public private(set) var queue = PlayQueue()
+    /// A recommendation request is running; the queue uses this for its loading placeholders.
+    public private(set) var isLoadingAutoplay = false
+    public private(set) var status: PlaybackStatus = .idle
+    public private(set) var currentTrack: PlayableTrack?
+    /// Seconds into the current song.
+    public private(set) var position: TimeInterval = 0
+    /// The shared display-frame clock for lyrics, including route latency and drift correction.
+    public private(set) var lyricsClock = LyricsClock()
+    /// The latest render position and its monotonic host time, before lyrics compensation.
+    public var timingAnchor: PlaybackTimingAnchor { lyricsClock.anchor }
+    /// Shifts every lyrics display by the listener's timing nudge; positive shows lyrics earlier.
+    public func setLyricsOffset(_ offset: TimeInterval) {
+        guard offset.isFinite, lyricsClock.offset != offset else { return }
+        lyricsClock.offset = offset
+    }
+    /// Changes after each explicit seek, independently of ordinary progress updates.
+    public private(set) var seekRevision = 0
+    public private(set) var duration: TimeInterval?
+    /// The local audio overlap, paired with `timingAnchor` for display-frame progress.
+    public private(set) var crossfade: AudioPlayer.Crossfade?
+    /// True while the listener wants audio (playing, loading or buffering), false when paused or
+    /// stopped. Drives the play/pause button.
+    public private(set) var isPlaying = false
+    public private(set) var playbackSettings = PlaybackSettings()
+    public private(set) var qualitySettings = StreamingQualitySettings()
+    /// The account whose queue and playback preferences are currently applied.
+    public private(set) var accountId: UUID?
+    /// The identity of this play, including a fresh identity for every repeat-one handoff.
+    public private(set) var playbackID = UUID()
+    /// Changes whenever playback installs or restarts a queue, including the same context.
+    public private(set) var playGeneration = UUID()
+    /// Identifies the latest request to replace playback, including requests still loading songs.
+    public private(set) var playbackRequestToken = UUID()
+    /// The current stream's resolved encoding, available after resolution completes.
+    public private(set) var streamFormat: PlayerStreamFormat?
+    /// The account's selected equalizer curve, bypass state and remembered custom curve.
+    public private(set) var equalizerState = PlayerEqualizerState()
+    /// Whether sleep timers fade during their final minute.
+    public private(set) var sleepTimerFadeEnabled = true
+    /// Whether this account opens Now Playing in lyrics mode.
+    public private(set) var opensNowPlayingInLyrics = true
+    /// A short message for the last failed playback request; nil once playback continues.
+    public private(set) var lastError: String?
+    /// The latest song failure, retained so browsing can present it even after playback advances.
+    public private(set) var playbackFailure: PlaybackFailure?
+    /// Something the player did by itself that the listener should hear of, and that isn't a failure.
+    public private(set) var playbackNotice: PlaybackNotice?
+    /// The connection dropped, so the song is held where it stopped until it returns.
+    public private(set) var isWaitingForConnection = false
+    /// The playing song's stretches already on this iPhone, in seconds of the song, where a jump starts at
+    /// once. Empty while casting. Updated at most twice a second, and only when they change.
+    public private(set) var loadedRanges: [ClosedRange<TimeInterval>] = []
+    /// The whole playing song is on this iPhone: downloaded, in the song cache, or streamed to its end.
+    public private(set) var isFullyLoaded = false
+    /// Loves or unloves the current song when the lock screen's love button is tapped; the app supplies it.
+    @ObservationIgnored public var onRemoteLove: (@MainActor () -> Void)?
+    /// The external playback device, or nil while playing on this device.
+    public private(set) var remoteDeviceName: String?
+    /// The heard mix's levels for the Now Playing colors; nil while another device plays.
+    /// Not observable: the ambient renderer polls it each frame.
+    public var audioLevels: AudioLevelMeter? { remoteTarget == nil ? audio.levelMeter : nil }
+
+    /// The levels heard at a host time from audio measured as it was queued (`setMeasuresLevelsAhead`); nil while
+    /// another device plays or when that moment wasn't measured.
+    public func levelsAhead(at hostTime: TimeInterval, lead: TimeInterval = 0) -> AudioLevels? {
+        remoteTarget == nil ? audio.levelsAhead(at: hostTime, lead: lead) : nil
+    }
+
+    public func setMeasuresLevelsAhead(_ on: Bool) {
+        audio.measuresLevelsAhead = on
+    }
+
+    /// Local engine source levels, or nil when karaoke is off.
+    public var karaoke: KaraokeSettings? {
+        get { audio.karaoke }
+        set { audio.karaoke = newValue }
+    }
+    /// Availability of the local engine's on-device separator.
+    public var karaokeModelState: KaraokeModelState { audio.karaokeModelState }
+    /// No service, and the playing song isn't all on this iPhone yet, so karaoke can't split the rest of it.
+    var karaokeNeedsConnection: Bool { currentTrack != nil && !isFullyLoaded && !isConnected() }
+    public var karaokeIsHolding: Bool { audio.karaokeIsHolding }
+    /// Final separated audio ahead of the local playhead, in seconds.
+    public var karaokeAhead: TimeInterval { audio.karaokeAhead }
+
+    /// Passes the app's compiled model URLs to the local engine; the vocals-only model is optional.
+    public func setKaraokeModel(at url: URL?, vocalsAt vocalsURL: URL? = nil, computeUnits: MLComputeUnits = .cpuAndGPU) {
+        audio.setKaraokeModel(at: url, vocalsAt: vocalsURL, computeUnits: computeUnits)
+    }
+
+    /// Warms the configured model without enabling karaoke or changing playback.
+    public func warmUpKaraokeModel() { audio.warmUpKaraokeModel() }
+    /// The app moved to or from the background (karaoke can't split there; it waits instead of failing).
+    public func setInBackground(_ inBackground: Bool) { audio.setInBackground(inBackground) }
+
+    /// One song failure, with a distinct identity even when consecutive messages match.
+    public struct PlaybackFailure: Equatable, Sendable {
+        /// The identity of this failure.
+        public let id: UUID
+        /// The failed song and whether playback skipped or stopped.
+        public let message: String
+    }
+
+    /// Something the player did by itself, with an identity of its own so the same thing twice is told twice.
+    public struct PlaybackNotice: Equatable, Sendable {
+        public enum Kind: Equatable, Sendable {
+            /// The connection didn't come back, so the player moved on to a song that is on this device.
+            case playingOnFromThePhone
+            /// The line couldn't carry a song at the chosen quality, so songs are asked small for a while.
+            case smallerOnAWeakLine
+        }
+
+        public let id: UUID
+        public let kind: Kind
+
+        public init(id: UUID = UUID(), kind: Kind) {
+            self.id = id
+            self.kind = kind
+        }
+    }
+
+    @ObservationIgnored private var audio: AudioPlayer
+    /// The library songs' corrections seen lately; their middle is what a streamed song plays at until its own
+    /// loudness is known.
+    @ObservationIgnored private var loudnessStandIn = LoudnessStandIn.load()
+    @ObservationIgnored private var remoteTarget: (any RemotePlaybackTarget)?
+    @ObservationIgnored private var remoteRevision = UUID()
+    @ObservationIgnored private var remoteTimelineID = UUID()
+    @ObservationIgnored private var levelMeteringRequests = 0
+    @ObservationIgnored private let database: AppDatabase
+    @ObservationIgnored private let loadSavedQueue: @Sendable (UUID) -> PlayerSavedQueue?
+    @ObservationIgnored private let queueWriter: PlayerQueueWriter
+    @ObservationIgnored private let streamResolver: PlayerStreamResolver?
+    @ObservationIgnored private var accounts: AccountManager?
+    @ObservationIgnored private let defaults: UserDefaults
+    @ObservationIgnored private let defaultPlaybackSettings: PlaybackSettings
+    @ObservationIgnored private var accountSettings: [UUID: PlayerAccountSettings] = [:]
+    @ObservationIgnored private var lastCrossfadeLength: Double = 4
+    @ObservationIgnored private var reporter: (any PlaybackReporting)?
+    @ObservationIgnored private var similarTracks: (@Sendable (String, Int) async throws -> [PlayableTrack])?
+    @ObservationIgnored private var reportSession: PlayerReportSession?
+    @ObservationIgnored private var reportTask: Task<Void, Never>?
+    @ObservationIgnored private var persistenceTask: Task<Void, Never>?
+    @ObservationIgnored private var saveTask: Task<Void, Never>?
+    @ObservationIgnored private var queueRestoreTask: Task<Void, Never>?
+    @ObservationIgnored private var queueRestoreId: UUID?
+    @ObservationIgnored private var pendingQueueActions: [PendingQueueAction] = []
+    @ObservationIgnored private var queueStructureDirty = false
+    @ObservationIgnored private var progressTask: Task<Void, Never>?
+    @ObservationIgnored private var autoplayTask: Task<Void, Never>?
+    @ObservationIgnored private var radioTask: Task<Void, Never>?
+    @ObservationIgnored private var radioRequestId: UUID?
+    @ObservationIgnored private var autoplayRequestId: UUID?
+    @ObservationIgnored private var autoplayGeneration = UUID()
+    @ObservationIgnored private var lastAutoplayRequest: AutoplayRequest?
+    @ObservationIgnored private var pendingAutoplayContinuation: UUID?
+    @ObservationIgnored private var savedQueues: [UUID: PlayerSavedQueue] = [:]
+    @ObservationIgnored private var libraryTrackIDs: [String: String] = [:]
+    // Prepared audio can still use an older ID after the latest map changes.
+    @ObservationIgnored private var replacedTrackIDs: [String: String] = [:]
+    @ObservationIgnored private var contextTracks: [PlayableTrack] = []
+    @ObservationIgnored private var preloadedNext: PlayableTrack?
+    @ObservationIgnored private var observedStreamAccount: StreamAccount?
+    @ObservationIgnored private var resolvedCover: (song: String, given: URL?, item: String, revision: UInt64, url: URL?)?
+    /// Where the newest version of each cover is known. The app's players share the one the library's answers
+    /// feed; a player made for a test has its own, so songs named alike in another test don't lend it a cover.
+    @ObservationIgnored private let covers: CoverVersions
+    @ObservationIgnored private var engineLoaded = false
+    @ObservationIgnored private var queueHasEnded = false
+    @ObservationIgnored private var contextIsLoading = false
+    @ObservationIgnored private var isWaitingForContext = false
+    @ObservationIgnored private var engineRevision = 0
+    @ObservationIgnored private var pendingSkipPosition: TimeInterval?
+    @ObservationIgnored private var failedEntryId: UUID?
+    @ObservationIgnored private var engineEntryId: UUID?
+    @ObservationIgnored private var installedPlaybackRequestToken: UUID?
+    @ObservationIgnored private var consecutivePlaybackFailures = 0
+    @ObservationIgnored private var firstFailedTrackTitle: String?
+    @ObservationIgnored private var connectionWait: ConnectionWait?
+    @ObservationIgnored private var playedEntryId: UUID?
+    @ObservationIgnored private var decodeRetryEntryId: UUID?
+    /// The entry that already loaded again after its first seconds fetched ahead didn't match the rest.
+    @ObservationIgnored private var headRetryEntryId: UUID?
+    /// The song that was asked again at a smaller quality after its stream timed out or stalled, so it is stepped
+    /// down once and then judged like any other.
+    @ObservationIgnored private var weakLineEntryId: UUID?
+    /// The times the playing song ran out of audio lately, while its stream was still coming.
+    /// The queue entry whose play was last reported and the id it was reported under: a load of the same entry
+    /// partway through goes on with that play.
+    @ObservationIgnored private var reportedPlay: (entryId: UUID, playSessionId: String)?
+    @ObservationIgnored private var underruns: (entryId: UUID, count: Int, first: ContinuousClock.Instant)?
+    /// A song that runs dry this often within `underrunWindow` is on a line too slow for it.
+    static let underrunsBeforeSteppingDown = 2
+    static let underrunWindow: Duration = .seconds(45)
+    @ObservationIgnored private var decodeRetryTask: Task<Void, Never>?
+    @ObservationIgnored private let isConnected: @Sendable () -> Bool
+    /// Whether a song plays with no connection: a download, or a song kept whole from listening. The app's player
+    /// asks the downloads and the song cache; a player made for a test says for itself.
+    @ObservationIgnored var isOnPhone: @MainActor (PlayableTrack) -> Bool = { _ in false }
+    @ObservationIgnored private let connectionRetryDelays: [Duration]
+    @ObservationIgnored private let connectionRetryNow: @Sendable () -> ContinuousClock.Instant
+    @ObservationIgnored private let connectionRetrySleep: @Sendable (Duration) async throws -> Void
+    @ObservationIgnored private var nowPlaying: NowPlayingCenter?
+    @ObservationIgnored private var remoteCommands: RemoteCommandBinder?
+    @ObservationIgnored private let progressInterval: Duration
+    @ObservationIgnored private var activationTask: Task<Void, Never>?
+    @ObservationIgnored private var activationRevision = UUID()
+    @ObservationIgnored private var wasPlayingBeforeInterruption = false
+    @ObservationIgnored private var interruptionInProgress = false
+    @ObservationIgnored private var audioSystemRecoveryPending = false
+    @ObservationIgnored private var resumeAfterAudioSystemRecovery = false
+    @ObservationIgnored private var audioSystemError: (any Error)?
+    @ObservationIgnored var activateSession: (@MainActor () async throws -> Void)?
+    @ObservationIgnored var playEngine: (@MainActor (AudioPlayer) throws -> Void)?
+    @ObservationIgnored var audioSystemRetryDelays: [Duration] = [.zero, .milliseconds(250), .milliseconds(750), .seconds(2)]
+
+    private struct AutoplayRequest: Equatable {
+        let entryId: UUID
+        let upcomingIds: Set<UUID>
+    }
+
+    private struct ConnectionWait {
+        let entryId: UUID
+        let began: ContinuousClock.Instant
+        /// Paces the next retry.
+        var retries = 0
+        var onlineRetries = 0
+        var onlineElapsed: Duration = .zero
+        var onlineBegan: ContinuousClock.Instant?
+        var resolverWasOffline = false
+        /// Songbird's own server check passed while this song was held, so the connection isn't what it waits for.
+        var serverAnswered = false
+        var retryTask: Task<Void, Never>?
+
+        mutating func updateConnection(online: Bool, now: ContinuousClock.Instant) {
+            if let onlineBegan { onlineElapsed += onlineBegan.duration(to: now) }
+            onlineBegan = online ? now : nil
+        }
+    }
+
+    static let connectionRetryDelays: [Duration] = [.seconds(2), .seconds(4), .seconds(8), .seconds(15), .seconds(30)]
+    static let onlineConnectionRetryDelays: [Duration] = [.seconds(1), .seconds(2), .seconds(4), .seconds(8), .seconds(15), .seconds(20)]
+    private static let onlineConnectionWaitLimit = Duration.seconds(120)
+    private static let connectionWaitLimit = Duration.seconds(600)
+    /// How long a song waits for the connection before the player plays on with what is on the phone.
+    static let playOnAfter = Duration.seconds(30)
+
+    private enum PendingQueueAction {
+        case action(@MainActor (PlayerController) -> Void)
+        case playNext([PlayableTrack])
+        case playLast([PlayableTrack])
+    }
+
+    #if os(iOS)
+    @ObservationIgnored private var audioSession: AudioSessionController?
+    @ObservationIgnored private var configurationTask: Task<Void, Never>?
+    #endif
+
+    /// Restores the current account's paused queue in the background and connects playback to the system controls.
+    public init(accounts: AccountManager, database: AppDatabase) {
+        let monitor = NetworkMonitor()
+        let resolver = PlayerStreamResolver(networkKind: { monitor.current })
+        covers = .shared
+        audio = AudioPlayer(resolver: resolver, settings: PlaybackSettings())
+        audio.unmeasuredStreamGain = loudnessStandIn.value
+        streamResolver = resolver
+        isConnected = { monitor.isConnected }
+        connectionRetryDelays = Self.connectionRetryDelays
+        connectionRetryNow = { .now }
+        connectionRetrySleep = { try await Task.sleep(for: $0) }
+        self.database = database
+        let storage = PlayerQueueStorage(database: database)
+        loadSavedQueue = { storage.restore(accountId: $0) }
+        queueWriter = PlayerQueueWriter(database: database)
+        self.accounts = accounts
+        defaults = .standard
+        defaultPlaybackSettings = PlaybackSettings()
+        accountId = accounts.currentAccountId
+        progressInterval = .seconds(10)
+        reloadSettings()
+        restoreQueue()
+        bindEngine()
+        observeAccounts()
+        configureSystemControls()
+        // Scrobbling (non-allstarr servers) runs from launch, not only after Settings opens.
+        observeScrobbling(accounts: accounts)
+        monitor.onConnectionChange { [weak self] connected in
+            Task { await self?.connectionDidChange(isConnected: connected) }
+        }
+        monitor.onPathChange { _ in StreamNetworkChange.networkChanged() }
+        isOnPhone = { [weak self] track in
+            guard let accountId = self?.accountId else { return false }
+            let downloads = DownloadManager.shared
+            let cached = CachedSongsIndex.shared
+            return (downloads.accountId == accountId && downloads.isDownloaded(track.id))
+                || (cached.accountId == accountId && cached.contains(track.id))
+        }
+    }
+
+    init(
+        audio: AudioPlayer,
+        resolver: PlayerStreamResolver? = nil,
+        reporter: any PlaybackReporting,
+        similarTracks: @escaping @Sendable (String, Int) async throws -> [PlayableTrack],
+        database: AppDatabase,
+        accountId: UUID,
+        progressInterval: Duration = .seconds(10),
+        defaults: UserDefaults = .standard,
+        queueLoader: (@Sendable (UUID) -> PlayerSavedQueue?)? = nil,
+        isConnected: @escaping @Sendable () -> Bool = { true },
+        connectionRetryDelays: [Duration] = PlayerController.connectionRetryDelays,
+        connectionRetryNow: @escaping @Sendable () -> ContinuousClock.Instant = { .now },
+        connectionRetrySleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) },
+        covers: CoverVersions = CoverVersions()
+    ) {
+        self.covers = covers
+        self.audio = audio
+        streamResolver = resolver
+        self.isConnected = isConnected
+        self.connectionRetryDelays = connectionRetryDelays
+        self.connectionRetryNow = connectionRetryNow
+        self.connectionRetrySleep = connectionRetrySleep
+        self.reporter = reporter
+        self.similarTracks = similarTracks
+        self.database = database
+        let storage = PlayerQueueStorage(database: database)
+        loadSavedQueue = queueLoader ?? { storage.restore(accountId: $0) }
+        queueWriter = PlayerQueueWriter(database: database)
+        self.accountId = accountId
+        self.defaults = defaults
+        defaultPlaybackSettings = audio.settings
+        self.progressInterval = progressInterval
+        reloadSettings()
+        restoreQueue()
+        bindEngine()
+    }
+
+    isolated deinit {
+        queueRestoreTask?.cancel()
+        saveTask?.cancel()
+        progressTask?.cancel()
+        autoplayTask?.cancel()
+        radioTask?.cancel()
+        activationTask?.cancel()
+        connectionWait?.retryTask?.cancel()
+        decodeRetryTask?.cancel()
+        #if os(iOS)
+        configurationTask?.cancel()
+        #endif
+        stopReporting(at: engineLoaded ? audio.position : position)
+        persistQueue()
+        audio.onAdvance = nil
+        audio.onFinished = nil
+        audio.onError = nil
+        audio.onUnderrun = nil
+        audio.stop()
+        remoteTarget?.onUpdate = nil
+        remoteTarget?.onDisconnect = nil
+        remoteTarget?.stop()
+        streamResolver?.onResolved = nil
+        remoteCommands?.unbind()
+        nowPlaying?.clear()
+    }
+
+    /// Moves the current queue to an external transport, retaining the local queue and play intent.
+    public func setRemoteTarget(_ target: any RemotePlaybackTarget) {
+        if deferUntilQueueRestored({ $0.setRemoteTarget(target) }) { return }
+        if remoteTarget === target { return }
+        let seconds = playbackPosition
+        stopReporting(at: seconds)
+        releaseRemoteTarget()
+        cancelAudioSystemRecovery()
+        audio.pause()
+        crossfade = nil
+        engineLoaded = false
+        engineEntryId = nil
+        preloadedNext = nil
+        streamResolver?.clear()
+        streamFormat = nil
+        lastError = nil
+        resetPlaybackFailures()
+        remoteTarget = target
+        updateLevelMetering()
+        remoteDeviceName = target.deviceName
+        remoteTimelineID = UUID()
+        position = seconds
+        if currentTrack != nil { status = isPlaying ? .loading : .paused }
+        target.onUpdate = { [weak self, weak target] state in
+            guard let self, let target, self.remoteTarget === target else { return }
+            self.receiveRemoteState(state)
+        }
+        target.onDisconnect = { [weak self, weak target] in
+            guard let self, let target, self.remoteTarget === target else { return }
+            self.disconnectRemotePlayback()
+        }
+        if let track = currentTrack { beginReporting(track: track, at: seconds) }
+        reloadRemoteQueue()
+        if isPlaying { startProgressUpdates() }
+        updateSystemControls()
+    }
+
+    /// Returns playback to this device at the receiver's last position and play intent.
+    public func disconnectRemotePlayback() {
+        guard remoteTarget != nil else { return }
+        let seconds = position
+        let hasEnded = queueHasEnded
+        stopReporting(at: seconds)
+        releaseRemoteTarget()
+        if hasEnded {
+            audio.stop()
+            engineLoaded = false
+            status = .idle
+            updateSystemControls()
+            return
+        }
+        if queue.current != nil { loadCurrent(at: seconds) }
+        else { stopEngine() }
+    }
+
+    private func releaseRemoteTarget() {
+        guard let target = remoteTarget else { return }
+        target.onUpdate = nil
+        target.onDisconnect = nil
+        remoteTarget = nil
+        remoteDeviceName = nil
+        remoteRevision = UUID()
+        target.stop()
+        updateLevelMetering()
+    }
+
+    /// Measures the heard mix until a matching `endLevelMetering()`. Nothing is measured while another
+    /// device plays; metering resumes when playback returns here.
+    public func beginLevelMetering() {
+        levelMeteringRequests += 1
+        updateLevelMetering()
+    }
+
+    public func endLevelMetering() {
+        levelMeteringRequests = max(0, levelMeteringRequests - 1)
+        updateLevelMetering()
+    }
+
+    private func updateLevelMetering() {
+        audio.setLevelMetering(levelMeteringRequests > 0 && remoteTarget == nil)
+    }
+
+    private var remoteQueue: RemotePlaybackQueue {
+        RemotePlaybackQueue(revision: remoteRevision, queue: queue, position: position, isPlaying: isPlaying)
+    }
+
+    private func reloadRemoteQueue() {
+        if isWaitingForContext || pendingAutoplayContinuation != nil {
+            remoteTarget?.pause()
+            return
+        }
+        remoteRevision = UUID()
+        remoteTarget?.load(remoteQueue)
+    }
+
+    private func receiveRemoteState(_ state: RemotePlaybackState) {
+        guard state.revision == remoteRevision, remoteTarget != nil,
+              !isWaitingForContext, pendingAutoplayContinuation == nil else { return }
+        let previousEntryID = queue.current?.id
+        if previousEntryID != state.entryID {
+            guard (queue.history + queue.playingNext + queue.continuePlaying + queue.autoplay)
+                .contains(where: { $0.id == state.entryID }) else { return }
+            stopReporting(at: duration ?? position)
+            queue.jump(to: state.entryID)
+            currentTrack = queue.current?.track
+            playbackID = UUID()
+            remoteTimelineID = UUID()
+            queueStructureDirty = true
+        }
+        duration = state.duration.flatMap { $0.isFinite && $0 > 0 ? $0 : nil } ?? currentTrack?.duration
+        position = boundedPosition(state.position, duration: duration)
+        status = state.status
+        isPlaying = state.isPlaying
+        if previousEntryID != state.entryID, let track = currentTrack {
+            beginReporting(track: track, at: position)
+            sleepTimerDidAdvance(from: previousEntryID)
+            guard remoteTarget != nil else { return }
+        }
+        if state.hasFinished {
+            stopReporting(at: position)
+            if queue.peekNext() != nil {
+                queue.advance()
+                isPlaying = true
+                loadCurrent(at: 0)
+                sleepTimerDidAdvance(from: state.entryID)
+            } else if contextIsLoading || (queue.needsAutoplay && autoplayTask != nil) {
+                isWaitingForContext = contextIsLoading
+                pendingAutoplayContinuation = contextIsLoading ? nil : queue.current?.id
+                isPlaying = true
+                status = .buffering
+            } else {
+                queueHasEnded = true
+                isPlaying = false
+                status = .idle
+                sleepTimerPlaybackFinished()
+            }
+        } else {
+            queueHasEnded = false
+            if previousEntryID != state.entryID { remoteTarget?.updateQueue(remoteQueue) }
+            requestAutoplay()
+        }
+        if isPlaying { startProgressUpdates() }
+        else {
+            progressTask?.cancel()
+            progressTask = nil
+        }
+        reportProgress()
+        scheduleQueueSave()
+        updateSystemControls()
+    }
+
+    /// Begins a request to replace playback, invalidating earlier pending requests.
+    @discardableResult
+    public func beginPlaybackRequest() -> UUID {
+        cancelRadio()
+        playbackRequestToken = UUID()
+        return playbackRequestToken
+    }
+
+    /// Replaces the queue's context with `tracks` and starts playing at `index` (or the start;
+    /// a random song when `shuffle` and no index).
+    /// A supplied request token must still be current and can install playback once; omitting it begins a new request.
+    public func play(
+        _ tracks: [PlayableTrack], startingAt index: Int? = nil, context: QueueContext? = nil,
+        shuffle: Bool = false, requestToken: UUID? = nil
+    ) {
+        if let index, !tracks.indices.contains(index) { return }
+        if let requestToken {
+            guard playbackRequestToken == requestToken, installedPlaybackRequestToken != requestToken else { return }
+        } else {
+            beginPlaybackRequest()
+        }
+        // Refreshes can deliver a second result for one play action while its stream is opening.
+        installedPlaybackRequestToken = playbackRequestToken
+        let insertions = finishQueueRestoration()
+        cancelRadio()
+        stopReporting(at: playbackPosition)
+        cancelAutoplay()
+        lastAutoplayRequest = nil
+        playGeneration = UUID()
+        contextIsLoading = false
+        isWaitingForContext = false
+        contextTracks = tracks
+        queue.start(tracks, at: index, context: context, shuffle: shuffle)
+        for insertion in insertions {
+            switch insertion {
+            case .playNext(let tracks): queue.playNext(tracks)
+            case .playLast(let tracks): queue.playLast(tracks)
+            case .action: break
+            }
+        }
+        replaceTrackIDs(libraryTrackIDs)
+        queueHasEnded = false
+        resetPlaybackFailures()
+        guard queue.current != nil else {
+            stopEngine()
+            queueDidChange()
+            return
+        }
+        isPlaying = true
+        loadCurrent(at: 0)
+    }
+
+    /// Plays one song at once in place of the one playing and keeps everything that was coming: the listener's own
+    /// queue, the rest of the album or playlist, and Autoplay. The song it takes the place of goes into history,
+    /// so Previous returns to it. With nothing playing the song plays alone, in `context`.
+    ///
+    /// For a song picked out of search results: it replaces the current one, but not the queue or
+    /// Autoplay. The results used to become the queue.
+    public func playNow(_ track: PlayableTrack, context: QueueContext? = nil) {
+        guard queueRestoreId == nil, queue.current != nil else {
+            play([track], startingAt: 0, context: context)
+            return
+        }
+        queue.playNext([track])
+        next()
+        // A song asked for plays, also in the place of a paused one. Opened again, the app restores its last song
+        // paused, and a song picked from search then loaded paused under it: play had to be pressed a second time
+        // on the mini player (2026-11-22).
+        if !isPlaying, queue.current?.track.id == track.id { resume() }
+    }
+
+    /// Inserts songs before the remaining context, preserving their order.
+    public func playNext(_ tracks: [PlayableTrack]) {
+        if !tracks.isEmpty, queueRestoreId != nil {
+            pendingQueueActions.append(.playNext(tracks))
+            return
+        }
+        let wasEmpty = queue.current == nil
+        if wasEmpty, !tracks.isEmpty { beginPlaybackRequest() }
+        queue.playNext(tracks)
+        if continueLoadedContext() { return }
+        if wasEmpty, queue.current != nil {
+            isPlaying = true
+            loadCurrent(at: 0)
+        } else {
+            queueDidChange()
+        }
+    }
+
+    /// Points queued songs at their library copies after allstarr adds them to the library, so the next
+    /// play streams the library file and hearts and playlists refer to the same item. The playing song is left as is.
+    public func replaceTrackIDs(_ libraryIDs: [String: String]) {
+        libraryTrackIDs = libraryIDs
+        replacedTrackIDs.merge(libraryIDs) { _, libraryID in libraryID }
+        guard queueRestoreId == nil, !libraryIDs.isEmpty else { return }
+        let before = queue
+        let previousContext = contextTracks
+        queue.replaceTrackIDs(libraryIDs)
+        for index in contextTracks.indices {
+            if let libraryID = libraryIDs[contextTracks[index].id] {
+                contextTracks[index].id = libraryID
+            }
+        }
+        if var next = preloadedNext, let libraryID = libraryIDs[next.id] {
+            next.id = libraryID
+            // The prepared audio is still the same recording; retain it across later queue edits.
+            if next == queue.peekNext() { preloadedNext = next }
+        }
+        guard queue != before || contextTracks != previousContext else { return }
+        queueStructureDirty = true
+        scheduleQueueSave()
+    }
+
+    /// Gives the queue's songs and the playing one their covers' newest addresses after a cover changed on the
+    /// server (`CoverVersions`), so the player, the lock screen and the widgets show it without the song being
+    /// started again.
+    public func refreshArtwork() {
+        if let track = currentTrack {
+            let newest = withNewestCover(track)
+            if newest != track {
+                currentTrack = newest
+                updateSystemControls()
+            }
+        }
+        guard queueRestoreId == nil else { return }
+        let before = queue
+        queue.replaceArtwork { newestCover(of: $0) }
+        for index in contextTracks.indices {
+            contextTracks[index].artworkURL = newestCover(of: contextTracks[index])
+        }
+        if var next = preloadedNext {
+            // The prepared audio is still the same recording; it stays the next song's.
+            next.artworkURL = newestCover(of: next)
+            preloadedNext = next
+        }
+        guard queue != before else { return }
+        queueStructureDirty = true
+        scheduleQueueSave()
+    }
+
+    /// The cover the song's own newest answer named comes first, then the newest version of the one it holds: Tick
+    /// Tock, by then a library song, played with the picture address it had as a streamed one while its album and
+    /// Song details showed the album's.
+    private func newestCover(of track: PlayableTrack) -> URL? {
+        covers.cover(shownBy: track.id)
+            ?? covers.current(track.artworkURL, itemId: track.coverItem)
+            ?? (track.albumId == nil ? nil : covers.current(nil, itemId: track.id))
+    }
+
+    /// The cover a song will show in the player once it plays: its newest address, as `currentTrack` carries it.
+    /// For what stands for a coming song (the next-song card), so it shows the very picture the player will.
+    public func coverWhenPlaying(_ track: PlayableTrack) -> URL? {
+        newestCover(of: track)
+    }
+
+    /// The song as the engine holds it, with its cover's newest address. The engine keeps the song as it was
+    /// loaded, and this is asked on every tick, so the answer is kept until the song or a cover changes.
+    private func withNewestCover(_ track: PlayableTrack) -> PlayableTrack {
+        let revision = covers.revision
+        let item = track.coverItem
+        if resolvedCover?.song != track.id || resolvedCover?.given != track.artworkURL || resolvedCover?.item != item
+            || resolvedCover?.revision != revision {
+            resolvedCover = (track.id, track.artworkURL, item, revision, newestCover(of: track))
+        }
+        // What was resolved is what shows: an address the server no longer has gives way to none, which the app
+        // then asks the song's own answer to fill (`CoverRefresh`).
+        let resolved = resolvedCover?.url
+        guard resolved != track.artworkURL else { return track }
+        var track = track
+        track.artworkURL = resolved
+        return track
+    }
+
+    /// Appends songs to the listener's Playing Next section.
+    public func playLast(_ tracks: [PlayableTrack]) {
+        if !tracks.isEmpty, queueRestoreId != nil {
+            pendingQueueActions.append(.playLast(tracks))
+            return
+        }
+        let wasEmpty = queue.current == nil
+        if wasEmpty, !tracks.isEmpty { beginPlaybackRequest() }
+        queue.playLast(tracks)
+        if continueLoadedContext() { return }
+        if wasEmpty, queue.current != nil {
+            isPlaying = true
+            loadCurrent(at: 0)
+        } else {
+            queueDidChange()
+        }
+    }
+
+    /// Master output volume (0…1), ramped; used by the sleep timer's fade.
+    func setOutputVolume(_ volume: Float, rampDuration: TimeInterval) {
+        if let remoteTarget {
+            remoteTarget.setVolume(volume, rampDuration: rampDuration)
+            return
+        }
+        audio.setOutputVolume(volume, rampDuration: rampDuration)
+    }
+
+    /// Extends the current context, continuing playback if it was waiting for another page.
+    public func appendToContext(_ tracks: [PlayableTrack]) {
+        guard !tracks.isEmpty else { return }
+        if deferUntilQueueRestored({ $0.appendToContext(tracks) }) { return }
+        contextTracks.append(contentsOf: tracks)
+        queue.appendToContext(tracks)
+        if continueLoadedContext() { return }
+        queueDidChange()
+    }
+
+    /// Inserts a page at its canonical context position, continuing playback if it was waiting.
+    public func insertIntoContext(_ tracks: [PlayableTrack], atContextIndex index: Int) {
+        guard !tracks.isEmpty else { return }
+        if deferUntilQueueRestored({ $0.insertIntoContext(tracks, atContextIndex: index) }) { return }
+        guard (0...contextTracks.count).contains(index) else { return }
+        contextTracks.insert(contentsOf: tracks, at: index)
+        queue.insertIntoContext(tracks, atContextIndex: index)
+        if continueLoadedContext() { return }
+        queueDidChange()
+    }
+
+    /// Keeps playback buffering at the loaded context's end until paging finishes or is abandoned.
+    public func setContextLoading(_ loading: Bool) {
+        guard contextIsLoading != loading else { return }
+        contextIsLoading = loading
+        if loading {
+            if pendingAutoplayContinuation != nil {
+                pendingAutoplayContinuation = nil
+                isWaitingForContext = true
+            }
+            cancelAutoplay()
+            lastAutoplayRequest = nil
+        } else if isWaitingForContext {
+            if continueLoadedContext() { return }
+            isWaitingForContext = false
+            queueHasEnded = true
+            isPlaying = false
+            status = .idle
+            scheduleQueueSave()
+            updateSystemControls()
+            sleepTimerPlaybackFinished()
+        } else {
+            requestAutoplay()
+        }
+    }
+
+    /// Toggles the listener's play intent, including while loading or buffering.
+    public func togglePlayPause() {
+        if isPlaying { pause() }
+        else { resume() }
+    }
+
+    /// Resumes playback, opening a restored queue only when requested.
+    public func resume() {
+        if deferUntilQueueRestored({ $0.resume() }) {
+            isPlaying = true
+            return
+        }
+        cancelRadio()
+        guard !isPlaying else { return }
+        resetPlaybackFailures()
+        wasPlayingBeforeInterruption = false
+        if isWaitingForContext || pendingAutoplayContinuation != nil {
+            isPlaying = true
+            status = .buffering
+            updateSystemControls()
+            return
+        }
+        let restartsQueue = queueHasEnded
+        if queueHasEnded {
+            beginPlaybackRequest()
+            let tracks = contextTracks.isEmpty
+                ? (queue.history + (queue.current.map { [$0] } ?? [])).map(\.track)
+                : contextTracks
+            playGeneration = UUID()
+            contextIsLoading = false
+            queue.start(tracks, context: queue.context, shuffle: queue.isShuffled)
+            queueHasEnded = false
+            position = 0
+        }
+        guard queue.current != nil else { return }
+        isPlaying = true
+        if let remoteTarget, !restartsQueue {
+            status = .loading
+            remoteTarget.play()
+            startProgressUpdates()
+            reportProgress()
+            updateSystemControls()
+            return
+        }
+        if !engineLoaded {
+            loadCurrent(at: position)
+        } else {
+            activateAndPlay()
+            reportProgress()
+            startProgressUpdates()
+            synchronizeEngine()
+            updateSystemControls()
+        }
+    }
+
+    /// Pauses while retaining the current song, queue and position.
+    public func pause() {
+        if deferUntilQueueRestored({ $0.pause() }) {
+            isPlaying = false
+            return
+        }
+        cancelRadio()
+        wasPlayingBeforeInterruption = false
+        activationTask?.cancel()
+        activationTask = nil
+        activationRevision = UUID()
+        resumeAfterAudioSystemRecovery = false
+        isPlaying = false
+        if decodeRetryTask != nil { status = .paused }
+        decodeRetryTask?.cancel()
+        decodeRetryTask = nil
+        if let remoteTarget {
+            remoteTarget.pause()
+            status = .paused
+        }
+        if engineLoaded { audio.pause() }
+        if isWaitingForContext || pendingAutoplayContinuation != nil || connectionWait != nil { status = .paused }
+        // Play tries the song again straight away.
+        endConnectionWait()
+        synchronizeEngine()
+        reportProgress()
+        progressTask?.cancel()
+        progressTask = nil
+        scheduleQueueSave()
+        updateSystemControls()
+    }
+
+    /// Skips to the next occurrence, bypassing repeat-one for a listener's skip.
+    public func next() {
+        if deferUntilQueueRestored({ $0.next() }) { return }
+        cancelRadio()
+        guard queue.current != nil else { return }
+        resetPlaybackFailures()
+        let oldPosition = playbackPosition
+        if contextIsLoading, queue.upcomingCount == 0 {
+            guard !isWaitingForContext else { return }
+            let wasPlaying = isPlaying
+            stopReporting(at: oldPosition)
+            stopEngine()
+            isWaitingForContext = true
+            queueHasEnded = false
+            isPlaying = wasPlaying
+            position = oldPosition
+            status = wasPlaying ? .buffering : .paused
+            queueDidChange()
+            return
+        }
+        let next = queue.advance(userInitiated: true)
+        guard let next else {
+            stopReporting(at: oldPosition)
+            stopEngine()
+            queueHasEnded = true
+            queueDidChange()
+            return
+        }
+        if engineLoaded, preloadedNext?.id == next.id {
+            pendingSkipPosition = oldPosition
+            audio.skipToNext()
+            pendingSkipPosition = nil
+            synchronizeEngine()
+        } else {
+            stopReporting(at: oldPosition)
+            loadCurrent(at: 0)
+        }
+    }
+    /// Restarts the song when more than 3 s in; otherwise goes to the previous song.
+    public func previous() {
+        if deferUntilQueueRestored({ $0.previous() }) { return }
+        cancelRadio()
+        resetPlaybackFailures()
+        if playbackPosition > 3 {
+            seek(to: 0)
+        } else if queue.previous() != nil {
+            loadCurrent(at: 0)
+        } else {
+            seek(to: 0)
+        }
+    }
+
+    /// Goes to the previous song wherever the current one stands, and does nothing without one. A swipe that has
+    /// shown the previous song coming in uses this; `previous()` would restart the song instead.
+    public func skipToPrevious() {
+        if deferUntilQueueRestored({ $0.skipToPrevious() }) { return }
+        guard !queue.history.isEmpty else { return }
+        cancelRadio()
+        resetPlaybackFailures()
+        if queue.previous() != nil { loadCurrent(at: 0) }
+    }
+
+    /// A song's loudness measured after it was queued (allstarr's `track.updated` with a loudness change): the
+    /// engine eases a playing song to it and starts a coming one at it.
+    public func setMeasuredGain(_ gain: Float, forTrackID id: String) {
+        audio.setMeasuredGain(gain, forTrackID: id)
+    }
+
+    /// Library songs teach the stand-in level as they are played.
+    private func noteLoudness(of tracks: PlayableTrack?...) {
+        var changed = false
+        for track in tracks {
+            guard let track else { continue }
+            changed = loudnessStandIn.note(trackID: track.id, gain: track.trackGain) || changed
+        }
+        guard changed else { return }
+        audio.unmeasuredStreamGain = loudnessStandIn.value
+        loudnessStandIn.save()
+    }
+
+    /// Seeks in the song's original timeline and reports its new position.
+    public func seek(to seconds: TimeInterval) {
+        if deferUntilQueueRestored({ $0.seek(to: seconds) }) { return }
+        guard currentTrack != nil else { return }
+        let target = boundedPosition(seconds, duration: duration)
+        queueHasEnded = false
+        if let remoteTarget {
+            position = target
+            remoteTimelineID = UUID()
+            remoteTarget.seek(to: target)
+        } else if isWaitingForContext || pendingAutoplayContinuation != nil {
+            loadCurrent(at: target)
+        } else if engineLoaded {
+            if let streamResolver, streamResolver.current?.method == nil, let track = queue.current?.track {
+                // Cancel both unresolved requests so duplicate tracks cannot swap their session ids on retry.
+                let next = queue.peekNext()
+                streamResolver.prepareSeek(next: next)
+                preloadedNext = next
+                engineRevision += 1
+                audio.load(track, next: next, startAt: target, autoplay: isPlaying && !requiresAudioSystemActivation)
+                if isPlaying, requiresAudioSystemActivation { activateAndPlay() }
+            } else {
+                audio.seek(to: target)
+            }
+            synchronizeEngine()
+        } else {
+            position = target
+        }
+        seekRevision += 1
+        reportProgress()
+        scheduleQueueSave()
+        updateSystemControls()
+    }
+
+    /// Plays a specific occurrence from the upcoming queue or retained history.
+    public func jump(to entryID: UUID) {
+        if deferUntilQueueRestored({ $0.jump(to: entryID) }) { return }
+        cancelRadio()
+        let previousID = queue.current?.id
+        queue.jump(to: entryID)
+        guard queue.current?.id != previousID else { return }
+        resetPlaybackFailures()
+        loadCurrent(at: 0)
+    }
+
+    /// Changes shuffle for the remaining context without moving the current song.
+    public func setShuffle(_ on: Bool) {
+        queue.setShuffle(on)
+        if deferUntilQueueRestored({ $0.setShuffle(on) }) { return }
+        queueDidChange()
+    }
+
+    /// Changes repeat behavior and refreshes the engine's following song.
+    public func setRepeat(_ mode: RepeatMode) {
+        if deferUntilQueueRestored({ $0.setRepeat(mode) }) {
+            queue.setRepeat(mode)
+            return
+        }
+        if queue.repeatMode != mode, mode == .off { lastAutoplayRequest = nil }
+        queue.setRepeat(mode)
+        if mode != .off { cancelAutoplay() }
+        queueDidChange()
+    }
+
+    /// Enables similar songs after the queue, or removes upcoming recommendations.
+    public func setAutoplay(_ on: Bool) {
+        if deferUntilQueueRestored({ $0.setAutoplay(on) }) {
+            queue.setAutoplay(on)
+            return
+        }
+        queue.setAutoplay(on)
+        if !on { cancelAutoplay() }
+        lastAutoplayRequest = nil
+        queueDidChange()
+    }
+
+    /// Applies and saves Settings → Playback (crossfade, normalization, equalizer).
+    public func update(playback settings: PlaybackSettings) {
+        audio.apply(settings)
+        playbackSettings = audio.settings
+        if playbackSettings.crossfadeSeconds > 0 {
+            lastCrossfadeLength = playbackSettings.crossfadeSeconds
+        }
+        if settings.equalizer != (equalizerState.isEnabled ? equalizerState.curve : .flat) {
+            equalizerState.isEnabled = true
+            equalizerState.curve = playbackSettings.equalizer
+            if equalizerState.curve.preset == .custom { equalizerState.customCurve = equalizerState.curve }
+            saveAccountSetting(equalizerState, forKey: "equalizer")
+        }
+        cacheSettings()
+        savePlaybackSettings()
+    }
+
+    /// Turns crossfade off or restores this account's last length, initially four seconds.
+    public func update(crossfadeEnabled enabled: Bool) {
+        guard enabled != (playbackSettings.crossfadeSeconds > 0) else { return }
+        var settings = playbackSettings
+        settings.crossfadeSeconds = enabled ? lastCrossfadeLength : 0
+        update(playback: settings)
+    }
+
+    /// Applies and saves streaming quality (Wi-Fi / cellular).
+    public func update(quality settings: StreamingQualitySettings) {
+        qualitySettings = settings
+        cacheSettings()
+        saveAccountSetting(settings, forKey: "streamingQuality")
+        streamResolver?.update(settings: settings)
+        invalidatePreload(reason: "quality")
+    }
+
+    /// Applies and saves the selected equalizer while retaining its curve when bypassed.
+    public func update(equalizer state: PlayerEqualizerState) {
+        equalizerState = state
+        var settings = playbackSettings
+        settings.equalizer = state.isEnabled ? state.curve : .flat
+        audio.apply(settings)
+        playbackSettings = audio.settings
+        if state.isEnabled { equalizerState.curve = playbackSettings.equalizer }
+        if equalizerState.curve.preset == .custom { equalizerState.customCurve = equalizerState.curve }
+        cacheSettings()
+        saveAccountSetting(equalizerState, forKey: "equalizer")
+        savePlaybackSettings()
+    }
+
+    /// Saves the account's sleep fade preference and updates an active timer immediately.
+    public func update(sleepTimerFadeEnabled enabled: Bool) {
+        sleepTimerFadeEnabled = enabled
+        cacheSettings()
+        saveAccountSetting(enabled, forKey: "sleepTimer.fade")
+        sleepTimerFadeDidChange()
+    }
+
+    /// Saves the account's preferred initial Now Playing mode.
+    public func update(opensNowPlayingInLyrics enabled: Bool) {
+        opensNowPlayingInLyrics = enabled
+        guard let accountId else { return }
+        defaults.set(enabled, forKey: "nowPlaying.opensInLyrics.\(accountId.uuidString)")
+    }
+
+    func remove(_ entryIDs: Set<UUID>) {
+        if deferUntilQueueRestored({ $0.remove(entryIDs) }) { return }
+        guard (queue.playingNext + queue.continuePlaying + queue.autoplay).contains(where: { entryIDs.contains($0.id) }) else { return }
+        queue.remove(entryIDs)
+        lastAutoplayRequest = nil
+        queueDidChange()
+    }
+
+    func move(_ entryID: UUID, to section: PlayQueue.Section, at index: Int) {
+        if deferUntilQueueRestored({ $0.move(entryID, to: section, at: index) }) { return }
+        guard (queue.playingNext + queue.continuePlaying + queue.autoplay).contains(where: { $0.id == entryID }) else { return }
+        queue.move(entryID, to: section, at: index)
+        lastAutoplayRequest = nil
+        queueDidChange()
+    }
+
+    private var playbackPosition: TimeInterval { remoteTarget == nil && engineLoaded ? audio.position : position }
+
+    private func loadCurrent(at seconds: TimeInterval) {
+        guard let track = queue.current?.track else { return }
+        decodeRetryTask?.cancel()
+        decodeRetryTask = nil
+        if connectionWait?.entryId != queue.current?.id { endConnectionWait() }
+        if remoteTarget != nil {
+            stopReporting(at: position)
+            isWaitingForContext = false
+            pendingAutoplayContinuation = nil
+            queueHasEnded = false
+            engineLoaded = false
+            playbackID = UUID()
+            remoteTimelineID = UUID()
+            currentTrack = track
+            duration = track.duration
+            position = boundedPosition(seconds, duration: duration)
+            status = isPlaying ? .loading : .paused
+            lastError = nil
+            streamFormat = nil
+            beginReporting(track: track, at: position)
+            if isPlaying { startProgressUpdates() }
+            queueDidChange()
+            return
+        }
+        isWaitingForContext = false
+        pendingAutoplayContinuation = nil
+        cancelAudioSystemRecovery()
+        // Loaded again partway through (a smaller stream on a weak line, a retry after the connection dropped), the
+        // song is still the same play. From its start it is a new one, as when it is repeated or played again.
+        let continued = seconds > 1 ? reportedPlay.flatMap { $0.entryId == queue.current?.id ? $0.playSessionId : nil } : nil
+        // The same play is reported on without a stop and a second start: the server read that stop as a skip at
+        // the reload's position for a song that kept playing (Allstarr, 2026-11-22). Its reports go on as progress,
+        // which carries the new way of playing. A start that hadn't gone out yet still goes out, once.
+        var reportsOn: PlayerReportEvent?
+        if let continued, let session = reportSession, session.resolution.playSessionId == continued {
+            let startIsWaiting = session.pending.contains { if case .started = $0 { true } else { false } }
+            reportsOn = startIsWaiting
+                ? .started(position: playbackPosition, paused: !isPlaying) : .progress(position: playbackPosition, paused: !isPlaying)
+            reportSession = nil
+        } else {
+            stopReporting(at: playbackPosition)
+        }
+        queueHasEnded = false
+        failedEntryId = nil
+        engineEntryId = queue.current?.id
+        playbackID = UUID()
+        streamFormat = nil
+        lastError = nil
+        engineRevision += 1
+        let next = queue.peekNext()
+        streamResolver?.prepare(track, next: next, playSessionId: continued)
+        preloadedNext = next
+        engineLoaded = true
+        position = boundedPosition(seconds, duration: track.duration)
+        currentTrack = track
+        duration = track.duration
+        beginReporting(track: track, at: position, with: reportsOn)
+        noteLoudness(of: track, next)
+        audio.load(track, next: next, startAt: position, autoplay: isPlaying && !requiresAudioSystemActivation)
+        if isPlaying, requiresAudioSystemActivation { activateAndPlay() }
+        synchronizeEngine()
+        if isPlaying { startProgressUpdates() }
+        queueDidChange()
+    }
+
+    private func bindEngine() {
+        audio.onAdvance = { [weak self] track in self?.engineAdvanced(to: track) }
+        audio.onFinished = { [weak self] in self?.engineFinished() }
+        audio.onUnderrun = { [weak self] track in self?.engineRanDry(on: track) }
+        audio.onError = { [weak self] track, error in
+            guard let self else { return }
+            // A failed preload can become current without an advance callback from the engine.
+            let sessionId = (error as? PlayerStreamFailure)?.sessionId
+            let failedPreload = sessionId.map { $0 == self.streamResolver?.next?.id }
+                ?? (self.queue.current?.track.id != track.id && self.preloadedNext?.id == track.id)
+            if failedPreload {
+                self.engineAdvanced(to: track)
+            }
+            if let sessionId, sessionId != self.streamResolver?.current?.id { return }
+            self.handlePlaybackFailure(of: track, error: error)
+        }
+        streamResolver?.onResolved = { [weak self] resolution in
+            guard let self else { return }
+            if self.streamResolver?.current === resolution { self.streamFormat = resolution.format }
+            if let session = self.reportSession, session.resolution === resolution { self.flushReports(for: session) }
+        }
+        observeEngine()
+    }
+
+    private func handlePlaybackFailure(of track: PlayableTrack, error: any Error) {
+        guard engineLoaded, let entry = queue.current, entry.track.id == track.id,
+              failedEntryId != entry.id else { return }
+        let underlying = (error as? PlayerStreamFailure)?.underlying ?? error
+        if playbackErrorCategory(for: underlying) == .audioSystem {
+            let shouldPlay = isPlaying || resumeAfterAudioSystemRecovery
+            holdForAudioSystemFailure(underlying, shouldPlay: shouldPlay)
+            if activationTask == nil, !interruptionInProgress { retryAudioSystem(shouldPlay: shouldPlay) }
+            return
+        }
+        if audio.status == .playing, audio.position > 0 {
+            playedEntryId = entry.id
+            resetPlaybackFailures()
+        }
+        if streamResolver?.current?.discardedLocalCopy == true { decodeRetryEntryId = entry.id }
+        if retryDecodeFailure(of: track, error: error, entry: entry.id) { return }
+        // The rest of the song didn't match the first seconds fetched ahead of it (Allstarr took it from another
+        // service): it loads again from where it is, without them, once. Nothing about the line or the song failed.
+        if PlaybackFailureCause.isHeadMismatch(error), headRetryEntryId != entry.id {
+            headRetryEntryId = entry.id
+            loadCurrent(at: playbackPosition)
+            return
+        }
+        // The server answered Songbird's own check while this song was held, and its stream failed again: the
+        // connection is fine, and it is this song the server can't open. One song the server answered 500 for sat on
+        // "Waiting for connection" for two minutes while everything else played ("Juicy", 2026-11-19).
+        // A stream that timed out or stalled while the phone is connected isn't the song's fault on a slow line:
+        // the song is asked again smaller, once, before the rule below can give it up. At full quality a slow
+        // line failed every song in turn, each skipped with "Couldn't play" (seen at 256 kbps, 2026-11-21).
+        var steppedDown = false
+        if weakLineEntryId != entry.id, PlaybackFailureCause.isSlowLine(underlying), isConnected(),
+           streamResolver?.noteWeakLine() == true {
+            weakLineEntryId = entry.id
+            steppedDown = true
+            // The listener hears the difference; the pill says why.
+            playbackNotice = PlaybackNotice(kind: .smallerOnAWeakLine)
+        }
+        if !steppedDown, let wait = connectionWait, wait.entryId == entry.id, wait.serverAnswered,
+           PlaybackFailureCause(error) == .connection, underlying as? DownloadPlaybackError != .noConnection {
+            endConnectionWait()
+            skipAfterPlaybackFailure(countsAsSongFailure: true)
+            return
+        }
+        if waitForConnection(after: error, entry: entry.id) { return }
+        endConnectionWait()
+        skipAfterPlaybackFailure(countsAsSongFailure: PlaybackFailureCause(error) == .song)
+    }
+
+    /// The playing song ran out of audio while its stream was still coming. Once is a hiccup. Twice in a short
+    /// while, the line brings less than the song plays, and it would go on in bursts of a couple of seconds to its
+    /// end: on a line a quarter too slow for a 24-bit file, a song of 170 s took 279 s in the simulator. (Not what
+    /// was heard on 2026-11-21, as first thought: that song played from the phone's copy.) The stall rule never
+    /// saw it, because bytes kept arriving. The song is asked again from where it is at 128 kbps, and at 64 if that
+    /// runs dry too.
+    private func engineRanDry(on track: PlayableTrack) {
+        guard engineLoaded, isPlaying, remoteTarget == nil, let entry = queue.current, entry.track.id == track.id,
+              let resolver = streamResolver, let session = resolver.current, session.track.id == track.id,
+              session.source?.isLocalFile == false, !session.isFullyLoaded, isConnected() else { return }
+        let now = connectionRetryNow()
+        var seen = underruns.flatMap { $0.entryId == entry.id && $0.first.duration(to: now) < Self.underrunWindow ? $0 : nil }
+            ?? (entryId: entry.id, count: 0, first: now)
+        seen.count += 1
+        underruns = seen
+        guard seen.count >= Self.underrunsBeforeSteppingDown else { return }
+        underruns = nil
+        guard resolver.noteWeakLine(.slow) || resolver.noteWeakLine(.weak) else { return }
+        playbackNotice = PlaybackNotice(kind: .smallerOnAWeakLine)
+        loadCurrent(at: playbackPosition)
+    }
+
+    private func skipAfterPlaybackFailure(countsAsSongFailure: Bool) {
+        guard let entry = queue.current, failedEntryId != entry.id else { return }
+        let track = entry.track
+        failedEntryId = entry.id
+        if countsAsSongFailure {
+            consecutivePlaybackFailures += 1
+            if firstFailedTrackTitle == nil { firstFailedTrackTitle = track.title }
+        }
+
+        if countsAsSongFailure, consecutivePlaybackFailures >= 3 {
+            stopReporting(at: playbackPosition)
+            stopEngine()
+            queueHasEnded = false
+            status = .paused
+            publishPlaybackFailure("Couldn't play \(firstFailedTrackTitle ?? track.title) and the next 2 songs. Check your connection or try again later.")
+            queueDidChange()
+            return
+        }
+
+        let failedSongs = countsAsSongFailure && consecutivePlaybackFailures > 1
+            ? "\(firstFailedTrackTitle ?? track.title) and the next song" : track.title
+        let next = queue.repeatMode == .one
+            ? (queue.playingNext.first ?? queue.continuePlaying.first ?? queue.autoplay.first)?.track
+            : queue.peekNext()
+        guard let next else {
+            let waitsForContext = contextIsLoading && isPlaying
+            stopReporting(at: playbackPosition)
+            stopEngine()
+            queueHasEnded = false
+            if waitsForContext {
+                isWaitingForContext = true
+                isPlaying = true
+                status = .buffering
+            }
+            publishPlaybackFailure("Couldn't play \(failedSongs).")
+            queueDidChange()
+            return
+        }
+        let message = "Couldn't play \(failedSongs). Skipped to the next song."
+        if preloadedNext?.id == next.id, queue.repeatMode != .one {
+            // The engine cuts to its preload after onError; its advance callback moves the queue once.
+            publishPlaybackFailure(message)
+        } else {
+            queue.advance(userInitiated: true)
+            // Replacing the failed song prevents a second advance when onError returns.
+            loadCurrent(at: 0)
+            sleepTimerDidAdvance(from: entry.id)
+            publishPlaybackFailure(message)
+        }
+    }
+
+    private func retryDecodeFailure(of track: PlayableTrack, error: any Error, entry entryId: UUID) -> Bool {
+        guard isPlaying, decodeRetryEntryId != entryId, PlaybackFailureCause.isDecodeFailure(error),
+              playedEntryId == entryId || streamResolver?.playsLocalCopy(of: track) == true else { return false }
+        decodeRetryEntryId = entryId
+        let seconds = playbackPosition
+        let discarded = streamResolver?.discardFailedSource(of: track)
+        suspendReporting(at: seconds)
+        stopEngine()
+        queueHasEnded = false
+        isPlaying = true
+        position = seconds
+        status = .buffering
+        decodeRetryTask = Task { [weak self] in
+            await discarded?.value
+            guard !Task.isCancelled, let self, self.isPlaying, self.queue.current?.id == entryId else { return }
+            self.decodeRetryTask = nil
+            self.loadCurrent(at: seconds)
+        }
+        synchronizeLyricsClock()
+        queueDidChange()
+        updateSystemControls()
+        return true
+    }
+
+    /// Holds the song where it stopped when the connection failed rather than the song. Returns false
+    /// when it should be skipped instead: the error is the song's own, or it kept failing while connected.
+    private func waitForConnection(after error: any Error, entry entryId: UUID) -> Bool {
+        guard PlaybackFailureCause(error) == .connection else { return false }
+        let now = connectionRetryNow()
+        var wait = connectionWait.flatMap { $0.entryId == entryId ? $0 : nil }
+            ?? ConnectionWait(entryId: entryId, began: now)
+        // The resolver's "no connection" can come from a stale server check while the phone is connected.
+        wait.resolverWasOffline = ((error as? PlayerStreamFailure)?.underlying ?? error) as? DownloadPlaybackError == .noConnection
+        wait.updateConnection(online: isConnected() && !wait.resolverWasOffline, now: now)
+        guard wait.onlineElapsed < Self.onlineConnectionWaitLimit else { return false }
+        let seconds = playbackPosition
+        let wasPlaying = isPlaying
+        suspendReporting(at: seconds)
+        stopEngine()
+        queueHasEnded = false
+        isPlaying = wasPlaying
+        position = seconds
+        status = wasPlaying ? .buffering : .paused
+        if wasPlaying {
+            connectionWait = wait
+            isWaitingForConnection = true
+        }
+        synchronizeLyricsClock()
+        scheduleConnectionRetry()
+        queueDidChange()
+        updateSystemControls()
+        return true
+    }
+
+    private func scheduleConnectionRetry() {
+        guard var wait = connectionWait else { return }
+        wait.retryTask?.cancel()
+        let now = connectionRetryNow()
+        wait.updateConnection(online: isConnected() && !wait.resolverWasOffline, now: now)
+        var delay: Duration
+        if wait.onlineBegan != nil {
+            let delays = Self.onlineConnectionRetryDelays
+            delay = min(delays[min(wait.onlineRetries, delays.count - 1)],
+                        max(.zero, Self.onlineConnectionWaitLimit - wait.onlineElapsed))
+            wait.onlineRetries += 1
+        } else {
+            delay = connectionRetryDelays[min(wait.retries, connectionRetryDelays.count - 1)]
+        }
+        // With a song on the phone to play on with, a retry falls on the moment the player would move on to it.
+        let waited = wait.began.duration(to: now)
+        if waited < Self.playOnAfter, nextOnPhone() != nil { delay = min(delay, Self.playOnAfter - waited) }
+        let sleep = connectionRetrySleep
+        wait.retryTask = Task { [weak self] in
+            do { try await sleep(delay) } catch { return }
+            guard !Task.isCancelled else { return }
+            self?.retryAfterConnectionWait()
+        }
+        connectionWait = wait
+    }
+
+    /// Tries the held song again from where it stopped, or keeps waiting while there's still no connection.
+    private func retryAfterConnectionWait() {
+        guard var wait = connectionWait, isPlaying, queue.current?.id == wait.entryId else { return }
+        let now = connectionRetryNow()
+        wait.updateConnection(online: isConnected() && !wait.resolverWasOffline, now: now)
+        if wait.began.duration(to: now) >= Self.connectionWaitLimit {
+            stopReporting(at: position)
+            endConnectionWait()
+            isPlaying = false
+            status = .paused
+            publishPlaybackFailure("No connection for 10 minutes, so playback stopped.")
+            updateSystemControls()
+            return
+        }
+        if wait.onlineElapsed >= Self.onlineConnectionWaitLimit {
+            let seconds = playbackPosition
+            stopReporting(at: seconds)
+            stopEngine()
+            isPlaying = true
+            position = seconds
+            skipAfterPlaybackFailure(countsAsSongFailure: false)
+            return
+        }
+        // Half a minute without the song: the music goes on with what is on the phone, if the queue holds any
+        // (before, the song waited up to ten minutes).
+        if wait.began.duration(to: now) >= Self.playOnAfter, playOnFromThePhone() {
+            playbackNotice = PlaybackNotice(kind: .playingOnFromThePhone)
+            return
+        }
+        wait.retries += 1
+        connectionWait = wait
+        guard isConnected() else {
+            scheduleConnectionRetry()
+            return
+        }
+        loadCurrent(at: position)
+        // A slow resolution or stream open still belongs to the same two-minute hold.
+        guard var pending = connectionWait, pending.onlineBegan != nil else { return }
+        pending.retryTask?.cancel()
+        let remaining = max(.zero, Self.onlineConnectionWaitLimit - pending.onlineElapsed)
+        let sleep = connectionRetrySleep
+        pending.retryTask = Task { [weak self] in
+            do { try await sleep(remaining) } catch { return }
+            guard !Task.isCancelled else { return }
+            self?.retryAfterConnectionWait()
+        }
+        connectionWait = pending
+    }
+
+    /// The phone found a network again: try the held song now rather than at the next scheduled retry.
+    func connectionDidChange(isConnected connected: Bool) {
+        guard var wait = connectionWait else { return }
+        wait.updateConnection(online: connected && !wait.resolverWasOffline, now: connectionRetryNow())
+        connectionWait = wait
+        guard connected else {
+            scheduleConnectionRetry()
+            return
+        }
+        connectionWait?.retries = 0
+        connectionWait?.onlineRetries = 0
+        retryAfterConnectionWait()
+    }
+
+    /// The server answered again after Songbird's check had marked it unreachable: try the held song now. Retries had
+    /// grown up to 30 s apart, so a song stayed on "Waiting for connection" long after the server was back.
+    public func serverIsReachableAgain() {
+        connectionDidChange(isConnected: isConnected())
+    }
+
+    /// Songbird's server check passed while a song is held on "Waiting for connection": try the song now, and if
+    /// its stream fails once more, that failure is the song's and it is skipped like any song that can't be played.
+    /// A server that is down (a restart, a lost network) fails the check, so its songs keep waiting as before.
+    public func serverAnsweredWhileWaiting() {
+        guard var wait = connectionWait, !wait.serverAnswered, isConnected() else { return }
+        wait.serverAnswered = true
+        connectionWait = wait
+        connectionDidChange(isConnected: true)
+    }
+
+    /// Moves on to the next song in the queue that plays with no connection, passing over the ones that don't;
+    /// they go to the queue's history, where the listener finds them again. False, with nothing changed, when the
+    /// queue holds no such song.
+    @discardableResult
+    public func playOnFromThePhone() -> Bool {
+        guard let held = queue.current, let next = nextOnPhone() else { return false }
+        endConnectionWait()
+        queue.jump(to: next.id)
+        resetPlaybackFailures()
+        loadCurrent(at: 0)
+        sleepTimerDidAdvance(from: held.id)
+        return true
+    }
+
+    /// Whether a song plays with no connection.
+    public func playsWithoutConnection(_ track: PlayableTrack) -> Bool {
+        isOnPhone(track)
+    }
+
+    private func nextOnPhone() -> QueueEntry? {
+        // Repeating one song, the listener asked for that song and no other.
+        guard queue.repeatMode != .one else { return nil }
+        return (queue.playingNext + queue.continuePlaying + queue.autoplay).first { isOnPhone($0.track) }
+    }
+
+    private func endConnectionWait() {
+        connectionWait?.retryTask?.cancel()
+        connectionWait = nil
+        if isWaitingForConnection { isWaitingForConnection = false }
+    }
+
+    private func publishPlaybackFailure(_ message: String) {
+        lastError = message
+        playbackFailure = PlaybackFailure(id: UUID(), message: message)
+    }
+
+    private func resetPlaybackFailures() {
+        consecutivePlaybackFailures = 0
+        firstFailedTrackTitle = nil
+    }
+
+    private func observeEngine() {
+        let engine = audio
+        let snapshot = withObservationTracking {
+            (engine.status, engine.currentTrack, engine.position, engine.duration, engine.timingAnchor, engine.crossfade,
+             engine.loadedRanges, engine.isFullyLoaded)
+        } onChange: { [weak self, weak engine] in
+            Task { @MainActor [weak self, weak engine] in
+                guard let self, let engine, self.audio === engine else { return }
+                self.observeEngine()
+            }
+        }
+        mirror(status: snapshot.0, track: snapshot.1, position: snapshot.2, duration: snapshot.3)
+    }
+
+    private func synchronizeEngine() {
+        mirror(status: audio.status, track: audio.currentTrack, position: audio.position, duration: audio.duration)
+    }
+
+    private func mirror(status: PlaybackStatus, track: PlayableTrack?, position: TimeInterval, duration: TimeInterval?) {
+        let track = track.map(withNewestCover)
+        let onDevice = engineLoaded && remoteTarget == nil
+        let crossfade = onDevice ? audio.crossfade : nil
+        if self.crossfade != crossfade { self.crossfade = crossfade }
+        let loadedRanges = onDevice ? audio.loadedRanges : []
+        if self.loadedRanges != loadedRanges { self.loadedRanges = loadedRanges }
+        let isFullyLoaded = onDevice && audio.isFullyLoaded
+        if self.isFullyLoaded != isFullyLoaded { self.isFullyLoaded = isFullyLoaded }
+        guard engineLoaded else { return }
+        let status: PlaybackStatus = audioSystemRecoveryPending || interruptionInProgress ? .paused
+            : (status == .loading ? (isPlaying ? .buffering : .paused) : status)
+        let metadataChanged = self.status != status || currentTrack != track || self.duration != duration
+        self.status = status
+        currentTrack = track
+        self.position = position
+        self.duration = duration
+        synchronizeLyricsClock()
+        if status == .playing, position > 0 {
+            playedEntryId = queue.current?.id
+            resetPlaybackFailures()
+            lastError = nil
+            endConnectionWait()
+        }
+        if reportSession?.resolution.track.id == track?.id { reportSession?.position = position }
+        if metadataChanged { updateSystemControls() }
+    }
+
+    private func synchronizeLyricsClock() {
+        let anchor: PlaybackTimingAnchor
+        if remoteTarget != nil {
+            anchor = PlaybackTimingAnchor(
+                position: position, hostTime: PlaybackTimingAnchor.currentHostTime,
+                rate: status == .playing ? 1 : 0, timelineID: remoteTimelineID
+            )
+        } else if engineLoaded {
+            anchor = audio.timingAnchor
+        } else {
+            anchor = PlaybackTimingAnchor(
+                position: position, hostTime: 0, outputLatency: audio.timingAnchor.outputLatency,
+                timelineID: queue.current?.id ?? playbackID
+            )
+        }
+        guard anchor != lyricsClock.anchor else { return }
+        lyricsClock.receive(anchor, at: PlaybackTimingAnchor.currentHostTime)
+    }
+
+    private func engineAdvanced(to track: PlayableTrack) {
+        guard remoteTarget == nil else { return }
+        engineRevision += 1
+        let previousEntryId = engineEntryId
+        let skipPosition = pendingSkipPosition
+        pendingSkipPosition = nil
+        if previousEntryId != nil, failedEntryId != previousEntryId, skipPosition == nil {
+            // A natural handoff can precede the progress observer's first update.
+            resetPlaybackFailures()
+        }
+        let stopPosition = skipPosition ?? (failedEntryId == engineEntryId ? reportSession?.position : reportSession?.resolution.track.duration)
+        stopReporting(at: stopPosition ?? reportSession?.position ?? position)
+        if skipPosition == nil { queue.advance() }
+        guard let queuedTrack = queue.current?.track,
+              queuedTrack.id == track.id || replacedTrackIDs[track.id] == queuedTrack.id else {
+            if queue.current != nil { loadCurrent(at: 0) }
+            else { stopEngine() }
+            return
+        }
+        streamResolver?.advance(to: track)
+        preloadedNext = nil
+        queueHasEnded = false
+        failedEntryId = nil
+        engineEntryId = queue.current?.id
+        playbackID = UUID()
+        playedEntryId = nil
+        decodeRetryEntryId = nil
+        streamFormat = streamResolver?.current?.format
+        lastError = nil
+        beginReporting(track: queuedTrack, at: audio.position)
+        synchronizeEngine()
+        sleepTimerDidAdvance(from: previousEntryId)
+        queueDidChange()
+    }
+
+    private func engineFinished() {
+        guard remoteTarget == nil else { return }
+        crossfade = nil
+        stopReporting(at: audio.position)
+        engineLoaded = false
+        isWaitingForContext = contextIsLoading && isPlaying
+        if !isWaitingForContext, isPlaying, failedEntryId == nil, queue.upcomingCount == 0,
+           queue.needsAutoplay, autoplayTask != nil, similarTracks != nil {
+            pendingAutoplayContinuation = queue.current?.id
+        }
+        let isWaiting = isWaitingForContext || pendingAutoplayContinuation != nil
+        queueHasEnded = !isWaiting
+        if isWaiting {
+            status = .buffering
+        } else {
+            isPlaying = false
+            status = .idle
+        }
+        position = audio.position
+        preloadedNext = nil
+        engineEntryId = nil
+        streamResolver?.clear()
+        progressTask?.cancel()
+        progressTask = nil
+        scheduleQueueSave()
+        updateSystemControls()
+        if !isWaiting {
+            deactivateStoppedSession()
+            sleepTimerPlaybackFinished()
+        }
+    }
+
+    private func continueLoadedContext() -> Bool {
+        let waitsForAutoplay = pendingAutoplayContinuation.map { $0 == queue.current?.id } ?? false
+        guard isWaitingForContext || waitsForAutoplay,
+              queue.upcomingCount > 0 else { return false }
+        isWaitingForContext = false
+        pendingAutoplayContinuation = nil
+        queueHasEnded = false
+        let previousEntryId = queue.current?.id
+        queue.advance(userInitiated: true)
+        if isPlaying {
+            loadCurrent(at: 0)
+        } else {
+            currentTrack = queue.current?.track
+            position = 0
+            duration = currentTrack?.duration
+            status = .paused
+            queueDidChange()
+        }
+        sleepTimerDidAdvance(from: previousEntryId)
+        return true
+    }
+
+    private func stopEngine() {
+        decodeRetryTask?.cancel()
+        decodeRetryTask = nil
+        endConnectionWait()
+        crossfade = nil
+        cancelAudioSystemRecovery()
+        engineLoaded = false
+        isWaitingForContext = false
+        pendingAutoplayContinuation = nil
+        audio.stop()
+        streamResolver?.clear()
+        streamFormat = nil
+        engineEntryId = nil
+        preloadedNext = nil
+        isPlaying = false
+        status = .idle
+        currentTrack = queue.current?.track
+        position = 0
+        duration = currentTrack?.duration
+        progressTask?.cancel()
+        progressTask = nil
+        updateSystemControls()
+        deactivateStoppedSession()
+    }
+
+    private func queueDidChange() {
+        queueStructureDirty = true
+        refreshNext()
+        if continueLoadedContext() { return }
+        scheduleQueueSave()
+        updateSystemControls()
+        requestAutoplay()
+        if remoteTarget != nil { reloadRemoteQueue() }
+    }
+
+    private static let preloadLogger = Logger(subsystem: "me.joshpatra.songbird", category: "engine")
+
+    private func refreshNext(force: Bool = false) {
+        // The next two songs' first seconds wait in memory, so a quick skip, or a second one, starts at once. Here
+        // and not only on queue changes: songs Autoplay adds arrive by this way alone.
+        streamResolver?.setUpcoming(engineLoaded && remoteTarget == nil ? queue.peekUpcoming(2) : [])
+        guard engineLoaded else { return }
+        let next = queue.peekNext()
+        guard force || next != preloadedNext else { return }
+        let revision = engineRevision
+        preloadedNext = next
+        streamResolver?.setNext(next)
+        noteLoudness(of: next)
+        audio.setNext(next)
+        // setNext services audio first, which can itself advance and change the desired preload.
+        if engineRevision != revision { refreshNext(force: true) }
+    }
+
+    private func invalidatePreload(reason: String) {
+        guard engineLoaded else { return }
+        // In the phone's log, beside the engine's own lines: a prepared next song thrown away near a song's end is heard.
+        if let preloadedNext {
+            Self.preloadLogger.notice(
+                "event=preload-dropped reason=\(reason, privacy: .public) next=\(preloadedNext.id, privacy: .public) position=\(self.position, format: .fixed(precision: 2))"
+            )
+        }
+        preloadedNext = nil
+        streamResolver?.setNext(nil)
+        audio.setNext(nil)
+        refreshNext(force: true)
+    }
+
+    private var requiresAudioSystemActivation: Bool {
+        activateSession != nil || playEngine != nil || audioSystemRecoveryPending
+    }
+
+    private func activateAndPlay() {
+        if requiresAudioSystemActivation { retryAudioSystem(shouldPlay: true) }
+        else { audio.play() }
+    }
+
+    private func holdForAudioSystemFailure(_ error: any Error, shouldPlay: Bool) {
+        audioSystemError = error
+        audioSystemRecoveryPending = true
+        resumeAfterAudioSystemRecovery = shouldPlay
+        audio.suspendForInterruption()
+        position = audio.position
+        isPlaying = false
+        status = .paused
+        progressTask?.cancel()
+        progressTask = nil
+        reportProgress()
+        scheduleQueueSave()
+        updateSystemControls()
+    }
+
+    private func retryAudioSystem(shouldPlay: Bool) {
+        guard engineLoaded, remoteTarget == nil else { return }
+        activationTask?.cancel()
+        let revision = UUID()
+        activationRevision = revision
+        resumeAfterAudioSystemRecovery = shouldPlay
+        let engine = audio
+        let entryId = queue.current?.id
+        let engineRevision = self.engineRevision
+        activationTask = Task { [weak self] in
+            guard let self else { return }
+            defer {
+                if self.activationRevision == revision {
+                    self.activationTask = nil
+                    if !self.audioSystemRecoveryPending { self.resumeAfterAudioSystemRecovery = false }
+                }
+            }
+            for delay in self.audioSystemRetryDelays {
+                if delay > .zero {
+                    do { try await Task.sleep(for: delay) } catch { return }
+                }
+                guard !Task.isCancelled, self.activationRevision == revision,
+                      self.audio === engine, self.engineLoaded, self.engineRevision == engineRevision,
+                      self.queue.current?.id == entryId else { return }
+                do {
+                    try await self.activateSession?()
+                    try Task.checkCancellation()
+                    try await engine.prepareForPlayback()
+                    guard !Task.isCancelled, self.activationRevision == revision,
+                          self.audio === engine, self.engineLoaded, self.engineRevision == engineRevision,
+                          self.queue.current?.id == entryId else { return }
+                    self.audioSystemRecoveryPending = false
+                    self.audioSystemError = nil
+                    self.interruptionInProgress = false
+                    self.isPlaying = shouldPlay
+                    if shouldPlay {
+                        if let play = self.playEngine { try play(engine) }
+                        else { engine.play() }
+                    } else { engine.pause() }
+                    if let error = self.audioSystemError { throw error }
+                    guard !Task.isCancelled, self.activationRevision == revision,
+                          self.engineRevision == engineRevision, self.queue.current?.id == entryId else { return }
+                    self.resumeAfterAudioSystemRecovery = false
+                    self.synchronizeEngine()
+                    if shouldPlay { self.startProgressUpdates() }
+                    self.reportProgress()
+                    self.updateSystemControls()
+                    return
+                } catch is CancellationError { return }
+                catch {
+                    guard !Task.isCancelled, self.activationRevision == revision else { return }
+                    self.holdForAudioSystemFailure(AudioSystemError(error), shouldPlay: shouldPlay)
+                }
+            }
+        }
+    }
+
+    private func cancelAudioSystemRecovery() {
+        activationTask?.cancel()
+        activationTask = nil
+        activationRevision = UUID()
+        wasPlayingBeforeInterruption = false
+        interruptionInProgress = false
+        audioSystemRecoveryPending = false
+        resumeAfterAudioSystemRecovery = false
+        audioSystemError = nil
+    }
+
+    private func deactivateStoppedSession() {
+        #if os(iOS)
+        guard let audioSession else { return }
+        Task { [weak self] in
+            guard let self, !self.engineLoaded, !self.isPlaying else { return }
+            await audioSession.deactivate()
+        }
+        #endif
+    }
+
+    private func requestAutoplay() {
+        guard engineLoaded || remoteTarget != nil || pendingAutoplayContinuation != nil,
+              !contextIsLoading, queue.needsAutoplay, autoplayTask == nil,
+              let entry = queue.current, let similarTracks else { return }
+        let request = AutoplayRequest(
+            entryId: entry.id,
+            upcomingIds: Set((queue.playingNext + queue.continuePlaying + queue.autoplay).map(\.id))
+        )
+        guard request != lastAutoplayRequest else { return }
+        lastAutoplayRequest = request
+        let requestId = UUID()
+        let generation = autoplayGeneration
+        autoplayRequestId = requestId
+        isLoadingAutoplay = true
+        autoplayTask = Task { [weak self] in
+            let tracks = try? await similarTracks(entry.track.id, 20)
+            guard let self, self.autoplayRequestId == requestId else { return }
+            self.autoplayTask = nil
+            self.autoplayRequestId = nil
+            self.isLoadingAutoplay = false
+            guard !Task.isCancelled, self.autoplayGeneration == generation else {
+                self.requestAutoplay()
+                return
+            }
+            guard self.queue.needsAutoplay, let tracks else {
+                self.finishAutoplayContinuation()
+                return
+            }
+            let excludedIDs = Set([entry.track.id, self.queue.current?.track.id].compactMap { $0 }
+                .map { self.libraryTrackIDs[$0] ?? $0 })
+            // Refill compares library identities too, so a moved suggestion cannot return under its streaming ID.
+            let recommendations = tracks.compactMap { track -> PlayableTrack? in
+                var track = track
+                track.id = self.libraryTrackIDs[track.id] ?? track.id
+                return excludedIDs.contains(track.id) ? nil : track
+            }
+            self.queue.appendAutoplay(recommendations)
+            self.queueStructureDirty = true
+            if self.continueLoadedContext() { return }
+            self.finishAutoplayContinuation()
+            self.refreshNext()
+            self.scheduleQueueSave()
+            self.updateSystemControls()
+            self.requestAutoplay()
+            if self.remoteTarget != nil { self.reloadRemoteQueue() }
+        }
+    }
+
+    private func cancelAutoplay() {
+        autoplayGeneration = UUID()
+        autoplayTask?.cancel()
+        isLoadingAutoplay = false
+        finishAutoplayContinuation()
+    }
+
+    private func finishAutoplayContinuation() {
+        guard pendingAutoplayContinuation != nil else { return }
+        pendingAutoplayContinuation = nil
+        queueHasEnded = true
+        isPlaying = false
+        status = .idle
+        scheduleQueueSave()
+        updateSystemControls()
+        sleepTimerPlaybackFinished()
+    }
+
+    func startRadio(itemId: String, title: String, seed: PlayableTrack?) {
+        let requestToken = beginPlaybackRequest()
+        lastError = nil
+        var requestSimilarTracks = similarTracks
+        if seed == nil, let connection = accounts?.currentMusicConnection, connection.subsonic != nil {
+            let library = connection.musicLibrary
+            requestSimilarTracks = { artistId, limit in
+                // Native similar-song requests need a song even when radio starts from an artist.
+                let page = try await library.artistSongs(id: artistId, startIndex: 0, limit: 1)
+                guard let song = page.songs.first else { return [] }
+                return try await library.similarTracks(to: song.id, limit: limit)
+            }
+        }
+        guard let similarTracks = requestSimilarTracks else {
+            radioFailed(title: title)
+            return
+        }
+        let requestId = UUID()
+        let accountId = accountId
+        radioRequestId = requestId
+        radioTask = Task { [weak self] in
+            do {
+                let mix = try await similarTracks(itemId, 50)
+                guard !Task.isCancelled, let self, self.radioRequestId == requestId,
+                      self.playbackRequestToken == requestToken,
+                      self.accountId == accountId,
+                      self.accounts == nil || self.accounts?.currentAccountId == accountId else { return }
+                var seen: Set<String> = []
+                let tracks = ((seed.map { [$0] } ?? []) + mix).filter { seen.insert($0.id).inserted }
+                guard !tracks.isEmpty else {
+                    self.cancelRadio()
+                    self.radioFailed(title: title)
+                    return
+                }
+                self.queue.clearPlayingNext()
+                self.play(tracks, context: QueueContext(kind: .mix, id: itemId, title: title), requestToken: requestToken)
+            } catch {
+                guard !Task.isCancelled, let self, self.radioRequestId == requestId,
+                      self.playbackRequestToken == requestToken,
+                      self.accountId == accountId,
+                      self.accounts == nil || self.accounts?.currentAccountId == accountId else { return }
+                self.cancelRadio()
+                self.radioFailed(title: title)
+            }
+        }
+    }
+
+    private func radioFailed(title: String) {
+        let message = "Couldn't start \(title)."
+        lastError = message
+        // A queue restored after this would reset the status, so apply the failure after it.
+        if deferUntilQueueRestored({ $0.radioFailed(title: title) }) { return }
+        if !engineLoaded { status = .failed(message) }
+    }
+
+    private func cancelRadio() {
+        radioTask?.cancel()
+        radioTask = nil
+        radioRequestId = nil
+    }
+
+    /// `first` is what a play already under way reports first after being loaded again, in place of a start.
+    private func beginReporting(track: PlayableTrack, at seconds: TimeInterval, with first: PlayerReportEvent? = nil) {
+        guard let reporter else { return }
+        let resolution = streamResolver?.current ?? PlayerStreamSession(track: track)
+        if streamResolver == nil || remoteTarget != nil { resolution.method = .directPlay }
+        let session = PlayerReportSession(resolution: resolution, reporter: reporter, position: seconds)
+        reportSession = session
+        if let entry = queue.current, entry.track.id == track.id {
+            reportedPlay = (entry.id, resolution.playSessionId)
+        }
+        switch first {
+        case .progress: session.pending.append(.progress(position: seconds, paused: !isPlaying))
+        case .started, .stopped, nil: session.pending.append(.started(position: seconds, paused: !isPlaying))
+        }
+        flushReports(for: session)
+    }
+
+    private func reportProgress() {
+        guard let session = reportSession else { return }
+        session.position = playbackPosition
+        session.pending.append(.progress(position: session.position, paused: !isPlaying))
+        flushReports(for: session)
+    }
+
+    /// The song stops for a moment but its play goes on (a retry after a failed decode, a wait for the connection).
+    /// The server hears where it is held, not a stop: a stop there is kept as a skip the listener never made, and
+    /// the start that followed as a second beginning (Allstarr, 2026-11-22). `loadCurrent` reports the play on
+    /// when the song comes back; whatever ends it instead sends its stop.
+    private func suspendReporting(at seconds: TimeInterval) {
+        guard let session = reportSession else { return }
+        session.position = max(0, seconds)
+        session.pending.append(.progress(position: session.position, paused: true))
+        flushReports(for: session)
+    }
+
+    private func stopReporting(at seconds: TimeInterval) {
+        guard let session = reportSession else { return }
+        session.pending.append(.stopped(position: max(0, seconds)))
+        // A load cancelled before resolution never acquired a server transcode.
+        if session.resolution.method == nil { session.resolution.method = .directPlay }
+        flushReports(for: session)
+        reportSession = nil
+    }
+
+    private func flushReports(for session: PlayerReportSession) {
+        guard let method = session.resolution.method, !session.pending.isEmpty else { return }
+        let events = session.pending
+        session.pending.removeAll()
+        let reporter = session.reporter
+        let track = session.resolution.track
+        let id = session.resolution.playSessionId
+        let previous = reportTask
+        reportTask = Task {
+            await previous?.value
+            for event in events {
+                switch event {
+                case .started(let position, let paused):
+                    await reporter.started(track: track, playSessionId: id, positionSeconds: position, isPaused: paused, method: method)
+                case .progress(let position, let paused):
+                    await reporter.progress(track: track, playSessionId: id, positionSeconds: position, isPaused: paused, method: method)
+                case .stopped(let position):
+                    await reporter.stopped(track: track, playSessionId: id, positionSeconds: position)
+                }
+            }
+        }
+    }
+
+    private func startProgressUpdates() {
+        guard progressTask == nil else { return }
+        let interval = progressInterval
+        progressTask = Task { [weak self] in
+            while !Task.isCancelled {
+                do { try await Task.sleep(for: interval) }
+                catch { return }
+                guard let self, self.isPlaying else { return }
+                self.synchronizeEngine()
+                self.reportProgress()
+                self.persistQueue()
+            }
+        }
+    }
+
+    func activateAccount(_ id: UUID?) {
+        guard accountId != id else { return }
+        releaseRemoteTarget()
+        stopReporting(at: playbackPosition)
+        saveTask?.cancel()
+        persistQueue()
+        beginPlaybackRequest()
+        cancelAutoplay()
+        cancelSleepTimer()
+        stopEngine()
+        libraryTrackIDs.removeAll()
+        replacedTrackIDs.removeAll()
+        accountId = id
+        resetPlaybackFailures()
+        playbackFailure = nil
+        lastAutoplayRequest = nil
+        lastError = nil
+        reloadSettings()
+        restoreQueue()
+    }
+
+    private func reloadSettings() {
+        let values: PlayerAccountSettings
+        if let id = accountId {
+            if let saved = accountSettings[id] {
+                values = saved
+            } else {
+                let preferences = (try? database.setting(
+                    PlayerPlaybackPreferences.self, forKey: "playback", accountId: id,
+                    defaultValue: PlayerPlaybackPreferences(playback: defaultPlaybackSettings)
+                )) ?? PlayerPlaybackPreferences(playback: defaultPlaybackSettings)
+                let playback = preferences.playback
+                let equalizer = PlayerEqualizerState(defaults: defaults, playback: playback)
+                values = PlayerAccountSettings(
+                    playback: playback,
+                    lastCrossfadeLength: preferences.lastCrossfadeLength,
+                    quality: (try? database.setting(StreamingQualitySettings.self, forKey: "streamingQuality", accountId: id, defaultValue: StreamingQualitySettings()))
+                        ?? StreamingQualitySettings(),
+                    equalizer: (try? database.setting(PlayerEqualizerState.self, forKey: "equalizer", accountId: id, defaultValue: equalizer)) ?? equalizer,
+                    sleepTimerFadeEnabled: (try? database.setting(Bool.self, forKey: "sleepTimer.fade", accountId: id, defaultValue: true)) ?? true
+                )
+            }
+        } else {
+            values = PlayerAccountSettings(
+                playback: defaultPlaybackSettings,
+                lastCrossfadeLength: defaultPlaybackSettings.crossfadeSeconds > 0 ? defaultPlaybackSettings.crossfadeSeconds : 4,
+                quality: StreamingQualitySettings(), equalizer: PlayerEqualizerState(), sleepTimerFadeEnabled: true
+            )
+        }
+        lastCrossfadeLength = values.lastCrossfadeLength.isFinite
+            ? min(12, max(1, values.lastCrossfadeLength)) : 4
+        equalizerState = values.equalizer
+        sleepTimerFadeEnabled = values.sleepTimerFadeEnabled
+        let legacyLyrics = defaults.object(forKey: "nowPlaying.opensInLyrics") as? Bool ?? true
+        if let accountId {
+            let key = "nowPlaying.opensInLyrics.\(accountId.uuidString)"
+            opensNowPlayingInLyrics = defaults.object(forKey: key) as? Bool ?? legacyLyrics
+            if defaults.object(forKey: key) == nil { defaults.set(opensNowPlayingInLyrics, forKey: key) }
+        } else {
+            opensNowPlayingInLyrics = legacyLyrics
+        }
+        var playback = values.playback
+        playback.equalizer = equalizerState.isEnabled ? equalizerState.curve : .flat
+        audio.apply(playback)
+        playbackSettings = audio.settings
+        qualitySettings = values.quality
+        streamResolver?.update(settings: qualitySettings)
+        cacheSettings()
+    }
+
+    private func cacheSettings() {
+        guard let accountId else { return }
+        accountSettings[accountId] = PlayerAccountSettings(
+            playback: playbackSettings, lastCrossfadeLength: lastCrossfadeLength, quality: qualitySettings,
+            equalizer: equalizerState, sleepTimerFadeEnabled: sleepTimerFadeEnabled
+        )
+    }
+
+    private func saveAccountSetting<T: Encodable & Sendable>(_ value: T, forKey key: String) {
+        guard let accountId else { return }
+        saveSetting(value, forKey: "\(key).\(accountId.uuidString)")
+    }
+
+    private func savePlaybackSettings() {
+        saveAccountSetting(
+            PlayerPlaybackPreferences(
+                playback: playbackSettings, lastCrossfadeLength: lastCrossfadeLength
+            ),
+            forKey: "playback"
+        )
+    }
+
+    /// What of an account a prepared stream depends on: not its chosen libraries, hidden playlists or features.
+    struct StreamAccount: Equatable {
+        var id: UUID?
+        var address: URL?
+        var userId: String?
+        var authorization: String?
+        var deviceId: String?
+        var isAllstarr = false
+        var credentialGeneration: UUID?
+        var securityPolicy: TransportSecurityPolicy?
+
+        init(id: UUID?, connection: MusicAccountConnection?) {
+            self.id = id
+            guard let connection else { return }
+            address = connection.baseURL
+            userId = connection.userId
+            authorization = connection.authorization
+            deviceId = connection.deviceId
+            isAllstarr = connection.jellyfin?.isAllstarr == true
+            credentialGeneration = connection.credentialGeneration
+            securityPolicy = connection.securityPolicy
+        }
+    }
+
+    private func observeAccounts() {
+        guard let accounts else { return }
+        let snapshot = withObservationTracking {
+            (accounts.currentAccountId, accounts.currentMusicConnection)
+        } onChange: { [weak self] in
+            Task { @MainActor [weak self] in self?.observeAccounts() }
+        }
+        activateAccount(snapshot.0)
+        streamResolver?.configure(musicConnection: snapshot.1, settings: qualitySettings)
+        // The account's state is written again, unchanged, by every check of its server (opening the app, the
+        // network changing). Only a different server, address or sign-in makes the prepared next song the wrong
+        // one: throwing it away near a song's end stops the playing audio to queue it again, which is heard.
+        let streams = StreamAccount(id: snapshot.0, connection: snapshot.1)
+        #if DEBUG
+        // `-SongbirdDebugAccountDropsNext`: as it was, to see the difference in the simulator.
+        if ProcessInfo.processInfo.arguments.contains("-SongbirdDebugAccountDropsNext") { observedStreamAccount = nil }
+        #endif
+        if streams != observedStreamAccount {
+            let sameAccount = streams.id == observedStreamAccount?.id
+            observedStreamAccount = streams
+            // A next song prepared from its copy on this iPhone needs no server, found or lost.
+            if !(sameAccount && streamResolver?.next?.source?.isLocalFile == true) { invalidatePreload(reason: "account") }
+        }
+        if let connection = snapshot.1 {
+            // Plays made offline queue durably and flush when the network returns.
+            reporter = DownloadManager.shared.playbackReporter(accountId: snapshot.0, musicConnection: connection)
+                ?? connection.musicPlaybackReporter()
+            let library = connection.musicLibrary
+            similarTracks = { itemId, limit in try await library.similarTracks(to: itemId, limit: limit) }
+        } else {
+            // Opened with no connection, the account has no server to report to yet. What is played from the phone
+            // is kept all the same, or a flight's listening would never reach the listener's history.
+            reporter = DownloadManager.shared.playbackReporterKeepingPlays(accountId: snapshot.0)
+            similarTracks = nil
+        }
+        updateSystemControls()
+    }
+
+    private func restoreQueue() {
+        queueRestoreTask?.cancel()
+        queueRestoreTask = nil
+        queueRestoreId = nil
+        pendingQueueActions.removeAll()
+        queueStructureDirty = false
+        guard let accountId else {
+            installQueue(nil)
+            return
+        }
+        if let saved = savedQueues[accountId] {
+            installQueue(saved)
+            return
+        }
+        installQueue(nil)
+        let requestId = UUID()
+        queueRestoreId = requestId
+        let load = loadSavedQueue
+        let previous = persistenceTask
+        queueRestoreTask = Task { [weak self] in
+            let saved = await Task.detached(priority: .utility) {
+                await previous?.value
+                return load(accountId)
+            }.value
+            guard !Task.isCancelled, let self, self.queueRestoreId == requestId,
+                  self.accountId == accountId,
+                  self.accounts == nil || self.accounts?.currentAccountId == accountId else { return }
+            self.queueRestoreTask = nil
+            self.queueRestoreId = nil
+            self.installQueue(saved)
+            self.savedQueues[accountId] = saved
+            self.applyPendingQueueActions()
+            self.replaceTrackIDs(self.libraryTrackIDs)
+            self.updateSystemControls()
+        }
+    }
+
+    private func installQueue(_ saved: PlayerSavedQueue?) {
+        playGeneration = UUID()
+        contextIsLoading = false
+        isWaitingForContext = false
+        queue = saved?.queue ?? PlayQueue()
+        contextTracks = saved?.contextTracks ?? []
+        replaceTrackIDs(libraryTrackIDs)
+        queueHasEnded = saved?.hasEnded ?? false
+        currentTrack = queue.current?.track
+        position = boundedPosition(saved?.position ?? 0, duration: currentTrack?.duration)
+        duration = currentTrack?.duration
+        isPlaying = false
+        status = currentTrack == nil ? .idle : .paused
+        engineLoaded = false
+    }
+
+    private func deferUntilQueueRestored(_ action: @escaping @MainActor (PlayerController) -> Void) -> Bool {
+        guard queueRestoreId != nil else { return false }
+        pendingQueueActions.append(.action(action))
+        return true
+    }
+
+    private func finishQueueRestoration() -> [PendingQueueAction] {
+        queueRestoreTask?.cancel()
+        queueRestoreTask = nil
+        queueRestoreId = nil
+        let actions = pendingQueueActions
+        pendingQueueActions.removeAll()
+        var insertions: [PendingQueueAction] = []
+        for action in actions {
+            switch action {
+            case .action(let apply): apply(self)
+            case .playNext, .playLast: insertions.append(action)
+            }
+        }
+        return insertions
+    }
+
+    private func applyPendingQueueActions() {
+        let actions = pendingQueueActions
+        pendingQueueActions.removeAll()
+        for action in actions {
+            switch action {
+            case .action(let apply): apply(self)
+            case .playNext(let tracks): playNext(tracks)
+            case .playLast(let tracks): playLast(tracks)
+            }
+        }
+    }
+
+    /// Waits for the saved queue to load, so a cold launch from Siri can tell whether there's one to resume.
+    public func waitForQueueRestoration() async {
+        await queueRestoreTask?.value
+    }
+
+    private func scheduleQueueSave() {
+        guard queueRestoreId == nil else { return }
+        saveTask?.cancel()
+        saveTask = Task { [weak self] in
+            do { try await Task.sleep(for: .milliseconds(300)) }
+            catch { return }
+            self?.persistQueue()
+        }
+    }
+
+    private func persistQueue() {
+        guard let accountId, queueRestoreId == nil else { return }
+        let saved = PlayerSavedQueue(queue: queue, position: playbackPosition, contextTracks: contextTracks, hasEnded: queueHasEnded)
+        let previousQueue = savedQueues[accountId]
+        let structureChanged = queueStructureDirty
+            && (previousQueue?.queue != queue || previousQueue?.contextTracks != contextTracks)
+        queueStructureDirty = false
+        savedQueues[accountId] = saved
+        let checkpoint = PlayerQueueCheckpoint(entryId: queue.current?.id, position: saved.position, hasEnded: queueHasEnded)
+        let writer = queueWriter
+        let structure = structureChanged ? saved : nil
+        let previous = persistenceTask
+        persistenceTask = Task.detached(priority: .utility) {
+            await previous?.value
+            await writer.save(structure: structure, checkpoint: checkpoint, accountId: accountId)
+        }
+    }
+
+    private func saveSetting<T: Encodable & Sendable>(_ value: T, forKey key: String) {
+        let database = database
+        let previous = persistenceTask
+        persistenceTask = Task.detached(priority: .utility) {
+            await previous?.value
+            try? database.setSetting(value, forKey: key)
+        }
+    }
+
+    func flushPersistence() async {
+        await waitForQueueRestoration()
+        saveTask?.cancel()
+        persistQueue()
+        await persistenceTask?.value
+    }
+
+    func flushReporting() async {
+        await reportTask?.value
+    }
+
+    private func configureSystemControls() {
+        nowPlaying = NowPlayingCenter()
+        nowPlaying?.artworkHeaders = { [weak self] url in
+            self?.accounts?.currentMusicConnection?.jellyfin?.customHeaderFields(for: url) ?? [:]
+        }
+        remoteCommands = RemoteCommandBinder(handlers: RemoteCommandHandlers(
+            play: { [weak self] in self?.resume() },
+            pause: { [weak self] in self?.pause() },
+            toggle: { [weak self] in self?.togglePlayPause() },
+            next: { [weak self] in self?.next() },
+            previous: { [weak self] in self?.previous() },
+            seek: { [weak self] in self?.seek(to: $0) },
+            toggleLove: { [weak self] in self?.onRemoteLove?() }
+        ))
+        #if os(iOS)
+        let session = AudioSessionController()
+        audioSession = session
+        activateSession = { try await session.activate() }
+        session.onEvent = { [weak self] event in self?.handleAudioSession(event) }
+        session.onOutputLatencyChange = { [weak self] latency in
+            guard let self else { return }
+            self.audio.setOutputLatency(latency)
+            self.synchronizeLyricsClock()
+        }
+        configurationTask = Task { await session.configure() }
+        #endif
+        updateSystemControls()
+    }
+
+    /// Shows the current song as loved or not on the lock screen; nil hides the love button.
+    public func setRemoteLoved(_ loved: Bool?) {
+        remoteCommands?.setLoved(loved)
+    }
+
+    private func updateSystemControls() {
+        synchronizeLyricsClock()
+        nowPlaying?.update(
+            track: currentTrack, status: status, position: position, duration: duration,
+            queueIndex: queue.current == nil ? nil : queue.earlierCount,
+            queueCount: queue.earlierCount + (queue.current == nil ? 0 : 1) + queue.upcomingCount
+        )
+        remoteCommands?.setAvailability(
+            canGoNext: queue.current != nil && (queue.upcomingCount > 0 || queue.repeatMode == .all),
+            canGoPrevious: currentTrack != nil,
+            canSeek: currentTrack != nil && duration.map { $0.isFinite && $0 > 0 } == true
+        )
+    }
+
+    func handleAudioSession(_ event: AudioSessionEvent) {
+        guard remoteTarget == nil else { return }
+        switch event {
+        case .interruptionBegan:
+            let wasPlaying = isPlaying || resumeAfterAudioSystemRecovery
+                || (interruptionInProgress && wasPlayingBeforeInterruption)
+            pause()
+            audio.suspendForInterruption()
+            interruptionInProgress = true
+            audioSystemRecoveryPending = true
+            wasPlayingBeforeInterruption = wasPlaying
+            position = audio.position
+            status = currentTrack == nil ? .idle : .paused
+            scheduleQueueSave()
+            updateSystemControls()
+        case .interruptionEnded(let shouldResume):
+            let resumeRequested = (wasPlayingBeforeInterruption || resumeAfterAudioSystemRecovery) && shouldResume
+            wasPlayingBeforeInterruption = false
+            interruptionInProgress = false
+            retryAudioSystem(shouldPlay: resumeRequested)
+        case .outputLost:
+            pause()
+        case .applicationBecameActive:
+            if audioSystemRecoveryPending {
+                retryAudioSystem(shouldPlay: resumeAfterAudioSystemRecovery)
+            }
+        case .mediaServicesReset:
+            let seconds = playbackPosition
+            pause()
+            interruptionInProgress = false
+            #if os(iOS)
+            if let streamResolver {
+                stopReporting(at: seconds)
+                audio.onAdvance = nil
+                audio.onFinished = nil
+                audio.onError = nil
+                audio.onUnderrun = nil
+                audio.stop()
+                audio = AudioPlayer(resolver: streamResolver, settings: playbackSettings)
+                audio.unmeasuredStreamGain = loudnessStandIn.value
+                engineLoaded = false
+                bindEngine()
+                updateLevelMetering()
+                if queue.current != nil { loadCurrent(at: seconds) }
+            } else { audio.seek(to: seconds) }
+            #else
+            audio.seek(to: seconds)
+            #endif
+            audio.suspendForInterruption()
+            audioSystemRecoveryPending = true
+            retryAudioSystem(shouldPlay: false)
+        }
+    }
+
+    #if DEBUG && os(iOS)
+    /// Stops the local hardware for the launch-argument interruption probe.
+    public func debugStopAudioEngine() async {
+        guard remoteTarget == nil else { return }
+        await audio.debugStopAudioEngine()
+    }
+    #endif
+
+    private func boundedPosition(_ seconds: TimeInterval, duration: TimeInterval?) -> TimeInterval {
+        let seconds = seconds.isFinite ? min(1_000_000_000, max(0, seconds)) : 0
+        guard let duration, duration.isFinite else { return seconds }
+        return min(seconds, max(0, duration))
+    }
+}

@@ -1,0 +1,119 @@
+import Foundation
+import Testing
+
+struct NowPlayingScrubberTouchTests {
+    private let sourceBounds = CGRect(x: 40, y: 24, width: 200, height: 44)
+
+    @Test func cleanSourceTapOpensDetailsWithoutScrubbing() {
+        var touch = NowPlayingScrubberTouch(startLocation: CGPoint(x: 100, y: 40))
+        touch.update(translation: CGSize(width: 2, height: 1))
+
+        #expect(!touch.isScrubbing)
+        #expect(touch.opensDetails(in: sourceBounds, endLocation: CGPoint(x: 102, y: 41)))
+    }
+
+    @Test(arguments: [CGFloat(0), 16, 22, 34])
+    func barBandGrabsImmediatelyAndNeverOpensDetails(y: CGFloat) {
+        let point = CGPoint(x: 100, y: y)
+        let touch = NowPlayingScrubberTouch(startLocation: point)
+
+        #expect(touch.isScrubbing)
+        #expect(!touch.opensDetails(in: sourceBounds, endLocation: point))
+    }
+
+    @Test func touchStartingOnBarAndEndingOnSourceNeverOpensDetails() {
+        var touch = NowPlayingScrubberTouch(startLocation: CGPoint(x: 100, y: 20))
+        touch.update(translation: CGSize(width: 0, height: 20))
+
+        #expect(!touch.isScrubbing)
+        #expect(!touch.opensDetails(in: sourceBounds, endLocation: CGPoint(x: 100, y: 40)))
+    }
+
+    @Test func downwardSwipeOnTheBarBelongsToThePanelAndNeverSeeks() {
+        var touch = NowPlayingScrubberTouch(startLocation: CGPoint(x: 100, y: 20))
+        #expect(touch.isScrubbing)
+        touch.update(translation: CGSize(width: 2, height: 8))
+        #expect(touch.isScrubbing && !touch.isPanelSwipe)
+
+        touch.update(translation: CGSize(width: 3, height: 9))
+        #expect(touch.isPanelSwipe)
+        #expect(!touch.isScrubbing)
+
+        // A swipe stays a swipe even if it then wanders sideways.
+        touch.update(translation: CGSize(width: 40, height: 30))
+        #expect(touch.isPanelSwipe && !touch.isScrubbing)
+    }
+
+    @Test func sidewaysFirstStaysAScrubWhenTheFingerDriftsDown() {
+        var touch = NowPlayingScrubberTouch(startLocation: CGPoint(x: 100, y: 20))
+        touch.update(translation: CGSize(width: 5, height: 0))
+        touch.update(translation: CGSize(width: 5, height: 60))
+
+        #expect(touch.isScrubbing)
+        #expect(!touch.isPanelSwipe)
+    }
+
+    @Test func upwardOrSidewaysDominantMovementIsNeverAPanelSwipe() {
+        var upward = NowPlayingScrubberTouch(startLocation: CGPoint(x: 100, y: 20))
+        upward.update(translation: CGSize(width: 0, height: -30))
+        #expect(!upward.isPanelSwipe)
+
+        var diagonal = NowPlayingScrubberTouch(startLocation: CGPoint(x: 100, y: 40))
+        diagonal.update(translation: CGSize(width: 4, height: 3))
+        diagonal.update(translation: CGSize(width: 12, height: 10))
+        #expect(!diagonal.isPanelSwipe)
+        #expect(diagonal.isScrubbing)
+    }
+
+    @Test func touchBelowBarBandWaitsForSidewaysMovement() {
+        var touch = NowPlayingScrubberTouch(startLocation: CGPoint(x: 100, y: 35))
+        touch.update(translation: CGSize(width: 4, height: 0))
+        #expect(!touch.isScrubbing)
+
+        touch.update(translation: CGSize(width: 4.1, height: 0))
+        #expect(touch.isScrubbing)
+    }
+
+    @Test(arguments: [CGFloat(-12), 12])
+    func sidewaysDragReturningToSourceNeverOpensDetails(translation: CGFloat) {
+        let start = CGPoint(x: 100, y: 40)
+        var touch = NowPlayingScrubberTouch(startLocation: start)
+        touch.update(translation: CGSize(width: translation, height: 0))
+        touch.update(translation: .zero)
+
+        #expect(touch.isScrubbing)
+        #expect(!touch.opensDetails(in: sourceBounds, endLocation: start))
+    }
+
+    @Test(arguments: [CGSize(width: 0, height: 4), CGSize(width: 0, height: -12), CGSize(width: 3, height: 3)])
+    func movementBeyondTapToleranceStaysRejectedAfterReturning(translation: CGSize) {
+        let start = CGPoint(x: 100, y: 40)
+        var touch = NowPlayingScrubberTouch(startLocation: start)
+        touch.update(translation: translation)
+        touch.update(translation: .zero)
+
+        #expect(!touch.isScrubbing)
+        #expect(!touch.opensDetails(in: sourceBounds, endLocation: start))
+    }
+
+    @Test func tapMustStartAndEndInsideSource() {
+        var entering = NowPlayingScrubberTouch(startLocation: CGPoint(x: 39, y: 40))
+        entering.update(translation: CGSize(width: 2, height: 0))
+        #expect(!entering.opensDetails(in: sourceBounds, endLocation: CGPoint(x: 41, y: 40)))
+
+        var leaving = NowPlayingScrubberTouch(startLocation: CGPoint(x: 41, y: 40))
+        leaving.update(translation: CGSize(width: -2, height: 0))
+        #expect(!leaving.opensDetails(in: sourceBounds, endLocation: CGPoint(x: 39, y: 40)))
+    }
+
+    @Test func aNewCleanTapWorksAfterScrubbing() {
+        let start = CGPoint(x: 100, y: 40)
+        var touch = NowPlayingScrubberTouch(startLocation: start)
+        touch.update(translation: CGSize(width: 20, height: 0))
+        #expect(!touch.opensDetails(in: sourceBounds, endLocation: CGPoint(x: 120, y: 40)))
+
+        touch = NowPlayingScrubberTouch(startLocation: start)
+        #expect(touch.opensDetails(in: sourceBounds, endLocation: start))
+        #expect(!touch.opensDetails(in: .zero, endLocation: start))
+    }
+}

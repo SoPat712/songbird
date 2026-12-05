@@ -1,0 +1,355 @@
+import SongbirdModels
+import DesignSystem
+import ServerKit
+import SwiftUI
+
+struct SearchSongRow: View {
+    let song: LibraryTrack
+    let origin: SearchResultOrigin?
+    let open: @MainActor () -> Void
+
+    private var subtitle: String {
+        SongRowFormatting.subtitle(MediaTitleFormatting.artist(song.track.artist), duration: song.track.duration)
+    }
+
+    var body: some View {
+        HStack(spacing: 0) {
+            Button(action: open) {
+                SongRowLabel(song: song, subtitle: MediaTitleFormatting.artist(song.track.artist))
+            }
+            .buttonStyle(.plain)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel([
+                MediaTitleFormatting.song(song.track.title),
+                song.isExplicit == true ? String(localized: "Explicit") : nil, subtitle,
+            ].compactMap { $0 }.joined(separator: ", "))
+            .accessibilityHint("Play song")
+            .modifier(LovedSongMark(song: song, gutterWidth: 18))
+            .songContextMenu(song, swipes: [])
+            SongRowMoreButton(song: song)
+        }
+        .foregroundStyle(.primary)
+        .songSwipes(song, gutter: 18)
+        .overlay(alignment: .bottom) {
+            Rectangle().fill(Color(.separator)).frame(height: 0.5)
+                .padding(.leading, 56)
+                .accessibilityHidden(true)
+        }
+    }
+}
+
+struct SearchArtistRow: View {
+    let hit: SearchHit
+    let origin: SearchResultOrigin?
+    let open: @MainActor () -> Void
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @ScaledMetric(relativeTo: .body) private var titleSize = 16
+
+    var body: some View {
+        Button(action: open) {
+            HStack(spacing: 12) {
+                ArtworkImage(url: hit.searchArtworkURL, cornerRadius: 22, placeholder: .person)
+                    .frame(width: 44, height: 44)
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(hit.displaySearchTitle)
+                        .font(.system(size: titleSize, weight: .medium))
+                    Text(hit.searchArtistSubtitle(origin))
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                    if dynamicTypeSize.isAccessibilitySize {
+                        SearchSourceBadge(origin: origin)
+                    }
+                }
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                if !dynamicTypeSize.isAccessibilitySize { SearchSourceBadge(origin: origin) }
+                RowChevron()
+                    .frame(width: 28)
+                    .accessibilityHidden(true)
+            }
+            .padding(.vertical, 8)
+            .frame(minHeight: 60)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(.primary)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(hit.displaySearchTitle), \(hit.searchArtistSubtitle(origin))")
+        .accessibilityValue(hit.searchSourceLabel(origin))
+        .accessibilityHint("Open artist")
+        .modifier(SearchArtistLinkMenu(hit: hit, origin: origin))
+        .overlay(alignment: .bottom) {
+            Rectangle().fill(Color(.separator)).frame(height: 0.5)
+                .padding(.leading, 56)
+                .accessibilityHidden(true)
+        }
+    }
+}
+
+struct SearchCoverTile: View {
+    let hit: SearchHit
+    let origin: SearchResultOrigin?
+    var showsSource = false
+    let open: @MainActor () -> Void
+    @ScaledMetric(relativeTo: .subheadline) private var gridTitleSize = 14
+
+    private var subtitle: String {
+        if case .album(let album) = hit {
+            let artist = MediaTitleFormatting.artist(album.artist)
+            return album.year.map { "\(artist) · \($0.formatted(.number.grouping(.never)))" } ?? artist
+        }
+        if hit.searchIsLibrary { return String(localized: "Your library") }
+        return origin?.provider.name ?? String(localized: "Artist")
+    }
+
+    var body: some View {
+        Button(action: open) {
+            VStack(alignment: .leading, spacing: 6) {
+                Color.clear
+                    .aspectRatio(1, contentMode: .fit)
+                    .overlay {
+                        ArtworkImage(
+                            url: hit.searchArtworkURL, cornerRadius: hit.searchIsArtist ? 1_000 : SongbirdRadius.cover,
+                            placeholder: hit.searchPlaceholder
+                        )
+                    }
+                    .overlay(alignment: .bottomTrailing) {
+                        if showsSource, let origin {
+                            SongProviderIcon(provider: origin.provider, size: 14)
+                                .padding(8)
+                        }
+                    }
+                    .accessibilityHidden(true)
+                Text(hit.displaySearchTitle)
+                    .font(showsSource ? .system(size: gridTitleSize, weight: .semibold) : .footnote.weight(.semibold))
+                    .fixedSize(horizontal: false, vertical: true)
+                Text(subtitle)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            // Its own height, so the cover is always as wide as the tile: offered the row's height, a tile with a
+            // title or subtitle on more lines fitted its square into what was left, and one "charli" album drew
+            // smaller than its neighbours (v2 search, 2026-12-03).
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .topLeading)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(.primary)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(hit.displaySearchTitle), \(subtitle)")
+        .accessibilityValue(hit.searchSourceLabel(origin))
+        .accessibilityHint(hit.searchIsArtist ? String(localized: "Open artist") : String(localized: "Open album"))
+        .modifier(SearchArtistLinkMenu(hit: hit, origin: origin))
+        .modifier(SearchAlbumMenu(hit: hit))
+        .prefetchExternalAlbum(id: hit.prefetchAlbumID)
+    }
+}
+
+struct SearchTopResult: View {
+    let hit: SearchHit
+    let provider: SearchResultOrigin?
+    let isLoading: Bool
+    let open: @MainActor () -> Void
+    let play: @MainActor () -> Void
+    var previewPalette: ArtworkPalette? = nil
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    var body: some View {
+        SearchArtworkCard(artworkURL: hit.searchArtworkURL, previewPalette: previewPalette) { foreground in
+            let layout = dynamicTypeSize.isAccessibilitySize
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 14))
+                : AnyLayout(HStackLayout(spacing: 14))
+            layout {
+                Button(action: open) {
+                    layout {
+                        ArtworkImage(
+                            url: hit.searchArtworkURL, cornerRadius: hit.searchIsArtist ? 22 : SongbirdRadius.coverRow,
+                            placeholder: hit.searchPlaceholder
+                        )
+                        .frame(width: 44, height: 44)
+                        .accessibilityHidden(true)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(hit.searchTopLabel)
+                                .font(.caption2.weight(.heavy))
+                                .tracking(0.8)
+                                .foregroundStyle(foreground.opacity(0.8))
+                            HStack(alignment: .firstTextBaseline, spacing: 5) {
+                                Text(hit.displaySearchTitle).font(.title2.weight(.heavy))
+                                if case .song(let song) = hit {
+                                    SongTitleExplicitMark(itemId: song.id, isExplicit: song.isExplicit)
+                                }
+                            }
+                            SearchOriginLine(hit: hit, origin: provider, foreground: foreground)
+                        }
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                Button(action: play) {
+                    Group {
+                        if isLoading { LoadingDots(size: .small, color: .black) }
+                        else { Image(systemName: "play.fill").font(.body) }
+                    }
+                    .foregroundStyle(.black)
+                    .frame(width: 44, height: 44)
+                    .background(.white.opacity(0.92), in: .circle)
+                    .contentShape(.circle)
+                }
+                .buttonStyle(.plain)
+                .disabled(isLoading)
+                .accessibilityLabel("Play \(hit.displaySearchTitle)")
+            }
+            .foregroundStyle(foreground)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(hit.searchTopLabel), \(hit.displaySearchTitle), \(hit.displaySearchSubtitle)")
+        .accessibilityValue(isLoading ? String(localized: "Loading") : hit.searchSourceLabel(provider))
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAction { open() }
+        .accessibilityAction(named: Text("Play")) { if !isLoading { play() } }
+        .modifier(SearchSongMenu(hit: hit, swipes: []))
+        .modifier(SearchArtistLinkMenu(hit: hit, origin: provider))
+        .prefetchExternalAlbum(id: hit.prefetchAlbumID)
+    }
+}
+
+private struct SearchOriginLine: View {
+    let hit: SearchHit
+    let origin: SearchResultOrigin?
+    let foreground: Color
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 5) { source; linked }.fixedSize()
+            VStack(alignment: .leading, spacing: 5) { source; linked }
+        }
+        .font(.footnote)
+        .foregroundStyle(foreground.opacity(0.7))
+    }
+
+    private var source: some View {
+        HStack(spacing: 5) {
+            if let origin { SongProviderIcon(provider: origin.provider, size: 14) }
+            Text(hit.searchIsLibrary ? String(localized: "Your library") : origin?.provider.name ?? hit.displaySearchSubtitle)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    @ViewBuilder private var linked: some View {
+        if let origin, !origin.alsoOn.isEmpty {
+            HStack(spacing: 5) {
+                Text("also on")
+                ForEach(origin.alsoOn, id: \.id) { SongProviderIcon(provider: $0, size: 14) }
+            }
+        }
+    }
+}
+
+struct SearchSourceBadge: View {
+    let origin: SearchResultOrigin?
+
+    var body: some View {
+        if let origin {
+            HStack(spacing: 6) {
+                SongProviderIcon(provider: origin.provider, size: 24)
+                if !origin.alsoOn.isEmpty {
+                    HStack(spacing: 3) {
+                        ForEach(origin.alsoOn, id: \.id) { SongProviderIcon(provider: $0, size: 14) }
+                    }
+                }
+            }
+            .accessibilityHidden(true)
+        }
+    }
+}
+
+struct SearchSongMenu: ViewModifier {
+    let hit: SearchHit?
+    var loadsFavorite = false
+    var swipes: Set<SongSwipeSettings.Side> = [.leading, .trailing]
+    /// The width of the margin the row's star stands in, when the star is attached before this menu.
+    var swipeGutter: CGFloat = 0
+
+    @ViewBuilder func body(content: Content) -> some View {
+        if let hit, case .song(let song) = hit {
+            content.songContextMenu(song, loadsFavorite: loadsFavorite, swipes: swipes, swipeGutter: swipeGutter)
+        } else {
+            content
+        }
+    }
+}
+
+/// An album found by search has the menu every album has.
+struct SearchAlbumMenu: ViewModifier {
+    let hit: SearchHit
+
+    @ViewBuilder func body(content: Content) -> some View {
+        if case .album(let album) = hit { content.albumContextMenu(album) } else { content }
+    }
+}
+
+/// The source and linked services carried by one search result.
+struct SearchResultOrigin: Equatable {
+    let provider: AllstarrProvider
+    var alsoOn: [AllstarrProvider] = []
+    let source: SearchResultSource
+}
+
+extension SearchResultSource {
+    func searchProvider(library: AllstarrProvider?) -> AllstarrProvider {
+        if let library, library.id == id { return library }
+        let icon = URL(string: "allstarr/v1/providers")?.appendingPathComponent(id).appendingPathComponent("icon")
+        return AllstarrProvider(
+            id: id, name: name ?? ForYouFormatting.serviceProvider(id)?.name ?? id,
+            iconURL: icon, glyphURL: icon?.appending(queryItems: [URLQueryItem(name: "variant", value: "glyph")])
+        )
+    }
+}
+
+extension SearchHit {
+    var searchIsLibrary: Bool {
+        switch self {
+        case .song(let song): !song.id.hasPrefix("ext-")
+        case .album(let album): !album.id.hasPrefix("ext-")
+        case .artist(let artist): !artist.id.hasPrefix("ext-")
+        case .playlist(let playlist): !playlist.id.hasPrefix("ext-")
+        }
+    }
+
+    var searchTopLabel: String {
+        switch self {
+        case .song: String(localized: "TOP RESULT · SONG")
+        case .album: String(localized: "TOP RESULT · ALBUM")
+        case .artist: String(localized: "TOP RESULT · ARTIST")
+        case .playlist: String(localized: "TOP RESULT · PLAYLIST")
+        }
+    }
+
+    func searchArtistSubtitle(_ origin: SearchResultOrigin?) -> String {
+        if searchIsLibrary { return String(localized: "Your library") }
+        // A namesake is a same-named artist nothing ties to the library's. It isn't known to be someone else, which
+        // "A different act on <service>" claimed.
+        if let namesake = origin?.source.namesakes.first {
+            return String(localized: "Could be your \(MediaTitleFormatting.artist(namesake.name))")
+        }
+        return String(localized: "Artist")
+    }
+
+    func searchSourceLabel(_ origin: SearchResultOrigin?) -> String {
+        guard let origin else { return "" }
+        let source = searchIsLibrary ? String(localized: "Your library") : String(localized: "From \(origin.provider.name)")
+        guard !origin.alsoOn.isEmpty else { return source }
+        let linked = ListFormatter.localizedString(byJoining: origin.alsoOn.map(\.name))
+        return String(localized: "\(source), also on \(linked)")
+    }
+
+    var prefetchAlbumID: String? {
+        guard case .album(let album) = self else { return nil }
+        return album.id
+    }
+}

@@ -1,0 +1,26 @@
+import SongbirdModels
+import Foundation
+import Testing
+
+struct MediaTitleFormattingTests {
+    @Test(arguments: [nil, "", "<Unknown>", " \t\n"] as [String?])
+    func missingTitlesUseLocalizedMediaNames(title: String?) {
+        #expect(MediaTitleFormatting.album(title) == String(localized: "Unknown album"))
+        #expect(MediaTitleFormatting.artist(title) == String(localized: "Unknown artist"))
+        #expect(MediaTitleFormatting.song(title) == String(localized: "Unknown song"))
+    }
+
+    @Test(arguments: ["Paper Moons", "Juno Reyes", "Two Moons Over Ohio", "夜の歌", "  A title  "])
+    func validTitlesKeepTheOriginalText(title: String) {
+        #expect(MediaTitleFormatting.album(title) == title)
+        #expect(MediaTitleFormatting.artist(title) == title)
+        #expect(MediaTitleFormatting.song(title) == title)
+    }
+
+    @Test(arguments: ["Unknown", "<unknown>", "<UNKNOWN>", "The <Unknown> Song", " <Unknown> "])
+    func onlyTheExactServerPlaceholderIsReplaced(title: String) {
+        #expect(MediaTitleFormatting.album(title) == title)
+        #expect(MediaTitleFormatting.artist(title) == title)
+        #expect(MediaTitleFormatting.song(title) == title)
+    }
+}

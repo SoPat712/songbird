@@ -1,0 +1,215 @@
+import Foundation
+import SongbirdModels
+import ServerKit
+import SwiftUI
+
+/// Search provenance belongs to this entity and account, rather than every later page in the stack.
+struct SearchDetailDestination: Hashable {
+    let hit: SearchHit
+    let origin: SearchResultSource
+    let source: LibrarySourceID
+}
+
+private struct DetailSearchOriginKey: EnvironmentKey {
+    static let defaultValue: SearchDetailDestination? = nil
+}
+
+extension EnvironmentValues {
+    var detailSearchOrigin: SearchDetailDestination? {
+        get { self[DetailSearchOriginKey.self] }
+        set { self[DetailSearchOriginKey.self] = newValue }
+    }
+}
+
+/// Confirmed entity-level services. Track providers and metadata identifiers cannot establish this list.
+struct DetailServicesRow: View {
+    enum Kind: String, Hashable { case artist, album }
+
+    let itemID: String
+    let kind: Kind
+    var iconStyle: SongProviderIcon.Style = .neutral
+    /// For a service artist proven to be one of the listener's: that library artist, whose links are every place
+    /// the artist is (the library and each tied service). The line then lists them all, the library first, as the
+    /// library artist's own page does (a Deezer artist may match Spotify, Apple Music and more).
+    var tiedLibraryArtistID: String? = nil
+    /// Goes up when the listener changes which artists are the same, so the links are read again.
+    var linksRevision = 0
+    @Environment(AccountManager.self) private var accounts: AccountManager?
+    @Environment(\.detailSearchOrigin) private var searchOrigin
+    @State private var resolvedLinks: ResolvedLinks?
+
+    private struct Request: Hashable {
+        let itemID: String
+        let kind: Kind
+        let source: LibrarySourceID
+        let capabilities: AllstarrCapabilities?
+        var tiedLibraryArtistID: String?
+        var linksRevision = 0
+    }
+
+    private struct ResolvedLinks {
+        let request: Request
+        /// The library artist the links were read for: the page's own, or the one its service artist is tied to.
+        let linksArtistID: String
+        let links: AllstarrArtistLinks
+    }
+
+    private var request: Request {
+        Request(itemID: itemID, kind: kind, source: LibrarySourceID(
+            accountID: accounts?.currentAccountId, musicConnection: accounts?.currentMusicConnection
+        ), capabilities: accounts?.currentCapabilities, tiedLibraryArtistID: tiedLibraryArtistID, linksRevision: linksRevision)
+    }
+
+    private var providers: [AllstarrProvider] {
+        guard accounts?.currentMusicConnection?.isAllstarr == true else { return [] }
+        let request = request
+        let library = request.capabilities?.library?.provider
+        let origin = searchOrigin.flatMap { value in
+            value.source == request.source && value.hit.id == "\(kind.rawValue)-\(itemID)" ? value.origin : nil
+        }
+        var sources: [SearchResultSource] = []
+        if kind == .artist, let resolvedLinks,
+           resolvedLinks.request.itemID == request.itemID, resolvedLinks.request.source == request.source {
+            // The fresh links response supersedes search's older links, including any rejected identities.
+            if let library { sources.append(SearchResultSource(id: library.id, name: library.name)) }
+            sources += resolvedLinks.links.links.map { SearchResultSource(id: $0.source, name: $0.sourceName) }
+        } else if let origin {
+            sources = [origin] + (kind == .artist ? origin.alsoOn : [])
+        } else if let providerID = externalProviderID {
+            sources = [SearchResultSource(id: providerID)]
+        } else if !itemID.hasPrefix("ext-"), !itemID.hasPrefix("art_"), !itemID.hasPrefix("alb_"), let library {
+            sources = [SearchResultSource(id: library.id, name: library.name)]
+        }
+        var seen: Set<String> = []
+        var seenNames: Set<String> = []
+        return sources.compactMap { source in
+            // Allstarr is the aggregator label on a canonical artist, not another contributing catalog.
+            guard !source.id.isEmpty, source.id != "allstarr", seen.insert(source.id).inserted else { return nil }
+            let provider: AllstarrProvider
+            if let library, library.id == source.id {
+                provider = library
+            } else {
+                let icon = URL(string: "allstarr/v2/providers")?.appendingPathComponent(source.id).appendingPathComponent("icon")
+                provider = AllstarrProvider(
+                    id: source.id, name: source.name ?? ForYouFormatting.serviceProvider(source.id)?.name ?? source.id,
+                    iconURL: icon, glyphURL: icon?.appending(queryItems: [URLQueryItem(name: "variant", value: "glyph")])
+                )
+            }
+            // One service reached two ways (its own account and a relay) is still one service to the listener:
+            // an artist page listed Apple Music twice and Deezer twice.
+            guard seenNames.insert(provider.name.lowercased()).inserted else { return nil }
+            return provider
+        }
+    }
+
+    /// Older service IDs explicitly name their provider. Opaque v2 IDs are never decoded or guessed here.
+    private var externalProviderID: String? { Self.externalProviderID(of: itemID, kind: kind) }
+
+    static func externalProviderID(of itemID: String, kind: Kind) -> String? {
+        guard itemID.hasPrefix("ext-"), let marker = itemID.range(of: "-\(kind.rawValue)-") else { return nil }
+        let start = itemID.index(itemID.startIndex, offsetBy: 4)
+        guard marker.lowerBound > start else { return nil }
+        let provider = String(itemID[start..<marker.lowerBound])
+        return provider.isEmpty ? nil : provider
+    }
+
+    /// What a service item's page says when the service's own source failed: "JioSaavn didn't answer".
+    static func didNotAnswer(itemID: String, kind: Kind) -> String {
+        guard let provider = externalProviderID(of: itemID, kind: kind) else {
+            return String(localized: "The service didn't answer")
+        }
+        return String(localized: "\(ForYouFormatting.serviceName(provider)) didn't answer")
+    }
+
+    var body: some View {
+        let providers = providers
+        Group {
+            if !providers.isEmpty {
+                // One line, wrapping onto a second when there are many: as a column, seven services took seven
+                // rows above the artist's music.
+                DetailServicesFlow(spacing: 12, lineSpacing: 6) { labels(providers) }
+                .font(.caption)
+                .padding(.top, 8)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(String(localized: "Services: \(providers.map(\.name).joined(separator: ", "))"))
+            }
+        }
+        .task(id: request) {
+            let request = request
+            // A library artist's own links, or those of the library artist a service artist is proven to be.
+            let linksArtistID = tiedLibraryArtistID ?? (itemID.hasPrefix("ext-") ? nil : itemID)
+            // A reread after an answer keeps the line as it is until the new links arrive.
+            if resolvedLinks?.linksArtistID != linksArtistID || resolvedLinks?.request.source != request.source {
+                resolvedLinks = nil
+            }
+            guard kind == .artist, let linksArtistID,
+                  accounts?.currentMusicConnection?.isAllstarr == true,
+                  request.capabilities?.supports(.v2ArtistLinks) == true,
+                  let connection = accounts?.currentConnection else { return }
+            do {
+                let links = try await AllstarrService(connection: connection, capabilities: request.capabilities)
+                    .artistLinks(libraryArtistID: linksArtistID)
+                guard !Task.isCancelled, self.request == request, let links else { return }
+                resolvedLinks = ResolvedLinks(request: request, linksArtistID: linksArtistID, links: links)
+            } catch {
+                // Keep the provenance already supplied by search when the supplemental read is unavailable.
+            }
+        }
+    }
+
+    private func labels(_ providers: [AllstarrProvider]) -> some View {
+        ForEach(providers, id: \.id) { provider in
+            HStack(spacing: 5) {
+                SongProviderIcon(provider: provider, size: 20, style: iconStyle)
+                Text(provider.name).lineLimit(1)
+            }
+        }
+    }
+}
+
+/// Lays its labels out along a line and starts a new line when the next one doesn't fit.
+private struct DetailServicesFlow: Layout {
+    var spacing: CGFloat
+    var lineSpacing: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let lines = lines(in: proposal.width ?? .infinity, subviews)
+        return CGSize(
+            width: lines.map(\.width).max() ?? 0,
+            height: lines.map(\.height).reduce(0, +) + lineSpacing * CGFloat(max(0, lines.count - 1))
+        )
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        var y = bounds.minY
+        for line in lines(in: bounds.width, subviews) {
+            var x = bounds.minX
+            for index in line.indices {
+                let size = subviews[index].sizeThatFits(ProposedViewSize(width: bounds.width, height: nil))
+                subviews[index].place(
+                    at: CGPoint(x: x, y: y + (line.height - size.height) / 2), anchor: .topLeading,
+                    proposal: ProposedViewSize(size)
+                )
+                x += size.width + spacing
+            }
+            y += line.height + lineSpacing
+        }
+    }
+
+    private func lines(in width: CGFloat, _ subviews: Subviews) -> [(indices: [Int], width: CGFloat, height: CGFloat)] {
+        var lines: [(indices: [Int], width: CGFloat, height: CGFloat)] = []
+        for index in subviews.indices {
+            // A label wider than the whole line is held to it and truncates.
+            let size = subviews[index].sizeThatFits(ProposedViewSize(width: width, height: nil))
+            if var last = lines.last, last.width + spacing + size.width <= width {
+                last.indices.append(index)
+                last.width += spacing + size.width
+                last.height = max(last.height, size.height)
+                lines[lines.count - 1] = last
+            } else {
+                lines.append(([index], size.width, size.height))
+            }
+        }
+        return lines
+    }
+}

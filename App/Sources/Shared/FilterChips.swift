@@ -1,0 +1,47 @@
+import DesignSystem
+import SwiftUI
+
+/// A row of choices above what they change: Search's All, Songs, Lyrics, Albums
+/// and Artists; New releases' kinds; the periods, years and layers of the Listening pages. One capsule each, 36
+/// points high inside a 44-point target, the chosen one in the accent and bold. The row scrolls sideways when the
+/// choices don't fit, and takes the side margin of the page it is on.
+struct FilterChips<Value: Hashable>: View {
+    let options: [Value]
+    @Binding var selection: Value
+    var margin: CGFloat = 16
+    var unselectedFill = Color(.secondarySystemBackground)
+    /// False where a choice replaces the whole list under the chips at once.
+    var animates = true
+    let title: (Value) -> String
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @ScaledMetric(relativeTo: .subheadline) private var fontSize: CGFloat = 14
+
+    var body: some View {
+        ScrollView(.horizontal) {
+            HStack(spacing: 8) {
+                ForEach(options, id: \.self) { option in
+                    let isSelected = option == selection
+                    Button {
+                        withAnimation(animates && !reduceMotion ? SongbirdMotion.small : nil) { selection = option }
+                    } label: {
+                        Text(title(option))
+                            .font(.system(size: fontSize, weight: isSelected ? .bold : .semibold))
+                            .padding(.horizontal, 14)
+                            .frame(minHeight: 36)
+                            .foregroundStyle(isSelected ? SongbirdColor.onAccent : Color.primary)
+                            .background(isSelected ? SongbirdColor.accent : unselectedFill, in: .capsule)
+                            .frame(minHeight: 44)
+                            .contentShape(.capsule)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(title(option))
+                    .accessibilityAddTraits(isSelected ? [.isSelected] : [])
+                    // The 44-point target overlaps the rows above and below instead of pushing them away.
+                    .padding(.vertical, -4)
+                }
+            }
+            .padding(.horizontal, margin)
+        }
+        .scrollIndicators(.hidden)
+    }
+}

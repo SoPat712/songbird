@@ -1,0 +1,472 @@
+import SongbirdModels
+import DesignSystem
+import Observation
+import PlaybackEngine
+import Player
+import ServerKit
+import SwiftUI
+
+/// The queue's history, listener additions, remaining context and Autoplay songs. It opens on the
+/// upcoming songs; history sits above them, reached by scrolling up.
+struct QueueView: View {
+    var palette: ArtworkPalette?
+    /// Whether the queue pane is on screen; it can be mounted before it slides in.
+    var isPresented = true
+    var presentation: QueuePresentation? = nil
+    var showsNextCard = false
+    @Environment(PlayerController.self) private var player
+
+    var body: some View {
+        let _ = DebugBodyCount.tick("QueueView")
+        QueueContent(
+            queue: player.queue,
+            isLoadingAutoplay: player.isLoadingAutoplay,
+            isPresented: isPresented,
+            color: palette?.primaryText ?? .white,
+            background: palette?.background ?? ArtworkPalette.nowPlayingFallback.background,
+            onJump: player.jump,
+            onRemove: { player.remove($0) },
+            onMove: { player.move(entryID: $0, to: $1, at: $2) },
+            onClear: player.clearPlayingNext,
+            onShuffle: player.setShuffle,
+            onRepeat: player.setRepeat,
+            onAutoplay: player.setAutoplay,
+            presentation: presentation, showsNextCard: showsNextCard
+        )
+    }
+}
+
+struct QueueContent: View {
+    let queue: PlayQueue
+    var isLoadingAutoplay = false
+    var isPresented = true
+    let color: Color
+    let background: Color
+    let onJump: @MainActor (UUID) -> Void
+    let onRemove: @MainActor (UUID) -> Void
+    let onMove: @MainActor (UUID, PlayQueue.Section, Int) -> Void
+    let onClear: @MainActor () -> Void
+    let onShuffle: @MainActor (Bool) -> Void
+    let onRepeat: @MainActor (RepeatMode) -> Void
+    let onAutoplay: @MainActor (Bool) -> Void
+    var presentation: QueuePresentation? = nil
+    var showsNextCard = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(AccountManager.self) private var accounts: AccountManager?
+    @State private var localPresentation = QueuePresentation()
+
+    private var displayed: PlayQueue { state.queue ?? queue }
+    private var state: QueuePresentation { presentation ?? localPresentation }
+
+    var body: some View {
+        VStack(spacing: showsNextCard ? 0 : 12) {
+            if !showsNextCard {
+                QueueButtons(
+                    queue: queue, color: color,
+                    onShuffle: onShuffle, onRepeat: onRepeat, onAutoplay: onAutoplay
+                )
+                .padding(.horizontal, 20)
+            }
+            QueueCollectionView(
+                queue: displayed, decision: state.decision, animatesList: state.animatesList,
+                autoplayRows: accounts?.musicFeatures.showsRadio == false ? [] : displayed.autoplay,
+                showsAutoplay: displayed.isAutoplayOn && accounts?.musicFeatures.showsRadio != false,
+                isLoadingAutoplay: state.isLoadingAutoplay && displayed.isAutoplayOn && isPresented,
+                reducesMotion: state.reducesMotion,
+                isPresented: isPresented, color: color, background: background, onJump: onJump,
+                onRemove: { remove([$0]) }, onMove: move, onClear: clear,
+                showsNextCard: showsNextCard,
+                onShuffle: onShuffle, onRepeat: onRepeat, onAutoplay: onAutoplay
+            )
+        }
+        .onChange(of: queue, initial: true) { updatePresentation() }
+        .onChange(of: isLoadingAutoplay) { updatePresentation() }
+        .onChange(of: isPresented) { updatePresentation() }
+        .onChange(of: reduceMotion) { updatePresentation() }
+    }
+
+    private func updatePresentation() {
+        if presentation == nil {
+            localPresentation.update(
+                queue, isLoadingAutoplay: isLoadingAutoplay, isPresented: isPresented, reduceMotion: reduceMotion
+            )
+        }
+    }
+
+    private func clear() {
+        var next = displayed
+        next.clearPlayingNext()
+        state.update(next, isPresented: isPresented, reduceMotion: reduceMotion)
+        onClear()
+    }
+
+    private func move(_ moves: [QueueListOrder.Move]) {
+        // The native drop must update the presentation before the player's next publication.
+        var next = displayed
+        for move in moves { next.move(move.entryID, to: move.section, at: move.index) }
+        state.update(next, isPresented: isPresented, reduceMotion: reduceMotion)
+        for move in moves { onMove(move.entryID, move.section, move.index) }
+    }
+
+    private func remove(_ entryIDs: [UUID]) {
+        var next = displayed
+        next.remove(Set(entryIDs))
+        state.update(next, isPresented: isPresented, reduceMotion: reduceMotion)
+        for entryID in entryIDs { onRemove(entryID) }
+    }
+}
+
+/// Keeps playback changes in one animation transaction shared by the header and the list.
+@MainActor
+@Observable
+final class QueuePresentation {
+    static let spring: Animation = SongbirdMotion.large
+
+    private(set) var queue: PlayQueue?
+    private(set) var decision = QueueTransitionDecision.crossfade
+    private(set) var animatesList = true
+    private(set) var reducesMotion = false
+    /// Whether Autoplay's placeholders show. It changes in the same step as the queue: read from the player beside
+    /// an older queue, the placeholders left a moment before the songs came, and the Autoplay row went with them
+    /// and came back.
+    private(set) var isLoadingAutoplay = false
+    /// Set as a sideways swipe brings a song in: its title has already arrived with the finger, so the header's own
+    /// slide is skipped for that one change.
+    @ObservationIgnored var arrivesBySwipe = false
+    private(set) var headerArrivedBySwipe = false
+
+    /// A drop, a removal and Clear change only the queue and leave `isLoadingAutoplay` out.
+    func update(_ next: PlayQueue, isLoadingAutoplay: Bool? = nil, isPresented: Bool, reduceMotion: Bool) {
+        let loading = isLoadingAutoplay ?? self.isLoadingAutoplay
+        let swiped = arrivesBySwipe
+        arrivesBySwipe = false
+        guard let previous = queue, isPresented else {
+            var transaction = Transaction()
+            transaction.disablesAnimations = true
+            withTransaction(transaction) {
+                decision = .crossfade
+                reducesMotion = reduceMotion
+                animatesList = false
+                queue = next
+                self.isLoadingAutoplay = loading
+            }
+            return
+        }
+        guard previous != next || reducesMotion != reduceMotion || self.isLoadingAutoplay != loading else { return }
+        let nextDecision = reduceMotion ? .crossfade : QueueTransitionDecision(from: previous, to: next)
+
+        // No delayed song snapshot or cleanup: another skip retargets these same identities immediately.
+        // Autoplay's songs arrive and leave in this one step as well, so the card, the Autoplay row and the songs
+        // move together. They used to come and go a row at a time.
+        withAnimation(Self.spring) {
+            decision = nextDecision
+            headerArrivedBySwipe = swiped
+            reducesMotion = reduceMotion
+            // The collection view uses fades for jumps and Reduce Motion.
+            animatesList = true
+            queue = next
+            self.isLoadingAutoplay = loading
+        }
+    }
+}
+
+/// Queue controls use labeled pills in the roomy layout and circles beside the portrait list's heading.
+struct QueueButtons: View {
+    let queue: PlayQueue
+    let color: Color
+    let onShuffle: @MainActor (Bool) -> Void
+    let onRepeat: @MainActor (RepeatMode) -> Void
+    let onAutoplay: @MainActor (Bool) -> Void
+    var compact = false
+    @Environment(AccountManager.self) private var accounts: AccountManager?
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    var body: some View {
+        let layout = dynamicTypeSize.isAccessibilitySize && !compact
+            ? AnyLayout(VStackLayout(spacing: 8))
+            : AnyLayout(HStackLayout(spacing: compact ? 0 : 8))
+        GlassEffectContainer(spacing: 8) {
+            layout {
+                QueueControlButton(title: String(localized: "Shuffle"), symbol: "shuffle", selected: queue.isShuffled, color: color, compact: compact) {
+                    onShuffle(!queue.isShuffled)
+                }
+                QueueControlButton(
+                    title: repeatTitle, symbol: queue.repeatMode == .one ? "repeat.1" : "repeat",
+                    selected: queue.repeatMode != .off, color: color, value: repeatValue, compact: compact
+                ) { onRepeat(nextRepeatMode) }
+                if accounts?.musicFeatures.showsRadio != false {
+                    QueueControlButton(title: String(localized: "Autoplay"), symbol: "infinity", selected: queue.isAutoplayOn, color: color, compact: compact) {
+                        onAutoplay(!queue.isAutoplayOn)
+                    }
+                }
+            }
+        }
+    }
+
+    private var repeatTitle: String {
+        switch queue.repeatMode {
+        case .off: String(localized: "Repeat")
+        case .all: String(localized: "Repeat All")
+        case .one: String(localized: "Repeat One")
+        }
+    }
+
+    private var repeatValue: String {
+        switch queue.repeatMode {
+        case .off: String(localized: "Off")
+        case .all: String(localized: "Repeat all")
+        case .one: String(localized: "Repeat one")
+        }
+    }
+
+    private var nextRepeatMode: RepeatMode {
+        switch queue.repeatMode {
+        case .off: .all
+        case .all: .one
+        case .one: .off
+        }
+    }
+}
+
+private struct QueueControlButton: View {
+    let title: String
+    let symbol: String
+    let selected: Bool
+    let color: Color
+    var value: String? = nil
+    var compact = false
+    let action: @MainActor () -> Void
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var presses = 0
+
+    var body: some View {
+        Group {
+            if compact { roundButton } else { button }
+        }
+            .foregroundStyle(color)
+            .sensoryFeedback(.selection, trigger: presses)
+            .accessibilityLabel(symbol == "repeat.1" || symbol == "repeat" ? String(localized: "Repeat") : title)
+            .accessibilityValue(value ?? (selected ? String(localized: "On") : String(localized: "Off")))
+            .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
+    private var roundButton: some View {
+        Button {
+            withAnimation(reduceMotion ? SongbirdMotion.quickOut : SongbirdMotion.list) {
+                presses += 1
+                action()
+            }
+        } label: {
+            Image(systemName: symbol)
+                .font(.subheadline.weight(.semibold))
+                .contentTransition(reduceMotion ? .opacity : .symbolEffect(.replace))
+                .foregroundStyle(selected ? SongbirdColor.onAccent : color.opacity(0.85))
+                .frame(width: 32, height: 32)
+                .background(selected ? SongbirdColor.accent : .clear, in: .circle)
+                .glassEffect(.regular.tint(selected ? SongbirdColor.accent : color.opacity(0.13)).interactive(), in: .circle)
+                .frame(width: 44, height: 44)
+                .contentShape(.rect)
+                .accessibilityHidden(true)
+        }
+        .buttonStyle(.plain)
+    }
+
+    private var button: some View {
+        Button {
+            withAnimation(reduceMotion ? SongbirdMotion.quickOut : SongbirdMotion.list) {
+                presses += 1
+                action()
+            }
+        } label: {
+            HStack(spacing: 6) {
+                Image(systemName: symbol)
+                    .contentTransition(reduceMotion ? .opacity : .symbolEffect(.replace))
+                    .symbolEffect(.bounce, options: .speed(1.3), value: presses)
+                    .symbolEffectsRemoved(reduceMotion)
+                    .accessibilityHidden(true)
+                Text(title)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .font(.footnote.weight(selected ? .bold : .semibold))
+            .padding(.horizontal, 4)
+            .frame(maxWidth: .infinity, minHeight: 44)
+            .background(selected ? SongbirdColor.accent : .clear, in: .capsule)
+            .glassEffect(.regular.tint(selected ? SongbirdColor.accent : color.opacity(0.14)).interactive(), in: .capsule)
+        }
+        .buttonStyle(.plain)
+        .frame(maxWidth: .infinity)
+    }
+}
+
+/// Only compositing changes during a song slide; the header and rows share the latest transaction.
+struct QueueSongTransition: Transition {
+    let presentation: QueuePresentation
+    var entryID: UUID? = nil
+    var isHeader = false
+
+    func body(content: Content, phase: TransitionPhase) -> some View {
+        // A header whose song a swipe brought in changes in place: its lines are already where they belong.
+        let swiped = isHeader && presentation.headerArrivedBySwipe
+        return content
+            .offset(y: swiped ? 0 : offset(for: phase))
+            .opacity(phase.isIdentity ? 1 : 0)
+            .transaction { if swiped { $0.animation = nil } }
+            .allowsHitTesting(phase.isIdentity)
+            .accessibilityHidden(!phase.isIdentity)
+    }
+
+    private func offset(for phase: TransitionPhase) -> CGFloat {
+        guard !phase.isIdentity, !presentation.reducesMotion else { return 0 }
+        switch presentation.decision.direction {
+        case .forward:
+            if isHeader { return phase == .willAppear ? 24 : -24 }
+            return entryID == presentation.decision.rowID && phase == .didDisappear ? -24 : 0
+        case .backward:
+            if isHeader { return phase == .willAppear ? -24 : 24 }
+            return entryID == presentation.decision.rowID && phase == .willAppear ? -24 : 0
+        case .crossfade:
+            return 0
+        }
+    }
+}
+
+/// Actions resolve against the current queue; only changed content or positions rebuild a row.
+struct QueueSongRow: View, Equatable {
+    let entry: QueueEntry
+    let color: Color
+    let onJump: @MainActor () -> Void
+    var section: PlayQueue.Section? = nil
+    var moveActions = QueueRowMoveActions()
+    /// Touch and hold opens the standard song menu; off where its accounts, player and router aren't provided.
+    var showsSongMenu = false
+    @Environment(\.usesTabletLayout) private var usesTabletLayout
+
+    nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.entry == rhs.entry && lhs.color == rhs.color && lhs.section == rhs.section
+            && lhs.showsSongMenu == rhs.showsSongMenu
+    }
+
+    var body: some View {
+        let song = LibraryTrack(track: entry.track)
+        Group {
+            if showsSongMenu {
+                // The menu brings the row's facts and its Song Details action with it.
+                button(song).songContextMenu(song, swipes: [])
+            } else {
+                button(song).modifier(SongRowFactsAccessibility(song: song, showsDetailsAction: true))
+            }
+        }
+        .modifier(LovedSongMark(song: song))
+        .modifier(moveActions)
+    }
+
+    private func button(_ song: LibraryTrack) -> some View {
+        Button(action: onJump) {
+            HStack(spacing: 12) {
+                ArtworkImage(url: entry.track.artworkURL, item: entry.track.coverItem, cornerRadius: SongbirdRadius.coverRow)
+                    .frame(width: 42, height: 42)
+                    .songCoverDownloadBadge(itemId: entry.track.id)
+                VStack(alignment: .leading, spacing: 0) {
+                    HStack(alignment: .firstTextBaseline, spacing: 6) {
+                        Text(MediaTitleFormatting.song(entry.track.title))
+                            .font(.subheadline.weight(.semibold))
+                            .lineLimit(1)
+                        SongTitleExplicitMark(itemId: entry.track.id, isExplicit: song.isExplicit)
+                    }
+                    // In History, a song Autoplay chose says so with Autoplay's own sign.
+                    let subtitle = Text(SongRowFormatting.subtitle(MediaTitleFormatting.artist(entry.track.artist), duration: entry.track.duration))
+                    (chosenByAutoplay ? Text("\(Image(systemName: "infinity")) ") + subtitle : subtitle)
+                        .font(.footnote)
+                        .foregroundStyle(color.opacity(0.65))
+                        .lineLimit(1)
+                }
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                SongRowAccessories(itemId: entry.track.id, song: song, marksOwnSongs: true)
+            }
+            .padding(.vertical, 6)
+            .frame(maxWidth: .infinity, minHeight: 54, alignment: .leading)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .hoverEffect(.highlight, isEnabled: usesTabletLayout)
+        .accessibilityLabel("Play \(MediaTitleFormatting.song(entry.track.title)), \(SongRowFormatting.subtitle(MediaTitleFormatting.artist(entry.track.artist), duration: entry.track.duration))")
+        .accessibilityHint(chosenByAutoplay ? Text("Chosen by Autoplay") : Text(""))
+    }
+
+    /// A played song (History has no section) that Autoplay added.
+    private var chosenByAutoplay: Bool { section == nil && entry.origin == .autoplay }
+}
+
+struct QueueRowMoveActions: ViewModifier {
+    var up: (@MainActor () -> Void)? = nil
+    var down: (@MainActor () -> Void)? = nil
+    var playingNext: (@MainActor () -> Void)? = nil
+    var continuePlaying: (@MainActor () -> Void)? = nil
+    /// The Add to Queue swipe: the end of the listener's own queue. It does nothing for a row already there.
+    var addToQueue: (@MainActor () -> Void)? = nil
+    var remove: (@MainActor () -> Void)? = nil
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if let up, let down, let playingNext, let continuePlaying, let addToQueue, let remove {
+            content
+                .accessibilityAction(named: "Move Up") { up() }
+                .accessibilityAction(named: "Move Down") { down() }
+                .accessibilityAction(named: "Move to Playing Next") { playingNext() }
+                .accessibilityAction(named: "Move to Continue Playing") { continuePlaying() }
+                .accessibilityAction(named: "Add to Queue") { addToQueue() }
+                .accessibilityAction(named: "Remove") { remove() }
+        } else {
+            content
+        }
+    }
+}
+
+/// Hands queue changes, the queue page appearing and Reduce Motion to the shared presentation. Kept out of Now
+/// Playing's long modifier chain, which the compiler can't type-check in reasonable time with these added.
+struct QueuePresentationSync: ViewModifier {
+    let presentation: QueuePresentation
+    let queue: PlayQueue
+    var isLoadingAutoplay = false
+    let isPresented: Bool
+    let reduceMotion: Bool
+    @Environment(\.displayScale) private var displayScale
+
+    private struct ArtworkRequest: Hashable {
+        let urls: [URL]
+        let pixelSize: Int
+    }
+
+    private var artworkRequest: ArtworkRequest {
+        var urls: [URL] = []
+        if isPresented {
+            let upcoming = [queue.playingNext, queue.continuePlaying, queue.autoplay].lazy.joined().prefix(3)
+            let entries = [queue.current, queue.history.last].compactMap { $0 } + Array(upcoming)
+            for entry in entries {
+                if let url = entry.track.artworkURL, !urls.contains(url) { urls.append(url) }
+            }
+        }
+        return ArtworkRequest(urls: urls, pixelSize: max(1, Int(NowPlayingCoverGeometry.compactSide * displayScale)))
+    }
+
+    func body(content: Content) -> some View {
+        content
+            .onChange(of: queue, initial: true) { update() }
+            .onChange(of: isLoadingAutoplay) { update() }
+            .onChange(of: isPresented) { update() }
+            .onChange(of: reduceMotion) { update() }
+            .task(id: artworkRequest) {
+                let request = artworkRequest
+                // A 42-point row can occupy a smaller image-cache bucket than the 56-point header.
+                for url in request.urls {
+                    guard !Task.isCancelled else { return }
+                    _ = try? await ArtworkPipeline.shared.decodedImage(for: url, pixelSize: request.pixelSize)
+                }
+            }
+    }
+
+    private func update() {
+        presentation.update(queue, isLoadingAutoplay: isLoadingAutoplay, isPresented: isPresented, reduceMotion: reduceMotion)
+    }
+}

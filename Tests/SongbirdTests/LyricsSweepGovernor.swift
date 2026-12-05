@@ -1,0 +1,1 @@
+../../App/Sources/NowPlaying/LyricsSweepGovernor.swift

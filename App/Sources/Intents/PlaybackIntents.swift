@@ -1,0 +1,208 @@
+import SongbirdModels
+import AppIntents
+import Foundation
+import PlaybackEngine
+import Player
+import ServerKit
+
+/// Connects background playback intents to the same player used by the app's screens.
+@MainActor
+final class SongbirdIntentRuntime {
+    static let shared = SongbirdIntentRuntime()
+    private(set) var accounts: AccountManager?
+    private(set) var player: PlayerController?
+    private(set) var pins: PinnedPlaylists?
+    /// The main screen's song facts, so a song Siri saves shows as saved there too.
+    weak var itemFacts: ItemFactsStore?
+    private var writer: WidgetSnapshotWriter?
+    private var loadSession: (@MainActor @Sendable () async -> Void)?
+    private var loadingSession: Task<Void, Never>?
+    private var launchLoadRequested = false
+    let playbackCoordinator = LibraryPlaybackCoordinator()
+
+    func prepare(loadingSession: @escaping @MainActor @Sendable () async -> Void) {
+        loadSession = loadingSession
+        if launchLoadRequested { startLoadingSession() }
+    }
+
+    /// Background launches need the session even when SwiftUI never creates a window.
+    func startLoadingSession() {
+        launchLoadRequested = true
+        guard loadingSession == nil, let loadSession else { return }
+        loadingSession = Task {
+            await loadSession()
+            loadingSession = nil
+        }
+    }
+
+    func configure(accounts: AccountManager, player: PlayerController, pins: PinnedPlaylists, writer: WidgetSnapshotWriter) {
+        self.accounts = accounts
+        self.player = player
+        self.pins = pins
+        self.writer = writer
+    }
+
+    func ready() async throws -> (AccountManager, PlayerController) {
+        startLoadingSession()
+        let deadline = ContinuousClock.now.advanced(by: .seconds(6))
+        var requestedAccounts: AccountManager?
+        while true {
+            try Task.checkCancellation()
+            if let accounts, let player {
+                if accounts.isLoaded {
+                    guard let accountID = accounts.currentAccountId,
+                          !accounts.pendingSignOuts.contains(accountID) else { throw PlaybackIntentError.signedOut }
+                    if player.accountId == accountID,
+                       accounts.currentMusicConnection != nil || accounts.currentReachability.isResolved {
+                        return (accounts, player)
+                    }
+                } else if requestedAccounts !== accounts {
+                    requestedAccounts = accounts
+                    // Shared launch work can finish for the app even after this request's deadline.
+                    Task { await accounts.load(waitForCapabilityRefresh: false) }
+                } else if accounts.loadFailed {
+                    throw PlaybackIntentError.unavailable
+                }
+            }
+            guard ContinuousClock.now < deadline else { throw PlaybackIntentError.unavailable }
+            try await Task.sleep(for: .milliseconds(50))
+        }
+    }
+
+    func publish() async { await writer?.flush() }
+
+    func connection() async throws -> (UUID, MusicAccountConnection) {
+        let (accounts, _) = try await ready()
+        guard let id = accounts.currentAccountId, let connection = accounts.currentMusicConnection else {
+            throw PlaybackIntentError.offline
+        }
+        return (id, connection)
+    }
+
+    func isCurrent(_ id: UUID, connection: MusicAccountConnection) -> Bool {
+        accounts?.currentAccountId == id && accounts?.currentMusicConnection?.baseURL == connection.baseURL
+            && accounts?.currentMusicConnection?.userId == connection.userId
+    }
+}
+
+enum PlaybackIntentError: LocalizedError {
+    case unavailable, signedOut, offline, empty, changedAccount, missingPlaylist
+
+    var errorDescription: String? {
+        switch self {
+        case .unavailable: String(localized: "Open Songbird to set up playback.")
+        case .signedOut: String(localized: "Sign in to a music server in Songbird first.")
+        case .offline: String(localized: "Your music server is unavailable. Try again when it is connected.")
+        case .empty: String(localized: "There are no songs to play.")
+        case .changedAccount: String(localized: "The account changed. Please try again.")
+        case .missingPlaylist: String(localized: "This playlist belongs to another account or is no longer available.")
+        }
+    }
+}
+
+/// The matching declaration in the widget extension dispatches execution to this app process.
+struct TogglePlaybackIntent: AudioPlaybackIntent {
+    static let title: LocalizedStringResource = "Play or pause Songbird"
+
+    @MainActor
+    func perform() async throws -> some IntentResult {
+        let (_, player) = try await SongbirdIntentRuntime.shared.ready()
+        await player.waitForQueueRestoration()
+        guard player.currentTrack != nil else { throw PlaybackIntentError.empty }
+        player.togglePlayPause()
+        await SongbirdIntentRuntime.shared.publish()
+        return .result()
+    }
+}
+
+/// Sets playback to the Control Center toggle's requested value.
+struct SetPlaybackIntent: AudioPlaybackIntent, SetValueIntent {
+    static let title: LocalizedStringResource = "Set Songbird playback"
+    @Parameter(title: LocalizedStringResource("Playing", comment: "Whether audio playback is active.")) var value: Bool
+
+    init() {}
+    init(value: Bool) { self.value = value }
+
+    @MainActor
+    func perform() async throws -> some IntentResult {
+        let (_, player) = try await SongbirdIntentRuntime.shared.ready()
+        if value {
+            await player.waitForQueueRestoration()
+            guard player.currentTrack != nil else { throw PlaybackIntentError.empty }
+            player.resume()
+        } else {
+            player.pause()
+        }
+        await SongbirdIntentRuntime.shared.publish()
+        return .result()
+    }
+}
+
+struct PauseSongbirdIntent: AudioPlaybackIntent {
+    static let title: LocalizedStringResource = "Pause Songbird"
+    static let description = IntentDescription("Pause the current song in Songbird.")
+
+    @MainActor
+    func perform() async throws -> some IntentResult {
+        let (_, player) = try await SongbirdIntentRuntime.shared.ready()
+        player.pause()
+        await SongbirdIntentRuntime.shared.publish()
+        return .result()
+    }
+}
+
+struct NextSongIntent: AudioPlaybackIntent {
+    static let title: LocalizedStringResource = "Next song in Songbird"
+    static let description = IntentDescription("Skip to the next song in Songbird's queue.")
+
+    @MainActor
+    func perform() async throws -> some IntentResult {
+        let (_, player) = try await SongbirdIntentRuntime.shared.ready()
+        guard player.currentTrack != nil else { throw PlaybackIntentError.empty }
+        player.next()
+        await SongbirdIntentRuntime.shared.publish()
+        return .result()
+    }
+}
+
+struct WhatsPlayingIntent: AudioPlaybackIntent {
+    static let title: LocalizedStringResource = "What's playing in Songbird"
+    static let description = IntentDescription("Get the current song's title and artist.")
+
+    @MainActor
+    func perform() async throws -> some IntentResult & ReturnsValue<String> & ProvidesDialog {
+        let (_, player) = try await SongbirdIntentRuntime.shared.ready()
+        guard let track = player.currentTrack else {
+            return .result(value: String(localized: "Nothing is playing."), dialog: "Nothing is playing in Songbird.")
+        }
+        let description = String(localized: "\(MediaTitleFormatting.song(track.title)) by \(MediaTitleFormatting.artist(track.artist))")
+        return .result(value: description, dialog: "\(MediaTitleFormatting.song(track.title)) by \(MediaTitleFormatting.artist(track.artist)).")
+    }
+}
+
+struct ShuffleLibraryIntent: AudioPlaybackIntent {
+    static let title: LocalizedStringResource = "Shuffle my library in Songbird"
+    static let description = IntentDescription("Shuffle all songs in the current account's library.")
+
+    @MainActor
+    func perform() async throws -> some IntentResult {
+        try await SongbirdIntentRuntime.shared.shuffleLibrary()
+        return .result()
+    }
+}
+
+extension SongbirdIntentRuntime {
+    /// Uses the same library shuffle for shortcuts and Siri, including downloaded songs while offline.
+    func shuffleLibrary() async throws {
+        let result = await SiriMediaLibrary.shared.play(SiriPlayRequest(
+            items: [.media(.library)], query: nil, location: .now, shuffle: true, repeatMode: .unspecified
+        ))
+        switch result {
+        case .success: return
+        case .failure(.signedOut): throw PlaybackIntentError.signedOut
+        case .failure(.notFound): throw PlaybackIntentError.empty
+        case .failure(.unavailable): throw PlaybackIntentError.offline
+        case .failure(.unsupported): throw PlaybackIntentError.unavailable
+        }
+    }
+}

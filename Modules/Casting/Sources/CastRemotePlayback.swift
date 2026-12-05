@@ -1,0 +1,448 @@
+import SongbirdModels
+import CastKit
+import Foundation
+import PlaybackEngine
+import Player
+import ServerKit
+
+@MainActor
+final class CastRemotePlayback: RemotePlaybackTarget {
+    let deviceName: String
+    var onUpdate: (@MainActor (RemotePlaybackState) -> Void)?
+    var onDisconnect: (@MainActor () -> Void)?
+    var onStop: (@MainActor () -> Void)?
+    var onFailure: (@MainActor () -> Void)?
+    var onVolumeChange: (@MainActor (Float?) -> Void)?
+
+    private var session: any CastPlaybackSession
+    private let makeMedia: @Sendable (PlayableTrack) async throws -> CastMedia
+    private var queue: RemotePlaybackQueue?
+    private var loadedEntries: [UUID] = []
+    private var loadTask: Task<Void, Never>?
+    private var appendTask: Task<Void, Never>?
+    private var commandTask: Task<Void, Never>?
+    private var progressTask: Task<Void, Never>?
+    private var statusTask: Task<Void, Never>?
+    private var receiverTask: Task<Void, Never>?
+    private var volumeTask: Task<Void, Never>?
+    private var mediaStatus: CastMediaStatus?
+    private var statusTime = ContinuousClock.now
+    private var volume: Float?
+    private var deviceVolume: Double?
+    private var originalDeviceVolume: Double?
+    private var awaitingLoad = false
+    private var appending = false
+    private var stopped = false
+    private var suspended = false
+    private var wantsPlayback = false
+    private var pendingPlayIntent: Bool?
+    private var pendingPosition: TimeInterval?
+    private var pendingSeek: TimeInterval?
+    private var lastState: RemotePlaybackState?
+    private var finishedRevision: UUID?
+    private var failureReported = false
+
+    convenience init(session: any CastPlaybackSession, deviceName: String, connection: JellyfinConnection) {
+        self.init(session: session, deviceName: deviceName, musicConnection: MusicAccountConnection(connection))
+    }
+
+    convenience init(session: any CastPlaybackSession, deviceName: String, musicConnection: MusicAccountConnection) {
+        let streams = CastStreamBuilder(musicConnection: musicConnection)
+        self.init(session: session, deviceName: deviceName) { track in
+            let stream = try await streams.stream(for: track)
+            return CastMedia(
+                contentID: stream.url.absoluteString,
+                contentType: stream.contentType, title: track.title, artist: track.artist,
+                album: track.album, images: try streams.artworkURL(for: track).map { [$0] } ?? [],
+                duration: track.duration.flatMap { $0.isFinite && $0 > 0 ? $0 : nil }
+            )
+        }
+    }
+
+    init(
+        session: any CastPlaybackSession, deviceName: String,
+        makeMedia: @escaping @Sendable (PlayableTrack) async throws -> CastMedia
+    ) {
+        self.session = session
+        self.deviceName = deviceName
+        self.makeMedia = makeMedia
+        observeSession()
+        progressTask = Task { [weak self] in
+            while !Task.isCancelled {
+                do { try await Task.sleep(for: .seconds(1)) }
+                catch { return }
+                self?.captureState()
+            }
+        }
+    }
+
+    deinit {
+        loadTask?.cancel()
+        appendTask?.cancel()
+        commandTask?.cancel()
+        progressTask?.cancel()
+        statusTask?.cancel()
+        receiverTask?.cancel()
+        volumeTask?.cancel()
+    }
+
+    func load(_ queue: RemotePlaybackQueue) {
+        guard !stopped else { return }
+        let previousLoad = loadTask
+        let previousAppend = appendTask
+        let previousCommand = commandTask
+        previousLoad?.cancel()
+        previousAppend?.cancel()
+        previousCommand?.cancel()
+        appending = false
+        awaitingLoad = true
+        finishedRevision = nil
+        failureReported = false
+        self.queue = queue
+        mediaStatus = nil
+        lastState = nil
+        wantsPlayback = queue.isPlaying
+        pendingPlayIntent = queue.isPlaying
+        pendingPosition = queue.position
+        pendingSeek = nil
+        loadedEntries = []
+        guard !suspended else { return }
+        let entries = Array(queue.entries.prefix(queue.repeatMode == .one ? 1 : 11))
+        let session = session
+        loadTask = Task { [weak self] in
+            await previousLoad?.value
+            await previousAppend?.value
+            await previousCommand?.value
+            guard let self else { return }
+            do {
+                guard !entries.isEmpty else {
+                    try await session.stop()
+                    self.awaitingLoad = false
+                    return
+                }
+                let items = try await self.makeItems(entries, revision: queue.revision, initialAutoplay: self.wantsPlayback)
+                try Task.checkCancellation()
+                guard self.queue?.revision == queue.revision, !self.stopped else { return }
+                let start = self.pendingPosition ?? queue.position
+                self.pendingPosition = nil
+                self.loadedEntries = entries.map(\.id)
+                try await session.loadQueue(items, startIndex: 0, currentTime: start)
+                try Task.checkCancellation()
+                guard self.queue?.revision == queue.revision, !self.stopped else { return }
+                self.awaitingLoad = false
+                if let position = self.pendingPosition {
+                    self.pendingPosition = nil
+                    self.seek(to: position)
+                } else {
+                    self.sendPlayIntent()
+                }
+                self.captureState()
+                if let latest = self.queue { self.updateQueue(latest) }
+            } catch is CancellationError {
+            } catch {
+                guard self.queue?.revision == queue.revision, !Task.isCancelled, !self.suspended else { return }
+                self.fail()
+            }
+        }
+    }
+
+    func updateQueue(_ queue: RemotePlaybackQueue) {
+        guard !stopped, self.queue?.revision == queue.revision else { return }
+        self.queue = queue
+        guard !suspended, queue.repeatMode != .one, !awaitingLoad, !appending,
+              let currentID = lastState?.entryID ?? queue.entries.first?.id,
+              let currentIndex = loadedEntries.firstIndex(of: currentID),
+              loadedEntries.count - currentIndex - 1 < 20,
+              let lastID = loadedEntries.last,
+              let lastIndex = queue.entries.firstIndex(where: { $0.id == lastID }) else { return }
+        let additions = Array(queue.entries.dropFirst(lastIndex + 1).prefix(10))
+        guard !additions.isEmpty else { return }
+        appending = true
+        let session = session
+        appendTask = Task { [weak self] in
+            guard let self else { return }
+            do {
+                let items = try await self.makeItems(additions, revision: queue.revision)
+                try Task.checkCancellation()
+                guard self.queue?.revision == queue.revision, !self.stopped else { return }
+                try await session.insertQueueItems(items)
+                try Task.checkCancellation()
+                guard self.queue?.revision == queue.revision, !self.stopped else { return }
+                self.loadedEntries.append(contentsOf: additions.map(\.id))
+                self.appending = false
+                if let latest = self.queue { self.updateQueue(latest) }
+            } catch is CancellationError {
+            } catch {
+                guard self.queue?.revision == queue.revision, !Task.isCancelled, !self.suspended else { return }
+                self.appending = false
+                self.fail()
+            }
+        }
+    }
+
+    func play() {
+        wantsPlayback = true
+        pendingPlayIntent = true
+        sendPlayIntent()
+    }
+
+    func pause() {
+        wantsPlayback = false
+        pendingPlayIntent = false
+        sendPlayIntent()
+    }
+
+    private func sendPlayIntent() {
+        guard !stopped, !suspended, !awaitingLoad, let revision = queue?.revision else { return }
+        let playing = wantsPlayback
+        enqueue { [weak self] session in
+            if playing { try await session.play() }
+            else { try await session.pause() }
+            guard let self, self.queue?.revision == revision else { return }
+            self.captureState()
+        }
+    }
+
+    func seek(to seconds: TimeInterval) {
+        guard !stopped, seconds.isFinite, seconds >= 0, let revision = queue?.revision else { return }
+        pendingSeek = seconds
+        guard !awaitingLoad, !suspended else {
+            pendingPosition = seconds
+            return
+        }
+        let playing = wantsPlayback
+        enqueue { [weak self] session in
+            try await session.seek(to: seconds, resumeState: playing ? .play : .pause)
+            guard let self, self.queue?.revision == revision else { return }
+            self.captureState()
+        }
+    }
+
+    func setVolume(_ volume: Float, rampDuration: TimeInterval) {
+        guard !stopped, !suspended else { return }
+        volumeTask?.cancel()
+        let target = Double(CastStreamVolume.clamped(volume))
+        let stream = mediaStatus?.supportsStreamVolume == true
+        if !stream, originalDeviceVolume == nil { originalDeviceVolume = deviceVolume }
+        // A speaker with an unknown original level could not be restored after fading.
+        guard stream || originalDeviceVolume != nil else { return }
+        let initial = stream ? Double(self.volume ?? 1) : (deviceVolume ?? originalDeviceVolume ?? 1)
+        let final = stream ? target : target * (originalDeviceVolume ?? initial)
+        let seconds = rampDuration.isFinite ? min(60, max(0, rampDuration)) : 0
+        let session = session
+        volumeTask = Task { [weak self] in
+            let steps = seconds > 0 ? max(1, Int((seconds * 5).rounded(.up))) : 1
+            do {
+                for step in 1...steps {
+                    if seconds > 0 { try await Task.sleep(for: .seconds(seconds / Double(steps))) }
+                    try Task.checkCancellation()
+                    let level = initial + (final - initial) * Double(step) / Double(steps)
+                    if stream { try await session.setStreamVolume(level) }
+                    else { try await session.setVolume(level) }
+                    guard let self, !self.stopped else { return }
+                    if stream { self.updateVolume(Float(level)) }
+                    else { self.deviceVolume = level }
+                }
+            } catch is CancellationError {
+            } catch { self?.fail() }
+        }
+    }
+
+    func stop() {
+        guard !stopped else { return }
+        let session = session
+        let restore = originalDeviceVolume
+        let fade = volumeTask
+        let loading = loadTask
+        let appending = appendTask
+        let command = commandTask
+        detach()
+        Task { [self] in
+            await fade?.value
+            await loading?.value
+            await appending?.value
+            await command?.value
+            try? await session.stop()
+            if let restore { try? await session.setVolume(restore) }
+            onStop?()
+        }
+    }
+
+    func detach() {
+        stopped = true
+        loadTask?.cancel()
+        appendTask?.cancel()
+        commandTask?.cancel()
+        progressTask?.cancel()
+        statusTask?.cancel()
+        receiverTask?.cancel()
+        volumeTask?.cancel()
+        updateVolume(nil)
+    }
+
+    func sessionEnded() {
+        captureState()
+        if let lastState {
+            onUpdate?(RemotePlaybackState(
+                revision: lastState.revision, entryID: lastState.entryID, position: lastState.position,
+                duration: lastState.duration, status: .paused, isPlaying: false
+            ))
+        }
+        detach()
+        onDisconnect?()
+    }
+
+    func suspendConnection() {
+        captureState(extrapolate: false)
+        suspended = true
+        statusTask?.cancel()
+        receiverTask?.cancel()
+        loadTask?.cancel()
+        appendTask?.cancel()
+        commandTask?.cancel()
+        volumeTask?.cancel()
+    }
+
+    func replaceSession(_ session: any CastPlaybackSession) {
+        self.session = session
+        suspended = false
+        appending = false
+        observeSession()
+        // Joining a running receiver preserves its queue and current item.
+        if awaitingLoad, let queue { load(queue) }
+        else if let pendingSeek { seek(to: pendingSeek) }
+        else if pendingPlayIntent != nil { sendPlayIntent() }
+    }
+
+    func canResume(_ status: CastMediaStatus?) -> Bool {
+        guard let queue, let status else { return false }
+        let item = status.currentItemID.flatMap { id in status.items.first { $0.itemID == id } }
+        let data = item?.customData ?? item?.media?.customData ?? status.media?.customData
+        guard data?["revision"] == queue.revision.uuidString,
+              let rawID = data?["entryID"], let entryID = UUID(uuidString: rawID) else { return false }
+        return loadedEntries.contains(entryID)
+    }
+
+    func captureState(extrapolate: Bool = true) {
+        guard !stopped, !suspended, !awaitingLoad, let queue, let media = mediaStatus else { return }
+        let item = media.currentItemID.flatMap { id in media.items.first { $0.itemID == id } }
+        let data = item?.customData ?? item?.media?.customData ?? media.media?.customData
+        guard data?["revision"] == queue.revision.uuidString,
+              let rawID = data?["entryID"], let entryID = UUID(uuidString: rawID),
+              loadedEntries.contains(entryID) else { return }
+        if media.playerState == .idle, media.idleReason == "ERROR" { fail(); return }
+        let finished = media.playerState == .idle && media.idleReason == "FINISHED"
+        if media.playerState == .idle, !finished { return }
+        if finished, finishedRevision == queue.revision { return }
+        if finished { finishedRevision = queue.revision }
+        let status: PlaybackStatus
+        switch media.playerState {
+        case .playing: status = .playing
+        case .buffering: status = .buffering
+        case .paused: status = .paused
+        case .idle: status = .idle
+        case .loading, .unknown: status = .loading
+        }
+        if pendingPlayIntent == nil {
+            if media.playerState == .playing { wantsPlayback = true }
+            else if media.playerState == .paused { wantsPlayback = false }
+        }
+        let duration = (item?.media?.duration ?? media.duration).flatMap { $0.isFinite && $0 > 0 ? $0 : nil }
+            ?? queue.entries.first(where: { $0.id == entryID })?.track.duration
+        let elapsed = statusTime.duration(to: .now).components
+        let seconds = extrapolate ? Double(elapsed.seconds) + Double(elapsed.attoseconds) / 1e18 : 0
+        let position = pendingSeek ?? (media.currentTime + (media.playerState == .playing ? max(0, seconds) : 0))
+        let state = RemotePlaybackState(
+            revision: queue.revision, entryID: entryID,
+            position: finished ? (duration ?? position) : min(duration ?? .greatestFiniteMagnitude, position),
+            duration: duration, status: status, isPlaying: finished ? false : wantsPlayback, hasFinished: finished
+        )
+        lastState = state
+        onUpdate?(state)
+        if let latest = self.queue { updateQueue(latest) }
+    }
+
+    private func observeSession() {
+        statusTask?.cancel()
+        receiverTask?.cancel()
+        let session = session
+        statusTask = Task { [weak self] in
+            for await status in await session.mediaStatuses() {
+                guard !Task.isCancelled, let self, !self.stopped else { return }
+                if let status, let revision = self.queue?.revision {
+                    let item = status.currentItemID.flatMap { id in status.items.first { $0.itemID == id } }
+                    let data = item?.customData ?? item?.media?.customData ?? status.media?.customData
+                    if let reported = data?["revision"], reported != revision.uuidString { continue }
+                    if let intent = self.pendingPlayIntent,
+                       (intent && status.playerState == .playing) || (!intent && status.playerState == .paused) {
+                        self.pendingPlayIntent = nil
+                    }
+                    if let seek = self.pendingSeek, abs(status.currentTime - seek) < 2 {
+                        self.pendingSeek = nil
+                    }
+                }
+                self.mediaStatus = status
+                self.statusTime = .now
+                self.updateVolume(status?.volume?.level.map { Float($0) })
+                self.captureState()
+            }
+        }
+        receiverTask = Task { [weak self] in
+            for await status in await session.receiverStatuses() {
+                guard !Task.isCancelled, let self, !self.stopped else { return }
+                self.deviceVolume = status.volume?.level
+            }
+        }
+    }
+
+    private func enqueue(_ operation: @escaping @MainActor (any CastPlaybackSession) async throws -> Void) {
+        let previous = commandTask
+        let session = session
+        let revision = queue?.revision
+        commandTask = Task { [weak self] in
+            await previous?.value
+            guard !Task.isCancelled, let self, !self.stopped, !self.suspended, self.queue?.revision == revision else { return }
+            do { try await operation(session) }
+            catch is CancellationError {
+            } catch {
+                if !Task.isCancelled, !self.suspended, self.queue?.revision == revision { self.fail() }
+            }
+        }
+    }
+
+    private func updateVolume(_ volume: Float?) {
+        let volume = volume.map(CastStreamVolume.clamped)
+        guard self.volume != volume else { return }
+        self.volume = volume
+        onVolumeChange?(volume)
+    }
+
+    private func fail() {
+        guard !stopped, !failureReported else { return }
+        failureReported = true
+        if let lastState { onUpdate?(lastState) }
+        onFailure?()
+    }
+
+    private func makeItems(
+        _ entries: [QueueEntry], revision: UUID, initialAutoplay: Bool? = nil
+    ) async throws -> [CastQueueItem] {
+        var items: [CastQueueItem] = []
+        for (index, entry) in entries.enumerated() {
+            try Task.checkCancellation()
+            let media = try await makeMedia(entry.track)
+            let data = ["entryID": entry.id.uuidString, "revision": revision.uuidString]
+            items.append(CastQueueItem(
+                media: CastMedia(
+                    contentID: media.contentID, contentType: media.contentType,
+                    title: MediaTitleFormatting.song(media.title),
+                    artist: MediaTitleFormatting.artist(media.artist),
+                    album: MediaTitleFormatting.album(media.album), images: media.images,
+                    duration: media.duration, customData: data
+                ),
+                autoplay: index == 0 ? (initialAutoplay ?? true) : true, preloadTime: 5, customData: data
+            ))
+        }
+        return items
+    }
+}

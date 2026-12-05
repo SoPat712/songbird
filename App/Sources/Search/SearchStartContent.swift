@@ -1,0 +1,298 @@
+import SongbirdModels
+import DesignSystem
+import ServerKit
+import SwiftUI
+
+struct SearchStartContent: View {
+    let recent: [SearchRecent]
+    /// Random picks from the library; an empty list leaves its section out.
+    var genres: [String] = []
+    var albums: [AlbumSummary] = []
+    var artists: [ArtistSummary] = []
+    let supportsLyricsSearch: Bool
+    let clear: @MainActor () -> Void
+    let openRecent: @MainActor (SearchRecent) -> Void
+    let openDecade: @MainActor (Decade) -> Void
+    let openGenre: @MainActor (MusicGenre) -> Void
+    let openLyrics: @MainActor () -> Void
+    var showsTitle = true
+    @Environment(\.usesTabletLayout) private var usesTabletLayout
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @ScaledMetric(relativeTo: .subheadline) private var chipFontSize = 14
+    @ScaledMetric(relativeTo: .body) private var recentTitleSize = 16
+    /// The "Can't remember the name?" tip was closed on this iPhone.
+    @AppStorage("search.hidesLyricsTip") private var hidesLyricsTip = false
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 18) {
+                if supportsLyricsSearch, !hidesLyricsTip {
+                    lyricsCard
+                        .padding(.horizontal, SongbirdSpacing.page)
+                        .transition(.opacity)
+                }
+
+                if !recent.isEmpty {
+                    recentSection
+                        .transition(.opacity)
+                }
+
+                decadesSection
+
+                // Under the decades, so nothing above moves when the library's picks arrive.
+                if !genres.isEmpty {
+                    genresSection
+                        .transition(.opacity)
+                }
+
+                if !albums.isEmpty {
+                    shelf(String(localized: "Rediscover"), spacing: 12) {
+                        ForEach(albums) { SearchStartAlbumTile(album: $0) }
+                    }
+                    .transition(.opacity)
+                }
+
+                if !artists.isEmpty {
+                    shelf(String(localized: "Artists"), spacing: 12) {
+                        ForEach(artists) { SearchStartArtistTile(artist: $0) }
+                    }
+                    .transition(.opacity)
+                }
+            }
+            .padding(.top, 8)
+            .padding(.bottom, 20)
+            .frame(maxWidth: usesTabletLayout ? 900 : .infinity)
+            .phoneLandscapeReadingWidth()
+            .frame(maxWidth: .infinity)
+            // Each of those sections fades in as it loads. The recent searches are saved settings, which change
+            // outside the Clear button's own animation, so their going is animated from here: they fade out and
+            // what is under them slides up.
+            .animation(
+                reduceMotion ? nil : SongbirdMotion.large,
+                value: [recent.isEmpty, genres.isEmpty, albums.isEmpty, artists.isEmpty, hidesLyricsTip]
+            )
+        }
+        .scrollDismissesKeyboard(.immediately)
+        .modifier(SearchStartTitle(isVisible: showsTitle))
+    }
+
+    /// The tip can be closed for good, so it doesn't keep taking vertical space.
+    /// Lyrics are still searched from the search field and its Lyrics tab.
+    private var lyricsCard: some View {
+        HStack(spacing: 0) {
+            lyricsTipButton
+            Button {
+                withAnimation(reduceMotion ? nil : SongbirdMotion.large) { hidesLyricsTip = true }
+            } label: {
+                Image(systemName: "xmark")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                    .frame(width: 44, height: 44)
+                    .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Hide this tip")
+        }
+        .background(Color(.secondarySystemBackground), in: .rect(cornerRadius: SongbirdRadius.card))
+    }
+
+    private var lyricsTipButton: some View {
+        Button(action: openLyrics) {
+            HStack(spacing: 12) {
+                Image(systemName: "text.bubble")
+                    .font(.title3.weight(.semibold))
+                    .foregroundStyle(SongbirdColor.onAccent)
+                    .frame(width: 36, height: 36)
+                    .background(SongbirdColor.accent, in: .rect(cornerRadius: SongbirdRadius.coverRow))
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 0) {
+                    Text("Can't remember the name?")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.primary)
+                    Text("Type a line you remember from the lyrics.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .padding(.leading, 14)
+            .padding(.vertical, 12)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .hoverEffect(.highlight, isEnabled: usesTabletLayout)
+        .accessibilityLabel("Can't remember the name? Type a line you remember from the lyrics.")
+        .accessibilityHint("Search lyrics")
+    }
+
+    private var recentSection: some View {
+        VStack(spacing: 4) {
+            HStack {
+                SectionHeading(title: String(localized: "Recent"))
+                Spacer(minLength: 8)
+                SectionHeadingAction(
+                    title: String(localized: "Clear"), spokenTitle: String(localized: "Clear recent searches")
+                ) { clear() }
+                // This row keeps its full 44 points: the recent searches start right under it.
+                .padding(.vertical, 8)
+            }
+            .padding(.horizontal, SongbirdSpacing.page)
+
+            LazyVStack(spacing: 0) {
+                ForEach(recent, id: \.identity) { entry in
+                    // A song is the same row as in every other list, with its marks and its menu; the other kinds
+                    // keep its measures, so the list is one column of covers and one of titles.
+                    HStack(spacing: 0) {
+                        Button {
+                            openRecent(entry)
+                        } label: {
+                            if let song = lovedSong(for: entry) {
+                                SongRowLabel(song: song, subtitle: entry.displaySubtitle)
+                            } else {
+                                recentLabel(entry)
+                            }
+                        }
+                        .buttonStyle(.plain)
+                        .hoverEffect(.highlight, isEnabled: usesTabletLayout)
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel("\(entry.displayTitle), \(entry.displaySubtitle)")
+                        .accessibilityHint(accessibilityHint(for: entry))
+                        if let song = lovedSong(for: entry) {
+                            SongRowMoreButton(song: song, loadsFavorite: true)
+                        }
+                    }
+                    // The star first and its margin named, so it slides with a swiped row inside the card.
+                    .modifier(LovedSongMark(song: lovedSong(for: entry), gutterWidth: SongbirdSpacing.page))
+                    .modifier(SearchSongMenu(hit: entry.hit, loadsFavorite: true, swipeGutter: SongbirdSpacing.page))
+                    .overlay(alignment: .bottom) {
+                        Rectangle()
+                            .fill(Color(.separator))
+                            .frame(height: 0.5)
+                            .padding(.leading, 56)
+                    }
+                }
+            }
+            .padding(.leading, SongbirdSpacing.page)
+        }
+    }
+
+    private var decadesSection: some View {
+        shelf(String(localized: "Decades"), spacing: 8) {
+            ForEach([2020, 2010, 2000, 1990, 1980], id: \.self) { year in
+                let decade = Decade(startYear: year)
+                Button {
+                    openDecade(decade)
+                } label: {
+                    chip(decade.title)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("\(year.formatted(.number.grouping(.never)))s")
+                .accessibilityHint("Browse albums from this decade")
+            }
+        }
+    }
+
+    private var genresSection: some View {
+        shelf(String(localized: "Genres"), spacing: 8) {
+            ForEach(genres, id: \.self) { name in
+                let genre = MusicGenre(name: name)
+                Button {
+                    openGenre(genre)
+                } label: {
+                    chip(genre.title)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(genre.title)
+                .accessibilityHint("Browse songs in this genre")
+            }
+        }
+    }
+
+    /// A titled row that scrolls sideways: the chips, and the album and artist tiles.
+    private func shelf<Content: View>(
+        _ title: String, spacing: CGFloat, @ViewBuilder content: () -> Content
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            SectionHeading(title: title)
+                .padding(.horizontal, SongbirdSpacing.page)
+
+            ScrollView(.horizontal) {
+                HStack(alignment: .top, spacing: spacing) {
+                    content()
+                }
+                .padding(.horizontal, SongbirdSpacing.page)
+            }
+            .scrollIndicators(.hidden)
+        }
+    }
+
+    private func chip(_ title: String) -> some View {
+        Text(title)
+            .font(.system(size: chipFontSize, weight: .bold))
+            .foregroundStyle(.primary)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 8)
+            .frame(minHeight: 36)
+            .background(Color(.secondarySystemBackground), in: .capsule)
+            .frame(minHeight: 44)
+            .contentShape(.rect)
+    }
+
+    /// A recent search, album, artist or playlist, in the song row's measures.
+    private func recentLabel(_ entry: SearchRecent) -> some View {
+        HStack(spacing: 12) {
+            if entry.kind == .query {
+                Image(systemName: "magnifyingglass")
+                    .font(.body)
+                    .foregroundStyle(.secondary)
+                    .frame(width: 44, height: 44)
+                    .background(Color(.secondarySystemBackground), in: .circle)
+                    .accessibilityHidden(true)
+            } else {
+                ArtworkImage(
+                    url: entry.artworkURL, cornerRadius: entry.kind == .artist ? 22 : entry.cornerRadius,
+                    placeholder: entry.placeholder
+                )
+                .frame(width: 44, height: 44)
+                .accessibilityHidden(true)
+            }
+            VStack(alignment: .leading, spacing: 2) {
+                Text(entry.displayTitle)
+                    .font(.system(size: recentTitleSize, weight: .medium))
+                    .foregroundStyle(.primary)
+                Text(entry.displaySubtitle)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(.trailing, 16)
+        .padding(.vertical, 8)
+        .frame(minHeight: 60)
+        .contentShape(.rect)
+    }
+
+    private func lovedSong(for entry: SearchRecent) -> LibraryTrack? {
+        guard let hit = entry.hit, case .song(let song) = hit else { return nil }
+        return song
+    }
+
+    private func accessibilityHint(for entry: SearchRecent) -> String {
+        switch entry.kind {
+        case .query: String(localized: "Run this search again")
+        case .song: String(localized: "Play this song")
+        case .album, .artist, .playlist: String(localized: "Open this result")
+        }
+    }
+}
+
+private struct SearchStartTitle: ViewModifier {
+    let isVisible: Bool
+
+    @ViewBuilder func body(content: Content) -> some View {
+        if isVisible { content.modifier(RootTabTitle(title: "Search")) }
+        else { content }
+    }
+}

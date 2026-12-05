@@ -1,0 +1,419 @@
+import SongbirdModels
+import DesignSystem
+import Observation
+import Player
+import ServerKit
+import SwiftUI
+
+struct AlbumsView: View {
+    @Environment(AccountManager.self) private var accounts
+    @AppStorage("library.albums.sort") private var sortValue = AlbumSort.recentlyAdded.rawValue
+    @State private var model = AlbumsModel()
+    @State private var downloads = DownloadManager.shared
+
+    private var sort: Binding<AlbumSort> {
+        Binding(
+            get: { AlbumSort(rawValue: sortValue) ?? .recentlyAdded },
+            set: { sortValue = $0.rawValue }
+        )
+    }
+
+    var body: some View {
+        let connection = accounts.currentMusicConnection
+        // Offline mode, or a server that doesn't answer: the list is what it last saved, and an album with nothing
+        // on the phone keeps its cover, greyed.
+        let isOffline = OfflinePages.isOffline(accounts: accounts, downloads: downloads)
+        let request = AlbumsRequest(
+            source: LibrarySourceID(accountID: accounts.currentAccountId, musicConnection: connection),
+            sort: sort.wrappedValue, isOffline: isOffline
+        )
+
+        let isCurrent = model.source?.accountID == request.source.accountID && model.sort == request.sort
+
+        AlbumsContent(
+            albums: isCurrent ? model.albums : [],
+            total: isCurrent ? model.total : nil,
+            isLoading: !isCurrent || (model.isLoading && !model.isRefreshing),
+            hasError: isCurrent && model.hasError,
+            hasNothingSaved: isCurrent && isOffline && model.hasNothingSaved,
+            refresh: {
+                // Offline, a pull looks for the server again; the list loads by itself once it answers.
+                if isOffline {
+                    await OfflinePages.lookForServer(accounts: accounts, downloads: downloads)
+                } else {
+                    await model.refresh()
+                }
+            },
+            retry: { await model.retry() },
+            loadMore: { await model.loadMore(near: $0) }
+        )
+        .environment(\.onPhoneIndex, isOffline ? OnPhoneLibrary.shared.index(accountID: request.source.accountID) : nil)
+        .task(id: request) {
+            await AccountResponseCache.shared.use(accounts)
+            await SavedPages.use(accounts)
+            guard !Task.isCancelled else { return }
+            await model.load(connection: connection, sort: request.sort, source: request.source, isOffline: isOffline)
+            #if DEBUG
+            if !Task.isCancelled { UITestRouteSession.shared.loaded("albums") }
+            #endif
+        }
+    }
+}
+
+struct AlbumsContent: View {
+    let albums: [AlbumSummary]
+    let total: Int?
+    let isLoading: Bool
+    let hasError: Bool
+    /// Offline with no list ever saved: the grid keeps its shape, drawn empty and still.
+    var hasNothingSaved = false
+    let refresh: @MainActor @Sendable () async -> Void
+    let retry: @MainActor @Sendable () async -> Void
+    let loadMore: @MainActor @Sendable (String) async -> Void
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.usesTabletLayout) private var usesTabletLayout
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.onPhoneIndex) private var onPhone
+
+    var body: some View {
+        GeometryReader { geometry in
+            ScrollView {
+                VStack(spacing: 0) {
+                    LibraryPageHeader(title: String(localized: "Albums"), count: total, spokenCount: total.map(AlbumFormatting.albumCount))
+
+                    PlaceholderReveal(isPlaceholder: albums.isEmpty && isLoading, spacing: 8) {
+                        if albums.isEmpty {
+                            firstPageState
+                                .frame(maxWidth: .infinity, minHeight: max(0, geometry.size.height - 60), alignment: .top)
+                                .revealSlot(0)
+                        } else {
+                            let slots = PlaceholderRevealTiming.standard.slots(for: albums.prefix(12).map(\.id))
+                            // The same grid as Library's Recently added: 16 pt apart, 20 pt between rows.
+                            LazyVGrid(columns: columns(width: geometry.size.width), alignment: .leading, spacing: AlbumGrid.rowSpacing) {
+                                ForEach(albums) { album in
+                                    NavigationLink(value: AnyHashable(album)) {
+                                        AlbumTile(album: album)
+                                    }
+                                    .buttonStyle(.plain)
+                                    .albumContextMenu(album)
+                                    .accessibilityLabel("\(MediaTitleFormatting.album(album.title)), \(AlbumFormatting.artistAndYear(album))")
+                                    .offlineDimmed(onPhone.map { !$0.holds(album: album) } ?? false, opening: AnyHashable(album))
+                                    .revealSlot(slots[album.id])
+                                    .onAppear {
+                                        Task { await loadMore(album.id) }
+                                    }
+                                }
+                            }
+                            .padding(.horizontal, 16)
+
+                            if isLoading {
+                                MoreRowsLoading(spokenLabel: String(localized: "Loading more albums"))
+                            } else if hasError {
+                                pageError
+                                    .padding(.vertical, 12)
+                                    .transition(.opacity)
+                            }
+                        }
+                    } placeholder: {
+                        ShimmerSkeleton(layout: .grid, count: 6, showsTitle: false)
+                            .padding(.horizontal, 16)
+                            .accessibilityLabel("Loading albums")
+                    }
+                }
+                .padding(.bottom, 20)
+            }
+            .refreshesItself(automatically: albums.count <= QuietRefreshRule.longestListReloaded) { await refresh() }
+        }
+    }
+
+    @ViewBuilder
+    private var firstPageState: some View {
+        if isLoading {
+            // The placeholder stands in while the first page loads.
+        } else if hasNothingSaved {
+            SavedPagePlaceholder(layout: .grid)
+                .padding(.horizontal, 16)
+        } else if hasError {
+            PageLoadError(
+                title: String(localized: "Couldn't load albums"),
+                spokenRetryLabel: String(localized: "Try loading albums again"), retry: retry
+            )
+        } else {
+            ContentUnavailableView("No albums yet", systemImage: "square.stack")
+        }
+    }
+
+    private var pageError: some View {
+        InlineLoadError(
+            message: String(localized: "Couldn't load albums"),
+            spokenRetryLabel: String(localized: "Try loading albums again"), retry: retry
+        )
+    }
+
+    private func columns(width: CGFloat) -> [GridItem] {
+        if usesTabletLayout {
+            return [GridItem(.adaptive(minimum: dynamicTypeSize.isAccessibilitySize ? 280 : 168, maximum: dynamicTypeSize.isAccessibilitySize ? 400 : 200), spacing: AlbumGrid.columnSpacing, alignment: .topLeading)]
+        }
+        let minimumWidth: CGFloat = dynamicTypeSize.isAccessibilitySize ? 280 : 168
+        let minimumCount = dynamicTypeSize.isAccessibilitySize ? 1 : 2
+        let count = max(minimumCount, Int((max(0, width - 32) + AlbumGrid.columnSpacing) / (minimumWidth + AlbumGrid.columnSpacing)))
+        return Array(repeating: GridItem(.flexible(), spacing: AlbumGrid.columnSpacing, alignment: .topLeading), count: count)
+    }
+}
+
+struct AlbumTile: View {
+    let album: AlbumSummary
+    @Environment(\.usesTabletLayout) private var usesTabletLayout
+    @ScaledMetric(relativeTo: .subheadline) private var titleSize = 15
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            ArtworkImage(url: album.artworkURL, item: album.id, cornerRadius: SongbirdRadius.cover, placeholder: .album)
+                .aspectRatio(1, contentMode: .fit)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(MediaTitleFormatting.album(album.title))
+                    .font(usesTabletLayout ? .subheadline.weight(.semibold) : .system(size: titleSize, weight: .semibold))
+                    .foregroundStyle(.primary)
+                Text(AlbumFormatting.artistAndYear(album))
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+            .fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: .infinity, alignment: .topLeading)
+        .contentShape(.rect)
+        .hoverEffect(.lift, isEnabled: usesTabletLayout)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+extension AlbumSort {
+    var libraryTitle: String {
+        switch self {
+        case .recentlyAdded: String(localized: "Recently added", comment: "Library sort order.")
+        case .title: String(localized: "Title", comment: "Library sort order.")
+        case .artist: String(localized: "Artist", comment: "Library sort order.")
+        case .year: String(localized: "Year", comment: "Library sort order.")
+        }
+    }
+}
+
+private struct AlbumsRequest: Hashable {
+    let source: LibrarySourceID
+    let sort: AlbumSort
+    /// Whether the list is drawn from what it saved; a change loads again.
+    let isOffline: Bool
+}
+
+@MainActor
+@Observable
+private final class AlbumsModel {
+    private(set) var albums: [AlbumSummary] = []
+    private(set) var total: Int?
+    private(set) var isLoading = true
+    private(set) var hasError = false
+    private(set) var isRefreshing = false
+    private(set) var source: LibrarySourceID?
+    /// Offline with no list ever saved for this order.
+    private(set) var hasNothingSaved = false
+    private var isOffline = false
+    /// The rows came from the saved list. When the server is back only the first page is asked for again, not a
+    /// request for every hundred of the saved rows.
+    private var showsSavedList = false
+    private var library: (any MusicLibraryClient)?
+    private(set) var sort = AlbumSort.recentlyAdded
+    private var generation = UUID()
+    private var nextStartIndex = 0
+    private var hasMore = false
+    private var failedOperation: FailedOperation?
+
+    private enum FailedOperation: Equatable {
+        case refresh, loadMore
+    }
+
+    func load(connection: MusicAccountConnection?, sort: AlbumSort, source: LibrarySourceID, isOffline: Bool) async {
+        let request = UUID()
+        generation = request
+        // Offline the model holds no way to the server, so nothing in it can ask.
+        library = isOffline ? nil : connection.map { $0.musicLibrary }
+        self.isOffline = isOffline
+        if self.source?.accountID != source.accountID || self.sort != sort {
+            albums = []
+            total = nil
+            nextStartIndex = 0
+            hasMore = false
+        }
+        self.source = source
+        self.sort = sort
+        if isOffline {
+            await showSaved(request: request, sort: sort, source: source)
+            return
+        }
+        hasNothingSaved = false
+        isRefreshing = total != nil
+        isLoading = true
+        if albums.isEmpty, let cached = await ScreenResponseCache.loadPage(
+            AlbumSummary.self, accountID: source.accountID, key: "albums:\(sort.rawValue)"
+        ) {
+            guard generation == request, !Task.isCancelled else { return }
+            albums = cached.items
+            total = cached.total
+            isRefreshing = true
+            nextStartIndex = cached.nextStartIndex
+            hasMore = nextStartIndex < cached.total
+        }
+        guard generation == request, !Task.isCancelled else { return }
+        await refresh()
+    }
+
+    /// The list as it was last saved, with the server asked nothing: how Albums is shown in Offline mode and while
+    /// the server doesn't answer. What the page already holds stays as it is.
+    private func showSaved(request: UUID, sort: AlbumSort, source: LibrarySourceID) async {
+        hasError = false
+        failedOperation = nil
+        if albums.isEmpty {
+            isLoading = true
+            let key = SavedPages.key("albums:\(sort.rawValue)", libraries: source.musicLibraryIDs)
+            if case .saved(let saved) = await SavedPages.list(AlbumSummary.self, accountID: source.accountID, key: key) {
+                guard generation == request, !Task.isCancelled else { return }
+                albums = saved.items
+                total = saved.total
+                showsSavedList = true
+            } else if let cached = await ScreenResponseCache.loadPage(
+                AlbumSummary.self, accountID: source.accountID, key: "albums:\(sort.rawValue)"
+            ) {
+                guard generation == request, !Task.isCancelled else { return }
+                albums = cached.items
+                total = cached.total
+            }
+        }
+        guard generation == request, !Task.isCancelled else { return }
+        hasMore = false
+        isRefreshing = false
+        isLoading = false
+        hasNothingSaved = albums.isEmpty && total == nil
+    }
+
+    func refresh() async {
+        // Offline the list is what it saved; a retry or a quiet reload asks nothing.
+        guard !isOffline else { return }
+        isRefreshing = total != nil
+        let request = UUID()
+        generation = request
+        isLoading = true
+        hasError = false
+        failedOperation = nil
+        defer {
+            if generation == request { isLoading = false }
+        }
+        guard let library else {
+            hasError = total == nil
+            failedOperation = .refresh
+            return
+        }
+        do {
+            let targetCount = showsSavedList ? 100 : max(100, albums.count)
+            showsSavedList = false
+            let requestedSort = sort
+            let accountID = source?.accountID
+            let libraries = source?.musicLibraryIDs
+            let first = try await library.albums(sort: requestedSort, startIndex: 0, limit: 100)
+            try Task.checkCancellation()
+            guard generation == request else { return }
+            var seen: Set<String> = []
+            let firstAlbums = first.albums.filter { seen.insert($0.id).inserted }
+            var refreshed = firstAlbums
+            var offset = first.albums.count
+            var refreshedTotal = first.total
+            while offset < min(targetCount, refreshedTotal), !first.albums.isEmpty {
+                let page = try await library.albums(sort: requestedSort, startIndex: offset, limit: 100)
+                try Task.checkCancellation()
+                guard generation == request else { return }
+                refreshed.append(contentsOf: page.albums.filter { seen.insert($0.id).inserted })
+                refreshedTotal = page.total
+                offset += page.albums.count
+                if page.albums.isEmpty { break }
+            }
+            // By artist, the server files an album with two album artists under one it doesn't name: Her Loss shows
+            // Drake and sat beside 21 Savage, as it does on Jellyfin's own page. With the whole list loaded it is
+            // ordered by the artist each row shows; a larger library keeps the server's order.
+            var firstPage = firstAlbums
+            if requestedSort == .artist, refreshedTotal <= AlbumArtistOrder.limit {
+                while offset < refreshedTotal {
+                    let page = try await library.albums(sort: requestedSort, startIndex: offset, limit: 500)
+                    try Task.checkCancellation()
+                    guard generation == request else { return }
+                    if page.albums.isEmpty { break }
+                    refreshed.append(contentsOf: page.albums.filter { seen.insert($0.id).inserted })
+                    refreshedTotal = page.total
+                    offset += page.albums.count
+                }
+                refreshed = AlbumArtistOrder.sorted(refreshed)
+                firstPage = Array(refreshed.prefix(first.albums.count))
+            }
+            if albums != refreshed { albums = refreshed }
+            total = refreshedTotal
+            nextStartIndex = offset
+            hasMore = !refreshed.isEmpty && offset < refreshedTotal
+            await ScreenResponseCache.savePage(firstPage, total: first.total, nextStartIndex: first.albums.count,
+                                               accountID: accountID, key: "albums:\(requestedSort.rawValue)")
+            // Everything loaded, not the first page alone, is kept where iOS doesn't purge it, for offline.
+            await SavedPages.saveList(
+                refreshed, total: refreshedTotal, accountID: accountID,
+                key: SavedPages.key("albums:\(requestedSort.rawValue)", libraries: libraries)
+            )
+        } catch {
+            guard generation == request, !Task.isCancelled else { return }
+            hasError = true
+            failedOperation = .refresh
+        }
+    }
+
+    func loadMore(near albumID: String) async {
+        guard hasMore, !isLoading, !hasError, let library,
+              let index = albums.firstIndex(where: { $0.id == albumID }),
+              index >= max(0, albums.count - 20) else { return }
+        let request = generation
+        isRefreshing = false
+        isLoading = true
+        failedOperation = nil
+        defer {
+            if generation == request { isLoading = false }
+        }
+        do {
+            let page = try await library.albums(sort: sort, startIndex: nextStartIndex, limit: 100)
+            try Task.checkCancellation()
+            guard generation == request else { return }
+            var seen = Set(albums.map(\.id))
+            albums.append(contentsOf: page.albums.filter { seen.insert($0.id).inserted })
+            total = page.total
+            nextStartIndex += page.albums.count
+            hasMore = !page.albums.isEmpty && nextStartIndex < page.total
+            keepLoadedList()
+        } catch {
+            guard generation == request, !Task.isCancelled else { return }
+            hasError = true
+            failedOperation = .loadMore
+        }
+    }
+
+    /// Saves the longer list after a further page, without holding up the next one. Past the most rows a saved
+    /// list keeps there is nothing new to save.
+    private func keepLoadedList() {
+        guard let source, let total, albums.count - 100 < SavedPages.longestListSaved else { return }
+        let kept = albums
+        let accountID = source.accountID
+        let key = SavedPages.key("albums:\(sort.rawValue)", libraries: source.musicLibraryIDs)
+        Task { await SavedPages.saveList(kept, total: total, accountID: accountID, key: key) }
+    }
+
+    func retry() async {
+        if failedOperation == .loadMore, let last = albums.last, hasMore {
+            hasError = false
+            await loadMore(near: last.id)
+        } else {
+            await refresh()
+        }
+    }
+}

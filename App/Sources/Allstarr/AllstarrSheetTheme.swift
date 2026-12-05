@@ -1,0 +1,130 @@
+import Ambience
+import DesignSystem
+import SwiftUI
+
+private struct AllstarrSheetPaletteKey: EnvironmentKey {
+    static let defaultValue = ArtworkPalette.nowPlayingFallback
+}
+
+extension EnvironmentValues {
+    var allstarrSheetPalette: ArtworkPalette {
+        get { self[AllstarrSheetPaletteKey.self] }
+        set { self[AllstarrSheetPaletteKey.self] = newValue }
+    }
+}
+
+struct SongTintedTheme: ViewModifier {
+    let artworkURL: URL?
+    var previewPalette: ArtworkPalette? = nil
+    var fallbackPalette = ArtworkPalette.nowPlayingFallback
+    var isPlaying = true
+    var usesPresentationBackground = true
+    var controlTint: Color? = nil
+    var secondaryOpacity = 0.65
+    var tertiaryOpacity = 0.5
+    @State private var loadedPalette: ArtworkPalette?
+    @State private var loadedURL: URL?
+
+    private var palette: ArtworkPalette {
+        // The cover's colors are usually sampled already (Now Playing did it), so the sheet opens in them.
+        previewPalette ?? (loadedURL == artworkURL ? loadedPalette : nil)
+            ?? ArtworkPalette.cached(for: artworkURL)?.nowPlaying ?? fallbackPalette
+    }
+
+    func body(content: Content) -> some View {
+        let themed = content
+            .environment(\.allstarrSheetPalette, palette)
+            .foregroundStyle(
+                palette.primaryText, palette.primaryText.opacity(secondaryOpacity), palette.primaryText.opacity(tertiaryOpacity)
+            )
+            .tint(controlTint ?? palette.primaryText)
+        Group {
+            if usesPresentationBackground {
+                themed
+                    .background {
+                        if previewPalette != nil {
+                            SongTintedBackground(artworkURL: artworkURL, palette: palette, isPlaying: isPlaying)
+                        }
+                    }
+                    .presentationBackground {
+                        SongTintedBackground(artworkURL: artworkURL, palette: palette, isPlaying: isPlaying)
+                    }
+            } else {
+                themed.background {
+                    SongTintedBackground(artworkURL: artworkURL, palette: palette, isPlaying: isPlaying)
+                }
+            }
+        }
+        .preferredColorScheme(.dark)
+        .task(id: artworkURL) {
+            guard previewPalette == nil else { return }
+            let loaded = await ArtworkPalette.load(from: artworkURL)?.nowPlaying ?? fallbackPalette
+            guard !Task.isCancelled else { return }
+            loadedPalette = loaded
+            loadedURL = artworkURL
+        }
+    }
+}
+
+private struct SongTintedBackground: View {
+    let artworkURL: URL?
+    let palette: ArtworkPalette
+    let isPlaying: Bool
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+
+    var body: some View {
+        Group {
+            if reduceTransparency {
+                palette.background
+            } else {
+                AmbientBackground(
+                    artworkURL: artworkURL, palette: palette, isPlaying: isPlaying, dimming: 0.15,
+                    legibilityRegion: CGRect(x: 0, y: 0, width: 1, height: 1)
+                )
+            }
+        }
+        .ignoresSafeArea()
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
+private struct AllstarrGlassCard: ViewModifier {
+    let cornerRadius: CGFloat
+    let usesGlass: Bool
+    @Environment(\.allstarrSheetPalette) private var palette
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+
+    func body(content: Content) -> some View {
+        if reduceTransparency || !usesGlass {
+            content
+                .background(
+                    reduceTransparency ? palette.background : palette.primaryText.opacity(0.1),
+                    in: .rect(cornerRadius: cornerRadius)
+                )
+                .overlay {
+                    RoundedRectangle(cornerRadius: cornerRadius)
+                        .strokeBorder(palette.primaryText.opacity(0.24), lineWidth: 0.5)
+                }
+        } else {
+            content.glassEffect(.regular, in: .rect(cornerRadius: cornerRadius))
+        }
+    }
+}
+
+extension View {
+    func allstarrSheetTheme(artworkURL: URL?) -> some View {
+        modifier(SongTintedTheme(artworkURL: artworkURL))
+    }
+
+    func allstarrGlassCard(cornerRadius: CGFloat, usesGlass: Bool = true) -> some View {
+        modifier(AllstarrGlassCard(cornerRadius: cornerRadius, usesGlass: usesGlass))
+    }
+
+    func allstarrSheetPreview() -> some View {
+        modifier(SongTintedTheme(artworkURL: nil, previewPalette: ArtworkPalette(
+            background: Color(red: 0.29, green: 0.06, blue: 0.14),
+            primaryText: .white, secondaryText: .white.opacity(0.65), isDark: true
+        ).nowPlaying))
+    }
+}

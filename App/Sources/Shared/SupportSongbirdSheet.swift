@@ -1,0 +1,195 @@
+import DesignSystem
+import SwiftUI
+
+struct SupportSongbirdSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.isPhoneLandscape) private var isPhoneLandscape
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var selectedTier = TipTier.medium
+    @State private var contentHeight: CGFloat = 420
+
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 0) {
+                heart
+
+                Text("Support Songbird")
+                    .font(.title2.bold())
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.top, 14)
+                    .accessibilityAddTraits(.isHeader)
+
+                Text("Made by one person. No ads, no tracking. A tip helps keep it going.")
+                    .font(.subheadline)
+                    .foregroundStyle(.white.opacity(0.7))
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.top, 6)
+                    .padding(.horizontal, 12)
+
+                tiers
+                    .padding(.top, 22)
+
+                tipButton
+                    .padding(.top, 12)
+
+                Text("Thank you for listening.")
+                    .font(.footnote)
+                    .foregroundStyle(.white.opacity(0.5))
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.top, 14)
+            }
+            .multilineTextAlignment(.center)
+            .foregroundStyle(.white)
+            .frame(maxWidth: .infinity)
+            // The same 16 points at the sides as a Settings page, and room for the grabber above the heart.
+            .padding(.horizontal, 16)
+            .padding(.top, 30)
+            .padding(.bottom, 12)
+            .phoneLandscapeReadingWidth()
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { contentHeight = $0 }
+        }
+        .scrollIndicators(.hidden)
+        .scrollBounceBehavior(.basedOnSize)
+        .overlay(alignment: .topTrailing) {
+            closeButton
+                .padding(12)
+        }
+        // The sheet is as tall as what it holds: at a fixed 480 points the thank-you sat alone under a gap, and the
+        // plain glass turned grey over a dark page (it had lost Songbird's styling).
+        // It now wears the song's colors, as the Settings sheet does.
+        .settingsSheetTheme()
+        .presentationDetents(dynamicTypeSize.isAccessibilitySize || isPhoneLandscape ? [.large] : [.height(contentHeight)])
+        .presentationDragIndicator(.visible)
+    }
+
+    private var heart: some View {
+        Image(systemName: "heart.fill")
+            .font(.title2)
+            .foregroundStyle(SongbirdColor.onAccent)
+            .frame(width: 56, height: 56)
+            .background(SongbirdColor.accent, in: .circle)
+            .accessibilityHidden(true)
+    }
+
+    private var tiers: some View {
+        let layout = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(spacing: 8))
+            : AnyLayout(HStackLayout(spacing: 8))
+
+        return layout {
+            ForEach(TipTier.allCases, id: \.self) { tier in
+                tipTile(tier)
+            }
+        }
+    }
+
+    private func tipTile(_ tier: TipTier) -> some View {
+        let selected = selectedTier == tier
+        let layout = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(HStackLayout(spacing: 8))
+            : AnyLayout(VStackLayout(spacing: 4))
+
+        return Button {
+            withAnimation(reduceMotion ? nil : .spring(response: 0.3, dampingFraction: 0.8)) {
+                selectedTier = tier
+            }
+        } label: {
+            layout {
+                Image(systemName: tier.symbol)
+                    .font(.title3.weight(.semibold))
+                    .foregroundStyle(selected ? SongbirdColor.accent : .white)
+                    .frame(height: 28)
+                    .accessibilityHidden(true)
+                Text(tier.name)
+                    .font(.subheadline.weight(.semibold))
+                    .fixedSize(horizontal: false, vertical: true)
+                Text("Coming soon")
+                    .font(.caption)
+                    .foregroundStyle(.white.opacity(0.6))
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 14)
+            .frame(maxWidth: .infinity, minHeight: dynamicTypeSize.isAccessibilitySize ? 64 : 96)
+            .background(SongbirdColor.accent.opacity(selected ? 0.16 : 0), in: .rect(cornerRadius: SongbirdRadius.control))
+            .contentShape(.rect(cornerRadius: SongbirdRadius.control))
+        }
+        .buttonStyle(.plain)
+        // The cards Settings is made of, with the accent around the chosen one.
+        .settingsSurface(cornerRadius: SongbirdRadius.control, usesGlass: false)
+        .overlay {
+            RoundedRectangle(cornerRadius: SongbirdRadius.control)
+                .strokeBorder(SongbirdColor.accent.opacity(selected ? 0.9 : 0), lineWidth: 1.5)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(tier.accessibilityLabel)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
+    private var tipButton: some View {
+        // Not a button until tips exist: a disabled button washes out its label on lavender.
+        Text("Tips coming soon")
+            .font(.body.weight(.semibold))
+            .foregroundStyle(SongbirdColor.onAccent)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, minHeight: 50)
+            .background(SongbirdColor.accent, in: .capsule)
+            .accessibilityLabel("Tips coming soon")
+    }
+
+    private var closeButton: some View {
+        SheetCloseButton { dismiss() }
+    }
+
+    private enum TipTier: CaseIterable, Hashable {
+        case small, medium, big
+
+        var name: String {
+            switch self {
+            case .small: String(localized: "Small")
+            case .medium: String(localized: "Medium")
+            case .big: String(localized: "Big")
+            }
+        }
+
+        var symbol: String {
+            switch self {
+            case .small: "music.note"
+            case .medium: "music.note.list"
+            case .big: "star.fill"
+            }
+        }
+
+        var accessibilityLabel: String {
+            switch self {
+            case .small: String(localized: "Small, coming soon")
+            case .medium: String(localized: "Medium, coming soon")
+            case .big: String(localized: "Big, coming soon")
+            }
+        }
+    }
+}
+
+#Preview("Support Songbird") {
+    Color(.secondarySystemBackground)
+        .sheet(isPresented: .constant(true)) {
+            SupportSongbirdSheet()
+        }
+}
+
+#Preview("Support Songbird — Dark") {
+    Color(.secondarySystemBackground)
+        .sheet(isPresented: .constant(true)) {
+            SupportSongbirdSheet()
+        }
+        .preferredColorScheme(.dark)
+}
+
+#Preview("Support Songbird — Accessibility") {
+    Color(.secondarySystemBackground)
+        .sheet(isPresented: .constant(true)) {
+            SupportSongbirdSheet()
+                .environment(\.dynamicTypeSize, .accessibility5)
+        }
+}

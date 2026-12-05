@@ -1,0 +1,1 @@
+../../App/Sources/Watch/WatchLyricsExport.swift

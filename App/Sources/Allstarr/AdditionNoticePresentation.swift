@@ -1,0 +1,148 @@
+import Foundation
+import SongbirdModels
+
+/// The words of the notice at the top of the screen while the server adds something to the library, and when it
+/// ends: a pill for every step, showing the step while it runs, then the result; a result goes
+/// after a few seconds, a problem stays until tapped.
+struct AdditionNotice: Equatable {
+    enum Kind: Equatable {
+        /// On its way; `progress` from 0 to 1 when the server counts its steps.
+        case working(progress: Double?)
+        case done
+        case problem
+        /// Something the app did by itself, told once and gone after a few seconds.
+        case note(symbol: String)
+    }
+
+    var kind: Kind
+    var title: String
+    var detail: String?
+
+    init(kind: Kind, title: String, detail: String? = nil) {
+        self.kind = kind
+        self.title = title
+        self.detail = detail
+    }
+
+    /// The notice for one word from the server about an add, or nil when there is nothing to tell (an add that was
+    /// cancelled, a song that was in the library all along).
+    init?(_ update: AllstarrAdditionUpdate) {
+        let steps = update.steps
+        let isAlbum = steps.unit == .album
+        let name = steps.title.flatMap { $0.isEmpty ? nil : $0 }
+            ?? (isAlbum ? String(localized: "The album") : String(localized: "The song"))
+        let reason = update.reason.flatMap { $0.isEmpty ? nil : $0 }
+        switch update.state {
+        case .adding:
+            kind = .working(progress: Self.progress(steps))
+            title = String(localized: "Adding \(name)")
+            // A step this build has no words for is told in the server's own.
+            detail = Self.working(steps) ?? reason
+        case .added:
+            if update.libraryItemId == nil, steps.step == .scanning {
+                // The file is in place and the media server hasn't shown it yet: not done for the listener.
+                kind = .working(progress: Self.progress(steps))
+                title = String(localized: "Adding \(name)")
+                detail = Self.words(for: .scanning)
+            } else {
+                kind = .done
+                title = String(localized: "\(name) is in your library")
+                detail = nil
+            }
+        case .needsLook:
+            kind = .problem
+            if let done = steps.itemsDone, let total = steps.itemsTotal, done > 0, total > done {
+                title = String(localized: "Part of \(name) was added")
+                detail = reason ?? String(localized: "\(done) of \(total) songs are in your library")
+            } else if update.libraryItemId == nil {
+                title = String(localized: "\(name) wasn't added")
+                detail = reason ?? String(localized: "It needs an OK in the dashboard")
+            } else {
+                title = String(localized: "\(name) was added")
+                detail = reason ?? String(localized: "Part of it needs a look")
+            }
+        case .failed:
+            kind = .problem
+            title = String(localized: "\(name) couldn't be added")
+            detail = reason
+        case .declined:
+            kind = .problem
+            title = String(localized: "\(name) was declined")
+            detail = reason
+        case .requested:
+            kind = .done
+            title = String(localized: "Asked for \(name)")
+            detail = String(localized: "Waiting for your server's admin")
+        case .notAdded, .inLibrary:
+            return nil
+        }
+    }
+
+    /// "Checking the quality · step 2 of 8", and for an album how many of its songs are in.
+    private static func working(_ steps: AllstarrAdditionSteps) -> String? {
+        var parts: [String] = []
+        if let step = steps.step { parts.append(words(for: step)) }
+        if let done = steps.itemsDone, let total = steps.itemsTotal, total > 1 {
+            parts.append(String(localized: "\(done) of \(total) songs"))
+        } else if let done = steps.stepsDone, let total = steps.stepsTotal, total > 0 {
+            parts.append(String(localized: "step \(min(done + 1, total)) of \(total)"))
+        }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
+
+    private static func progress(_ steps: AllstarrAdditionSteps) -> Double? {
+        guard let done = steps.stepsDone, let total = steps.stepsTotal, total > 0 else { return nil }
+        return min(1, max(0, Double(done) / Double(total)))
+    }
+
+    static func words(for step: AllstarrAdditionSteps.Step) -> String {
+        switch step {
+        case .fetching: String(localized: "Getting the music")
+        case .checking: String(localized: "Checking the quality")
+        case .lyrics: String(localized: "Getting the lyrics")
+        case .tagging: String(localized: "Writing its tags")
+        case .loudness: String(localized: "Measuring its loudness")
+        case .placing: String(localized: "Putting it in your library")
+        case .scanning: String(localized: "Waiting for your library to show it")
+        }
+    }
+}
+
+/// Which notice is on screen. A tap puts a notice away, not its add: the add's next step, and its result, show
+/// again.
+struct AdditionNoticeBoard: Equatable {
+    struct Shown: Equatable {
+        let update: AllstarrAdditionUpdate
+        let notice: AdditionNotice
+    }
+
+    private(set) var shown: Shown?
+    /// The notice the listener tapped away. The server may say the same step again, which isn't news.
+    private var putAway: Shown?
+
+    /// Takes one word from the server about an add.
+    mutating func receive(_ update: AllstarrAdditionUpdate) {
+        guard let notice = AdditionNotice(update) else {
+            // The add was cancelled: its notice goes with it.
+            if shown?.update.id == update.id { shown = nil }
+            return
+        }
+        // A problem stays until tapped, even when another add sends word meanwhile; its own add may replace it.
+        if let shown, shown.notice.kind == .problem, shown.update.id != update.id, notice.kind != .problem { return }
+        if let putAway, putAway.update.id == update.id, putAway.notice == notice { return }
+        putAway = nil
+        shown = Shown(update: update, notice: notice)
+    }
+
+    /// The listener tapped the notice: it leaves, and what it said is returned.
+    mutating func tap() -> Shown? {
+        defer { shown = nil }
+        putAway = shown
+        return shown
+    }
+
+    /// A notice's time is up. Only the notice that was timed leaves; a newer one stays.
+    mutating func leave(_ timed: Shown) {
+        if shown == timed { shown = nil }
+    }
+}

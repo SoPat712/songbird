@@ -1,0 +1,102 @@
+import SongbirdModels
+import AVFAudio
+import Foundation
+
+@MainActor
+final class EngineSong {
+    let track: PlayableTrack
+    let basePosition: TimeInterval
+    var albumGain: Float?
+    var didResolveAlbumGain = false
+    var stream: StreamSource?
+    var resolution: Task<Void, Never>?
+    var resolving = false
+    var feeder: EngineFeeder?
+    var snapshot = EngineFeeder.Snapshot()
+    var failure: (any Error)?
+    var reportedFailure = false
+    var chunks: [EnginePCMChunk] = []
+    var deck = 0
+    var startFrame: AVAudioFramePosition?
+    var scheduledThrough: AVAudioFramePosition = 0
+    /// The song's levels, measured as its audio is queued when the player measures ahead.
+    let levelsAhead = AudioLevelsAhead()
+    /// The song's copy on this iPhone failed, so this play gives it up and streams the song.
+    var discardsLocalCopy = false
+    /// Already streaming after a failed copy on this iPhone; a failure now is the song's own.
+    var retriedLocalCopy = false
+
+    init(track: PlayableTrack, startAt: TimeInterval = 0) {
+        self.track = track
+        basePosition = startAt
+        albumGain = track.albumGain
+    }
+
+    deinit {
+        resolution?.cancel()
+        feeder?.cancel()
+    }
+
+    var duration: TimeInterval? {
+        guard let value = snapshot.duration ?? track.duration, value.isFinite, value >= 0 else { return nil }
+        return value
+    }
+
+    var length: AVAudioFramePosition? {
+        snapshot.ended ? snapshot.generated : snapshot.expectedFrames
+    }
+
+    /// Whether the song's audio ended with under half a second where the library promised more than five. The
+    /// library's duration, not the file's: a broken file can claim to be empty.
+    func isEmptyAtEnd(rate: Double) -> Bool {
+        guard snapshot.ended, let promised = track.duration ?? duration, promised.isFinite, rate > 0 else { return false }
+        return promised - basePosition > 5 && Double(snapshot.generated) / rate < 0.5
+    }
+
+    var endFrame: AVAudioFramePosition? {
+        guard let startFrame, let length else { return nil }
+        return startFrame + length
+    }
+
+    func transitionEndFrame(rate: Double) -> AVAudioFramePosition? {
+        if let endFrame { return endFrame }
+        guard let startFrame, let duration else { return nil }
+        return startFrame + AVAudioFramePosition((max(0, duration - basePosition) * rate).rounded())
+    }
+
+    func played(at frame: AVAudioFramePosition) -> AVAudioFramePosition {
+        guard let startFrame else { return 0 }
+        return max(0, frame - startFrame)
+    }
+
+    func position(at frame: AVAudioFramePosition, rate: Double) -> TimeInterval {
+        let seconds = basePosition + Double(played(at: frame)) / rate
+        return duration.map { min($0, seconds) } ?? seconds
+    }
+
+    func refresh() {
+        guard let feeder else { return }
+        chunks.append(contentsOf: feeder.takeReady())
+        snapshot = feeder.snapshot
+        failure = failure ?? snapshot.failure
+    }
+
+    func discardPlayed(at frame: AVAudioFramePosition) {
+        let played = played(at: frame)
+        chunks.removeAll { $0.end <= played }
+    }
+
+    func clearSchedule(at frame: AVAudioFramePosition) {
+        scheduledThrough = played(at: frame)
+        feeder?.clearScheduledCounts()
+    }
+
+    func cancel() {
+        resolution?.cancel()
+        resolution = nil
+        resolving = false
+        feeder?.cancel()
+        feeder = nil
+        chunks.removeAll()
+    }
+}

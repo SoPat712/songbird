@@ -1,0 +1,1 @@
+../../App/Sources/NowPlaying/LyricsFirstRows.swift

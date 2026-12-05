@@ -1,0 +1,162 @@
+import SongbirdModels
+import Foundation
+@testable import ServerKit
+import Testing
+
+struct AllstarrArtistLinksTests {
+    private static let body = #"""
+    {"links":[{"id":"art_1","aliases":["ext-deezer-artist-9"],"source":"deezer","sourceName":"Deezer","by":"songs","scope":null},{"id":"art_2","source":"apple","by":"fix","scope":"household"},{"source":"broken"}],"notSame":[{"id":"art_3","aliases":["ext-tidal-artist-4"],"source":"tidal","by":"fix","scope":"you"}]}
+    """#
+
+    @Test func linksDecodeAndSkipMalformedEntries() throws {
+        let links = try JSONDecoder().decode(AllstarrArtistLinks.self, from: Data(Self.body.utf8))
+
+        #expect(links.links == [
+            AllstarrArtistLink(id: "art_1", aliases: ["ext-deezer-artist-9"], source: "deezer", sourceName: "Deezer"),
+            AllstarrArtistLink(id: "art_2", source: "apple", basis: .fix, scope: .household),
+        ])
+        #expect(links.notSame == [
+            AllstarrArtistLink(id: "art_3", aliases: ["ext-tidal-artist-4"], source: "tidal", basis: .fix, scope: .you),
+        ])
+        #expect(links.links[0].matches("ext-deezer-artist-9"))
+        #expect(links.links[0].matches("art_1"))
+        #expect(!links.links[0].matches("ext-tidal-artist-4"))
+    }
+
+    /// Links can name the shared album that proved them, and list same-named artists nothing proves yet.
+    @Test func candidatesAndAnAlbumsProofDecode() throws {
+        let body = #"""
+        {"links":[{"id":"art_1","aliases":["ext-spotify-artist-9"],"source":"spotify","sourceName":"Spotify","by":"albums","album":"Smoochies"}],
+         "notSame":[],
+         "candidates":[
+           {"id":"art_7","aliases":["ext-spotiflac-apple-music-artist-721130075"],"source":"spotiflac-apple-music","sourceName":"Apple Music",
+            "name":"Ashnikko","artwork":{"url":"/allstarr/v2/artwork/ash"},"reason":"Same name. No matched song or shared album yet."},
+           {"id":"art_8","source":"deezer","name":"Ashnikko","artwork":null},
+           {"id":"art_bad"}
+         ]}
+        """#
+        let links = try JSONDecoder().decode(AllstarrArtistLinks.self, from: Data(body.utf8))
+
+        #expect(links.links.first?.basis == .albums && links.links.first?.album == "Smoochies")
+        #expect(links.candidates.map(\.id) == ["art_7", "art_8"])
+        let first = try #require(links.candidates.first)
+        #expect(first.pageID == "ext-spotiflac-apple-music-artist-721130075" && first.sourceName == "Apple Music")
+        #expect(first.artworkPath == "/allstarr/v2/artwork/ash" && first.reason?.hasPrefix("Same name") == true)
+        #expect(links.candidates[1].pageID == "art_8" && links.candidates[1].artworkPath == nil)
+        // An older server's answer has no candidates.
+        #expect(try JSONDecoder().decode(AllstarrArtistLinks.self, from: Data(Self.body.utf8)).candidates.isEmpty)
+    }
+
+    /// A service artist says which library artist it is proven to be, or could be.
+    @Test func aServiceArtistsIdentityDecodes() throws {
+        let proven = #"""
+        {"artist":{"id":"art_7","name":"Ashnikko"},
+         "libraryArtist":{"id":"art_1","name":"Ashnikko","artwork":{"url":"/Items/lib-artist/Images/Primary"},"libraryId":"lib-artist","by":"albums"}}
+        """#
+        let identity = try JSONDecoder().decode(AllstarrArtistIdentity.self, from: Data(proven.utf8))
+        #expect(identity.libraryArtist == .init(
+            libraryId: "lib-artist", name: "Ashnikko", artworkPath: "/Items/lib-artist/Images/Primary", by: "albums"
+        ))
+        #expect(identity.couldBe.isEmpty)
+
+        let unsure = #"""
+        {"couldBe":[{"id":"art_1","name":"Ashnikko","artwork":null,"libraryId":"lib-artist","reason":"Same name. No matched song or shared album yet."},
+                    {"id":"art_2","name":"No library id"}]}
+        """#
+        let maybe = try JSONDecoder().decode(AllstarrArtistIdentity.self, from: Data(unsure.utf8))
+        #expect(maybe.libraryArtist == nil && maybe.couldBe.map(\.libraryId) == ["lib-artist"])
+        #expect(maybe.couldBe.first?.reason?.hasPrefix("Same name") == true)
+    }
+
+    @Test func aFixSendsItsAnswerToTheLinkRouteWithTheAccountsAuthorization() async throws {
+        let recorder = LinkRequestRecorder()
+        let server = ServerTestSession { request in
+            recorder.record(request)
+            return (try linksResponse(request, status: 200), Data(Self.body.utf8))
+        }
+        defer { withExtendedLifetime(server) {} }
+        let service = AllstarrService(connection: linksTestConnection(server), capabilities: linksTestCapabilities(true))
+
+        let links = try await service.setArtistLink(
+            libraryArtistID: "lib-1", serviceArtistID: "ext-deezer-artist-9", same: false, session: server.session
+        )
+
+        #expect(links?.notSame.first?.source == "tidal")
+        let request = try #require(recorder.requests.first)
+        #expect(request.httpMethod == "PUT")
+        #expect(request.url?.path(percentEncoded: false).hasSuffix("/allstarr/v2/artists/lib-1/links/ext-deezer-artist-9") == true)
+        #expect(request.value(forHTTPHeaderField: "Authorization") == #"MediaBrowser Client="Songbird", Token="test-token""#)
+        #expect(recorder.bodies.first == #"{"same":false}"#)
+    }
+
+    @Test func aListenerUndoingTheHouseholdsFixIsTold() async {
+        let server = ServerTestSession { request in
+            (try linksResponse(request, status: 403), Data(#"{"code":"household_fix"}"#.utf8))
+        }
+        defer { withExtendedLifetime(server) {} }
+        let service = AllstarrService(connection: linksTestConnection(server), capabilities: linksTestCapabilities(true))
+
+        await #expect(throws: AllstarrArtistLinkError.householdFix) {
+            try await service.clearArtistLink(libraryArtistID: "lib-1", serviceArtistID: "ext-apple-artist-2", session: server.session)
+        }
+    }
+
+    @Test func serversWithoutArtistLinksAreNeverAsked() async throws {
+        let recorder = LinkRequestRecorder()
+        let server = ServerTestSession { request in
+            recorder.record(request)
+            return (try linksResponse(request, status: 200), Data(Self.body.utf8))
+        }
+        defer { withExtendedLifetime(server) {} }
+        let service = AllstarrService(connection: linksTestConnection(server), capabilities: linksTestCapabilities(false))
+
+        #expect(try await service.artistLinks(libraryArtistID: "lib-1", session: server.session) == nil)
+        #expect(recorder.requests.isEmpty)
+    }
+}
+
+private final class LinkRequestRecorder: @unchecked Sendable {
+    private let lock = NSLock()
+    private var recorded: [URLRequest] = []
+    private var recordedBodies: [String] = []
+
+    var requests: [URLRequest] { lock.withLock { recorded } }
+    var bodies: [String] { lock.withLock { recordedBodies } }
+
+    func record(_ request: URLRequest) {
+        let body = request.httpBody ?? request.httpBodyStream.map { stream in
+            stream.open()
+            defer { stream.close() }
+            var data = Data()
+            var buffer = [UInt8](repeating: 0, count: 1024)
+            while stream.hasBytesAvailable {
+                let count = stream.read(&buffer, maxLength: buffer.count)
+                if count <= 0 { break }
+                data.append(buffer, count: count)
+            }
+            return data
+        }
+        lock.withLock {
+            recorded.append(request)
+            if let body { recordedBodies.append(String(decoding: body, as: UTF8.self)) }
+        }
+    }
+}
+
+private func linksTestConnection(_ server: ServerTestSession) -> JellyfinConnection {
+    JellyfinConnection(
+        baseURL: server.address, authorization: #"MediaBrowser Client="Songbird", Token="test-token""#,
+        deviceId: "device", userId: "user", isAllstarr: true
+    )
+}
+
+private func linksTestCapabilities(_ supportsLinks: Bool) -> AllstarrCapabilities {
+    AllstarrCapabilities(serverVersion: "1", apiVersion: 1, features: ["v2ArtistLinks": supportsLinks])
+}
+
+private func linksResponse(_ request: URLRequest, status: Int) throws -> HTTPURLResponse {
+    let url = try #require(request.url)
+    return try #require(HTTPURLResponse(
+        url: url, statusCode: status, httpVersion: "HTTP/1.1", headerFields: ["Content-Type": "application/json"]
+    ))
+}

@@ -1,0 +1,1 @@
+../../App/Sources/Library/AlbumFormatting.swift

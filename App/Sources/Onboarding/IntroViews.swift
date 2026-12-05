@@ -1,0 +1,281 @@
+import DesignSystem
+import SwiftUI
+
+struct WelcomeView: View {
+    let onContinue: () -> Void
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.isPhoneLandscape) private var isPhoneLandscape
+    @ScaledMetric(relativeTo: .largeTitle) private var titleSize: CGFloat = 40
+
+    var body: some View {
+        GeometryReader { geometry in
+            ScrollView {
+                if isPhoneLandscape {
+                    PhoneLandscapeHeader {
+                        CoverCollage()
+                            .clipped()
+                            .mask(LinearGradient(colors: [.black, .black, .clear], startPoint: .top, endPoint: .bottom))
+                    } information: {
+                        introduction
+                    }
+                } else {
+                    WelcomeLayout(availableHeight: geometry.size.height) {
+                        CoverCollage()
+                            .mask(LinearGradient(colors: [.black, .black, .clear], startPoint: .top, endPoint: .bottom))
+                            .accessibilityHidden(true)
+                        introduction
+                    }
+                }
+            }
+            .scrollBounceBehavior(.basedOnSize)
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if !dynamicTypeSize.isAccessibilitySize && !isPhoneLandscape {
+                OnboardingBottomArea {
+                    bottomControls
+                        .padding(.horizontal, SongbirdSpacing.xxl)
+                        .padding(.bottom, SongbirdSpacing.l)
+                }
+            }
+        }
+        .toolbar(.hidden, for: .navigationBar)
+        #if DEBUG
+        .debugRouteLoaded("onboarding-welcome")
+        #endif
+    }
+
+    private var introduction: some View {
+        VStack(spacing: 0) {
+            // The app's own icon goes here once it exists.
+            RoundedRectangle(cornerRadius: SongbirdRadius.card)
+                .strokeBorder(style: StrokeStyle(lineWidth: 2, dash: [6]))
+                .foregroundStyle(.tertiary)
+                .frame(width: 76, height: 76)
+                .accessibilityHidden(true)
+
+            Text("Songbird")
+                .font(.system(size: titleSize, weight: .heavy))
+                .padding(.top, SongbirdSpacing.l)
+            Text("Your music, from your own server, beautifully played.")
+                .font(.body)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+                .padding(.top, 6)
+
+            VStack(alignment: .leading, spacing: SongbirdSpacing.m) {
+                FeatureRow(symbol: "quote.bubble", text: String(localized: "Word-by-word lyrics for every song that has them"))
+                FeatureRow(symbol: "server.rack", text: String(localized: "Plays straight from your music server"))
+                FeatureRow(symbol: "arrow.down.circle", text: String(localized: "Downloads for when you're offline"))
+            }
+            .padding(.top, 22)
+
+            if dynamicTypeSize.isAccessibilitySize || isPhoneLandscape {
+                bottomControls
+                    .padding(.top, SongbirdSpacing.xxl)
+            }
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .padding(.horizontal, SongbirdSpacing.xxl)
+    }
+
+    private var bottomControls: some View {
+        VStack(spacing: 18) {
+            PageDots(count: 3, current: 0)
+            Button(action: onContinue) {
+                Text("Get Started")
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .buttonStyle(.songbirdPrimary)
+        }
+    }
+}
+
+private struct WelcomeLayout: Layout {
+    let availableHeight: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let width = proposal.width ?? 390
+        let content = subviews[1].sizeThatFits(ProposedViewSize(width: width, height: nil))
+        return CGSize(width: width, height: max(availableHeight, collageHeight(content.height) + content.height + SongbirdSpacing.l))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let contentProposal = ProposedViewSize(width: bounds.width, height: nil)
+        let content = subviews[1].sizeThatFits(contentProposal)
+        let height = collageHeight(content.height)
+        subviews[0].place(at: bounds.origin, anchor: .topLeading,
+                          proposal: ProposedViewSize(width: bounds.width, height: height))
+        subviews[1].place(at: CGPoint(x: bounds.minX, y: bounds.minY + height), anchor: .topLeading,
+                          proposal: contentProposal)
+    }
+
+    private func collageHeight(_ contentHeight: CGFloat) -> CGFloat {
+        // Spend the available height on artwork only after the copy has its full height.
+        min(360, max(160, availableHeight - contentHeight - SongbirdSpacing.l))
+    }
+}
+
+struct AllstarrIntroView: View {
+    var showsPageDots = true
+    let onContinue: () -> Void
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.isPhoneLandscape) private var isPhoneLandscape
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: SongbirdSpacing.m) {
+                AllstarrChip()
+                Text("Even better with allstarr")
+                    .font(.largeTitle.bold())
+                Text("Mixes, extra lyric sources, service icons and karaoke model downloads need an allstarr server. Songbird finds its features automatically.")
+                    .foregroundStyle(.secondary)
+
+                Group {
+                    if isPhoneLandscape {
+                        LazyVGrid(columns: [GridItem(.adaptive(minimum: dynamicTypeSize.isAccessibilitySize ? 600 : 280), spacing: SongbirdSpacing.m)], spacing: SongbirdSpacing.m) {
+                            introCards
+                        }
+                    } else {
+                        VStack(spacing: SongbirdSpacing.m) { introCards }
+                    }
+                }
+                .padding(.top, SongbirdSpacing.m)
+
+                if dynamicTypeSize.isAccessibilitySize || isPhoneLandscape {
+                    bottomControls
+                        .padding(.top, SongbirdSpacing.m)
+                }
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.horizontal, SongbirdSpacing.xxl)
+            .padding(.top, SongbirdSpacing.xl)
+            .padding(.bottom, SongbirdSpacing.l)
+            .phoneLandscapeReadingWidth()
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if !dynamicTypeSize.isAccessibilitySize && !isPhoneLandscape {
+                OnboardingBottomArea {
+                    bottomControls
+                        .padding(.horizontal, SongbirdSpacing.xxl)
+                        .padding(.bottom, SongbirdSpacing.s)
+                }
+            }
+        }
+        #if DEBUG
+        .debugRouteLoaded("onboarding-allstarr")
+        #endif
+    }
+
+    private var bottomControls: some View {
+        VStack(spacing: SongbirdSpacing.m) {
+            if showsPageDots { PageDots(count: 3, current: 1) }
+            Button(action: onContinue) {
+                Text("Continue")
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .buttonStyle(.songbirdPrimary)
+            Text("Songbird also works with Jellyfin and Subsonic servers.")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    @ViewBuilder
+    private var introCards: some View {
+        IntroCard(symbol: "square.grid.2x2.fill", title: String(localized: "Mixes made for you"), detail: String(localized: "Fresh every morning, from what you actually play."))
+        IntroCard(symbol: "dot.radiowaves.left.and.right", title: String(localized: "Your services, one library"), detail: String(localized: "Search and play from the streaming services you've connected."))
+        IntroCard(symbol: "star.fill", title: String(localized: "Favorites keep a copy"), detail: String(localized: "Songs you favorite are saved on your server, even if a service drops them."))
+        IntroCard(symbol: "wand.and.stars", title: String(localized: "Fix it yourself"), detail: String(localized: "Wrong song or wrong lyrics? Pick the right one in two taps."))
+    }
+}
+
+private struct FeatureRow: View {
+    let symbol: String
+    let text: String
+
+    var body: some View {
+        HStack(spacing: SongbirdSpacing.m) {
+            Image(systemName: symbol)
+                .font(.body.weight(.semibold))
+                .foregroundStyle(SongbirdColor.accent)
+                .frame(width: 32, height: 32)
+                .background(SongbirdColor.accentTint, in: .rect(cornerRadius: SongbirdRadius.coverRow))
+                .accessibilityHidden(true)
+            Text(text)
+                .font(.subheadline)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+}
+
+private struct IntroCard: View {
+    let symbol: String
+    let title: String
+    let detail: String
+
+    var body: some View {
+        HStack(spacing: 14) {
+            Image(systemName: symbol)
+                .font(.title2)
+                .foregroundStyle(SongbirdColor.accent)
+                .frame(width: 64, height: 64)
+                .background(Color(.systemBackground), in: .rect(cornerRadius: SongbirdRadius.control))
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(.headline)
+                Text(detail).font(.subheadline).foregroundStyle(.secondary)
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+        }
+        .padding(SongbirdSpacing.m)
+        .background(Color(.secondarySystemBackground), in: .rect(cornerRadius: SongbirdRadius.card))
+        .accessibilityElement(children: .combine)
+    }
+}
+
+#Preview("Welcome") {
+    NavigationStack { WelcomeView {} }
+}
+
+#Preview("Welcome · Landscape", traits: .fixedLayout(width: 844, height: 390)) {
+    NavigationStack { WelcomeView {} }
+        .environment(\.verticalSizeClass, .compact)
+}
+
+#Preview("Welcome · Accessibility") {
+    NavigationStack { WelcomeView {} }
+        .dynamicTypeSize(.accessibility5)
+}
+
+#Preview("Allstarr") {
+    NavigationStack { AllstarrIntroView {} }
+}
+
+#Preview("Allstarr · Accessibility") {
+    NavigationStack { AllstarrIntroView {} }
+        .dynamicTypeSize(.accessibility5)
+}
+
+/// A tilted wall of stand-in covers for the welcome screen.
+private struct CoverCollage: View {
+    private let colors: [Color] = [
+        .orange, .pink, .indigo, .teal, .red, .purple, .cyan, .gray, .mint, .yellow, .blue, .brown,
+    ]
+
+    var body: some View {
+        GeometryReader { proxy in
+            let side = proxy.size.width / 3.4
+            LazyVGrid(columns: Array(repeating: GridItem(.fixed(side), spacing: 12), count: 4), spacing: 12) {
+                ForEach(colors.indices, id: \.self) { index in
+                    RoundedRectangle(cornerRadius: SongbirdRadius.control)
+                        .fill(colors[index].gradient)
+                        .frame(width: side, height: side)
+                }
+            }
+            .rotationEffect(.degrees(-8))
+            .offset(x: -side * 0.4, y: -side * 0.3)
+        }
+    }
+}

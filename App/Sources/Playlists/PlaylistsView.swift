@@ -1,0 +1,406 @@
+import SongbirdModels
+import DesignSystem
+import Player
+import ServerKit
+import SwiftUI
+
+/// Library · Playlists, with the pinned grid on top.
+struct PlaylistsView: View {
+    @Environment(AccountManager.self) private var accounts
+    @Environment(BrowseRouter.self) private var router
+    @Environment(PinnedPlaylists.self) private var pins
+    @AppStorage("library.playlists.sort") private var sortValue = PlaylistSort.recentlyAdded.rawValue
+    @State private var playlists: [PlaylistSummary] = []
+    @State private var isLoading = true
+    @State private var isCreating = false
+    @State private var hasError = false
+    @State private var showsNewPlaylist = false
+    @State private var showsCreateError = false
+    @State private var name = ""
+    @State private var generation = UUID()
+    @State private var loadedSource: LibrarySourceID?
+    @State private var hasSnapshot = false
+    /// Offline with no list of playlists ever saved.
+    @State private var hasNothingSaved = false
+    @State private var sorted = SortedPlaylists()
+    @State private var downloads = DownloadManager.shared
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private var sort: PlaylistSort { PlaylistSort(rawValue: sortValue) ?? .recentlyAdded }
+
+    /// A playlist hidden from its menu leaves at once, before the list reloads.
+    private var sortedPlaylists: [PlaylistSummary] {
+        let hidden = accounts.hiddenPlaylists.ids(for: accounts.currentAccountId)
+        let playlists = sorted.playlists(playlists, by: sort)
+        return hidden.isEmpty ? playlists : playlists.filter { !hidden.contains($0.id) }
+    }
+
+    var body: some View {
+        let source = LibrarySourceID(accountID: accounts.currentAccountId, musicConnection: accounts.currentMusicConnection)
+        // Offline mode, or a server that doesn't answer: the list is what it last saved, and a playlist that wasn't
+        // downloaded keeps its cover, greyed.
+        let isOffline = OfflinePages.isOffline(accounts: accounts, downloads: downloads)
+        PlaylistsContent(
+            allPlaylists: loadedSource?.accountID == source.accountID ? sortedPlaylists : [],
+            isLoading: loadedSource?.accountID != source.accountID || (isLoading && !hasSnapshot),
+            hasError: loadedSource?.accountID == source.accountID && hasError,
+            hasNothingSaved: loadedSource?.accountID == source.accountID && isOffline && hasNothingSaved,
+            canCreate: !isCreating && !isOffline && accounts.currentMusicConnection != nil,
+            newPlaylist: {
+                name = ""
+                showsNewPlaylist = true
+            },
+            retry: { await load() },
+            supportsEditing: accounts.musicFeatures.showsPlaylistEditing
+        )
+        .environment(\.onPhoneIndex, isOffline ? OnPhoneLibrary.shared.index(accountID: source.accountID) : nil)
+        .tint(SongbirdColor.accent)
+        .toolbar {
+            ToolbarItemGroup(placement: .topBarTrailing) {
+                LibrarySortMenu("Sort playlists", currentChoice: sort.title) {
+                    Picker("Sort playlists", selection: $sortValue) {
+                        ForEach(PlaylistSort.allCases, id: \.self) { option in
+                            Text(option.title).tag(option.rawValue)
+                        }
+                    }
+                }
+                if accounts.musicFeatures.showsPlaylistEditing {
+                    Button {
+                        name = ""
+                        showsNewPlaylist = true
+                    } label: {
+                        Image(systemName: "plus")
+                            .accessibilityHidden(true)
+                    }
+                    .disabled(isCreating || isOffline || accounts.currentMusicConnection == nil)
+                    .accessibilityLabel("New playlist")
+                }
+            }
+        }
+        .alert("New Playlist", isPresented: $showsNewPlaylist) {
+            TextField("Name", text: $name)
+                .textInputAutocapitalization(.words)
+                .accessibilityLabel("Playlist name")
+            Button("Cancel", role: .cancel) {}
+            Button("Create") { create() }
+                .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+        }
+        .alert("Couldn't create playlist", isPresented: $showsCreateError) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text("Please try again.")
+        }
+        .task(id: PlaylistsLoad(source: source, isOffline: isOffline)) {
+            await AccountResponseCache.shared.use(accounts)
+            await SavedPages.use(accounts)
+            guard !Task.isCancelled else { return }
+            isCreating = false
+            showsNewPlaylist = false
+            showsCreateError = false
+            pins.use(accounts)
+            await load()
+            guard !Task.isCancelled else { return }
+            // The pins the phone holds are shown as they are; their sync with the server waits for it.
+            if !isOffline { await pins.refresh() }
+            #if DEBUG
+            if !Task.isCancelled { UITestRouteSession.shared.loaded("playlists") }
+            #endif
+        }
+        .refreshesItself {
+            // Offline, a pull looks for the server again; the list loads by itself once it answers.
+            if isOffline {
+                await OfflinePages.lookForServer(accounts: accounts, downloads: downloads)
+            } else {
+                await load()
+                await pins.refresh()
+            }
+        }
+        // A playlist brought back from Settings returns with the next list.
+        .onChange(of: accounts.hiddenPlaylists.ids(for: accounts.currentAccountId)) { hidden, now in
+            guard !hidden.isSubset(of: now) else { return }
+            Task { await load() }
+        }
+    }
+
+    private func load() async {
+        let request = UUID()
+        generation = request
+        let source = LibrarySourceID(accountID: accounts.currentAccountId, musicConnection: accounts.currentMusicConnection)
+        if loadedSource?.accountID != source.accountID {
+            playlists = []
+            hasSnapshot = false
+        }
+        loadedSource = source
+        isLoading = true
+        hasError = false
+        defer { if generation == request { isLoading = false } }
+        if playlists.isEmpty, let cached = await ScreenResponseCache.load([PlaylistSummary].self, accountID: source.accountID, key: "playlists") {
+            guard generation == request, !Task.isCancelled else { return }
+            playlists = cached
+            hasSnapshot = true
+        }
+        guard generation == request, !Task.isCancelled else { return }
+        let savedKey = SavedPages.key("playlists", libraries: source.musicLibraryIDs)
+        if OfflinePages.isOffline(accounts: accounts, downloads: downloads) {
+            // The list as it was last saved, with the server asked nothing. Where the cache has no copy, the one
+            // in Application Support, which iOS doesn't purge.
+            if playlists.isEmpty, let saved = await SavedPages.page([PlaylistSummary].self, accountID: source.accountID, key: savedKey).value {
+                guard generation == request, !Task.isCancelled else { return }
+                playlists = saved
+                hasSnapshot = true
+            }
+            hasNothingSaved = playlists.isEmpty && !hasSnapshot
+            return
+        }
+        hasNothingSaved = false
+        guard let connection = accounts.currentMusicConnection else {
+            hasError = true
+            return
+        }
+        do {
+            let loaded = try await connection.musicLibrary.playlists { @MainActor checking in
+                // With nothing showing yet, every playlist shows while the music library filter checks them.
+                guard generation == request, !hasSnapshot, !Task.isCancelled else { return }
+                playlists = checking
+                hasSnapshot = true
+            }
+            try Task.checkCancellation()
+            guard generation == request,
+                  source == LibrarySourceID(accountID: accounts.currentAccountId, musicConnection: accounts.currentMusicConnection) else { return }
+            if playlists != loaded {
+                // The ones the filter hides fade out of a list already showing.
+                if !connection.musicLibraryIds.isEmpty, !playlists.isEmpty, !reduceMotion {
+                    withAnimation(SongbirdMotion.large) { playlists = loaded }
+                } else {
+                    playlists = loaded
+                }
+            }
+            hasSnapshot = true
+            await ScreenResponseCache.save(loaded, accountID: source.accountID, key: "playlists")
+            await SavedPages.save(loaded, accountID: source.accountID, key: savedKey)
+            SiriVocabulary.playlistsLoaded(loaded, accountID: source.accountID)
+        } catch {
+            guard generation == request, !Task.isCancelled,
+                  source == LibrarySourceID(accountID: accounts.currentAccountId, musicConnection: accounts.currentMusicConnection) else { return }
+            hasError = true
+        }
+    }
+
+    private func create() {
+        guard !OfflinePages.isOffline(accounts: accounts, downloads: downloads) else { return }
+        guard accounts.musicFeatures.showsPlaylistEditing, !isCreating, let connection = accounts.currentMusicConnection else { return }
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        let source = LibrarySourceID(accountID: accounts.currentAccountId, musicConnection: connection)
+        isCreating = true
+        Task { @MainActor in
+            do {
+                let playlist = try await connection.musicLibrary.createPlaylist(named: trimmed, itemIds: [])
+                guard source == LibrarySourceID(accountID: accounts.currentAccountId, musicConnection: accounts.currentMusicConnection) else { return }
+                isCreating = false
+                playlists.insert(playlist, at: 0)
+                router.show(playlist)
+            } catch {
+                guard source == LibrarySourceID(accountID: accounts.currentAccountId, musicConnection: accounts.currentMusicConnection) else { return }
+                isCreating = false
+                showsCreateError = true
+            }
+        }
+    }
+}
+
+/// What the page loads for: its source, and whether the server may be asked. A change of either loads again.
+private struct PlaylistsLoad: Hashable {
+    let source: LibrarySourceID
+    let isOffline: Bool
+}
+
+/// The last sorted list, so redraws reuse it until the playlists or the order change.
+@MainActor
+private final class SortedPlaylists {
+    private var input: [PlaylistSummary] = []
+    private var sort: PlaylistSort?
+    private var output: [PlaylistSummary] = []
+
+    func playlists(_ playlists: [PlaylistSummary], by sort: PlaylistSort) -> [PlaylistSummary] {
+        if sort == self.sort, playlists == input { return output }
+        input = playlists
+        self.sort = sort
+        output = playlists.sorted { lhs, rhs in
+            switch sort {
+            case .recentlyAdded:
+                if lhs.dateCreated != rhs.dateCreated { return (lhs.dateCreated ?? .distantPast) > (rhs.dateCreated ?? .distantPast) }
+            case .name:
+                let order = lhs.name.localizedStandardCompare(rhs.name)
+                if order != .orderedSame { return order == .orderedAscending }
+            }
+            return lhs.id < rhs.id
+        }
+        return output
+    }
+}
+
+private struct PlaylistsContent: View {
+    /// Every playlist shown; allstarr's feeds and followed playlists get sections of their own, and its mixes live
+    /// in For You.
+    let allPlaylists: [PlaylistSummary]
+    let isLoading: Bool
+    let hasError: Bool
+    /// Offline with no list ever saved: the rows keep their shape, drawn empty and still.
+    var hasNothingSaved = false
+    let canCreate: Bool
+    let newPlaylist: () -> Void
+    let retry: @MainActor @Sendable () async -> Void
+    var supportsEditing = true
+    @Environment(PinnedPlaylists.self) private var pins
+    @Environment(\.usesTabletLayout) private var usesTabletLayout
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.onPhoneIndex) private var onPhone
+
+    /// The listener's own playlists, and everything on plain Jellyfin.
+    private var playlists: [PlaylistSummary] { allPlaylists.filter { $0.source == nil } }
+    private var feeds: [PlaylistSummary] { allPlaylists.filter { $0.source == .feed } }
+    private var followed: [PlaylistSummary] { allPlaylists.filter { $0.source == .followed } }
+
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 0) {
+                LibraryPageHeader(
+                    title: String(localized: "Playlists"), count: isLoading && allPlaylists.isEmpty ? nil : allPlaylists.count,
+                    spokenCount: PlaylistFormatting.playlists(allPlaylists.count)
+                )
+                PinnedPlaylistsGrid()
+                if !pins.pins.isEmpty {
+                    sectionTitle(String(localized: "All playlists"))
+                }
+                PlaceholderReveal(isPlaceholder: isLoading && allPlaylists.isEmpty, spacing: 0) {
+                    playlistRows(playlists)
+                    if !feeds.isEmpty {
+                        section(String(localized: "Feeds", comment: "Library playlists made by a service for the listener."), feeds)
+                    }
+                    if !followed.isEmpty {
+                        section(String(localized: "Followed", comment: "Library playlists by other people that the listener follows."), followed)
+                    }
+                    if hasError {
+                        errorState
+                            .revealSlot(0)
+                            .transition(.opacity)
+                    } else if hasNothingSaved, allPlaylists.isEmpty, !isLoading {
+                        SavedPagePlaceholder(artworkSize: 56, artworkCornerRadius: SongbirdRadius.cover)
+                            .padding(.horizontal, 16)
+                            .revealSlot(0)
+                            .transition(.opacity)
+                    } else if allPlaylists.isEmpty, !isLoading {
+                        emptyState
+                            .revealSlot(0)
+                            .transition(.opacity)
+                    }
+                } placeholder: {
+                    ShimmerSkeleton(showsTitle: false, artworkSize: 56, artworkCornerRadius: 10)
+                        .padding(.horizontal, 16)
+                        .accessibilityLabel("Loading playlists")
+                }
+            }
+            // Pinning or unpinning from a playlist's menu moves the shelf and the list along smoothly.
+            .animation(reduceMotion ? nil : SongbirdMotion.large, value: pins.pins)
+            .padding(.bottom, 20)
+            .frame(maxWidth: usesTabletLayout ? 900 : .infinity)
+            .phoneLandscapeReadingWidth()
+            .frame(maxWidth: .infinity)
+        }
+        .background(Color(.systemBackground))
+    }
+
+    private func section(_ title: String, _ playlists: [PlaylistSummary]) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            sectionTitle(title)
+            playlistRows(playlists)
+        }
+    }
+
+    /// Section titles get 28 pt above and 6 pt below on every Library page.
+    private func sectionTitle(_ title: String) -> some View {
+        SectionHeading(title: title)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 16)
+            .padding(.top, 28)
+            .padding(.bottom, 6)
+    }
+
+    private func playlistRows(_ playlists: [PlaylistSummary]) -> some View {
+        let slots = PlaceholderRevealTiming.standard.slots(for: allPlaylists.prefix(12).map(\.id))
+        return LazyVStack(spacing: 0) {
+            ForEach(playlists) { playlist in
+                NavigationLink(value: AnyHashable(playlist)) {
+                    PlaylistSummaryRow(summary: playlist, showsDivider: true)
+                }
+                .buttonStyle(.plain)
+                .hoverEffect(.highlight, isEnabled: usesTabletLayout)
+                .accessibilityLabel("\(playlist.name), \(PlaylistFormatting.metadata(playlist))")
+                .playlistContextMenu(playlist)
+                .offlineDimmed(onPhone.map { !$0.holds(playlistID: playlist.id) } ?? false, opening: AnyHashable(playlist))
+                .revealSlot(slots[playlist.id])
+            }
+        }
+        .padding(.horizontal, 16)
+    }
+
+    private var errorState: some View {
+        PageLoadError(
+            title: String(localized: "Couldn't load playlists"),
+            spokenRetryLabel: String(localized: "Try loading playlists again"), retry: retry
+        )
+        .fixedSize(horizontal: false, vertical: true)
+        .padding(20)
+    }
+
+    private var emptyState: some View {
+        ContentUnavailableView {
+            Label("No playlists yet", systemImage: "music.note.list")
+        } actions: {
+            if supportsEditing {
+                Button(action: newPlaylist) {
+                    Text("New Playlist…")
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(.rect)
+                }
+                .tint(SongbirdColor.accent)
+                .disabled(!canCreate)
+            }
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .padding(20)
+    }
+}
+
+private enum PlaylistSort: String, CaseIterable {
+    case recentlyAdded = "Recently added"
+    case name = "Name"
+
+    var title: String {
+        switch self {
+        case .recentlyAdded: String(localized: "Recently added", comment: "Browse or filter label.")
+        case .name: String(localized: "Name", comment: "Browse or filter label.")
+        }
+    }
+}
+
+#Preview("Library · Playlists") {
+    NavigationStack {
+        PlaylistsContent(
+            allPlaylists: [
+                PlaylistSummary(id: "night-drives", name: "Night Drives", songCount: 32, duration: 7_440),
+                PlaylistSummary(id: "sunday-morning", name: "Sunday Morning", songCount: 18, duration: 4_260),
+                PlaylistSummary(id: "weekly", name: "Weekly Discoveries", songCount: 30, duration: 6_300, source: .feed),
+                PlaylistSummary(id: "friend", name: "A Friend's Road Trip", songCount: 41, duration: 9_120, source: .followed),
+                PlaylistSummary(id: "workout", name: "Workout", songCount: 46, duration: 10_680)
+            ],
+            isLoading: false, hasError: false, canCreate: true,
+            newPlaylist: {}, retry: {}
+        )
+        .navigationTitle("Playlists")
+        .hiddenNavigationTitle()
+    }
+    .environment(PinnedPlaylists())
+    .tint(SongbirdColor.accent)
+}

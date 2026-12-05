@@ -1,0 +1,395 @@
+import SongbirdModels
+import DesignSystem
+import PlaybackEngine
+import Player
+import ServerKit
+import SwiftUI
+
+/// A Made for you mix, with playback and saving as a playlist.
+struct MixView: View {
+    let mix: Mix
+    @Environment(AccountManager.self) private var accounts
+    @Environment(PlayerController.self) private var player
+    @Environment(BrowseRouter.self) private var router
+    @Environment(ItemFactsStore.self) private var factsStore: ItemFactsStore?
+    @Environment(\.dismiss) private var dismiss
+    @State private var refreshedMix: Mix?
+    @State private var songs: [String: LibraryTrack] = [:]
+    @State private var openedSource: LibrarySourceID?
+    @State private var metadataRequest = UUID()
+    @State private var saveRequest: UUID?
+    @State private var showsSaveError = false
+
+    var body: some View {
+        let connection = accounts.currentMusicConnection
+        let source = currentSource
+        let isOffline = OfflinePages.isOffline(accounts: accounts)
+
+        MixContent(
+            mix: displayedMix,
+            songs: openedSource == source ? songs : [:],
+            isSaving: saveRequest != nil,
+            canSave: connection?.capabilities.playlistEditing == true && openedSource == source && !isOffline,
+            isOffline: isOffline,
+            play: { index, shuffle in
+                guard openedSource == source, currentSource == source, !displayedMix.tracks.isEmpty else { return }
+                var tracks = displayedMix.tracks
+                var start = index
+                if isOffline {
+                    // Offline only the mix's songs on this iPhone play.
+                    guard let here = OfflinePages.onPhone(tracks, startingAt: index, accountID: source.accountID) else { return }
+                    tracks = here.tracks
+                    start = here.start
+                }
+                player.play(tracks, startingAt: start, context: context, shuffle: shuffle)
+            },
+            save: { save(connection: connection, source: source) },
+            addToQueue: {
+                guard openedSource == source, currentSource == source else { return }
+                let tracks = isOffline
+                    ? OnPhoneLibrary.shared.index(accountID: source.accountID).playable(displayedMix.tracks)
+                    : displayedMix.tracks
+                guard !tracks.isEmpty else { return }
+                player.playLast(tracks)
+            }
+        )
+        .environment(\.onPhoneIndex, isOffline ? OnPhoneLibrary.shared.index(accountID: source.accountID) : nil)
+        .task(id: source) {
+            await AccountResponseCache.shared.use(accounts)
+            guard !Task.isCancelled else { return }
+            if let openedSource, openedSource.accountID != source.accountID {
+                dismiss()
+                return
+            }
+            openedSource = source
+            factsStore?.prefetch(displayedMix.tracks.map(\.id))
+            await loadSongs(connection: connection, source: source)
+        }
+        .onChange(of: currentSource) {
+            metadataRequest = UUID()
+            saveRequest = nil
+            showsSaveError = false
+            songs = [:]
+            if openedSource?.accountID != accounts.currentAccountId { dismiss() }
+        }
+        .onChange(of: factsStore?.generation) {
+            guard openedSource?.accountID == accounts.currentAccountId else { return }
+            factsStore?.prefetch(displayedMix.tracks.map(\.id))
+        }
+        // allstarr refreshed this mix while it's open: show its new songs now.
+        .onChange(of: factsStore?.mixChanges[mix.id]) {
+            guard let openedSource, openedSource == currentSource else { return }
+            Task { await loadSongs(connection: accounts.currentMusicConnection, source: openedSource) }
+        }
+        .alert("Couldn't save playlist", isPresented: $showsSaveError) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text("Please try again.")
+        }
+    }
+
+    private var displayedMix: Mix { refreshedMix ?? mix }
+
+    private var context: QueueContext { QueueContext(kind: .mix, id: displayedMix.id, title: displayedMix.title) }
+
+    private var currentSource: LibrarySourceID {
+        LibrarySourceID(accountID: accounts.currentAccountId, musicConnection: accounts.currentMusicConnection)
+    }
+
+    private func loadSongs(connection: MusicAccountConnection?, source: LibrarySourceID) async {
+        let request = UUID()
+        metadataRequest = request
+        if let cached = await ScreenResponseCache.load([LibraryTrack].self, accountID: source.accountID, key: "mix-metadata:\(mix.id)") {
+            guard metadataRequest == request, currentSource == source, !Task.isCancelled else { return }
+            songs = Dictionary(cached.map { ($0.id, $0) }, uniquingKeysWith: { _, latest in latest })
+        }
+        guard metadataRequest == request, currentSource == source, !Task.isCancelled else { return }
+        // Offline the page is what was saved for the mix, and a mix opened in its shape alone isn't kept as empty.
+        guard !OfflinePages.isOffline(accounts: accounts) else { return }
+        await ScreenResponseCache.save(displayedMix, accountID: source.accountID, key: "mix:\(mix.id)")
+        await SavedMixes.keep(displayedMix, accountID: source.accountID)
+        guard let connection, metadataRequest == request, currentSource == source, !Task.isCancelled else { return }
+        let library = connection.musicLibrary
+        async let recent = try? library.homeRecentPlays()
+        if let jellyfin = connection.jellyfin, jellyfin.isAllstarr,
+           accounts.currentCapabilities?.supports(.mixes) == true {
+            let service = AllstarrService(connection: jellyfin, capabilities: accounts.currentCapabilities)
+            if let tracks = try? await service.mixItems(mixId: mix.id) {
+                guard metadataRequest == request, currentSource == source, !Task.isCancelled else { return }
+                let updated = Mix(id: mix.id, title: mix.title, reason: mix.reason, tracks: tracks, coverURLs: tracks.compactMap(\.artworkURL))
+                if updated != displayedMix { refreshedMix = updated }
+                factsStore?.prefetch(tracks.map(\.id))
+                await ScreenResponseCache.save(updated, accountID: source.accountID, key: "mix:\(mix.id)")
+                await SavedMixes.keep(updated, accountID: source.accountID)
+            }
+        }
+        if let plays = await recent {
+            guard metadataRequest == request, currentSource == source, !Task.isCancelled else { return }
+            let metadata = plays.map(\.song)
+            let updated = Dictionary(metadata.map { ($0.id, $0) }, uniquingKeysWith: { _, latest in latest })
+            if songs != updated { songs = updated }
+            await ScreenResponseCache.save(metadata, accountID: source.accountID, key: "mix-metadata:\(mix.id)")
+        }
+    }
+
+    private func save(connection: MusicAccountConnection?, source: LibrarySourceID) {
+        guard let connection, openedSource == source, currentSource == source, saveRequest == nil, !displayedMix.tracks.isEmpty else { return }
+        let request = UUID()
+        saveRequest = request
+        Task {
+            defer { if saveRequest == request { saveRequest = nil } }
+            do {
+                let playlist = try await connection.musicLibrary.createPlaylist(named: displayedMix.title, itemIds: displayedMix.tracks.map(\.id))
+                guard saveRequest == request, currentSource == source else { return }
+                router.show(playlist)
+            } catch {
+                guard saveRequest == request, currentSource == source else { return }
+                showsSaveError = true
+            }
+        }
+    }
+}
+
+private struct MixContent: View {
+    let mix: Mix
+    let songs: [String: LibraryTrack]
+    let isSaving: Bool
+    let canSave: Bool
+    /// The page is drawn from what was saved for the mix; with nothing saved, its rows are empty placeholders.
+    var isOffline = false
+    let play: @MainActor (Int?, Bool) -> Void
+    let save: @MainActor () -> Void
+    let addToQueue: @MainActor () -> Void
+    var showsSongContextMenus = true
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.usesTabletLayout) private var usesTabletLayout
+    @Environment(\.isPhoneLandscape) private var isPhoneLandscape
+    @Environment(\.readingContentWidth) private var readingContentWidth
+    @Environment(\.locale) private var locale
+    @Environment(AccountManager.self) private var accounts: AccountManager?
+    @Environment(ItemFactsStore.self) private var factsStore: ItemFactsStore?
+    @Environment(\.onPhoneIndex) private var onPhone
+    @State private var pullDown: CGFloat = 0
+    @State private var palette: ArtworkPalette?
+    @State private var loadedCoverURLs: [URL] = []
+    @State private var loadedArtworkRequest: MixHeaderArtworkRequest?
+    @State private var coverIsUnderStatusBar = true
+
+    private var artworkRequest: MixHeaderArtworkRequest {
+        let songCovers = mix.tracks.compactMap(\.artworkURL)
+        return MixHeaderArtworkRequest(
+            source: ForYouSourceID(
+                accountID: accounts?.currentAccountId, musicConnection: accounts?.currentMusicConnection,
+                capabilities: accounts?.currentCapabilities
+            ),
+            mixID: mix.id,
+            fallbackURLs: songCovers.isEmpty ? mix.coverURLs : songCovers,
+            revision: factsStore?.mixChanges[mix.id]
+        )
+    }
+
+    private var coverURLs: [URL] {
+        loadedArtworkRequest == artworkRequest ? loadedCoverURLs : artworkRequest.fallbackURLs
+    }
+
+    /// Offline, Play and Shuffle are on only when one of the mix's songs is on the phone.
+    private var canPlay: Bool {
+        onPhone.map { !$0.playable(mix.tracks).isEmpty } ?? !mix.tracks.isEmpty
+    }
+
+    private var navigationColorScheme: ColorScheme? {
+        guard !usesTabletLayout, !isPhoneLandscape, coverIsUnderStatusBar,
+              loadedArtworkRequest == artworkRequest, let palette else { return nil }
+        return palette.isDark ? .dark : .light
+    }
+
+    var body: some View {
+        GeometryReader { geometry in
+            ScrollView {
+                VStack(spacing: 0) {
+                    VStack(spacing: 10) {
+                        PlaylistCoverHeader(
+                            eyebrow: String(localized: "MADE FOR YOU"),
+                            title: mix.title,
+                            // Opened offline with nothing saved, the mix has no count to give.
+                            subtitle: mix.tracks.isEmpty && isOffline
+                                ? mix.reason : "\(mix.reason) · \(HomeFormatting.mixMetadata(mix, locale: locale))",
+                            coverURLs: coverURLs,
+                            width: geometry.size.width,
+                            topInset: geometry.safeAreaInsets.top,
+                            pullDown: pullDown,
+                            titleMoved: { _ in },
+                            canPlayInLandscape: canPlay,
+                            playInLandscape: play
+                        )
+                        if !isPhoneLandscape {
+                            PlaylistPlaybackButtons(title: mix.title, canPlay: canPlay, play: play)
+                                .padding(.horizontal, 16)
+                                .frame(maxWidth: usesTabletLayout ? 900 : .infinity)
+                        }
+                    }
+                    if mix.tracks.isEmpty, isOffline {
+                        SavedPagePlaceholder(count: 8)
+                            .padding(.horizontal, 16)
+                            .padding(.top, 6)
+                            .frame(maxWidth: readingContentWidth)
+                    }
+                    LazyVStack(spacing: 0) {
+                        ForEach(Array(mix.tracks.enumerated()), id: \.offset) { index, track in
+                            let metadata = songs[track.id]
+                            let subtitle = metadata.map { String(localized: "\(MediaTitleFormatting.artist(track.artist)) · played \($0.playCount.formatted())×") }
+                                ?? [MediaTitleFormatting.artist(track.artist), MediaTitleFormatting.album(track.album)].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
+                            LibrarySongRow(
+                                song: librarySong(track, metadata: metadata),
+                                subtitle: subtitle,
+                                play: { play(index, false) },
+                                showsContextMenu: showsSongContextMenus
+                            )
+                        }
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.top, 6)
+                    .frame(maxWidth: readingContentWidth)
+                }
+                .padding(.bottom, 20)
+            }
+            .contentMargins(.top, 0, for: .scrollContent)
+            .ignoresSafeArea(.container, edges: usesTabletLayout || isPhoneLandscape ? [] : .top)
+            .navigationTitle(mix.title)
+            .hiddenNavigationTitle()
+            .toolbar { navigationControls }
+            .toolbarColorScheme(navigationColorScheme, for: .navigationBar)
+            .onScrollGeometryChange(for: Bool.self) { scrollGeometry in
+                !usesTabletLayout && !isPhoneLandscape
+                    && scrollGeometry.contentOffset.y + scrollGeometry.contentInsets.top
+                        < PlaylistCoverHeader.portraitCoverHeight(for: geometry.size.width) - geometry.safeAreaInsets.top
+            } action: { _, isUnderStatusBar in
+                coverIsUnderStatusBar = isUnderStatusBar
+            }
+            .onScrollGeometryChange(for: CGFloat.self) { geometry in
+                max(0, -(geometry.contentOffset.y + geometry.contentInsets.top))
+            } action: { _, distance in
+                pullDown = distance
+            }
+        }
+        .background(Color(.systemBackground))
+        .task(id: artworkRequest) { await loadHeaderArtwork(artworkRequest) }
+    }
+
+    private func loadHeaderArtwork(_ request: MixHeaderArtworkRequest) async {
+        palette = nil
+        var covers = request.fallbackURLs
+        if let accounts, let connection = accounts.currentMusicConnection?.jellyfin, connection.isAllstarr, request.source.supportsMixes {
+            await AccountResponseCache.shared.use(accounts)
+            guard !Task.isCancelled, artworkRequest == request else { return }
+            let cached = await ScreenResponseCache.load(
+                [HomeStoredMix].self, accountID: request.source.home.accountID, key: "home.stored-mixes"
+            )?.first { AllstarrMixID.matches($0.id, request.mixID) }?.summary
+            guard !Task.isCancelled, artworkRequest == request else { return }
+            let summaries = try? await AllstarrService(connection: connection, capabilities: request.source.capabilities)
+                .mixes(timeZoneId: TimeZone.current.identifier)
+            guard !Task.isCancelled, artworkRequest == request else { return }
+            if let summary = summaries?.first(where: { AllstarrMixID.matches($0.id, request.mixID) }) ?? cached {
+                covers = await MixArtworkCache.shared.covers(
+                    for: MixArtworkRequest(source: request.source, summary: summary),
+                    connection: connection, capabilities: request.source.capabilities
+                )
+            }
+        }
+        guard !Task.isCancelled, artworkRequest == request else { return }
+        loadedCoverURLs = covers
+        loadedArtworkRequest = request
+        let loaded = await MixArtworkCache.palette(for: covers)
+        guard !Task.isCancelled, artworkRequest == request else { return }
+        palette = loaded
+    }
+
+    @ToolbarContentBuilder
+    private var navigationControls: some ToolbarContent {
+        ToolbarItem(placement: .topBarTrailing) {
+            Menu {
+                Button("Add to Queue", systemImage: "text.line.last.and.arrowtriangle.forward", action: addToQueue)
+                Button("Save as Playlist", systemImage: "text.badge.plus", action: save)
+                    .disabled(!canSave || isSaving || mix.tracks.isEmpty)
+                    .accessibilityLabel("Save as Playlist")
+                    .accessibilityValue(isSaving ? String(localized: "Saving") : "")
+            } label: { navigationIcon("ellipsis") }
+            .tint(nil)
+            .disabled(!canPlay)
+            .accessibilityLabel("More")
+        }
+    }
+
+    private func navigationIcon(_ name: String) -> some View {
+        Image(systemName: name)
+            .foregroundStyle(.primary)
+            .accessibilityHidden(true)
+    }
+
+    private func librarySong(_ track: PlayableTrack, metadata: LibraryTrack?) -> LibraryTrack {
+        var song = metadata ?? LibraryTrack(track: track)
+        song.track = track
+        return song
+    }
+}
+
+private struct MixHeaderArtworkRequest: Hashable, Sendable {
+    let source: ForYouSourceID
+    let mixID: String
+    let fallbackURLs: [URL]
+    let revision: Int?
+}
+
+private enum MixPreviewData {
+    static let tracks = [
+        PlayableTrack(id: "two-moons", title: "Two Moons Over Ohio", artist: "Juno Reyes & Ada Mirren", album: "Paper Moons", duration: 252),
+        PlayableTrack(id: "kindling", title: "Kindling", artist: "The Lantern Choir", album: "Ember Season", duration: 238),
+        PlayableTrack(id: "slow-weather", title: "Slow Weather", artist: "Marlowe Kane", album: "Halcyon Days", duration: 281),
+        PlayableTrack(id: "northern-lights", title: "Northern Lights", artist: "Ada Mirren", duration: 213),
+    ]
+    static let mix = Mix(id: "heavy-rotation", title: "Heavy Rotation", reason: "Your most played, last 30 days", tracks: tracks, coverURLs: [])
+}
+
+private struct MixPreview: View {
+    var body: some View {
+        NavigationStack {
+            MixContent(
+                mix: MixPreviewData.mix,
+                songs: ["two-moons": LibraryTrack(track: MixPreviewData.tracks[0], playCount: 31, isExplicit: true)],
+                isSaving: false,
+                canSave: true,
+                play: { _, _ in },
+                save: {},
+                addToQueue: {},
+                showsSongContextMenus: false
+            )
+        }
+    }
+}
+
+#Preview("Mix") {
+    MixPreview()
+        .preferredColorScheme(.light)
+}
+
+#Preview("Mix · Dark") {
+    MixPreview()
+        .preferredColorScheme(.dark)
+}
+
+#Preview("Mix · Landscape", traits: .fixedLayout(width: 844, height: 390)) {
+    MixPreview()
+        .environment(\.verticalSizeClass, .compact)
+        .preferredColorScheme(.dark)
+}
+
+#Preview("Mix · Accessibility") {
+    MixPreview()
+        .dynamicTypeSize(.accessibility5)
+        .preferredColorScheme(.dark)
+}
+
+#Preview("Mix · iPad", traits: .fixedLayout(width: 1_024, height: 1_000)) {
+    MixPreview()
+        .environment(\.usesTabletLayout, true)
+}

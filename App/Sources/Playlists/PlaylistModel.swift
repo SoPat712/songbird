@@ -1,0 +1,475 @@
+import SongbirdModels
+import Foundation
+import Observation
+import ServerKit
+import SwiftUI
+
+struct PlaylistDisplayRow: Identifiable, Equatable, Sendable {
+    let entry: PlaylistDetail.Entry
+    let index: Int
+    let subtitle: String
+    let duration: String
+    let accessibilityLabel: String
+    var id: String { entry.id }
+
+    init(entry: PlaylistDetail.Entry, index: Int) {
+        self.entry = entry
+        self.index = index
+        let song = entry.song
+        subtitle = [MediaTitleFormatting.artist(song.track.artist), MediaTitleFormatting.album(song.track.album)].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
+        duration = PlaylistFormatting.duration(song.track.duration)
+        let explicit = song.isExplicit == true
+            ? String(localized: ", Explicit", comment: "Suffix marking an explicit song in its accessibility description.") : ""
+        accessibilityLabel = "\(MediaTitleFormatting.song(song.track.title))\(explicit), \(MediaTitleFormatting.artist(song.track.artist)), \(MediaTitleFormatting.album(song.track.album)), \(duration)"
+    }
+}
+
+private struct PlaylistScreenSnapshot: Codable, Sendable {
+    let detail: CachedPlaylistDetail
+    let dates: [String: Date]
+    let updatedDate: Date?
+    let nextStartIndex: Int
+    let total: Int
+}
+
+@MainActor
+@Observable
+final class PlaylistModel {
+    private(set) var detail: PlaylistDetail?
+    private(set) var rows: [PlaylistDisplayRow] = []
+    private(set) var displayedTracks: [PlayableTrack] = []
+    private(set) var updatedDate: Date?
+    private(set) var headerSubtitle: String?
+    private(set) var coverURLs: [URL] = []
+    private(set) var sort = PlaylistSortPreference()
+    private(set) var hasRestoredSort = false
+    private(set) var isPreparingSort = false
+    private(set) var isLoading = true
+    private(set) var hasError = false
+    private(set) var isSaving = false
+    private(set) var nextStartIndex = 0
+    private(set) var total = 0
+    var showsEditError = false
+    var showsSortError = false
+
+    @ObservationIgnored private var entries = PlaylistEntryCollection()
+    @ObservationIgnored private var library: (any MusicLibraryClient)?
+    @ObservationIgnored private var cacheAccountID: UUID?
+    @ObservationIgnored private var cacheItemID: String?
+    @ObservationIgnored private var generation = UUID()
+    @ObservationIgnored private var pageTask: Task<Void, Never>?
+    @ObservationIgnored private var pageRequest = UUID()
+    @ObservationIgnored private var sortTask: Task<Void, Never>?
+    @ObservationIgnored private var preferenceTask: Task<Void, Never>?
+    @ObservationIgnored private var reloads = ReloadThrottle<LoadKey>()
+
+    private struct LoadKey: Hashable, Sendable {
+        let id: String
+        let source: LibrarySourceID
+    }
+
+    isolated deinit {
+        pageTask?.cancel()
+        sortTask?.cancel()
+    }
+
+    func clear() {
+        cancelPaging()
+        reloads.reset()
+        generation = UUID()
+        library = nil
+        detail = nil
+        rows = []
+        displayedTracks = []
+        entries = PlaylistEntryCollection()
+        updatedDate = nil
+        headerSubtitle = nil
+        coverURLs = []
+        hasRestoredSort = false
+        isPreparingSort = false
+        isLoading = false
+        isSaving = false
+        hasError = false
+        showsEditError = false
+        showsSortError = false
+        nextStartIndex = 0
+        total = 0
+    }
+
+    /// Whether this playlist finished loading for `source` under a minute ago with no songs added since,
+    /// so showing it again needn't fetch it again.
+    func isFresh(id: String, source: LibrarySourceID) -> Bool {
+        detail != nil && !hasError && !isLoading
+            && reloads.isFresh(LoadKey(id: id, source: source), changedAt: PlaylistChanges.lastChange(id))
+    }
+
+    func load(id: String, connection: MusicAccountConnection?, accountID: UUID?) async {
+        cancelPaging()
+        let started = ContinuousClock.now
+        let request = UUID()
+        generation = request
+        let samePlaylist = cacheAccountID == accountID && cacheItemID == id
+        if !samePlaylist { clear(); generation = request }
+        library = connection.map { $0.musicLibrary }
+        cacheAccountID = accountID
+        cacheItemID = id
+        hasError = false
+        isLoading = true
+        isSaving = false
+        defer {
+            if generation == request { isLoading = false; isPreparingSort = false }
+        }
+        await preferenceTask?.value
+        let restored: PlaylistSortPreference
+        do { restored = try await PlaylistSortStore.shared.preference(accountID: accountID, playlistID: id) }
+        catch {
+            guard generation == request, !Task.isCancelled else { return }
+            hasError = true
+            return
+        }
+        guard generation == request, !Task.isCancelled else { return }
+        sort = restored
+        hasRestoredSort = true
+        isPreparingSort = !sort.isDefault
+        if detail == nil, sort.isDefault, let accountID,
+           let cached = await ResponseCache.shared.load(PlaylistScreenSnapshot.self, accountID: accountID, key: "playlist-screen:\(id)") {
+            let prepared = await Task.detached(priority: .userInitiated) {
+                (PlaylistDetail(snapshot: cached.detail), PlaylistEntryCollection(
+                    entries: cached.detail.entries.map { PlaylistDetail.Entry(snapshot: $0) },
+                    dateAddedByEntryID: cached.dates
+                ))
+            }.value
+            guard generation == request, !Task.isCancelled else { return }
+            detail = prepared.0
+            entries = prepared.1
+            nextStartIndex = cached.nextStartIndex
+            total = cached.total
+            updatedDate = cached.updatedDate
+            await prepareRows(request: request, pageID: pageRequest, updateHeader: true)
+        }
+        guard generation == request, !Task.isCancelled else { return }
+        // Offline nothing is asked. A playlist that was downloaded whole shows every song it was
+        // downloaded with; the copy kept from its page holds only the first of them.
+        if OfflinePages.isOffline(accountID: accountID) {
+            library = nil
+            if let whole = OnPhoneLibrary.shared.playlist(id: id, summary: detail?.summary, accountID: accountID),
+               whole.entries.count > entries.entries.count {
+                detail = whole
+                entries = PlaylistEntryCollection(entries: whole.entries, dateAddedByEntryID: [:])
+                nextStartIndex = whole.entries.count
+                total = whole.entries.count
+                await prepareRows(request: request, pageID: pageRequest, updateHeader: true)
+                guard generation == request, !Task.isCancelled else { return }
+            } else if detail != nil {
+                // Only what was kept can show: the rest of a longer playlist isn't here to load.
+                total = min(total, entries.entries.count)
+                nextStartIndex = total
+            }
+            hasError = detail == nil
+            return
+        }
+        guard let library else { hasError = detail == nil; return }
+        do {
+            let targetCount = sort.isDefault ? max(200, entries.entries.count) : Int.max
+            let first = try await library.playlistPresentation(id: id)
+            try Task.checkCancellation()
+            guard generation == request else { return }
+            var refreshed = await Task.detached(priority: .userInitiated) {
+                PlaylistEntryCollection(entries: first.page.entries, dateAddedByEntryID: first.page.dateAddedByEntryID)
+            }.value
+            guard generation == request, !Task.isCancelled else { return }
+            var offset = first.page.nextStartIndex
+            var count = first.page.total
+            // The first page gives the total, so the rest load a few at a time instead of one by one.
+            let pages = try await library.playlistEntryPages(id: id, from: offset, through: targetCount, total: count)
+            try Task.checkCancellation()
+            guard generation == request else { return }
+            if !pages.isEmpty {
+                let previous = refreshed
+                refreshed = await Task.detached(priority: .utility) {
+                    var merged = previous
+                    for page in pages { merged.append(contentsOf: page.entries, dateAddedByEntryID: page.dateAddedByEntryID) }
+                    return merged
+                }.value
+            }
+            offset = pages.last?.nextStartIndex ?? offset
+            count = pages.last?.total ?? count
+            guard generation == request, !Task.isCancelled else { return }
+            entries = refreshed
+            var loaded = first.detail
+            loaded.entries = refreshed.entries
+            detail = loaded
+            updatedDate = first.updatedDate
+            nextStartIndex = offset
+            total = count
+            await prepareRows(request: request, pageID: pageRequest, updateHeader: true)
+            guard generation == request, !Task.isCancelled else { return }
+            reloads.markLoaded(LoadKey(id: id, source: LibrarySourceID(accountID: accountID, musicConnection: connection)), startedAt: started)
+            await saveFirstPage()
+        } catch {
+            guard generation == request, !Task.isCancelled else { return }
+            hasError = true
+        }
+    }
+
+    func loadMore(near index: Int) {
+        guard index >= rows.count - 30, !hasError else { return }
+        loadNextPage()
+    }
+
+    func loadNextPage() {
+        guard !isLoading, !isSaving, !isPreparingSort, sort.isDefault,
+              pageTask == nil, nextStartIndex < total else { return }
+        hasError = false
+        let request = generation
+        let pageID = UUID()
+        pageRequest = pageID
+        pageTask = Task { [weak self] in
+            guard let self else { return }
+            defer { if pageRequest == pageID { pageTask = nil } }
+            do { try await fetchPage(request: request, pageID: pageID, publish: true) }
+            catch {
+                if generation == request, pageRequest == pageID, !Task.isCancelled { hasError = true }
+            }
+        }
+    }
+
+    func changeSort(_ preference: PlaylistSortPreference) {
+        guard sort != preference, !isSaving, !isLoading else { return }
+        cancelPaging()
+        sort = preference
+        isPreparingSort = true
+        hasError = false
+        if let accountID = cacheAccountID, let id = cacheItemID {
+            let previous = preferenceTask
+            preferenceTask = Task { [weak self] in
+                await previous?.value
+                do { try await PlaylistSortStore.shared.save(preference, accountID: accountID, playlistID: id) }
+                catch {
+                    if self?.cacheAccountID == accountID, self?.cacheItemID == id { self?.showsSortError = true }
+                }
+            }
+        }
+        let request = generation
+        let pageID = pageRequest
+        sortTask = Task { [weak self] in
+            guard let self else { return }
+            defer {
+                if generation == request, pageRequest == pageID { isPreparingSort = false; sortTask = nil }
+            }
+            do {
+                if !preference.isDefault, nextStartIndex < total {
+                    try await fetchRemainingPages(request: request, pageID: pageID)
+                }
+                try Task.checkCancellation()
+                await prepareRows(request: request, pageID: pageID)
+            } catch {
+                guard generation == request, pageRequest == pageID, !Task.isCancelled else { return }
+                // Never expose an incomplete sorted order as the selected sort.
+                rows = []
+                displayedTracks = []
+                hasError = true
+            }
+        }
+    }
+
+    func prepareForEditing() async -> Bool {
+        changeSort(PlaylistSortPreference())
+        await sortTask?.value
+        return sort.isDefault && !isPreparingSort && !isLoading && !isSaving && detail?.canEdit == true
+    }
+
+    private func fetchPage(request: UUID, pageID: UUID, publish: Bool) async throws {
+        guard let library, let id = cacheItemID else { throw URLError(.notConnectedToInternet) }
+        let page = try await library.playlistEntryPage(id: id, startIndex: nextStartIndex, limit: 200)
+        try Task.checkCancellation()
+        guard generation == request, pageRequest == pageID else { throw CancellationError() }
+        let previous = entries
+        let start = rows.count
+        let result = await Task.detached(priority: .utility) {
+            var merged = previous
+            merged.append(contentsOf: page.entries, dateAddedByEntryID: page.dateAddedByEntryID)
+            let rows = publish ? merged.entries.dropFirst(previous.entries.count).enumerated().map {
+                PlaylistDisplayRow(entry: $0.element, index: start + $0.offset)
+            } : []
+            return (merged, rows, rows.map(\.entry.song.track))
+        }.value
+        try Task.checkCancellation()
+        guard generation == request, pageRequest == pageID else { throw CancellationError() }
+        entries = result.0
+        detail?.entries = result.0.entries
+        nextStartIndex = page.nextStartIndex
+        total = page.total
+        if publish {
+            rows.append(contentsOf: result.1)
+            displayedTracks.append(contentsOf: result.2)
+        }
+    }
+
+    /// Loads every page still missing, a few at a time, for a display order that needs all of them.
+    private func fetchRemainingPages(request: UUID, pageID: UUID) async throws {
+        guard let library, let id = cacheItemID else { throw URLError(.notConnectedToInternet) }
+        let pages = try await library.playlistEntryPages(id: id, from: nextStartIndex, through: .max, total: total)
+        try Task.checkCancellation()
+        guard generation == request, pageRequest == pageID else { throw CancellationError() }
+        let previous = entries
+        let merged = await Task.detached(priority: .utility) {
+            var merged = previous
+            for page in pages { merged.append(contentsOf: page.entries, dateAddedByEntryID: page.dateAddedByEntryID) }
+            return merged
+        }.value
+        try Task.checkCancellation()
+        guard generation == request, pageRequest == pageID else { throw CancellationError() }
+        entries = merged
+        detail?.entries = merged.entries
+        if let last = pages.last {
+            nextStartIndex = last.nextStartIndex
+            total = last.total
+        }
+    }
+
+    private func prepareRows(request: UUID, pageID: UUID, updateHeader: Bool = false) async {
+        guard let detail else { return }
+        let entries = self.entries
+        let preference = sort
+        let date = updatedDate
+        let prepared = await Task.detached(priority: .userInitiated) {
+            let rows = preference.orderedEntries(entries.entries, dateAddedByEntryID: entries.dateAddedByEntryID)
+                .enumerated().map { PlaylistDisplayRow(entry: $0.element, index: $0.offset) }
+            let metadata = PlaylistFormatting.metadata(detail.summary)
+            let subtitle = date.map { String(localized: "\(metadata) · Updated \($0.formatted(.dateTime.month(.abbreviated).day()))") } ?? metadata
+            var covers: [URL] = []
+            var seen: Set<URL> = []
+            if let url = detail.summary.artworkURL { covers = [url] }
+            else {
+                for entry in entries.entries {
+                    if let url = entry.song.track.artworkURL, seen.insert(url).inserted { covers.append(url) }
+                    if covers.count == 4 { break }
+                }
+            }
+            return (rows, subtitle, covers, rows.map(\.entry.song.track))
+        }.value
+        guard generation == request, pageRequest == pageID, !Task.isCancelled else { return }
+        rows = prepared.0
+        displayedTracks = prepared.3
+        if updateHeader {
+            headerSubtitle = prepared.1
+            coverURLs = prepared.2
+        }
+    }
+
+    private func cancelPaging() {
+        pageTask?.cancel()
+        pageTask = nil
+        sortTask?.cancel()
+        sortTask = nil
+        pageRequest = UUID()
+    }
+
+    func move(fromOffsets source: IndexSet, toOffset destination: Int) {
+        guard sort.isDefault, !isPreparingSort, !isLoading, !isSaving,
+              let previous = detail, previous.canEdit, let library,
+              !source.isEmpty, source.allSatisfy({ previous.entries.indices.contains($0) }),
+              let plan = PlaylistReorderPlan(entryIDs: previous.entries.map(\.id), fromOffsets: source, toOffset: destination),
+              !plan.moves.isEmpty else { return }
+        cancelPaging()
+        var next = previous
+        next.entries.move(fromOffsets: source, toOffset: destination)
+        detail = next
+        rows.move(fromOffsets: source, toOffset: destination)
+        isSaving = true
+        let request = generation
+        Task {
+            defer { if generation == request { isSaving = false } }
+            do {
+                for move in plan.moves {
+                    guard generation == request else { return }
+                    try await library.move(entryId: move.entryID, inPlaylist: previous.summary.id, to: move.destinationIndex)
+                }
+                guard generation == request else { return }
+                await rebuildEntries(request: request)
+                await saveFirstPage()
+            } catch {
+                guard generation == request else { return }
+                // A drag can partially succeed; refresh server order before allowing another edit.
+                do {
+                    let current = try await library.playlistPresentation(id: previous.summary.id, limit: max(200, previous.entries.count))
+                    guard generation == request else { return }
+                    detail = current.detail
+                    nextStartIndex = current.page.nextStartIndex
+                    total = current.page.total
+                    await rebuildEntries(request: request)
+                } catch {
+                    guard generation == request else { return }
+                    detail = nil
+                    rows = []
+                    hasError = true
+                }
+                showsEditError = true
+            }
+        }
+    }
+
+    func delete(_ offsets: IndexSet) {
+        guard sort.isDefault, !isPreparingSort, !isLoading, !isSaving,
+              let previous = detail, previous.canEdit, let library,
+              !offsets.isEmpty, offsets.allSatisfy({ previous.entries.indices.contains($0) }) else { return }
+        let ids = offsets.map { previous.entries[$0].id }
+        cancelPaging()
+        var next = previous
+        next.entries.remove(atOffsets: offsets)
+        next.summary.songCount = max(0, previous.summary.songCount - offsets.count)
+        next.summary.duration = max(0, previous.summary.duration - offsets.reduce(0) { $0 + (previous.entries[$1].song.track.duration ?? 0) })
+        detail = next
+        rows.remove(atOffsets: offsets)
+        isSaving = true
+        let request = generation
+        Task {
+            defer { if generation == request { isSaving = false } }
+            do {
+                try await library.remove(entryIds: ids, fromPlaylist: previous.summary.id)
+                guard generation == request else { return }
+                nextStartIndex -= ids.count
+                total = max(0, total - ids.count)
+                await rebuildEntries(request: request)
+                await saveFirstPage()
+            } catch {
+                guard generation == request else { return }
+                detail = previous
+                await rebuildEntries(request: request)
+                showsEditError = true
+            }
+        }
+    }
+
+    private func rebuildEntries(request: UUID) async {
+        guard let detail else { return }
+        let dates = entries.dateAddedByEntryID
+        let rebuilt = await Task.detached(priority: .userInitiated) {
+            PlaylistEntryCollection(entries: detail.entries, dateAddedByEntryID: dates)
+        }.value
+        guard generation == request else { return }
+        entries = rebuilt
+        await prepareRows(request: request, pageID: pageRequest, updateHeader: true)
+    }
+
+    private func saveFirstPage() async {
+        guard let detail, let accountID = cacheAccountID else { return }
+        let request = generation
+        let dates = entries.dateAddedByEntryID
+        let date = updatedDate
+        let total = self.total
+        let cursor = min(nextStartIndex, 200)
+        let snapshot = await Task.detached(priority: .utility) {
+            var first = detail
+            first.entries = Array(first.entries.prefix(200))
+            let ids = Set(first.entries.map(\.id))
+            return PlaylistScreenSnapshot(
+                detail: first.snapshot, dates: dates.filter { ids.contains($0.key) }, updatedDate: date,
+                nextStartIndex: cursor, total: total
+            )
+        }.value
+        guard generation == request, cacheAccountID == accountID, cacheItemID == detail.summary.id else { return }
+        try? await ResponseCache.shared.save(snapshot, accountID: accountID, key: "playlist-screen:\(detail.summary.id)")
+    }
+}

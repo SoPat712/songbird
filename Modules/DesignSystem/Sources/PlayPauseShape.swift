@@ -1,0 +1,192 @@
+import SwiftUI
+
+/// Two matching polygons that interpolate between a play triangle and pause bars.
+public struct PlayPauseShape: Shape {
+    /// The morph position: `0` is play and `1` is pause. Drawing clamps to this range.
+    public var progress: CGFloat
+
+    /// Creates a shape at the given morph position.
+    public init(progress: CGFloat) {
+        self.progress = progress
+    }
+
+    /// Interpolates the morph position during animations.
+    public var animatableData: CGFloat {
+        get { progress }
+        set { progress = newValue }
+    }
+
+    /// Scales both polygons into the rectangle with play's optical centering offset.
+    public func path(in rect: CGRect) -> Path {
+        let progress = min(max(progress, 0), 1)
+        let opticalOffset = 0.06 * rect.width * (1 - progress)
+        var path = Path()
+
+        for polygonIndex in Self.playPolygons.indices {
+            let play = Self.playPolygons[polygonIndex]
+            let pause = Self.pausePolygons[polygonIndex]
+            for vertexIndex in play.indices {
+                let start = play[vertexIndex]
+                let end = pause[vertexIndex]
+                let point = CGPoint(
+                    x: rect.minX + (start.x + (end.x - start.x) * progress) * rect.width + opticalOffset,
+                    y: rect.minY + (start.y + (end.y - start.y) * progress) * rect.height
+                )
+                if vertexIndex == 0 {
+                    path.move(to: point)
+                } else {
+                    path.addLine(to: point)
+                }
+            }
+            path.closeSubpath()
+        }
+
+        return path
+    }
+
+    private static let playPolygons: [[CGPoint]] = [
+        [CGPoint(x: 0, y: 0), CGPoint(x: 0.5, y: 0.25), CGPoint(x: 0.5, y: 0.75), CGPoint(x: 0, y: 1)],
+        [CGPoint(x: 0.5, y: 0.25), CGPoint(x: 1, y: 0.5), CGPoint(x: 1, y: 0.5), CGPoint(x: 0.5, y: 0.75)],
+    ]
+
+    private static let pausePolygons: [[CGPoint]] = [
+        // Narrow bars with a wide gap: the rounding stroke thickens each bar, so the drawn glyph
+        // ends up close to SF Symbols' pause proportions (bars slightly wider than the gap).
+        [CGPoint(x: 0.10, y: 0), CGPoint(x: 0.30, y: 0), CGPoint(x: 0.30, y: 1), CGPoint(x: 0.10, y: 1)],
+        [CGPoint(x: 0.70, y: 0), CGPoint(x: 0.90, y: 0), CGPoint(x: 0.90, y: 1), CGPoint(x: 0.70, y: 1)],
+    ]
+}
+
+/// A decorative transport glyph that follows its surrounding foreground style.
+public struct PlayPauseGlyph: View {
+    private let isPlaying: Bool
+    private let size: CGFloat
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    /// Creates a glyph using the point size of the transport symbol it replaces.
+    public init(isPlaying: Bool, size: CGFloat) {
+        self.isPlaying = isPlaying
+        self.size = size
+    }
+
+    /// Draws the morph, or cross-fades its endpoints when Reduce Motion is enabled.
+    public var body: some View {
+        Group {
+            if reduceMotion {
+                ZStack {
+                    glyph(progress: 0)
+                        .opacity(isPlaying ? 0 : 1)
+                    glyph(progress: 1)
+                        .opacity(isPlaying ? 1 : 0)
+                }
+                .animation(.easeInOut(duration: 0.15), value: isPlaying)
+            } else {
+                glyph(progress: isPlaying ? 1 : 0)
+                    // Critically damped: a soft, unhurried morph with no overshoot.
+                    .animation(.spring(response: 0.42, dampingFraction: 0.92), value: isPlaying)
+            }
+        }
+        .accessibilityHidden(true)
+    }
+
+    private func glyph(progress: CGFloat) -> some View {
+        let height = 0.72 * size
+        let rounding = 0.10 * height
+        let shape = PlayPauseShape(progress: progress)
+        // A round-joined stroke over the fill softens every corner; the shape is inset by half the
+        // stroke so the rounded glyph keeps the same outer size.
+        return ZStack {
+            shape.fill(.foreground)
+            shape.stroke(.foreground, style: StrokeStyle(lineWidth: rounding, lineJoin: .round))
+        }
+        .padding(rounding / 2)
+        .frame(width: 0.86 * height, height: height)
+    }
+}
+
+private struct PlayPauseGlyphPreview: View {
+    @State private var isPlaying = false
+
+    var body: some View {
+        VStack(spacing: 24) {
+            HStack(spacing: 24) {
+                PlayPauseGlyph(isPlaying: false, size: 16)
+                PlayPauseGlyph(isPlaying: true, size: 24)
+                PlayPauseGlyph(isPlaying: false, size: 44)
+                PlayPauseGlyph(isPlaying: true, size: 44)
+            }
+            Button {
+                isPlaying.toggle()
+            } label: {
+                PlayPauseGlyph(isPlaying: isPlaying, size: 44)
+                    .frame(width: 64, height: 64)
+                    .background(.quaternary, in: .circle)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(isPlaying ? "Pause" : "Play")
+        }
+        .padding(24)
+    }
+}
+
+#Preview("Play and pause glyphs") {
+    PlayPauseGlyphPreview()
+}
+
+public extension View {
+    /// While a song waits for its audio, a thin arc circles the play/pause glyph, which stays solid (fading it
+    /// to an outline looked broken). It shows after half a second, so a quick start never flashes it.
+    func waitingRing(_ isWaiting: Bool) -> some View {
+        modifier(WaitingRing(isWaiting: isWaiting))
+    }
+}
+
+private struct WaitingRing: ViewModifier {
+    let isWaiting: Bool
+    @State private var isShown = false
+
+    func body(content: Content) -> some View {
+        content
+            .overlay {
+                if isShown {
+                    GeometryReader { geometry in
+                        let side = max(geometry.size.width, geometry.size.height) * 1.75
+                        WaitingArc()
+                            .frame(width: side, height: side)
+                            .position(x: geometry.size.width / 2, y: geometry.size.height / 2)
+                    }
+                    .allowsHitTesting(false)
+                    .transition(.opacity)
+                }
+            }
+            .task(id: isWaiting) {
+                guard isWaiting else {
+                    withAnimation(.easeOut(duration: 0.2)) { isShown = false }
+                    return
+                }
+                do { try await Task.sleep(for: .milliseconds(500)) } catch { return }
+                withAnimation(.easeInOut(duration: 0.25)) { isShown = true }
+            }
+    }
+}
+
+/// A faint full track with a bright arc going round it once a second; with Reduce Motion the arc holds still.
+private struct WaitingArc: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        FrameTimeline(paused: reduceMotion) { date in
+            let turn = reduceMotion ? 0 : date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 1)
+            ZStack {
+                Circle()
+                    .stroke(.primary.opacity(0.2), lineWidth: 2)
+                Circle()
+                    .trim(from: 0, to: 0.28)
+                    .stroke(.primary, style: StrokeStyle(lineWidth: 2, lineCap: .round))
+                    .rotationEffect(.degrees(turn * 360 - 90))
+            }
+        }
+        .accessibilityHidden(true)
+    }
+}

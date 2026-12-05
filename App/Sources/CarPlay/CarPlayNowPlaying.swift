@@ -1,0 +1,248 @@
+import SongbirdModels
+import CarPlay
+import CarPlayContent
+import MediaPlayer
+import Observation
+import PlaybackEngine
+import Player
+import ServerKit
+import UIKit
+
+/// What CarPlay knows about songs' Saved state beyond the phone's facts: answers from song details, and taps
+/// still saving.
+@MainActor
+@Observable
+private final class CarPlayFavorites {
+    var known: [String: Bool] = [:]
+    var pending: [String: Bool] = [:]
+}
+
+/// Now Playing. The cover, scrubber and transport are the
+/// system's, drawn from the lock screen's Now Playing info and remote commands; Songbird adds Shuffle, Repeat
+/// and Saved, and the Up Next list. The buttons follow the player and are replaced only when they change.
+@MainActor
+final class CarPlayNowPlayingController: NSObject, CPNowPlayingTemplateObserver {
+    private struct Buttons: Equatable {
+        let hasTrack: Bool
+        let isShuffled: Bool
+        let repeatMode: RepeatMode
+        /// Nil disables Saved: no song, or no server to save to.
+        let isFavorite: Bool?
+    }
+
+    private weak var context: CarPlayContext?
+    private let favorites = CarPlayFavorites()
+    private var buttonsObservation: CarPlayObservation<Buttons>?
+    private var trackObservation: CarPlayObservation<String?>?
+    private var detailTask: Task<Void, Never>?
+    private var favoritesSource: LibrarySourceID?
+    private var commandTargets: [(command: MPRemoteCommand, target: Any)] = []
+
+    init(context: CarPlayContext) {
+        self.context = context
+        super.init()
+    }
+
+    func start() {
+        guard let context else { return }
+        let template = CPNowPlayingTemplate.shared
+        template.isUpNextButtonEnabled = true
+        template.upNextTitle = String(localized: "Up Next")
+        template.add(self)
+        bindRemoteModes(player: context.player)
+        let player = context.player
+        trackObservation = CarPlayObservation({ player.currentTrack?.id }) { [weak self] _ in
+            self?.loadFavorite()
+        }
+        buttonsObservation = CarPlayObservation({ [unowned self] in self.buttons() }) { [weak self] buttons in
+            self?.apply(buttons)
+        }
+    }
+
+    func stop() {
+        CPNowPlayingTemplate.shared.remove(self)
+        buttonsObservation?.cancel()
+        trackObservation?.cancel()
+        detailTask?.cancel()
+        for (command, target) in commandTargets {
+            command.removeTarget(target)
+            command.isEnabled = false
+        }
+        commandTargets = []
+    }
+
+    nonisolated func nowPlayingTemplateUpNextButtonTapped(_ nowPlayingTemplate: CPNowPlayingTemplate) {
+        MainActor.assumeIsolated {
+            guard let context else { return }
+            let page = CarPlayUpNextPage(context: context)
+            context.push(page.list.template, owner: page)
+        }
+    }
+
+    private func buttons() -> Buttons {
+        guard let context else { return Buttons(hasTrack: false, isShuffled: false, repeatMode: .off, isFavorite: nil) }
+        let queue = context.player.queue
+        return Buttons(
+            hasTrack: context.player.currentTrack != nil, isShuffled: queue.isShuffled,
+            repeatMode: queue.repeatMode, isFavorite: isFavorite
+        )
+    }
+
+    /// The phone's rule (Now Playing's star): a save in progress, then the shared song facts, then song details.
+    private var isFavorite: Bool? {
+        guard let context, let track = context.player.currentTrack, context.connection != nil, !context.isOffline else {
+            return nil
+        }
+        if let pending = favorites.pending[track.id] { return pending }
+        return context.runtime.itemFacts?.isFavorite(for: track.id) ?? favorites.known[track.id] ?? false
+    }
+
+    private func apply(_ buttons: Buttons) {
+        // CarPlay draws its own Shuffle and Repeat buttons from the modes the app reports here.
+        let center = MPRemoteCommandCenter.shared()
+        center.changeShuffleModeCommand.currentShuffleType = buttons.isShuffled ? .items : .off
+        center.changeRepeatModeCommand.currentRepeatType = switch buttons.repeatMode {
+        case .off: .off
+        case .all: .all
+        case .one: .one
+        }
+        let shuffle = CPNowPlayingShuffleButton { [weak self] _ in self?.toggleShuffle() }
+        let repeatButton = CPNowPlayingRepeatButton { [weak self] _ in self?.cycleRepeat() }
+        shuffle.isEnabled = buttons.hasTrack
+        repeatButton.isEnabled = buttons.hasTrack
+        let heart = UIImage(systemName: buttons.isFavorite == true ? "star.fill" : "star") ?? UIImage()
+        let saved = CPNowPlayingImageButton(image: heart) { [weak self] _ in self?.toggleFavorite() }
+        saved.isEnabled = buttons.isFavorite != nil
+        // The order: Shuffle, Repeat, Saved. Up Next is CarPlay's own button at the top.
+        CPNowPlayingTemplate.shared.updateNowPlayingButtons([shuffle, repeatButton, saved])
+    }
+
+    private func toggleShuffle() {
+        guard let player = context?.player, player.currentTrack != nil else { return }
+        player.setShuffle(!player.queue.isShuffled)
+    }
+
+    /// Off, all, one, as the phone's Up next cycles it.
+    private func cycleRepeat() {
+        guard let player = context?.player, player.currentTrack != nil else { return }
+        let next: RepeatMode = switch player.queue.repeatMode {
+        case .off: .all
+        case .all: .one
+        case .one: .off
+        }
+        player.setRepeat(next)
+    }
+
+    private func toggleFavorite() {
+        guard let context, let track = context.player.currentTrack, favorites.pending[track.id] == nil,
+              let current = isFavorite, let accountID = context.accounts.currentAccountId else { return }
+        let favorite = !current
+        favorites.pending[track.id] = favorite
+        let source = LibrarySourceID(accountID: accountID, musicConnection: context.connection)
+        let accounts = context.accounts
+        let factsStore = context.runtime.itemFacts
+        Task { [weak self] in
+            do {
+                try await SongFavorites.setFavorite(
+                    favorite, for: track, source: source, accounts: accounts, factsStore: factsStore
+                )
+                self?.favorites.known[track.id] = favorite
+            } catch {
+                if !(error is CancellationError) {
+                    self?.context?.showAlert(String(localized: "Couldn't save favorite"))
+                }
+            }
+            self?.favorites.pending[track.id] = nil
+        }
+    }
+
+    /// Asks the server whether a new song is saved, unless the phone's facts already know.
+    private func loadFavorite() {
+        detailTask?.cancel()
+        guard let context, let track = context.player.currentTrack, let library = context.library else { return }
+        let source = context.source
+        if favoritesSource != source {
+            favoritesSource = source
+            favorites.known = [:]
+        }
+        let id = track.id
+        guard favorites.known[id] == nil, context.runtime.itemFacts?.isFavorite(for: id) == nil else { return }
+        detailTask = Task { [weak self] in
+            guard let detail = try? await library.songDetail(id: id) else { return }
+            guard let self, !Task.isCancelled, self.context?.source == source else { return }
+            if self.favorites.known.count > 200 { self.favorites.known = [:] }
+            self.favorites.known[id] = detail.song.isFavorite
+        }
+    }
+
+    /// The car's own shuffle and repeat controls change the player's modes while CarPlay is connected.
+    private func bindRemoteModes(player: PlayerController) {
+        let center = MPRemoteCommandCenter.shared()
+        let shuffle = center.changeShuffleModeCommand.addTarget { @Sendable [weak player] event in
+            guard let event = event as? MPChangeShuffleModeCommandEvent else { return .commandFailed }
+            let on = event.shuffleType != .off
+            Task { @MainActor in player?.setShuffle(on) }
+            return .success
+        }
+        let repeats = center.changeRepeatModeCommand.addTarget { @Sendable [weak player] event in
+            guard let event = event as? MPChangeRepeatModeCommandEvent else { return .commandFailed }
+            let mode: RepeatMode = switch event.repeatType {
+            case .one: .one
+            case .all: .all
+            default: .off
+            }
+            Task { @MainActor in player?.setRepeat(mode) }
+            return .success
+        }
+        center.changeShuffleModeCommand.isEnabled = true
+        center.changeRepeatModeCommand.isEnabled = true
+        commandTargets = [(center.changeShuffleModeCommand, shuffle), (center.changeRepeatModeCommand, repeats)]
+    }
+}
+
+/// Up Next: the queue after the current song, in the phone's sections. Tapping a song plays it and returns to
+/// Now Playing. It follows the queue while it's open.
+@MainActor
+final class CarPlayUpNextPage {
+    let list: CarPlayList
+    private var observation: CarPlayObservation<[CarPlayUpNextSection]>?
+
+    init(context: CarPlayContext) {
+        list = CarPlayList(title: String(localized: "Up Next"), context: context)
+        let player = context.player
+        let maximumItemCount = context.maximumItemCount
+        let maximumSectionCount = context.maximumSectionCount
+        observation = CarPlayObservation({
+            CarPlayUpNext.sections(player.queue, maximumItemCount: maximumItemCount, maximumSectionCount: maximumSectionCount)
+        }) { [weak self, weak context] sections in
+            guard let self, let context else { return }
+            self.render(sections, context: context)
+        }
+    }
+
+    private func render(_ sections: [CarPlayUpNextSection], context: CarPlayContext) {
+        list.show(sections.map { section in
+            CarPlayListSection(header: Self.header(section.kind).carPlayHeader, rows: section.entries.map { entry in
+                context.row(
+                    MediaTitleFormatting.song(entry.track.title), detail: MediaTitleFormatting.artist(entry.track.artist),
+                    image: .artwork([entry.track.artworkURL].compactMap { $0 })
+                ) { [weak context] done in
+                    context?.player.jump(to: entry.id)
+                    context?.showNowPlaying()
+                    done()
+                }
+            })
+        }, ifEmpty: CarPlayMessage(
+            String(localized: "Nothing up next"),
+            subtitle: String(localized: "Songs you add, and the rest of the album or playlist, appear here.")
+        ))
+    }
+
+    private static func header(_ kind: CarPlayUpNextSection.Kind) -> String {
+        switch kind {
+        case .playingNext: String(localized: "Playing Next")
+        case .continuePlaying: String(localized: "Continue Playing")
+        case .autoplay: String(localized: "Autoplay")
+        }
+    }
+}

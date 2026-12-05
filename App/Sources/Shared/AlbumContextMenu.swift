@@ -1,0 +1,150 @@
+import PlaybackEngine
+import Player
+import ServerKit
+import SongbirdModels
+import SwiftUI
+
+extension View {
+    /// Touch and hold an album anywhere it is listed. The playlist menu's three ways to play, Add to Playlist and
+    /// Favorite (since 2026-11-30), then what the album page's own menu offers.
+    func albumContextMenu(_ album: AlbumSummary) -> some View {
+        modifier(AlbumContextMenu(album: album))
+    }
+}
+
+private struct AlbumContextMenu: ViewModifier {
+    let album: AlbumSummary
+    @Environment(AccountManager.self) private var accounts
+    @Environment(PlayerController.self) private var player
+    @Environment(BrowseRouter.self) private var router: BrowseRouter?
+    @Environment(ItemFactsStore.self) private var factsStore: ItemFactsStore?
+    @State private var isLoading = false
+    @State private var showsError = false
+    @State private var showsFavoriteError = false
+    @State private var playlistSongs: AlbumPlaylistSongs?
+
+    func body(content: Content) -> some View {
+        content
+            .contextMenu { actions }
+            .alert("Couldn't load album", isPresented: $showsError) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text("Please try again.")
+            }
+            .alert("Couldn't update Favorites", isPresented: $showsFavoriteError) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text("Please try again.")
+            }
+            .sheet(item: $playlistSongs) { AddToPlaylistSheet(songs: $0.songs) }
+    }
+
+    @ViewBuilder
+    private var actions: some View {
+        Button("Play", systemImage: "play.fill") { perform(.play) }
+            .disabled(isLoading)
+        Button("Shuffle", systemImage: "shuffle") { perform(.shuffle) }
+            .disabled(isLoading)
+        Button("Add to Queue", systemImage: "text.line.last.and.arrowtriangle.forward") { perform(.queue) }
+            .disabled(isLoading)
+        if !OfflinePages.isOffline(accounts: accounts) {
+            // Every song of the album goes to the playlist; a playlist is changed on the server.
+            Button("Add to Playlist…", systemImage: "text.badge.plus") { perform(.playlist) }
+                .disabled(isLoading)
+        }
+        // A list doesn't say whether an album is starred, so the menu says Unfavorite only once it knows: after
+        // a star set here. Favorite on an album that is one already changes nothing.
+        let isFavorite = factsStore?.isFavorite(for: album.id) == true
+        Button(
+            isFavorite ? String(localized: "Unfavorite") : String(localized: "Favorite"),
+            systemImage: isFavorite ? "star.slash" : "star"
+        ) { setFavorite(!isFavorite) }
+        if router != nil, !OfflinePages.isOffline(accounts: accounts) {
+            Button("Go to Artist", systemImage: "person") { perform(.artist) }
+                .disabled(isLoading)
+        }
+        AlbumDownloadMenuItems(album: album, detail: nil)
+        AlbumLibraryMenuItems(album: album)
+    }
+
+    private func perform(_ action: AlbumMenuAction) {
+        guard !isLoading, let connection = accounts.currentMusicConnection else { return }
+        let source = LibrarySourceID(accountID: accounts.currentAccountId, musicConnection: connection)
+        isLoading = true
+        Task { @MainActor in
+            defer { isLoading = false }
+            do {
+                if action == .artist {
+                    // An album's summary names its artist without saying which artist that is.
+                    let artist = try await connection.musicLibrary.item(id: album.id, kind: .album).albumArtist
+                    guard source == currentSource else { return }
+                    guard let artist else { throw URLError(.resourceUnavailable) }
+                    router?.show(artist)
+                    return
+                }
+                let songs: [LibraryTrack]
+                if OfflinePages.isOffline(accounts: accounts) {
+                    // Offline only the album's songs on this iPhone play, and the server isn't asked.
+                    songs = OnPhoneLibrary.shared.album(id: album.id, accountID: source.accountID)?.tracks ?? []
+                } else {
+                    songs = try await connection.musicLibrary.album(id: album.id, includesMoreFromArtist: false).tracks
+                }
+                guard source == currentSource else { return }
+                guard !songs.isEmpty else { throw URLError(.resourceUnavailable) }
+                if action == .playlist {
+                    playlistSongs = AlbumPlaylistSongs(id: album.id, songs: songs)
+                    return
+                }
+                let tracks = songs.map(\.track)
+                switch action {
+                case .play, .shuffle:
+                    player.play(
+                        tracks, context: QueueContext(kind: .album, id: album.id, title: album.title),
+                        shuffle: action == .shuffle
+                    )
+                case .queue: player.playLast(tracks)
+                case .artist, .playlist: break
+                }
+            } catch {
+                guard source == currentSource else { return }
+                showsError = true
+            }
+        }
+    }
+
+    /// Shown at once and shared with every page; with no server to ask it is kept on the phone and sent later, as
+    /// the album page's own star is (`KeptLibraryWrites`).
+    private func setFavorite(_ isOn: Bool) {
+        let connection = accounts.currentMusicConnection
+        let accountID = accounts.currentAccountId
+        let source = currentSource
+        factsStore?.setFavorite(isOn, for: album.id)
+        Task { @MainActor in
+            do {
+                guard let connection else { throw URLError(.notConnectedToInternet) }
+                try await connection.musicLibrary.setFavorite(isOn, itemId: album.id, kind: .album)
+                if let accountID { await KeptLibraryWrites.shared.forget(.album, itemId: album.id, accountId: accountID) }
+            } catch where KeptLibraryWrites.isUnreachable(error) && accountID != nil {
+                if let accountID {
+                    await KeptLibraryWrites.shared.keep(.album, itemId: album.id, isOn: isOn, accountId: accountID)
+                }
+            } catch {
+                guard source == currentSource else { return }
+                factsStore?.setFavorite(!isOn, for: album.id)
+                showsFavoriteError = true
+            }
+        }
+    }
+
+    private var currentSource: LibrarySourceID {
+        LibrarySourceID(accountID: accounts.currentAccountId, musicConnection: accounts.currentMusicConnection)
+    }
+}
+
+private enum AlbumMenuAction { case play, shuffle, queue, artist, playlist }
+
+/// The songs of the album touched, for the Add to Playlist sheet.
+private struct AlbumPlaylistSongs: Identifiable {
+    let id: String
+    let songs: [LibraryTrack]
+}

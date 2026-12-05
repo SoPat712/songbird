@@ -1,0 +1,163 @@
+import SongbirdModels
+import CarPlay
+import CarPlayContent
+import ServerKit
+import UIKit
+
+/// For You (allstarr only): the phone tab's daily mixes, Made for you and New releases, from its own model
+/// and snapshots. The tab exists only while the account offers mixes or releases.
+@MainActor
+final class CarPlayForYouTab: CarPlayTabContent {
+    private struct Display: Equatable {
+        var mixes: [ForYouStoredMix]
+        var releases: [AllstarrRelease]
+        var showsMixes: Bool
+        var showsReleases: Bool
+        var isLoading: Bool
+        var failed: Bool
+    }
+
+    private let list: CarPlayList
+    private weak var context: CarPlayContext?
+    private let model = ForYouModel()
+    private var state: CarPlayTabState?
+    private var observation: CarPlayObservation<Display>?
+    private var loadTask: Task<Void, Never>?
+
+    var template: CPListTemplate { list.template }
+
+    init(context: CarPlayContext) {
+        self.context = context
+        list = CarPlayList(title: String(localized: "For You"), context: context)
+        list.template.tabTitle = String(localized: "For You")
+        list.template.tabImage = UIImage(systemName: "sparkles")
+    }
+
+    func update(_ state: CarPlayTabState) {
+        guard state != self.state else { return }
+        self.state = state
+        observation?.cancel()
+        loadTask?.cancel()
+        model.cancelActions()
+        guard !state.account.isOffline else {
+            list.showEmpty(.offline)
+            return
+        }
+        load()
+        let model = model
+        observation = CarPlayObservation({
+            Display(
+                mixes: model.mixes, releases: model.releases,
+                showsMixes: model.source?.supportsMixes == true, showsReleases: model.source?.supportsReleases == true,
+                isLoading: model.isLoading, failed: model.mixesFailed || model.releasesFailed
+            )
+        }) { [weak self] display in
+            self?.render(display)
+        }
+    }
+
+    func didSelect() {
+        guard state?.account.isOffline == false else { return }
+        Task { [model] in await model.refresh() }
+    }
+
+    private func load() {
+        guard let context, context.accounts.currentServerKind == .allstarr else { return }
+        let accounts = context.accounts
+        let source = Self.source(accounts)
+        let connection = accounts.currentMusicConnection?.jellyfin
+        loadTask = Task { [model] in
+            await AccountResponseCache.shared.use(accounts)
+            guard !Task.isCancelled, Self.source(accounts) == source else { return }
+            await model.load(
+                connection: connection, source: source,
+                isCurrentSource: { Self.source(accounts) == source }
+            )
+        }
+    }
+
+    private static func source(_ accounts: AccountManager) -> ForYouSourceID {
+        ForYouSourceID(
+            accountID: accounts.currentAccountId, connection: accounts.currentMusicConnection?.jellyfin,
+            capabilities: accounts.currentServerKind == .allstarr ? accounts.currentCapabilities : nil
+        )
+    }
+
+    private func render(_ display: Display) {
+        guard let context else { return }
+        guard display.showsMixes || display.showsReleases || display.isLoading else {
+            return list.showMessage(
+                String(localized: "For You isn't available"),
+                subtitle: String(localized: "Your server doesn't offer personal mixes or followed releases.")
+            )
+        }
+        let daily = display.showsMixes ? display.mixes.filter(\.isDaily) : []
+        let releases = display.showsReleases ? display.releases : []
+        // The phone's Made for you order: the freshest ready mixes first, locked ones last.
+        let personal = display.showsMixes
+            ? MixPresentation.madeForYou(
+                display.mixes.filter { !$0.isDaily }, showsNewReleases: !releases.isEmpty
+            ) { $0.summary }
+            : []
+        if daily.isEmpty, personal.isEmpty, releases.isEmpty {
+            if display.isLoading { return list.showEmpty(.loading) }
+            if display.failed { return list.showEmpty(.failed) }
+            return list.showMessage(
+                String(localized: "More music, made for you"),
+                subtitle: String(localized: "Your personal mixes will appear as you listen.")
+            )
+        }
+        let version: AnyHashable = [AnyHashable(daily), AnyHashable(personal), AnyHashable(releases)]
+        guard !list.isShowing(version) else { return }
+        let counts = CarPlayPaging.fit(
+            [daily.count, personal.count, releases.count],
+            maximumItemCount: context.maximumItemCount, maximumSectionCount: context.maximumSectionCount
+        )
+        let releaseRows = releases.prefix(counts[2]).map { release in
+            context.row(
+                MediaTitleFormatting.album(release.title), detail: MediaTitleFormatting.artist(release.artist.name),
+                image: .artwork([release.coverURL].compactMap { $0 }), key: .collection(.album, release.albumId), opens: true
+            ) { [weak context] done in
+                guard let context else { return done() }
+                context.openAlbum(id: release.albumId, title: release.title, then: done)
+            }
+        }
+        list.show([
+            CarPlayListSection(
+                header: String(localized: "Your daily mixes").carPlayHeader,
+                rows: daily.prefix(counts[0]).map { mixRow($0, detail: $0.subtitle, context: context) }
+            ),
+            CarPlayListSection(
+                header: String(localized: "Made for you").carPlayHeader,
+                rows: personal.prefix(counts[1]).map { mixRow($0, detail: $0.tileSubtitle, context: context) }
+            ),
+            CarPlayListSection(header: String(localized: "New releases").carPlayHeader, rows: releaseRows),
+        ], version: version, ifEmpty: CarPlayMessage(.loading))
+    }
+
+    /// A stored mix; one still being made shows why and can't be opened yet.
+    private func mixRow(_ mix: ForYouStoredMix, detail: String, context: CarPlayContext) -> CarPlayRow {
+        context.row(
+            mix.summary.name, detail: detail, image: .mix(mix.summary),
+            key: .collection(.mix, mix.id), opens: true, isEnabled: mix.isReady
+        ) { [weak self] done in
+            guard let self else { return done() }
+            self.open(mix, then: done)
+        }
+    }
+
+    private func open(_ mix: ForYouStoredMix, then done: @escaping () -> Void) {
+        Task {
+            do {
+                guard let opened = try await model.openMix(mix), let context else { return done() }
+                context.openMix(opened, then: done)
+            } catch {
+                done()
+                guard !(error is CancellationError) else { return }
+                context?.showAlert(error is ForYouMixError
+                    ? String(localized: "There aren't any playable songs in this mix yet. Try again later.")
+                    : String(localized: "Couldn't open this mix. Try again."))
+            }
+        }
+    }
+}

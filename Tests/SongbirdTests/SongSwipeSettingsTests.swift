@@ -1,0 +1,348 @@
+import Foundation
+import Testing
+
+@MainActor
+struct SongSwipeSettingsTests {
+    /// Apple Music's sides by default: the queue on one, Add to Library on the other. The queue has one action,
+    /// as on Spotify. Favorite was there the first evening and was taken back.
+    @Test func theQueueSideHoldsAddToQueueAloneByDefault() {
+        let settings = SongSwipeSettings.standard
+
+        #expect(settings.leading == [.addToQueue])
+        #expect(settings.trailing == [.addToLibrary, .download])
+        #expect(settings.unused == [.favorite, .addToPlaylist, .goToAlbum, .goToArtist, .startRadio, .songDetails])
+        #expect(settings.side(of: .addToQueue) == .leading)
+        #expect(settings.side(of: .download) == .trailing)
+        #expect(settings.side(of: .favorite) == nil)
+    }
+
+    /// Sides saved while the queue had two actions: Play Last is Add to Queue under its old name, and a saved Play
+    /// Next is read as it, once.
+    @Test func aSavedPlayNextOrPlayLastIsReadAsAddToQueue() {
+        #expect(SongSwipeAction.addToQueue.rawValue == "playLast")
+        withScratchDefaults { defaults in
+            defaults.set(["playLast", "playNext"], forKey: SongSwipeSettings.leadingKey)
+            #expect(SongSwipeSettings(defaults: defaults).leading == [.addToQueue])
+
+            defaults.set(["playNext", "favorite"], forKey: SongSwipeSettings.leadingKey)
+            #expect(SongSwipeSettings(defaults: defaults).leading == [.addToQueue, .favorite])
+
+            defaults.set(["favorite", "playNext"], forKey: SongSwipeSettings.leadingKey)
+            #expect(SongSwipeSettings(defaults: defaults).leading == [.favorite, .addToQueue])
+        }
+    }
+
+    /// Two on each side at most: more makes the swipe too big.
+    @Test func aSideHoldsAtMostTwo() {
+        var settings = SongSwipeSettings.standard
+
+        #expect(settings.canAdd(to: .leading))
+        let changed0 = settings.add(.favorite, to: .leading)
+        #expect(changed0)
+        #expect(settings.leading == [.addToQueue, .favorite])
+        #expect(!settings.canAdd(to: .leading))
+        let full = settings
+        let changed1 = settings.add(.goToAlbum, to: .leading)
+        #expect(!changed1)
+        #expect(settings == full)
+        settings.remove(.download)
+        let changed2 = settings.add(.goToAlbum, to: .trailing)
+        #expect(changed2)
+        #expect(settings.trailing == [.addToLibrary, .goToAlbum])
+        let changed3 = settings.add(.goToArtist, to: .trailing)
+        #expect(!changed3)
+        // Lists that come in too long are cut, keeping the first two.
+        let long = SongSwipeSettings(leading: [.songDetails, .addToQueue, .favorite], trailing: [])
+        #expect(long.leading == [.songDetails, .addToQueue])
+        #expect(long.trailing.isEmpty)
+    }
+
+    @Test func noActionSitsOnBothSidesOrTwiceOnOne() {
+        // The leading side keeps an action both lists name.
+        let both = SongSwipeSettings(leading: [.favorite, .addToQueue, .favorite], trailing: [.addToQueue, .download])
+        #expect(both.leading == [.favorite, .addToQueue])
+        #expect(both.trailing == [.download])
+
+        // Adding to the other side moves it there.
+        var settings = SongSwipeSettings(leading: [.addToQueue, .favorite], trailing: [.download])
+        let changed4 = settings.add(.favorite, to: .trailing)
+        #expect(changed4)
+        #expect(settings.leading == [.addToQueue])
+        #expect(settings.trailing == [.download, .favorite])
+        // Adding it where it already is changes nothing.
+        let changed5 = settings.add(.favorite, to: .trailing)
+        #expect(changed5)
+        #expect(settings.trailing == [.download, .favorite])
+
+        // A full side takes nothing from the other, and the other keeps what it had.
+        let twoASide = SongSwipeSettings(leading: [.addToQueue, .favorite], trailing: [.addToLibrary, .download])
+        var full = twoASide
+        let changed6 = full.add(.download, to: .leading)
+        #expect(!changed6)
+        #expect(full == twoASide)
+    }
+
+    @Test func removingAnActionFreesItToBeAddedAgain() {
+        var settings = SongSwipeSettings.standard
+
+        settings.remove(.addToQueue)
+        #expect(settings.leading.isEmpty)
+        #expect(settings.unused.contains(.addToQueue))
+        // Removing what isn't there changes nothing.
+        settings.remove(.addToQueue)
+        settings.remove(.songDetails)
+        #expect(settings.leading.isEmpty)
+        #expect(settings.trailing == [.addToLibrary, .download])
+        // It comes back at the end of the side it is added to.
+        let changed7 = settings.add(.addToQueue, to: .leading)
+        #expect(changed7)
+        #expect(settings.leading == [.addToQueue])
+        // A side can be emptied.
+        settings.remove(.addToLibrary)
+        settings.remove(.download)
+        #expect(settings.trailing.isEmpty)
+    }
+
+    /// A full side should be changeable without deleting first.
+    @Test func anActionCanBeSwappedForOneOnNeitherSide() {
+        var settings = SongSwipeSettings.standard
+
+        let swapped = settings.replace(.addToLibrary, with: .favorite)
+        #expect(swapped)
+        #expect(settings.trailing == [.favorite, .download])
+        // One already on a side, or swapped for one that isn't there, changes nothing.
+        let taken = settings.replace(.favorite, with: .addToQueue)
+        let missing = settings.replace(.songDetails, with: .goToAlbum)
+        #expect(!taken && !missing)
+        #expect(settings.leading == [.addToQueue])
+        #expect(settings.trailing == [.favorite, .download])
+    }
+
+    @Test func movingReordersAnActionWithinItsSide() {
+        var settings = SongSwipeSettings.standard
+
+        settings.move(.download, by: -1)
+        #expect(settings.trailing == [.download, .addToLibrary])
+        // A move stops at the ends.
+        settings.move(.download, by: -5)
+        #expect(settings.trailing == [.download, .addToLibrary])
+        settings.move(.download, by: 1)
+        #expect(settings.trailing == [.addToLibrary, .download])
+        settings.move(.download, by: 3)
+        #expect(settings.trailing == [.addToLibrary, .download])
+        // The other side is untouched, and an action on neither side doesn't move.
+        settings.move(.songDetails, by: 1)
+        settings.move(.addToQueue, by: 1)
+        #expect(settings == .standard)
+    }
+
+    @Test func aListDragMovesRowsTheWayOnMoveDescribesIt() {
+        var settings = SongSwipeSettings.standard
+
+        // The first row dragged below the last.
+        settings.move(on: .trailing, fromOffsets: IndexSet(integer: 0), toOffset: 2)
+        #expect(settings.trailing == [.download, .addToLibrary])
+        // The last row dragged to the top.
+        settings.move(on: .trailing, fromOffsets: IndexSet(integer: 1), toOffset: 0)
+        #expect(settings.trailing == [.addToLibrary, .download])
+        // Dropped where it was, and offsets that name no row: nothing moves.
+        settings.move(on: .trailing, fromOffsets: IndexSet(integer: 1), toOffset: 1)
+        settings.move(on: .trailing, fromOffsets: IndexSet(integer: 9), toOffset: 0)
+        #expect(settings == .standard)
+    }
+
+    @Test func savedSidesComeBackAndUnknownActionsAreDropped() {
+        withScratchDefaults { defaults in
+            // Nothing saved: the defaults.
+            #expect(SongSwipeSettings(defaults: defaults) == .standard)
+
+            // "shareSong" stands for an action a newer build saved.
+            defaults.set(["download", "shareSong", "favorite"], forKey: SongSwipeSettings.leadingKey)
+            defaults.set([String](), forKey: SongSwipeSettings.trailingKey)
+            let read = SongSwipeSettings(defaults: defaults)
+            #expect(read.leading == [.download, .favorite])
+            // A side saved empty stays empty.
+            #expect(read.trailing.isEmpty)
+
+            // Only one side saved: the other gets its default, less what the saved side already holds.
+            defaults.removeObject(forKey: SongSwipeSettings.trailingKey)
+            #expect(SongSwipeSettings(defaults: defaults).trailing == [.addToLibrary])
+
+            // Something that isn't a list of names counts as never saved.
+            defaults.set("playLast", forKey: SongSwipeSettings.leadingKey)
+            #expect(SongSwipeSettings(defaults: defaults) == .standard)
+        }
+    }
+
+    @Test func savingWritesTheRawValuesUnderTheTwoKeys() {
+        withScratchDefaults { defaults in
+            var settings = SongSwipeSettings.standard
+            settings.add(.songDetails, to: .leading)
+            settings.save(to: defaults)
+
+            #expect(defaults.stringArray(forKey: "songSwipe.leading") == ["playLast", "songDetails"])
+            #expect(defaults.stringArray(forKey: "songSwipe.trailing") == ["addToLibrary", "download"])
+            #expect(SongSwipeSettings(defaults: defaults) == settings)
+        }
+    }
+
+    @Test func theStoreSavesEachChangeAndReadsItBack() {
+        withScratchDefaults { defaults in
+            let store = SongSwipeSettingsStore(defaults: defaults)
+            #expect(store.settings == .standard)
+            // A change that changes nothing saves nothing.
+            store.update { $0.move(.addToQueue, by: -1) }
+            #expect(defaults.object(forKey: SongSwipeSettings.leadingKey) == nil)
+
+            store.update { $0.remove(.addToQueue) }
+            #expect(defaults.stringArray(forKey: SongSwipeSettings.leadingKey) == [])
+            #expect(SongSwipeSettingsStore(defaults: defaults).settings == store.settings)
+
+            store.reset()
+            #expect(store.settings == .standard)
+            #expect(SongSwipeSettings(defaults: defaults) == .standard)
+        }
+    }
+
+    @Test func everyActionHasItsOwnNameAndGlyph() {
+        #expect(Set(SongSwipeAction.allCases.map(\.title)).count == SongSwipeAction.allCases.count)
+        #expect(Set(SongSwipeAction.allCases.map(\.symbol)).count == SongSwipeAction.allCases.count)
+        #expect(SongSwipeAction.allCases.allSatisfy { !$0.title.isEmpty && !$0.symbol.isEmpty })
+        // The app's favorite is a star, never a heart.
+        #expect(SongSwipeAction.favorite.symbol == "star")
+    }
+
+    /// Runs `body` with a settings store of its own, and leaves nothing behind.
+    private func withScratchDefaults(_ body: (UserDefaults) -> Void) {
+        let name = "SongSwipeSettingsTests.\(UUID().uuidString)"
+        guard let defaults = UserDefaults(suiteName: name) else {
+            Issue.record("Couldn't make a scratch settings store")
+            return
+        }
+        defer { defaults.removePersistentDomain(forName: name) }
+        body(defaults)
+    }
+}
+
+/// Offsets and drags are measured toward the trailing edge: positive shows the leading side's pills.
+struct SongRowSwipePolicyTests {
+    /// A 400-point row with three pills on the leading side and one on the trailing side.
+    private let row = SongRowSwipePolicy(rowWidth: 400, leadingCount: 3, trailingCount: 1)
+
+    @Test func threePillsNarrowToFitAndOneKeepsAppleMusicsWidth() {
+        #expect(isClose(row.pillWidth(.leading), 62))
+        #expect(isClose(row.revealWidth(.leading), 214))
+        #expect(row.pillWidth(.trailing) == SongRowSwipePolicy.maximumPillWidth)
+        #expect(isClose(row.revealWidth(.trailing), 78))
+        // On a narrow row the pills stop at the smallest size a thumb can hit.
+        let narrow = SongRowSwipePolicy(rowWidth: 200, leadingCount: 3, trailingCount: 0)
+        #expect(narrow.pillWidth(.leading) == SongRowSwipePolicy.minimumPillWidth)
+        // A side with nothing takes no room.
+        #expect(narrow.pillWidth(.trailing) == 0)
+        #expect(narrow.revealWidth(.trailing) == 0)
+    }
+
+    @Test func theRowFollowsTheFingerAsFarAsItsOwnWidth() {
+        #expect(row.offset(start: 0, translation: 120) == 120)
+        #expect(row.offset(start: 0, translation: -80) == -80)
+        // From open, back across the middle to the other side in one drag.
+        #expect(row.offset(start: 214, translation: -300) == -86)
+        #expect(row.offset(start: 0, translation: 900) == 400)
+        #expect(row.offset(start: 0, translation: -900) == -400)
+        #expect(row.offset(start: 0, translation: .nan) == 0)
+        // Before the row is measured nothing slides.
+        #expect(SongRowSwipePolicy(rowWidth: 0, leadingCount: 3, trailingCount: 1).offset(start: 0, translation: 50) == 0)
+    }
+
+    @Test func aSideWithNothingGivesALittleAndNoMore() {
+        let trailingOnly = SongRowSwipePolicy(rowWidth: 400, leadingCount: 0, trailingCount: 2)
+
+        let nudge = trailingOnly.offset(start: 0, translation: 40)
+        #expect(nudge > 0 && nudge < 10)
+        #expect(trailingOnly.offset(start: 0, translation: 300) == 16)
+        #expect(trailingOnly.offset(start: 0, translation: -120) == -120)
+        // Let go there, it closes.
+        #expect(trailingOnly.rest(offset: 16, velocity: 0) == .closed)
+    }
+
+    @Test func lettingGoPastHalfThePillsLeavesThemOpen() {
+        #expect(row.rest(offset: 100, velocity: 0) == .closed)
+        #expect(row.rest(offset: 120, velocity: 0) == .open(.leading))
+        #expect(row.rest(offset: -30, velocity: 0) == .closed)
+        #expect(row.rest(offset: -60, velocity: 0) == .open(.trailing))
+        #expect(row.rest(offset: 0, velocity: 0) == .closed)
+
+        #expect(row.offset(at: .closed) == 0)
+        #expect(isClose(row.offset(at: .open(.leading)), 214))
+        #expect(isClose(row.offset(at: .open(.trailing)), -78))
+        #expect(row.offset(at: .run(.leading)) == 0)
+    }
+
+    @Test func aFlickOpensOrClosesFromWhereverTheRowIs() {
+        // Toward open, once the row has come a little way.
+        #expect(row.rest(offset: 40, velocity: 900) == .open(.leading))
+        #expect(row.rest(offset: 10, velocity: 900) == .closed)
+        #expect(row.rest(offset: -30, velocity: -900) == .open(.trailing))
+        // Back toward closed, even from fully open.
+        #expect(row.rest(offset: 200, velocity: -900) == .closed)
+        #expect(row.rest(offset: -90, velocity: 900) == .closed)
+    }
+
+    @Test func onlyALongSwipeRunsTheFirstAction() {
+        // Three pills open at 214; the detent is 30 points past them.
+        #expect(row.armed(at: 236) == nil)
+        #expect(row.armed(at: 250) == .leading)
+        #expect(row.rest(offset: 250, velocity: 0) == .run(.leading))
+        // One pill: half the row.
+        #expect(row.armed(at: -190) == nil)
+        #expect(row.armed(at: -210) == .trailing)
+        #expect(row.rest(offset: -210, velocity: 0) == .run(.trailing))
+        // However fast, a flick short of the line only opens the row.
+        #expect(row.rest(offset: 230, velocity: 4000) == .open(.leading))
+        // Once armed, a little way back keeps it; further back lets go of it.
+        #expect(row.armed(at: 236, wasArmed: true) == .leading)
+        #expect(row.rest(offset: 236, velocity: 0, wasArmed: true) == .run(.leading))
+        #expect(row.armed(at: 226, wasArmed: true) == nil)
+    }
+
+    @Test func aSideWhoseFirstActionCantRunHasNoLongSwipe() {
+        var guarded = row
+        guarded.leadingFullSwipe = false
+
+        #expect(guarded.fullSwipeDistance(.leading) == nil)
+        #expect(guarded.armed(at: 390) == nil)
+        #expect(guarded.rest(offset: 390, velocity: 0) == .open(.leading))
+        // The other side keeps its own.
+        #expect(guarded.rest(offset: -390, velocity: 0) == .run(.trailing))
+    }
+
+    @Test func onlyAMostlySidewaysDragIsASwipe() {
+        #expect(SongRowSwipePolicy.isSideways(translation: CGPoint(x: 12, y: 3), velocity: CGPoint(x: 300, y: 60)))
+        #expect(SongRowSwipePolicy.isSideways(translation: CGPoint(x: -12, y: -3), velocity: CGPoint(x: -300, y: -90)))
+        // Up, down and diagonal drags scroll the list.
+        #expect(!SongRowSwipePolicy.isSideways(translation: CGPoint(x: 3, y: 12), velocity: CGPoint(x: 40, y: 400)))
+        #expect(!SongRowSwipePolicy.isSideways(translation: CGPoint(x: 10, y: 9), velocity: CGPoint(x: 200, y: 180)))
+        // Where the finger is heading counts, not how it got there.
+        #expect(!SongRowSwipePolicy.isSideways(translation: CGPoint(x: 12, y: 2), velocity: CGPoint(x: 50, y: 300)))
+        // Asked before there is a speed, the travel decides.
+        #expect(SongRowSwipePolicy.isSideways(translation: CGPoint(x: -14, y: 2), velocity: .zero))
+        #expect(!SongRowSwipePolicy.isSideways(translation: .zero, velocity: .zero))
+    }
+
+    @Test func aClosedRowFollowsOnlyTowardASideWithPills() {
+        let trailingOnly = SongRowSwipePolicy(rowWidth: 400, leadingCount: 0, trailingCount: 2)
+
+        // Nothing to show for a swipe to the right, so the page's swipe back keeps it.
+        #expect(!trailingOnly.accepts(direction: 300, from: 0))
+        #expect(trailingOnly.accepts(direction: -300, from: 0))
+        // Open, it follows either way: further open, or closed.
+        #expect(trailingOnly.accepts(direction: 300, from: -190))
+        #expect(trailingOnly.accepts(direction: -300, from: -190))
+        #expect(!trailingOnly.accepts(direction: 0, from: 0))
+        #expect(row.accepts(direction: 300, from: 0))
+    }
+
+    private func isClose(_ value: CGFloat, _ expected: CGFloat) -> Bool {
+        abs(value - expected) < 0.001
+    }
+}

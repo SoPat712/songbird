@@ -1,0 +1,55 @@
+# Working on Songbird
+
+Guidance for anyone, human or coding assistant, changing this repository. Start with `README.md` for what the app
+does and `docs/ARCHITECTURE.md` for how it fits together.
+
+## Local notes first
+
+If `docs/notes/AGENTS.md` exists on your machine, read it before anything else: it holds the maintainer's local
+working notes and takes precedence over this file. The folder isn't part of the repository.
+
+## Build and test
+
+- Toolchain: Xcode 27 with the iOS 26 SDK, and [mise](https://mise.jdx.dev) for the pinned Tuist version.
+- Generate the workspace: `mise install`, `mise exec -- tuist install`, `mise exec -- tuist generate`.
+- Unit tests run natively on macOS, without a simulator: `scripts/test-mac.sh` (extra arguments go to
+  `xcodebuild`, e.g. `-only-testing:SongbirdTests/PersistenceTests`). Run the smallest set that proves a change,
+  then the full suite once.
+- Device builds: `scripts/build-device.sh`, with `SONGBIRD_DEVELOPMENT_TEAM` set (see below).
+- Screens without a server: DEBUG builds open any screen directly with `-SongbirdDebugRoute <route>`;
+  `scripts/sim-tour.py` builds for the simulator and screenshots every route. The `fixture-*` routes need no
+  server or account.
+
+## Machine-specific settings
+
+Nothing tied to one machine or person lives in the repository. Scripts read these from the environment or from
+`~/.config/songbird/local.env` (`KEY=value` lines):
+
+| Setting | Used by |
+| --- | --- |
+| `SONGBIRD_DEVELOPMENT_TEAM` | your Apple developer team ID, for device builds |
+| `SONGBIRD_DEVICE_ID` | the iPhone's UDID, for the on-device test scripts |
+| `SONGBIRD_SIMULATOR` | the simulator's UDID, for `sim-tour.py` |
+| `SONGBIRD_TEST_SERVER`, `SONGBIRD_TEST_ACCOUNTS` | a test server and a file with its test accounts |
+
+## Code conventions
+
+- Swift 6 with complete strict concurrency; SwiftUI with Observation; actors for the audio engine, caches and
+  the database. No third-party architecture frameworks.
+- Package dependencies are limited to GRDB, Apple's OpenAPI runtime and HTTP types. Code adopted from other
+  projects is copied into its own module with its license beside it (for example `Modules/SubsonicAPI`).
+- Every feature has to work on a plain Jellyfin or OpenSubsonic server. Features that need allstarr stay behind
+  the server's announced capabilities and disappear cleanly when it isn't there.
+- Comments explain why the code is the way it is. Keep them about the code: no names, dates of conversations or
+  ticket numbers.
+- Animations and lyrics must hold the display's full frame rate; measure before claiming a speed-up.
+- Tests and debug tours never play audio out loud: launch with `-SongbirdDebugSilent`.
+
+## Commits and privacy
+
+- Small commits on a branch, each message saying what changed and why. No assistant attribution or co-author
+  trailers.
+- Never commit personal information: device IDs or names, home-network addresses, server hostnames, account
+  IDs, signing team IDs, credentials, or real listening data. Use made-up values such as `192.168.1.20` and
+  `jfm.example.com` in tests and previews.
+- Credentials and test accounts never enter the repository, logs or screenshots.

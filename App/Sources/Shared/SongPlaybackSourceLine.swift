@@ -1,0 +1,199 @@
+import Foundation
+
+// Native tests share the touch classifier below without compiling the iOS view.
+#if os(iOS)
+import SongbirdModels
+import DesignSystem
+import ServerKit
+import SwiftUI
+
+/// The serving route and delivered quality in the Now Playing scrubber's center label.
+struct SongPlaybackSourceLine: View {
+    let track: PlayableTrack
+    @Binding var showsDetails: Bool
+    var quality: AudioQuality? = nil
+    var color: Color = .primary
+    @Environment(ItemFactsStore.self) private var factsStore: ItemFactsStore?
+    @Environment(\.lyricsArtworkPalette) private var palette
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// The pill as drawn, kept by the panel: the scrubber is rebuilt for every song, which threw the pill away before
+    /// it could change. Nil keeps it here, for a scrubber on its own.
+    var state: SongPlaybackPillState? = nil
+    @State private var ownState = SongPlaybackPillState()
+
+    private var pillState: SongPlaybackPillState { state ?? ownState }
+    private typealias Pill = SongPlaybackPillState.Pill
+
+    private var facts: ItemFacts? { factsStore?.facts(for: track.id) }
+    private var playback: PlaybackFacts? { factsStore?.playback(for: track.id) }
+    private var source: ItemFactsSource? { factsStore?.source(for: facts, playback: playback, itemId: track.id) }
+
+    /// The current song's pill once its quality is known.
+    private var current: Pill? {
+        guard let source, source.showsPlaybackSource, playback?.delivered != nil || quality != nil else { return nil }
+        return Pill(trackID: track.id, source: source, text: metadata(source), isFinal: playback?.delivered != nil)
+    }
+
+    var body: some View {
+        ZStack {
+            if let shown = pillState.shown {
+                pill(shown)
+                    .opacity(pillState.isStale ? 0.35 : 1)
+                    .id(shown)
+                    .transition(.opacity)
+            }
+        }
+        .task(id: current) { await present(current) }
+        .sheet(isPresented: $showsDetails) { SongDetailsSheet(song: LibraryTrack(track: track), style: .nowPlaying) }
+        .onChange(of: factsStore?.generation) { showsDetails = false }
+        .onChange(of: track.id) { showsDetails = false }
+    }
+
+    private func pill(_ pill: Pill) -> some View {
+        HStack(spacing: 5) {
+            if let provider = pill.source.provider {
+                SongProviderIcon(
+                    provider: provider, size: 20,
+                    style: .nowPlaying(tint: palette?.background ?? ArtworkPalette.nowPlayingFallback.background)
+                )
+            } else {
+                Image(systemName: "arrow.down.to.line")
+                    .font(.system(size: 9, weight: .bold))
+                    .frame(width: 14, height: 14)
+                    .background(color.opacity(0.14), in: .rect(cornerRadius: SongbirdRadius.mark))
+                    .accessibilityHidden(true)
+            }
+            Text(pill.text)
+                .font(.caption2.weight(.semibold))
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .foregroundStyle(color.opacity(0.85))
+        .padding(.vertical, 15)
+        .contentShape(.rect)
+        .padding(.vertical, -15)
+        .accessibilityElement(children: .ignore)
+        .accessibilityAddTraits(.isButton)
+        .accessibilityLabel(accessibilityLabel(pill.source))
+        .accessibilityHint("Show song details")
+        .accessibilityAction { showsDetails = true }
+    }
+
+    /// The pill stays in place. On a song change it dims at once, so it never claims the previous
+    /// song's quality, and cross-fades once to the new song's delivered quality. What is known before the server
+    /// reports that (a bare "FLAC", or only the service's name) is a stand-in: it shows only if the real answer
+    /// takes longer than two seconds, so a skip never flickers through it.
+    private func present(_ next: Pill?) async {
+        let state = pillState
+        if let next, next.isFinal {
+            guard state.shown != next || state.isStale else { return }
+            withAnimation(reduceMotion ? nil : SongbirdMotion.quick) {
+                state.shown = next
+                state.isStale = false
+            }
+            return
+        }
+        let shownIsThisSong = state.shown?.trackID == track.id && !state.isStale
+        if let next, shownIsThisSong {
+            // Never step back from the delivered quality; a stand-in already showing follows quietly.
+            if state.shown?.isFinal == false { state.shown = next }
+            return
+        }
+        if state.shown != nil, !shownIsThisSong, !state.isStale {
+            withAnimation(reduceMotion ? nil : SongbirdMotion.quickOut) { state.isStale = true }
+        }
+        do { try await Task.sleep(for: .seconds(2)) } catch { return }
+        withAnimation(reduceMotion ? nil : SongbirdMotion.quick) {
+            state.shown = next
+            state.isStale = false
+        }
+    }
+
+    /// The quality beside the service's icon; the icon already names the service.
+    /// The name shows only when the quality isn't known.
+    private func metadata(_ source: ItemFactsSource) -> String {
+        let quality = compactQuality
+        guard quality.isEmpty else { return quality }
+        return source.provider?.name
+            ?? (source.isExternal ? String(localized: "Kept on your server") : String(localized: "Your library"))
+    }
+
+    private var compactQuality: String {
+        let audio = playback?.delivered
+        let format = audio?.format ?? audio?.codec ?? quality?.codec ?? track.container
+        let depth = audio == nil ? quality?.bitDepth : audio?.bitDepth
+        let rate = audio == nil ? quality?.sampleRate : audio?.sampleRate
+        var text = format?.uppercased() ?? ""
+        if let depth, depth > 0, let rate, rate > 0 {
+            let kilohertz = (Double(rate) / 1_000)
+                .formatted(.number.precision(.fractionLength(0...3)).grouping(.never))
+            text += " \(depth.formatted(.number.grouping(.never)))/\(kilohertz)"
+        }
+        return text
+    }
+
+    private func accessibilityLabel(_ source: ItemFactsSource) -> String {
+        let quality = compactQuality
+        let route: String
+        if !source.isExternal {
+            route = String(localized: "Playing from \(source.provider?.name ?? String(localized: "your library"))")
+        } else if let provider = source.provider {
+            route = String(localized: "Playing from \(provider.name) through allstarr")
+        } else {
+            route = String(localized: "Playing from a kept copy on your server through allstarr")
+        }
+        return quality.isEmpty ? route : "\(route), \(quality)"
+    }
+}
+
+/// What the scrubber's center pill shows, kept across the scrubber's per-song rebuilds.
+@MainActor
+@Observable
+final class SongPlaybackPillState {
+    struct Pill: Hashable {
+        let trackID: String
+        let source: ItemFactsSource
+        let text: String
+        /// The server has reported what it delivers; before that the text is a stand-in.
+        let isFinal: Bool
+    }
+
+    var shown: Pill?
+    /// The shown pill belongs to the previous song; the playing one's quality isn't known yet.
+    var isStale = false
+}
+#endif
+
+struct NowPlayingScrubberTouch: Sendable {
+    static let touchSlop: CGFloat = 16
+    /// Downward travel, before any sideways movement, that hands the touch to the panel's swipe-to-hide.
+    static let swipeSlop: CGFloat = 8
+    let startLocation: CGPoint
+    private(set) var isScrubbing: Bool
+    /// A downward swipe that started on the scrubber: it hides the panel and never seeks.
+    private(set) var isPanelSwipe = false
+    private(set) var maximumDistance: CGFloat = 0
+    private var hasMovedSideways = false
+
+    init(startLocation: CGPoint) {
+        self.startLocation = startLocation
+        isScrubbing = startLocation.y <= Self.touchSlop + 6 + 12
+    }
+
+    mutating func update(translation: CGSize) {
+        maximumDistance = max(maximumDistance, hypot(translation.width, translation.height))
+        guard !isPanelSwipe else { return }
+        hasMovedSideways = hasMovedSideways || abs(translation.width) > 4
+        if !hasMovedSideways, translation.height > Self.swipeSlop, translation.height > abs(translation.width) {
+            isPanelSwipe = true
+            isScrubbing = false
+            return
+        }
+        // Once a touch grabs the bar it stays a scrub, even if the finger returns to its start.
+        isScrubbing = isScrubbing || hasMovedSideways
+    }
+
+    func opensDetails(in bounds: CGRect, endLocation: CGPoint) -> Bool {
+        !isScrubbing && maximumDistance < 4
+            && bounds.contains(startLocation) && bounds.contains(endLocation)
+    }
+}
