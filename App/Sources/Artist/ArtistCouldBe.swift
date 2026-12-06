@@ -118,6 +118,7 @@ struct ArtistCouldBeSection: View {
         .padding(.top, shown.isEmpty && provenLine == nil ? 0 : 10)
         .animation(reduceMotion ? nil : SongbirdMotion.quick, value: shown)
         .task(id: request) { await load() }
+        .task(id: isReviewing) { await refreshForReview() }
         .sheet(isPresented: $isReviewing, onDismiss: openAfterReview) {
             ArtistMatchSheet(
                 subject: subject, entries: shown, isServiceArtist: isServiceArtist, isChanging: isChanging,
@@ -207,6 +208,17 @@ struct ArtistCouldBeSection: View {
             tied(found.proven?.libraryArtistID)
             if !found.entries.isEmpty || found.proven != nil || isServiceArtist { return }
         }
+    }
+
+    /// The server leaves out what a service was too slow to tell it (counts, covers, what the two share) rather
+    /// than hold the page; opening the sheet asks once more, by which time it usually knows.
+    private func refreshForReview() async {
+        guard isReviewing, let service, loadedFor == request,
+              entries.contains(where: { $0.facts.albumCount == nil && !$0.facts.hasCommonGround }) else { return }
+        let request = request
+        let found = await read(service, request: request)
+        guard !Task.isCancelled, isReviewing, self.request == request, !found.entries.isEmpty else { return }
+        entries = found.entries
     }
 
     private func read(_ service: AllstarrService, request: Request) async -> (entries: [ArtistCouldBeEntry], proven: ArtistCouldBeEntry?) {
