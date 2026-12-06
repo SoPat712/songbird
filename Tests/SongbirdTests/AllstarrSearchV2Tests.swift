@@ -86,8 +86,7 @@ struct AllstarrSearchV2Tests {
         #expect(snapshot.sources["playlist-lib-playlist"]?.id == "jellyfin")
     }
 
-    /// The request names v2's own types, and the stream takes v2 only where the server announces it and its hold
-    /// is lifted.
+    /// The request names v2's own types, and search as you type is no longer held on v1.
     @Test func theRequestAsksV2ForEveryKind() throws {
         let request = try AllstarrSearchV2.request(term: "charli xcx", limit: 40, connection: connection)
         let url = try #require(request.url)
@@ -95,6 +94,6 @@ struct AllstarrSearchV2Tests {
         let query = Dictionary(uniqueKeysWithValues: (URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []).map { ($0.name, $0.value ?? "") })
         #expect(query == ["q": "charli xcx", "limit": "40", "types": "songs,albums,artists,playlists"])
         #expect(request.value(forHTTPHeaderField: "Accept") == "application/x-ndjson")
-        #expect(AllstarrV2Hold.held.contains(.v2Search))
+        #expect(!AllstarrV2Hold.held.contains(.v2Search))
     }
 }

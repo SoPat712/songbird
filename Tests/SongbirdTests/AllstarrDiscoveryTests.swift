@@ -117,13 +117,13 @@ struct AllstarrDiscoveryTests {
     @Test func heldCallsWaitOnV1() {
         // Nothing held goes to v2 in a normal build: not yet timed against v1 on a real account, or slower there.
         for feature in AllstarrV2Hold.held { #expect(AllstarrV2Hold.holds(feature)) }
-        #expect(AllstarrV2Hold.holds(.v2Search) && !AllstarrV2Hold.holds(.v2Releases) && !AllstarrV2Hold.holds(.v2Stats))
+        #expect(!AllstarrV2Hold.holds(.v2Search) && !AllstarrV2Hold.holds(.v2Releases) && !AllstarrV2Hold.holds(.v2Stats))
         let all = AllstarrCapabilities(
             serverVersion: "2", apiVersion: 2,
             features: Dictionary(uniqueKeysWithValues: AllstarrCapabilities.Feature.allCases.map { ($0.rawValue, true) })
         )
-        // Search's first rows still come later on v2 on an account with history, so its route stays v1's; stats moved.
-        #expect(all.liveRoute(.v2Search, v2: "v2/search", v1: "v1/search") == "v1/search")
+        // Search as you type, stats and imports all take v2's routes.
+        #expect(all.liveRoute(.v2Search, v2: "v2/search", v1: "v1/search") == "v2/search")
         #expect(all.liveRoute(.v2Stats, v2: "v2/me/stats", v1: "v1/me/stats") == "v2/me/stats")
         #expect(all.liveRoute(.v2HistoryImports, v2: "v2/imports", v1: "v1/imports") == "v2/imports")
         // The generated client's calls respect the hold through the same question.
