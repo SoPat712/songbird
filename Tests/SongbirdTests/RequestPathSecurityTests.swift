@@ -52,8 +52,10 @@ struct RequestPathSecurityTests {
         let transport = URLSessionTransport(configuration: .init(session: server.session))
         let service = AllstarrService(
             connection: connection,
-            capabilities: AllstarrCapabilities(serverVersion: "1", apiVersion: 1, features: ["mixes": true]),
-            transport: transport, iconCacheDirectory: server.directory
+            capabilities: AllstarrCapabilities(
+                serverVersion: "2", apiVersion: 2, features: ["v2Mixes": true, "v2MixRows": true, "v2ProviderIcons": true]
+            ),
+            transport: transport, iconCacheDirectory: server.directory, session: server.session
         )
         try await check(scenario, server: server) {
             switch route {

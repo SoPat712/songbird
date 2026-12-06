@@ -19,7 +19,7 @@ struct AllstarrVersionLyricsTests {
         ],"chosen":null,"revision":{"personal":null,"household":null}}
         """#
         let transport = VersionLyricsTransport(replies: [.init(text: text), .init(text: text)])
-        let service = versionLyricsService(transport, features: ["lyricsSources": true, "lyricsVersions": true])
+        let service = versionLyricsService(transport, features: versionLyricsFeatures)
         let versions = try #require(try await service.lyricsVersionSources(itemId: "song"))
         let sources = try #require(try await service.lyricsSources(itemId: "song"))
         #expect(versions.sources.map(\.id) == ["ranked", "manual", "older"])
@@ -41,7 +41,7 @@ struct AllstarrVersionLyricsTests {
           {"sourceId":"older","format":"plain","preview":"Older source"}
         ],"chosen":null,"revision":{"personal":null,"household":null}}
         """#)])
-        let service = versionLyricsService(transport, features: ["lyricsSources": true, "lyricsVersions": true])
+        let service = versionLyricsService(transport, features: versionLyricsFeatures)
         let result = try #require(try await service.lyricsVersionSources(itemId: "song"))
         #expect(result.sources.map(\.state) == [.ready, .pending, .unavailable, nil, nil])
     }
@@ -56,7 +56,7 @@ struct AllstarrVersionLyricsTests {
         ],"chosen":{"sourceId":"lrclib:23076260","layer":"personal"},
          "revision":{"personal":{"id":"pin","revision":7},"household":{"id":"home","revision":12}}}
         """#)])
-        let service = versionLyricsService(transport, features: ["lyricsSources": true, "lyricsVersions": true])
+        let service = versionLyricsService(transport, features: versionLyricsFeatures)
         let result = try #require(try await service.lyricsVersionSources(itemId: "song"))
         #expect(result.sources.map(\.id) == ["lrclib:23076259", "lrclib:23076260"])
         let source = try #require(result.sources.first)
@@ -86,12 +86,12 @@ struct AllstarrVersionLyricsTests {
           {"sourceId":"older","format":"plain","preview":"Older source"}
         ],"chosen":{"sourceId":"lrclib:1","layer":"automatic"},"revision":{"personal":null,"household":null}}
         """#)])
-        let service = versionLyricsService(transport, features: ["lyricsSources": true, "lyricsVersions": true])
+        let service = versionLyricsService(transport, features: versionLyricsFeatures)
         let result = try #require(try await service.lyricsVersionSources(itemId: "song"))
 
         let request = try #require(await transport.requests.first)
         let url = try #require(URL(string: "https://music.example" + (request.request.path ?? "")))
-        #expect(url.path(percentEncoded: false) == "/allstarr/v1/items/song/lyrics/sources")
+        #expect(url.path(percentEncoded: false) == "/allstarr/v2/tracks/song/lyrics/sources")
         #expect(URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems == [URLQueryItem(name: "includeLyrics", value: "true")])
 
         #expect(Set(result.lyrics.keys) == ["lrclib:1"])
@@ -111,7 +111,7 @@ struct AllstarrVersionLyricsTests {
           {"sourceId":"genius","format":null,"preview":null,"state":"unavailable"}
         ],"chosen":null,"revision":{"personal":null,"household":null}}
         """#)])
-        let service = versionLyricsService(transport, features: ["lyricsSources": true, "lyricsVersions": true])
+        let service = versionLyricsService(transport, features: versionLyricsFeatures)
         let result = try #require(try await service.lyricsVersionSources(itemId: "song"))
         #expect(result.lyrics.isEmpty)
         #expect(result.idsNeedingLyrics == ["lrclib:1", "lrc.red"])
@@ -124,7 +124,7 @@ struct AllstarrVersionLyricsTests {
     func versionSourcesAcceptMissingAndNullMetadata(candidate: String) async throws {
         let text = "{\"sources\":[\(candidate)],\"chosen\":null,\"revision\":{\"personal\":null,\"household\":null}}"
         let transport = VersionLyricsTransport(replies: [.init(text: text), .init(text: text)])
-        let service = versionLyricsService(transport, features: ["lyricsSources": true, "lyricsVersions": true])
+        let service = versionLyricsService(transport, features: versionLyricsFeatures)
         let result = try #require(try await service.lyricsVersionSources(itemId: "song"))
         let source = try #require(result.sources.first)
         #expect(source.id == "lrcred" && source.format == .word && source.preview == "A line")
@@ -140,7 +140,7 @@ struct AllstarrVersionLyricsTests {
             .init(text: #"{"chosen":{"sourceId":"lrclib:23076259","layer":"personal"},"revision":{"personal":{"id":"pin","revision":8},"household":null}}"#),
             .init(text: #"{"chosen":{"sourceId":"backend","layer":"automatic"},"revision":{"personal":null,"household":null}}"#),
         ])
-        let service = versionLyricsService(transport, features: ["lyricsSources": true, "lyricsVersions": true])
+        let service = versionLyricsService(transport, features: versionLyricsFeatures)
         let revision = AllstarrLyricsRevision(personal: .init(id: "pin", revision: 7), household: nil)
         let pinned = try #require(try await service.pinLyricsSource(itemId: "song", sourceId: "lrclib:23076259", revision: revision))
         _ = try await service.clearLyricsSource(itemId: "song", revision: pinned.revision)
@@ -167,7 +167,7 @@ struct AllstarrVersionLyricsTests {
         #expect(request.body.isEmpty)
         let path = try #require(request.request.path)
         let url = try #require(URL(string: "https://music.example" + path))
-        #expect(url.path(percentEncoded: false) == "/allstarr/v1/items/song-1/lyrics")
+        #expect(url.path(percentEncoded: false) == "/allstarr/v2/tracks/song-1/lyrics")
         let query = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems
         #expect(query == [URLQueryItem(name: "sourceId", value: sourceId)])
         #expect(request.baseURL == connection.baseURL)
@@ -247,7 +247,7 @@ struct AllstarrVersionLyricsTests {
             status: .notFound, text: text, contentType: text?.hasPrefix("<") == true ? "text/html" : "application/json"
         )
         let transport = VersionLyricsTransport(replies: [reply, reply])
-        let service = versionLyricsService(transport, features: ["lyricsSources": true, "lyricsVersions": true])
+        let service = versionLyricsService(transport, features: versionLyricsFeatures)
 
         let sources = try await service.lyricsSources(itemId: "deezer:streamed")
         let versions = try await service.lyricsVersionSources(itemId: "deezer:streamed")
@@ -270,7 +270,10 @@ struct AllstarrVersionLyricsTests {
 
     @Test func versionBrowsingRequiresItsOwnAdvertisedCapability() async throws {
         let transport = VersionLyricsTransport(replies: [])
-        let featureSets: [[String: Bool]?] = [nil, [:], ["lyricsSources": true], ["lyricsVersions": false]]
+        // Without v2's lyric routes too: allstarr's lyrics are read from them alone.
+        let featureSets: [[String: Bool]?] = [
+            nil, [:], ["lyricsSources": true], ["lyricsVersions": false], ["lyricsSources": true, "lyricsVersions": true],
+        ]
         for features in featureSets {
             let service = versionLyricsService(transport, features: features)
             #expect(try await service.lyrics(itemId: "song", sourceId: "version") == nil)
@@ -296,14 +299,17 @@ private func versionLyricsConnection(isAllstarr: Bool = true) -> JellyfinConnect
     )
 }
 
+/// Version browsing, with its sources and a song's lyrics on their v2 routes.
+private let versionLyricsFeatures = ["lyricsSources": true, "lyricsVersions": true, "v2LyricsSources": true, "v2TrackLyrics": true]
+
 private func versionLyricsService(
     _ transport: VersionLyricsTransport,
-    features: [String: Bool]? = ["lyricsVersions": true],
+    features: [String: Bool]? = ["lyricsVersions": true, "v2TrackLyrics": true],
     isAllstarr: Bool = true
 ) -> AllstarrService {
     AllstarrService(
         connection: versionLyricsConnection(isAllstarr: isAllstarr),
-        capabilities: features.map { .init(serverVersion: "1", apiVersion: 1, features: $0) },
+        capabilities: features.map { .init(serverVersion: "2", apiVersion: 2, features: $0) },
         transport: transport
     )
 }

@@ -60,7 +60,7 @@ public final class AllstarrEvents {
 
     /// Starts once when events are supported, replacing any older owner of this account's stream.
     public func start() {
-        guard !isRunning, service.supports(.events) || service.supports(.v2Events) else { return }
+        guard !isRunning, service.supports(.v2Events) else { return }
         Self.owners = Self.owners.filter { $0.value.events != nil }
         Self.owners[accountKey]?.events?.stop()
         Self.owners[accountKey] = Owner(self)
@@ -127,13 +127,13 @@ public final class AllstarrEvents {
     }
 }
 
-/// When the stream last proved it was delivering, written by the reader as bytes arrive, and where a v2 stream
+/// When the stream last proved it was delivering, written by the reader as bytes arrive, and where the stream
 /// had got to, so a later connection resumes from there.
 private final class AllstarrEventsHeard: Sendable {
     private let instant = Mutex(ContinuousClock.now)
     private let eventID = Mutex<String?>(nil)
 
-    /// The last v2 frame id read, kept across the stream's stops and starts.
+    /// The last frame id read, kept across the stream's stops and starts.
     var cursor: String? {
         get { eventID.withLock { $0 } }
         set { eventID.withLock { $0 = newValue } }
@@ -172,20 +172,20 @@ private enum AllstarrEventReader {
         receive: @Sendable (Update) async -> Void
     ) async {
         let connection = service.connection
-        // v2's stream has a cursor: a connection that resumes from one is sent what it missed, or told to read
-        // state again when that is too far back. v1's can only say "ready", and time decides what was missed.
-        var usesCursor = usesV2(service)
+        // The stream has a cursor: a connection that resumes from one is sent what it missed, or told to read state
+        // again when that is too far back. A connection without one is only told "ready", and time decides what was
+        // missed.
         var backoff = 1.0
         while !Task.isCancelled {
             let started = ContinuousClock.now
-            guard let url = try? connection.url(path: ["allstarr", usesCursor ? "v2" : "v1", "events"], query: []) else {
+            guard let url = try? connection.url(path: ["allstarr", "v2", "events"], query: []) else {
                 await receive(.stopped)
                 return
             }
             var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 60)
             for (name, value) in connection.headers { request.setValue(value, forHTTPHeaderField: name) }
             request.setValue("text/event-stream", forHTTPHeaderField: "Accept")
-            var cursor = usesCursor ? heard.cursor : nil
+            var cursor = heard.cursor
             let resumes = cursor != nil
             if let cursor { request.setValue(cursor, forHTTPHeaderField: "Last-Event-ID") }
             do {
@@ -204,7 +204,7 @@ private enum AllstarrEventReader {
                     throw URLError(.badServerResponse)
                 }
                 await receive(.connected)
-                trace("connected to \(usesCursor ? "v2" : "v1")\(cursor.map { ", resuming from \($0)" } ?? "")")
+                trace("connected\(cursor.map { ", resuming from \($0)" } ?? "")")
                 var parser = AllstarrEventParser()
                 var isReady = false
                 for try await byte in bytes {
@@ -234,7 +234,7 @@ private enum AllstarrEventReader {
                         }
                     }
                     // The cursor moves once a frame's events are handed on, so one cut short is sent again.
-                    if usesCursor, byte == 0x0A || byte == 0x0D, parser.lastEventID != cursor {
+                    if byte == 0x0A || byte == 0x0D, parser.lastEventID != cursor {
                         cursor = parser.lastEventID
                         heard.cursor = cursor
                     }
@@ -245,13 +245,6 @@ private enum AllstarrEventReader {
                 guard !Task.isCancelled else { break }
                 trace("failed: \(error)")
                 let error = error as? AllstarrServiceError
-                // A server that advertises v2's stream and then refuses it (seen 2026-11-17: 401 to the app's own
-                // authorization) still has v1's, while v1 exists: the app goes on hearing events through that.
-                if usesCursor, service.supports(.events), Self.isRefusal(error) {
-                    usesCursor = false
-                    trace("falling back to v1")
-                    continue
-                }
                 await receive(.disconnected(error))
                 if error == .notFound {
                     await receive(.stopped)
@@ -266,28 +259,12 @@ private enum AllstarrEventReader {
         }
     }
 
-    private static func isRefusal(_ error: AllstarrServiceError?) -> Bool {
-        switch error {
-        case .notFound: true
-        case let .server(statusCode, _, _): statusCode == 401 || statusCode == 403 || statusCode == 405
-        default: false
-        }
-    }
-
     /// `-SongbirdDebugEventsTrace`: says on stderr what the stream does (connections, ready frames, events).
     private static func trace(_ message: @autoclosure () -> String) {
         #if DEBUG
         guard ProcessInfo.processInfo.arguments.contains("-SongbirdDebugEventsTrace") else { return }
         FileHandle.standardError.write(Data("EVENTS \(message())\n".utf8))
         #endif
-    }
-
-    private static func usesV2(_ service: AllstarrService) -> Bool {
-        #if DEBUG
-        // `-SongbirdDebugEventsV1`: the older stream, to compare the two on one build.
-        if ProcessInfo.processInfo.arguments.contains("-SongbirdDebugEventsV1") { return service.supports(.v2Events) && !service.supports(.events) }
-        #endif
-        return service.supports(.v2Events)
     }
 
     private static func invalidate(_ event: AllstarrEvent, service: AllstarrService) async {

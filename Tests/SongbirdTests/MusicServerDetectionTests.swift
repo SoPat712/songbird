@@ -11,8 +11,8 @@ struct MusicServerDetectionTests {
             if url.path(percentEncoded: false) == "/System/Info/Public" {
                 return try musicDetectionResponse(request, status: 200, body: #"{"Id":"server-1","ServerName":"Home Music","Version":"10.10.7","ProductName":"Jellyfin"}"#)
             }
-            if url.path(percentEncoded: false) == "/allstarr/v1/capabilities", allstarr {
-                return try musicDetectionResponse(request, status: 200, body: #"{"serverVersion":"1","apiVersion":1,"features":{"itemDetails":true}}"#)
+            if url.path(percentEncoded: false) == "/allstarr/v2/session", allstarr {
+                return try musicDetectionResponse(request, status: 200, body: #"{"serverVersion":"1","features":{"tracksFacts":true}}"#)
             }
             return try musicDetectionResponse(request, status: 404, body: "")
         }
@@ -27,6 +27,27 @@ struct MusicServerDetectionTests {
         #expect(detected.summary.version == "10.10.7")
         #expect(!detected.isOpenSubsonic)
         #expect(!detected.supportsAPIKey)
+    }
+
+    /// Before sign-in allstarr's session may refuse an unsigned look: that is allstarr, whatever the product is
+    /// called. Only a missing route, or no answer, is plain Jellyfin.
+    @Test(arguments: [(401, true), (403, true), (404, false), (nil, false)] as [(Int?, Bool)])
+    func aSessionThatRefusesAnUnsignedLookMeansAllstarr(status: Int?, isAllstarr: Bool) async throws {
+        let server = ServerTestSession { request in
+            let url = try #require(request.url)
+            if url.path(percentEncoded: false) == "/System/Info/Public" {
+                return try musicDetectionResponse(request, status: 200, body: #"{"Id":"server-1","ServerName":"Home Music","Version":"10.10.7","ProductName":"Jellyfin Server"}"#)
+            }
+            #expect(url.path(percentEncoded: false) == "/allstarr/v2/session")
+            guard let status else { throw URLError(.timedOut) }
+            return try musicDetectionResponse(request, status: status, body: #"{"code":"unauthorized","error":"Sign in."}"#)
+        }
+        defer { withExtendedLifetime(server) {} }
+
+        let detected = try await ServerProbe(session: server.session).detect(at: server.address)
+
+        #expect(detected.kind == (isAllstarr ? .allstarr : .jellyfin))
+        #expect(detected.summary.id == "server-1" && detected.productName == "Jellyfin Server")
     }
 
     @Test(arguments: [401, 403])

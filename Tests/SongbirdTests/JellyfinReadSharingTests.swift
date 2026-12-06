@@ -198,7 +198,7 @@ struct JellyfinReadSharingTests {
         _ = try await ServerProbe(session: server.session.session).summary(at: connection.baseURL, reuseVerified: true)
 
         #expect(await server.replies.requests(at: "/System/Info/Public").count == 1)
-        #expect(await server.replies.requests(at: "/allstarr/v1/capabilities").count == 1)
+        #expect(await server.replies.requests(at: "/allstarr/v2/session").count == 1)
     }
 
     @MainActor
@@ -215,7 +215,7 @@ struct JellyfinReadSharingTests {
         #expect(accounts.currentAccountId == account.id)
         #expect(accounts.currentReachability == .reachable)
         #expect(await server.replies.requests(at: "/System/Info/Public").count == 1)
-        #expect(await server.replies.requests(at: "/allstarr/v1/capabilities").count == 1)
+        #expect(await server.replies.requests(at: "/allstarr/v2/session").count == 1)
     }
 
     @MainActor
@@ -330,7 +330,7 @@ private actor LibraryReadReplies {
             status = 200
             switch path {
             case "/System/Info/Public": json = #"{"Id":"server","ServerName":"Home"}"#
-            case "/allstarr/v1/capabilities": json = #"{"serverVersion":"1","apiVersion":1,"features":{}}"#
+            case "/allstarr/v2/session": json = #"{"serverVersion":"1","features":{}}"#
             case "/Items/album": json = #"{"Id":"album","Name":"Album","UserData":{"IsFavorite":false}}"#
             case "/Items/playlist": json = #"{"Id":"playlist","Name":"Playlist"}"#
             case "/DisplayPreferences/songbird-pins": json = #"{"CustomPrefs":{"pinnedPlaylists":"playlist"}}"#

@@ -12,14 +12,14 @@ struct ItemFactsStoreTests {
     @Test(arguments: [false, true])
     func listeningFactsOverrideJellyfinOnlyWithPlayCounts(feature: Bool) async throws {
         let transport = ItemFactsStoreTransport { request in
-            #expect(request.operationID == "getItemDetails")
+            #expect(request.operationID == "tracksFacts")
             return #"""
-            {"items":[{"id":"song","isExternal":false,"saved":false,"keep":{"state":"none"},
+            {"tracks":[{"id":"trk_song","aliases":["song"],"isExternal":false,"saved":false,"keep":{"state":"none"},
               "lyrics":{"available":false},"playCount":7209,"lastPlayedAt":"2026-11-09T12:00:00.250Z"}],"missing":[]}
             """#
         }
         let capabilities = AllstarrCapabilities(
-            serverVersion: "1", apiVersion: 1, features: ["itemDetails": true, "playCounts": feature]
+            serverVersion: "2", apiVersion: 2, features: ["v2TracksFacts": true, "playCounts": feature]
         )
         let store = ItemFactsStore(service: itemFactsStoreService(transport, capabilities: capabilities))
         let jellyfinDate = Date(timeIntervalSince1970: 100)
@@ -39,10 +39,11 @@ struct ItemFactsStoreTests {
     @Test func unplayedAllstarrSongClearsJellyfinDateAndMissingCountsKeepFallbacks() async throws {
         let transport = ItemFactsStoreTransport { _ in
             #"""
-            {"items":[
-              {"id":"unplayed","isExternal":false,"saved":false,"keep":{"state":"none"},
+            {"tracks":[
+              {"id":"trk_unplayed","aliases":["unplayed"],"isExternal":false,"saved":false,"keep":{"state":"none"},
                "lyrics":{"available":false},"playCount":0,"lastPlayedAt":null},
-              {"id":"unknown","isExternal":false,"saved":false,"keep":{"state":"none"},"lyrics":{"available":false}}
+              {"id":"trk_unknown","aliases":["unknown"],"isExternal":false,"saved":false,"keep":{"state":"none"},
+               "lyrics":{"available":false}}
             ],"missing":[]}
             """#
         }
@@ -88,7 +89,7 @@ struct ItemFactsStoreTests {
             return #"{"sources":[],"chosen":{"sourceId":"\#(selectedID)","layer":"personal"},"revision":{"personal":{"id":"pin","revision":\#(request.number)},"household":null}}"#
         }
         let capabilities = AllstarrCapabilities(
-            serverVersion: "1", apiVersion: 1, features: ["lyricsSources": true]
+            serverVersion: "2", apiVersion: 2, features: ["lyricsSources": true, "v2LyricsSources": true]
         )
         let store = ItemFactsStore(service: itemFactsStoreService(transport, capabilities: capabilities))
         await store.loadSupplemental(for: "song")
@@ -116,13 +117,14 @@ struct ItemFactsStoreTests {
     func refreshingAfterALyricsChangeDropsTheSongsRememberedLyrics(dropsLyrics: Bool) async throws {
         let transport = ItemFactsStoreTransport { _ in "{}" }
         // A connection of its own, so events in other tests don't reach this prefetcher.
+        let shared = itemFactsStoreConnection(transport)
         let connection = JellyfinConnection(
-            baseURL: itemFactsStoreConnection.baseURL, authorization: itemFactsStoreConnection.authorization,
-            deviceId: itemFactsStoreConnection.deviceId, userId: itemFactsStoreConnection.userId, isAllstarr: true,
+            baseURL: shared.baseURL, authorization: shared.authorization,
+            deviceId: shared.deviceId, userId: shared.userId, isAllstarr: true,
             credentialGeneration: UUID()
         )
         let capabilities = AllstarrCapabilities(
-            serverVersion: "1", apiVersion: 1, features: ["lyricsSources": true]
+            serverVersion: "2", apiVersion: 2, features: ["lyricsSources": true, "v2LyricsSources": true]
         )
         let store = ItemFactsStore(
             service: itemFactsStoreService(transport, connection: connection, capabilities: capabilities)
@@ -221,8 +223,8 @@ struct ItemFactsStoreTests {
 
     @Test func overlappingRequestsCoalesceAndCachedRequestsStayLocal() async throws {
         let transport = ItemFactsStoreTransport { request in
-            #expect(request.operationID == "getItemDetails")
-            return try itemFactsStoreResponse(request.ids())
+            #expect(request.operationID == "tracksFacts")
+            return try itemFactsStoreResponse(request.ids)
         }
         let store = ItemFactsStore(service: itemFactsStoreService(transport))
 
@@ -235,7 +237,7 @@ struct ItemFactsStoreTests {
         let requests = await transport.requests
         #expect(requests.count == 1)
         let request = try #require(requests.first)
-        #expect(Set(try request.ids()) == ["one", "two", "three"])
+        #expect(Set(request.ids) == ["one", "two", "three"])
         #expect(store.facts(for: "one")?.audio?.sampleRate == 96_000)
 
         store.request(["three", "one", "three"])
@@ -246,9 +248,9 @@ struct ItemFactsStoreTests {
 
     @Test func keepEventInvalidatesCachedDetailsAndRefreshesRequestedSong() async throws {
         let transport = ItemFactsStoreTransport { request in
-            #expect(request.operationID == "getItemDetails")
+            #expect(request.operationID == "tracksFacts")
             return try itemFactsStoreResponse(
-                request.ids(),
+                request.ids,
                 saved: request.number > 1,
                 keepState: request.number == 1 ? "inProgress" : "kept",
                 progress: request.number == 1 ? 0.25 : nil
@@ -267,7 +269,7 @@ struct ItemFactsStoreTests {
 
         let requests = await transport.requests
         #expect(requests.count == 2)
-        #expect(try requests.allSatisfy { try $0.ids() == ["song"] })
+        #expect(requests.allSatisfy { $0.ids == ["song"] })
         #expect(store.facts(for: "song")?.keep.progress == nil)
     }
 
@@ -277,12 +279,10 @@ struct ItemFactsStoreTests {
             return "{}"
         }
         let missing = ItemFactsStore(service: itemFactsStoreService(transport, capabilities: nil))
+        let shared = itemFactsStoreConnection(transport)
         let plainConnection = JellyfinConnection(
-            baseURL: itemFactsStoreConnection.baseURL,
-            authorization: itemFactsStoreConnection.authorization,
-            deviceId: itemFactsStoreConnection.deviceId,
-            userId: itemFactsStoreConnection.userId,
-            isAllstarr: false
+            baseURL: shared.baseURL, authorization: shared.authorization, deviceId: shared.deviceId,
+            userId: shared.userId, isAllstarr: false
         )
         let plain = ItemFactsStore(service: itemFactsStoreService(transport, connection: plainConnection))
         let unsupported = ItemFactsStore(service: itemFactsStoreService(
@@ -304,18 +304,18 @@ struct ItemFactsStoreTests {
     @Test(arguments: [false, true], [false, true])
     func libraryProviderDoesNotChangeSavedOrKeptBehavior(hasProvider: Bool, saved: Bool) async throws {
         let transport = ItemFactsStoreTransport { request in
-            #expect(request.operationID == "getItemDetails")
+            #expect(request.operationID == "tracksFacts")
             let provider = hasProvider
-                ? #"{"id":"jellyfin","name":"Jellyfin","iconUrl":"/allstarr/v1/providers/jellyfin/icon"}"#
+                ? #"{"id":"jellyfin","name":"Jellyfin","iconUrl":"/allstarr/v2/providers/jellyfin/icon"}"#
                 : "null"
-            return #"{"items":[{"id":"song","isExternal":false,"provider":\#(provider),"audio":null,"explicit":null,"saved":\#(saved),"keep":{"state":"kept","progress":null},"match":null,"lyrics":{"available":false,"format":null,"source":null}}],"missing":[]}"#
+            return #"{"tracks":[{"id":"trk_song","aliases":["song"],"isExternal":false,"provider":\#(provider),"format":null,"explicit":null,"saved":\#(saved),"keep":{"state":"kept","progress":null},"match":null,"lyrics":{"available":false,"format":null,"source":null}}],"missing":[]}"#
         }
         let library = AllstarrCapabilities.LibrarySource(
             id: "jellyfin", name: "Jellyfin",
-            iconUrl: "/allstarr/v1/providers/jellyfin/icon", glyphUrl: nil
+            iconUrl: "/allstarr/v2/providers/jellyfin/icon", glyphUrl: nil
         )
         let capabilities = AllstarrCapabilities(
-            serverVersion: "1", apiVersion: 1, features: ["itemDetails": true], library: library
+            serverVersion: "2", apiVersion: 2, features: ["v2TracksFacts": true], library: library
         )
         let store = ItemFactsStore(service: itemFactsStoreService(transport, capabilities: capabilities))
         store.request(["song"])
@@ -352,16 +352,14 @@ struct ItemFactsStoreTests {
             let capabilities = AllstarrCapabilities(
                 serverVersion: "1", apiVersion: 1, features: [:], library: library
             )
-            store.use(accountId: nil, connection: itemFactsStoreConnection, capabilities: capabilities)
+            store.use(accountId: nil, connection: itemFactsStoreConnection(transport), capabilities: capabilities)
             #expect(store.source(for: facts).provider == library.provider)
         }
 
+        let shared = itemFactsStoreConnection(transport)
         let plainConnection = JellyfinConnection(
-            baseURL: itemFactsStoreConnection.baseURL,
-            authorization: itemFactsStoreConnection.authorization,
-            deviceId: itemFactsStoreConnection.deviceId,
-            userId: itemFactsStoreConnection.userId,
-            isAllstarr: false
+            baseURL: shared.baseURL, authorization: shared.authorization, deviceId: shared.deviceId,
+            userId: shared.userId, isAllstarr: false
         )
         let capabilities = AllstarrCapabilities(
             serverVersion: "1", apiVersion: 1, features: [:],
@@ -378,7 +376,7 @@ struct ItemFactsStoreTests {
         defer { Task { await gate.open() } }
         let transport = ItemFactsStoreTransport { request in
             await gate.wait()
-            return try itemFactsStoreResponse(request.ids())
+            return try itemFactsStoreResponse(request.ids)
         }
         let service = itemFactsStoreService(transport)
         let store = ItemFactsStore(service: service)
@@ -400,7 +398,7 @@ struct ItemFactsStoreTests {
     }
 
     @Test func storeEvictsLeastRecentlyUsedFactsWithoutChangingGeneration() async throws {
-        let transport = ItemFactsStoreTransport { try itemFactsStoreResponse($0.ids()) }
+        let transport = ItemFactsStoreTransport { try itemFactsStoreResponse($0.ids) }
         let store = ItemFactsStore(service: itemFactsStoreService(transport), cacheLimit: 3)
         let generation = store.generation
         for id in ["one", "two", "three"] {
@@ -428,7 +426,7 @@ struct ItemFactsStoreTests {
     }
 
     @Test func albumKeepOutlivesTheSongCacheAndReceivesEventsForEvictedSongs() async throws {
-        let transport = ItemFactsStoreTransport { try itemFactsStoreResponse($0.ids()) }
+        let transport = ItemFactsStoreTransport { try itemFactsStoreResponse($0.ids) }
         let store = ItemFactsStore(service: itemFactsStoreService(transport))
         let ids = (0..<2_050).map { "song-\($0)" }
         #expect(store.keep(for: ids) == nil)
@@ -439,7 +437,7 @@ struct ItemFactsStoreTests {
         let last = try #require(ids.last)
         #expect(store.facts(for: last) != nil)
         let requests = await transport.requests
-        #expect(Set(try requests.flatMap { try $0.ids() }) == Set(ids))
+        #expect(Set(requests.flatMap { $0.ids }) == Set(ids))
 
         await store.receive(.keepUpdated(itemId: ids[0], state: .inProgress, progress: 0.5))
         let progress = try #require(store.keep(for: ids))
@@ -458,7 +456,7 @@ struct ItemFactsStoreTests {
         let gate = ItemFactsStoreResponseGate()
         defer { Task { await gate.open() } }
         let transport = ItemFactsStoreTransport { request in
-            let ids = try request.ids()
+            let ids = request.ids
             if ids.contains("last") { await gate.wait() }
             return try itemFactsStoreResponse(ids)
         }
@@ -481,21 +479,21 @@ struct ItemFactsStoreTests {
     }
 
     @Test func largeRequestDoesNotAccumulatePendingHistory() async throws {
-        let transport = ItemFactsStoreTransport { try itemFactsStoreResponse($0.ids()) }
+        let transport = ItemFactsStoreTransport { try itemFactsStoreResponse($0.ids) }
         let store = ItemFactsStore(service: itemFactsStoreService(transport), cacheLimit: 4)
         let ids = (0..<10_000).map { "song-\($0)" }
         store.request(ids)
         try await waitForState { ids.suffix(4).allSatisfy { store.facts(for: $0) != nil } }
 
         let requests = await transport.requests
-        #expect(Set(try requests.flatMap { try $0.ids() }) == Set(ids.suffix(4)))
+        #expect(Set(requests.flatMap { $0.ids }) == Set(ids.suffix(4)))
         #expect(store.facts(for: ids[0]) == nil)
     }
 
     @Test func resyncRequestsRecentDemandAndPlaybackInsteadOfCachedHistory() async throws {
-        let transport = ItemFactsStoreTransport { try itemFactsStoreResponse($0.ids()) }
+        let transport = ItemFactsStoreTransport { try itemFactsStoreResponse($0.ids) }
         let capabilities = AllstarrCapabilities(
-            serverVersion: "1", apiVersion: 1, features: ["itemDetails": true]
+            serverVersion: "2", apiVersion: 2, features: ["v2TracksFacts": true]
         )
         let store = ItemFactsStore(service: itemFactsStoreService(transport, capabilities: capabilities), cacheLimit: 512)
         store.setCurrentItem("playing")
@@ -509,11 +507,11 @@ struct ItemFactsStoreTests {
 
         await store.receive(.resync)
         await transport.waitForRequests { requests in
-            (try? requests.dropFirst(previousCount).flatMap { try $0.ids() }.count) == expected.count
+            requests.dropFirst(previousCount).flatMap { $0.ids }.count == expected.count
         }
         await store.finishDetails()
         let requests = await transport.requests.dropFirst(previousCount)
-        #expect(Set(try requests.flatMap { try $0.ids() }) == expected)
+        #expect(Set(requests.flatMap { $0.ids }) == expected)
         #expect(store.facts(for: ids[0]) != nil)
         #expect(store.generation == generation)
     }
@@ -523,7 +521,7 @@ struct ItemFactsStoreTests {
         defer { Task { await gate.open() } }
         let transport = ItemFactsStoreTransport { request in
             await gate.wait()
-            return try itemFactsStoreResponse(request.ids())
+            return try itemFactsStoreResponse(request.ids)
         }
         let store = ItemFactsStore(service: itemFactsStoreService(transport), cacheLimit: 512)
         let ids = (0..<300).map { "song-\($0)" }
@@ -540,10 +538,10 @@ struct ItemFactsStoreTests {
     }
 
     @Test func serviceEvictsLeastRecentlyUsedDetails() async throws {
-        let transport = ItemFactsStoreTransport { try itemFactsStoreResponse($0.ids()) }
+        let transport = ItemFactsStoreTransport { try itemFactsStoreResponse($0.ids) }
         let service = AllstarrService(
-            connection: itemFactsStoreConnection, capabilities: itemFactsStoreCapabilities,
-            transport: transport, cacheLimit: 3
+            connection: itemFactsStoreConnection(transport), capabilities: itemFactsStoreCapabilities,
+            transport: transport, cacheLimit: 3, session: transport.facts.session
         )
         _ = await service.details(for: ["one", "two", "three"])
         for id in ["one", "two", "three", "one"] { _ = await service.details(for: [id]) }
@@ -557,7 +555,7 @@ struct ItemFactsStoreTests {
         #expect(reloadedTwo["two"] != nil)
         #expect(await transport.requests.count == count + 1)
         let last = try #require(await transport.requests.last)
-        #expect(try last.ids() == ["two"])
+        #expect(last.ids == ["two"])
     }
 
     @Test func overlappingBatchesAndResyncShareFourRequestSlots() async throws {
@@ -565,7 +563,7 @@ struct ItemFactsStoreTests {
         defer { Task { await gate.open() } }
         let transport = ItemFactsStoreTransport { request in
             await gate.wait()
-            return try itemFactsStoreResponse(request.ids())
+            return try itemFactsStoreResponse(request.ids)
         }
         let service = itemFactsStoreService(transport)
         let firstIDs = (0..<900).map { "first-\($0)" }
@@ -591,7 +589,7 @@ struct ItemFactsStoreTests {
         #expect(Set(secondValues.keys) == Set(secondIDs))
         #expect(await transport.maximumConcurrentRequests == 4)
         let requests = await transport.requests
-        #expect(try requests.allSatisfy { try $0.ids().count <= 100 })
+        #expect(requests.allSatisfy { $0.ids.count <= 100 })
     }
 
     private func waitForState(_ condition: @MainActor () -> Bool) async throws {
@@ -614,25 +612,32 @@ struct ItemFactsStoreTests {
     }
 }
 
-private let itemFactsStoreConnection = JellyfinConnection(
-    baseURL: URL(string: "https://music.example/jellyfin")!,
-    authorization: #"MediaBrowser Client="Songbird", DeviceId="facts-device", Token="facts-test-token""#,
-    deviceId: "facts-device", userId: "facts-listener", isAllstarr: true
-)
+/// The connection the transport's facts server answers.
+private func itemFactsStoreConnection(_ transport: ItemFactsStoreTransport) -> JellyfinConnection {
+    JellyfinConnection(
+        baseURL: transport.facts.address.appending(path: "jellyfin"),
+        authorization: #"MediaBrowser Client="Songbird", DeviceId="facts-device", Token="facts-test-token""#,
+        deviceId: "facts-device", userId: "facts-listener", isAllstarr: true
+    )
+}
 
-// Every v1 feature: these tests answer through the generated client's transport, which v2's own readers don't use.
+// Every feature whose calls these tests answer: the generated client's, through the transport, and songs' facts,
+// through its facts server.
 private let itemFactsStoreCapabilities = AllstarrCapabilities(
-    serverVersion: "1", apiVersion: 1,
+    serverVersion: "2", apiVersion: 2,
     features: Dictionary(uniqueKeysWithValues: AllstarrCapabilities.Feature.allCases
-        .filter { !allstarrOwnReaderFeatures.contains($0) }.map { ($0.rawValue, true) })
+        .filter { !allstarrOwnReaderFeatures.contains($0) || $0 == .v2TracksFacts }.map { ($0.rawValue, true) })
 )
 
 private func itemFactsStoreService(
     _ transport: ItemFactsStoreTransport,
-    connection: JellyfinConnection = itemFactsStoreConnection,
+    connection: JellyfinConnection? = nil,
     capabilities: AllstarrCapabilities? = itemFactsStoreCapabilities
 ) -> AllstarrService {
-    AllstarrService(connection: connection, capabilities: capabilities, transport: transport)
+    AllstarrService(
+        connection: connection ?? itemFactsStoreConnection(transport), capabilities: capabilities,
+        transport: transport, session: transport.facts.session
+    )
 }
 
 private func itemFactsStoreResponse(
@@ -642,18 +647,19 @@ private func itemFactsStoreResponse(
     progress: Double? = nil
 ) throws -> String {
     let progressJSON = progress.map { String($0) } ?? "null"
-    let items = try ids.map { id in
+    let tracks = try ids.enumerated().map { index, id in
         let encodedID = String(decoding: try JSONEncoder().encode(id), as: UTF8.self)
         return #"""
-        {"id":\#(encodedID),"isExternal":true,"canonicalRecordingId":null,"isrc":"USABC2600001",
-         "provider":{"id":"orbit","name":"Orbit","iconUrl":"/allstarr/v1/providers/orbit/icon"},
-         "audio":{"format":"flac","codec":"flac","bitDepth":24,"sampleRate":96000,"bitrate":2304000},
+        {"id":"trk_\#(index)","aliases":[\#(encodedID)],"isExternal":true,"canonicalRecordingId":null,
+         "externalIds":{"isrc":"USABC2600001"},
+         "provider":{"id":"orbit","name":"Orbit","iconUrl":"/allstarr/v2/providers/orbit/icon"},
+         "format":{"container":"flac","codec":"flac","bitDepth":24,"sampleRate":96000,"bitrate":2304000},
          "explicit":true,"saved":\#(saved),"keep":{"state":"\#(keepState)","progress":\#(progressJSON)},
          "match":{"state":"matched","confidence":0.98,"authority":"household"},
          "lyrics":{"available":true,"format":"word","source":"server"}}
         """#
     }
-    return #"{"items":[\#(items.joined(separator: ","))],"missing":[]}"#
+    return #"{"tracks":[\#(tracks.joined(separator: ","))],"missing":[]}"#
 }
 
 private actor ItemFactsStoreResponseGate {
@@ -672,17 +678,27 @@ private actor ItemFactsStoreResponseGate {
     }
 }
 
+/// Answers the generated client's calls, and songs' facts (`operationID` "tracksFacts") through its facts server.
 private actor ItemFactsStoreTransport: ClientTransport {
     struct Request: Sendable {
         let body: Data
         let operationID: String
         let number: Int
+        /// The songs a facts read asks for.
+        var ids: [String] = []
+    }
 
-        func ids() throws -> [String] {
-            struct DetailsBody: Decodable { let ids: [String] }
-            return try JSONDecoder().decode(DetailsBody.self, from: body).ids
+    private final class Owner: @unchecked Sendable {
+        private let lock = Mutex(())
+        private weak var target: ItemFactsStoreTransport?
+
+        var transport: ItemFactsStoreTransport? {
+            get { lock.withLock { _ in target } }
+            set { lock.withLock { _ in target = newValue } }
         }
     }
+
+    nonisolated let facts: AllstarrTestServer
 
     private(set) var requests: [Request] = []
     private(set) var maximumConcurrentRequests = 0
@@ -694,6 +710,22 @@ private actor ItemFactsStoreTransport: ClientTransport {
     init(status: HTTPResponse.Status = .ok, reply: @escaping @Sendable (Request) async throws -> String) {
         self.status = status
         self.reply = reply
+        let owner = Owner()
+        facts = AllstarrTestServer { request in
+            guard let transport = owner.transport else { throw URLError(.cancelled) }
+            return try await transport.answerFacts(request.ids)
+        }
+        owner.transport = self
+    }
+
+    private func answerFacts(_ ids: [String]) async throws -> AllstarrTestServer.Reply {
+        let recorded = Request(body: Data(), operationID: "tracksFacts", number: requests.count + 1, ids: ids)
+        requests.append(recorded)
+        notifyRequestWaiters()
+        activeRequests += 1
+        maximumConcurrentRequests = max(maximumConcurrentRequests, activeRequests)
+        defer { activeRequests -= 1 }
+        return AllstarrTestServer.Reply(status: Int(status.code), body: try await reply(recorded))
     }
 
     func waitForRequests(count: Int) async {

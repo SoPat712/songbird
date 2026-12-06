@@ -80,10 +80,6 @@ public struct AllstarrCapabilities: Hashable, Codable, Sendable {
         }
     }
 
-    /// Ranked search snapshots that include the listener's library; without the library flag, the per-provider
-    /// stream keeps owned items first.
-    public var usesRankedSearch: Bool { supports(.searchStreamRanked) && supports(.searchStreamRankedLibrary) }
-
     public func supports(_ feature: Feature) -> Bool {
         features[feature.rawValue] ?? false
     }
@@ -155,8 +151,8 @@ public struct AllstarrCapabilities: Hashable, Codable, Sendable {
         case v2LyricsSearchServicesResolve
         /// A playback read by the request id on its stream's answer, which keeps answering after the stream closes.
         case v2PlaybackRequestStatus
-        /// v2's routes for what v1 already offered, each announced on `/allstarr/v2/session`. The app sends a call to
-        /// its v2 route where the key is on (`route(_:v2:v1:)`, `AllstarrV2Routes`).
+        /// v2's routes for what v1 once offered, each announced on `/allstarr/v2/session`. A call is made only where its
+        /// key is on; without it the feature is unavailable, as on a plain Jellyfin server (`AllstarrV2Routes`).
         case v2Stats
         case v2Taste
         case v2Sound
@@ -209,17 +205,4 @@ public struct AllstarrCapabilities: Hashable, Codable, Sendable {
         /// (`POST /allstarr/v2/me/plays`; session feature `datedPlays`).
         case v2DatedPlays
     }
-
-    /// `v2` where the server's session announces `feature`, else `v1`: how a call whose two routes answer in the same
-    /// shape leaves v1 while an older server keeps working. Test builds launched with `-SongbirdDebugAllstarrV1` keep
-    /// every such call on v1, to compare the two.
-    public func route(_ feature: Feature, v2: String, v1: String) -> String {
-        supports(feature) && !Self.staysOnV1 ? v2 : v1
-    }
-
-    #if DEBUG
-    public static let staysOnV1 = ProcessInfo.processInfo.arguments.contains("-SongbirdDebugAllstarrV1")
-    #else
-    public static let staysOnV1 = false
-    #endif
 }

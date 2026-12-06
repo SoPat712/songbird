@@ -1,7 +1,7 @@
 import SongbirdModels
 import Foundation
 @testable import Persistence
-import ServerKit
+@testable import ServerKit
 import Testing
 
 @MainActor
@@ -51,12 +51,12 @@ struct AccountCapabilityCacheTests {
         let account = try database.save(capabilityCacheAccount(at: server.address))
         let manager = capabilityCacheManager(database: database, server: server)
         await manager.load()
-        let updated = AllstarrCapabilities(
-            serverVersion: "2.0.0", apiVersion: 2,
-            features: ["mixes": false, "releases": true, "futureFeature": true]
+        let reply = CapabilityCacheReply.session(
+            version: "2.0.0", features: ["mixes": false, "releases": true, "futureFeature": true]
         )
+        let updated = try reply.capabilities()
 
-        await replies.setReply(.capabilities(updated))
+        await replies.setReply(reply)
         await manager.refresh(account)
         #expect(manager.currentCapabilities == updated)
         #expect(try database.setting(
@@ -130,10 +130,9 @@ struct AccountCapabilityCacheTests {
         let manager = capabilityCacheManager(database: database, server: server)
         await manager.load()
         let firstCapabilities = try #require(manager.currentCapabilities)
-        let secondCapabilities = AllstarrCapabilities(
-            serverVersion: "1.8.0", apiVersion: 1, features: ["lyricsSources": true]
-        )
-        await replies.setReply(.capabilities(secondCapabilities))
+        let secondReply = CapabilityCacheReply.session(version: "1.8.0", features: ["lyricsSources": true])
+        let secondCapabilities = try secondReply.capabilities()
+        await replies.setReply(secondReply)
         await manager.switchTo(second.id)
 
         await replies.setReply(.httpFailure(503))
@@ -156,7 +155,7 @@ struct AccountCapabilityCacheTests {
         ) == firstCapabilities)
     }
 
-    @Test(arguments: ["/System/Info/Public", "/allstarr/v1/capabilities"])
+    @Test(arguments: ["/System/Info/Public", "/allstarr/v2/session"])
     func signOutDeletesSavedCapabilitiesAndRejectsLateRefresh(path: String) async throws {
         let replies = CapabilityCacheReplies()
         let server = ServerTestSession { try await replies.response(to: $0) }
@@ -193,7 +192,8 @@ struct AccountCapabilityCacheTests {
 }
 
 enum CapabilityCacheReply: Sendable {
-    case capabilities(AllstarrCapabilities)
+    /// A session announcing `features`.
+    case session(version: String, features: [String: Bool])
     case notFound
     case httpFailure(Int)
     case transportFailure(URLError.Code)
@@ -201,9 +201,7 @@ enum CapabilityCacheReply: Sendable {
 }
 
 private actor CapabilityCacheReplies {
-    private var reply = CapabilityCacheReply.capabilities(AllstarrCapabilities(
-        serverVersion: "1.9.0", apiVersion: 1, features: ["mixes": true, "releases": true]
-    ))
+    private var reply = CapabilityCacheReply.session(version: "1.9.0", features: ["mixes": true, "releases": true])
     private var pause: (path: String, started: CapabilityCacheGate, release: CapabilityCacheGate)?
 
     func setReply(_ reply: CapabilityCacheReply) { self.reply = reply }
@@ -222,12 +220,10 @@ private actor CapabilityCacheReplies {
         if request.url?.path == "/System/Info/Public" {
             return try capabilityCacheResponse(request, body: Data(#"{"Id":"server","ServerName":"Home"}"#.utf8))
         }
-        // A server whose v1 list answers 404 is asked for its session before it counts as plain Jellyfin.
-        if request.url?.path == "/allstarr/v2/session" { return try capabilityCacheResponse(request, status: 404) }
-        #expect(request.url?.path == "/allstarr/v1/capabilities")
+        #expect(request.url?.path == "/allstarr/v2/session")
         switch reply {
-        case .capabilities(let value):
-            return try capabilityCacheResponse(request, body: JSONEncoder().encode(value))
+        case .session:
+            return try capabilityCacheResponse(request, body: reply.body())
         case .notFound:
             return try capabilityCacheResponse(request, status: 404)
         case .httpFailure(let status):
@@ -277,4 +273,19 @@ private func capabilityCacheManager(database: AppDatabase, server: ServerTestSes
         auth: JellyfinAuthClient(identity: identity, session: server.session),
         probe: ServerProbe(session: server.session), detector: AllstarrDetector(session: server.session)
     )
+}
+
+extension CapabilityCacheReply {
+    func body() throws -> Data {
+        guard case let .session(version, features) = self else { return Data() }
+        let session: [String: Any] = [
+            "serverVersion": version, "features": features, "library": NSNull(), "libraryAdditions": NSNull(),
+        ]
+        return try JSONSerialization.data(withJSONObject: session)
+    }
+
+    /// What the app reads from the session.
+    func capabilities() throws -> AllstarrCapabilities {
+        try JSONDecoder().decode(AllstarrSession.self, from: body()).capabilities
+    }
 }

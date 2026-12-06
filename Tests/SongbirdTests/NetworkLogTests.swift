@@ -27,7 +27,7 @@ struct NetworkLogTests {
     @Test func redactsNamesAndEncodedPathSegments() {
         #expect(NetworkLog.redactedPath("/Artists/private%20name") == "/Artists/[redacted]")
         #expect(NetworkLog.redactedPath("/Audio/private%2Ftoken/stream.mp3?api_key=secret") == "/Audio/[redacted]/stream.mp3")
-        #expect(NetworkLog.redactedPath("/allstarr/v1/search/lyrics?q=private%20lyrics") == "/allstarr/v1/search/lyrics")
+        #expect(NetworkLog.redactedPath("/allstarr/v2/search/lyrics?q=private%20lyrics") == "/allstarr/v2/search/lyrics")
     }
 
     @Test func unknownPathsAreWithheld() {
@@ -43,8 +43,9 @@ struct NetworkLogTests {
     }
 
     @Test func specificRoutesPrecedeDynamicIdentifiers() {
-        #expect(NetworkLog.redactedPath("/allstarr/v1/playback/current") == "/allstarr/v1/playback/current")
-        #expect(NetworkLog.redactedPath("/allstarr/v1/playback/private-request") == "/allstarr/v1/playback/[redacted]")
+        #expect(NetworkLog.redactedPath("/allstarr/v2/tracks/facts?ids=private") == "/allstarr/v2/tracks/facts")
+        #expect(NetworkLog.redactedPath("/allstarr/v2/tracks/private-song/lyrics/sources") == "/allstarr/v2/tracks/[redacted]/lyrics/sources")
+        #expect(NetworkLog.redactedPath("/allstarr/v2/playback/private-request") == "/allstarr/v2/playback/[redacted]")
         #expect(NetworkLog.redactedPath("/Artists/AlbumArtists") == "/Artists/AlbumArtists")
     }
 }

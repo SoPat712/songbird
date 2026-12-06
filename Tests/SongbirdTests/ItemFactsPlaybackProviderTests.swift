@@ -1,9 +1,7 @@
 import SongbirdModels
 import Foundation
 import GRDB
-import HTTPTypes
 import Observation
-import OpenAPIRuntime
 import Synchronization
 @testable import Persistence
 @testable import ServerKit
@@ -19,13 +17,14 @@ struct ItemFactsPlaybackProviderTests {
         defer { Task { await refreshGate.open() } }
         let catalog = hasCatalogProvider ? "catalog" : nil
         let transport = PlaybackProviderTransport { request in
-            if request.operationID == "getCurrentPlayback" {
+            if request.operationID == "playback" {
                 return playbackResponse(itemId: "song", provider: "serving")
             }
             if request.number > 1 { await refreshGate.wait() }
             return try detailsResponse(request.ids, provider: catalog, explicit: request.number == 1)
         }
         let store = ItemFactsStore(service: service(transport), database: database, accountId: account.id)
+        store.plays(through: transport)
         store.request(["song"])
         try await waitForState { store.facts(for: "song") != nil }
         var expected = try #require(store.facts(for: "song"))
@@ -51,116 +50,62 @@ struct ItemFactsPlaybackProviderTests {
         #expect(persistedFacts?.provider == provider("serving") && persistedFacts?.explicit == false)
     }
 
-    @Test func aSongTheServerKnowsByAnotherIdGetsItsPlaybackFromTheStreamsRequest() async throws {
+    /// A playback is read by its stream's request id, which answers for this playback whatever the server calls the
+    /// song; a song whose stream hasn't answered has no request to read it by, and nothing is asked.
+    @Test func aSongsPlaybackIsReadByItsStreamsRequestWhateverTheServerCallsIt() async throws {
         let transport = PlaybackProviderTransport { request in
-            switch request.operationID {
-            case "getCurrentPlayback": return playbackResponse(itemId: "ext-other-spelling", provider: "serving")
-            case "getPlayback": return playbackResponse(itemId: "ext-other-spelling", provider: "serving", delivered: true)
-            default: return try detailsResponse(request.ids, provider: "serving")
-            }
+            request.operationID == "playback"
+                ? playbackResponse(itemId: "trk_other_spelling", provider: "serving", delivered: true)
+                : try detailsResponse(request.ids, provider: "serving")
         }
         let store = ItemFactsStore(service: service(transport))
-        store.streamRequestID = { $0 == "song" ? "0f8fad5b-d9cb-469f-a165-70867728950e" : nil }
+        store.plays(through: transport)
         store.setCurrentItem("song")
         await store.playbackCompletion?.value
 
         let playback = try #require(store.playback(for: "song"))
-        #expect(playback.provider == provider("serving"))
-        #expect(playback.delivered?.codec == "mp3" && playback.delivered?.bitrate == 128_000)
+        #expect(playback.itemId == "song" && playback.provider == provider("serving"))
+        #expect(playback.delivered == AllstarrAudioFacts(codec: "mp3", bitDepth: nil, sampleRate: 44_100, bitrate: 128_000))
+        #expect(transport.paths.contains("/allstarr/v2/playback/streamsong"))
 
-        // Without a stream request the other id's playback isn't taken for this song.
         store.streamRequestID = { _ in nil }
         store.setCurrentItem("second")
-        await transport.wait(for: .completedPlaybackCount, count: 3)
         for _ in 0..<8 { await Task.yield() }
         #expect(store.playback(for: "second") == nil)
+        #expect(await transport.playbackCount == 1)
         store.setCurrentItem(nil)
     }
 
-    @Test func aPlaybackWithoutItsFormatGetsItOnceTheStreamAnswers() async throws {
-        // The current playback names the song, but says what is delivered only while the stream is open.
+    /// A song whose stream hasn't answered yet has no playback until it does; once what is delivered is known, a
+    /// later answer from the same stream asks nothing more.
+    @Test func aPlaybackIsReadOnceItsStreamHasAnswered() async throws {
         let transport = PlaybackProviderTransport { request in
-            switch request.operationID {
-            case "getCurrentPlayback": return playbackResponse(itemId: "song", provider: "serving")
-            case "getPlayback": return playbackResponse(itemId: "another-id", provider: "serving", delivered: true)
-            default: return try detailsResponse(request.ids, provider: "serving")
-            }
+            request.operationID == "playback"
+                ? playbackResponse(itemId: "trk_other_spelling", provider: "serving", delivered: true)
+                : try detailsResponse(request.ids, provider: "catalog")
         }
         let store = ItemFactsStore(service: service(transport))
+        store.playbackSession = transport.server.session
         var hasAnswered = false
-        store.streamRequestID = { _ in hasAnswered ? "0f8fad5b-d9cb-469f-a165-70867728950e" : nil }
-        store.setCurrentItem("song")
-        await store.playbackCompletion?.value
-        #expect(store.playback(for: "song") != nil && store.playback(for: "song")?.delivered == nil)
-
-        // Another song's stream changes nothing; this song's brings the format.
-        hasAnswered = true
-        store.streamAnswered(for: "other")
-        #expect(store.playbackCompletion == nil)
-        store.streamAnswered(for: "song")
-        await store.playbackCompletion?.value
-        #expect(store.playback(for: "song")?.delivered?.bitrate == 128_000)
-        let asked = await transport.playbackCount
-        #expect(asked == 3)
-
-        // Once the format is known a later range request's answer asks nothing more.
-        store.streamAnswered(for: "song")
-        #expect(store.playbackCompletion == nil)
-        #expect(await transport.playbackCount == 3)
-    }
-
-    /// A server that answers by a stream's request id is asked only that: v1's current playback is never read, and
-    /// a song whose stream hasn't answered yet has no playback until it does.
-    @Test func aServerThatAnswersByTheStreamsRequestIsNeverAskedForTheCurrentPlayback() async throws {
-        let transport = PlaybackProviderTransport { request in
-            if request.operationID == "getCurrentPlayback" || request.operationID == "getPlayback" {
-                Issue.record("asked v1 for \(request.operationID)")
-            }
-            return try detailsResponse(request.ids, provider: "catalog")
-        }
-        let asked = Mutex<[String]>([])
-        let server = ServerTestSession { request in
-            let url = try #require(request.url)
-            asked.withLock { $0.append(url.path(percentEncoded: false)) }
-            let body = #"""
-            {"playbackId":"0f8fad5bd9cb469fa16570867728950e",
-             "delivered":{"container":"flac","codec":"flac","bitrate":900000,"sampleRate":44100,"bitDepth":16,"isLossless":true},
-             "serving":null,"provider":{"id":"serving","name":"Serving","iconUrl":null,"glyphUrl":null},
-             "cached":false,"routeReason":"playback-start","trackId":"trk_other_spelling","startedAt":"2026-11-19T11:00:00Z"}
-            """#
-            let response = try #require(HTTPURLResponse(
-                url: url, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: ["Content-Type": "application/json"]
-            ))
-            return (response, Data(body.utf8))
-        }
-        defer { withExtendedLifetime(server) {} }
-        let service = AllstarrService(
-            connection: JellyfinConnection(
-                baseURL: server.address, authorization: "test-token", deviceId: "facts-device", userId: "listener",
-                isAllstarr: true
-            ),
-            capabilities: AllstarrCapabilities(
-                serverVersion: "2", apiVersion: 2,
-                features: ["itemDetails": true, "playback": true, "v2PlaybackRequestStatus": true]
-            ),
-            transport: transport
-        )
-        let store = ItemFactsStore(service: service)
-        store.playbackSession = server.session
-        var hasAnswered = false
-        store.streamRequestID = { _ in hasAnswered ? "0f8fad5b-d9cb-469f-a165-70867728950e" : nil }
+        store.streamRequestID = { hasAnswered ? streamRequest(for: $0) : nil }
 
         store.setCurrentItem("song")
         for _ in 0..<8 { await Task.yield() }
-        #expect(store.playback(for: "song") == nil && asked.withLock { $0.isEmpty })
+        #expect(store.playback(for: "song") == nil)
+        #expect(await transport.playbackCount == 0)
 
         hasAnswered = true
+        store.streamAnswered(for: "other")
         store.streamAnswered(for: "song")
         await store.playbackCompletion?.value
         let playback = try #require(store.playback(for: "song"))
-        #expect(playback.delivered == AllstarrAudioFacts(codec: "flac", bitDepth: 16, sampleRate: 44_100, bitrate: 900_000))
+        #expect(playback.delivered?.bitrate == 128_000)
         #expect(playback.provider?.id == "serving" && playback.itemId == "song")
-        #expect(asked.withLock { $0 } == ["/allstarr/v2/playback/0f8fad5bd9cb469fa16570867728950e"])
+        #expect(await transport.playbackCount == 1)
+
+        store.streamAnswered(for: "song")
+        #expect(store.playbackCompletion == nil)
+        #expect(await transport.playbackCount == 1)
         store.setCurrentItem(nil)
     }
 
@@ -199,13 +144,14 @@ struct ItemFactsPlaybackProviderTests {
         let detailsGate = PlaybackProviderGate()
         defer { Task { await detailsGate.open() } }
         let transport = PlaybackProviderTransport { request in
-            if request.operationID == "getCurrentPlayback" {
+            if request.operationID == "playback" {
                 return playbackResponse(itemId: "song", provider: "serving")
             }
             await detailsGate.wait()
             return try detailsResponse(request.ids, provider: "catalog")
         }
         let store = ItemFactsStore(service: service(transport), database: database, accountId: account.id)
+        store.plays(through: transport)
         try await waitForState { store.facts(for: "song") != nil }
 
         store.setCurrentItem("song")
@@ -241,13 +187,14 @@ struct ItemFactsPlaybackProviderTests {
         let detailsGate = PlaybackProviderGate()
         defer { Task { await detailsGate.open() } }
         let transport = PlaybackProviderTransport { request in
-            if request.operationID == "getCurrentPlayback" {
+            if request.operationID == "playback" {
                 return playbackResponse(itemId: "song", provider: "serving")
             }
             await detailsGate.wait()
             return try detailsResponse(request.ids, provider: "catalog", explicit: false)
         }
         let store = ItemFactsStore(service: service(transport), database: database, accountId: account.id)
+        store.plays(through: transport)
         store.setCurrentItem("song")
         try await waitForState { store.playback(for: "song")?.provider == provider("serving") }
         #expect(store.facts(for: "song") == nil)
@@ -270,13 +217,14 @@ struct ItemFactsPlaybackProviderTests {
         let detailsGate = PlaybackProviderGate()
         defer { Task { await detailsGate.open() } }
         let transport = PlaybackProviderTransport { request in
-            if request.operationID == "getCurrentPlayback" {
+            if request.operationID == "playback" {
                 return playbackResponse(itemId: "song", provider: "serving")
             }
             if request.number == 1 { await detailsGate.wait() }
             return try detailsResponse(request.ids, provider: "catalog", explicit: request.number == 1)
         }
         let store = ItemFactsStore(service: service(transport))
+        store.plays(through: transport)
         store.setCurrentItem("song")
         try await waitForState { store.playback(for: "song")?.provider == provider("serving") }
         #expect(store.facts(for: "song") == nil)
@@ -292,12 +240,13 @@ struct ItemFactsPlaybackProviderTests {
 
     @Test func unchangedPlaybackProviderDoesNotRefreshDetails() async throws {
         let transport = PlaybackProviderTransport { request in
-            if request.operationID == "getCurrentPlayback" {
+            if request.operationID == "playback" {
                 return playbackResponse(itemId: "song", provider: "catalog")
             }
             return try detailsResponse(request.ids, provider: "catalog")
         }
         let store = ItemFactsStore(service: service(transport))
+        store.plays(through: transport)
         store.request(["song"])
         try await waitForState { store.facts(for: "song") != nil }
         store.setCurrentItem("song")
@@ -315,13 +264,14 @@ struct ItemFactsPlaybackProviderTests {
         let refreshGate = PlaybackProviderGate()
         defer { Task { await refreshGate.open() } }
         let transport = PlaybackProviderTransport { request in
-            if request.operationID == "getCurrentPlayback" {
+            if request.operationID == "playback" {
                 return playbackResponse(itemId: "song", provider: "serving")
             }
             if request.number > 1 { await refreshGate.wait() }
             return try detailsResponse(request.ids, provider: "catalog", explicit: request.number == 1)
         }
         let store = ItemFactsStore(service: service(transport), database: database, accountId: account.id)
+        store.plays(through: transport)
         store.request(["song"])
         try await waitForState { store.facts(for: "song") != nil }
         store.setCurrentItem("song")
@@ -345,13 +295,14 @@ struct ItemFactsPlaybackProviderTests {
         let oldDetailsGate = PlaybackProviderGate()
         defer { Task { await oldDetailsGate.open() } }
         let transport = PlaybackProviderTransport { request in
-            if request.operationID == "getCurrentPlayback" {
+            if request.operationID == "playback" {
                 return playbackResponse(itemId: "song", provider: "serving")
             }
             if request.number == 2 { await oldDetailsGate.wait() }
             return try detailsResponse(request.ids, provider: "catalog", explicit: request.number < 3)
         }
         let store = ItemFactsStore(service: service(transport), database: database, accountId: account.id)
+        store.plays(through: transport)
         store.request(["song"])
         try await waitForState { store.facts(for: "song") != nil }
         await store.refresh(["song"])
@@ -374,13 +325,14 @@ struct ItemFactsPlaybackProviderTests {
 
     @Test func failedCorrectiveRefreshRetainsTheReconciledFacts() async throws {
         let transport = PlaybackProviderTransport { request in
-            if request.operationID == "getCurrentPlayback" {
+            if request.operationID == "playback" {
                 return playbackResponse(itemId: "song", provider: "serving")
             }
             if request.number > 1 { throw URLError(.timedOut) }
             return try detailsResponse(request.ids, provider: "catalog")
         }
         let store = ItemFactsStore(service: service(transport))
+        store.plays(through: transport)
         store.request(["song"])
         try await waitForState { store.facts(for: "song") != nil }
         store.setCurrentItem("song")
@@ -393,27 +345,22 @@ struct ItemFactsPlaybackProviderTests {
         #expect(store.facts(for: "song")?.explicit == true)
     }
 
-    @Test(arguments: [false, true])
-    func providerlessOrUnrelatedPlaybackDoesNotRewriteFacts(unrelated: Bool) async throws {
+    @Test func providerlessPlaybackDoesNotRewriteFacts() async throws {
         let database = try AppDatabase.makeInMemory()
         let account = try await insertAccount(in: database)
         let transport = PlaybackProviderTransport { request in
-            if request.operationID == "getCurrentPlayback" {
-                return playbackResponse(itemId: unrelated ? "other" : "song", provider: unrelated ? "serving" : nil)
+            if request.operationID == "playback" {
+                return playbackResponse(itemId: "song", provider: nil)
             }
             return try detailsResponse(request.ids, provider: "catalog")
         }
         let store = ItemFactsStore(service: service(transport), database: database, accountId: account.id)
+        store.plays(through: transport)
         store.request(["song", "other"])
         try await waitForState { store.facts(for: "song") != nil && store.facts(for: "other") != nil }
         store.setCurrentItem("song")
-        if unrelated {
-            await transport.wait(for: .completedPlaybackCount, count: 3)
-            #expect(store.playback(for: "song") == nil)
-        } else {
-            try await waitForState { store.playback(for: "song") != nil }
-            #expect(store.playback(for: "song")?.provider == nil)
-        }
+        try await waitForState { store.playback(for: "song") != nil }
+        #expect(store.playback(for: "song")?.provider == nil)
         await store.playbackCompletion?.value
         await store.finishDetails()
 
@@ -436,13 +383,14 @@ struct ItemFactsPlaybackProviderTests {
         let playbackGate = PlaybackProviderGate()
         defer { Task { await playbackGate.open() } }
         let transport = PlaybackProviderTransport { request in
-            if request.operationID == "getCurrentPlayback" {
+            if request.operationID == "playback" {
                 await playbackGate.wait()
                 return playbackResponse(itemId: "song", provider: "serving")
             }
             return try detailsResponse(request.ids, provider: "catalog")
         }
         let store = ItemFactsStore(service: service(transport), database: database, accountId: first.id)
+        store.plays(through: transport)
         try await waitForState { store.facts(for: "song") != nil }
         store.setCurrentItem("song")
         await transport.wait(for: .playbackCount, count: 1)
@@ -465,7 +413,7 @@ struct ItemFactsPlaybackProviderTests {
         let playbackGate = PlaybackProviderGate()
         defer { Task { await playbackGate.open() } }
         let transport = PlaybackProviderTransport { request in
-            if request.operationID == "getCurrentPlayback" {
+            if request.operationID == "playback" {
                 if request.number == 1 {
                     await playbackGate.wait()
                     return playbackResponse(itemId: "song", provider: "serving")
@@ -475,6 +423,7 @@ struct ItemFactsPlaybackProviderTests {
             return try detailsResponse(request.ids, provider: "catalog")
         }
         let store = ItemFactsStore(service: service(transport))
+        store.plays(through: transport)
         store.request(["song", "other"])
         try await waitForState { store.facts(for: "song") != nil && store.facts(for: "other") != nil }
         store.setCurrentItem("song")
@@ -518,14 +467,25 @@ struct ItemFactsPlaybackProviderTests {
 private func service(_ transport: PlaybackProviderTransport) -> AllstarrService {
     AllstarrService(
         connection: JellyfinConnection(
-            baseURL: URL(string: "https://music.example")!, authorization: "test-token",
+            baseURL: transport.server.address, authorization: "test-token",
             deviceId: "facts-device", userId: "listener", isAllstarr: true
         ),
         capabilities: AllstarrCapabilities(
-            serverVersion: "1", apiVersion: 1, features: ["itemDetails": true, "playback": true]
+            serverVersion: "2", apiVersion: 2, features: ["v2TracksFacts": true, "v2PlaybackRequestStatus": true]
         ),
-        transport: transport
+        session: transport.server.session
     )
+}
+
+/// The request id a song's stream answered with, as the player hands it on.
+private func streamRequest(for itemId: String) -> String { "stream-\(itemId)" }
+
+private extension ItemFactsStore {
+    /// Every song's stream has answered, and its playback is read from `transport`.
+    func plays(through transport: PlaybackProviderTransport) {
+        playbackSession = transport.server.session
+        streamRequestID = { streamRequest(for: $0) }
+    }
 }
 
 private func insertAccount(in database: AppDatabase, user: String = "listener") async throws -> Account {
@@ -537,12 +497,9 @@ private func insertAccount(in database: AppDatabase, user: String = "listener") 
     return value
 }
 
+// Without icons: each test's server has an address of its own, and these tests are about which service it is.
 private func provider(_ id: String) -> AllstarrProvider {
-    AllstarrProvider(
-        id: id, name: id,
-        iconURL: URL(string: "https://music.example/providers/\(id)/icon"),
-        glyphURL: URL(string: "https://music.example/providers/\(id)/glyph")
-    )
+    AllstarrProvider(id: id, name: id, iconURL: nil, glyphURL: nil)
 }
 
 private func cachedFacts() -> ItemFacts {
@@ -556,37 +513,54 @@ private func cachedFacts() -> ItemFacts {
 
 private func providerResponse(_ id: String?) -> String {
     guard let id else { return "null" }
-    return #"{"id":"\#(id)","name":"\#(id)","iconUrl":"/providers/\#(id)/icon","glyphUrl":"/providers/\#(id)/glyph"}"#
+    return #"{"id":"\#(id)","name":"\#(id)","iconUrl":null,"glyphUrl":null}"#
 }
 
 private func detailsResponse(_ ids: [String], provider: String?, explicit: Bool = true) throws -> String {
-    let items = try ids.map { id in
+    let tracks = try ids.enumerated().map { index, id in
         let encoded = String(decoding: try JSONEncoder().encode(id), as: UTF8.self)
         return #"""
-        {"id":\#(encoded),"isExternal":true,"canonicalRecordingId":"recording","isrc":"USABC2600001",
-         "provider":\#(providerResponse(provider)),"audio":{"codec":"flac","bitDepth":24,"sampleRate":96000,"bitrate":2304000},
+        {"id":"trk_\#(index)","aliases":[\#(encoded)],"isExternal":true,"canonicalRecordingId":"recording",
+         "externalIds":{"isrc":"USABC2600001"},"provider":\#(providerResponse(provider)),
+         "format":{"container":"flac","codec":"flac","bitDepth":24,"sampleRate":96000,"bitrate":2304000},
          "explicit":\#(explicit),"saved":true,"keep":{"state":"kept","progress":1},
          "match":{"state":"matched","confidence":0.99,"authority":"personal"},
          "lyrics":{"available":true,"format":"word","source":"server"}}
         """#
     }
-    return #"{"items":[\#(items.joined(separator: ","))],"missing":[]}"#
+    return #"{"tracks":[\#(tracks.joined(separator: ","))],"missing":[]}"#
 }
 
+/// A playback as v2 answers for a stream's request id; `itemId` is the server's own name for the song.
 private func playbackResponse(itemId: String, provider: String?, delivered: Bool = false) -> String {
-    let audio = delivered ? #"{"codec":"mp3","bitDepth":null,"sampleRate":44100,"bitrate":128000}"# : "null"
+    let audio = delivered ? #"{"container":"mp3","codec":"mp3","bitDepth":null,"sampleRate":44100,"bitrate":128000}"# : "null"
     return #"""
-    {"provider":\#(providerResponse(provider)),"accountScope":null,"cached":false,"delivered":\#(audio),
-     "routeReason":null,"itemId":"\#(itemId)","startedAt":"2026-11-02T23:40:00Z"}
+    {"playbackId":"0f8fad5bd9cb469fa16570867728950e","provider":\#(providerResponse(provider)),"cached":false,
+     "delivered":\#(audio),"routeReason":null,"trackId":"\#(itemId)","startedAt":"2026-11-02T23:40:00Z"}
     """#
 }
 
-private actor PlaybackProviderTransport: ClientTransport {
+/// allstarr's v2 reads for these tests: songs' facts ("facts") and a playback by its stream's request ("playback"),
+/// each numbered in its own count.
+private actor PlaybackProviderTransport {
     struct Request: Sendable {
         let operationID: String
         let number: Int
         let ids: [String]
     }
+
+    private final class Owner: @unchecked Sendable {
+        private let lock = Mutex(())
+        private weak var target: PlaybackProviderTransport?
+
+        var transport: PlaybackProviderTransport? {
+            get { lock.withLock { _ in target } }
+            set { lock.withLock { _ in target = newValue } }
+        }
+    }
+
+    nonisolated let server: ServerTestSession
+    private nonisolated let asked = Mutex<[String]>([])
 
     private(set) var detailsCount = 0
     private(set) var completedDetailsCount = 0
@@ -595,6 +569,24 @@ private actor PlaybackProviderTransport: ClientTransport {
     enum Event: Sendable { case detailsCount, completedDetailsCount, playbackCount, completedPlaybackCount }
     private var waiters: [(Event, Int, CheckedContinuation<Void, Never>)] = []
     private let reply: @Sendable (Request) async throws -> String
+
+    init(reply: @escaping @Sendable (Request) async throws -> String) {
+        self.reply = reply
+        let owner = Owner()
+        server = ServerTestSession { request in
+            guard let transport = owner.transport else { throw URLError(.cancelled) }
+            let body = try await transport.answer(request)
+            let url = try #require(request.url)
+            let response = try #require(HTTPURLResponse(
+                url: url, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: ["Content-Type": "application/json"]
+            ))
+            return (response, Data(body.utf8))
+        }
+        owner.transport = self
+    }
+
+    /// The paths asked for, in order.
+    nonisolated var paths: [String] { asked.withLock { $0 } }
 
     func wait(for event: Event, count: Int) async {
         if value(for: event) < count {
@@ -622,35 +614,28 @@ private actor PlaybackProviderTransport: ClientTransport {
         }
     }
 
-    init(reply: @escaping @Sendable (Request) async throws -> String) {
-        self.reply = reply
-    }
-
-    func send(
-        _ request: HTTPRequest, body: HTTPBody?, baseURL: URL, operationID: String
-    ) async throws -> (HTTPResponse, HTTPBody?) {
+    private func answer(_ request: URLRequest) async throws -> String {
+        let url = try #require(request.url)
+        let path = url.path(percentEncoded: false)
+        asked.withLock { $0.append(path) }
+        let isFacts = path.hasSuffix("/allstarr/v2/tracks/facts")
+        #expect(isFacts || path.contains("/allstarr/v2/playback/"))
         let recorded: Request
-        if operationID == "getItemDetails" {
-            struct Input: Decodable { let ids: [String] }
-            let body = try #require(body)
-            let data = try await Data(collecting: body, upTo: 1_000_000)
+        if isFacts {
+            let ids = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?
+                .first { $0.name == "ids" }?.value?.split(separator: ",").map(String.init) ?? []
             detailsCount += 1
-            recorded = Request(operationID: operationID, number: detailsCount, ids: try JSONDecoder().decode(Input.self, from: data).ids)
+            recorded = Request(operationID: "facts", number: detailsCount, ids: ids)
         } else {
-            #expect(operationID == "getCurrentPlayback" || operationID == "getPlayback")
             playbackCount += 1
-            recorded = Request(operationID: operationID, number: playbackCount, ids: [])
+            recorded = Request(operationID: "playback", number: playbackCount, ids: [])
         }
         notifyWaiters()
         defer {
-            if operationID == "getItemDetails" { completedDetailsCount += 1 }
-            else { completedPlaybackCount += 1 }
+            if isFacts { completedDetailsCount += 1 } else { completedPlaybackCount += 1 }
             notifyWaiters()
         }
-        let result = try await reply(recorded)
-        var response = HTTPResponse(status: .ok)
-        response.headerFields[.contentType] = "application/json"
-        return (response, HTTPBody(Data(result.utf8)))
+        return try await reply(recorded)
     }
 }
 

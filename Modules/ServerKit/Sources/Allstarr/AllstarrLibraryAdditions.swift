@@ -7,21 +7,17 @@ import Foundation
 /// Answers are read leniently: missing fields stay unknown, and a row that can't be read is left out instead
 /// of failing the list.
 ///
-/// v2's routes run the same adds: its rows spell `itemId` and `requestedItemId` as v2 ids and carry the older ids
-/// as `aliases`, and a cancellation is `DELETE /{id}` where v1's is `POST /{id}/cancel`.
+/// Rows spell `itemId` and `requestedItemId` as v2 ids and carry the older ids as `aliases`, and a cancellation is
+/// `DELETE /{id}`.
 public struct AllstarrLibraryAdditions: Sendable {
-    static let path = "allstarr/v1/library/additions"
-    static let v2Path = "allstarr/v2/library/additions"
+    static let path = "allstarr/v2/library/additions"
     private let client: AllstarrJSONClient
     private let session: URLSession
-    private let usesV2: Bool
-    private var path: String { usesV2 ? Self.v2Path : Self.path }
 
     /// Calls allstarr with the connection's authorization and transport security.
-    public init(connection: JellyfinConnection, usesV2: Bool = false, session: URLSession = .api) {
+    public init(connection: JellyfinConnection, session: URLSession = .api) {
         client = AllstarrJSONClient(connection: connection, session: session)
         self.session = session
-        self.usesV2 = usesV2
     }
 
     /// Adds `itemId` to the library or asks for it, and returns allstarr's receipt. A retry with the same
@@ -30,21 +26,19 @@ public struct AllstarrLibraryAdditions: Sendable {
         itemId: String, unit: AllstarrLibraryUnit, note: String? = nil, idempotencyKey: String
     ) async throws -> AllstarrLibraryAdditionReceipt {
         let body = AddBody(itemId: itemId, unit: unit.rawValue)
-        return try await sendReceipt(path, body: JSONEncoder().encode(body), idempotencyKey: idempotencyKey)
+        return try await sendReceipt(Self.path, body: JSONEncoder().encode(body), idempotencyKey: idempotencyKey)
     }
 
     /// The listener's adds and requests, optionally only those in `state`, in the server's order.
     public func list(state: AllstarrLibraryState.State? = nil) async throws -> [AllstarrLibraryAddition] {
-        let additions = try await client.get(path, as: ListBody.self).additions
+        let additions = try await client.get(Self.path, as: ListBody.self).additions
         return state.map { state in additions.filter { $0.state == state } } ?? additions
     }
 
     /// Cancels an add on its way or a request still waiting for approval, returning its resulting state.
     @discardableResult
     public func cancel(id: String) async throws -> AllstarrLibraryAdditionReceipt {
-        usesV2
-            ? try await sendReceipt("\(path)/\(id)", method: "DELETE", isCancellation: true)
-            : try await sendReceipt("\(path)/\(id)/cancel", isCancellation: true)
+        try await sendReceipt("\(Self.path)/\(id)", method: "DELETE", isCancellation: true)
     }
 
     /// Reads a list answer the way `list` does, so tests can check the lenient reading without a server.

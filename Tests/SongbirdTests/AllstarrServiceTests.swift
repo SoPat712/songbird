@@ -3,16 +3,14 @@ import SongbirdModels
 import Foundation
 import HTTPTypes
 import OpenAPIRuntime
+import Synchronization
 @testable import ServerKit
 import Testing
 
 struct AllstarrServiceTests {
     @Test func concurrentDetailsCoalesceAndCache() async throws {
-        let transport = AllstarrTestTransport { request in
-            #expect(request.operationID == "getItemDetails")
-            return .json(detailsJSON(try request.ids()))
-        }
-        let service = service(transport)
+        let server = AllstarrTestServer { .facts($0.ids) }
+        let service = server.service()
         async let first = service.details(for: ["one", "two", "one"])
         async let second = service.details(for: ["two", "three"])
         let (a, b) = await (first, second)
@@ -21,63 +19,75 @@ struct AllstarrServiceTests {
         #expect(a["one"]?.saved == true)
         let cached = await service.details(for: ["three", "one"])
         #expect(Set(cached.keys) == ["one", "three"])
-        let requests = await transport.requests
+        let requests = server.requests
         #expect(requests.count == 1)
         let request = try #require(requests.first)
-        #expect(Set(try request.ids()) == ["one", "two", "three"])
-        #expect(request.request.headerFields[.authorization] == allstarrTestConnection.authorization)
-        #expect(request.request.headerFields[HTTPField.Name(AllstarrHeaders.titleMarkers)!] == "none")
-        #expect(request.baseURL == allstarrTestConnection.baseURL)
+        #expect(Set(request.ids) == ["one", "two", "three"])
+        #expect(request.request.url?.path(percentEncoded: false) == "/jellyfin/allstarr/v2/tracks/facts")
+        #expect(request.request.value(forHTTPHeaderField: "Authorization") == allstarrTestConnection.authorization)
+        #expect(request.request.value(forHTTPHeaderField: AllstarrHeaders.titleMarkers) == "none")
     }
 
     @Test func detailsSplitAtOneHundredIDs() async throws {
-        let transport = AllstarrTestTransport { .json(detailsJSON(try $0.ids())) }
-        let service = service(transport)
+        let server = AllstarrTestServer { .facts($0.ids) }
         let ids = (0..<101).map { "song-\($0)" }
-        let values = await service.details(for: ids)
+        let values = await server.service().details(for: ids)
         #expect(Set(values.keys) == Set(ids))
-        let requests = await transport.requests
+        let requests = server.requests
         #expect(requests.count == 2)
-        #expect(try requests.map { try $0.ids().count }.sorted() == [1, 100])
+        #expect(requests.map(\.ids.count).sorted() == [1, 100])
     }
 
     @Test func missingDetailsAreCachedAndEventsCanInvalidateThem() async throws {
-        let transport = AllstarrTestTransport { request in
-            if request.number == 1 { return .json(#"{"items":[],"missing":["missing"]}"#) }
-            return .json(detailsJSON(try request.ids()))
+        let server = AllstarrTestServer { request in
+            request.number == 1 ? .tracks([], missing: ["missing"]) : .facts(request.ids)
         }
-        let service = service(transport)
+        let service = server.service()
         #expect(await service.details(for: ["missing"]).isEmpty)
         #expect(await service.details(for: ["missing"]).isEmpty)
-        #expect(await transport.requests.count == 1)
+        #expect(server.requests.count == 1)
         await service.invalidateDetails(for: ["missing"])
         #expect(await service.details(for: ["missing"])["missing"] != nil)
-        #expect(await transport.requests.count == 2)
+        #expect(server.requests.count == 2)
+    }
+
+    /// A batch the server refuses (one id it can't read fails all of them) leaves its songs unknown, to be asked
+    /// again: nothing is cached and no other route is tried.
+    @Test func aRefusedBatchIsAskedAgainLater() async throws {
+        let server = AllstarrTestServer { request in
+            request.number == 1 ? .init(status: 400, body: #"{"code":"bad_request","error":"Unreadable id."}"#) : .facts(request.ids)
+        }
+        let service = server.service()
+        #expect(await service.details(for: ["song"]).isEmpty)
+        #expect(await service.details(for: ["song"])["song"]?.saved == true)
+        #expect(server.requests.map { $0.request.url?.path(percentEncoded: false) } == [
+            "/jellyfin/allstarr/v2/tracks/facts", "/jellyfin/allstarr/v2/tracks/facts",
+        ])
     }
 
     @Test func invalidationDuringFetchDiscardsStaleFacts() async throws {
         let gate = AllstarrTestGate()
-        let transport = AllstarrTestTransport { request in
+        let server = AllstarrTestServer { request in
             if request.number == 1 { await gate.wait() }
-            return .json(detailsJSON(try request.ids(), saved: request.number > 1))
+            return .facts(request.ids, saved: request.number > 1)
         }
-        let service = service(transport)
+        let service = server.service()
         let pending = Task { await service.details(for: ["song"]) }
-        try await transport.waitForRequests(1)
+        try await server.waitForRequests(1)
         await service.invalidateDetails(for: ["song"])
         await gate.open()
         #expect(await pending.value["song"]?.saved == true)
         #expect(await service.details(for: ["song"])["song"]?.saved == true)
-        #expect(await transport.requests.count == 2)
+        #expect(server.requests.count == 2)
     }
 
     @Test func resyncDropsAllDetails() async throws {
-        let transport = AllstarrTestTransport { .json(detailsJSON(try $0.ids())) }
-        let service = service(transport)
+        let server = AllstarrTestServer { .facts($0.ids) }
+        let service = server.service()
         _ = await service.details(for: ["one", "two"])
         await service.invalidateAllDetails()
         _ = await service.details(for: ["one", "two"])
-        #expect(await transport.requests.count == 2)
+        #expect(server.requests.count == 2)
     }
 
     @Test func unsupportedCapabilitiesNeverRequest() async throws {
@@ -90,7 +100,6 @@ struct AllstarrServiceTests {
         #expect(await service.details(for: ["song"]).isEmpty)
         #expect(try await service.providerIcon(id: "source") == nil)
         #expect(try await service.playback(requestId: "request") == nil)
-        #expect(try await service.currentPlayback() == nil)
         #expect(try await service.lyricsSources(itemId: "song") == nil)
         #expect(try await service.pinLyricsSource(itemId: "song", sourceId: "source", revision: revision) == nil)
         #expect(try await service.clearLyricsSource(itemId: "song", revision: revision) == nil)
@@ -112,6 +121,54 @@ struct AllstarrServiceTests {
         #expect(await transport.requests.isEmpty)
     }
 
+    /// allstarr's calls go to its v2 routes only. A server whose session gives the older feature names without
+    /// their v2 routes is asked nothing, and each feature is unavailable, as on a plain Jellyfin server.
+    @Test func olderFeatureNamesWithoutTheirV2RoutesNeverRequest() async throws {
+        let transport = AllstarrTestTransport { request in
+            Issue.record("asked \(request.request.path ?? "")")
+            return .json("{}")
+        }
+        let server = AllstarrTestServer { request in
+            Issue.record("asked \(request.request.url?.path(percentEncoded: false) ?? "")")
+            return .facts([])
+        }
+        let older = AllstarrCapabilities(
+            serverVersion: "2", apiVersion: 2,
+            features: Dictionary(uniqueKeysWithValues: AllstarrCapabilities.Feature.allCases
+                .filter { !$0.rawValue.hasPrefix("v2") }.map { ($0.rawValue, true) })
+        )
+        let service = AllstarrService(
+            connection: server.connection, capabilities: older, transport: transport, session: server.session
+        )
+        let revision = AllstarrLyricsRevision(personal: nil, household: nil)
+        #expect(await service.details(for: ["song"]).isEmpty)
+        #expect(try await service.providerIcon(id: "source") == nil)
+        #expect(try await service.playback(requestId: "request", session: server.session) == nil)
+        #expect(try await service.lyrics(itemId: "song", sourceId: "source") == nil)
+        #expect(try await service.lyricsSources(itemId: "song") == nil)
+        #expect(try await service.lyricsVersionSources(itemId: "song") == nil)
+        #expect(try await service.pinLyricsSource(itemId: "song", sourceId: "source", revision: revision) == nil)
+        #expect(try await service.clearLyricsSource(itemId: "song", revision: revision) == nil)
+        #expect(try await service.match(itemId: "song") == nil)
+        #expect(try await service.setMatch(itemId: "song", candidateId: "candidate", revision: "rev") == nil)
+        #expect(try await service.rejectMatch(itemId: "song", revision: "rev") == nil)
+        #expect(try await service.clearMatch(itemId: "song", revision: "rev") == nil)
+        #expect(try await service.report(kind: .other, note: "note") == nil)
+        #expect(try await service.mixes().isEmpty)
+        #expect(try await service.mixItems(mixId: "mix").isEmpty)
+        #expect(await service.mixCoverURL(mixId: "mix") == nil)
+        let releases = try await service.releases()
+        #expect(releases.releases.isEmpty && releases.followedArtists.isEmpty)
+        #expect(try await service.follow(artistId: "artist") == nil)
+        #expect(try await service.unfollow(artistId: "artist") == nil)
+        #expect(try await service.searchLyrics("words").isEmpty)
+        #expect(try await service.appearances(of: "album").isEmpty)
+        #expect(try await service.similarAlbums(to: "album").isEmpty)
+        #expect(try await service.karaokeModel(session: server.session) == nil)
+        #expect(await transport.requests.isEmpty)
+        #expect(server.requests.isEmpty)
+    }
+
     @Test func absentCapabilitiesAndPlainJellyfinNeverRequest() async throws {
         let transport = AllstarrTestTransport { _ in
             Issue.record("Plain Jellyfin must not receive allstarr requests")
@@ -125,7 +182,7 @@ struct AllstarrServiceTests {
             deviceId: connection.deviceId, userId: connection.userId, isAllstarr: false
         )
         let plain = AllstarrService(connection: connection, capabilities: allstarrTestCapabilities, transport: transport)
-        #expect(try await plain.currentPlayback() == nil)
+        #expect(try await plain.match(itemId: "song") == nil)
         #expect(await transport.requests.isEmpty)
     }
 
@@ -189,16 +246,16 @@ struct AllstarrServiceTests {
         let missing = service(AllstarrTestTransport { _ in
             .json(#"{"code":"not_found","error":"Unknown occurrence."}"#, status: .notFound)
         })
-        #expect(try await missing.currentPlayback() == nil)
+        #expect(try await missing.match(itemId: "song") == nil)
         let unavailable = service(AllstarrTestTransport { _ in
             .json(#"{"code":"unavailable","error":"Try later."}"#, status: .serviceUnavailable)
         })
-        await #expect(throws: AllstarrServiceError.unavailable) { try await unavailable.currentPlayback() }
+        await #expect(throws: AllstarrServiceError.unavailable) { try await unavailable.match(itemId: "song") }
         let forbidden = service(AllstarrTestTransport { _ in
             .json(#"{"code":"forbidden","error":"Listener token required."}"#, status: .forbidden)
         })
         await #expect(throws: AllstarrServiceError.server(statusCode: 403, code: "forbidden", message: "Listener token required.")) {
-            try await forbidden.currentPlayback()
+            try await forbidden.match(itemId: "song")
         }
     }
 
@@ -219,54 +276,6 @@ struct AllstarrServiceTests {
         let saved = try await service.pinLyricsSource(itemId: "song", sourceId: "local", revision: review.revision)
         #expect(saved?.revision.personal?.revision == 8)
         #expect(saved?.chosen?.layer == "personal")
-    }
-
-    @Test func mixItemsPreserveOrderAndMapPlayableTracks() async throws {
-        let transport = AllstarrTestTransport { request in
-            #expect(request.operationID == "listMixItems")
-            return .json(#"""
-            {"mixId":"mix","updatedAt":null,"items":[
-              {"itemId":"ext-song","title":"First","artist":"Ada","album":"Roads","albumId":"album/one","artistId":"artist-one","durationMs":205250,"isExternal":true,"provider":null,"reason":"Favourite"},
-              {"itemId":"native","title":"Second","artist":"Lee","album":"Other","albumId":null,"artistId":null,"durationMs":null,"isExternal":false,"provider":null,"reason":""}
-            ]}
-            """#)
-        }
-        let service = service(transport)
-        let tracks = try await service.mixItems(mixId: "mix")
-        #expect(tracks.map(\.id) == ["ext-song", "native"])
-        let first = try #require(tracks.first)
-        #expect(first.title == "First" && first.artist == "Ada" && first.album == "Roads")
-        #expect(first.artistId == "artist-one" && first.albumId == "album/one")
-        #expect(first.duration == 205.25)
-        #expect(first.artworkURL?.absoluteString.contains("/jellyfin/Items/album%2Fone/Images/Primary?") == true)
-        #expect(first.artworkURL?.absoluteString.contains("fillWidth=600") == true)
-        // Without an album the song's own image is used (streamed songs have no album record).
-        #expect(tracks.last?.duration == nil)
-        #expect(tracks.last?.artworkURL?.absoluteString.contains("/jellyfin/Items/native/Images/Primary?") == true)
-    }
-
-    @Test func lyricSearchMapsUTF16HighlightsAndNeighbouringLines() async throws {
-        let transport = AllstarrTestTransport { request in
-            #expect(request.operationID == "searchLyrics")
-            let url = try #require(URL(string: "https://music.example" + (request.request.path ?? "")))
-            let query = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems
-            #expect(query?.first { $0.name == "q" }?.value == "Hello")
-            #expect(query?.first { $0.name == "limit" }?.value == "12")
-            return .json(#"""
-            {"results":[{"itemId":"song","title":"Northbound","artist":"Ada","album":"Roads","albumId":"album","isExternal":true,
-              "line":{"text":"🎵 Hello world","startMs":1000,"endMs":2400,"before":"Before","after":"After"},
-              "highlights":[{"start":3,"length":5}],"score":0.9,"source":{"id":"local","name":"Local"}}],"truncated":false}
-            """#)
-        }
-        let hits = try await service(transport).searchLyrics("  Hello\n", limit: 12)
-        let hit = try #require(hits.first)
-        #expect(hit.itemId == "song" && hit.title == "Northbound" && hit.artist == "Ada")
-        #expect(hit.album == "Roads" && hit.albumId == "album" && hit.isExternal)
-        #expect(hit.startMs == 1_000 && hit.endMs == 2_400)
-        #expect(hit.before == "Before" && hit.after == "After")
-        #expect(hit.highlights == [NSRange(location: 3, length: 5)])
-        #expect((hit.text as NSString).substring(with: hit.highlights[0]) == "Hello")
-        #expect(hit.score == 0.9 && hit.source.id == "local" && hit.source.name == "Local")
     }
 
     @Test func providerIconsRevalidateDiskCacheAcrossServiceInstances() async throws {
@@ -290,78 +299,33 @@ struct AllstarrServiceTests {
     }
 
     @Test func providerURLsAreAbsoluteAndPreserveTheServerMount() async throws {
-        let transport = AllstarrTestTransport { _ in
-            .json(#"{"items":[{"id":"song","isExternal":true,"provider":{"id":"source","name":"Source","iconUrl":"/allstarr/v1/providers/source/icon"},"audio":{"codec":"flac","bitDepth":24,"sampleRate":96000,"bitrate":2304000},"explicit":null,"saved":false,"keep":{"state":"inProgress","progress":0.4},"match":{"state":"matched","confidence":0.9,"authority":"personal"},"lyrics":{"available":true,"format":"word","source":"local"}}],"missing":[]}"#)
+        let server = AllstarrTestServer { _ in
+            .init(body: #"{"tracks":[{"id":"trk_song","aliases":["song"],"isExternal":true,"provider":{"id":"source","name":"Source","iconUrl":"/allstarr/v2/providers/source/icon","glyphUrl":null},"format":{"codec":"flac","bitDepth":24,"sampleRate":96000,"bitrate":2304000},"explicit":null,"saved":false,"keep":{"state":"inProgress","progress":0.4},"match":{"state":"matched","confidence":0.9,"authority":"personal"},"lyrics":{"available":true,"format":"word","source":"local"}}],"missing":[]}"#)
         }
-        let value = try #require(await service(transport).details(for: ["song"])["song"])
-        #expect(value.provider?.iconURL?.absoluteString == "https://music.example/jellyfin/allstarr/v1/providers/source/icon")
+        let value = try #require(await server.service().details(for: ["song"])["song"])
+        #expect(value.provider?.iconURL?.absoluteString == server.connection.baseURL.absoluteString + "/allstarr/v2/providers/source/icon")
         #expect(value.audio?.sampleRate == 96_000 && value.audio?.bitDepth == 24 && value.audio?.bitrate == 2_304_000)
         #expect(value.explicit == nil && value.isExternal)
         #expect(value.keep.state == .inProgress && value.keep.progress == 0.4)
         #expect(value.match?.authority == "personal" && value.lyrics.format == .word)
     }
 
-    @Test func releasesAndFollowResponsesUseTheJellyfinArtistPicture() async throws {
-        let transport = AllstarrTestTransport { request in
-            switch request.operationID {
-            case "listReleases":
-                return .json(#"""
-                {
-                  "releases": [{
-                    "releaseId":"release-1","title":"Tidewater","kind":"album","releaseDate":"2026-11-09",
-                    "artist":{"artistId":"abc","name":"The Tidelines","imageUrl":"/Items/abc/Images/Primary?tag=t1"},
-                    "albumId":"album-1","coverUrl":"/allstarr/v1/releases/release-1/cover"
-                  }],
-                  "followedArtists": [{"artistId":"abc","name":"The Tidelines","imageUrl":"/Items/abc/Images/Primary?tag=t1"}]
-                }
-                """#)
-            case "followArtist":
-                return .json(#"{"followed":true,"artist":{"artistId":"abc","name":"The Tidelines","imageUrl":"/Items/abc/Images/Primary?tag=t1"}}"#)
-            case "unfollowArtist":
-                return .json(#"{"followed":false,"artist":{"artistId":"abc","name":"The Tidelines","imageUrl":"/Items/abc/Images/Primary?tag=t1"}}"#)
-            default:
-                Issue.record("Unexpected release or follow request")
-                return .json("{}")
-            }
-        }
-        let service = service(transport)
-        let expected = AllstarrReleaseArtist(
-            artistId: "abc", name: "The Tidelines",
-            imageURL: URL(string: "https://music.example/jellyfin/Items/abc/Images/Primary?fillWidth=600&quality=90&tag=t1")
-        )
-
-        let inbox = try await service.releases()
-        let followed = try await service.follow(artistId: "abc")
-        let unfollowed = try await service.unfollow(artistId: "abc")
-
-        #expect(inbox.followedArtists == [expected])
-        #expect(inbox.releases.first?.artist == expected)
-        #expect(followed == expected && unfollowed == expected)
-        #expect(expected.imageURL == JellyfinLibrary(connection: allstarrTestConnection).artworkURL(itemId: "abc", tag: "t1"))
-        #expect(await transport.requests.count == 3)
-    }
-
+    /// A picture the server names for an artist resolves on this server: its current routes say "v2" today and will
+    /// say "v1" once its old v1 is gone, so both read alike.
     @Test(arguments: [
         "/allstarr/v1/artists/service-artist/image",
         "https://music.example/jellyfin/allstarr/v1/artists/service-artist/image",
+        "/allstarr/v2/artists/service-artist/image",
     ])
-    func releaseArtistPicturesResolveAsAllstarrResources(path: String) async {
-        let transport = AllstarrTestTransport { _ in .json("{}") }
-        let artist = await service(transport).releaseArtist(.init(name: "Low Hum", imageUrl: path))
-
-        #expect(artist.artistId == nil)
-        #expect(artist.imageURL == URL(string: "https://music.example/jellyfin/allstarr/v1/artists/service-artist/image"))
-        #expect(await transport.requests.isEmpty)
+    func artistPicturesResolveAsAllstarrResources(path: String) {
+        let version = path.contains("/v2/") ? "v2" : "v1"
+        #expect(allstarrTestConnection.allstarrArtistImageURL(path)
+            == URL(string: "https://music.example/jellyfin/allstarr/\(version)/artists/service-artist/image"))
     }
 
     @Test(arguments: [nil, "", "https://elsewhere.example/image.jpg"] as [String?])
-    func missingOrOffServerReleaseArtistPicturesStayAbsent(path: String?) async {
-        let transport = AllstarrTestTransport { _ in .json("{}") }
-        let artist = await service(transport).releaseArtist(.init(artistId: "abc", name: "The Tidelines", imageUrl: path))
-
-        #expect(artist == AllstarrReleaseArtist(artistId: "abc", name: "The Tidelines"))
-        #expect(artist.imageURL == nil)
-        #expect(await transport.requests.isEmpty)
+    func missingOrOffServerArtistPicturesStayAbsent(path: String?) {
+        #expect(allstarrTestConnection.allstarrArtistImageURL(path) == nil)
     }
 
     @Test func oldReleaseArtistSnapshotsStillRestoreFollowsAndReleases() throws {
@@ -675,8 +639,8 @@ private let allstarrTestConnection = JellyfinConnection(
     deviceId: "device-1", userId: "user-1", isAllstarr: true
 )
 
-// Every v1 feature: these tests answer through the generated client's transport, which v2's own readers don't use
-// (AllstarrTrackFactsTests, AllstarrMixesTests and AllstarrDiscoveryTests cover those).
+// Every feature but those whose readers send their own requests: these tests answer through the generated client's
+// transport (AllstarrTestServer, AllstarrMixesTests and AllstarrDiscoveryTests cover the others).
 private let allstarrTestCapabilities = AllstarrCapabilities(
     serverVersion: "1", apiVersion: 1,
     features: Dictionary(uniqueKeysWithValues: AllstarrCapabilities.Feature.allCases
@@ -688,11 +652,26 @@ private struct LyricsWrite: Decodable {
     let expectedRevision: AllstarrLyricsRevision
 }
 
-private func detailsJSON(_ ids: [String], saved: Bool = true) -> String {
-    let items = ids.map { id in
-        #"{"id":"\#(id)","isExternal":false,"provider":null,"audio":null,"explicit":null,"saved":\#(saved),"keep":{"state":"none","progress":null},"match":null,"lyrics":{"available":false,"format":null,"source":null}}"#
+private extension AllstarrTestServer {
+    var connection: JellyfinConnection {
+        JellyfinConnection(
+            baseURL: address.appending(path: "jellyfin"), authorization: allstarrTestConnection.authorization,
+            deviceId: allstarrTestConnection.deviceId, userId: allstarrTestConnection.userId, isAllstarr: true
+        )
     }
-    return "{\"items\":[\(items.joined(separator: ","))],\"missing\":[]}"
+
+    func service() -> AllstarrService {
+        AllstarrService(
+            connection: connection, capabilities: AllstarrCapabilities(
+                serverVersion: "2", apiVersion: 2, features: ["v2TracksFacts": true]
+            ),
+            transport: AllstarrTestTransport { request in
+                Issue.record("asked the generated client for \(request.operationID)")
+                return .json("{}")
+            },
+            session: session
+        )
+    }
 }
 
 private actor AllstarrTestGate {
@@ -719,10 +698,6 @@ private actor AllstarrTestTransport: ClientTransport {
         let operationID: String
         let number: Int
 
-        func ids() throws -> [String] {
-            struct DetailsBody: Decodable { let ids: [String] }
-            return try JSONDecoder().decode(DetailsBody.self, from: body).ids
-        }
     }
 
     struct Reply: Sendable {

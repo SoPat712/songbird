@@ -1,20 +1,13 @@
 import Foundation
 import SongbirdModels
 
-/// Per-song facts from v2 (`GET /allstarr/v2/tracks/facts?ids=`), in place of v1's item details: each song's saved,
-/// keep, match, lyrics and listening state, without its names, artists, album and artwork, which the rows already
-/// have. (Whole tracks carry the same facts but measured two to five times slower; see `readsFactsFromTracks`.)
+/// Per-song facts from v2 (`GET /allstarr/v2/tracks/facts?ids=`): each song's saved, keep, match, lyrics and
+/// listening state, without its names, artists, album and artwork, which the rows already have. (Whole tracks carry
+/// the same facts but measured two to five times slower; see `readsFactsFromTracks`.)
 ///
 /// The app keeps the ids it plays and browses by (the library's own and the older `ext-` ones); the server answers
 /// with its own `trk_` ids and lists the others as aliases, so each asked id is matched to the track that names it.
 enum AllstarrTrackFacts {
-    enum Answer: Sendable {
-        case values([String: ItemFacts])
-        /// The server refused the request as malformed (one id it can't read fails all hundred).
-        case refused
-        case failed
-    }
-
     /// `whole` reads the songs as whole tracks instead (`GET /allstarr/v2/tracks`), for comparing the two.
     static func request(for ids: [String], whole: Bool = false, connection: JellyfinConnection) throws -> URLRequest {
         var request = URLRequest(url: try connection.url(
@@ -27,7 +20,7 @@ enum AllstarrTrackFacts {
     }
 
     /// Facts keyed by the ids that were asked. An id the server doesn't know, or whose track this build can't read,
-    /// is left out, as v1's `missing` was.
+    /// is left out.
     static func values(from data: Data, asked ids: [String], connection: JellyfinConnection) throws -> [String: ItemFacts] {
         let decoder = JSONDecoder()
         // V2 tracks carry ISO-8601 dates, as in the Now Playing batch.
@@ -114,15 +107,13 @@ enum AllstarrTrackFacts {
 }
 
 extension AllstarrService {
-    /// Whether per-song facts are read from v2: from a server with the facts-only read (`tracksFacts`). Whole
-    /// tracks are not used for this: measured 2026-11-17, they cost two to five times v1's details in server time
-    /// and seven times the bytes (Songs page, ten songs: 41 ms and 5.6 kB against 17 ms and 0.7 kB), and this is
-    /// the call every row of every list makes.
+    /// Whether per-song facts can be read: from a server with the facts-only read (`tracksFacts`); without it songs
+    /// have no facts, as on a plain server. Whole tracks are not used for this: measured 2026-11-17, they cost two to
+    /// five times the facts-only read's server time and seven times the bytes, and this is the call every row of
+    /// every list makes.
     nonisolated var readsFactsFromTracks: Bool {
         #if DEBUG
-        // `-SongbirdDebugFactsV1`: v1's item details; `-SongbirdDebugFactsWholeTracks`: whole v2 tracks. For
-        // comparing the calls on one build.
-        if ProcessInfo.processInfo.arguments.contains("-SongbirdDebugFactsV1") { return false }
+        // `-SongbirdDebugFactsWholeTracks`: whole v2 tracks, for comparing the two reads on one build.
         if Self.readsFactsFromWholeTracks { return supports(.v2Tracks) }
         #endif
         return supports(.v2TracksFacts)
@@ -134,20 +125,18 @@ extension AllstarrService {
     private static let readsFactsFromWholeTracks = false
     #endif
 
-    nonisolated func trackFacts(for ids: [String], session: URLSession) async -> AllstarrTrackFacts.Answer {
+    /// The facts of `ids`, or nil when the read failed or was refused (one id the server can't read fails all of
+    /// them); the songs are asked for again next time.
+    nonisolated func trackFacts(for ids: [String], session: URLSession) async -> [String: ItemFacts]? {
         do {
             let request = try AllstarrTrackFacts.request(
                 for: ids, whole: Self.readsFactsFromWholeTracks, connection: connection
             )
             let (data, response) = try await connection.securityPolicy.data(for: request, session: session)
-            guard let status = (response as? HTTPURLResponse)?.statusCode else { return .failed }
-            switch status {
-            case 200: return .values(try AllstarrTrackFacts.values(from: data, asked: ids, connection: connection))
-            case 400: return .refused
-            default: return .failed
-            }
+            guard (response as? HTTPURLResponse)?.statusCode == 200 else { return nil }
+            return try AllstarrTrackFacts.values(from: data, asked: ids, connection: connection)
         } catch {
-            return .failed
+            return nil
         }
     }
 }

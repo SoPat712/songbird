@@ -60,31 +60,6 @@ extension AllstarrService {
         AllstarrProvider(id: value.id, name: value.name, iconURL: resourceURL(value.iconUrl), glyphURL: resourceURL(value.glyphUrl))
     }
 
-    func itemFacts(_ value: Components.Schemas.ItemDetails) -> ItemFacts {
-        ItemFacts(
-            id: value.id, isExternal: value.isExternal, canonicalRecordingId: value.canonicalRecordingId, isrc: value.isrc,
-            provider: value.provider.map(provider),
-            audio: value.audio.map {
-                AllstarrAudioFacts(codec: $0.codec, bitDepth: $0.bitDepth.map(Int.init), sampleRate: $0.sampleRate.map(Int.init), bitrate: $0.bitrate.map(Int.init))
-            },
-            explicit: value.explicit, saved: value.saved,
-            keep: .init(state: AllstarrKeepState(rawValue: value.keep.state) ?? .none, progress: value.keep.progress),
-            match: value.match.map { .init(state: $0.state, confidence: $0.confidence, authority: $0.authority) },
-            lyrics: .init(available: value.lyrics.available, format: value.lyrics.format.flatMap(AllstarrLyricsFormat.init(rawValue:)), source: value.lyrics.source),
-            playCount: value.playCount.flatMap(Int.init(exactly:)), lastPlayedAt: value.lastPlayedAt
-        )
-    }
-
-    func playbackFacts(_ value: Components.Schemas.ClientPlayback) -> PlaybackFacts {
-        PlaybackFacts(
-            provider: value.provider.map(provider), accountScope: value.accountScope?.rawValue, cached: value.cached,
-            delivered: value.delivered.map {
-                AllstarrAudioFacts(format: $0.format, codec: $0.codec, bitDepth: $0.bitDepth.map(Int.init), sampleRate: $0.sampleRate.map(Int.init), bitrate: $0.bitrate.map(Int.init))
-            },
-            routeReason: value.routeReason, itemId: value.itemId, startedAt: value.startedAt
-        )
-    }
-
     func richLyrics(_ value: Components.Schemas.RichLyrics) -> Lyrics? {
         func nonempty(_ text: String?) -> String? {
             guard let text = text?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else { return nil }
@@ -175,84 +150,6 @@ extension AllstarrService {
         AllstarrMatch(
             state: value.state, confidence: value.confidence, authority: value.authority,
             current: value.current.map(matchCandidate), candidates: value.candidates.map(matchCandidate), revision: value.revision
-        )
-    }
-
-    func mixFacts(_ value: Components.Schemas.ClientMix) -> AllstarrMix {
-        AllstarrMix(
-            id: value.mixId, kind: value.kind, name: value.name, description: value.description,
-            state: AllstarrMix.State(rawValue: value.state.rawValue) ?? .empty,
-            itemCount: Int(value.itemCount), duration: Double(value.durationMs) / 1_000,
-            updatedAt: value.updatedAt, coverURL: resourceURL(value.coverUrl), inApps: value.inApps, playlistId: value.playlistId,
-            artworkURLs: value.artworkUrls.map { $0.compactMap(resourceURL) },
-            section: value.section, source: value.source, sourcePlaylistId: value.sourcePlaylistId
-        )
-    }
-
-    func mixTrack(_ value: Components.Schemas.ClientMixItem) -> PlayableTrack {
-        PlayableTrack(
-            id: value.itemId, title: value.title, artist: value.artist, artistId: value.artistId,
-            album: value.album, albumId: value.albumId, duration: value.durationMs.map { Double($0) / 1_000 },
-            // Newer servers name the right cover; older ones get the album's, else the song's own Primary image.
-            artworkURL: resourceURL(value.artworkUrl)
-                ?? (try? connection.url(path: ["Items", value.albumId ?? value.itemId, "Images", "Primary"], query: [
-                    URLQueryItem(name: "fillWidth", value: "600"), URLQueryItem(name: "quality", value: "90"),
-                ]))
-        )
-    }
-
-    func appearance(_ value: Components.Schemas.ClientItemAppearance) -> AllstarrAppearance? {
-        // Kinds added by newer servers have no tile yet.
-        guard let kind = AllstarrAppearance.Kind(rawValue: value.kind) else { return nil }
-        return AllstarrAppearance(
-            kind: kind, id: value.id, title: value.title, subtitle: value.subtitle, coverURL: resourceURL(value.coverUrl),
-            songCount: Int(value.matchedSongCount), playlistId: value.playlistId
-        )
-    }
-
-    func similarAlbum(_ value: Components.Schemas.ClientSimilarAlbum) -> AllstarrSimilarAlbum {
-        AllstarrSimilarAlbum(
-            album: AlbumSummary(
-                id: value.id, title: value.title, artist: value.artist, year: value.year.map(Int.init),
-                artworkURL: resourceURL(value.coverUrl)
-                    ?? (try? connection.url(path: ["Items", value.id, "Images", "Primary"], query: [
-                        URLQueryItem(name: "fillWidth", value: "600"), URLQueryItem(name: "quality", value: "90"),
-                    ])),
-                songCount: value.songCount.map(Int.init)
-            ),
-            artistId: value.artistId, source: value.source, isExternal: value.isExternal,
-            provider: value.provider.map(provider)
-        )
-    }
-
-    func releaseArtist(_ value: Components.Schemas.ClientReleaseArtist) -> AllstarrReleaseArtist {
-        AllstarrReleaseArtist(artistId: value.artistId, name: value.name, imageURL: releaseArtistImageURL(value.imageUrl))
-    }
-
-    private func releaseArtistImageURL(_ path: String?) -> URL? {
-        connection.allstarrArtistImageURL(path)
-    }
-
-    func releaseFacts(_ value: Components.Schemas.ClientRelease) -> AllstarrRelease {
-        AllstarrRelease(
-            id: value.releaseId, title: value.title, kind: value.kind, date: value.releaseDate,
-            artist: releaseArtist(value.artist), albumId: value.albumId, coverURL: resourceURL(value.coverUrl)
-        )
-    }
-
-    func searchHit(_ value: Components.Schemas.LyricsSearchResult) -> LyricSearchHit {
-        LyricSearchHit(
-            itemId: value.itemId, title: value.title, artist: value.artist, album: value.album, albumId: value.albumId,
-            isExternal: value.isExternal, text: value.line.text, startMs: value.line.startMs, endMs: value.line.endMs,
-            before: value.line.before, after: value.line.after, synced: value.line.synced,
-            highlights: value.highlights.compactMap {
-                let start = Int($0.start)
-                let length = Int($0.length)
-                guard start >= 0, length >= 0, start <= value.line.text.utf16.count,
-                      length <= value.line.text.utf16.count - start else { return nil }
-                return NSRange(location: start, length: length)
-            },
-            score: value.score, source: .init(id: value.source.id, name: value.source.name)
         )
     }
 }

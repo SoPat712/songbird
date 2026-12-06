@@ -1,8 +1,6 @@
 import SongbirdModels
 import Foundation
-import HTTPTypes
 import Observation
-import OpenAPIRuntime
 import Persistence
 @testable import ServerKit
 import Testing
@@ -156,11 +154,11 @@ struct ItemFactsPrefetchTests {
     private func service(_ transport: FactsPrefetchTransport) -> AllstarrService {
         AllstarrService(
             connection: JellyfinConnection(
-                baseURL: URL(string: "https://music.example")!, authorization: "test-token",
+                baseURL: transport.server.address, authorization: "test-token",
                 deviceId: "facts-device", userId: "listener", isAllstarr: true
             ),
-            capabilities: AllstarrCapabilities(serverVersion: "1", apiVersion: 1, features: ["itemDetails": true]),
-            transport: transport
+            capabilities: AllstarrCapabilities(serverVersion: "2", apiVersion: 2, features: ["v2TracksFacts": true]),
+            session: transport.server.session
         )
     }
 
@@ -206,34 +204,37 @@ struct ItemFactsPrefetchTests {
     }
 }
 
-private actor FactsPrefetchTransport: ClientTransport {
+/// Songs' facts for these tests, answered by v2's facts read.
+private final class FactsPrefetchTransport: Sendable {
+    let server: AllstarrTestServer
+    private let state: FactsPrefetchState
+
+    init(gate: FactsPrefetchGate? = nil) {
+        let state = FactsPrefetchState(gate: gate)
+        self.state = state
+        server = AllstarrTestServer { await state.answer($0.ids) }
+    }
+
+    var requests: [[String]] { get async { await state.requests } }
+
+    func waitForRequests(_ count: Int) async { await state.wait { $0.count >= count } }
+
+    func waitForIDs(_ count: Int) async { await state.wait { $0.joined().count >= count } }
+}
+
+private actor FactsPrefetchState {
     private(set) var requests: [[String]] = []
     private let gate: FactsPrefetchGate?
     private var waiters: [(@Sendable ([[String]]) -> Bool, CheckedContinuation<Void, Never>)] = []
 
-    init(gate: FactsPrefetchGate? = nil) { self.gate = gate }
+    init(gate: FactsPrefetchGate?) { self.gate = gate }
 
-    func waitForRequests(_ count: Int) async {
-        await wait { $0.count >= count }
-    }
-
-    func waitForIDs(_ count: Int) async {
-        await wait { $0.joined().count >= count }
-    }
-
-    private func wait(_ condition: @escaping @Sendable ([[String]]) -> Bool) async {
+    func wait(_ condition: @escaping @Sendable ([[String]]) -> Bool) async {
         guard !condition(requests) else { return }
         await withCheckedContinuation { waiters.append((condition, $0)) }
     }
 
-    func send(
-        _ request: HTTPRequest, body: HTTPBody?, baseURL: URL, operationID: String
-    ) async throws -> (HTTPResponse, HTTPBody?) {
-        #expect(operationID == "getItemDetails")
-        struct Input: Decodable { let ids: [String] }
-        let body = try #require(body)
-        let data = try await Data(collecting: body, upTo: 1_000_000)
-        let ids = try JSONDecoder().decode(Input.self, from: data).ids
+    func answer(_ ids: [String]) async -> AllstarrTestServer.Reply {
         requests.append(ids)
         let waiting = waiters
         waiters = []
@@ -241,14 +242,15 @@ private actor FactsPrefetchTransport: ClientTransport {
             if condition(requests) { continuation.resume() } else { waiters.append((condition, continuation)) }
         }
         await gate?.wait()
-        let items = try ids.map { id in
-            let encoded = String(decoding: try JSONEncoder().encode(id), as: UTF8.self)
-            return #"{"id":\#(encoded),"isExternal":true,"canonicalRecordingId":null,"isrc":null,"provider":{"id":"current","name":"Current source","iconUrl":"/providers/current/icon","glyphUrl":"/providers/current/glyph"},"audio":null,"explicit":false,"saved":true,"keep":{"state":"none","progress":null},"match":null,"lyrics":{"available":false,"format":null,"source":null}}"#
-        }
-        let result = #"{"items":[\#(items.joined(separator: ","))],"missing":[]}"#
-        var response = HTTPResponse(status: .ok)
-        response.headerFields[.contentType] = "application/json"
-        return (response, HTTPBody(Data(result.utf8)))
+        return .tracks(ids.map { id in
+            AllstarrTestServer.track(id, [
+                "isExternal": true, "saved": true, "explicit": false,
+                "provider": [
+                    "id": "current", "name": "Current source", "iconUrl": "/providers/current/icon",
+                    "glyphUrl": "/providers/current/glyph",
+                ],
+            ])
+        })
     }
 }
 

@@ -1049,7 +1049,6 @@ public final class AccountManager {
         if serverKind(for: accountId) == .allstarr {
             let found = try? await detector.capabilities(
                 at: summary.address, authorization: authorization(for: accountId), securityPolicy: policy,
-                prefersSession: capabilities[accountId]?.supports(.v2Tracks) == true,
                 customHeaders: customHeaders(for: accountId)
             )
             guard found != nil else { throw AddressError.noAllstarr }
@@ -1241,10 +1240,8 @@ public final class AccountManager {
         let hadKnownCapabilities = knownCapabilities.contains(account.id)
         let found: AllstarrCapabilities?
         do {
-            // An account whose server had v2 the last time asks the session alone; v1's list goes when v1 does.
             found = try await detector.capabilities(
                 at: address, authorization: authorization(for: account.id), securityPolicy: policy,
-                prefersSession: capabilities[account.id]?.supports(.v2Tracks) == true,
                 customHeaders: customHeaders(for: account.id)
             )
         } catch {

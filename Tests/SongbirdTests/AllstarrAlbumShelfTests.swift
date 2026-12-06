@@ -1,103 +1,46 @@
 import SongbirdModels
 import Foundation
-import HTTPTypes
-import OpenAPIRuntime
 @testable import ServerKit
 import Testing
 
 struct AllstarrAlbumShelfTests {
-    @Test func appearancesMapMixesAndSyncedPlaylistsAndSkipUnknownKinds() async throws {
-        let transport = AlbumShelfTestTransport { request in
-            #expect(request.operationID == "getItemAppearances")
-            #expect(request.path == "/allstarr/v1/items/talk/appearances")
-            return .ok(#"""
-            {"itemId":"talk","songCount":11,"appearances":[
-              {"kind":"mix","id":"0b6c1f3e-mix","title":"Daily Mix 1","subtitle":"Made for you",
-               "coverUrl":"/allstarr/v1/mixes/0b6c1f3e-mix/cover","matchedSongCount":4,"playlistId":"mix-playlist"},
-              {"kind":"playlist","id":"synced","title":"Road trip","subtitle":"From Spotify",
-               "coverUrl":"/Items/synced/Images/Primary","matchedSongCount":2,"playlistId":"synced"},
-              {"kind":"station","id":"future","title":"Later","subtitle":null,"coverUrl":"/x","matchedSongCount":9,"playlistId":null}
-            ]}
-            """#)
-        }
-        let appearances = try await shelfService(transport).appearances(of: "talk")
-        #expect(appearances.map(\.kind) == [.mix, .playlist])
-        let mix = try #require(appearances.first)
-        #expect(mix.id == "0b6c1f3e-mix" && mix.title == "Daily Mix 1" && mix.subtitle == "Made for you")
-        #expect(mix.coverURL?.absoluteString == "https://music.example/jellyfin/allstarr/v1/mixes/0b6c1f3e-mix/cover")
-        #expect(mix.songCount == 4 && mix.playlistId == "mix-playlist")
-        let playlist = try #require(appearances.last)
-        #expect(playlist.id == "synced" && playlist.playlistId == "synced" && playlist.subtitle == "From Spotify")
-        #expect(playlist.coverURL?.absoluteString == "https://music.example/jellyfin/Items/synced/Images/Primary")
-    }
-
-    @Test func similarAlbumsMapLibraryAndServiceAlbumsWithTheirSource() async throws {
-        let transport = AlbumShelfTestTransport { request in
-            #expect(request.operationID == "getSimilarAlbums")
-            #expect(request.path == "/allstarr/v1/items/talk/similar?limit=12")
-            return .ok(#"""
-            {"itemId":"talk","basedOn":"deezer","albums":[
-              {"id":"ext-deezer-album-7","title":"Northern Glass","artist":"Vale Static","artistId":"ext-deezer-artist-3",
-               "year":2024,"songCount":11,"coverUrl":"/Items/ext-deezer-album-7/Images/Primary?tag=abc","source":"deezer",
-               "isExternal":true,"provider":{"id":"deezer","name":"Deezer","iconUrl":"/allstarr/v1/providers/deezer/icon",
-               "glyphUrl":"/allstarr/v1/providers/deezer/icon?variant=glyph"}},
-              {"id":"fields","title":"Fields","artist":"Low Hum","artistId":null,"year":null,"songCount":null,
-               "coverUrl":null,"source":"library","isExternal":false,
-               "provider":{"id":"jellyfin","name":"Jellyfin","iconUrl":null}}
-            ]}
-            """#)
-        }
-        let picks = try await shelfService(transport).similarAlbums(to: "talk")
-        #expect(picks.map(\.id) == ["ext-deezer-album-7", "fields"])
-        let service = try #require(picks.first)
-        #expect(service.album.title == "Northern Glass" && service.album.artist == "Vale Static")
-        #expect(service.album.year == 2024 && service.album.songCount == 11 && service.artistId == "ext-deezer-artist-3")
-        #expect(service.album.artworkURL?.absoluteString == "https://music.example/jellyfin/Items/ext-deezer-album-7/Images/Primary?tag=abc")
-        #expect(service.source == "deezer" && service.isExternal && !service.isFromLibrary)
-        #expect(service.provider?.name == "Deezer")
-        #expect(service.provider?.iconURL?.absoluteString == "https://music.example/jellyfin/allstarr/v1/providers/deezer/icon")
-        let library = try #require(picks.last)
-        #expect(library.isFromLibrary && !library.isExternal)
-        #expect(library.album.year == nil && library.album.songCount == nil)
-        // Without a cover from allstarr the album's own Jellyfin image is used.
-        #expect(library.album.artworkURL?.absoluteString.contains("/jellyfin/Items/fields/Images/Primary?") == true)
-    }
-
     @Test func similarAlbumsKeepTheLimitWithinWhatTheServerAccepts() async throws {
-        let transport = AlbumShelfTestTransport { _ in .ok(#"{"itemId":"talk","basedOn":null,"albums":[]}"#) }
-        let service = shelfService(transport)
+        let server = AllstarrTestServer { _ in .init(body: #"{"albumId":"talk","albums":[]}"#) }
+        let service = shelfService(server)
         _ = try await service.similarAlbums(to: "talk", limit: 50)
         #expect(try await service.similarAlbums(to: "talk", limit: 0).isEmpty)
-        #expect(await transport.requests.map(\.path) == ["/allstarr/v1/items/talk/similar?limit=24"])
+        #expect(server.requests.map { $0.request.url?.path(percentEncoded: false) } == ["/jellyfin/allstarr/v2/albums/talk/similar"])
+        #expect(server.requests.first?.request.url?.query == "limit=24")
     }
 
     @Test func unknownItemsHaveNoAppearancesOrSuggestions() async throws {
-        let transport = AlbumShelfTestTransport { _ in
-            .init(status: .notFound, text: #"{"code":"not_found","error":"Unknown item."}"#)
-        }
-        let service = shelfService(transport)
+        let server = AllstarrTestServer { _ in .init(status: 404, body: #"{"code":"not_found","error":"Unknown item."}"#) }
+        let service = shelfService(server)
         #expect(try await service.appearances(of: "missing").isEmpty)
         #expect(try await service.similarAlbums(to: "missing").isEmpty)
+        #expect(server.requests.count == 2)
     }
 
     @Test func shelvesAskAllstarrOnlyWhenItAdvertisesThem() async throws {
-        let transport = AlbumShelfTestTransport { _ in
+        let server = AllstarrTestServer { request in
             Issue.record("Servers without the capability must not be asked")
-            return .ok("{}")
+            return .init(body: "{}")
         }
-        // Plain Jellyfin, a server with the client API off, and an older allstarr without these features.
+        // Plain Jellyfin, a server with the client API off, one without these features, one that names them without
+        // their v2 routes, and one with them turned off.
         let older = AllstarrCapabilities(serverVersion: "1", apiVersion: 1, features: ["mixes": true, "lyricsSources": true])
         let services = [
-            shelfService(transport, isAllstarr: false),
-            shelfService(transport, capabilities: nil),
-            shelfService(transport, capabilities: older),
-            shelfService(transport, capabilities: .init(serverVersion: "1", apiVersion: 1, features: ["appearances": false, "similarAlbums": false])),
+            shelfService(server, isAllstarr: false),
+            shelfService(server, capabilities: nil),
+            shelfService(server, capabilities: older),
+            shelfService(server, capabilities: .init(serverVersion: "2", apiVersion: 2, features: ["appearances": true, "similarAlbums": true])),
+            shelfService(server, capabilities: .init(serverVersion: "2", apiVersion: 2, features: ["v2Appearances": false, "v2SimilarAlbums": false])),
         ]
         for service in services {
             #expect(try await service.appearances(of: "talk").isEmpty)
             #expect(try await service.similarAlbums(to: "talk").isEmpty)
         }
-        #expect(await transport.requests.isEmpty)
+        #expect(server.requests.isEmpty)
         // Each feature gates only its own lookup.
         let appearancesOnly = AllstarrCapabilities(serverVersion: "1", apiVersion: 1, features: ["appearances": true])
         #expect(appearancesOnly.supports(.appearances) && !appearancesOnly.supports(.similarAlbums))
@@ -206,44 +149,14 @@ struct AlbumShelfMergeTests {
 }
 
 private func shelfService(
-    _ transport: AlbumShelfTestTransport, isAllstarr: Bool = true,
-    capabilities: AllstarrCapabilities? = .init(serverVersion: "2", apiVersion: 1, features: ["appearances": true, "similarAlbums": true])
+    _ server: AllstarrTestServer, isAllstarr: Bool = true,
+    capabilities: AllstarrCapabilities? = .init(serverVersion: "2", apiVersion: 2, features: ["v2Appearances": true, "v2SimilarAlbums": true])
 ) -> AllstarrService {
     AllstarrService(
         connection: JellyfinConnection(
-            baseURL: URL(string: "https://music.example/jellyfin")!, authorization: "test-authorization",
+            baseURL: server.address.appending(path: "jellyfin"), authorization: "test-authorization",
             deviceId: "device-1", userId: "user-1", isAllstarr: isAllstarr
         ),
-        capabilities: capabilities, transport: transport
+        capabilities: capabilities, session: server.session
     )
-}
-
-private actor AlbumShelfTestTransport: ClientTransport {
-    struct Request: Sendable {
-        let operationID: String
-        let path: String?
-    }
-
-    struct Reply: Sendable {
-        var status: HTTPResponse.Status = .ok
-        var text: String
-
-        static func ok(_ text: String) -> Reply { .init(text: text) }
-    }
-
-    private(set) var requests: [Request] = []
-    private let reply: @Sendable (Request) -> Reply
-
-    init(reply: @escaping @Sendable (Request) -> Reply) {
-        self.reply = reply
-    }
-
-    func send(_ request: HTTPRequest, body: HTTPBody?, baseURL: URL, operationID: String) async throws -> (HTTPResponse, HTTPBody?) {
-        let recorded = Request(operationID: operationID, path: request.path)
-        requests.append(recorded)
-        let result = reply(recorded)
-        var response = HTTPResponse(status: result.status)
-        response.headerFields[.contentType] = "application/json"
-        return (response, HTTPBody(Data(result.text.utf8)))
-    }
 }

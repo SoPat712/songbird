@@ -303,7 +303,7 @@ struct SearchResultOrigin: Equatable {
 extension SearchResultSource {
     func searchProvider(library: AllstarrProvider?) -> AllstarrProvider {
         if let library, library.id == id { return library }
-        let icon = URL(string: "allstarr/v1/providers")?.appendingPathComponent(id).appendingPathComponent("icon")
+        let icon = URL(string: "allstarr/v2/providers")?.appendingPathComponent(id).appendingPathComponent("icon")
         return AllstarrProvider(
             id: id, name: name ?? ForYouFormatting.serviceProvider(id)?.name ?? id,
             iconURL: icon, glyphURL: icon?.appending(queryItems: [URLQueryItem(name: "variant", value: "glyph")])

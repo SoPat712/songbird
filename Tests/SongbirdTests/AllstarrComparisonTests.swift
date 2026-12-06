@@ -93,7 +93,7 @@ struct AllstarrComparisonTests {
 
 private func comparisonService(
     isAllstarr: Bool = true,
-    capabilities: AllstarrCapabilities? = .init(serverVersion: "1", apiVersion: 1, features: ["reports": true]),
+    capabilities: AllstarrCapabilities? = .init(serverVersion: "2", apiVersion: 2, features: ["reports": true, "v2Reports": true]),
     transport: ComparisonReportTransport = ComparisonReportTransport()
 ) -> AllstarrService {
     AllstarrService(

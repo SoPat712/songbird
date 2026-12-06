@@ -27,7 +27,7 @@ private func matchTestService(status: HTTPResponse.Status, responseBody: String)
             baseURL: URL(string: "https://music.example")!,
             authorization: "test-token", deviceId: "device", userId: "listener", isAllstarr: true
         ),
-        capabilities: .init(serverVersion: "1", apiVersion: 1, features: ["fixesMatch": true]),
+        capabilities: .init(serverVersion: "2", apiVersion: 2, features: ["v2TrackMatch": true]),
         transport: MatchTestTransport(status: status, responseBody: responseBody)
     )
 }
@@ -41,7 +41,7 @@ private struct MatchTestTransport: ClientTransport {
     ) async throws -> (HTTPResponse, HTTPBody?) {
         #expect(operationID == "getItemMatch")
         #expect(request.method == .get)
-        #expect(request.path == "/allstarr/v1/items/library-song/match")
+        #expect(request.path == "/allstarr/v2/tracks/library-song/match")
         var response = HTTPResponse(status: status)
         response.headerFields[.contentType] = "application/json"
         return (response, HTTPBody(responseBody))

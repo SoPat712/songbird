@@ -7,48 +7,9 @@ import Synchronization
 import Testing
 
 struct AllstarrHistoryTests {
-    @Test func decodesLibraryStreamingImportedAndContextPlays() throws {
-        let connection = historyConnection()
-        let answer = try JSONDecoder().decode(AllstarrHistoryAnswer.self, from: Data(Self.historyJSON.utf8))
-        let plays = answer.plays.map { $0.play(connection: connection) }
-
-        #expect(answer.next == "next cursor")
-        #expect(plays.count == 4)
-        let library = try #require(plays.first)
-        #expect(library.itemId == "library-song" && !library.isExternal)
-        #expect(library.artistId == "artist" && library.albumId == "album")
-        #expect(library.duration == 180.5)
-        #expect(library.artworkURL?.absoluteString == "https://music.example/jellyfin/allstarr/v1/me/history/art?id=library-song")
-        #expect(library.playedAt == Date(timeIntervalSince1970: 1_794_225_600.25))
-        #expect(library.context == .init(kind: .album, id: "album", name: "Album"))
-        #expect(plays[1].itemId == "ext-service-song" && plays[1].isExternal)
-        #expect(plays[1].provider == "service")
-        #expect(plays[2].itemId == nil && plays[2].title == "Imported song")
-        #expect(plays[2].context == .init(kind: .playlist, id: "playlist", name: "Favorites"))
-        #expect(plays[3].artistId == nil && plays[3].album == nil && plays[3].albumId == nil)
-        #expect(plays[3].duration == nil && plays[3].artworkURL == nil && plays[3].provider == nil)
-    }
-
     /// v2's light rows: each play carries the ids its song plays by and its pages open by.
     @Test func v2RowsNameASongByTheIdsItPlaysAndOpensBy() throws {
-        let json = #"""
-        {"plays":[
-          {"trackId":"trk_1","aliases":["library-song","ext-allstarr-song-1"],"libraryItemId":"library-song","title":"In the Library",
-           "artists":[{"id":"art_1","name":"Stonefox","libraryId":"library-artist"},{"id":null,"name":"Guest"}],
-           "album":{"id":"alb_1","name":"Dreamstate","libraryId":"library-album"},"durationMs":180500,
-           "artwork":{"url":"/allstarr/v2/artwork/one"},"playedAt":"2026-11-09T12:00:00.2500000+00:00","isExternal":false,"provider":null},
-          {"trackId":"trk_2","aliases":["ext-deezer-song-2"],"libraryItemId":null,"title":"On a Service",
-           "artists":[{"id":"art_2","name":"Orbit","aliases":["ext-deezer-artist-7"]}],
-           "album":{"id":"alb_2","name":"Far","aliases":["ext-deezer-album-9"]},"durationMs":null,"artwork":null,
-           "playedAt":"2026-11-09T11:00:00Z","isExternal":true,"provider":"deezer"},
-          {"trackId":null,"aliases":[],"libraryItemId":null,"title":"Imported and gone",
-           "artists":[{"id":null,"name":"Someone"}],"album":{"id":null,"name":"Somewhere"},"durationMs":null,"artwork":null,
-           "playedAt":"2026-11-09T10:00:00Z","isExternal":false,"provider":null},
-          {"trackId":"trk_bad","title":"Bad date","artists":[],"playedAt":"invalid"},
-          null
-        ],"next":"next cursor"}
-        """#
-        let answer = try JSONDecoder().decode(AllstarrHistoryRowsAnswer.self, from: Data(json.utf8))
+        let answer = try JSONDecoder().decode(AllstarrHistoryRowsAnswer.self, from: Data(Self.historyJSON.utf8))
         let plays = answer.plays.map { $0.play(connection: historyConnection()) }
 
         // A play this build can't read is left out; the rest keep their order.
@@ -64,41 +25,19 @@ struct AllstarrHistoryTests {
         #expect(plays[2].artist == "Someone" && plays[2].album == "Somewhere" && plays[2].context == nil)
     }
 
-    @Test func optionalFieldsAndUnknownContextsDoNotDiscardPlays() throws {
-        let json = #"""
-        {"plays":[
-          {"title":"Song","artist":"Artist","playedAt":"2026-11-09T12:00:00Z","isExternal":false,
-           "durationMs":{},"artistId":[],"album":true,"artworkUrl":false,"provider":{},
-           "context":{"kind":"radio","id":"radio","name":"Station"},"futureField":true},
-          {"title":"Song two","artist":"Artist","playedAt":"2026-11-09T11:00:00Z","isExternal":true,
-           "context":{"kind":"mix","id":"mix","name":"Daily Mix"}},
-          {"title":"Song three","artist":"Artist","playedAt":"2026-11-09T10:00:00Z","isExternal":false,
-           "context":{"kind":"album","id":"album"}},
-          {"title":"Bad date","artist":"Artist","playedAt":"invalid","isExternal":false},
-          null
-        ],"next":null}
-        """#
-        let answer = try JSONDecoder().decode(AllstarrHistoryAnswer.self, from: Data(json.utf8))
-        let plays = answer.plays.map { $0.play(connection: historyConnection()) }
-
-        #expect(plays.count == 3 && answer.next == nil)
-        #expect(plays[0].context == nil && plays[0].duration == nil && plays[0].artworkURL == nil)
-        #expect(plays[1].context == .init(kind: .mix, id: "mix", name: "Daily Mix"))
-        #expect(plays[2].context == nil)
-    }
-
     @Test(arguments: [nil, false, true] as [Bool?], [false, true])
     func clientRequiresHistoryOnAnAllstarrConnection(feature: Bool?, isAllstarr: Bool) {
-        let capabilities = feature.map { AllstarrCapabilities(serverVersion: "1", apiVersion: 1, features: ["history": $0]) }
+        let capabilities = feature.map { AllstarrCapabilities(serverVersion: "2", apiVersion: 2, features: ["v2HistoryRows": $0]) }
         let client = AllstarrHistory(connection: historyConnection(isAllstarr: isAllstarr), capabilities: capabilities)
 
         #expect((client != nil) == (isAllstarr && feature == true))
     }
 
-    @Test func anUnadvertisedHistoryFeatureIsUnavailable() {
+    /// History is read only as v2's light rows: a server that announces history without them has none to read.
+    @Test(arguments: [["stats": true], ["history": true]])
+    func anUnadvertisedHistoryFeatureIsUnavailable(features: [String: Bool]) {
         let client = AllstarrHistory(
-            connection: historyConnection(),
-            capabilities: .init(serverVersion: "1", apiVersion: 1, features: ["stats": true])
+            connection: historyConnection(), capabilities: .init(serverVersion: "2", apiVersion: 2, features: features)
         )
         #expect(client == nil)
     }
@@ -118,7 +57,7 @@ struct AllstarrHistoryTests {
     @Test func requestUsesAuthorizationLimitAndOpaqueCursor() async throws {
         let server = ServerTestSession { request in
             #expect(request.httpMethod == "GET")
-            #expect(request.url?.path(percentEncoded: false) == "/jellyfin/allstarr/v1/me/history")
+            #expect(request.url?.path(percentEncoded: false) == "/jellyfin/allstarr/v2/me/history/rows")
             #expect(request.value(forHTTPHeaderField: "Authorization") == "test-authorization")
             let url = try #require(request.url)
             let components = try #require(URLComponents(url: url, resolvingAgainstBaseURL: false))
@@ -134,7 +73,7 @@ struct AllstarrHistoryTests {
 
         let result = try await client.recentPlays(limit: 200, before: "cursor +/=&")
 
-        #expect(result.plays.count == 4 && result.next == "next cursor")
+        #expect(result.plays.count == 3 && result.next == "next cursor")
     }
 
     @Test(arguments: [0, 201])
@@ -189,8 +128,10 @@ struct AllstarrHistoryTests {
         let server = ServerTestSession { request in
             try historyResponse(request, body: #"""
             {"plays":[
-              {"itemId":"ext-stream","title":"Streaming song","artist":"Artist","playedAt":"2026-11-09T12:00:00Z"},
-              {"title":"Imported song","artist":"Artist","playedAt":"2026-11-09T11:00:00Z"}
+              {"trackId":"trk_1","aliases":["ext-stream"],"title":"Streaming song","artists":[{"id":null,"name":"Artist"}],
+               "playedAt":"2026-11-09T12:00:00Z","isExternal":true},
+              {"trackId":null,"aliases":[],"title":"Imported song","artists":[{"id":null,"name":"Artist"}],
+               "playedAt":"2026-11-09T11:00:00Z"}
             ]}
             """#)
         }
@@ -211,12 +152,14 @@ struct AllstarrHistoryTests {
     }
 
     @Test func recentPlaysMapMatchedAndUnmatchedItemsWithoutContext() throws {
-        let answer = try JSONDecoder().decode(AllstarrHistoryAnswer.self, from: Data(#"""
+        let answer = try JSONDecoder().decode(AllstarrHistoryRowsAnswer.self, from: Data(#"""
         {"plays":[
-          {"itemId":"song","title":"Song","artist":"Artist","album":"Album","durationMs":180500,
-           "playedAt":"2026-11-09T12:00:00Z","artworkUrl":"/cover"},
-          {"itemId":null,"title":"Imported song","artist":"Artist","playedAt":"2026-11-09T11:00:00Z"},
-          {"itemId":"","title":"Unmatched song","artist":"Artist","playedAt":"2026-11-09T10:00:00Z"}
+          {"trackId":"trk_1","aliases":[],"libraryItemId":"song","title":"Song","artists":[{"id":null,"name":"Artist"}],
+           "album":{"id":null,"name":"Album"},"durationMs":180500,"artwork":{"url":"/cover"},"playedAt":"2026-11-09T12:00:00Z"},
+          {"trackId":null,"aliases":[],"title":"Imported song","artists":[{"id":null,"name":"Artist"}],
+           "playedAt":"2026-11-09T11:00:00Z"},
+          {"trackId":null,"aliases":[],"libraryItemId":"","title":"Unmatched song","artists":[{"id":null,"name":"Artist"}],
+           "playedAt":"2026-11-09T10:00:00Z"}
         ]}
         """#.utf8))
         let plays = answer.plays.map { $0.play(connection: historyConnection()) }
@@ -329,20 +272,26 @@ struct AllstarrHistoryTests {
 
     private static let historyJSON = #"""
     {"plays":[
-      {"itemId":"library-song","title":"Song","artist":"Artist","artistId":"artist",
-       "album":"Album","albumId":"album","durationMs":180500,
-       "artworkUrl":"/allstarr/v1/me/history/art?id=library-song","playedAt":"2026-11-09T12:00:00.250Z",
-       "isExternal":false,"context":{"kind":"album","id":"album","name":"Album"}},
-      {"itemId":"ext-service-song","title":"Streaming song","artist":"Artist",
-       "playedAt":"2026-11-09T11:00:00Z","isExternal":true,"provider":"service"},
-      {"itemId":null,"title":"Imported song","artist":"Artist","playedAt":"2026-11-09T10:00:00Z",
-       "isExternal":false,"context":{"kind":"playlist","id":"playlist","name":"Favorites"}},
-      {"itemId":"minimal","title":"Minimal song","artist":"Artist","playedAt":"2026-11-09T09:00:00Z","isExternal":false}
+      {"trackId":"trk_1","aliases":["library-song","ext-allstarr-song-1"],"libraryItemId":"library-song","title":"In the Library",
+       "artists":[{"id":"art_1","name":"Stonefox","libraryId":"library-artist"},{"id":null,"name":"Guest"}],
+       "album":{"id":"alb_1","name":"Dreamstate","libraryId":"library-album"},"durationMs":180500,
+       "artwork":{"url":"/allstarr/v2/artwork/one"},"playedAt":"2026-11-09T12:00:00.2500000+00:00","isExternal":false,"provider":null},
+      {"trackId":"trk_2","aliases":["ext-deezer-song-2"],"libraryItemId":null,"title":"On a Service",
+       "artists":[{"id":"art_2","name":"Orbit","aliases":["ext-deezer-artist-7"]}],
+       "album":{"id":"alb_2","name":"Far","aliases":["ext-deezer-album-9"]},"durationMs":null,"artwork":null,
+       "playedAt":"2026-11-09T11:00:00Z","isExternal":true,"provider":"deezer"},
+      {"trackId":null,"aliases":[],"libraryItemId":null,"title":"Imported and gone",
+       "artists":[{"id":null,"name":"Someone"}],"album":{"id":null,"name":"Somewhere"},"durationMs":null,"artwork":null,
+       "playedAt":"2026-11-09T10:00:00Z","isExternal":false,"provider":null},
+      {"trackId":"trk_bad","title":"Bad date","artists":[],"playedAt":"invalid"},
+      null
     ],"next":"next cursor"}
     """#
 }
 
-private let historyCapabilities = AllstarrCapabilities(serverVersion: "1", apiVersion: 1, features: ["history": true])
+private let historyCapabilities = AllstarrCapabilities(
+    serverVersion: "2", apiVersion: 2, features: ["history": true, "v2HistoryRows": true]
+)
 
 private func historyConnection(baseURL: URL = URL(string: "https://music.example/jellyfin")!, isAllstarr: Bool = true) -> JellyfinConnection {
     JellyfinConnection(

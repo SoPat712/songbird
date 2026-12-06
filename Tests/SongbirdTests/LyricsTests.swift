@@ -180,7 +180,7 @@ struct LyricsTests {
         let requests = await transport.requests
         #expect(requests.count == 1)
         #expect(requests[0].operationID == "getItemLyrics")
-        #expect(requests[0].request.path == "/allstarr/v1/items/song-1/lyrics")
+        #expect(requests[0].request.path == "/allstarr/v2/tracks/song-1/lyrics")
         #expect(requests[0].baseURL == connection.baseURL)
         #expect(requests[0].request.headerFields[.authorization] == connection.authorization)
         let titleMarkers = try #require(HTTPField.Name(AllstarrHeaders.titleMarkers))
@@ -209,6 +209,17 @@ struct LyricsTests {
         #expect(requests.map(\.operationID) == ["GetLyrics"])
     }
 
+    /// allstarr's lyrics are read from their v2 route alone: a server that doesn't announce it gives Jellyfin's lyrics,
+    /// as a plain server does.
+    @Test func withoutV2sLyricsRouteOnlyJellyfinIsAsked() async throws {
+        let transport = LyricsTestTransport(replies: [.init(json: jellyfinLyricsFixture)])
+        let library = JellyfinLibrary(connection: lyricsConnection(trackLyrics: false), transport: transport)
+        let lyrics = try #require(try await library.lyrics(itemId: "song-1", allstarrRich: true, richTransport: transport))
+        #expect(lyrics.sourceName == "your server")
+        let requests = await transport.requests
+        #expect(requests.map(\.operationID) == ["GetLyrics"])
+    }
+
     @Test(arguments: [LyricsTestReply(status: .notFound), .init(json: #"{"Lyrics":[]}"#), .init(json: #"{"Lyrics":[{"Text":"   "}]}"#)])
     func noLyricsReturnsNil(reply: LyricsTestReply) async throws {
         let transport = LyricsTestTransport(replies: [.init(status: .notFound), reply])
@@ -230,8 +241,12 @@ struct LyricsTests {
     }
 }
 
-private func lyricsConnection() -> JellyfinConnection {
-    JellyfinConnection(baseURL: URL(string: "https://music.example/jellyfin")!, authorization: "test-authorization", deviceId: "device-1", userId: "user-1", isAllstarr: true)
+/// A connection to a server that announces a song's lyrics on v2, unless `trackLyrics` is off.
+private func lyricsConnection(trackLyrics: Bool = true) -> JellyfinConnection {
+    JellyfinConnection(
+        baseURL: URL(string: "https://music.example/jellyfin")!, authorization: "test-authorization", deviceId: "device-1",
+        userId: "user-1", isAllstarr: true, allstarrTrackLyrics: trackLyrics
+    )
 }
 
 struct LyricsTestReply: Sendable {

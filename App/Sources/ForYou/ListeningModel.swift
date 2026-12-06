@@ -5,9 +5,9 @@ import ServerKit
 
 extension ForYouSourceID {
     /// The listener's stats and yearly Recap.
-    var supportsStats: Bool { home.isAllstarr == true && capabilities?.supports(.stats) == true }
+    var supportsStats: Bool { home.isAllstarr == true && capabilities?.supports(.v2Stats) == true }
     /// The listener's taste and sound.
-    var supportsTaste: Bool { home.isAllstarr == true && capabilities?.supports(.taste) == true }
+    var supportsTaste: Bool { home.isAllstarr == true && capabilities?.supports(.v2Taste) == true }
     var supportsListening: Bool { supportsStats || supportsTaste }
 }
 

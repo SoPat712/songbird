@@ -1,8 +1,6 @@
 import SongbirdModels
 import Foundation
-import HTTPTypes
 import Observation
-import OpenAPIRuntime
 @testable import ServerKit
 import Synchronization
 import Testing
@@ -91,7 +89,9 @@ struct ItemFactsObservationTests {
     }
 
     @Test func reconnectsRefreshTheLibraryAtMostOncePerInterval() async throws {
-        let store = ItemFactsStore(service: service(ObservedFactsTransport()))
+        let transport = ObservedFactsTransport()
+        defer { withExtendedLifetime(transport) {} }
+        let store = ItemFactsStore(service: service(transport))
         store.resyncRefreshInterval = .milliseconds(300)
         let initial = store.libraryRevision
 
@@ -117,7 +117,9 @@ struct ItemFactsObservationTests {
 
     /// An open mix page, or the playlist it's published as, reloads when allstarr changes the mix.
     @Test func aChangedMixCountsAgainstItsMixAndPlaylist() async throws {
-        let store = ItemFactsStore(service: service(ObservedFactsTransport()))
+        let transport = ObservedFactsTransport()
+        defer { withExtendedLifetime(transport) {} }
+        let store = ItemFactsStore(service: service(transport))
         #expect(store.mixChanges["daily"] == nil)
 
         await store.receive(.mixUpdated(mixId: "daily", playlistId: "playlist-daily"))
@@ -156,11 +158,11 @@ struct ItemFactsObservationTests {
     private func service(_ transport: ObservedFactsTransport) -> AllstarrService {
         AllstarrService(
             connection: JellyfinConnection(
-                baseURL: URL(string: "https://music.example")!, authorization: "test-token",
+                baseURL: transport.server.address, authorization: "test-token",
                 deviceId: "facts-device", userId: "listener", isAllstarr: true
             ),
-            capabilities: AllstarrCapabilities(serverVersion: "1", apiVersion: 1, features: ["itemDetails": true]),
-            transport: transport
+            capabilities: AllstarrCapabilities(serverVersion: "2", apiVersion: 2, features: ["v2TracksFacts": true]),
+            session: transport.server.session
         )
     }
 
@@ -192,13 +194,29 @@ private final class ObservationCount: Sendable {
     func increment() { count.withLock { $0 += 1 } }
 }
 
-private actor ObservedFactsTransport: ClientTransport {
+/// Songs' facts for these tests, answered by v2's facts read.
+private final class ObservedFactsTransport: Sendable {
+    let server: AllstarrTestServer
+    private let state: ObservedFactsState
+
+    init(keep: String = "none", gate: ObservedFactsGate? = nil) {
+        let state = ObservedFactsState(keep: keep, gate: gate)
+        self.state = state
+        server = AllstarrTestServer { await state.answer($0.ids) }
+    }
+
+    var ids: [String] { get async { await state.ids } }
+
+    func waitForIDs(_ total: Int) async { await state.waitForIDs(total) }
+}
+
+private actor ObservedFactsState {
     private(set) var ids: [String] = []
     private let keep: String
     private let gate: ObservedFactsGate?
     private var waiters: [(Int, CheckedContinuation<Void, Never>)] = []
 
-    init(keep: String = "none", gate: ObservedFactsGate? = nil) {
+    init(keep: String, gate: ObservedFactsGate?) {
         self.keep = keep
         self.gate = gate
     }
@@ -208,26 +226,19 @@ private actor ObservedFactsTransport: ClientTransport {
         await withCheckedContinuation { waiters.append((total, $0)) }
     }
 
-    func send(
-        _ request: HTTPRequest, body: HTTPBody?, baseURL: URL, operationID: String
-    ) async throws -> (HTTPResponse, HTTPBody?) {
-        #expect(operationID == "getItemDetails")
-        struct Input: Decodable { let ids: [String] }
-        let data = try await Data(collecting: try #require(body), upTo: 1_000_000)
-        let requested = try JSONDecoder().decode(Input.self, from: data).ids
+    func answer(_ requested: [String]) async -> AllstarrTestServer.Reply {
         ids.append(contentsOf: requested)
         let ready = waiters.filter { $0.0 <= ids.count }
         waiters.removeAll { $0.0 <= ids.count }
         for (_, waiter) in ready { waiter.resume() }
         await gate?.wait()
-        let items = try requested.map { id in
-            let encoded = String(decoding: try JSONEncoder().encode(id), as: UTF8.self)
-            return #"{"id":\#(encoded),"isExternal":true,"canonicalRecordingId":null,"isrc":null,"provider":{"id":"orbit","name":"Orbit","iconUrl":"/providers/orbit/icon"},"audio":null,"explicit":false,"saved":true,"keep":{"state":"\#(keep)","progress":null},"match":null,"lyrics":{"available":false,"format":null,"source":null}}"#
-        }
-        let result = #"{"items":[\#(items.joined(separator: ","))],"missing":[]}"#
-        var response = HTTPResponse(status: .ok)
-        response.headerFields[.contentType] = "application/json"
-        return (response, HTTPBody(Data(result.utf8)))
+        return .tracks(requested.map { id in
+            AllstarrTestServer.track(id, [
+                "isExternal": true, "saved": true, "explicit": false,
+                "provider": ["id": "orbit", "name": "Orbit", "iconUrl": "/providers/orbit/icon"],
+                "keep": ["state": keep, "progress": NSNull()],
+            ])
+        })
     }
 }
 

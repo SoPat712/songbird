@@ -7,8 +7,8 @@ import Testing
 struct AllstarrDetectorTests {
     @Test func notFoundConfirmsPlainJellyfin() async throws {
         let server = ServerTestSession { request in
-            // v1's list first, then v2's session: a server with neither is plain Jellyfin.
-            #expect(["/allstarr/v1/capabilities", "/allstarr/v2/session"].contains(request.url?.path ?? ""))
+            // The session is the only request: a server without one is plain Jellyfin.
+            #expect(request.url?.path == "/allstarr/v2/session")
             #expect(request.value(forHTTPHeaderField: "Authorization") == "test-authorization")
             return try accountRefreshResponse(request, status: 404)
         }
@@ -406,9 +406,7 @@ private actor AccountRefreshReplies {
             }
             return try accountRefreshResponse(request, body: #"{"Id":"server-1","ServerName":"Home"}"#)
         }
-        // A server whose v1 list answers 404 is asked for its session before it counts as plain Jellyfin.
-        if request.url?.path == "/allstarr/v2/session" { return try accountRefreshResponse(request, status: 404) }
-        #expect(request.url?.path == "/allstarr/v1/capabilities")
+        #expect(request.url?.path == "/allstarr/v2/session")
         let reply = self.reply
         let pause = self.pause
         self.pause = nil
@@ -420,7 +418,7 @@ private actor AccountRefreshReplies {
         case .capabilities:
             return try accountRefreshResponse(
                 request,
-                body: #"{"serverVersion":"1.9.0","apiVersion":1,"features":{"titleMarkers":true}}"#
+                body: #"{"serverVersion":"1.9.0","features":{"tracks":true},"library":null,"libraryAdditions":null}"#
             )
         case .notFound:
             return try accountRefreshResponse(request, status: 404)

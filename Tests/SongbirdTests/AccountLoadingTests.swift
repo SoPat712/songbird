@@ -55,10 +55,10 @@ struct AccountLoadingTests {
         await release.open()
         await first.value
         await second.value
-        // The probe, v1's capability list, and the session a server without that list is asked for.
-        #expect(await requests.count == 3)
+        // The probe, and the session that says the server has no allstarr.
+        #expect(await requests.count == 2)
         await manager.load()
-        #expect(await requests.count == 3)
+        #expect(await requests.count == 2)
     }
 }
 

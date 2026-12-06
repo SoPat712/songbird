@@ -93,16 +93,30 @@ public struct ServerProbe: ServerProbing {
         }
         if let jellyfin {
             let advertised = jellyfin.productName.localizedCaseInsensitiveContains("allstarr")
-            let capabilities = try? await AllstarrDetector(session: session).capabilities(
-                at: address, authorization: "", securityPolicy: securityPolicy, customHeaders: customHeaders
-            )
+            // allstarr's session answers a listener, so before sign-in a server that has it may refuse the look (401
+            // or 403) rather than answer it; only a missing route, or no answer, is plain Jellyfin. The product name
+            // can be anything.
+            let capabilities: AllstarrCapabilities?
+            let refusesUnsignedSession: Bool
+            do {
+                capabilities = try await AllstarrDetector(session: session).capabilities(
+                    at: address, authorization: "", securityPolicy: securityPolicy, customHeaders: customHeaders
+                )
+                refusesUnsignedSession = false
+            } catch AllstarrServiceError.server(let statusCode, _, _) where statusCode == 401 || statusCode == 403 {
+                capabilities = nil
+                refusesUnsignedSession = true
+            } catch {
+                capabilities = nil
+                refusesUnsignedSession = false
+            }
             try Task.checkCancellation()
             let summary = advertised ? ServerSummary(
                 id: jellyfin.summary.id, name: jellyfin.summary.name,
                 version: capabilities?.serverVersion ?? jellyfin.summary.version, address: address
             ) : jellyfin.summary
             return DetectedMusicServer(
-                summary: summary, kind: advertised || capabilities != nil ? .allstarr : .jellyfin,
+                summary: summary, kind: advertised || capabilities != nil || refusesUnsignedSession ? .allstarr : .jellyfin,
                 productName: jellyfin.productName
             )
         }

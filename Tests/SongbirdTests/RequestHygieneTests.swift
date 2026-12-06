@@ -24,7 +24,7 @@ struct RequestHygieneTests {
         }
         await windows.end()
         try await waitForFacts(store, (0..<30).map { "row-\($0)" })
-        var requests = await transport.requests(for: "getItemDetails")
+        var requests = await transport.requests(for: "tracksFacts")
         #expect(requests.count == 1)
         #expect(requests.first?.ids.count == 30)
 
@@ -35,7 +35,7 @@ struct RequestHygieneTests {
         }
         await windows.end()
         try await waitForFacts(store, (0..<250).map { "next-\($0)" })
-        requests = await transport.requests(for: "getItemDetails")
+        requests = await transport.requests(for: "tracksFacts")
         #expect(requests.count == 4)
         #expect(requests.allSatisfy { $0.ids.count <= 100 })
         #expect(Set(requests.dropFirst().flatMap(\.ids)).count == 250)
@@ -55,7 +55,7 @@ struct RequestHygieneTests {
         try await waitForFacts(store, ["on-the-way", "also-on-the-way"])
         await store.finishDetails()
 
-        let asked = await transport.requests(for: "getItemDetails").flatMap(\.ids)
+        let asked = await transport.requests(for: "tracksFacts").flatMap(\.ids)
         // A reconnect may have missed events, so the song loaded before it loads again; answers still on
         // their way were asked for after the gap and are current.
         #expect(asked.filter { $0 == "loaded" }.count == 2)
@@ -106,10 +106,11 @@ struct RequestHygieneTests {
     }
 
     @Test func aBriefTripOutOfTheAppKeepsTheEventStream() async throws {
-        let stream = HygieneEventServer()
         let transport = HygieneTransport()
+        let stream = HygieneEventServer(answering: transport)
         let store = ItemFactsStore(
-            service: hygieneService(transport, connection: stream.connection), eventsSession: stream.session
+            service: hygieneService(transport, connection: stream.connection, session: stream.session),
+            eventsSession: stream.session
         )
         store.request(["marker"])
         try await waitForFacts(store, ["marker"])
@@ -148,10 +149,11 @@ struct RequestHygieneTests {
     }
 
     @Test func factsStayLoadedWhileTheEventStreamIsConnected() async throws {
-        let stream = HygieneEventServer()
         let transport = HygieneTransport()
+        let stream = HygieneEventServer(answering: transport)
         let store = ItemFactsStore(
-            service: hygieneService(transport, connection: stream.connection), eventsSession: stream.session
+            service: hygieneService(transport, connection: stream.connection, session: stream.session),
+            eventsSession: stream.session
         )
         let start = ContinuousClock.now
         store.clock = { start }
@@ -170,7 +172,7 @@ struct RequestHygieneTests {
         store.clock = { start.advanced(by: .seconds(3_600)) }
         store.request(["song"])
         #expect(store.detailsCompletion == nil)
-        #expect(await transport.requests(for: "getItemDetails").flatMap(\.ids).filter { $0 == "song" }.count == 1)
+        #expect(await transport.requests(for: "tracksFacts").flatMap(\.ids).filter { $0 == "song" }.count == 1)
         store.setActive(false)
     }
 
@@ -192,11 +194,11 @@ struct RequestHygieneTests {
     }
 
     @Test func aSongAllstarrDoesNotKnowHasNoAppearances() async throws {
-        let transport = HygieneTransport(status: { $0 == "getItemAppearances" ? .notFound : .ok })
+        let transport = HygieneTransport(status: { $0 == "appearances" ? .notFound : .ok })
         let service = hygieneService(transport)
         let appearances = try await service.appearances(of: "ext-deezer-song-404")
         #expect(appearances.isEmpty)
-        #expect(await transport.requests(for: "getItemAppearances").count == 1)
+        #expect(await transport.requests(for: "appearances").count == 1)
     }
 
     @Test func identicalReadsOnTheirWayShareOneRequest() async throws {
@@ -211,11 +213,11 @@ struct RequestHygieneTests {
         await transport.open()
         _ = try await first.value
         _ = try await second.value
-        #expect(await transport.requests(for: "listMixes").count == 1)
+        #expect(await transport.requests(for: "mixes").count == 1)
 
         // A different read is its own request.
         _ = try await home.mixes(timeZoneId: "Europe/Paris")
-        #expect(await transport.requests(for: "listMixes").count == 2)
+        #expect(await transport.requests(for: "mixes").count == 2)
     }
 
     @Test func aCancelledCallerStopsWaitingButLeavesTheRequestToTheOthers() async throws {
@@ -231,7 +233,7 @@ struct RequestHygieneTests {
         await transport.open()
         let inbox = try await staying.value
         #expect(inbox.releases.isEmpty && inbox.followedArtists.isEmpty)
-        #expect(await transport.requests(for: "listReleases").count == 1)
+        #expect(await transport.requests(for: "releases").count == 1)
         #expect(await transport.cancelled.isEmpty)
     }
 
@@ -244,12 +246,12 @@ struct RequestHygieneTests {
         caller.cancel()
         await #expect(throws: CancellationError.self) { try await caller.value }
         await transport.waitForCancellations(1)
-        #expect(await transport.cancelled == ["getItemAppearances"])
+        #expect(await transport.cancelled == ["appearances"])
 
         // The next caller asks again rather than joining the cancelled request.
         await transport.open()
         #expect(try await service.appearances(of: "album").isEmpty)
-        #expect(await transport.requests(for: "getItemAppearances").count == 2)
+        #expect(await transport.requests(for: "appearances").count == 2)
     }
 
     @Test func aStreamAwayLongEnoughToMissEventsReloads() async throws {
@@ -294,27 +296,33 @@ struct RequestHygieneTests {
     }
 }
 
-private let hygieneConnection = JellyfinConnection(
-    baseURL: URL(string: "https://hygiene.example/jellyfin")!,
-    authorization: #"MediaBrowser Client="Songbird", DeviceId="hygiene-device", Token="hygiene-token""#,
-    deviceId: "hygiene-device", userId: "hygiene-listener", isAllstarr: true
-)
+private func hygieneConnection(at address: URL) -> JellyfinConnection {
+    JellyfinConnection(
+        baseURL: address,
+        authorization: #"MediaBrowser Client="Songbird", DeviceId="hygiene-device", Token="hygiene-token""#,
+        deviceId: "hygiene-device", userId: "hygiene-listener", isAllstarr: true
+    )
+}
 
-/// Everything except playback, whose retries would add requests these tests don't count.
-/// Every feature these request tests are about. Library additions stay off: their list load would keep a finished
-/// test's store, and its event stream, alive while it retries against a host that isn't there (LibraryAdditionsTests
-/// cover that load).
+/// Every feature these request tests are about. Playback stays off, whose retries would add requests these tests
+/// don't count, and so do library additions: their list load would keep a finished test's store, and its event
+/// stream, alive while it retries against a host that isn't there (LibraryAdditionsTests cover that load).
 private let hygieneCapabilities = AllstarrCapabilities(
-    serverVersion: "1", apiVersion: 1,
+    serverVersion: "2", apiVersion: 2,
     features: Dictionary(uniqueKeysWithValues: AllstarrCapabilities.Feature.allCases
-        .filter { $0 != .playback && $0 != .libraryAdditions && !allstarrOwnReaderFeatures.contains($0) }
+        .filter { ![.playback, .v2PlaybackRequestStatus, .libraryAdditions, .v2LibraryAdditions].contains($0) }
         .map { ($0.rawValue, true) })
 )
 
+/// A service whose generated-client calls reach `transport`, and whose own v2 reads reach it through `session`
+/// (its server's, unless another server forwards them).
 private func hygieneService(
-    _ transport: HygieneTransport, connection: JellyfinConnection = hygieneConnection
+    _ transport: HygieneTransport, connection: JellyfinConnection? = nil, session: URLSession? = nil
 ) -> AllstarrService {
-    AllstarrService(connection: connection, capabilities: hygieneCapabilities, transport: transport)
+    AllstarrService(
+        connection: connection ?? hygieneConnection(at: transport.server.address), capabilities: hygieneCapabilities,
+        transport: transport, session: session ?? transport.server.session
+    )
 }
 
 /// Ends each details window when the test says so; an early end is kept for the next wait.
@@ -335,13 +343,27 @@ private actor HygieneWindows {
     }
 }
 
-/// An allstarr server that records each request, answers when open, and notices when Songbird cancels one.
+/// An allstarr server that records each request, answers when open, and notices when Songbird cancels one. The
+/// generated client's calls come through `send`, the service's own v2 reads through `server`; each is recorded by its
+/// operation ("tracksFacts", "mixes", "releases" and "appearances" for v2's).
 private actor HygieneTransport: ClientTransport {
     struct Request: Sendable {
         let operationID: String
         let path: String
         let ids: [String]
     }
+
+    private final class Owner: @unchecked Sendable {
+        private let lock = Mutex(())
+        private weak var target: HygieneTransport?
+
+        var transport: HygieneTransport? {
+            get { lock.withLock { _ in target } }
+            set { lock.withLock { _ in target = newValue } }
+        }
+    }
+
+    nonisolated let server: ServerTestSession
 
     private(set) var all: [Request] = []
     private(set) var cancelled: [String] = []
@@ -353,6 +375,35 @@ private actor HygieneTransport: ClientTransport {
 
     init(status: @escaping @Sendable (String) -> HTTPResponse.Status = { _ in .ok }) {
         self.status = status
+        let owner = Owner()
+        server = ServerTestSession { request in
+            guard let transport = owner.transport else { throw URLError(.cancelled) }
+            let (status, body) = try await transport.answer(request)
+            let url = try #require(request.url)
+            let response = try #require(HTTPURLResponse(
+                url: url, statusCode: status, httpVersion: "HTTP/1.1", headerFields: ["Content-Type": "application/json"]
+            ))
+            return (response, Data(body.utf8))
+        }
+        owner.transport = self
+    }
+
+    /// One of the service's own v2 reads, named by its route.
+    func answer(_ request: URLRequest) async throws -> (status: Int, body: String) {
+        let url = try #require(request.url)
+        let path = url.path(percentEncoded: false)
+        let query = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+        let ids = query.first { $0.name == "ids" }?.value?.split(separator: ",").map(String.init) ?? []
+        let operationID = switch path {
+        case _ where path.hasSuffix("/allstarr/v2/tracks/facts"): "tracksFacts"
+        case _ where path.hasSuffix("/allstarr/v2/mixes"): "mixes"
+        case _ where path.hasSuffix("/allstarr/v2/releases"): "releases"
+        case _ where path.hasSuffix("/appearances"): "appearances"
+        default: path
+        }
+        let status = try await record(Request(operationID: operationID, path: path, ids: ids))
+        guard status == .ok else { return (Int(status.code), #"{"code":"not_found","error":"Unknown item."}"#) }
+        return (200, Self.body(for: operationID, ids: ids))
     }
 
     func requests(for operationID: String) -> [Request] {
@@ -388,10 +439,19 @@ private actor HygieneTransport: ClientTransport {
     func send(
         _ request: HTTPRequest, body: HTTPBody?, baseURL: URL, operationID: String
     ) async throws -> (HTTPResponse, HTTPBody?) {
-        struct IDs: Decodable { let ids: [String] }
-        let data = if let body { try await Data(collecting: body, upTo: 1_000_000) } else { Data() }
-        let ids = (try? JSONDecoder().decode(IDs.self, from: data))?.ids ?? []
-        all.append(Request(operationID: operationID, path: request.path ?? "", ids: ids))
+        let status = try await record(Request(operationID: operationID, path: request.path ?? "", ids: []))
+        var response = HTTPResponse(status: status)
+        response.headerFields[.contentType] = "application/json"
+        guard status == .ok else {
+            return (response, HTTPBody(Data(#"{"code":"not_found","error":"Unknown item."}"#.utf8)))
+        }
+        return (response, HTTPBody(Data(Self.body(for: operationID, ids: []).utf8)))
+    }
+
+    /// Records a request and waits while the server is closed; the status it is to be answered with.
+    private func record(_ request: Request) async throws -> HTTPResponse.Status {
+        let operationID = request.operationID
+        all.append(request)
         let waiting = requestWaiters
         requestWaiters = []
         for (condition, continuation) in waiting {
@@ -408,13 +468,7 @@ private actor HygieneTransport: ClientTransport {
             }
             try Task.checkCancellation()
         }
-        let status = status(operationID)
-        var response = HTTPResponse(status: status)
-        response.headerFields[.contentType] = "application/json"
-        guard status == .ok else {
-            return (response, HTTPBody(Data(#"{"code":"not_found","error":"Unknown item."}"#.utf8)))
-        }
-        return (response, HTTPBody(Data(Self.body(for: operationID, ids: ids).utf8)))
+        return status(operationID)
     }
 
     private func cancel(_ id: UUID, operationID: String) {
@@ -427,21 +481,23 @@ private actor HygieneTransport: ClientTransport {
 
     private static func body(for operationID: String, ids: [String]) -> String {
         switch operationID {
-        case "getItemDetails":
-            let items = ids.map { id in
-                #"{"id":"\#(id)","isExternal":true,"canonicalRecordingId":null,"isrc":null,"provider":{"id":"orbit","name":"Orbit","iconUrl":null},"audio":null,"explicit":false,"saved":false,"keep":{"state":"none","progress":null},"match":null,"lyrics":{"available":true,"format":"line","source":"server"}}"#
-            }
-            return #"{"items":[\#(items.joined(separator: ","))],"missing":[]}"#
+        case "tracksFacts":
+            return AllstarrTestServer.Reply.tracks(ids.map { id in
+                AllstarrTestServer.track(id, [
+                    "isExternal": true, "explicit": false, "provider": ["id": "orbit", "name": "Orbit"],
+                    "lyrics": ["available": true, "format": "line", "source": "server"],
+                ])
+            }).body
         case "getLyricsSources":
             return #"{"sources":[],"chosen":null,"revision":{"personal":null,"household":null}}"#
         case "getItemMatch":
             return #"{"state":"matched","confidence":0.98,"authority":"personal","current":null,"candidates":[],"revision":"match-1"}"#
-        case "listMixes":
+        case "mixes":
             return #"{"mixes":[]}"#
-        case "listReleases":
+        case "releases":
             return #"{"releases":[],"followedArtists":[]}"#
-        case "getItemAppearances":
-            return #"{"itemId":"album","songCount":0,"appearances":[]}"#
+        case "appearances":
+            return #"{"trackId":"album","songCount":0,"appearances":[]}"#
         default:
             return "{}"
         }
@@ -461,9 +517,10 @@ private final class HygieneEventServer: Sendable {
     let address: URL
     private let box: HygieneEventBox
 
-    init(reply: @escaping @Sendable (Int) -> Reply = { _ in Reply() }) {
+    /// `answering` takes the service's other v2 reads (songs' facts), which go to the same address as the stream.
+    init(answering transport: HygieneTransport? = nil, reply: @escaping @Sendable (Int) -> Reply = { _ in Reply() }) {
         address = URL(string: "https://\(UUID().uuidString.lowercased()).events.test")!
-        box = HygieneEventBox(reply: reply)
+        box = HygieneEventBox(transport: transport, reply: reply)
         HygieneStreamProtocol.register(box, for: address.host()!)
         let configuration = URLSessionConfiguration.ephemeral
         configuration.protocolClasses = [HygieneStreamProtocol.self]
@@ -479,10 +536,7 @@ private final class HygieneEventServer: Sendable {
     var cancellations: Int { box.state.withLock { $0.cancellations } }
 
     var connection: JellyfinConnection {
-        JellyfinConnection(
-            baseURL: address, authorization: hygieneConnection.authorization,
-            deviceId: hygieneConnection.deviceId, userId: hygieneConnection.userId, isAllstarr: true
-        )
+        hygieneConnection(at: address)
     }
 
     func open() async { await box.gate.open() }
@@ -499,9 +553,11 @@ private final class HygieneEventBox: Sendable {
 
     let state = Mutex(State())
     let gate = HygieneGate()
+    let transport: HygieneTransport?
     let reply: @Sendable (Int) -> HygieneEventServer.Reply
 
-    init(reply: @escaping @Sendable (Int) -> HygieneEventServer.Reply) {
+    init(transport: HygieneTransport?, reply: @escaping @Sendable (Int) -> HygieneEventServer.Reply) {
+        self.transport = transport
         self.reply = reply
     }
 
@@ -570,8 +626,21 @@ private final class HygieneStreamProtocol: URLProtocol, @unchecked Sendable {
             client?.urlProtocol(self, didFailWithError: URLError(.badURL))
             return
         }
+        let request = request
         let task = Task { @Sendable [self] in
             do {
+                if !url.path(percentEncoded: false).hasSuffix("/events") {
+                    let transport = try #require(box.transport)
+                    let (status, body) = try await transport.answer(request)
+                    let response = HTTPURLResponse(
+                        url: url, statusCode: status, httpVersion: "HTTP/1.1", headerFields: ["Content-Type": "application/json"]
+                    )!
+                    client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+                    client?.urlProtocol(self, didLoad: Data(body.utf8))
+                    loading.withLock { $0.finished = true }
+                    client?.urlProtocolDidFinishLoading(self)
+                    return
+                }
                 let reply = try await box.connect()
                 try Task.checkCancellation()
                 let response = HTTPURLResponse(

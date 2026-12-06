@@ -80,8 +80,8 @@ public enum DownloadQuality: String, CaseIterable, Codable, Sendable {
 
 public extension AllstarrCapabilities {
     /// Whether downloads go through Allstarr's playback resolver, which converts a download once into a file that
-    /// a dropped connection can pick up again. A test build held on v1 keeps the older stream route.
-    var resolvesDownloads: Bool { supports(.v2ResumableDownloads) && !Self.staysOnV1 }
+    /// a dropped connection can pick up again.
+    var resolvesDownloads: Bool { supports(.v2ResumableDownloads) }
 }
 
 /// Download preferences belonging to one signed-in account.

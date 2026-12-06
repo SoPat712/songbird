@@ -6,14 +6,14 @@ import SongbirdModels
 /// Where a call the generated client writes for `/allstarr/v1` goes on v2, for the calls the two versions answer in
 /// the same shape (compared in allstarr's two specifications, 2026-11-19): only the route differs, so the request is
 /// sent to v2's and everything that reads the answer stays as it is. A call moves only where the server's session
-/// announces its v2 feature, so an older server keeps getting v1.
+/// announces its v2 feature; allstarr has no v1 routes any more, so a call that doesn't move is never sent.
 enum AllstarrV2Routes {
     struct Route: Equatable {
         var method: HTTPRequest.Method
         var path: String
     }
 
-    /// The v2 route for a v1 call, or nil when the call stays where it is. `path` is the request's path with its
+    /// The v2 route for a v1 call, or nil when it has none on this server. `path` is the request's path with its
     /// query, as the client wrote it.
     static func moved(
         method: HTTPRequest.Method, path: String, supports: (AllstarrCapabilities.Feature) -> Bool
@@ -56,7 +56,8 @@ enum AllstarrV2Routes {
     }
 }
 
-/// Sends the generated client's v1 calls that have moved to their v2 routes (`AllstarrV2Routes`).
+/// Sends the generated client's v1 calls to their v2 routes (`AllstarrV2Routes`). Callers check the feature before
+/// calling; a v1 call with no v2 route here fails as a route the server doesn't have, without being sent.
 struct AllstarrV2RouteMiddleware: ClientMiddleware {
     let capabilities: AllstarrCapabilities?
 
@@ -64,12 +65,10 @@ struct AllstarrV2RouteMiddleware: ClientMiddleware {
         _ request: HTTPRequest, body: HTTPBody?, baseURL: URL, operationID: String,
         next: @Sendable (HTTPRequest, HTTPBody?, URL) async throws -> (HTTPResponse, HTTPBody?)
     ) async throws -> (HTTPResponse, HTTPBody?) {
-        guard let capabilities, !AllstarrCapabilities.staysOnV1, let path = request.path,
-              let moved = AllstarrV2Routes.moved(
-                  method: request.method, path: path,
-                  supports: { capabilities.supports($0) && !AllstarrV2Hold.holds($0) }
-              )
-        else { return try await next(request, body, baseURL) }
+        guard let path = request.path, path.contains("/allstarr/v1/") else { return try await next(request, body, baseURL) }
+        guard let capabilities,
+              let moved = AllstarrV2Routes.moved(method: request.method, path: path, supports: capabilities.supports)
+        else { throw AllstarrServiceError.notFound }
         var request = request
         request.method = moved.method
         request.path = moved.path

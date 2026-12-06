@@ -86,7 +86,7 @@ private func tokenCacheFixture(token: String?) throws -> (
     let server = ServerTestSession { request in
         let url = try #require(request.url)
         let body = url.path(percentEncoded: false) == "/System/Info/Public"
-            ? #"{"Id":"server"}"# : #"{"serverVersion":"1","apiVersion":1,"features":{"itemDetails":true}}"#
+            ? #"{"Id":"server"}"# : #"{"serverVersion":"1","features":{"tracksFacts":true}}"#
         let response = try #require(HTTPURLResponse(
             url: url, statusCode: 200, httpVersion: nil, headerFields: ["Content-Type": "application/json"]
         ))

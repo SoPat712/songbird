@@ -150,8 +150,8 @@ struct AllstarrLibraryAdditionsDecodingTests {
 struct AllstarrLibraryAdditionsRouteTests {
     @Test func cancelReadsTheSameAdditionShapeWithoutSendingABody() async throws {
         let server = ServerTestSession { request in
-            #expect(request.httpMethod == "POST")
-            #expect(request.url?.path(percentEncoded: false).hasSuffix("/library/additions/entry/cancel") == true)
+            #expect(request.httpMethod == "DELETE")
+            #expect(request.url?.path(percentEncoded: false) == "/allstarr/v2/library/additions/entry")
             #expect(request.httpBody == nil && request.httpBodyStream == nil)
             return try libraryResponse(request, body: #"""
             {"id":"entry","itemId":"ext-allstarr-song-canonical","unit":"song","state":"cancelled","reason":null}
@@ -189,7 +189,7 @@ struct AllstarrLibraryAdditionsRouteTests {
             }
         }
         defer { withExtendedLifetime(server) {} }
-        let routes = AllstarrLibraryAdditions(connection: libraryTestConnection(server), usesV2: true, session: server.session)
+        let routes = AllstarrLibraryAdditions(connection: libraryTestConnection(server), session: server.session)
 
         let listed = try #require(try await routes.list().first)
         #expect(listed.itemId == "trk_sZXh0LXNvbmc" && listed.requestedItemId == "alb_ZXh0LWFsYnVt")
@@ -225,7 +225,7 @@ struct AllstarrLibraryAdditionsRouteTests {
             try libraryResponse(request, body: #"{"code":"conflict","error":"The release's details could not be read."}"#, status: status)
         }
         defer { withExtendedLifetime(server) {} }
-        let routes = AllstarrLibraryAdditions(connection: libraryTestConnection(server), usesV2: true, session: server.session)
+        let routes = AllstarrLibraryAdditions(connection: libraryTestConnection(server), session: server.session)
         let error = AllstarrServiceError.server(statusCode: status, code: "conflict", message: "The release's details could not be read.")
         await #expect(throws: error) { try await routes.add(itemId: "ext-song", unit: .album, idempotencyKey: "key") }
     }
@@ -300,7 +300,7 @@ struct ItemFactsLibraryAdditionsTests {
         store.use(accountId: nil, connection: nil, capabilities: nil)
     }
 
-    /// With the session's `libraryAdditions`, the store adds and cancels on v2 (once the hold on it is lifted).
+    /// With the session's `libraryAdditions`, the store adds and cancels on v2's routes.
     @Test func theStoreTakesV2sRoutesWhereTheServerAnnouncesThem() async throws {
         let seen = Mutex<[String]>([])
         let server = ServerTestSession { request in
@@ -308,18 +308,15 @@ struct ItemFactsLibraryAdditionsTests {
             seen.withLock { $0.append("\(request.httpMethod ?? "") \(path)") }
             // The list the store reloads after each write stays out of this: what the receipts said is what's checked.
             if request.httpMethod == "GET" { throw URLError(.notConnectedToInternet) }
-            let state = request.httpMethod == "POST" && !path.hasSuffix("/cancel") ? "adding" : "cancelled"
+            let state = request.httpMethod == "POST" ? "adding" : "cancelled"
             return try libraryResponse(request, body: #"""
             {"id":"entry","itemId":"trk_sZXh0LXNvbmc","unit":"song","state":"\#(state)","reason":"","aliases":["ext-song"]}
             """#, status: request.httpMethod == "POST" ? 202 : 200)
         }
         defer { withExtendedLifetime(server) {} }
-        var capabilities = libraryCapabilities()
-        capabilities.features["v2LibraryAdditions"] = true
         let service = AllstarrService(
-            connection: libraryTestConnection(server), capabilities: capabilities, transport: NoRequestsTransport()
+            connection: libraryTestConnection(server), capabilities: libraryCapabilities(), transport: NoRequestsTransport()
         )
-        let usesV2 = service.usesV2(.v2LibraryAdditions)
         let store = ItemFactsStore(service: service)
         store.librarySession = server.session
 
@@ -333,8 +330,27 @@ struct ItemFactsLibraryAdditionsTests {
         #expect(store.libraryState(for: "ext-tapped")?.state == .notAdded)
 
         let writes = seen.withLock { $0.filter { !$0.hasPrefix("GET") } }
-        let base = usesV2 ? "/allstarr/v2/library/additions" : "/allstarr/v1/library/additions"
-        #expect(writes == ["POST \(base)", usesV2 ? "DELETE \(base)/entry" : "POST \(base)/entry/cancel"])
+        #expect(writes == ["POST /allstarr/v2/library/additions", "DELETE /allstarr/v2/library/additions/entry"])
+        store.use(accountId: nil, connection: nil, capabilities: nil)
+    }
+
+    /// Adds go to v2's routes only: a server whose session doesn't announce them is sent nothing, and adding is
+    /// unavailable as on a plain server.
+    @Test func aServerWithoutV2AddsIsSentNothing() async throws {
+        let server = ServerTestSession { request in
+            Issue.record("sent \(request.httpMethod ?? "") \(request.url?.path ?? "")")
+            return try libraryResponse(request, body: "[]")
+        }
+        defer { withExtendedLifetime(server) {} }
+        let store = ItemFactsStore(service: AllstarrService(
+            connection: libraryTestConnection(server),
+            capabilities: AllstarrCapabilities(serverVersion: "2", apiVersion: 2, features: ["libraryAdditions": true]),
+            transport: NoRequestsTransport()
+        ))
+        store.librarySession = server.session
+
+        #expect(try await store.addToLibrary("ext-tapped", unit: .song) == nil)
+        #expect(store.libraryState(for: "ext-tapped") == nil)
         store.use(accountId: nil, connection: nil, capabilities: nil)
     }
 
@@ -348,7 +364,7 @@ struct ItemFactsLibraryAdditionsTests {
         defer { withExtendedLifetime(server) {} }
         let sentence = "Choose and confirm a naming pattern in library settings before adding songs."
         let capabilities = try JSONDecoder().decode(AllstarrCapabilities.self, from: Data(#"""
-        {"serverVersion":"2","apiVersion":2,"features":{"libraryAdditions":true},
+        {"serverVersion":"2","apiVersion":2,"features":{"libraryAdditions":true,"v2LibraryAdditions":true},
          "libraryAdditions":{"canAddDirectly":true,"requiresApproval":false,"defaultUnit":"album","setupNeeded":"\#(sentence)"}}
         """#.utf8))
         #expect(capabilities.libraryAdditions?.setupNeeded == sentence)
@@ -867,7 +883,7 @@ private func libraryService(connection: JellyfinConnection = libraryConnection) 
 
 private func libraryCapabilities(version: String = "1") -> AllstarrCapabilities {
     AllstarrCapabilities(
-        serverVersion: version, apiVersion: 1, features: ["libraryAdditions": true],
+        serverVersion: version, apiVersion: 2, features: ["libraryAdditions": true, "v2LibraryAdditions": true],
         libraryAdditions: AllstarrCapabilities.LibraryAdditions(canAddDirectly: false, requiresApproval: true)
     )
 }

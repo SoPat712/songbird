@@ -2,6 +2,7 @@ import Foundation
 import HTTPTypes
 @testable import ServerKit
 import SongbirdModels
+import Synchronization
 import Testing
 
 /// The generated client's v1 calls go to v2 where the server announces the feature, and nowhere else.
@@ -56,7 +57,7 @@ struct AllstarrV2RoutesTests {
         #expect(moved(.get, "/allstarr/v1/providers/deezer/icon", []) == nil)
     }
 
-    @Test func everythingElseStays() {
+    @Test func everythingElseHasNoV2Route() {
         let all = Set(AllstarrCapabilities.Feature.allCases)
         #expect(moved(.get, "/allstarr/v1/mixes", all) == nil)
         #expect(moved(.post, "/allstarr/v1/items/details", all) == nil)
@@ -65,10 +66,40 @@ struct AllstarrV2RoutesTests {
         #expect(moved(.get, "/allstarr/v2/tracks/x/match", all) == nil)
     }
 
-    @Test func aRouteMovesOnlyWhereTheServerAnnouncesIt() {
-        let old = AllstarrCapabilities(serverVersion: "1", apiVersion: 1, features: ["stats": true])
-        let new = AllstarrCapabilities(serverVersion: "1", apiVersion: 1, features: ["stats": true, "v2Stats": true])
-        #expect(old.route(.v2Stats, v2: "allstarr/v2/me/stats", v1: "allstarr/v1/me/stats") == "allstarr/v1/me/stats")
-        #expect(new.route(.v2Stats, v2: "allstarr/v2/me/stats", v1: "allstarr/v1/me/stats") == "allstarr/v2/me/stats")
+    /// allstarr has no v1 routes: the client's call goes to its v2 route where the server announces it, is never
+    /// sent anywhere else, and other routes pass through as they are.
+    @Test func theMiddlewareSendsNothingToV1() async throws {
+        let sent = Mutex<[String]>([])
+        let middleware = AllstarrV2RouteMiddleware(capabilities: AllstarrCapabilities(
+            serverVersion: "2", apiVersion: 2, features: ["v2TrackMatch": true]
+        ))
+        func send(_ method: HTTPRequest.Method, _ path: String) async throws {
+            let request = HTTPRequest(method: method, scheme: nil, authority: nil, path: path)
+            _ = try await middleware.intercept(
+                request, body: nil, baseURL: URL(string: "https://music.example")!, operationID: "test"
+            ) { request, _, _ in
+                sent.withLock { $0.append("\(request.method.rawValue) \(request.path ?? "")") }
+                return (HTTPResponse(status: .ok), nil)
+            }
+        }
+
+        try await send(.get, "/allstarr/v1/items/x/match")
+        try await send(.get, "/Items/x")
+        try await send(.get, "/allstarr/v2/tracks/x/facts")
+        for path in ["/allstarr/v1/items/x/lyrics/sources", "/allstarr/v1/mixes", "/allstarr/v1/items/details"] {
+            await #expect(throws: AllstarrServiceError.notFound) { try await send(.get, path) }
+        }
+        let unannounced = AllstarrV2RouteMiddleware(capabilities: nil)
+        await #expect(throws: AllstarrServiceError.notFound) {
+            _ = try await unannounced.intercept(
+                HTTPRequest(method: .get, scheme: nil, authority: nil, path: "/allstarr/v1/items/x/match"), body: nil,
+                baseURL: URL(string: "https://music.example")!, operationID: "test"
+            ) { _, _, _ in
+                sent.withLock { $0.append("unannounced") }
+                return (HTTPResponse(status: .ok), nil)
+            }
+        }
+
+        #expect(sent.withLock { $0 } == ["GET /allstarr/v2/tracks/x/match", "GET /Items/x", "GET /allstarr/v2/tracks/x/facts"])
     }
 }

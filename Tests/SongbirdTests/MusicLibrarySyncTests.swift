@@ -133,11 +133,7 @@ private final class MyLibrariesServer: Sendable {
         switch url.path(percentEncoded: false) {
         case "/System/Info/Public":
             return try reply(200, #"{"Id":"server","ServerName":"Home"}"#)
-        case "/allstarr/v1/capabilities":
-            let capabilities = AllstarrCapabilities(serverVersion: "2.0.0", apiVersion: 1, features: ["v2Tracks": true])
-            return try reply(200, String(decoding: try JSONEncoder().encode(capabilities), as: UTF8.self))
         case "/allstarr/v2/session":
-            // New features are announced here only.
             return try reply(200, #"""
             {"listener":{"id":"listener","name":"Listener"},"serverVersion":"2.0.0",
              "features":{"tracks":true,"myLibraries":\#(keepsChoice)}}

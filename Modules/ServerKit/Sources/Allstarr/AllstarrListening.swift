@@ -14,8 +14,9 @@ public struct AllstarrListening: Sendable {
         client = AllstarrJSONClient(connection: connection, session: session)
     }
 
-    public var supportsStats: Bool { connection.isAllstarr && capabilities?.supports(.stats) == true }
-    public var supportsTaste: Bool { connection.isAllstarr && capabilities?.supports(.taste) == true }
+    public var supportsStats: Bool { connection.isAllstarr && capabilities?.supports(.v2Stats) == true }
+    public var supportsTaste: Bool { connection.isAllstarr && capabilities?.supports(.v2Taste) == true }
+    public var supportsSound: Bool { connection.isAllstarr && capabilities?.supports(.v2Sound) == true }
 
     /// The listener's stats for `period`. `year` picks the calendar year for `.year`, which is also a Recap; days
     /// and hours follow `timeZone`. Nil when the server doesn't offer stats.
@@ -31,8 +32,7 @@ public struct AllstarrListening: Sendable {
                 : URLQueryItem(name: "period", value: period.rawValue),
         ]
         query.append(URLQueryItem(name: "timeZoneId", value: timeZone.identifier))
-        let path = capabilities?.liveRoute(.v2Stats, v2: "allstarr/v2/me/stats", v1: "allstarr/v1/me/stats") ?? "allstarr/v1/me/stats"
-        guard let answer = try await read(path, query: query, as: ListeningStatsAnswer.self) else {
+        guard let answer = try await read("allstarr/v2/me/stats", query: query, as: ListeningStatsAnswer.self) else {
             return nil
         }
         return answer.stats(period: period, year: period == .year ? year : nil, timeZone: timeZone, connection: connection)
@@ -41,16 +41,14 @@ public struct AllstarrListening: Sendable {
     /// What the listener has played lately and usually plays. Nil when the server doesn't offer taste.
     public func taste() async throws -> ListeningTaste? {
         guard supportsTaste else { return nil }
-        let path = capabilities?.liveRoute(.v2Taste, v2: "allstarr/v2/me/taste", v1: "allstarr/v1/me/taste") ?? "allstarr/v1/me/taste"
-        return try await read(path, as: ListeningTasteAnswer.self)?.taste(connection: connection)
+        return try await read("allstarr/v2/me/taste", as: ListeningTasteAnswer.self)?.taste(connection: connection)
     }
 
     /// How the listener's finished songs sound next to the library. Nil when the server doesn't offer it.
     public func sound() async throws -> ListeningSound? {
-        guard supportsTaste else { return nil }
+        guard supportsSound else { return nil }
         do {
-            let path = capabilities?.liveRoute(.v2Sound, v2: "allstarr/v2/me/sound", v1: "allstarr/v1/me/sound") ?? "allstarr/v1/me/sound"
-            let answer = try await client.get(path, as: ListeningSoundAnswer.self)
+            let answer = try await client.get("allstarr/v2/me/sound", as: ListeningSoundAnswer.self)
             return answer.sound()
         } catch AllstarrServiceError.notFound {
             return .needsListening
@@ -99,7 +97,7 @@ struct ListeningItemAnswer: Decodable, Sendable {
         }
         // v2 names a thing by its own id (`trk_…`, `art_…`, `alb_…`) and, beside it, by the id the app plays and opens
         // pages by: the media server's for something in the library, the older `ext-` id for something on a service.
-        // A v2 id on its own opens nothing here, so an entry that has only that keeps no id, as v1's entries had none.
+        // A v2 id on its own opens nothing here, so an entry that has only that keeps no id.
         let own = Self.openableID(in: fields)
         id = own ?? Self.unlessV2(fields.text("id", "itemId"))
         songId = own ?? Self.unlessV2(fields.text("songId", "trackId"))

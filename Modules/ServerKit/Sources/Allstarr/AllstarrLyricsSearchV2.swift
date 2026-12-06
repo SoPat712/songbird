@@ -1,10 +1,8 @@
 import Foundation
 import SongbirdModels
 
-/// The library's lyric search on v2 (`GET /allstarr/v2/search/lyrics`, session feature `lyricsSearch`): v1's hits,
-/// each naming its song by a V2Track where v1 gave the item's fields. Held on v1 (`AllstarrV2Hold`) until it times
-/// no slower: on 2026-11-19 v2 took 204–227 ms warm against v1's 81–106 (Allstarr, a real library), and Allstarr's
-/// 5b9e0ee9 (live since 2026-12-01) makes one media-server read where it made three.
+/// The library's lyric search on v2 (`GET /allstarr/v2/search/lyrics`, session feature `lyricsSearch`): the matching
+/// lines, each naming its song by a V2Track.
 enum AllstarrLyricsSearchV2 {
     static func request(q: String, limit: Int, connection: JellyfinConnection) throws -> URLRequest {
         var request = URLRequest(url: try connection.url(

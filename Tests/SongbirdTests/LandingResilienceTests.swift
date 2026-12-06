@@ -105,12 +105,9 @@ struct LandingResilienceTests {
 
     @Test(arguments: ["{}", #"{"code":"not_found","error":"Synthetic listeners cannot read mixes"}"#, ""])
     func allstarrNotFoundMeansEmptyMixesAndReleases(body: String) async throws {
-        let transport = LandingTransport { _ in (.notFound, body) }
-        let service = AllstarrService(
-            connection: landingConnection,
-            capabilities: AllstarrCapabilities(serverVersion: "1", apiVersion: 1, features: ["mixes": true, "releases": true]),
-            transport: transport
-        )
+        let server = AllstarrTestServer { _ in .init(status: 404, body: body) }
+        defer { withExtendedLifetime(server) {} }
+        let service = landingService(server)
         #expect(try await service.mixes().isEmpty)
         let releases = try await service.releases()
         #expect(releases.releases.isEmpty)
@@ -119,15 +116,26 @@ struct LandingResilienceTests {
 
     @Test(arguments: [401, 500, 503])
     func allstarrOtherFailuresStillThrow(status: Int) async {
-        let transport = LandingTransport { _ in (.init(code: status), "{}") }
-        let service = AllstarrService(
-            connection: landingConnection,
-            capabilities: AllstarrCapabilities(serverVersion: "1", apiVersion: 1, features: ["mixes": true, "releases": true]),
-            transport: transport
-        )
+        let server = AllstarrTestServer { _ in .init(status: status, body: "{}") }
+        defer { withExtendedLifetime(server) {} }
+        let service = landingService(server)
         await #expect(throws: (any Error).self) { _ = try await service.mixes() }
         await #expect(throws: (any Error).self) { _ = try await service.releases() }
     }
+}
+
+/// Mixes and releases, read from v2 at `server`.
+private func landingService(_ server: AllstarrTestServer) -> AllstarrService {
+    AllstarrService(
+        connection: JellyfinConnection(
+            baseURL: server.address, authorization: "test-authorization", deviceId: "device", userId: "listener",
+            isAllstarr: true
+        ),
+        capabilities: AllstarrCapabilities(
+            serverVersion: "2", apiVersion: 2, features: ["v2Mixes": true, "v2MixRows": true, "v2Releases": true]
+        ),
+        session: server.session
+    )
 }
 
 private let landingConnection = JellyfinConnection(

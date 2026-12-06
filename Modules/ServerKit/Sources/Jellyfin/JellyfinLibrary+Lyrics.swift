@@ -16,16 +16,15 @@ public extension JellyfinLibrary {
     /// Loads lyrics with an injectable transport for the rich route; Jellyfin uses the library's transport.
     func lyrics(itemId: String, allstarrRich: Bool, richTransport: any ClientTransport) async throws -> Lyrics? {
         try Task.checkCancellation()
-        if allstarrRich {
-            var middlewares: [any ClientMiddleware] = [
+        // allstarr's lyrics come from its v2 route (`AllstarrV2Routes`) where the server announces it; without it the
+        // song has Jellyfin's lyrics, as on a plain server.
+        if allstarrRich, connection.allstarrTrackLyrics {
+            let middlewares: [any ClientMiddleware] = [
                 JellyfinAuthenticationMiddleware(connection: connection), LyricsRichResponseMiddleware(),
-            ]
-            // Where the server announces lyrics on v2, the same call goes to its v2 route (`AllstarrV2Routes`).
-            if connection.allstarrTrackLyrics {
-                middlewares.append(AllstarrV2RouteMiddleware(capabilities: AllstarrCapabilities(
+                AllstarrV2RouteMiddleware(capabilities: AllstarrCapabilities(
                     serverVersion: "", apiVersion: 2, features: [AllstarrCapabilities.Feature.v2TrackLyrics.rawValue: true]
-                )))
-            }
+                )),
+            ]
             let richClient = AllstarrAPI.Client(
                 serverURL: connection.baseURL,
                 configuration: ServerDateTranscoder.configuration,

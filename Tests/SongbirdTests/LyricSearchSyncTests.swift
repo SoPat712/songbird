@@ -1,4 +1,3 @@
-import AllstarrAPI
 import SongbirdModels
 import Foundation
 import LyricsKit
@@ -32,26 +31,6 @@ struct LyricSearchSyncTests {
         #expect(!LyricSearchLine.needsLookup(for: hit))
         #expect(LyricSearchLine.startMs(for: hit, in: lyrics) == 12_345)
         #expect(LyricSearchLine.startMs(for: hit, in: nil) == 12_345)
-    }
-
-    @Test(arguments: [nil, false, true] as [Bool?])
-    func mappingPreservesOptionalSyncState(synced: Bool?) async {
-        let service = AllstarrService(
-            connection: JellyfinConnection(
-                baseURL: URL(string: "https://music.example")!, authorization: "test",
-                deviceId: "device", userId: "listener", isAllstarr: true
-            ),
-            capabilities: nil
-        )
-        let value = Components.Schemas.LyricsSearchResult(
-            itemId: "song", title: "Song", artist: "Artist", isExternal: false,
-            line: .init(text: "Floating above the clouds", synced: synced),
-            highlights: [], score: 1, source: .init(id: "stored", name: "Stored lyrics")
-        )
-
-        let mapped = await service.searchHit(value)
-
-        #expect(mapped.synced == synced)
     }
 
     private func hit(synced: Bool?, startMs: Int64? = nil) -> LyricSearchHit {

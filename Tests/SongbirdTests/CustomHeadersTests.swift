@@ -192,7 +192,7 @@ struct CustomHeadersConnectionTests {
         }
         defer { withExtendedLifetime(server) {} }
         let client = AllstarrJSONClient(connection: connection(isAllstarr: true, baseURL: server.address), session: server.session)
-        let preferences: AllstarrPreferences = try await client.get("allstarr/v1/preferences")
+        let preferences: AllstarrPreferences = try await client.get("allstarr/v2/me/preferences")
         #expect(preferences.heartAction == .addToLibrary)
     }
 

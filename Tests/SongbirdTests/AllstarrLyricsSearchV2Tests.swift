@@ -44,7 +44,7 @@ struct AllstarrLyricsSearchV2Tests {
 
     /// The search asks v2's resource with the line and the limit, signed in as the listener; it stays on v1 until
     /// timed against it.
-    @Test func theSearchAsksV2sResourceAndStaysHeldUntilTimed() throws {
+    @Test func theSearchAsksV2sResource() throws {
         let request = try AllstarrLyricsSearchV2.request(q: "brand new", limit: 20, connection: Self.connection())
         let url = try #require(request.url)
         let components = try #require(URLComponents(url: url, resolvingAgainstBaseURL: false))
@@ -52,7 +52,6 @@ struct AllstarrLyricsSearchV2Tests {
         #expect(components.queryItems?.first { $0.name == "q" }?.value == "brand new")
         #expect(components.queryItems?.first { $0.name == "limit" }?.value == "20")
         #expect(request.value(forHTTPHeaderField: "Authorization")?.contains("test-token") == true)
-        #expect(!AllstarrV2Hold.held.contains(.v2LyricsSearch))
     }
 
     private static func connection() -> JellyfinConnection {

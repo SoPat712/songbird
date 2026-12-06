@@ -77,7 +77,7 @@ struct AllstarrDiscoveryTests {
         #expect(appearances.map(\.playlistId) == ["library-playlist-9", "library-playlist-4"])
         #expect(appearances.map(\.songCount) == [1, 3])
         #expect(appearances[0].subtitle == "Made for you" && appearances[1].coverURL == nil)
-        // v1's mix routes take the dashed spelling of the same id.
+        // The older dashed spelling names the same mix.
         #expect(AllstarrMixID.dashed(appearances[0].id) == "01234567-89ab-cdef-0123-456789abcdef")
         #expect(AllstarrMixID.dashed("01234567-89ab-cdef-0123-456789abcdef") == "01234567-89ab-cdef-0123-456789abcdef")
         #expect(AllstarrMixID.dashed("feed-1") == "feed-1")
@@ -112,26 +112,5 @@ struct AllstarrDiscoveryTests {
 
         let request = try AllstarrDiscovery.similarAlbumsRequest(albumId: "library-album", limit: 12, connection: Self.connection())
         #expect(request.url?.absoluteString == "https://music.test/music/allstarr/v2/albums/library-album/similar?limit=12")
-    }
-
-    @Test func heldCallsWaitOnV1() {
-        // Nothing held goes to v2 in a normal build: not yet timed against v1 on a real account, or slower there.
-        for feature in AllstarrV2Hold.held { #expect(AllstarrV2Hold.holds(feature)) }
-        #expect(!AllstarrV2Hold.holds(.v2Search) && !AllstarrV2Hold.holds(.v2Releases) && !AllstarrV2Hold.holds(.v2Stats))
-        let all = AllstarrCapabilities(
-            serverVersion: "2", apiVersion: 2,
-            features: Dictionary(uniqueKeysWithValues: AllstarrCapabilities.Feature.allCases.map { ($0.rawValue, true) })
-        )
-        // Search as you type, stats and imports all take v2's routes.
-        #expect(all.liveRoute(.v2Search, v2: "v2/search", v1: "v1/search") == "v2/search")
-        #expect(all.liveRoute(.v2Stats, v2: "v2/me/stats", v1: "v1/me/stats") == "v2/me/stats")
-        #expect(all.liveRoute(.v2HistoryImports, v2: "v2/imports", v1: "v1/imports") == "v2/imports")
-        // The generated client's calls respect the hold through the same question.
-        func moved(_ method: HTTPRequest.Method, _ path: String) -> AllstarrV2Routes.Route? {
-            AllstarrV2Routes.moved(method: method, path: path) { all.supports($0) && !AllstarrV2Hold.holds($0) }
-        }
-        #expect(moved(.get, "/allstarr/v1/items/abc/lyrics/sources")?.path == "/allstarr/v2/tracks/abc/lyrics/sources")
-        #expect(moved(.get, "/allstarr/v1/items/abc/lyrics")?.path == "/allstarr/v2/tracks/abc/lyrics")
-        #expect(moved(.get, "/allstarr/v1/items/abc/match")?.path == "/allstarr/v2/tracks/abc/match")
     }
 }

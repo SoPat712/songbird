@@ -198,19 +198,16 @@ final class SearchModel {
                 serviceLyricHits = found?.hits ?? []
                 lyricServicesUnavailable = found?.unavailable ?? []
                 isSearchingLyricServices = false
-            } else if let jellyfin = connection.jellyfin, connection.isAllstarr,
-                      capabilities?.supports(.searchStream) == true || capabilities?.usesRankedSearch == true {
+            } else if let jellyfin = connection.jellyfin, connection.isAllstarr, capabilities?.supports(.v2Search) == true {
                 let search = AllstarrSearchStream(connection: jellyfin)
                 streamedResults = SearchStreamResults(requestID: request)
-                if capabilities?.usesRankedSearch == true {
-                    snapshotCoalescer = RankedSearchCoalescer { [weak self] state in
-                        guard let self, self.generation == request else { return }
-                        self.results = state.results
-                        self.rankedSnapshot = state.snapshot
-                        self.resultsRequest = request
-                        self.resultsQuery = query
-                        self.isLoading = false
-                    }
+                snapshotCoalescer = RankedSearchCoalescer { [weak self] state in
+                    guard let self, self.generation == request else { return }
+                    self.results = state.results
+                    self.rankedSnapshot = state.snapshot
+                    self.resultsRequest = request
+                    self.resultsQuery = query
+                    self.isLoading = false
                 }
                 isSearchingServices = search.streamsServices(for: query, capabilities: capabilities)
                 await search.search(query, limit: 40, capabilities: capabilities) { [weak self] update in
@@ -386,7 +383,7 @@ final class SearchModel {
     private func receive(_ update: AllstarrSearchStream.Update, request: UUID, query: String) async {
         guard generation == request, !Task.isCancelled else { return }
         switch update {
-        case .library, .batch:
+        case .library:
             guard snapshotCoalescer?.hasSnapshot != true,
                   streamedResults?.receive(update, requestID: request) == true else { return }
             results = streamedResults?.results

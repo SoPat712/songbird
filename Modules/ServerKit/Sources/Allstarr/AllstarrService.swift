@@ -88,20 +88,14 @@ public actor AllstarrService {
         connection.isAllstarr && capabilities?.supports(feature) == true
     }
 
-    /// Whether a call goes to its v2 route: the server's session announces it (and a test build isn't held on v1).
-    nonisolated func usesV2(_ feature: AllstarrCapabilities.Feature) -> Bool {
-        supports(feature) && !AllstarrCapabilities.staysOnV1 && !AllstarrV2Hold.holds(feature)
-    }
-
     /// Mixes come from v2 as a whole (the list, a mix's songs, its cover) or not at all: the list's ids are v2's own,
     /// and the songs must be the light rows, so the server has to announce both.
-    nonisolated var readsMixesFromV2: Bool { usesV2(.v2Mixes) && usesV2(.v2MixRows) }
+    nonisolated var readsMixesFromV2: Bool { supports(.v2Mixes) && supports(.v2MixRows) }
 
     /// Reads model metadata without downloading the archive; unsupported or disabled servers return nil.
     public func karaokeModel(session: URLSession = .api) async throws -> KaraokeModelManifest? {
-        guard supports(.karaokeModel) else { return nil }
-        let version = usesV2(.v2KaraokeModel) ? "v2" : "v1"
-        let url = try connection.url(path: ["allstarr", version, "models", "karaoke"], query: [])
+        guard supports(.v2KaraokeModel) else { return nil }
+        let url = try connection.url(path: ["allstarr", "v2", "models", "karaoke"], query: [])
         var request = URLRequest(url: url)
         for (name, value) in connection.headers { request.setValue(value, forHTTPHeaderField: name) }
         request.setValue("application/json", forHTTPHeaderField: "Accept")
@@ -125,6 +119,8 @@ public actor AllstarrService {
             throw URLError(.badURL)
         }
         let parts = components.path.split(separator: "/").map(String.init)
+        // The server names its current routes "v2" today and will call them "v1" once its old v1 is gone, so a file
+        // route it gives may carry either.
         guard parts.count >= 6, parts[0] == "allstarr", ["v1", "v2"].contains(parts[1]),
               Array(parts[2..<4]) == ["models", "karaoke"],
               !parts.contains(".."), !parts.contains(".") else { throw URLError(.badURL) }
@@ -145,7 +141,7 @@ public actor AllstarrService {
     /// Returns stored facts, coalescing misses briefly and caching successful lookups for ten minutes.
     /// Missing items and failed batches are omitted. Known missing items share the same cache lifetime.
     public func details(for ids: [String]) async -> [String: ItemFacts] {
-        guard supports(.itemDetails), !Task.isCancelled else { return [:] }
+        guard readsFactsFromTracks, !Task.isCancelled else { return [:] }
         var values: [String: ItemFacts] = [:]
         var missing: Set<String> = []
         for id in ids where !id.isEmpty {
@@ -242,24 +238,7 @@ public actor AllstarrService {
     }
 
     private func fetchDetails(_ ids: [String]) async -> [String: ItemFacts]? {
-        if readsFactsFromTracks {
-            switch await trackFacts(for: ids, session: tracksSession) {
-            case let .values(values): return values
-            case .failed: return nil
-            // While v1 is still there, a batch v2 refuses is asked the older way instead of losing all its songs.
-            case .refused: break
-            }
-        }
-        do {
-            guard let response = try await request({
-                try await client.getItemDetails(.init(body: .json(.init(ids: ids)))).ok.body.json
-            }) else { return nil }
-            var values: [String: ItemFacts] = [:]
-            for item in response.items { values[item.id] = itemFacts(item) }
-            return values
-        } catch {
-            return nil
-        }
+        await trackFacts(for: ids, session: tracksSession)
     }
 
     private func finishDetails(_ ids: [String], values: [String: ItemFacts]?, versions: [String: UInt64]) {
@@ -293,7 +272,7 @@ public actor AllstarrService {
     ///   - glyph: Requests the one-color mark as a PNG alpha mask instead of the full-color icon.
     ///   - pixelSize: The PNG's edge length in pixels (16…256); the server's default when nil.
     public func providerIcon(id: String, glyph: Bool = false, pixelSize: Int? = nil) async throws -> Data? {
-        guard supports(.itemDetails) || supports(.playback) || supports(.fixesMatch) || supports(.mixes) else { return nil }
+        guard supports(.v2ProviderIcons) else { return nil }
         let size = glyph ? pixelSize.map { min(256, max(16, $0)) } : nil
         let query = glyph
             ? Operations.GetProviderIcon.Input.Query(variant: .glyph, format: .png, size: size)
@@ -311,32 +290,16 @@ public actor AllstarrService {
         }
     }
 
-    /// The serving route recorded for a stream's playback request identifier.
+    /// The serving route recorded for a stream's playback request identifier, kept from the playback's start.
     public func playback(requestId: String, session: URLSession = .api) async throws -> PlaybackFacts? {
-        guard supports(.playback) else { return nil }
-        // v1's answer takes what is delivered from the open stream; v2's is kept from the playback's start.
-        if supports(.v2PlaybackRequestStatus) { return try await playbackStatus(requestId: requestId, session: session) }
-        return try await shared("playback", requestId) { service in
-            try await service.request {
-                service.playbackFacts(try await service.client.getPlayback(.init(path: .init(requestId: requestId))).ok.body.json)
-            }
-        }
-    }
-
-    /// The active occurrence on this connection's device, including own-library playback.
-    public func currentPlayback() async throws -> PlaybackFacts? {
-        guard supports(.playback) else { return nil }
-        return try await shared("currentPlayback") { service in
-            try await service.request {
-                service.playbackFacts(try await service.client.getCurrentPlayback(.init()).ok.body.json)
-            }
-        }
+        guard supports(.v2PlaybackRequestStatus) else { return nil }
+        return try await playbackStatus(requestId: requestId, session: session)
     }
 
     /// Fetches one lyrics version without changing the listener's selection.
     /// Returns nil when version browsing is unsupported or the requested version has no lyrics.
     public func lyrics(itemId: String, sourceId: String) async throws -> Lyrics? {
-        guard supports(.lyricsVersions) else { return nil }
+        guard supports(.lyricsVersions), supports(.v2TrackLyrics) else { return nil }
         return try await shared("lyrics", itemId, sourceId) { service in
             guard let response = try await service.request({
                 try await service.client.getItemLyrics(.init(
@@ -349,7 +312,7 @@ public actor AllstarrService {
 
     /// Candidate sources, the effective choice, and both revision layers.
     public func lyricsSources(itemId: String) async throws -> AllstarrLyricsSources? {
-        guard supports(.lyricsSources) else { return nil }
+        guard supports(.v2LyricsSources) else { return nil }
         return try await shared("lyricsSources", itemId) { service in
             try await service.request {
                 service.lyricsSources(try await service.client.getLyricsSources(.init(path: .init(itemId: itemId))).ok.body.json)
@@ -360,7 +323,7 @@ public actor AllstarrService {
     /// Version candidates with recording metadata and, from newer servers, each ready version's lyrics,
     /// or nil when version browsing is unsupported.
     public func lyricsVersionSources(itemId: String) async throws -> AllstarrLyricsVersionSources? {
-        guard supports(.lyricsSources), supports(.lyricsVersions) else { return nil }
+        guard supports(.v2LyricsSources), supports(.lyricsVersions) else { return nil }
         return try await shared("lyricsVersionSources", itemId) { service in
             try await service.request {
                 service.lyricsVersionSources(try await service.client.getLyricsSources(.init(
@@ -373,7 +336,7 @@ public actor AllstarrService {
     /// Pins a personal source. A stale or changed source throws `AllstarrServiceError.conflict`.
     @discardableResult
     public func pinLyricsSource(itemId: String, sourceId: String, revision: AllstarrLyricsRevision) async throws -> AllstarrLyricsSources? {
-        guard supports(.lyricsSources) else { return nil }
+        guard supports(.v2LyricsSources) else { return nil }
         let result = try await request {
             lyricsSelection(try await client.setLyricsSource(.init(
                 path: .init(itemId: itemId), body: .json(.init(sourceId: sourceId, expectedRevision: lyricsRevision(revision)))
@@ -386,7 +349,7 @@ public actor AllstarrService {
     /// Clears only the caller's pin, restoring household or automatic selection.
     @discardableResult
     public func clearLyricsSource(itemId: String, revision: AllstarrLyricsRevision) async throws -> AllstarrLyricsSources? {
-        guard supports(.lyricsSources) else { return nil }
+        guard supports(.v2LyricsSources) else { return nil }
         let result = try await request {
             lyricsSelection(try await client.clearLyricsSource(.init(
                 path: .init(itemId: itemId), body: .json(.init(expectedRevision: lyricsRevision(revision)))
@@ -398,7 +361,7 @@ public actor AllstarrService {
 
     /// The effective match, saved candidates, and opaque revision.
     public func match(itemId: String) async throws -> AllstarrMatch? {
-        guard supports(.fixesMatch) else { return nil }
+        guard supports(.v2TrackMatch) else { return nil }
         return try await shared("match", itemId) { service in
             try await service.request {
                 service.matchFacts(try await service.client.getItemMatch(.init(path: .init(itemId: itemId))).ok.body.json)
@@ -409,7 +372,7 @@ public actor AllstarrService {
     /// Chooses a returned candidate for this listener; stale revisions throw `.conflict`.
     @discardableResult
     public func setMatch(itemId: String, candidateId: String, revision: String) async throws -> AllstarrMatch? {
-        guard supports(.fixesMatch) else { return nil }
+        guard supports(.v2TrackMatch) else { return nil }
         let result = try await request {
             matchFacts(try await client.setItemMatch(.init(
                 path: .init(itemId: itemId), body: .json(.init(candidateId: candidateId, expectedRevision: revision))
@@ -422,7 +385,7 @@ public actor AllstarrService {
     /// Rejects the current match for this listener.
     @discardableResult
     public func rejectMatch(itemId: String, revision: String) async throws -> AllstarrMatch? {
-        guard supports(.fixesMatch) else { return nil }
+        guard supports(.v2TrackMatch) else { return nil }
         let result = try await request {
             matchFacts(try await client.rejectItemMatch(.init(
                 path: .init(itemId: itemId), body: .json(.init(expectedRevision: revision))
@@ -435,7 +398,7 @@ public actor AllstarrService {
     /// Clears a personal choice or rejection, restoring the effective inherited match.
     @discardableResult
     public func clearMatch(itemId: String, revision: String) async throws -> AllstarrMatch? {
-        guard supports(.fixesMatch) else { return nil }
+        guard supports(.v2TrackMatch) else { return nil }
         let result = try await request {
             matchFacts(try await client.clearItemMatch(.init(
                 path: .init(itemId: itemId), query: .init(expectedRevision: revision)
@@ -448,7 +411,7 @@ public actor AllstarrService {
     /// Submits a personal problem report and returns its receipt identifier.
     @discardableResult
     public func report(itemId: String? = nil, kind: AllstarrReportKind, note: String, playbackRequestId: String? = nil) async throws -> String? {
-        guard supports(.reports) else { return nil }
+        guard supports(.v2Reports) else { return nil }
         let note = note.trimmingCharacters(in: .whitespacesAndNewlines)
         guard (1...2_000).contains(note.count) else { throw AllstarrServiceError.invalidRequest("Notes must contain 1–2,000 characters.") }
         return try await request {
@@ -460,43 +423,31 @@ public actor AllstarrService {
 
     /// Stored mixes in the listener's For you order, using the requested time zone when supplied.
     public func mixes(timeZoneId: String? = nil) async throws -> [AllstarrMix] {
-        guard supports(.mixes) else { return [] }
+        guard readsMixesFromV2 else { return [] }
         return try await shared("mixes", timeZoneId ?? "") { service in
             try await service.request {
-                if service.readsMixesFromV2 {
-                    let request = try AllstarrMixes.listRequest(timeZoneId: timeZoneId, connection: service.connection)
-                    let data = try await service.v2Data(for: request, session: service.tracksSession)
-                    return try AllstarrMixes.mixes(from: data, connection: service.connection)
-                }
-                return try await service.client.listMixes(.init(query: .init(timeZoneId: timeZoneId))).ok.body.json.mixes
-                    .map { service.mixFacts($0) }
+                let request = try AllstarrMixes.listRequest(timeZoneId: timeZoneId, connection: service.connection)
+                let data = try await service.v2Data(for: request, session: service.tracksSession)
+                return try AllstarrMixes.mixes(from: data, connection: service.connection)
             } ?? []
         }
     }
 
     /// Playable songs in stored mix order, with Jellyfin album artwork URLs.
     public func mixItems(mixId: String) async throws -> [PlayableTrack] {
-        guard supports(.mixes) else { return [] }
+        guard readsMixesFromV2 else { return [] }
         return try await shared("mixItems", mixId) { service in
             try await service.request {
-                if service.readsMixesFromV2 {
-                    let request = try AllstarrMixes.rowsRequest(mixId: mixId, connection: service.connection)
-                    let data = try await service.v2Data(for: request, session: service.tracksSession)
-                    return try AllstarrMixes.rows(from: data, connection: service.connection)
-                }
-                // A mix id that came from a v2 answer (where a song appears) is in v2's spelling.
-                return try await service.client.listMixItems(.init(path: .init(mixId: AllstarrMixID.dashed(mixId)))).ok.body.json.items
-                    .map { service.mixTrack($0) }
+                let request = try AllstarrMixes.rowsRequest(mixId: mixId, connection: service.connection)
+                let data = try await service.v2Data(for: request, session: service.tracksSession)
+                return try AllstarrMixes.rows(from: data, connection: service.connection)
             } ?? []
         }
     }
 
     /// The authenticated generated-cover resource, or nil when mixes are unsupported.
     public func mixCoverURL(mixId: String) -> URL? {
-        guard supports(.mixes) else { return nil }
-        guard readsMixesFromV2 else {
-            return try? connection.url(path: ["allstarr", "v1", "mixes", AllstarrMixID.dashed(mixId), "cover"], query: [])
-        }
+        guard readsMixesFromV2 else { return nil }
         return try? connection.url(path: ["allstarr", "v2", "mixes", mixId, "cover"], query: [])
     }
 
@@ -504,56 +455,40 @@ public actor AllstarrService {
     /// first and mixes before playlists. Playlists made in Jellyfin itself aren't included. A song or album
     /// allstarr doesn't know (404) appears nowhere, so it's an empty list rather than an error.
     public func appearances(of itemId: String) async throws -> [AllstarrAppearance] {
-        guard supports(.appearances) else { return [] }
+        guard supports(.v2Appearances) else { return [] }
         return try await shared("appearances", itemId) { service in
             try await service.request {
-                if service.usesV2(.v2Appearances) {
-                    let request = try AllstarrDiscovery.appearancesRequest(itemId: itemId, connection: service.connection)
-                    let data = try await service.v2Data(for: request, session: service.tracksSession)
-                    return try AllstarrDiscovery.appearances(from: data, connection: service.connection)
-                }
-                return try await service.client.getItemAppearances(.init(path: .init(itemId: itemId))).ok.body.json.appearances
-                    .compactMap { service.appearance($0) }
+                let request = try AllstarrDiscovery.appearancesRequest(itemId: itemId, connection: service.connection)
+                let data = try await service.v2Data(for: request, session: service.tracksSession)
+                return try AllstarrDiscovery.appearances(from: data, connection: service.connection)
             } ?? []
         }
     }
 
     /// Albums like this one by related artists, from the library when it has one and otherwise from a service.
     public func similarAlbums(to albumId: String, limit: Int = 12) async throws -> [AllstarrSimilarAlbum] {
-        guard supports(.similarAlbums), limit > 0 else { return [] }
-        let limit = Int32(min(24, limit))
+        guard supports(.v2SimilarAlbums), limit > 0 else { return [] }
+        let limit = min(24, limit)
         return try await shared("similarAlbums", albumId, String(limit)) { service in
             try await service.request {
-                if service.usesV2(.v2SimilarAlbums) {
-                    let request = try AllstarrDiscovery.similarAlbumsRequest(
-                        albumId: albumId, limit: Int(limit), connection: service.connection
-                    )
-                    let data = try await service.v2Data(for: request, session: service.tracksSession)
-                    return try AllstarrDiscovery.similarAlbums(from: data, connection: service.connection)
-                }
-                return try await service.client.getSimilarAlbums(.init(
-                    path: .init(itemId: albumId), query: .init(limit: limit)
-                )).ok.body.json.albums.map { service.similarAlbum($0) }
+                let request = try AllstarrDiscovery.similarAlbumsRequest(
+                    albumId: albumId, limit: limit, connection: service.connection
+                )
+                let data = try await service.v2Data(for: request, session: service.tracksSession)
+                return try AllstarrDiscovery.similarAlbums(from: data, connection: service.connection)
             } ?? []
         }
     }
 
     /// The stored release inbox and current follows, without polling music providers.
     public func releases() async throws -> (releases: [AllstarrRelease], followedArtists: [AllstarrReleaseArtist]) {
-        guard supports(.releases) else { return ([], []) }
+        guard supports(.v2Releases) else { return ([], []) }
         let inbox = try await shared("releases") { service in
             try await service.request {
-                if service.usesV2(.v2Releases) {
-                    let request = try AllstarrDiscovery.releasesRequest(connection: service.connection)
-                    let data = try await service.v2Data(for: request, session: service.tracksSession)
-                    let inbox = try AllstarrDiscovery.releases(from: data, connection: service.connection)
-                    return ReleaseInbox(releases: inbox.releases, followedArtists: inbox.followedArtists)
-                }
-                let response = try await service.client.listReleases(.init()).ok.body.json
-                return ReleaseInbox(
-                    releases: response.releases.map { service.releaseFacts($0) },
-                    followedArtists: response.followedArtists.map { service.releaseArtist($0) }
-                )
+                let request = try AllstarrDiscovery.releasesRequest(connection: service.connection)
+                let data = try await service.v2Data(for: request, session: service.tracksSession)
+                let inbox = try AllstarrDiscovery.releases(from: data, connection: service.connection)
+                return ReleaseInbox(releases: inbox.releases, followedArtists: inbox.followedArtists)
             }
         }
         return (inbox?.releases ?? [], inbox?.followedArtists ?? [])
@@ -567,17 +502,15 @@ public actor AllstarrService {
     /// Follows a resolvable Jellyfin artist for this listener and returns its canonical display metadata.
     @discardableResult
     public func follow(artistId: String) async throws -> AllstarrReleaseArtist? {
-        guard supports(.follow) else { return nil }
-        if usesV2(.v2ArtistFollow) { return try await setFollow(true, artistId: artistId) }
-        return try await request { releaseArtist(try await client.followArtist(.init(path: .init(artistId: artistId))).ok.body.json.artist) }
+        guard supports(.v2ArtistFollow) else { return nil }
+        return try await setFollow(true, artistId: artistId)
     }
 
     /// Removes this listener's follow; repeated requests are idempotent.
     @discardableResult
     public func unfollow(artistId: String) async throws -> AllstarrReleaseArtist? {
-        guard supports(.follow) else { return nil }
-        if usesV2(.v2ArtistFollow) { return try await setFollow(false, artistId: artistId) }
-        return try await request { releaseArtist(try await client.unfollowArtist(.init(path: .init(artistId: artistId))).ok.body.json.artist) }
+        guard supports(.v2ArtistFollow) else { return nil }
+        return try await setFollow(false, artistId: artistId)
     }
 
     private func setFollow(_ follows: Bool, artistId: String) async throws -> AllstarrReleaseArtist? {
@@ -590,26 +523,18 @@ public actor AllstarrService {
 
     /// Searches only lyrics already held by the server; highlights retain UTF-16 offsets.
     public func searchLyrics(_ q: String, limit: Int = 20) async throws -> [LyricSearchHit] {
-        guard supports(.lyricsSearch) else { return [] }
+        guard supports(.v2LyricsSearch) else { return [] }
         let q = q.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !q.isEmpty else { return [] }
         guard (2...200).contains(q.count), (1...50).contains(limit) else {
             throw AllstarrServiceError.invalidRequest("Lyrics queries require 2–200 characters and a limit of 1–50.")
         }
-        if usesV2(.v2LyricsSearch) {
-            return try await shared("searchLyricsV2", q, String(limit)) { service in
-                try await service.searchLyricsOnV2(q, limit: limit)
-            }
-        }
-        return try await shared("searchLyrics", q, String(limit)) { service in
-            try await service.request {
-                try await service.client.searchLyrics(.init(query: .init(q: q, limit: Int32(limit)))).ok.body.json.results
-                    .map { service.searchHit($0) }
-            } ?? []
+        return try await shared("searchLyricsV2", q, String(limit)) { service in
+            try await service.searchLyricsOnV2(q, limit: limit)
         }
     }
 
-    /// `searchLyrics` on v2 (`AllstarrLyricsSearchV2`); a 404 is no hits, as v1's was.
+    /// `searchLyrics` on v2 (`AllstarrLyricsSearchV2`); a 404 is no hits.
     private func searchLyricsOnV2(_ q: String, limit: Int) async throws -> [LyricSearchHit] {
         let request = try AllstarrLyricsSearchV2.request(q: q, limit: limit, connection: connection)
         let (data, response) = try await connection.securityPolicy.data(for: request, session: .api)

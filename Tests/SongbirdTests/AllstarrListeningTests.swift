@@ -295,6 +295,7 @@ struct AllstarrListeningTests {
         let queries = Mutex<[[String: String]]>([])
         let server = ServerTestSession { request in
             let url = try #require(request.url)
+            #expect(url.path(percentEncoded: false) == "/allstarr/v2/me/stats")
             let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
             queries.withLock { $0.append(Dictionary(uniqueKeysWithValues: items.map { ($0.name, $0.value ?? "") })) }
             let response = try #require(HTTPURLResponse(
@@ -308,7 +309,7 @@ struct AllstarrListeningTests {
                 baseURL: server.address, authorization: connection.authorization,
                 deviceId: connection.deviceId, userId: connection.userId, isAllstarr: true
             ),
-            capabilities: .init(serverVersion: "1", apiVersion: 1, features: ["stats": true]), session: server.session
+            capabilities: .init(serverVersion: "2", apiVersion: 2, features: ["v2Stats": true]), session: server.session
         )
 
         let year = try #require(await listening.stats(.year, year: 2026, timeZone: newYork))
@@ -328,7 +329,7 @@ struct AllstarrListeningTests {
         let requests = Mutex(0)
         let server = ServerTestSession { request in
             requests.withLock { $0 += 1 }
-            #expect(request.url?.path(percentEncoded: false) == "/allstarr/v1/me/sound")
+            #expect(request.url?.path(percentEncoded: false) == "/allstarr/v2/me/sound")
             let url = try #require(request.url)
             let response = try #require(HTTPURLResponse(
                 url: url, statusCode: 404, httpVersion: "HTTP/1.1", headerFields: ["Content-Type": "application/json"]
@@ -341,7 +342,8 @@ struct AllstarrListeningTests {
                 baseURL: server.address, authorization: connection.authorization,
                 deviceId: connection.deviceId, userId: connection.userId, isAllstarr: true
             ),
-            capabilities: .init(serverVersion: "1", apiVersion: 1, features: ["taste": true]), session: server.session
+            capabilities: .init(serverVersion: "2", apiVersion: 2, features: ["v2Taste": true, "v2Sound": true]),
+            session: server.session
         )
 
         let sound = try await listening.sound()
@@ -349,6 +351,29 @@ struct AllstarrListeningTests {
         #expect(sound == .needsListening)
         let count = requests.withLock { $0 }
         #expect(count == 1)
+    }
+
+    /// Stats, taste and sound are read from their v2 routes only: a server that doesn't announce them is asked
+    /// nothing, and the pages show them as unavailable.
+    @Test func listeningWithoutItsV2RoutesAsksNothing() async throws {
+        let server = ServerTestSession { request in
+            Issue.record("asked \(request.url?.path(percentEncoded: false) ?? "")")
+            throw URLError(.badURL)
+        }
+        defer { withExtendedLifetime(server) {} }
+        let listening = AllstarrListening(
+            connection: JellyfinConnection(
+                baseURL: server.address, authorization: connection.authorization,
+                deviceId: connection.deviceId, userId: connection.userId, isAllstarr: true
+            ),
+            capabilities: .init(serverVersion: "2", apiVersion: 2, features: ["stats": true, "taste": true, "sound": true]),
+            session: server.session
+        )
+
+        #expect(!listening.supportsStats && !listening.supportsTaste && !listening.supportsSound)
+        #expect(try await listening.stats(.month, timeZone: newYork) == nil)
+        #expect(try await listening.taste() == nil)
+        #expect(try await listening.sound() == nil)
     }
 
     @Test(arguments: [204, 404])

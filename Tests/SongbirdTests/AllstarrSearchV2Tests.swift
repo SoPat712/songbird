@@ -94,6 +94,5 @@ struct AllstarrSearchV2Tests {
         let query = Dictionary(uniqueKeysWithValues: (URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []).map { ($0.name, $0.value ?? "") })
         #expect(query == ["q": "charli xcx", "limit": "40", "types": "songs,albums,artists,playlists"])
         #expect(request.value(forHTTPHeaderField: "Accept") == "application/x-ndjson")
-        #expect(!AllstarrV2Hold.held.contains(.v2Search))
     }
 }

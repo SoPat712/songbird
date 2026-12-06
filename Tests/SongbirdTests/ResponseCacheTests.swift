@@ -173,7 +173,7 @@ struct ResponseCacheTests {
             switch request.url?.path(percentEncoded: false) {
             case "/System/Info/Public":
                 return try responseCacheHTTPResponse(request, status: 200, body: #"{"Id":"server","ServerName":"Home"}"#)
-            case "/allstarr/v1/capabilities", "/allstarr/v2/session":
+            case "/allstarr/v2/session":
                 return try responseCacheHTTPResponse(request, status: 404)
             default:
                 Issue.record("Unexpected account request")

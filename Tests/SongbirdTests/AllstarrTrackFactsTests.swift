@@ -25,7 +25,7 @@ struct AllstarrTrackFactsTests {
         #expect(values["ext-deezer-song-1"]?.canonicalRecordingId == "recording-trk_1")
         #expect(values["library-2"]?.id == "library-2" && values["library-2"]?.saved == false)
         #expect(values["trk_1"]?.id == "trk_1")
-        // An id the server doesn't know is left out, as v1's missing list was.
+        // An id the server doesn't know is left out.
         #expect(values["gone"] == nil)
         #expect(values.count == 3)
     }
@@ -41,7 +41,7 @@ struct AllstarrTrackFactsTests {
         """#
         let values = try AllstarrTrackFacts.values(from: Data(body.utf8), asked: ["ext-deezer-song-1"], connection: Self.connection())
         let facts = try #require(values["ext-deezer-song-1"])
-        // The codec is the label, as v1's details gave it.
+        // The codec is the label.
         #expect(facts.audio == AllstarrAudioFacts(codec: "alac", bitDepth: 24, sampleRate: 48_000, bitrate: nil))
         #expect(facts.explicit == true && facts.match?.state == "matched" && facts.isrc == nil)
     }
@@ -89,14 +89,18 @@ struct AllstarrTrackFactsTests {
         _ = await service.details(for: ["ext-deezer-song-1", "library-9"])
         #expect(requests.withLock { $0.count } == 1)
 
-        // A server that can only send whole tracks stays on v1's details: that read measured several times slower.
+        // A server that can only send whole tracks is asked nothing: that read measured several times slower, and
+        // its songs have no facts, as on a plain server.
         let older = AllstarrService(
             connection: Self.connection(server.address),
             capabilities: AllstarrCapabilities(serverVersion: "2", apiVersion: 2, features: [
                 "itemDetails": true, "v2Tracks": true,
-            ])
+            ]),
+            detailsCoalescing: .zero, session: server.session
         )
         #expect(!older.readsFactsFromTracks)
+        #expect(await older.details(for: ["ext-deezer-song-2"]).isEmpty)
+        #expect(requests.withLock { $0.count } == 1)
     }
 
     private static func connection(_ address: URL = URL(string: "https://music.test")!) -> JellyfinConnection {

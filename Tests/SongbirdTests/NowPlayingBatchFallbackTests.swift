@@ -14,12 +14,12 @@ struct NowPlayingBatchFallbackTests {
         let before = try await songChange(batch: false)
         let after = try await songChange(batch: true)
 
-        // Includes song detail, the album's three reads, playback facts, match, Autoplay and next-song lyrics.
-        #expect(before.total == 11)
+        // Includes song detail, the album's three reads, match, Autoplay and next-song lyrics.
+        #expect(before.total == 10)
         // Two batches: the playing song alone, so its lyrics don't wait for the next songs', then the songs after it.
-        #expect(after.total == 8)
+        #expect(after.total == 7)
         #expect(after.batches == 2)
-        #expect(after.operations["getItemDetails", default: 0] == 0)
+        #expect(after.operations["tracksFacts", default: 0] == 0)
         #expect(after.operations["getLyricsSources", default: 0] == 0)
         #expect(after.operations["getItemMatch", default: 0] == 0)
         #expect(after.operations["getItemLyrics", default: 0] == 0)
@@ -29,10 +29,10 @@ struct NowPlayingBatchFallbackTests {
     @Test func aFailedLyricsViewFallsBackWithoutReloadingOtherPieces() async throws {
         let result = try await songChange(batch: true, failedLyrics: true)
 
-        #expect(result.total == 9)
+        #expect(result.total == 8)
         #expect(result.batches == 2)
         #expect(result.operations["getItemLyrics", default: 0] == 1)
-        #expect(result.operations["getItemDetails", default: 0] == 0)
+        #expect(result.operations["tracksFacts", default: 0] == 0)
         #expect(result.operations["getLyricsSources", default: 0] == 0)
         #expect(result.operations["getItemMatch", default: 0] == 0)
     }
@@ -40,9 +40,9 @@ struct NowPlayingBatchFallbackTests {
     @Test func aFailedNextTrackFallsBackForThatTracksNeededPieces() async throws {
         let result = try await songChange(batch: true, failedNext: true)
 
-        #expect(result.total == 10)
+        #expect(result.total == 9)
         #expect(result.operations["getItemLyrics", default: 0] == 1)
-        #expect(result.operations["getItemDetails", default: 0] == 1)
+        #expect(result.operations["tracksFacts", default: 0] == 1)
         #expect(result.operations["GetInstantMixFromItem", default: 0] == 0)
         #expect(result.detailIds == ["next-1"])
     }
@@ -50,9 +50,9 @@ struct NowPlayingBatchFallbackTests {
     @Test func failedSourcesFallBackWithoutReloadingLyricsOrMatch() async throws {
         let result = try await songChange(batch: true, failedSources: true)
 
-        #expect(result.total == 9)
+        #expect(result.total == 8)
         #expect(result.operations["getLyricsSources", default: 0] == 1)
-        #expect(result.operations["getItemDetails", default: 0] == 0)
+        #expect(result.operations["tracksFacts", default: 0] == 0)
         #expect(result.operations["getItemLyrics", default: 0] == 0)
         #expect(result.operations["getItemMatch", default: 0] == 0)
     }
@@ -60,8 +60,8 @@ struct NowPlayingBatchFallbackTests {
     @Test func malformedBatchJSONFallsBackToTheExistingConsumers() async throws {
         let result = try await songChange(batch: true, malformed: true)
 
-        #expect(result.total == 12)
-        #expect(result.operations["getItemDetails", default: 0] == 1)
+        #expect(result.total == 11)
+        #expect(result.operations["tracksFacts", default: 0] == 1)
         #expect(result.operations["getItemLyrics", default: 0] == 2)
     }
 
@@ -69,10 +69,10 @@ struct NowPlayingBatchFallbackTests {
     func aFailedBatchKeepsTheIndividualLoadingPaths(status: Int) async throws {
         let result = try await songChange(batch: true, batchStatus: status)
 
-        #expect(result.total == 12)
+        #expect(result.total == 11)
         // A server that refuses the playing song's batch isn't asked for the upcoming songs' as well.
         #expect(result.batches == 1)
-        #expect(result.operations["getItemDetails", default: 0] == 1)
+        #expect(result.operations["tracksFacts", default: 0] == 1)
         #expect(result.operations["getLyricsSources", default: 0] == 1)
         #expect(result.operations["getItemMatch", default: 0] == 1)
         #expect(result.operations["getItemLyrics", default: 0] == 2)
@@ -81,7 +81,7 @@ struct NowPlayingBatchFallbackTests {
     @Test func anInvalidatedBatchCannotRestoreOldLyricsOrFacts() async throws {
         let result = try await songChange(batch: true, invalidate: true)
 
-        #expect(result.operations["getItemDetails", default: 0] == 1)
+        #expect(result.operations["tracksFacts", default: 0] == 1)
         #expect(result.operations["getLyricsSources", default: 0] == 1)
         #expect(result.operations["getItemMatch", default: 0] == 1)
         #expect(result.operations["getItemLyrics", default: 0] == 1)
@@ -101,7 +101,18 @@ struct NowPlayingBatchFallbackTests {
     ) async throws -> Counts {
         let batches = Mutex(0)
         let autoplayRequests = Mutex(0)
+        let transport = BatchFallbackTransport()
         let server = ServerTestSession { request in
+            if request.url?.path.hasSuffix("/allstarr/v2/tracks/facts") == true {
+                let url = try #require(request.url)
+                let ids = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?
+                    .first { $0.name == "ids" }?.value?.split(separator: ",").map(String.init) ?? []
+                let body = await transport.facts(ids)
+                let response = try #require(HTTPURLResponse(
+                    url: url, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: ["Content-Type": "application/json"]
+                ))
+                return (response, Data(body.utf8))
+            }
             if request.url?.path.hasSuffix("/autoplay") == true {
                 autoplayRequests.withLock { $0 += 1 }
                 let url = try #require(request.url)
@@ -121,17 +132,19 @@ struct NowPlayingBatchFallbackTests {
         }
         defer { withExtendedLifetime(server) {} }
         let connection = JellyfinConnection(
-            baseURL: server.address, authorization: "test-authorization", deviceId: "device", userId: "user", isAllstarr: true
+            baseURL: server.address, authorization: "test-authorization", deviceId: "device", userId: "user", isAllstarr: true,
+            allstarrTrackLyrics: true
         )
         let capabilities = AllstarrCapabilities(
             serverVersion: "2", apiVersion: 2,
             features: [
-                "v2Tracks": batch, "v2Batch": batch, "itemDetails": true, "lyricsRich": true,
-                "lyricsSources": true, "fixesMatch": true, "playback": true,
+                "v2Tracks": batch, "v2Batch": batch, "v2TracksFacts": true, "lyricsRich": true, "v2TrackLyrics": true,
+                "lyricsSources": true, "v2LyricsSources": true, "v2TrackMatch": true,
             ]
         )
-        let transport = BatchFallbackTransport()
-        let service = AllstarrService(connection: connection, capabilities: capabilities, transport: transport)
+        let service = AllstarrService(
+            connection: connection, capabilities: capabilities, transport: transport, session: server.session
+        )
         let library = JellyfinLibrary(connection: connection, transport: transport)
         let store = ItemFactsStore(service: service)
         let prefetcher = LyricsPrefetcher(loader: { connection, id, rich in
@@ -202,26 +215,24 @@ private actor BatchFallbackTransport: ClientTransport {
     private(set) var operations: [String: Int] = [:]
     private(set) var detailIds: [String] = []
 
+    /// Songs' facts, read from v2 beside the generated client's calls; counted as "tracksFacts".
+    func facts(_ ids: [String]) -> String {
+        operations["tracksFacts", default: 0] += 1
+        detailIds.append(contentsOf: ids)
+        return AllstarrTestServer.Reply.tracks(ids.map { id in
+            AllstarrTestServer.track(id, ["explicit": false, "lyrics": ["available": true, "format": "line", "source": "server"]])
+        }).body
+    }
+
     func send(
         _ request: HTTPRequest, body: HTTPBody?, baseURL: URL, operationID: String
     ) async throws -> (HTTPResponse, HTTPBody?) {
         operations[operationID, default: 0] += 1
         let text: String
         switch operationID {
-        case "getItemDetails":
-            struct IDs: Decodable { let ids: [String] }
-            let data = if let body { try await Data(collecting: body, upTo: 1_000_000) } else { Data() }
-            let ids = try JSONDecoder().decode(IDs.self, from: data).ids
-            detailIds.append(contentsOf: ids)
-            let items = ids.map { id in
-                #"{"id":"\#(id)","isExternal":false,"canonicalRecordingId":null,"isrc":null,"provider":null,"audio":null,"explicit":false,"saved":false,"keep":{"state":"none","progress":null},"match":null,"lyrics":{"available":true,"format":"line","source":"server"}}"#
-            }
-            text = #"{"items":[\#(items.joined(separator: ","))],"missing":[]}"#
         case "getLyricsSources": text = fallbackSources
         case "getItemMatch": text = fallbackMatch
         case "getItemLyrics": text = fallbackRichLyrics
-        case "getCurrentPlayback":
-            text = #"{"provider":null,"accountScope":null,"cached":false,"delivered":null,"routeReason":null,"itemId":"song","startedAt":"2026-11-12T00:00:00Z"}"#
         case "GetItem":
             if request.path?.contains("/Items/album") == true {
                 text = #"{"Id":"album","Name":"Album","Type":"MusicAlbum","AlbumArtists":[{"Id":"artist","Name":"Artist"}]}"#

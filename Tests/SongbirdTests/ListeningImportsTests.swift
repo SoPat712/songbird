@@ -30,7 +30,7 @@ struct ListeningImportsTests {
     @Test func importsListUsesThePublishedArrayAndAuthorization() async throws {
         let server = ServerTestSession { request in
             #expect(request.httpMethod == "GET")
-            #expect(request.url?.path(percentEncoded: false) == "/jellyfin/allstarr/v1/me/history/imports")
+            #expect(request.url?.path(percentEncoded: false) == "/jellyfin/allstarr/v2/me/history/imports")
             #expect(request.value(forHTTPHeaderField: "Authorization") == "test-authorization")
             return try importsResponse(request, body: #"[{"importId":"one","state":2},{}]"#)
         }
@@ -45,11 +45,14 @@ struct ListeningImportsTests {
         #expect(imports.count == 2 && imports.first?.state == "2")
     }
 
-    @Test func recheckAsksOnceAndDecodesIndependentResultCounts() async throws {
+    /// The recheck is asked without its examples: the four counts are all the app reads.
+    @Test func recheckAsksOnceForTheCountsAlone() async throws {
         let server = ServerTestSession { request in
             #expect(request.httpMethod == "GET")
-            #expect(request.url?.path(percentEncoded: false) == "/allstarr/v1/me/history/imports/recheck")
-            return try importsResponse(request, body: #"{"songs":40,"unchecked":3,"doubtful":2,"doubtfulPlays":12}"#)
+            let url = try #require(request.url)
+            #expect(url.path(percentEncoded: false) == "/allstarr/v2/me/history/imports/recheck")
+            #expect(url.query == "examples=false")
+            return try importsResponse(request, body: #"{"songs":40,"unchecked":3,"doubtful":2,"doubtfulPlays":12,"examples":[]}"#)
         }
         defer { withExtendedLifetime(server) {} }
         let client = try #require(AllstarrHistoryImports(
@@ -83,7 +86,7 @@ struct ListeningImportsTests {
     @Test(arguments: [nil, false, true] as [Bool?], [false, true])
     func importsRequireTheFeatureAndAllstarr(feature: Bool?, isAllstarr: Bool) {
         let capabilities = feature.map {
-            AllstarrCapabilities(serverVersion: "1", apiVersion: 1, features: ["historyImports": $0])
+            AllstarrCapabilities(serverVersion: "2", apiVersion: 2, features: ["v2HistoryImports": $0])
         }
         let client = AllstarrHistoryImports(
             connection: importsConnection(URL(string: "https://music.example")!, isAllstarr: isAllstarr),
@@ -98,33 +101,6 @@ struct ListeningImportsTests {
     }
 }
 
-extension ListeningImportsTests {
-    /// On a server whose session announces the recheck, it is asked of v2 without its examples (the four counts are
-    /// all the app reads); while the move waits to be timed it stays on v1.
-    @Test func recheckAsksV2ForTheCountsAlone() async throws {
-        let onV2 = !AllstarrV2Hold.holds(.v2HistoryRecheck)
-        let server = ServerTestSession { request in
-            let url = try #require(request.url)
-            if onV2 {
-                #expect(url.path(percentEncoded: false) == "/allstarr/v2/me/history/imports/recheck")
-                #expect(url.query == "examples=false")
-            } else {
-                #expect(url.path(percentEncoded: false) == "/allstarr/v1/me/history/imports/recheck" && url.query == nil)
-            }
-            return try importsResponse(request, body: #"{"songs":40,"unchecked":3,"doubtful":2,"doubtfulPlays":12,"examples":[]}"#)
-        }
-        defer { withExtendedLifetime(server) {} }
-        var capabilities = importsCapabilities()
-        capabilities.features["v2HistoryRecheck"] = true
-        let client = try #require(AllstarrHistoryImports(
-            connection: importsConnection(server.address), capabilities: capabilities, session: server.session
-        ))
-
-        let result = try #require(try await client.recheck())
-        #expect(result.songs == 40 && result.doubtfulPlays == 12)
-    }
-}
-
 private func importsConnection(_ baseURL: URL, isAllstarr: Bool = true) -> JellyfinConnection {
     JellyfinConnection(
         baseURL: baseURL, authorization: "test-authorization", deviceId: "device", userId: "listener", isAllstarr: isAllstarr
@@ -132,7 +108,7 @@ private func importsConnection(_ baseURL: URL, isAllstarr: Bool = true) -> Jelly
 }
 
 private func importsCapabilities(recheck: Bool = true) -> AllstarrCapabilities {
-    AllstarrCapabilities(serverVersion: "1", apiVersion: 1, features: ["historyImports": true, "historyRecheck": recheck])
+    AllstarrCapabilities(serverVersion: "2", apiVersion: 2, features: ["v2HistoryImports": true, "v2HistoryRecheck": recheck])
 }
 
 private func importsResponse(_ request: URLRequest, body: String) throws -> (HTTPURLResponse, Data) {

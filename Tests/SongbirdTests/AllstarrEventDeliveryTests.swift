@@ -82,14 +82,16 @@ struct AllstarrEventDeliveryTests {
         #expect(asked.prefix(3) == [nil, "8", "10"])
     }
 
-    /// Seen live on 2026-11-17: the server advertised v2's stream and answered it 401. While v1's stream exists
-    /// the app must go on hearing events through it.
-    @Test func aServerThatRefusesTheV2StreamIsHeardThroughV1() async throws {
+    /// A stream the server refuses for a moment (seen live: a 401 to the app's own authorization) is asked for again
+    /// on the same route after a pause; allstarr has no other stream to turn to.
+    @Test func aRefusedStreamIsAskedForAgainOnItsOwnRoute() async throws {
         let paths = Mutex<[String]>([])
         let server = ServerTestSession.streaming { request in
             let url = try #require(request.url)
-            paths.withLock { $0.append(url.path()) }
-            let refused = url.path().hasSuffix("/allstarr/v2/events")
+            let refused = paths.withLock { paths in
+                paths.append(url.path())
+                return paths.count == 1
+            }
             let response = try #require(HTTPURLResponse(
                 url: url, statusCode: refused ? 401 : 200, httpVersion: "HTTP/1.1",
                 headerFields: ["Content-Type": refused ? "application/json" : "text/event-stream"]
@@ -120,7 +122,7 @@ struct AllstarrEventDeliveryTests {
         }
 
         #expect(received == [.playbackUpdated(itemId: "song")])
-        #expect(paths.withLock { Array($0.prefix(2)) } == ["/allstarr/v2/events", "/allstarr/v1/events"])
+        #expect(paths.withLock { Array($0.prefix(2)) } == ["/allstarr/v2/events", "/allstarr/v2/events"])
     }
 
     @Test func subscribersRetainIndependentInvalidationsAndReadyFrames() async {
@@ -153,6 +155,6 @@ private func eventDeliverySource() -> AllstarrEvents {
             baseURL: URL(string: "https://music.example")!, authorization: "test-token",
             deviceId: "device", userId: "listener", isAllstarr: true
         ),
-        capabilities: AllstarrCapabilities(serverVersion: "1", apiVersion: 1, features: ["events": true])
+        capabilities: AllstarrCapabilities(serverVersion: "2", apiVersion: 2, features: ["v2Events": true])
     ))
 }

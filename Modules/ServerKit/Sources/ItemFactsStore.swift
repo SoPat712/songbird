@@ -374,7 +374,7 @@ public final class ItemFactsStore {
     /// Requests only unknown or expired songs, retaining a bounded set of recently needed IDs.
     /// The playing song is always included when reconnecting; reads renew other songs' recency.
     public func request(_ ids: [String]) {
-        guard let service, service.capabilities?.supports(.itemDetails) == true else { return }
+        guard let service, service.readsFactsFromTracks else { return }
         for id in ids where !id.isEmpty {
             retain(id)
             if !isLoaded(id), !inFlight.contains(id) {
@@ -387,7 +387,7 @@ public final class ItemFactsStore {
     /// Queues a screen's complete song list in shared batches, skipping fresh and in-flight facts.
     /// Call as soon as an album, mix or playlist exposes its track IDs; rows can still request individually.
     public func prefetch(_ ids: [String]) {
-        guard let service, service.capabilities?.supports(.itemDetails) == true else { return }
+        guard let service, service.readsFactsFromTracks else { return }
         // Keep queued IDs even when a long selection exceeds the in-memory song cache.
         prefetched.formUnion(ids.filter { !$0.isEmpty && !isLoaded($0) })
         request(ids)
@@ -1263,41 +1263,33 @@ public final class ItemFactsStore {
         playbackTask?.cancel()
         let request = UUID()
         playbackRequest = request
-        guard let service, service.capabilities?.supports(.playback) == true, let itemId = currentItemId else { return }
+        guard let service, service.supports(.v2PlaybackRequestStatus), let itemId = currentItemId else { return }
         let version = generation
-        // A server that answers for a playback by its stream's request id is asked only that. v1's current playback
-        // said less (nothing of what was delivered once the stream had closed, and the song by one of its ids only)
-        // and was read first on every song; nothing the app shows came from it alone.
-        let readsByStreamAlone = service.usesV2(.v2PlaybackRequestStatus)
         let session = playbackSession
         playbackTask = Task { [weak self] in
-            // A track change can precede the server recording the new stream's route. After three quick tries the
-            // song is treated as unreported, but slower tries go on: giving up for good left the scrubber's label
-            // with only the service's name for the whole song.
+            // The playback is read by its stream's request id, which answers for this playback whatever the song is
+            // called, with the stream open or closed (the stream cache closes it within seconds of pulling the file).
+            // A song whose stream hasn't answered yet has no playback until it does. A track change can precede the
+            // server recording the new stream's route. After three quick tries the song is treated as unreported, but
+            // slower tries go on: giving up for good left the scrubber's label with only the service's name for the
+            // whole song.
             let waits = [0, 250, 500, 1_000, 2_000, 4_000, 8_000]
             for (attempt, wait) in waits.enumerated() {
                 guard !Task.isCancelled else { return }
                 if wait > 0 {
                     do { try await Task.sleep(for: .milliseconds(wait)) } catch { return }
                 }
-                var playback = readsByStreamAlone ? nil : try? await service.currentPlayback()
                 guard !Task.isCancelled, let self, self.generation == version,
                       self.playbackRequest == request, self.currentItemId == itemId else { return }
-                // The current playback says what is delivered only while the stream is open, and the stream cache
-                // closes it within seconds of pulling the file: after that the quality label stayed empty for the
-                // whole song. It also names the song by one of its ids only. The stream's own
-                // request id answers for this playback whatever the song is called, open or closed.
-                let matches = playback?.itemId == itemId
-                if !matches || playback?.delivered == nil, let stream = self.streamRequestID(itemId),
+                var playback: PlaybackFacts?
+                if let stream = self.streamRequestID(itemId),
                    var served = try? await service.playback(requestId: stream, session: session) {
                     guard !Task.isCancelled, self.generation == version,
                           self.playbackRequest == request, self.currentItemId == itemId else { return }
-                    if served.delivered != nil || !matches {
-                        served.itemId = itemId
-                        playback = served
-                    }
+                    served.itemId = itemId
+                    playback = served
                 }
-                if playback?.itemId == itemId {
+                if let playback {
                     self.currentPlayback = playback
                     self.reconcilePlaybackProvider()
                     self.playbackTask = nil
@@ -1337,7 +1329,7 @@ extension ItemFactsStore {
     /// on its way, so what the page shows is never older than what was last asked for.
     public func refreshLibraryAdditions() async {
         await libraryRestorationTask?.value
-        guard let service, service.supports(.libraryAdditions) else { return }
+        guard let service, service.supports(.v2LibraryAdditions) else { return }
         let routes = libraryAdditionRoutes(service)
         let version = generation
         let load = UUID()
@@ -1391,7 +1383,7 @@ extension ItemFactsStore {
         _ itemId: String, unit: AllstarrLibraryUnit, note: String? = nil
     ) async throws -> AllstarrLibraryAdditionReceipt? {
         await libraryRestorationTask?.value
-        guard let service, service.supports(.libraryAdditions), !itemId.isEmpty else { return nil }
+        guard let service, service.supports(.v2LibraryAdditions), !itemId.isEmpty else { return nil }
         // While adding isn't set up the server refuses every add with this sentence, so none is sent: the listener
         // is told what to do instead (adds failed all day on an unconfirmed naming pattern, 2026-11-19).
         if let setup = service.capabilities?.libraryAdditions?.setupNeeded?.trimmingCharacters(in: .whitespacesAndNewlines),
@@ -1449,7 +1441,7 @@ extension ItemFactsStore {
     /// to having nothing asked, and the list loads again to show what allstarr kept.
     public func cancelLibraryAddition(_ addition: AllstarrLibraryAddition) async throws {
         await libraryRestorationTask?.value
-        guard let service, service.supports(.libraryAdditions) else { return }
+        guard let service, service.supports(.v2LibraryAdditions) else { return }
         let version = generation
         let receipt: AllstarrLibraryAdditionReceipt
         do {
@@ -1592,17 +1584,14 @@ extension ItemFactsStore {
         persistLibraryState()
     }
 
-    /// The add routes this server takes: v2's where its session announces them.
     private func libraryAdditionRoutes(_ service: AllstarrService) -> AllstarrLibraryAdditions {
-        AllstarrLibraryAdditions(
-            connection: service.connection, usesV2: service.usesV2(.v2LibraryAdditions), session: librarySession
-        )
+        AllstarrLibraryAdditions(connection: service.connection, session: librarySession)
     }
 
     /// Loads the adds and requests once per account while Songbird is in the foreground, so a song asked for
     /// yesterday shows as requested. A reconnect that may have missed events, or a failed load, loads again.
     private func loadLibraryAdditionsIfNeeded() {
-        guard active, !libraryAdditionsRequested, service?.supports(.libraryAdditions) == true else { return }
+        guard active, !libraryAdditionsRequested, service?.supports(.v2LibraryAdditions) == true else { return }
         libraryAdditionsRequested = true
         Task { [weak self] in await self?.refreshLibraryAdditions() }
     }

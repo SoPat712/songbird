@@ -239,11 +239,11 @@ struct TransportRetryTests {
             baseURL: server.address, authorization: "authorization", deviceId: "device", userId: "user", isAllstarr: true
         )
         let client = AllstarrJSONClient(connection: connection, session: server.session)
-        let stats = try await client.get("allstarr/v1/me/stats", as: Stats.self)
+        let stats = try await client.get("allstarr/v2/me/stats", as: Stats.self)
         #expect(stats.plays == 7)
         #expect(log.attempts == 2)
 
-        await #expect(throws: AllstarrServiceError.self) { try await client.post("allstarr/v1/me/cancel") }
+        await #expect(throws: AllstarrServiceError.self) { try await client.post("allstarr/v2/me/cancel") }
         #expect(log.attempts == 3)
     }
 }

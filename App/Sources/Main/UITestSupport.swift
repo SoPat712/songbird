@@ -240,8 +240,8 @@ enum UITestSupport {
                     return
                 }
                 selectTab(.forYou)
-                // `-SongbirdDebugReleasesProbe`: also reads the release inbox and prints what its pages would open by,
-                // to compare v1's answer with v2's. Reads only.
+                // `-SongbirdDebugReleasesProbe`: also reads the release inbox and prints what its pages would open by.
+                // Reads only.
                 if ProcessInfo.processInfo.arguments.contains("-SongbirdDebugReleasesProbe"), let connection = accounts.currentConnection {
                     let service = AllstarrService(connection: connection, capabilities: accounts.currentCapabilities)
                     Task {
@@ -263,7 +263,7 @@ enum UITestSupport {
                     }
                 }
                 // `-SongbirdDebugStatsProbe`: also reads the listener's stats for two periods and prints what the reader
-                // made of them, to compare v1's answer with v2's (as the mix probe below). Reads only.
+                // made of them. Reads only.
                 if ProcessInfo.processInfo.arguments.contains("-SongbirdDebugStatsProbe"), let connection = accounts.currentConnection {
                     let listening = AllstarrListening(connection: connection, capabilities: accounts.currentCapabilities)
                     Task {
@@ -288,8 +288,7 @@ enum UITestSupport {
                     }
                 }
                 // `-SongbirdDebugMixProbe`: also reads the listener's first ready mix and prints its songs' ids in
-                // order, to compare what v1's items and v2's rows give for one mix (run once with
-                // `-SongbirdDebugV2Held` and once with `-SongbirdDebugAllstarrV1`). Reads only.
+                // order, and what each row names. Reads only.
                 if ProcessInfo.processInfo.arguments.contains("-SongbirdDebugMixProbe"), let connection = accounts.currentConnection {
                     let service = AllstarrService(connection: connection, capabilities: accounts.currentCapabilities)
                     Task {
@@ -323,9 +322,8 @@ enum UITestSupport {
                 return
             case "follow-probe":
                 // Follows and then unfollows one library artist as the signed-in listener and prints what the server
-                // answered, to check the follow writes on whichever version this build sends them to (v2 with
-                // `-SongbirdDebugV2Held` while they are held). An artist the listener already follows is left
-                // alone, and the tour refuses this route on the owner's own account (OWNER_READ_ONLY_ROUTES).
+                // answered, to check the follow writes. An artist the listener already follows is left alone, and the
+                // tour refuses this route on the owner's own account (OWNER_READ_ONLY_ROUTES).
                 selectTab(.home)
                 let library = try await routeLibrary(accounts, session: session)
                 while accounts.currentCapabilities == nil, !session.isFinished {
