@@ -206,6 +206,10 @@ struct ArtistCouldBeSection: View {
             proven = found.proven
             loadedFor = request
             tied(found.proven?.libraryArtistID)
+            #if DEBUG
+            // Screenshots of a real server's candidates open the sheet as well (reading only: nothing is answered).
+            if Self.opensReview, !found.entries.isEmpty { isReviewing = true }
+            #endif
             if !found.entries.isEmpty || found.proven != nil || isServiceArtist { return }
         }
     }
