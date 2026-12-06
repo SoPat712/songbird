@@ -71,17 +71,17 @@ public struct AllstarrArtistFacts: Equatable, Sendable, Decodable {
     public var genres: [String]
     /// A few of the artist's albums, the ones best known first.
     public var albums: [Album]
-    /// Album titles both artists have.
-    public var sharedAlbums: [String]
-    /// How many of the listener's songs matched this artist's.
+    /// Album titles both artists have; nil when the server didn't compare their albums (it hadn't read them yet).
+    public var sharedAlbums: [String]?
+    /// How many of the listener's songs matched this artist's; nil when the server didn't say.
     public var matchedSongs: Int?
 
     /// Whether the server said anything about what the two have in common, even that it's nothing.
-    public var hasCommonGround: Bool { !sharedAlbums.isEmpty || matchedSongs != nil }
+    public var hasCommonGround: Bool { sharedAlbums != nil || matchedSongs != nil }
 
     public init(
         albumCount: Int? = nil, songCount: Int? = nil, genres: [String] = [], albums: [Album] = [],
-        sharedAlbums: [String] = [], matchedSongs: Int? = nil
+        sharedAlbums: [String]? = nil, matchedSongs: Int? = nil
     ) {
         self.albumCount = albumCount
         self.songCount = songCount
@@ -105,7 +105,7 @@ public struct AllstarrArtistFacts: Equatable, Sendable, Decodable {
         genres = (try? fields.decodeIfPresent([String].self, forKey: .genres)) ?? nil ?? []
         albums = ((try? fields.decodeIfPresent([LossyAlbum].self, forKey: .albums)) ?? nil)?.compactMap(\.album) ?? []
         let common = (try? fields.decodeIfPresent(InCommon.self, forKey: .inCommon)) ?? nil
-        sharedAlbums = common?.albums ?? []
+        sharedAlbums = common?.albums
         matchedSongs = common?.songs
     }
 
@@ -318,7 +318,10 @@ public extension AllstarrService {
     /// library artist's own id, an artist the server doesn't know).
     func artistIdentity(serviceArtistID: String, session: URLSession = .api) async throws -> AllstarrArtistIdentity? {
         guard supports(.v2ArtistIdentity) else { return nil }
-        var request = URLRequest(url: try connection.url(path: ["allstarr", "v2", "artists", serviceArtistID], query: []))
+        // With the artist's albums read, the server can say which album titles each library artist shares with it.
+        var request = URLRequest(url: try connection.url(
+            path: ["allstarr", "v2", "artists", serviceArtistID], query: [URLQueryItem(name: "include", value: "albums")]
+        ))
         for (name, value) in connection.headers { request.setValue(value, forHTTPHeaderField: name) }
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         let (data, response) = try await connection.securityPolicy.data(for: request, session: session)

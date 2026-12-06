@@ -214,7 +214,7 @@ struct ArtistCouldBeSection: View {
     /// than hold the page; opening the sheet asks once more, by which time it usually knows.
     private func refreshForReview() async {
         guard isReviewing, let service, loadedFor == request,
-              entries.contains(where: { $0.facts.albumCount == nil && !$0.facts.hasCommonGround }) else { return }
+              entries.contains(where: { $0.facts.albums.isEmpty || $0.facts.sharedAlbums == nil }) else { return }
         let request = request
         let found = await read(service, request: request)
         guard !Task.isCancelled, isReviewing, self.request == request, !found.entries.isEmpty else { return }
@@ -354,7 +354,7 @@ extension ArtistCouldBeEntry {
                 matchedSongs: 3), covers: coverURLs.reversed()),
             entry(3, "tidal", "TIDAL", picture: false, facts: AllstarrArtistFacts(
                 albumCount: 1, songCount: 12, genres: ["Instrumental"], albums: [.init(title: "Type Beats Vol. 2")],
-                matchedSongs: 0), covers: [nil]),
+                sharedAlbums: [], matchedSongs: 0), covers: [nil]),
         ]
     }
 }

@@ -29,16 +29,22 @@ enum ArtistMatchFormatting {
     static func commonGround(_ facts: AllstarrArtistFacts) -> (lines: [String], found: Bool)? {
         guard facts.hasCommonGround else { return nil }
         var lines: [String] = []
-        if let first = facts.sharedAlbums.first {
-            lines.append(facts.sharedAlbums.count == 1
+        let shared = facts.sharedAlbums ?? []
+        if let first = shared.first {
+            lines.append(shared.count == 1
                 ? String(localized: "\(MediaTitleFormatting.album(first)) is in both")
-                : String(AttributedString(localized: "\(MediaTitleFormatting.album(first)) and ^[\(facts.sharedAlbums.count - 1) more album](inflect: true) are in both").characters))
+                : String(AttributedString(localized: "\(MediaTitleFormatting.album(first)) and ^[\(shared.count - 1) more album](inflect: true) are in both").characters))
         }
         if let songs = facts.matchedSongs, songs > 0 {
             lines.append(String(AttributedString(localized: "^[\(songs) of your songs](inflect: true) match").characters))
         }
-        if lines.isEmpty { return ([String(localized: "No album or song in common")], false) }
-        return (lines, true)
+        if !lines.isEmpty { return (lines, true) }
+        // Only what was compared is said to be missing: albums the server hadn't read yet aren't "not in common".
+        switch (facts.sharedAlbums != nil, facts.matchedSongs != nil) {
+        case (true, true): return ([String(localized: "No album or song in common")], false)
+        case (true, false): return ([String(localized: "No album in common")], false)
+        default: return ([String(localized: "None of your songs match")], false)
+        }
     }
 }
 

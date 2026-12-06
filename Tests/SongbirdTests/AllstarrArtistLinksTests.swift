@@ -70,9 +70,15 @@ struct AllstarrArtistLinksTests {
         #expect(deezer.sharedAlbums == ["Me Against the World"] && deezer.matchedSongs == 3 && deezer.hasCommonGround)
         // Nothing in common is still an answer, which the sheet shows as such.
         #expect(candidates[1].facts.albumCount == nil && candidates[1].facts.hasCommonGround)
-        #expect(candidates[1].facts.sharedAlbums.isEmpty && candidates[1].facts.matchedSongs == 0)
+        #expect(candidates[1].facts.sharedAlbums == [] && candidates[1].facts.matchedSongs == 0)
         // An older server says nothing, and the sheet falls back to the server's sentence.
         #expect(candidates[2].facts == AllstarrArtistFacts() && !candidates[2].facts.hasCommonGround)
+
+        // Albums the server hadn't read yet are unknown, which isn't the same as none in common.
+        #expect(candidates[0].facts.sharedAlbums != nil)
+        let unread = #"{"candidates":[{"id":"art_1","source":"deezer","name":"2Pac","inCommon":{"songs":0}}]}"#
+        let late = try #require(try JSONDecoder().decode(AllstarrArtistLinks.self, from: Data(unread.utf8)).candidates.first)
+        #expect(late.facts.sharedAlbums == nil && late.facts.matchedSongs == 0 && late.facts.hasCommonGround)
 
         let identity = #"""
         {"couldBe":[{"name":"2Pac","libraryId":"lib-artist","albumCount":4,"songCount":7,"inCommon":{"songs":2}}]}
