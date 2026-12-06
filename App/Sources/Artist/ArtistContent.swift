@@ -85,6 +85,7 @@ struct ArtistContent: View {
 
                 ArtistCouldBeSection(
                     artist: artist,
+                    detail: detail,
                     tied: { [page = artist.id] id in tiedLibraryArtist = id.map { (page, $0) } },
                     answered: { linksRevision += 1 }
                 )

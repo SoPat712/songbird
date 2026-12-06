@@ -89,17 +89,22 @@ struct DetailServicesRow: View {
             if let library, library.id == source.id {
                 provider = library
             } else {
-                let icon = URL(string: "allstarr/v2/providers")?.appendingPathComponent(source.id).appendingPathComponent("icon")
-                provider = AllstarrProvider(
-                    id: source.id, name: source.name ?? ForYouFormatting.serviceProvider(source.id)?.name ?? source.id,
-                    iconURL: icon, glyphURL: icon?.appending(queryItems: [URLQueryItem(name: "variant", value: "glyph")])
-                )
+                provider = Self.serviceProvider(id: source.id, name: source.name)
             }
             // One service reached two ways (its own account and a relay) is still one service to the listener:
             // an artist page listed Apple Music twice and Deezer twice.
             guard seenNames.insert(provider.name.lowercased()).inserted else { return nil }
             return provider
         }
+    }
+
+    /// A service's mark and name as the services line shows them, from its id and the name the server gave.
+    static func serviceProvider(id: String, name: String?) -> AllstarrProvider {
+        let icon = URL(string: "allstarr/v2/providers")?.appendingPathComponent(id).appendingPathComponent("icon")
+        return AllstarrProvider(
+            id: id, name: name ?? ForYouFormatting.serviceProvider(id)?.name ?? id,
+            iconURL: icon, glyphURL: icon?.appending(queryItems: [URLQueryItem(name: "variant", value: "glyph")])
+        )
     }
 
     /// Older service IDs explicitly name their provider. Opaque v2 IDs are never decoded or guessed here.

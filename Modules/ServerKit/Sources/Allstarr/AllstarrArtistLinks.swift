@@ -40,6 +40,81 @@ public struct AllstarrArtistLinks: Equatable, Sendable, Decodable {
     }
 }
 
+/// What the server tells of an artist that may be the same as another: enough to tell two same-named artists apart
+/// at a glance. Every part is optional; older servers send none of it.
+public struct AllstarrArtistFacts: Equatable, Sendable, Decodable {
+    public struct Album: Equatable, Sendable, Decodable {
+        public var title: String
+        public var year: Int?
+        /// The server's path to the cover.
+        public var artworkPath: String?
+
+        private enum CodingKeys: String, CodingKey { case title, year, artwork }
+        private struct Artwork: Decodable { let url: String }
+
+        public init(title: String, year: Int? = nil, artworkPath: String? = nil) {
+            self.title = title
+            self.year = year
+            self.artworkPath = artworkPath
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let fields = try decoder.container(keyedBy: CodingKeys.self)
+            title = try fields.decode(String.self, forKey: .title)
+            year = (try? fields.decodeIfPresent(Int.self, forKey: .year)) ?? nil
+            artworkPath = ((try? fields.decodeIfPresent(Artwork.self, forKey: .artwork)) ?? nil)?.url
+        }
+    }
+
+    public var albumCount: Int?
+    public var songCount: Int?
+    public var genres: [String]
+    /// A few of the artist's albums, the ones best known first.
+    public var albums: [Album]
+    /// Album titles both artists have.
+    public var sharedAlbums: [String]
+    /// How many of the listener's songs matched this artist's.
+    public var matchedSongs: Int?
+
+    /// Whether the server said anything about what the two have in common, even that it's nothing.
+    public var hasCommonGround: Bool { !sharedAlbums.isEmpty || matchedSongs != nil }
+
+    public init(
+        albumCount: Int? = nil, songCount: Int? = nil, genres: [String] = [], albums: [Album] = [],
+        sharedAlbums: [String] = [], matchedSongs: Int? = nil
+    ) {
+        self.albumCount = albumCount
+        self.songCount = songCount
+        self.genres = genres
+        self.albums = albums
+        self.sharedAlbums = sharedAlbums
+        self.matchedSongs = matchedSongs
+    }
+
+    private enum CodingKeys: String, CodingKey { case albumCount, songCount, genres, albums, inCommon }
+    private struct InCommon: Decodable {
+        let albums: [String]?
+        let songs: Int?
+    }
+
+    /// Reads the facts beside an entry's own fields; a malformed part is left out rather than failing the entry.
+    public init(from decoder: any Decoder) throws {
+        let fields = try decoder.container(keyedBy: CodingKeys.self)
+        albumCount = (try? fields.decodeIfPresent(Int.self, forKey: .albumCount)) ?? nil
+        songCount = (try? fields.decodeIfPresent(Int.self, forKey: .songCount)) ?? nil
+        genres = (try? fields.decodeIfPresent([String].self, forKey: .genres)) ?? nil ?? []
+        albums = ((try? fields.decodeIfPresent([LossyAlbum].self, forKey: .albums)) ?? nil)?.compactMap(\.album) ?? []
+        let common = (try? fields.decodeIfPresent(InCommon.self, forKey: .inCommon)) ?? nil
+        sharedAlbums = common?.albums ?? []
+        matchedSongs = common?.songs
+    }
+
+    private struct LossyAlbum: Decodable {
+        let album: Album?
+        init(from decoder: any Decoder) { album = try? Album(from: decoder) }
+    }
+}
+
 /// A service artist that might be the library artist: the same name and, so far, nothing more.
 public struct AllstarrArtistCandidate: Equatable, Sendable, Decodable {
     /// The v2 artist id.
@@ -53,13 +128,14 @@ public struct AllstarrArtistCandidate: Equatable, Sendable, Decodable {
     public var artworkPath: String?
     /// The server's sentence for why it is offered, such as "Same name. No matched song or shared album yet."
     public var reason: String?
+    public var facts: AllstarrArtistFacts
 
     private enum CodingKeys: String, CodingKey { case id, aliases, source, sourceName, name, artwork, reason }
     private struct Artwork: Decodable { let url: String }
 
     public init(
         id: String, aliases: [String] = [], source: String, sourceName: String? = nil, name: String,
-        artworkPath: String? = nil, reason: String? = nil
+        artworkPath: String? = nil, reason: String? = nil, facts: AllstarrArtistFacts = AllstarrArtistFacts()
     ) {
         self.id = id
         self.aliases = aliases
@@ -68,6 +144,7 @@ public struct AllstarrArtistCandidate: Equatable, Sendable, Decodable {
         self.name = name
         self.artworkPath = artworkPath
         self.reason = reason
+        self.facts = facts
     }
 
     public init(from decoder: any Decoder) throws {
@@ -79,6 +156,7 @@ public struct AllstarrArtistCandidate: Equatable, Sendable, Decodable {
         name = try fields.decode(String.self, forKey: .name)
         artworkPath = ((try? fields.decodeIfPresent(Artwork.self, forKey: .artwork)) ?? nil)?.url
         reason = (try? fields.decodeIfPresent(String.self, forKey: .reason)) ?? nil
+        facts = (try? AllstarrArtistFacts(from: decoder)) ?? AllstarrArtistFacts()
     }
 
     /// The id the artist's page opens by: its older service id when it has one.
@@ -96,16 +174,21 @@ public struct AllstarrArtistIdentity: Equatable, Sendable, Decodable {
         /// "songs", "albums" or "fix" for a proven artist; the server's sentence in `reason` for one it could be.
         public var by: String?
         public var reason: String?
+        public var facts: AllstarrArtistFacts
 
         private enum CodingKeys: String, CodingKey { case libraryId, name, artwork, by, reason }
         private struct Artwork: Decodable { let url: String }
 
-        public init(libraryId: String, name: String, artworkPath: String? = nil, by: String? = nil, reason: String? = nil) {
+        public init(
+            libraryId: String, name: String, artworkPath: String? = nil, by: String? = nil, reason: String? = nil,
+            facts: AllstarrArtistFacts = AllstarrArtistFacts()
+        ) {
             self.libraryId = libraryId
             self.name = name
             self.artworkPath = artworkPath
             self.by = by
             self.reason = reason
+            self.facts = facts
         }
 
         public init(from decoder: any Decoder) throws {
@@ -115,6 +198,7 @@ public struct AllstarrArtistIdentity: Equatable, Sendable, Decodable {
             artworkPath = ((try? fields.decodeIfPresent(Artwork.self, forKey: .artwork)) ?? nil)?.url
             by = (try? fields.decodeIfPresent(String.self, forKey: .by)) ?? nil
             reason = (try? fields.decodeIfPresent(String.self, forKey: .reason)) ?? nil
+            facts = (try? AllstarrArtistFacts(from: decoder)) ?? AllstarrArtistFacts()
         }
     }
 
@@ -226,6 +310,9 @@ public extension AllstarrService {
 
     /// A candidate's or a library artist's picture, from the path the server named.
     nonisolated func artistImageURL(_ path: String?) -> URL? { connection.allstarrArtistImageURL(path) }
+
+    /// An album cover from the path the server named in an artist's facts.
+    nonisolated func coverURL(_ path: String?) -> URL? { connection.allstarrResourceURL(path) }
 
     /// What a service artist is to the listener's library, or nil where the server doesn't say (older servers, a
     /// library artist's own id, an artist the server doesn't know).

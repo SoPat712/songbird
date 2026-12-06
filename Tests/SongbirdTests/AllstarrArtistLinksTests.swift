@@ -47,6 +47,40 @@ struct AllstarrArtistLinksTests {
         #expect(try JSONDecoder().decode(AllstarrArtistLinks.self, from: Data(Self.body.utf8)).candidates.isEmpty)
     }
 
+    /// A same-named artist can come with what tells it apart: counts, genres, a few albums and what the two share.
+    /// Each part is optional, and a malformed one is left out without losing the artist.
+    @Test func candidatesCarryWhatTellsThemApart() throws {
+        let body = #"""
+        {"candidates":[
+           {"id":"art_7","source":"deezer","sourceName":"Deezer","name":"2Pac","albumCount":41,"songCount":455,"genres":["Rap"],
+            "albums":[{"title":"All Eyez on Me","year":1996,"artwork":{"url":"/allstarr/v2/artwork/aeom"}},{"title":"Greatest Hits"},{"year":1991}],
+            "inCommon":{"albums":["Me Against the World"],"songs":3}},
+           {"id":"art_8","source":"tidal","name":"2Pac","albumCount":"many","inCommon":{"albums":[],"songs":0}},
+           {"id":"art_9","source":"apple","name":"2Pac"}
+         ]}
+        """#
+        let candidates = try JSONDecoder().decode(AllstarrArtistLinks.self, from: Data(body.utf8)).candidates
+        #expect(candidates.map(\.id) == ["art_7", "art_8", "art_9"])
+
+        let deezer = candidates[0].facts
+        #expect(deezer.albumCount == 41 && deezer.songCount == 455 && deezer.genres == ["Rap"])
+        #expect(deezer.albums == [
+            .init(title: "All Eyez on Me", year: 1996, artworkPath: "/allstarr/v2/artwork/aeom"), .init(title: "Greatest Hits"),
+        ])
+        #expect(deezer.sharedAlbums == ["Me Against the World"] && deezer.matchedSongs == 3 && deezer.hasCommonGround)
+        // Nothing in common is still an answer, which the sheet shows as such.
+        #expect(candidates[1].facts.albumCount == nil && candidates[1].facts.hasCommonGround)
+        #expect(candidates[1].facts.sharedAlbums.isEmpty && candidates[1].facts.matchedSongs == 0)
+        // An older server says nothing, and the sheet falls back to the server's sentence.
+        #expect(candidates[2].facts == AllstarrArtistFacts() && !candidates[2].facts.hasCommonGround)
+
+        let identity = #"""
+        {"couldBe":[{"name":"2Pac","libraryId":"lib-artist","albumCount":4,"songCount":7,"inCommon":{"songs":2}}]}
+        """#
+        let couldBe = try #require(try JSONDecoder().decode(AllstarrArtistIdentity.self, from: Data(identity.utf8)).couldBe.first)
+        #expect(couldBe.facts == AllstarrArtistFacts(albumCount: 4, songCount: 7, matchedSongs: 2))
+    }
+
     /// A service artist says which library artist it is proven to be, or could be.
     @Test func aServiceArtistsIdentityDecodes() throws {
         let proven = #"""
