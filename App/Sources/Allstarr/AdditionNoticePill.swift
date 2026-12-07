@@ -120,10 +120,12 @@ struct AdditionNoticeOverlay: ViewModifier {
         if shown.update.steps.unit != .album { openDetails(shown.update) }
     }
 
+    /// Details open only for a song the library holds. Before the library has it (still being scanned in, or the
+    /// add stopped) the add knows only the service's id, which the library's item route can never load: the tap
+    /// showed "Couldn't load song details". The update that names the library's copy brings the pill back.
     private func openDetails(_ update: AllstarrAdditionUpdate) {
-        let track = PlayableTrack(
-            id: update.libraryItemId ?? update.itemId, title: update.steps.title ?? "", artist: update.steps.artist ?? ""
-        )
+        guard let libraryItemId = update.libraryItemId, !libraryItemId.isEmpty else { return }
+        let track = PlayableTrack(id: libraryItemId, title: update.steps.title ?? "", artist: update.steps.artist ?? "")
         details = LibraryTrack(track: track)
     }
 }
