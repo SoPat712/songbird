@@ -89,7 +89,7 @@ enum ForYouFormatting {
     static func serviceProvider(_ source: String?) -> AllstarrProvider? {
         guard let source, !source.isEmpty else { return nil }
         let name = serviceName(source)
-        let route = URL(string: "allstarr/v2/providers")?
+        let route = URL(string: "allstarr/v1/providers")?
             .appendingPathComponent(source)
             .appendingPathComponent("icon")
             .appending(queryItems: [URLQueryItem(name: "variant", value: "glyph"), URLQueryItem(name: "format", value: "png")])

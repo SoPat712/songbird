@@ -133,12 +133,12 @@ private final class MyLibrariesServer: Sendable {
         switch url.path(percentEncoded: false) {
         case "/System/Info/Public":
             return try reply(200, #"{"Id":"server","ServerName":"Home"}"#)
-        case "/allstarr/v2/session":
+        case "/allstarr/v1/session":
             return try reply(200, #"""
             {"listener":{"id":"listener","name":"Listener"},"serverVersion":"2.0.0",
              "features":{"tracks":true,"myLibraries":\#(keepsChoice)}}
             """#)
-        case "/allstarr/v2/me/preferences":
+        case "/allstarr/v1/me/preferences":
             if state.withLock({ $0.fails }) { return try reply(503, "") }
             if request.httpMethod == "PATCH" {
                 let body = try #require(requestBody(request))

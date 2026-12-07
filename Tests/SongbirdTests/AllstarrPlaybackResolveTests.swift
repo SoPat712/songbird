@@ -10,14 +10,14 @@ struct AllstarrPlaybackResolveTests {
         let asked = Mutex<[PlaybackResolveBody]>([])
         let server = ServerTestSession { request in
             #expect(request.httpMethod == "POST")
-            #expect(request.url?.path(percentEncoded: false).hasSuffix("/allstarr/v2/playback/resolve") == true)
+            #expect(request.url?.path(percentEncoded: false).hasSuffix("/allstarr/v1/playback/resolve") == true)
             #expect(request.value(forHTTPHeaderField: "Authorization") == "resolve-token")
             #expect(request.value(forHTTPHeaderField: "Content-Type") == "application/json")
             let body = try playbackResolveBody(request)
             asked.withLock { $0.append(body) }
             // The whole answer as the server writes it, with the fields the app doesn't read.
             return try playbackResolveResponse(request, body: #"""
-            {"url":"https://media.example.test/allstarr/v2/stream/signed-token",
+            {"url":"https://media.example.test/allstarr/v1/stream/signed-token",
              "expiresAt":"2026-11-22T09:30:00.1234567+00:00","playbackId":"pb_1","cacheKey":"3f9a",
              "source":{"container":"flac","codec":"flac","bitrate":2800000,"sampleRate":96000,"bitDepth":24,"isLossless":true},
              "delivered":{"container":"aac","codec":"aac","bitrate":96000,"sampleRate":48000,"bitDepth":null,"isLossless":false},
@@ -31,7 +31,7 @@ struct AllstarrPlaybackResolveTests {
         let answer = try await resolver.resolve(trackId: "ext-deezer-song-1", tier: .low, purpose: .download)
 
         #expect(asked.withLock { $0 } == [PlaybackResolveBody(trackId: "ext-deezer-song-1", tier: "low", purpose: "download")])
-        #expect(answer.url.absoluteString == "https://media.example.test/allstarr/v2/stream/signed-token")
+        #expect(answer.url.absoluteString == "https://media.example.test/allstarr/v1/stream/signed-token")
         // The server writes seven fractional digits; a date keeps milliseconds.
         let expiresAt = try ServerDateTranscoder().decode("2026-11-22T09:30:00.123Z")
         #expect(answer.expiresAt == expiresAt)
@@ -47,14 +47,14 @@ struct AllstarrPlaybackResolveTests {
 
     @Test func onlyTheLinkIsRequired() throws {
         let original = try JSONDecoder().decode(AllstarrResolvedPlayback.self, from: Data(#"""
-        {"url":"https://media.example.test/allstarr/v2/stream/t","transcoded":false,"contentLength":38614939,"seek":"none"}
+        {"url":"https://media.example.test/allstarr/v1/stream/t","transcoded":false,"contentLength":38614939,"seek":"none"}
         """#.utf8))
         #expect(original.contentLength == 38_614_939)
         #expect(!original.transcoded && !original.answersByteRanges)
         #expect(original.expiresAt == nil && original.cacheKey == nil && original.delivered == nil)
         // A link that isn't a whole address can't be fetched as given.
         #expect(throws: DecodingError.self) {
-            try JSONDecoder().decode(AllstarrResolvedPlayback.self, from: Data(#"{"url":"/allstarr/v2/stream/t"}"#.utf8))
+            try JSONDecoder().decode(AllstarrResolvedPlayback.self, from: Data(#"{"url":"/allstarr/v1/stream/t"}"#.utf8))
         }
         #expect(throws: DecodingError.self) {
             try JSONDecoder().decode(AllstarrResolvedPlayback.self, from: Data(#"{"cacheKey":"3f9a"}"#.utf8))
@@ -84,7 +84,7 @@ struct AllstarrPlaybackResolveTests {
     @Test func readsHowMuchTheLibraryHolds() async throws {
         let server = ServerTestSession { request in
             #expect(request.httpMethod == "GET")
-            #expect(request.url?.path(percentEncoded: false).hasSuffix("/allstarr/v2/library/size") == true)
+            #expect(request.url?.path(percentEncoded: false).hasSuffix("/allstarr/v1/library/size") == true)
             #expect(request.value(forHTTPHeaderField: "Authorization") == "resolve-token")
             return try playbackResolveResponse(
                 request, body: #"{"tracks":12000,"durationMs":2880000000,"bytes":310000000000,"sizedTracks":11990}"#

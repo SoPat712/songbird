@@ -91,7 +91,7 @@ struct AllstarrVersionLyricsTests {
 
         let request = try #require(await transport.requests.first)
         let url = try #require(URL(string: "https://music.example" + (request.request.path ?? "")))
-        #expect(url.path(percentEncoded: false) == "/allstarr/v2/tracks/song/lyrics/sources")
+        #expect(url.path(percentEncoded: false) == "/allstarr/v1/tracks/song/lyrics/sources")
         #expect(URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems == [URLQueryItem(name: "includeLyrics", value: "true")])
 
         #expect(Set(result.lyrics.keys) == ["lrclib:1"])
@@ -167,7 +167,7 @@ struct AllstarrVersionLyricsTests {
         #expect(request.body.isEmpty)
         let path = try #require(request.request.path)
         let url = try #require(URL(string: "https://music.example" + path))
-        #expect(url.path(percentEncoded: false) == "/allstarr/v2/tracks/song-1/lyrics")
+        #expect(url.path(percentEncoded: false) == "/allstarr/v1/tracks/song-1/lyrics")
         let query = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems
         #expect(query == [URLQueryItem(name: "sourceId", value: sourceId)])
         #expect(request.baseURL == connection.baseURL)

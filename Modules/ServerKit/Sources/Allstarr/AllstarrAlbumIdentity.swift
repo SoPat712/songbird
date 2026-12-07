@@ -87,7 +87,7 @@ public struct AllstarrAlbumIdentity: Equatable, Sendable {
         self.ownedRowCount = ownedRowCount
     }
 
-    /// Reads `GET /allstarr/v2/albums/{id}?include=tracks`. Without the rows (`tracks` absent) the owned rows are
+    /// Reads `GET /allstarr/v1/albums/{id}?include=tracks`. Without the rows (`tracks` absent) the owned rows are
     /// known by their v2 ids only.
     public init(answer data: Data) throws {
         let answer = try JSONDecoder().decode(Answer.self, from: data)
@@ -140,7 +140,7 @@ public extension AllstarrService {
     func albumIdentity(serviceAlbumID: String, session: URLSession = .api) async throws -> AllstarrAlbumIdentity? {
         guard supports(.v2AlbumIdentity) else { return nil }
         var request = URLRequest(url: try connection.url(
-            path: ["allstarr", "v2", "albums", serviceAlbumID], query: [URLQueryItem(name: "include", value: "tracks")]
+            path: ["allstarr", "v1", "albums", serviceAlbumID], query: [URLQueryItem(name: "include", value: "tracks")]
         ))
         for (name, value) in connection.headers { request.setValue(value, forHTTPHeaderField: name) }
         request.setValue("application/json", forHTTPHeaderField: "Accept")

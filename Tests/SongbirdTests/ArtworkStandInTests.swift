@@ -16,7 +16,7 @@ struct ArtworkStandInTests {
         #expect(allstarr.asked(bare).query() == "standin=0")
 
         // Its own artwork routes, another host's pictures and a plain Jellyfin server's are asked as they are.
-        let own = try #require(URL(string: "https://music.example.com/base/allstarr/v2/artwork/x?w=300"))
+        let own = try #require(URL(string: "https://music.example.com/base/allstarr/v1/artwork/x?w=300"))
         #expect(allstarr.asked(own) == own)
         let elsewhere = try #require(URL(string: "https://cdn.example.net/Items/abc/Images/Primary?fillWidth=600"))
         #expect(allstarr.asked(elsewhere) == elsewhere)

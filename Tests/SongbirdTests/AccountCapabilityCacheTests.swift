@@ -155,7 +155,7 @@ struct AccountCapabilityCacheTests {
         ) == firstCapabilities)
     }
 
-    @Test(arguments: ["/System/Info/Public", "/allstarr/v2/session"])
+    @Test(arguments: ["/System/Info/Public", "/allstarr/v1/session"])
     func signOutDeletesSavedCapabilitiesAndRejectsLateRefresh(path: String) async throws {
         let replies = CapabilityCacheReplies()
         let server = ServerTestSession { try await replies.response(to: $0) }
@@ -220,7 +220,7 @@ private actor CapabilityCacheReplies {
         if request.url?.path == "/System/Info/Public" {
             return try capabilityCacheResponse(request, body: Data(#"{"Id":"server","ServerName":"Home"}"#.utf8))
         }
-        #expect(request.url?.path == "/allstarr/v2/session")
+        #expect(request.url?.path == "/allstarr/v1/session")
         switch reply {
         case .session:
             return try capabilityCacheResponse(request, body: reply.body())

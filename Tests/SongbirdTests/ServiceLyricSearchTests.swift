@@ -146,7 +146,7 @@ struct ServiceLyricSearchTests {
         let request = try #require(requests.withLock { $0.first })
         let url = try #require(request.url)
         let components = try #require(URLComponents(url: url, resolvingAgainstBaseURL: false))
-        #expect(components.path == "/music/allstarr/v2/search/lyrics/services")
+        #expect(components.path == "/music/allstarr/v1/search/lyrics/services")
         #expect(components.queryItems?.first { $0.name == "q" }?.value == Self.line)
         #expect(components.queryItems?.first { $0.name == "limit" }?.value == "10")
         #expect(request.value(forHTTPHeaderField: "Authorization")?.contains("test-token") == true)

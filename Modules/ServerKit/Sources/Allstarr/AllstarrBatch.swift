@@ -59,11 +59,11 @@ public extension AllstarrService {
     func batch(_ requests: [AllstarrBatchRequest], session: URLSession = .api) async throws -> AllstarrBatchResponse? {
         guard supports(.v2Tracks), supports(.v2Batch) else { return nil }
         guard (1...20).contains(requests.count), Set(requests.map(\.id)).count == requests.count,
-              requests.allSatisfy({ !$0.id.isEmpty && $0.id.count <= 64 && $0.path.hasPrefix("/allstarr/v2/") }) else {
+              requests.allSatisfy({ !$0.id.isEmpty && $0.id.count <= 64 && $0.path.hasPrefix("/allstarr/v1/") }) else {
             throw AllstarrServiceError.invalidRequest("A batch requires 1–20 distinct v2 reads.")
         }
         struct Body: Encodable { let requests: [AllstarrBatchRequest] }
-        var request = URLRequest(url: try connection.url(path: ["allstarr", "v2", "batch"], query: []))
+        var request = URLRequest(url: try connection.url(path: ["allstarr", "v1", "batch"], query: []))
         request.httpMethod = "POST"
         request.timeoutInterval = 15
         request.httpBody = try JSONEncoder().encode(Body(requests: requests))

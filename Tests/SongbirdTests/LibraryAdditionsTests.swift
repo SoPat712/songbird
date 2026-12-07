@@ -151,7 +151,7 @@ struct AllstarrLibraryAdditionsRouteTests {
     @Test func cancelReadsTheSameAdditionShapeWithoutSendingABody() async throws {
         let server = ServerTestSession { request in
             #expect(request.httpMethod == "DELETE")
-            #expect(request.url?.path(percentEncoded: false) == "/allstarr/v2/library/additions/entry")
+            #expect(request.url?.path(percentEncoded: false) == "/allstarr/v1/library/additions/entry")
             #expect(request.httpBody == nil && request.httpBodyStream == nil)
             return try libraryResponse(request, body: #"""
             {"id":"entry","itemId":"ext-allstarr-song-canonical","unit":"song","state":"cancelled","reason":null}
@@ -200,8 +200,8 @@ struct AllstarrLibraryAdditionsRouteTests {
         let cancelled = try await routes.cancel(id: listed.id)
         #expect(cancelled.state == .notAdded && cancelled.aliases == ["ext-album", "ext-song"])
         #expect(seen.withLock { $0 } == [
-            "GET /allstarr/v2/library/additions", "POST /allstarr/v2/library/additions",
-            "DELETE /allstarr/v2/library/additions/0b0e4a3e-7f0e-4a51-9d0c-3f1c8f1f6a10",
+            "GET /allstarr/v1/library/additions", "POST /allstarr/v1/library/additions",
+            "DELETE /allstarr/v1/library/additions/0b0e4a3e-7f0e-4a51-9d0c-3f1c8f1f6a10",
         ])
     }
 
@@ -330,7 +330,7 @@ struct ItemFactsLibraryAdditionsTests {
         #expect(store.libraryState(for: "ext-tapped")?.state == .notAdded)
 
         let writes = seen.withLock { $0.filter { !$0.hasPrefix("GET") } }
-        #expect(writes == ["POST /allstarr/v2/library/additions", "DELETE /allstarr/v2/library/additions/entry"])
+        #expect(writes == ["POST /allstarr/v1/library/additions", "DELETE /allstarr/v1/library/additions/entry"])
         store.use(accountId: nil, connection: nil, capabilities: nil)
     }
 

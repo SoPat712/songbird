@@ -66,7 +66,7 @@ struct ItemFactsPlaybackProviderTests {
         let playback = try #require(store.playback(for: "song"))
         #expect(playback.itemId == "song" && playback.provider == provider("serving"))
         #expect(playback.delivered == AllstarrAudioFacts(codec: "mp3", bitDepth: nil, sampleRate: 44_100, bitrate: 128_000))
-        #expect(transport.paths.contains("/allstarr/v2/playback/streamsong"))
+        #expect(transport.paths.contains("/allstarr/v1/playback/streamsong"))
 
         store.streamRequestID = { _ in nil }
         store.setCurrentItem("second")
@@ -112,7 +112,7 @@ struct ItemFactsPlaybackProviderTests {
     /// v2 reads a playback by the 32 hex characters the stream's answer carried; the hyphenated form gets a 400.
     @Test func thePlaybackIsAskedForByTheIdAsTheStreamGaveIt() {
         #expect(AllstarrService.playbackStatusPath(requestId: "01a1f433-283f-7267-a952-d0750b97e390")
-            == ["allstarr", "v2", "playback", "01a1f433283f7267a952d0750b97e390"])
+            == ["allstarr", "v1", "playback", "01a1f433283f7267a952d0750b97e390"])
         #expect(AllstarrService.playbackStatusPath(requestId: "01A1F433283F7267A952D0750B97E390").last
             == "01a1f433283f7267a952d0750b97e390")
     }
@@ -618,8 +618,8 @@ private actor PlaybackProviderTransport {
         let url = try #require(request.url)
         let path = url.path(percentEncoded: false)
         asked.withLock { $0.append(path) }
-        let isFacts = path.hasSuffix("/allstarr/v2/tracks/facts")
-        #expect(isFacts || path.contains("/allstarr/v2/playback/"))
+        let isFacts = path.hasSuffix("/allstarr/v1/tracks/facts")
+        #expect(isFacts || path.contains("/allstarr/v1/playback/"))
         let recorded: Request
         if isFacts {
             let ids = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?

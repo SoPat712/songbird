@@ -11,7 +11,7 @@ public enum AllstarrHeartAction: String, Codable, CaseIterable, Sendable {
     case addToLibrary
 }
 
-/// The listener's allstarr preferences: `GET/PATCH /allstarr/v2/me/preferences`.
+/// The listener's allstarr preferences: `GET/PATCH /allstarr/v1/me/preferences`.
 public struct AllstarrPreferences: Codable, Hashable, Sendable {
     public var heartAction: AllstarrHeartAction?
 
@@ -25,7 +25,7 @@ public struct AllstarrPreferencesClient: Sendable {
     private let client: AllstarrJSONClient
     /// The heart action is kept beside the listener's library choice; a change that names only the heart action
     /// leaves the libraries as they are.
-    private let path = "allstarr/v2/me/preferences"
+    private let path = "allstarr/v1/me/preferences"
 
     public init?(connection: JellyfinConnection, capabilities: AllstarrCapabilities?, session: URLSession = .api) {
         guard let capabilities, capabilities.supports(.v2Preferences) else { return nil }

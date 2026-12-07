@@ -10,7 +10,7 @@ import Foundation
 /// Rows spell `itemId` and `requestedItemId` as v2 ids and carry the older ids as `aliases`, and a cancellation is
 /// `DELETE /{id}`.
 public struct AllstarrLibraryAdditions: Sendable {
-    static let path = "allstarr/v2/library/additions"
+    static let path = "allstarr/v1/library/additions"
     private let client: AllstarrJSONClient
     private let session: URLSession
 

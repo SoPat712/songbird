@@ -18,7 +18,7 @@ struct AllstarrSearchStreamTests {
             #expect(request.value(forHTTPHeaderField: "Accept") == "application/x-ndjson")
             #expect(request.value(forHTTPHeaderField: AllstarrHeaders.titleMarkers) == AllstarrHeaders.titleMarkersNone)
             let url = try #require(request.url)
-            #expect(url.path(percentEncoded: false) == "/allstarr/v2/search")
+            #expect(url.path(percentEncoded: false) == "/allstarr/v1/search")
             let query = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
             #expect(query.contains(URLQueryItem(name: "q", value: "moon")))
             #expect(query.contains(URLQueryItem(name: "limit", value: "40")))
@@ -333,7 +333,7 @@ struct AllstarrSearchStreamTests {
     private static let capabilities = AllstarrCapabilities(serverVersion: "test", apiVersion: 2, features: ["v2Search": true])
     private static let libraryCapabilities = AllstarrCapabilities(
         serverVersion: "test", apiVersion: 2, features: ["v2Search": true],
-        library: .init(id: "jellyfin", name: "Jellyfin", iconUrl: "/allstarr/v2/providers/jellyfin/icon", glyphUrl: nil)
+        library: .init(id: "jellyfin", name: "Jellyfin", iconUrl: "/allstarr/v1/providers/jellyfin/icon", glyphUrl: nil)
     )
 
     /// A service artist hit, opening by its older `ext-` id.

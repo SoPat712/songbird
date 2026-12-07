@@ -9,12 +9,12 @@ import SongbirdModels
 /// `albumLibraryId`, `playlistLibraryId`), or the older `ext-` id of something on a service (`aliases`).
 enum AllstarrDiscovery {
     static func releasesRequest(connection: JellyfinConnection) throws -> URLRequest {
-        request(try connection.url(path: ["allstarr", "v2", "releases"], query: []), connection: connection)
+        request(try connection.url(path: ["allstarr", "v1", "releases"], query: []), connection: connection)
     }
 
     static func followRequest(_ follows: Bool, artistId: String, connection: JellyfinConnection) throws -> URLRequest {
         var request = request(
-            try connection.url(path: ["allstarr", "v2", "artists", artistId, "follow"], query: []), connection: connection
+            try connection.url(path: ["allstarr", "v1", "artists", artistId, "follow"], query: []), connection: connection
         )
         request.httpMethod = follows ? "PUT" : "DELETE"
         return request
@@ -22,13 +22,13 @@ enum AllstarrDiscovery {
 
     static func appearancesRequest(itemId: String, connection: JellyfinConnection) throws -> URLRequest {
         request(
-            try connection.url(path: ["allstarr", "v2", "tracks", itemId, "appearances"], query: []), connection: connection
+            try connection.url(path: ["allstarr", "v1", "tracks", itemId, "appearances"], query: []), connection: connection
         )
     }
 
     static func similarAlbumsRequest(albumId: String, limit: Int, connection: JellyfinConnection) throws -> URLRequest {
         request(try connection.url(
-            path: ["allstarr", "v2", "albums", albumId, "similar"], query: [URLQueryItem(name: "limit", value: String(limit))]
+            path: ["allstarr", "v1", "albums", albumId, "similar"], query: [URLQueryItem(name: "limit", value: String(limit))]
         ), connection: connection)
     }
 

@@ -148,7 +148,7 @@ struct RankedSearchSnapshotTests {
                 return try rankedTestReply(request, body: #"{"Items":[]}"#)
             }
             #expect(request.httpMethod == "GET")
-            #expect(url.path(percentEncoded: false) == "/allstarr/v2/search")
+            #expect(url.path(percentEncoded: false) == "/allstarr/v1/search")
             #expect(query.contains(URLQueryItem(name: "q", value: "moon")))
             #expect(query.contains(URLQueryItem(name: "limit", value: "12")))
             #expect(request.value(forHTTPHeaderField: "Accept") == "application/x-ndjson")

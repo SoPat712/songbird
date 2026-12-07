@@ -183,7 +183,7 @@ public final class AllstarrNowPlayingLoader {
         return NowPlayingBatchRequest(
             itemId: id,
             request: AllstarrBatchRequest(
-                id: "track-\(index)", path: "/allstarr/v2/tracks/\(encoded)?include=album&views=\(views)"
+                id: "track-\(index)", path: "/allstarr/v1/tracks/\(encoded)?include=album&views=\(views)"
             )
         )
     }
@@ -285,7 +285,7 @@ extension JellyfinLibrary {
         for _ in 0..<4 {
             var query = [URLQueryItem(name: "limit", value: String(min(50, limit - tracks.count)))]
             if let cursor { query.append(URLQueryItem(name: "cursor", value: cursor)) }
-            let url = try connection.url(path: ["allstarr", "v2", "tracks", itemId, "autoplay"], query: query)
+            let url = try connection.url(path: ["allstarr", "v1", "tracks", itemId, "autoplay"], query: query)
             var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 20)
             for (name, value) in connection.headers { request.setValue(value, forHTTPHeaderField: name) }
             request.setValue("application/json", forHTTPHeaderField: "Accept")

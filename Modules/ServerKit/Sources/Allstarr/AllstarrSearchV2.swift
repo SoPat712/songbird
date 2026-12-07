@@ -1,13 +1,13 @@
 import Foundation
 import SongbirdModels
 
-/// v2's search stream (`GET /allstarr/v2/search`): the same replacing snapshots as v1's ranked stream, in v2's own
+/// v2's search stream (`GET /allstarr/v1/search`): the same replacing snapshots as v1's ranked stream, in v2's own
 /// shapes. A song is a whole v2 track; an album, an artist and a playlist are summaries; and each, like every
 /// linked copy, names the id its page opens by: `libraryId` when it is in the listener's library, else its older
 /// `ext-` id in `aliases` (Allstarr e77710ed, 2026-11-19).
 enum AllstarrSearchV2 {
     static func request(term: String, limit: Int, connection: JellyfinConnection) throws -> URLRequest {
-        var request = URLRequest(url: try connection.url(path: ["allstarr", "v2", "search"], query: [
+        var request = URLRequest(url: try connection.url(path: ["allstarr", "v1", "search"], query: [
             URLQueryItem(name: "q", value: term), URLQueryItem(name: "limit", value: String(limit)),
             URLQueryItem(name: "types", value: "songs,albums,artists,playlists"),
         ]), cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 10)

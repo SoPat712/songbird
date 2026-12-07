@@ -8,14 +8,14 @@ import Testing
 struct AllstarrJSONClientTests {
     @Test func readsJSONWithTheConnectionsAuthorization() async throws {
         let server = ServerTestSession { request in
-            #expect(request.url?.path == "/allstarr/v2/me/preferences")
+            #expect(request.url?.path == "/allstarr/v1/me/preferences")
             #expect(request.value(forHTTPHeaderField: "Authorization") == "test-authorization")
             return try jsonResponse(request, body: #"{"heartAction":"addToLibrary"}"#)
         }
         defer { withExtendedLifetime(server) {} }
         let client = AllstarrJSONClient(connection: connection(server), session: server.session)
 
-        let preferences: AllstarrPreferences = try await client.get("allstarr/v2/me/preferences")
+        let preferences: AllstarrPreferences = try await client.get("allstarr/v1/me/preferences")
 
         #expect(preferences.heartAction == .addToLibrary)
     }
@@ -28,17 +28,17 @@ struct AllstarrJSONClientTests {
         let client = AllstarrJSONClient(connection: connection(server), session: server.session)
 
         await #expect(throws: AllstarrServiceError.notFound) {
-            let _: AllstarrPreferences = try await client.get("allstarr/v2/missing")
+            let _: AllstarrPreferences = try await client.get("allstarr/v1/missing")
         }
         await #expect(throws: AllstarrServiceError.unavailable) {
-            let _: AllstarrPreferences = try await client.get("allstarr/v2/busy")
+            let _: AllstarrPreferences = try await client.get("allstarr/v1/busy")
         }
     }
 
     @Test func savingTheHeartActionSendsOnlyThatChoice() async throws {
         let server = ServerTestSession { request in
             #expect(request.httpMethod == "PATCH")
-            #expect(request.url?.path == "/allstarr/v2/me/preferences")
+            #expect(request.url?.path == "/allstarr/v1/me/preferences")
             return try jsonResponse(request, body: #"{"heartAction":"heart"}"#)
         }
         defer { withExtendedLifetime(server) {} }

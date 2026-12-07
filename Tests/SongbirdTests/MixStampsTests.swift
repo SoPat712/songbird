@@ -3,14 +3,14 @@ import SongbirdModels
 import Testing
 
 struct MixStampsTests {
-    private let cover = URL(string: "https://music.example/allstarr/v2/mixes/mix-1/cover?v=3")!
+    private let cover = URL(string: "https://music.example/allstarr/v1/mixes/mix-1/cover?v=3")!
     private let now = Date(timeIntervalSince1970: 1_795_000_000)
 
     @Test func aMixIsReadAgainWhenItsTimeOrItsCoverChanges() {
         let saved = MixStamps.stamp(mix(updatedAt: now, coverURL: cover), now: now)
         #expect(saved == MixStamps.stamp(mix(updatedAt: now, coverURL: cover), now: now.addingTimeInterval(200_000)))
         #expect(saved != MixStamps.stamp(mix(updatedAt: now.addingTimeInterval(3_600), coverURL: cover), now: now))
-        let newCover = URL(string: "https://music.example/allstarr/v2/mixes/mix-1/cover?v=4")!
+        let newCover = URL(string: "https://music.example/allstarr/v1/mixes/mix-1/cover?v=4")!
         #expect(saved != MixStamps.stamp(mix(updatedAt: now, coverURL: newCover), now: now))
     }
 

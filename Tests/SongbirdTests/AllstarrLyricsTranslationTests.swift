@@ -42,7 +42,7 @@ struct AllstarrLyricsTranslationTests {
         let components = try #require(URLComponents(url: url, resolvingAgainstBaseURL: false))
         #expect(recorded.count == 1)
         #expect(request.httpMethod == "GET")
-        #expect(url.path(percentEncoded: false) == "/music/allstarr/v2/tracks/ext-service-song with space/1/lyrics/translation")
+        #expect(url.path(percentEncoded: false) == "/music/allstarr/v1/tracks/ext-service-song with space/1/lyrics/translation")
         #expect(components.percentEncodedPath.contains("song%20with%20space%2F1"))
         #expect(components.queryItems == [URLQueryItem(name: "to", value: "pt-BR")])
         #expect(request.value(forHTTPHeaderField: "Authorization") == #"MediaBrowser Client="Songbird", Token="test-token""#)

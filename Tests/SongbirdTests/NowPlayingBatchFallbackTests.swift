@@ -103,7 +103,7 @@ struct NowPlayingBatchFallbackTests {
         let autoplayRequests = Mutex(0)
         let transport = BatchFallbackTransport()
         let server = ServerTestSession { request in
-            if request.url?.path.hasSuffix("/allstarr/v2/tracks/facts") == true {
+            if request.url?.path.hasSuffix("/allstarr/v1/tracks/facts") == true {
                 let url = try #require(request.url)
                 let ids = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?
                     .first { $0.name == "ids" }?.value?.split(separator: ",").map(String.init) ?? []

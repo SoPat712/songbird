@@ -283,7 +283,7 @@ public extension AllstarrService {
     /// The library artist's links, or nil on servers without artist links.
     func artistLinks(libraryArtistID: String, session: URLSession = .api) async throws -> AllstarrArtistLinks? {
         try await sendArtistLinks(
-            method: "GET", path: ["allstarr", "v2", "artists", libraryArtistID, "links"], body: nil, session: session
+            method: "GET", path: ["allstarr", "v1", "artists", libraryArtistID, "links"], body: nil, session: session
         )
     }
 
@@ -293,7 +293,7 @@ public extension AllstarrService {
         libraryArtistID: String, serviceArtistID: String, same: Bool, session: URLSession = .api
     ) async throws -> AllstarrArtistLinks? {
         try await sendArtistLinks(
-            method: "PUT", path: ["allstarr", "v2", "artists", libraryArtistID, "links", serviceArtistID],
+            method: "PUT", path: ["allstarr", "v1", "artists", libraryArtistID, "links", serviceArtistID],
             body: try JSONEncoder().encode(["same": same]), session: session
         )
     }
@@ -303,7 +303,7 @@ public extension AllstarrService {
         libraryArtistID: String, serviceArtistID: String, session: URLSession = .api
     ) async throws -> AllstarrArtistLinks? {
         try await sendArtistLinks(
-            method: "DELETE", path: ["allstarr", "v2", "artists", libraryArtistID, "links", serviceArtistID], body: nil,
+            method: "DELETE", path: ["allstarr", "v1", "artists", libraryArtistID, "links", serviceArtistID], body: nil,
             session: session
         )
     }
@@ -320,7 +320,7 @@ public extension AllstarrService {
         guard supports(.v2ArtistIdentity) else { return nil }
         // With the artist's albums read, the server can say which album titles each library artist shares with it.
         var request = URLRequest(url: try connection.url(
-            path: ["allstarr", "v2", "artists", serviceArtistID], query: [URLQueryItem(name: "include", value: "albums")]
+            path: ["allstarr", "v1", "artists", serviceArtistID], query: [URLQueryItem(name: "include", value: "albums")]
         ))
         for (name, value) in connection.headers { request.setValue(value, forHTTPHeaderField: name) }
         request.setValue("application/json", forHTTPHeaderField: "Accept")

@@ -1,19 +1,19 @@
 import Foundation
 import SongbirdModels
 
-/// The listener's mixes on v2 (`GET /allstarr/v2/mixes` and `…/mixes/{id}/rows`), in place of v1's `mixes` and
+/// The listener's mixes on v2 (`GET /allstarr/v1/mixes` and `…/mixes/{id}/rows`), in place of v1's `mixes` and
 /// `mixes/{id}/items`. A mix's id is v2's own (`mix_<32 hex>`); the routes take the older dashed spelling too, which
 /// a queue or a page saved before the move still holds (`AllstarrMixID`).
 enum AllstarrMixes {
     static func listRequest(timeZoneId: String?, connection: JellyfinConnection) throws -> URLRequest {
         request(try connection.url(
-            path: ["allstarr", "v2", "mixes"],
+            path: ["allstarr", "v1", "mixes"],
             query: timeZoneId.map { [URLQueryItem(name: "timeZoneId", value: $0)] } ?? []
         ), connection: connection)
     }
 
     static func rowsRequest(mixId: String, connection: JellyfinConnection) throws -> URLRequest {
-        request(try connection.url(path: ["allstarr", "v2", "mixes", mixId, "rows"], query: []), connection: connection)
+        request(try connection.url(path: ["allstarr", "v1", "mixes", mixId, "rows"], query: []), connection: connection)
     }
 
     /// The mixes in the server's order. A row this build can't read is left out instead of failing the list.

@@ -30,7 +30,7 @@ struct AllstarrArtistLinksTests {
          "notSame":[],
          "candidates":[
            {"id":"art_7","aliases":["ext-spotiflac-apple-music-artist-721130075"],"source":"spotiflac-apple-music","sourceName":"Apple Music",
-            "name":"Ashnikko","artwork":{"url":"/allstarr/v2/artwork/ash"},"reason":"Same name. No matched song or shared album yet."},
+            "name":"Ashnikko","artwork":{"url":"/allstarr/v1/artwork/ash"},"reason":"Same name. No matched song or shared album yet."},
            {"id":"art_8","source":"deezer","name":"Ashnikko","artwork":null},
            {"id":"art_bad"}
          ]}
@@ -41,7 +41,7 @@ struct AllstarrArtistLinksTests {
         #expect(links.candidates.map(\.id) == ["art_7", "art_8"])
         let first = try #require(links.candidates.first)
         #expect(first.pageID == "ext-spotiflac-apple-music-artist-721130075" && first.sourceName == "Apple Music")
-        #expect(first.artworkPath == "/allstarr/v2/artwork/ash" && first.reason?.hasPrefix("Same name") == true)
+        #expect(first.artworkPath == "/allstarr/v1/artwork/ash" && first.reason?.hasPrefix("Same name") == true)
         #expect(links.candidates[1].pageID == "art_8" && links.candidates[1].artworkPath == nil)
         // An older server's answer has no candidates.
         #expect(try JSONDecoder().decode(AllstarrArtistLinks.self, from: Data(Self.body.utf8)).candidates.isEmpty)
@@ -53,7 +53,7 @@ struct AllstarrArtistLinksTests {
         let body = #"""
         {"candidates":[
            {"id":"art_7","source":"deezer","sourceName":"Deezer","name":"2Pac","albumCount":41,"songCount":455,"genres":["Rap"],
-            "albums":[{"title":"All Eyez on Me","year":1996,"artwork":{"url":"/allstarr/v2/artwork/aeom"}},{"title":"Greatest Hits"},{"year":1991}],
+            "albums":[{"title":"All Eyez on Me","year":1996,"artwork":{"url":"/allstarr/v1/artwork/aeom"}},{"title":"Greatest Hits"},{"year":1991}],
             "inCommon":{"albums":["Me Against the World"],"songs":3}},
            {"id":"art_8","source":"tidal","name":"2Pac","albumCount":"many","inCommon":{"albums":[],"songs":0}},
            {"id":"art_9","source":"apple","name":"2Pac"}
@@ -65,7 +65,7 @@ struct AllstarrArtistLinksTests {
         let deezer = candidates[0].facts
         #expect(deezer.albumCount == 41 && deezer.songCount == 455 && deezer.genres == ["Rap"])
         #expect(deezer.albums == [
-            .init(title: "All Eyez on Me", year: 1996, artworkPath: "/allstarr/v2/artwork/aeom"), .init(title: "Greatest Hits"),
+            .init(title: "All Eyez on Me", year: 1996, artworkPath: "/allstarr/v1/artwork/aeom"), .init(title: "Greatest Hits"),
         ])
         #expect(deezer.sharedAlbums == ["Me Against the World"] && deezer.matchedSongs == 3 && deezer.hasCommonGround)
         // Nothing in common is still an answer, which the sheet shows as such.
@@ -124,7 +124,7 @@ struct AllstarrArtistLinksTests {
         #expect(links?.notSame.first?.source == "tidal")
         let request = try #require(recorder.requests.first)
         #expect(request.httpMethod == "PUT")
-        #expect(request.url?.path(percentEncoded: false).hasSuffix("/allstarr/v2/artists/lib-1/links/ext-deezer-artist-9") == true)
+        #expect(request.url?.path(percentEncoded: false).hasSuffix("/allstarr/v1/artists/lib-1/links/ext-deezer-artist-9") == true)
         #expect(request.value(forHTTPHeaderField: "Authorization") == #"MediaBrowser Client="Songbird", Token="test-token""#)
         #expect(recorder.bodies.first == #"{"same":false}"#)
     }

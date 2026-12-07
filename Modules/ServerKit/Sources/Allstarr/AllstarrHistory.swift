@@ -22,7 +22,7 @@ public struct AllstarrHistory: Sendable {
         }
         var query = [URLQueryItem(name: "limit", value: String(limit))]
         if let before { query.append(URLQueryItem(name: "before", value: before)) }
-        let answer = try await client.get("allstarr/v2/me/history/rows", query: query, as: AllstarrHistoryRowsAnswer.self)
+        let answer = try await client.get("allstarr/v1/me/history/rows", query: query, as: AllstarrHistoryRowsAnswer.self)
         return (answer.plays.map { $0.play(connection: connection) }, answer.next)
     }
 }
@@ -108,7 +108,7 @@ public struct AllstarrHistoryImports: Sendable {
 
     /// Reads all imports, accepting incomplete records without losing the list.
     public func imports() async throws -> [AllstarrHistoryImport] {
-        try await client.get("allstarr/v2/me/history/imports", as: AllstarrHistoryImportsAnswer.self).imports
+        try await client.get("allstarr/v1/me/history/imports", as: AllstarrHistoryImportsAnswer.self).imports
     }
 
     /// Checks unmatched plays again and reads the server's result.
@@ -118,7 +118,7 @@ public struct AllstarrHistoryImports: Sendable {
         // examples, each with its whole track, which cost 0.3 s; the app reads the four counts only, so it asks for
         // none (`examples=false`, Allstarr 132bf504).
         return try await client.get(
-            "allstarr/v2/me/history/imports/recheck", query: [URLQueryItem(name: "examples", value: "false")],
+            "allstarr/v1/me/history/imports/recheck", query: [URLQueryItem(name: "examples", value: "false")],
             as: AllstarrHistoryRecheck.self
         )
     }

@@ -24,7 +24,7 @@ struct AccountSafetyTests {
                 await release.wait()
                 return try accountSafetyResponse(request, body: #"{"Id":"server"}"#)
             }
-            #expect(path == "/allstarr/v2/session")
+            #expect(path == "/allstarr/v1/session")
             return try accountSafetyResponse(request, body: accountSafetyCapabilities)
         }
         defer { withExtendedLifetime(server) {} }
@@ -50,7 +50,7 @@ struct AccountSafetyTests {
         #expect(manager.currentConnection?.baseURL == server.address)
         let authenticated = requests.withLock { $0.filter { $0.value(forHTTPHeaderField: "Authorization") != nil } }
         #expect(authenticated.count == 1)
-        #expect(authenticated.first?.url?.path(percentEncoded: false) == "/allstarr/v2/session")
+        #expect(authenticated.first?.url?.path(percentEncoded: false) == "/allstarr/v1/session")
         #expect(authenticated.first?.value(forHTTPHeaderField: "Authorization")?.contains("saved-token") == true)
     }
 

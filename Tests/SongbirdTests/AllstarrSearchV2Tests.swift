@@ -15,7 +15,7 @@ struct AllstarrSearchV2Tests {
      "isExternal":true,"provider":{"id":"spotiflac-tidal-web","name":"Tidal","iconUrl":null,"glyphUrl":null},"externalIds":{"isrc":"GBAHS2100001"},
      "title":"Walk","artists":[{"id":"art_griff","name":"Griff","libraryId":"lib-griff"},{"id":null,"name":"Guest"}],
      "album":{"id":"alb_one","name":"One Foot In Front Of The Other","aliases":["ext-spotiflac-tidal-web-album-tidal:1"]},
-     "disc":1,"track":7,"durationMs":152000,"artwork":{"url":"/allstarr/v2/artwork/walk"},
+     "disc":1,"track":7,"durationMs":152000,"artwork":{"url":"/allstarr/v1/artwork/walk"},
      "format":{"container":"flac","codec":"flac","bitrate":900000,"sampleRate":44100,"bitDepth":16},
      "trackGainDb":-7.5,"albumGainDb":null,"explicit":false,"saved":true,"playCount":3,"lastPlayedAt":null,
      "keep":{"state":"none","progress":null},"match":null,"lyrics":{"available":true,"format":"synced","source":"lrclib"}}
@@ -38,7 +38,7 @@ struct AllstarrSearchV2Tests {
                       {"source":"deezer","sourceName":"Deezer","id":"trk_dz","aliases":["ext-deezer-song-9"]}]},
            {"id":"alb_one","kind":"album","score":0.8,"source":"deezer","sourceName":"Deezer",
             "album":{"id":"alb_one","title":"Smoochies","artists":[{"id":"art_ash","name":"Ashnikko","libraryId":"lib-ash"}],"year":2025,
-                     "isExternal":true,"artwork":{"url":"/allstarr/v2/artwork/smoochies"},"aliases":["ext-spotiflac-deezer-album-deezer:833088501"]}},
+                     "isExternal":true,"artwork":{"url":"/allstarr/v1/artwork/smoochies"},"aliases":["ext-spotiflac-deezer-album-deezer:833088501"]}},
            {"id":"art_jio","kind":"artist","score":0.7,"source":"spotiflac-jiosaavn","sourceName":"JioSaavn",
             "artist":{"id":"art_jio","name":"Ashnikko","isExternal":true,"artwork":null,"aliases":["ext-spotiflac-jiosaavn-artist-1550595"],
                       "alsoOn":[],"namesakes":[{"id":"art_ash","name":"Ashnikko","libraryId":"lib-ash"}]}},
@@ -65,7 +65,7 @@ struct AllstarrSearchV2Tests {
         #expect(song.track.title == "Walk" && song.track.artist == "Griff, Guest" && song.track.artistId == "lib-griff")
         #expect(song.track.album == "One Foot In Front Of The Other" && song.track.albumId == "ext-spotiflac-tidal-web-album-tidal:1")
         #expect(song.track.duration == 152 && song.track.trackNumber == 7 && song.track.trackGain == -7.5)
-        #expect(song.track.artworkURL?.path == "/allstarr/v2/artwork/walk")
+        #expect(song.track.artworkURL?.path == "/allstarr/v1/artwork/walk")
         #expect(song.playCount == 3 && song.isFavorite && song.isExplicit == false)
         guard case .album(let album)? = snapshot.items.dropFirst().first else { Issue.record("no album"); return }
         #expect(album.title == "Smoochies" && album.artist == "Ashnikko" && album.year == 2025)
@@ -90,7 +90,7 @@ struct AllstarrSearchV2Tests {
     @Test func theRequestAsksV2ForEveryKind() throws {
         let request = try AllstarrSearchV2.request(term: "charli xcx", limit: 40, connection: connection)
         let url = try #require(request.url)
-        #expect(url.path(percentEncoded: false) == "/allstarr/v2/search")
+        #expect(url.path(percentEncoded: false) == "/allstarr/v1/search")
         let query = Dictionary(uniqueKeysWithValues: (URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []).map { ($0.name, $0.value ?? "") })
         #expect(query == ["q": "charli xcx", "limit": "40", "types": "songs,albums,artists,playlists"])
         #expect(request.value(forHTTPHeaderField: "Accept") == "application/x-ndjson")

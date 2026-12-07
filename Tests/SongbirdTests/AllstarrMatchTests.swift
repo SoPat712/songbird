@@ -41,7 +41,7 @@ private struct MatchTestTransport: ClientTransport {
     ) async throws -> (HTTPResponse, HTTPBody?) {
         #expect(operationID == "getItemMatch")
         #expect(request.method == .get)
-        #expect(request.path == "/allstarr/v2/tracks/library-song/match")
+        #expect(request.path == "/allstarr/v1/tracks/library-song/match")
         var response = HTTPResponse(status: status)
         response.headerFields[.contentType] = "application/json"
         return (response, HTTPBody(responseBody))

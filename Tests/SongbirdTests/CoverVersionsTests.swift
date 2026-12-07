@@ -79,7 +79,7 @@ struct CoverVersionsTests {
         #expect(covers.revision == before + 1)
         #expect(covers.cover(shownBy: "song") == address("album", tag: "one"))
         #expect(CoverVersions.item(in: address("ext-song", tag: "art")) == "ext-song")
-        #expect(CoverVersions.item(in: URL(string: "https://music.example/allstarr/v2/artwork/abc")!) == nil)
+        #expect(CoverVersions.item(in: URL(string: "https://music.example/allstarr/v1/artwork/abc")!) == nil)
     }
 
     @Test func anAddressTheServerNoLongerHasGivesWayToTheSongsAnswer() {

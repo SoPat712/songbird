@@ -306,13 +306,13 @@ struct ItemFactsStoreTests {
         let transport = ItemFactsStoreTransport { request in
             #expect(request.operationID == "tracksFacts")
             let provider = hasProvider
-                ? #"{"id":"jellyfin","name":"Jellyfin","iconUrl":"/allstarr/v2/providers/jellyfin/icon"}"#
+                ? #"{"id":"jellyfin","name":"Jellyfin","iconUrl":"/allstarr/v1/providers/jellyfin/icon"}"#
                 : "null"
             return #"{"tracks":[{"id":"trk_song","aliases":["song"],"isExternal":false,"provider":\#(provider),"format":null,"explicit":null,"saved":\#(saved),"keep":{"state":"kept","progress":null},"match":null,"lyrics":{"available":false,"format":null,"source":null}}],"missing":[]}"#
         }
         let library = AllstarrCapabilities.LibrarySource(
             id: "jellyfin", name: "Jellyfin",
-            iconUrl: "/allstarr/v2/providers/jellyfin/icon", glyphUrl: nil
+            iconUrl: "/allstarr/v1/providers/jellyfin/icon", glyphUrl: nil
         )
         let capabilities = AllstarrCapabilities(
             serverVersion: "2", apiVersion: 2, features: ["v2TracksFacts": true], library: library
@@ -652,7 +652,7 @@ private func itemFactsStoreResponse(
         return #"""
         {"id":"trk_\#(index)","aliases":[\#(encodedID)],"isExternal":true,"canonicalRecordingId":null,
          "externalIds":{"isrc":"USABC2600001"},
-         "provider":{"id":"orbit","name":"Orbit","iconUrl":"/allstarr/v2/providers/orbit/icon"},
+         "provider":{"id":"orbit","name":"Orbit","iconUrl":"/allstarr/v1/providers/orbit/icon"},
          "format":{"container":"flac","codec":"flac","bitDepth":24,"sampleRate":96000,"bitrate":2304000},
          "explicit":true,"saved":\#(saved),"keep":{"state":"\#(keepState)","progress":\#(progressJSON)},
          "match":{"state":"matched","confidence":0.98,"authority":"household"},

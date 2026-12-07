@@ -2,7 +2,7 @@ import Foundation
 import SongbirdModels
 
 /// A song a lyrics service found for a lyric line: one result of
-/// `GET /allstarr/v2/search/lyrics/services`.
+/// `GET /allstarr/v1/search/lyrics/services`.
 public struct ServiceLyricHit: Identifiable, Hashable, Sendable {
     public var id: String
     public var title: String
@@ -109,7 +109,7 @@ public extension AllstarrService {
         }
         try Task.checkCancellation()
         var request = URLRequest(url: try connection.url(
-            path: ["allstarr", "v2", "search", "lyrics", "services"],
+            path: ["allstarr", "v1", "search", "lyrics", "services"],
             query: [URLQueryItem(name: "q", value: q), URLQueryItem(name: "limit", value: String(limit))]
                 + (resolvesTracks ? [] : [URLQueryItem(name: "resolve", value: "false")])
         ))

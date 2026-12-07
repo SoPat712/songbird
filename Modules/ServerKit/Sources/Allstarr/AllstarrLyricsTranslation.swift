@@ -26,7 +26,7 @@ public extension AllstarrService {
         guard supports(.v2LyricsTranslation) else { return nil }
         try Task.checkCancellation()
         var request = URLRequest(url: try connection.url(
-            path: ["allstarr", "v2", "tracks", trackId, "lyrics", "translation"],
+            path: ["allstarr", "v1", "tracks", trackId, "lyrics", "translation"],
             query: [URLQueryItem(name: "to", value: language)]
         ))
         request.timeoutInterval = 15

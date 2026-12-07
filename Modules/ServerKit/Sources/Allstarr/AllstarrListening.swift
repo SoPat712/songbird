@@ -32,7 +32,7 @@ public struct AllstarrListening: Sendable {
                 : URLQueryItem(name: "period", value: period.rawValue),
         ]
         query.append(URLQueryItem(name: "timeZoneId", value: timeZone.identifier))
-        guard let answer = try await read("allstarr/v2/me/stats", query: query, as: ListeningStatsAnswer.self) else {
+        guard let answer = try await read("allstarr/v1/me/stats", query: query, as: ListeningStatsAnswer.self) else {
             return nil
         }
         return answer.stats(period: period, year: period == .year ? year : nil, timeZone: timeZone, connection: connection)
@@ -41,14 +41,14 @@ public struct AllstarrListening: Sendable {
     /// What the listener has played lately and usually plays. Nil when the server doesn't offer taste.
     public func taste() async throws -> ListeningTaste? {
         guard supportsTaste else { return nil }
-        return try await read("allstarr/v2/me/taste", as: ListeningTasteAnswer.self)?.taste(connection: connection)
+        return try await read("allstarr/v1/me/taste", as: ListeningTasteAnswer.self)?.taste(connection: connection)
     }
 
     /// How the listener's finished songs sound next to the library. Nil when the server doesn't offer it.
     public func sound() async throws -> ListeningSound? {
         guard supportsSound else { return nil }
         do {
-            let answer = try await client.get("allstarr/v2/me/sound", as: ListeningSoundAnswer.self)
+            let answer = try await client.get("allstarr/v1/me/sound", as: ListeningSoundAnswer.self)
             return answer.sound()
         } catch AllstarrServiceError.notFound {
             return .needsListening

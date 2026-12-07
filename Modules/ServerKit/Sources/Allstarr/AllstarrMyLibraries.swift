@@ -2,7 +2,7 @@ import Foundation
 import SongbirdModels
 
 /// The listener's own choice of music libraries, kept by allstarr so that everything it picks (Autoplay, mixes, Made
-/// for You) and every app follow the same one: `libraries` on `GET/PATCH /allstarr/v2/me/preferences`. Until
+/// for You) and every app follow the same one: `libraries` on `GET/PATCH /allstarr/v1/me/preferences`. Until
 /// 2026-11-16, Autoplay played songs from other people's libraries, because the choice lived only on the phone and
 /// covered only the phone's own lists.
 public struct AllstarrMyLibraries: Decodable, Hashable, Sendable {
@@ -100,13 +100,13 @@ public struct AllstarrMyLibrariesClient: Sendable {
 
     /// Nil when the server can't read the listener's libraries right now.
     public func load() async throws -> AllstarrMyLibraries? {
-        try await client.get("allstarr/v2/me/preferences", as: Preferences.self).libraries
+        try await client.get("allstarr/v1/me/preferences", as: Preferences.self).libraries
     }
 
     /// Saves the choice (nil for every library) and returns it as the server now holds it.
     public func select(_ ids: [String]?) async throws -> AllstarrMyLibraries? {
         try await client.patch(
-            "allstarr/v2/me/preferences", body: Change(libraries: .init(selected: ids)), as: Preferences.self
+            "allstarr/v1/me/preferences", body: Change(libraries: .init(selected: ids)), as: Preferences.self
         ).libraries
     }
 

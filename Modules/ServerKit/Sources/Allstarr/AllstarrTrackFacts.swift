@@ -1,17 +1,17 @@
 import Foundation
 import SongbirdModels
 
-/// Per-song facts from v2 (`GET /allstarr/v2/tracks/facts?ids=`): each song's saved, keep, match, lyrics and
+/// Per-song facts from v2 (`GET /allstarr/v1/tracks/facts?ids=`): each song's saved, keep, match, lyrics and
 /// listening state, without its names, artists, album and artwork, which the rows already have. (Whole tracks carry
 /// the same facts but measured two to five times slower; see `readsFactsFromTracks`.)
 ///
 /// The app keeps the ids it plays and browses by (the library's own and the older `ext-` ones); the server answers
 /// with its own `trk_` ids and lists the others as aliases, so each asked id is matched to the track that names it.
 enum AllstarrTrackFacts {
-    /// `whole` reads the songs as whole tracks instead (`GET /allstarr/v2/tracks`), for comparing the two.
+    /// `whole` reads the songs as whole tracks instead (`GET /allstarr/v1/tracks`), for comparing the two.
     static func request(for ids: [String], whole: Bool = false, connection: JellyfinConnection) throws -> URLRequest {
         var request = URLRequest(url: try connection.url(
-            path: ["allstarr", "v2", "tracks"] + (whole ? [] : ["facts"]),
+            path: ["allstarr", "v1", "tracks"] + (whole ? [] : ["facts"]),
             query: [URLQueryItem(name: "ids", value: ids.joined(separator: ","))]
         ))
         for (name, value) in connection.headers { request.setValue(value, forHTTPHeaderField: name) }

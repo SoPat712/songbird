@@ -95,7 +95,7 @@ public actor AllstarrService {
     /// Reads model metadata without downloading the archive; unsupported or disabled servers return nil.
     public func karaokeModel(session: URLSession = .api) async throws -> KaraokeModelManifest? {
         guard supports(.v2KaraokeModel) else { return nil }
-        let url = try connection.url(path: ["allstarr", "v2", "models", "karaoke"], query: [])
+        let url = try connection.url(path: ["allstarr", "v1", "models", "karaoke"], query: [])
         var request = URLRequest(url: url)
         for (name, value) in connection.headers { request.setValue(value, forHTTPHeaderField: name) }
         request.setValue("application/json", forHTTPHeaderField: "Accept")
@@ -119,8 +119,8 @@ public actor AllstarrService {
             throw URLError(.badURL)
         }
         let parts = components.path.split(separator: "/").map(String.init)
-        // The server names its current routes "v2" today and will call them "v1" once its old v1 is gone, so a file
-        // route it gives may carry either.
+        // The server's routes were "v2" until its first API was retired and they became "v1"; a file route a server
+        // from before that gives still carries "v2".
         guard parts.count >= 6, parts[0] == "allstarr", ["v1", "v2"].contains(parts[1]),
               Array(parts[2..<4]) == ["models", "karaoke"],
               !parts.contains(".."), !parts.contains(".") else { throw URLError(.badURL) }
@@ -448,7 +448,7 @@ public actor AllstarrService {
     /// The authenticated generated-cover resource, or nil when mixes are unsupported.
     public func mixCoverURL(mixId: String) -> URL? {
         guard readsMixesFromV2 else { return nil }
-        return try? connection.url(path: ["allstarr", "v2", "mixes", mixId, "cover"], query: [])
+        return try? connection.url(path: ["allstarr", "v1", "mixes", mixId, "cover"], query: [])
     }
 
     /// The listener's mixes and the playlists allstarr syncs that hold songs from an album or song, most songs

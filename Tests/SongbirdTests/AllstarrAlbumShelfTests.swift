@@ -9,7 +9,7 @@ struct AllstarrAlbumShelfTests {
         let service = shelfService(server)
         _ = try await service.similarAlbums(to: "talk", limit: 50)
         #expect(try await service.similarAlbums(to: "talk", limit: 0).isEmpty)
-        #expect(server.requests.map { $0.request.url?.path(percentEncoded: false) } == ["/jellyfin/allstarr/v2/albums/talk/similar"])
+        #expect(server.requests.map { $0.request.url?.path(percentEncoded: false) } == ["/jellyfin/allstarr/v1/albums/talk/similar"])
         #expect(server.requests.first?.request.url?.query == "limit=24")
     }
 

@@ -83,7 +83,7 @@ struct FullNetworkLogTests {
         #expect(downloadObject["source"] as? String == "download")
         let eventsObject = try jsonObject(sample(server.appending(path: "allstarr/v1/events")))
         #expect(eventsObject["source"] as? String == "events")
-        let newerEventsObject = try jsonObject(sample(server.appending(path: "allstarr/v2/events")))
+        let newerEventsObject = try jsonObject(sample(server.appending(path: "allstarr/v1/events")))
         #expect(newerEventsObject["source"] as? String == "events")
     }
 

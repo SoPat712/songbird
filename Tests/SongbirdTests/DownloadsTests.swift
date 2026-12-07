@@ -814,7 +814,7 @@ struct DownloadsTests {
             let body = try playbackResolveBody(request)
             asked.withLock { $0.append(body) }
             return try playbackResolveResponse(
-                request, body: playbackResolveAnswer(link: "https://media.example.test/allstarr/v2/stream/signed-token")
+                request, body: playbackResolveAnswer(link: "https://media.example.test/allstarr/v1/stream/signed-token")
             )
         }
         defer { withExtendedLifetime(server) {} }
@@ -833,7 +833,7 @@ struct DownloadsTests {
             capabilities: converts, session: server.session
         )
         // The signed link as the server wrote it, with nothing of the account's added.
-        #expect(resolved.url?.absoluteString == "https://media.example.test/allstarr/v2/stream/signed-token")
+        #expect(resolved.url?.absoluteString == "https://media.example.test/allstarr/v1/stream/signed-token")
         #expect(resolved.value(forHTTPHeaderField: "Authorization") == nil)
         #expect(resolved.allHTTPHeaderFields?.isEmpty != false)
         #expect(!resolved.allowsCellularAccess && !resolved.allowsExpensiveNetworkAccess)

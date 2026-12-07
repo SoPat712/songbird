@@ -10,7 +10,7 @@ struct AllstarrAlbumIdentityTests {
     @Test func aProvenAlbumNamesTheRowsThatAreHis() throws {
         let body = #"""
         {"album":{"id":"alb_service","title":"Smoochies"},
-         "libraryAlbum":{"id":"alb_lib","title":"Smoochies","artwork":{"url":"/allstarr/v2/artwork/smoochies"},
+         "libraryAlbum":{"id":"alb_lib","title":"Smoochies","artwork":{"url":"/allstarr/v1/artwork/smoochies"},
            "libraryId":"365075c3","year":2025,"songCount":5,"by":"songs","ownedSongs":3,
            "ownedTracks":[{"id":"trk_liquid","libraryItemId":"lib-liquid"},{"id":"trk_sGirl","libraryItemId":"lib-girl"},
                           {"id":"trk_sChichinya","libraryItemId":"lib-chichinya"},{"id":"trk_bad"}]},
@@ -25,7 +25,7 @@ struct AllstarrAlbumIdentityTests {
 
         let album = try #require(identity.libraryAlbum)
         #expect(album.libraryId == "365075c3" && album.title == "Smoochies" && album.by == "songs")
-        #expect(album.year == 2025 && album.songCount == 5 && album.artworkPath == "/allstarr/v2/artwork/smoochies")
+        #expect(album.year == 2025 && album.songCount == 5 && album.artworkPath == "/allstarr/v1/artwork/smoochies")
         #expect(album.ownedTracks.count == 3 && album.reason == nil)
         #expect(identity.couldBe.isEmpty && identity.ownedRowCount == 3)
         #expect(identity.ownedRows["ext-spotiflac-deezer-song-deezer:1"] == "lib-girl")
@@ -98,7 +98,7 @@ struct AllstarrAlbumIdentityTests {
     @Test func theReadAsksForTheAlbumWithItsRows() async throws {
         let server = ServerTestSession { request in
             let url = try #require(request.url)
-            #expect(url.path(percentEncoded: false) == "/allstarr/v2/albums/ext-spotiflac-jiosaavn-album-11976406")
+            #expect(url.path(percentEncoded: false) == "/allstarr/v1/albums/ext-spotiflac-jiosaavn-album-11976406")
             #expect(url.query == "include=tracks")
             let response = try #require(HTTPURLResponse(
                 url: url, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: ["Content-Type": "application/json"]

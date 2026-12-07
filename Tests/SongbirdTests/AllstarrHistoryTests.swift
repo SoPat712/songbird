@@ -17,7 +17,7 @@ struct AllstarrHistoryTests {
         #expect(plays[0].itemId == "library-song" && plays[0].artist == "Stonefox, Guest" && !plays[0].isExternal)
         #expect(plays[0].artistId == "library-artist" && plays[0].albumId == "library-album" && plays[0].album == "Dreamstate")
         #expect(plays[0].duration == 180.5 && plays[0].playedAt == Date(timeIntervalSince1970: 1_794_225_600.25))
-        #expect(plays[0].artworkURL?.absoluteString == "https://music.example/jellyfin/allstarr/v2/artwork/one")
+        #expect(plays[0].artworkURL?.absoluteString == "https://music.example/jellyfin/allstarr/v1/artwork/one")
         #expect(plays[1].itemId == "ext-deezer-song-2" && plays[1].isExternal && plays[1].provider == "deezer")
         #expect(plays[1].artistId == "ext-deezer-artist-7" && plays[1].albumId == "ext-deezer-album-9")
         // A song that can't be found any more has names only, and nothing to play or open.
@@ -57,7 +57,7 @@ struct AllstarrHistoryTests {
     @Test func requestUsesAuthorizationLimitAndOpaqueCursor() async throws {
         let server = ServerTestSession { request in
             #expect(request.httpMethod == "GET")
-            #expect(request.url?.path(percentEncoded: false) == "/jellyfin/allstarr/v2/me/history/rows")
+            #expect(request.url?.path(percentEncoded: false) == "/jellyfin/allstarr/v1/me/history/rows")
             #expect(request.value(forHTTPHeaderField: "Authorization") == "test-authorization")
             let url = try #require(request.url)
             let components = try #require(URLComponents(url: url, resolvingAgainstBaseURL: false))
@@ -275,7 +275,7 @@ struct AllstarrHistoryTests {
       {"trackId":"trk_1","aliases":["library-song","ext-allstarr-song-1"],"libraryItemId":"library-song","title":"In the Library",
        "artists":[{"id":"art_1","name":"Stonefox","libraryId":"library-artist"},{"id":null,"name":"Guest"}],
        "album":{"id":"alb_1","name":"Dreamstate","libraryId":"library-album"},"durationMs":180500,
-       "artwork":{"url":"/allstarr/v2/artwork/one"},"playedAt":"2026-11-09T12:00:00.2500000+00:00","isExternal":false,"provider":null},
+       "artwork":{"url":"/allstarr/v1/artwork/one"},"playedAt":"2026-11-09T12:00:00.2500000+00:00","isExternal":false,"provider":null},
       {"trackId":"trk_2","aliases":["ext-deezer-song-2"],"libraryItemId":null,"title":"On a Service",
        "artists":[{"id":"art_2","name":"Orbit","aliases":["ext-deezer-artist-7"]}],
        "album":{"id":"alb_2","name":"Far","aliases":["ext-deezer-album-9"]},"durationMs":null,"artwork":null,

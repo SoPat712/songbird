@@ -11,7 +11,7 @@ struct MusicServerDetectionTests {
             if url.path(percentEncoded: false) == "/System/Info/Public" {
                 return try musicDetectionResponse(request, status: 200, body: #"{"Id":"server-1","ServerName":"Home Music","Version":"10.10.7","ProductName":"Jellyfin"}"#)
             }
-            if url.path(percentEncoded: false) == "/allstarr/v2/session", allstarr {
+            if url.path(percentEncoded: false) == "/allstarr/v1/session", allstarr {
                 return try musicDetectionResponse(request, status: 200, body: #"{"serverVersion":"1","features":{"tracksFacts":true}}"#)
             }
             return try musicDetectionResponse(request, status: 404, body: "")
@@ -38,7 +38,7 @@ struct MusicServerDetectionTests {
             if url.path(percentEncoded: false) == "/System/Info/Public" {
                 return try musicDetectionResponse(request, status: 200, body: #"{"Id":"server-1","ServerName":"Home Music","Version":"10.10.7","ProductName":"Jellyfin Server"}"#)
             }
-            #expect(url.path(percentEncoded: false) == "/allstarr/v2/session")
+            #expect(url.path(percentEncoded: false) == "/allstarr/v1/session")
             guard let status else { throw URLError(.timedOut) }
             return try musicDetectionResponse(request, status: status, body: #"{"code":"unauthorized","error":"Sign in."}"#)
         }

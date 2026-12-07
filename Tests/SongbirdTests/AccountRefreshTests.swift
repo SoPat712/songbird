@@ -8,7 +8,7 @@ struct AllstarrDetectorTests {
     @Test func notFoundConfirmsPlainJellyfin() async throws {
         let server = ServerTestSession { request in
             // The session is the only request: a server without one is plain Jellyfin.
-            #expect(request.url?.path == "/allstarr/v2/session")
+            #expect(request.url?.path == "/allstarr/v1/session")
             #expect(request.value(forHTTPHeaderField: "Authorization") == "test-authorization")
             return try accountRefreshResponse(request, status: 404)
         }
@@ -406,7 +406,7 @@ private actor AccountRefreshReplies {
             }
             return try accountRefreshResponse(request, body: #"{"Id":"server-1","ServerName":"Home"}"#)
         }
-        #expect(request.url?.path == "/allstarr/v2/session")
+        #expect(request.url?.path == "/allstarr/v1/session")
         let reply = self.reply
         let pause = self.pause
         self.pause = nil

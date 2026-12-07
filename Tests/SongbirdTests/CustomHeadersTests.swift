@@ -140,7 +140,7 @@ struct CustomHeadersConnectionTests {
 
     @Test func aSignedLinkGetsTheListenersHeadersOnlyAtTheServersHost() throws {
         let connection = connection()
-        let own = try #require(URL(string: "https://MUSIC.example:8443/allstarr/v2/playback/file?token=signed"))
+        let own = try #require(URL(string: "https://MUSIC.example:8443/allstarr/v1/playback/file?token=signed"))
         let other = try #require(URL(string: "https://cdn.example/file?token=signed"))
         #expect(connection.customHeaderFields(for: own) == ["CF-Access-Client-Id": "id", "CF-Access-Client-Secret": "secret-value"])
         #expect(connection.customHeaderFields(for: other).isEmpty)
@@ -192,7 +192,7 @@ struct CustomHeadersConnectionTests {
         }
         defer { withExtendedLifetime(server) {} }
         let client = AllstarrJSONClient(connection: connection(isAllstarr: true, baseURL: server.address), session: server.session)
-        let preferences: AllstarrPreferences = try await client.get("allstarr/v2/me/preferences")
+        let preferences: AllstarrPreferences = try await client.get("allstarr/v1/me/preferences")
         #expect(preferences.heartAction == .addToLibrary)
     }
 

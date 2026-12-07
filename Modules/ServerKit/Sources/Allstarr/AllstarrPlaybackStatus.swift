@@ -2,7 +2,7 @@ import Foundation
 import SongbirdModels
 
 extension AllstarrService {
-    /// `GET /allstarr/v2/playback/{id}` by the request id a stream's answer carried (`X-Allstarr-Playback-Request`):
+    /// `GET /allstarr/v1/playback/{id}` by the request id a stream's answer carried (`X-Allstarr-Playback-Request`):
     /// what was delivered and by which service, kept from the playback's start, so it answers after the stream has
     /// closed. Nil when the server no longer knows the playback.
     func playbackStatus(requestId: String, session: URLSession = .api) async throws -> PlaybackFacts? {
@@ -23,7 +23,7 @@ extension AllstarrService {
     /// that form with a 400, so since 2026-11-17 this read never answered and a streamed song lost its quality
     /// label once its stream had closed, as before (found 2026-11-19 with Allstarr).
     nonisolated static func playbackStatusPath(requestId: String) -> [String] {
-        ["allstarr", "v2", "playback", requestId.filter { $0 != "-" }.lowercased()]
+        ["allstarr", "v1", "playback", requestId.filter { $0 != "-" }.lowercased()]
     }
 }
 

@@ -12,7 +12,7 @@ public struct AllstarrJSONClient: Sendable {
         self.session = session
     }
 
-    /// Reads `path` (relative to the server, such as "allstarr/v2/me/stats") as JSON.
+    /// Reads `path` (relative to the server, such as "allstarr/v1/me/stats") as JSON.
     public func get<Value: Decodable & Sendable>(
         _ path: String, query: [URLQueryItem] = [], as type: Value.Type = Value.self
     ) async throws -> Value {

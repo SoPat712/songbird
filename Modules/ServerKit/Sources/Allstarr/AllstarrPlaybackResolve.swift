@@ -13,7 +13,7 @@ public enum AllstarrPlaybackPurpose: String, Sendable {
     case play, prefetch, download, cast
 }
 
-/// The answer of `POST /allstarr/v2/playback/resolve`: a signed link to one song at one quality, and what it sends.
+/// The answer of `POST /allstarr/v1/playback/resolve`: a signed link to one song at one quality, and what it sends.
 /// Only the link is required; a field the server leaves out or spells unexpectedly stays unknown.
 public struct AllstarrResolvedPlayback: Decodable, Equatable, Sendable {
     /// An audio format as the server describes it, for the file it has (`source`) or what it sends (`delivered`).
@@ -98,10 +98,10 @@ public struct AllstarrResolvedPlayback: Decodable, Equatable, Sendable {
     }
 }
 
-/// Asks Allstarr which link a song plays or downloads from (`POST /allstarr/v2/playback/resolve`). The server picks
+/// Asks Allstarr which link a song plays or downloads from (`POST /allstarr/v1/playback/resolve`). The server picks
 /// the source and the delivered format; the app only says which song, how good and what for.
 public struct AllstarrPlaybackResolver: Sendable {
-    static let path = "allstarr/v2/playback/resolve"
+    static let path = "allstarr/v1/playback/resolve"
     private let client: AllstarrJSONClient
 
     /// Calls Allstarr with the connection's authorization and transport security.

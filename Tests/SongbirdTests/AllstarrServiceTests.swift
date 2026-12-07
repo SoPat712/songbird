@@ -23,7 +23,7 @@ struct AllstarrServiceTests {
         #expect(requests.count == 1)
         let request = try #require(requests.first)
         #expect(Set(request.ids) == ["one", "two", "three"])
-        #expect(request.request.url?.path(percentEncoded: false) == "/jellyfin/allstarr/v2/tracks/facts")
+        #expect(request.request.url?.path(percentEncoded: false) == "/jellyfin/allstarr/v1/tracks/facts")
         #expect(request.request.value(forHTTPHeaderField: "Authorization") == allstarrTestConnection.authorization)
         #expect(request.request.value(forHTTPHeaderField: AllstarrHeaders.titleMarkers) == "none")
     }
@@ -61,7 +61,7 @@ struct AllstarrServiceTests {
         #expect(await service.details(for: ["song"]).isEmpty)
         #expect(await service.details(for: ["song"])["song"]?.saved == true)
         #expect(server.requests.map { $0.request.url?.path(percentEncoded: false) } == [
-            "/jellyfin/allstarr/v2/tracks/facts", "/jellyfin/allstarr/v2/tracks/facts",
+            "/jellyfin/allstarr/v1/tracks/facts", "/jellyfin/allstarr/v1/tracks/facts",
         ])
     }
 
@@ -224,7 +224,7 @@ struct AllstarrServiceTests {
             #expect(request.operationID == "rejectItemMatch")
             #expect(request.request.method == .post)
             // Every feature is on in these tests, v2's match among them, so the call goes to its v2 route.
-            #expect(request.request.path == "/allstarr/v2/tracks/song/match/reject")
+            #expect(request.request.path == "/allstarr/v1/tracks/song/match/reject")
             let body = try JSONDecoder().decode([String: String].self, from: request.body)
             #expect(body == ["expectedRevision": "current-revision"])
             return .json(#"{"state":"unmatched","confidence":null,"authority":"personal","current":null,"candidates":[],"revision":"rejected-revision"}"#)
@@ -300,10 +300,10 @@ struct AllstarrServiceTests {
 
     @Test func providerURLsAreAbsoluteAndPreserveTheServerMount() async throws {
         let server = AllstarrTestServer { _ in
-            .init(body: #"{"tracks":[{"id":"trk_song","aliases":["song"],"isExternal":true,"provider":{"id":"source","name":"Source","iconUrl":"/allstarr/v2/providers/source/icon","glyphUrl":null},"format":{"codec":"flac","bitDepth":24,"sampleRate":96000,"bitrate":2304000},"explicit":null,"saved":false,"keep":{"state":"inProgress","progress":0.4},"match":{"state":"matched","confidence":0.9,"authority":"personal"},"lyrics":{"available":true,"format":"word","source":"local"}}],"missing":[]}"#)
+            .init(body: #"{"tracks":[{"id":"trk_song","aliases":["song"],"isExternal":true,"provider":{"id":"source","name":"Source","iconUrl":"/allstarr/v1/providers/source/icon","glyphUrl":null},"format":{"codec":"flac","bitDepth":24,"sampleRate":96000,"bitrate":2304000},"explicit":null,"saved":false,"keep":{"state":"inProgress","progress":0.4},"match":{"state":"matched","confidence":0.9,"authority":"personal"},"lyrics":{"available":true,"format":"word","source":"local"}}],"missing":[]}"#)
         }
         let value = try #require(await server.service().details(for: ["song"])["song"])
-        #expect(value.provider?.iconURL?.absoluteString == server.connection.baseURL.absoluteString + "/allstarr/v2/providers/source/icon")
+        #expect(value.provider?.iconURL?.absoluteString == server.connection.baseURL.absoluteString + "/allstarr/v1/providers/source/icon")
         #expect(value.audio?.sampleRate == 96_000 && value.audio?.bitDepth == 24 && value.audio?.bitrate == 2_304_000)
         #expect(value.explicit == nil && value.isExternal)
         #expect(value.keep.state == .inProgress && value.keep.progress == 0.4)
@@ -315,7 +315,7 @@ struct AllstarrServiceTests {
     @Test(arguments: [
         "/allstarr/v1/artists/service-artist/image",
         "https://music.example/jellyfin/allstarr/v1/artists/service-artist/image",
-        "/allstarr/v2/artists/service-artist/image",
+        "/allstarr/v1/artists/service-artist/image",
     ])
     func artistPicturesResolveAsAllstarrResources(path: String) {
         let version = path.contains("/v2/") ? "v2" : "v1"

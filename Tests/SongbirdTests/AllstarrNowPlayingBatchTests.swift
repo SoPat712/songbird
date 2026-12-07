@@ -31,7 +31,7 @@ struct AllstarrNowPlayingBatchTests {
         let sent = requests.withLock { $0 }
         #expect(sent.count == 2)
         for request in sent {
-            #expect(request.url?.path == "/music/allstarr/v2/tracks/seed/autoplay")
+            #expect(request.url?.path == "/music/allstarr/v1/tracks/seed/autoplay")
             #expect(request.value(forHTTPHeaderField: "If-None-Match") == nil)
             #expect(request.value(forHTTPHeaderField: "Cache-Control") == "no-cache")
             #expect(request.cachePolicy == .reloadIgnoringLocalCacheData)
@@ -66,7 +66,7 @@ struct AllstarrNowPlayingBatchTests {
             let url = try #require(request.url)
             let cursor = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "cursor" }?.value
             cursors.withLock { $0.append(cursor) }
-            #expect(url.path == "/music/allstarr/v2/tracks/seed/autoplay")
+            #expect(url.path == "/music/allstarr/v1/tracks/seed/autoplay")
             if cursor == nil {
                 return (try response(for: request, status: 200), Data(#"{"tracks":[],"next":"page-two"}"#.utf8))
             }
@@ -109,7 +109,7 @@ struct AllstarrNowPlayingBatchTests {
         #expect(recorded.count == 2)
         let request = try #require(recorded.first)
         #expect(request.httpMethod == "POST")
-        #expect(request.url?.path(percentEncoded: false) == "/music/allstarr/v2/batch")
+        #expect(request.url?.path(percentEncoded: false) == "/music/allstarr/v1/batch")
         #expect(request.value(forHTTPHeaderField: "Authorization") == #"MediaBrowser Client="Songbird", Token="test-token""#)
         #expect(request.value(forHTTPHeaderField: "Content-Type") == "application/json")
         #expect(request.value(forHTTPHeaderField: "Accept") == "application/json")
@@ -117,13 +117,13 @@ struct AllstarrNowPlayingBatchTests {
         let envelope = try #require(request.httpBody).decoded(BatchEnvelope.self)
         #expect(envelope.requests.map(\.id) == ["track-0"])
         #expect(envelope.requests.map(\.path) == [
-            "/allstarr/v2/tracks/current?include=album&views=lyrics,lyricsSources,match",
+            "/allstarr/v1/tracks/current?include=album&views=lyrics,lyricsSources,match",
         ])
         let following = try #require(recorded.last?.httpBody).decoded(BatchEnvelope.self)
         #expect(following.requests.map(\.id) == ["track-1", "track-2"])
         #expect(following.requests.map(\.path) == [
-            "/allstarr/v2/tracks/next-1?include=album&views=lyrics",
-            "/allstarr/v2/tracks/next-2?include=album&views=lyrics",
+            "/allstarr/v1/tracks/next-1?include=album&views=lyrics",
+            "/allstarr/v1/tracks/next-2?include=album&views=lyrics",
         ])
 
         #expect(current.facts?.id == "current")
@@ -179,7 +179,7 @@ struct AllstarrNowPlayingBatchTests {
 
         let snapshot = try #require(await loader.snapshot(for: id, connection: connection))
         #expect(snapshot.facts?.id == id)
-        #expect(paths.withLock { $0.first?.hasPrefix("/allstarr/v2/tracks/ext-service-song%2Fa%20b%2B%3F?") } == true)
+        #expect(paths.withLock { $0.first?.hasPrefix("/allstarr/v1/tracks/ext-service-song%2Fa%20b%2B%3F?") } == true)
     }
 
     @Test func aMalformedViewLeavesFactsAndOtherViewsUsable() async throws {
@@ -225,7 +225,7 @@ struct AllstarrNowPlayingBatchTests {
         let request = NowPlayingBatchRequest(
             itemId: "current",
             request: AllstarrBatchRequest(
-                id: "track-0", path: "/allstarr/v2/tracks/current?include=album&views=lyrics"
+                id: "track-0", path: "/allstarr/v1/tracks/current?include=album&views=lyrics"
             )
         )
         await #expect(throws: DecodingError.self) {
@@ -278,7 +278,7 @@ struct AllstarrNowPlayingBatchTests {
         let request = NowPlayingBatchRequest(
             itemId: "current",
             request: AllstarrBatchRequest(
-                id: "track-0", path: "/allstarr/v2/tracks/current?include=album&views=lyrics,lyricsSources,match"
+                id: "track-0", path: "/allstarr/v1/tracks/current?include=album&views=lyrics,lyricsSources,match"
             )
         )
         let first = try #require(
@@ -305,7 +305,7 @@ struct AllstarrNowPlayingBatchTests {
         defer { withExtendedLifetime(server) {} }
         let service = AllstarrService(connection: nowPlayingConnection(server), capabilities: nowPlayingCapabilities())
         let request = NowPlayingBatchRequest(
-            itemId: "current", request: AllstarrBatchRequest(id: "track-0", path: "/allstarr/v2/tracks/current?views=lyrics")
+            itemId: "current", request: AllstarrBatchRequest(id: "track-0", path: "/allstarr/v1/tracks/current?views=lyrics")
         )
         let result = try #require(try await service.nowPlayingBatch([request], previous: [:], session: server.session))
         #expect(result.parts.isEmpty)

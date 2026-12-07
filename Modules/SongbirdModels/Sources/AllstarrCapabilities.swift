@@ -132,10 +132,10 @@ public struct AllstarrCapabilities: Hashable, Codable, Sendable {
         case v2LyricsTranslation
         /// Track resources and their optional views.
         case v2Tracks
-        /// The listener's event stream with a cursor (`GET /allstarr/v2/events`): what a dropped connection missed
+        /// The listener's event stream with a cursor (`GET /allstarr/v1/events`): what a dropped connection missed
         /// is replayed, and events name a song by all its ids.
         case v2Events
-        /// Songs' facts alone (`GET /allstarr/v2/tracks/facts`: saved, keep, match, lyrics, plays, format), built
+        /// Songs' facts alone (`GET /allstarr/v1/tracks/facts`: saved, keep, match, lyrics, plays, format), built
         /// like v1's item details, which it replaces.
         case v2TracksFacts
         /// Several v2 reads in one round trip.
@@ -151,7 +151,7 @@ public struct AllstarrCapabilities: Hashable, Codable, Sendable {
         case v2LyricsSearchServicesResolve
         /// A playback read by the request id on its stream's answer, which keeps answering after the stream closes.
         case v2PlaybackRequestStatus
-        /// v2's routes for what v1 once offered, each announced on `/allstarr/v2/session`. A call is made only where its
+        /// v2's routes for what v1 once offered, each announced on `/allstarr/v1/session`. A call is made only where its
         /// key is on; without it the feature is unavailable, as on a plain Jellyfin server (`AllstarrV2Routes`).
         case v2Stats
         case v2Taste
@@ -164,7 +164,7 @@ public struct AllstarrCapabilities: Hashable, Codable, Sendable {
         case v2Reports
         case v2ProviderIcons
         case v2Mixes
-        /// A mix's songs as light rows (`GET /allstarr/v2/mixes/{id}/rows`): what a list row needs and no more.
+        /// A mix's songs as light rows (`GET /allstarr/v1/mixes/{id}/rows`): what a list row needs and no more.
         case v2MixRows
         /// The release inbox and follows, where a song appears, and albums like another, each naming the ids the
         /// app's pages open by beside v2's own.
@@ -172,10 +172,10 @@ public struct AllstarrCapabilities: Hashable, Codable, Sendable {
         case v2ArtistFollow
         case v2Appearances
         case v2SimilarAlbums
-        /// The listener's plays as light rows (`GET /allstarr/v2/me/history/rows`), each naming its song, artists and
+        /// The listener's plays as light rows (`GET /allstarr/v1/me/history/rows`), each naming its song, artists and
         /// album by the ids pages open by.
         case v2HistoryRows
-        /// A song's lyrics alone (`GET /allstarr/v2/tracks/{id}/lyrics[?sourceId=]`), in the shape v1's
+        /// A song's lyrics alone (`GET /allstarr/v1/tracks/{id}/lyrics[?sourceId=]`), in the shape v1's
         /// `items/{id}/lyrics` answers: v2's track read with its lyrics view took twice v1's time.
         case v2TrackLyrics
         /// An artist's links also list `candidates`: same-named service artists nothing proves or rules out.
@@ -183,26 +183,26 @@ public struct AllstarrCapabilities: Hashable, Codable, Sendable {
         /// A service artist says which library artist it is proven to be, or could be (`libraryArtist`, `couldBe`).
         case v2ArtistIdentity
         /// A service album says which library album it is proven to be, or could be, and which of its rows are the
-        /// listener's (`libraryAlbum`, `couldBe`, `ownedTracks` on `GET /allstarr/v2/albums/{id}`).
+        /// listener's (`libraryAlbum`, `couldBe`, `ownedTracks` on `GET /allstarr/v1/albums/{id}`).
         case v2AlbumIdentity
-        /// Search as you type on v2 (`GET /allstarr/v2/search`): ranked snapshots in v2's own shapes.
+        /// Search as you type on v2 (`GET /allstarr/v1/search`): ranked snapshots in v2's own shapes.
         case v2Search
-        /// The library's lyric search on v2 (`GET /allstarr/v2/search/lyrics`): v1's hits, each with a V2Track.
+        /// The library's lyric search on v2 (`GET /allstarr/v1/search/lyrics`): v1's hits, each with a V2Track.
         case v2LyricsSearch
-        /// Checking imported plays again (`GET /allstarr/v2/me/history/imports/recheck`).
+        /// Checking imported plays again (`GET /allstarr/v1/me/history/imports/recheck`).
         case v2HistoryRecheck
-        /// The listener's adds and requests (`/allstarr/v2/library/additions`): v1's rows with ids in v2's spelling,
+        /// The listener's adds and requests (`/allstarr/v1/library/additions`): v1's rows with ids in v2's spelling,
         /// the older ids beside them as `aliases`, and a cancellation as `DELETE /{id}`.
         case v2LibraryAdditions
         /// A download at a converted quality comes as a file with a length and byte ranges, so it picks up where a
-        /// dropped connection left it, and two smaller tiers exist (`POST /allstarr/v2/playback/resolve` with
+        /// dropped connection left it, and two smaller tiers exist (`POST /allstarr/v1/playback/resolve` with
         /// `purpose: "download"`; session feature `resumableDownloads`).
         case v2ResumableDownloads
-        /// How much music the listener's own libraries hold (`GET /allstarr/v2/library/size`; session feature
+        /// How much music the listener's own libraries hold (`GET /allstarr/v1/library/size`; session feature
         /// `librarySize`), for download size estimates.
         case v2LibrarySize
         /// A play heard earlier, such as offline, sent as one play dated when it was heard
-        /// (`POST /allstarr/v2/me/plays`; session feature `datedPlays`).
+        /// (`POST /allstarr/v1/me/plays`; session feature `datedPlays`).
         case v2DatedPlays
     }
 }

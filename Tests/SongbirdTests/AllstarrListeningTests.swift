@@ -40,16 +40,16 @@ struct AllstarrListeningTests {
            {"trackId":"trk_1","aliases":["library-song","ext-allstarr-song-1"],"libraryItemId":"library-song","title":"In the Library",
             "artist":"Stonefox feat. Guest",
             "artists":[{"id":"art_1","name":"Stonefox","libraryId":"library-artist"},{"id":null,"name":"Guest"}],
-            "album":{"id":"alb_1","name":"Dreamstate","libraryId":"library-album"},"playCount":9,"artwork":{"url":"/allstarr/v2/artwork/one"}},
+            "album":{"id":"alb_1","name":"Dreamstate","libraryId":"library-album"},"playCount":9,"artwork":{"url":"/allstarr/v1/artwork/one"}},
            {"trackId":"trk_2","aliases":["ext-deezer-song-2"],"libraryItemId":null,"title":"On a Service",
             "artists":[{"id":"art_2","name":"Orbit","aliases":["ext-deezer-artist-7"]}],
             "album":{"id":"alb_2","name":"Far","aliases":["ext-deezer-album-9"]},"playCount":2,"artwork":null},
            {"trackId":"trk_3","aliases":[],"libraryItemId":null,"title":"Only v2 ids",
             "artists":[{"id":"art_3","name":"Nobody"}],"album":{"id":"alb_3","name":"Nowhere"},"playCount":1,"artwork":null}
          ],
-         "topArtists":[{"id":"art_1","name":"Stonefox","playCount":9,"artwork":{"url":"/allstarr/v2/artwork/artist"}},
+         "topArtists":[{"id":"art_1","name":"Stonefox","playCount":9,"artwork":{"url":"/allstarr/v1/artwork/artist"}},
                        {"id":"art_9","name":"In the Library","playCount":4,"artwork":null,"libraryId":"library-artist-9"}],
-         "topAlbums":[{"id":"alb_1","title":"Dreamstate","artist":"Stonefox","playCount":9,"artwork":{"url":"/allstarr/v2/artwork/album"},"libraryId":"library-album"}]}
+         "topAlbums":[{"id":"alb_1","title":"Dreamstate","artist":"Stonefox","playCount":9,"artwork":{"url":"/allstarr/v1/artwork/album"},"libraryId":"library-album"}]}
         """#
         let answer = try JSONDecoder().decode(ListeningStatsAnswer.self, from: Data(json.utf8))
         let stats = answer.stats(period: .month, year: nil, timeZone: newYork, connection: connection)
@@ -60,7 +60,7 @@ struct AllstarrListeningTests {
         #expect(stats.topSongs.map(\.artistId) == ["library-artist", "ext-deezer-artist-7", nil])
         #expect(stats.topSongs.map(\.albumId) == ["library-album", "ext-deezer-album-9", nil])
         #expect(stats.topSongs.map(\.album) == ["Dreamstate", "Far", "Nowhere"])
-        #expect(stats.topSongs.first?.artworkURL?.path.hasSuffix("/allstarr/v2/artwork/one") == true)
+        #expect(stats.topSongs.first?.artworkURL?.path.hasSuffix("/allstarr/v1/artwork/one") == true)
         #expect(stats.topSongs.first?.playCount == 9)
         // An artist named only by a v2 id opens no page, so it carries none, as on v1.
         #expect(stats.topArtists.first?.id == nil && stats.topArtists.first?.artworkURL?.path.hasSuffix("/artwork/artist") == true)
@@ -295,7 +295,7 @@ struct AllstarrListeningTests {
         let queries = Mutex<[[String: String]]>([])
         let server = ServerTestSession { request in
             let url = try #require(request.url)
-            #expect(url.path(percentEncoded: false) == "/allstarr/v2/me/stats")
+            #expect(url.path(percentEncoded: false) == "/allstarr/v1/me/stats")
             let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
             queries.withLock { $0.append(Dictionary(uniqueKeysWithValues: items.map { ($0.name, $0.value ?? "") })) }
             let response = try #require(HTTPURLResponse(
@@ -329,7 +329,7 @@ struct AllstarrListeningTests {
         let requests = Mutex(0)
         let server = ServerTestSession { request in
             requests.withLock { $0 += 1 }
-            #expect(request.url?.path(percentEncoded: false) == "/allstarr/v2/me/sound")
+            #expect(request.url?.path(percentEncoded: false) == "/allstarr/v1/me/sound")
             let url = try #require(request.url)
             let response = try #require(HTTPURLResponse(
                 url: url, statusCode: 404, httpVersion: "HTTP/1.1", headerFields: ["Content-Type": "application/json"]

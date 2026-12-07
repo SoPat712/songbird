@@ -99,7 +99,7 @@ struct TransportSecurityPolicyTests {
     @Test func sharedJellyfinAndAllstarrMiddlewareBlocksBeforeForwarding() async throws {
         let recorder = SecurityRequestRecorder()
         let middleware = JellyfinAuthenticationMiddleware(connection: connection())
-        let request = HTTPRequest(method: .get, scheme: nil, authority: nil, path: "/allstarr/v2/mixes")
+        let request = HTTPRequest(method: .get, scheme: nil, authority: nil, path: "/allstarr/v1/mixes")
         await #expect(throws: TransportSecurityError.insecureHTTP(host: "music.example.com")) {
             try await middleware.intercept(request, body: nil, baseURL: connection().baseURL, operationID: "test") { request, _, _ in
                 await recorder.record(request.headerFields[.authorization])

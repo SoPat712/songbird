@@ -180,7 +180,7 @@ struct LyricsTests {
         let requests = await transport.requests
         #expect(requests.count == 1)
         #expect(requests[0].operationID == "getItemLyrics")
-        #expect(requests[0].request.path == "/allstarr/v2/tracks/song-1/lyrics")
+        #expect(requests[0].request.path == "/allstarr/v1/tracks/song-1/lyrics")
         #expect(requests[0].baseURL == connection.baseURL)
         #expect(requests[0].request.headerFields[.authorization] == connection.authorization)
         let titleMarkers = try #require(HTTPField.Name(AllstarrHeaders.titleMarkers))

@@ -3,7 +3,7 @@ import Synchronization
 import Testing
 
 /// Answers allstarr's v2 reads in memory, numbering each request: songs' facts
-/// (`GET /allstarr/v2/tracks/facts?ids=`, with the helpers below) or whatever a suite's `reply` gives. A connection
+/// (`GET /allstarr/v1/tracks/facts?ids=`, with the helpers below) or whatever a suite's `reply` gives. A connection
 /// reaches it at `address` through `session`.
 final class AllstarrTestServer: Sendable {
     struct Request: Sendable {

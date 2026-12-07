@@ -178,7 +178,7 @@ private enum AllstarrEventReader {
         var backoff = 1.0
         while !Task.isCancelled {
             let started = ContinuousClock.now
-            guard let url = try? connection.url(path: ["allstarr", "v2", "events"], query: []) else {
+            guard let url = try? connection.url(path: ["allstarr", "v1", "events"], query: []) else {
                 await receive(.stopped)
                 return
             }

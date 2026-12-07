@@ -15,7 +15,7 @@ struct AllstarrDetectorSessionTests {
                      "similarAlbums":true,"libraryAdditions":true,"stats":true,"taste":true,"sound":true,"history":true,
                      "historyImports":true,"historyRecheck":false,"preferences":true,"karaokeModel":false},
          "dashboard":{"url":"https://music.test/dashboard"},
-         "library":{"id":"jellyfin","name":"Jellyfin","iconUrl":"/allstarr/v2/providers/jellyfin/icon","glyphUrl":null},
+         "library":{"id":"jellyfin","name":"Jellyfin","iconUrl":"/allstarr/v1/providers/jellyfin/icon","glyphUrl":null},
          "libraryAdditions":{"canAddDirectly":true,"requiresApproval":false,"defaultUnit":"album"}}
         """#
         let session = try JSONDecoder().decode(AllstarrSession.self, from: Data(json.utf8))
@@ -56,7 +56,7 @@ struct AllstarrDetectorSessionTests {
         let capabilities = try #require(found)
 
         let sent = requests.withLock { $0 }
-        #expect(sent.map { $0.url?.path(percentEncoded: false) } == ["/allstarr/v2/session"])
+        #expect(sent.map { $0.url?.path(percentEncoded: false) } == ["/allstarr/v1/session"])
         #expect(sent.first?.value(forHTTPHeaderField: "Authorization") == "token")
         #expect(sent.first?.value(forHTTPHeaderField: "X-Gate") == "open")
         #expect(capabilities.supports(.mixes) && capabilities.supports(.v2Tracks) && capabilities.supports(.lyricsSearch))

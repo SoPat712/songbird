@@ -30,7 +30,7 @@ struct ListeningImportsTests {
     @Test func importsListUsesThePublishedArrayAndAuthorization() async throws {
         let server = ServerTestSession { request in
             #expect(request.httpMethod == "GET")
-            #expect(request.url?.path(percentEncoded: false) == "/jellyfin/allstarr/v2/me/history/imports")
+            #expect(request.url?.path(percentEncoded: false) == "/jellyfin/allstarr/v1/me/history/imports")
             #expect(request.value(forHTTPHeaderField: "Authorization") == "test-authorization")
             return try importsResponse(request, body: #"[{"importId":"one","state":2},{}]"#)
         }
@@ -50,7 +50,7 @@ struct ListeningImportsTests {
         let server = ServerTestSession { request in
             #expect(request.httpMethod == "GET")
             let url = try #require(request.url)
-            #expect(url.path(percentEncoded: false) == "/allstarr/v2/me/history/imports/recheck")
+            #expect(url.path(percentEncoded: false) == "/allstarr/v1/me/history/imports/recheck")
             #expect(url.query == "examples=false")
             return try importsResponse(request, body: #"{"songs":40,"unchecked":3,"doubtful":2,"doubtfulPlays":12,"examples":[]}"#)
         }

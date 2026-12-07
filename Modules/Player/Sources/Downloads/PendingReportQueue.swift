@@ -22,7 +22,7 @@ extension PendingReportTransport {
     }
 }
 
-/// A play heard earlier, as allstarr takes it (`POST /allstarr/v2/me/plays`).
+/// A play heard earlier, as allstarr takes it (`POST /allstarr/v1/me/plays`).
 struct DatedPlay: Equatable, Sendable, Encodable {
     var trackId: String
     var startedAt: Date
@@ -138,7 +138,7 @@ struct URLSessionReportTransport: PendingReportTransport {
     }
 
     func send(_ plays: [DatedPlay], connection: JellyfinConnection) async throws {
-        var request = URLRequest(url: connection.baseURL.appending(path: "allstarr/v2/me/plays"))
+        var request = URLRequest(url: connection.baseURL.appending(path: "allstarr/v1/me/plays"))
         request.httpMethod = "POST"
         request.allHTTPHeaderFields = connection.headers
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")

@@ -395,9 +395,9 @@ private actor HygieneTransport: ClientTransport {
         let query = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
         let ids = query.first { $0.name == "ids" }?.value?.split(separator: ",").map(String.init) ?? []
         let operationID = switch path {
-        case _ where path.hasSuffix("/allstarr/v2/tracks/facts"): "tracksFacts"
-        case _ where path.hasSuffix("/allstarr/v2/mixes"): "mixes"
-        case _ where path.hasSuffix("/allstarr/v2/releases"): "releases"
+        case _ where path.hasSuffix("/allstarr/v1/tracks/facts"): "tracksFacts"
+        case _ where path.hasSuffix("/allstarr/v1/mixes"): "mixes"
+        case _ where path.hasSuffix("/allstarr/v1/releases"): "releases"
         case _ where path.hasSuffix("/appearances"): "appearances"
         default: path
         }

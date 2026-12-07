@@ -3,18 +3,19 @@ import HTTPTypes
 import OpenAPIRuntime
 import SongbirdModels
 
-/// Where a call the generated client writes for `/allstarr/v1` goes on v2, for the calls the two versions answer in
-/// the same shape (compared in allstarr's two specifications, 2026-11-19): only the route differs, so the request is
-/// sent to v2's and everything that reads the answer stays as it is. A call moves only where the server's session
-/// announces its v2 feature; allstarr has no v1 routes any more, so a call that doesn't move is never sent.
+/// Where a call the generated client writes in allstarr's retired first API goes in its current one, for the calls
+/// the two answer in the same shape (compared in allstarr's two specifications, 2026-11-19): only the route differs,
+/// so the request is sent to the current route and everything that reads the answer stays as it is. Both live under
+/// `/allstarr/v1`, the retired one's shapes are simply gone; a call moves only where the server's session announces
+/// its feature, and a call that doesn't move is never sent.
 enum AllstarrV2Routes {
     struct Route: Equatable {
         var method: HTTPRequest.Method
         var path: String
     }
 
-    /// The v2 route for a v1 call, or nil when it has none on this server. `path` is the request's path with its
-    /// query, as the client wrote it.
+    /// The current route for a retired call, or nil when it has none on this server. `path` is the request's path
+    /// with its query, as the client wrote it.
     static func moved(
         method: HTTPRequest.Method, path: String, supports: (AllstarrCapabilities.Feature) -> Bool
     ) -> Route? {
@@ -24,7 +25,7 @@ enum AllstarrV2Routes {
         let query = rest.firstIndex(of: "?").map { String(rest[$0...]) } ?? ""
         let parts = rest.prefix { $0 != "?" }.split(separator: "/", omittingEmptySubsequences: false).map(String.init)
         func v2(_ parts: [String], _ newMethod: HTTPRequest.Method? = nil) -> Route {
-            Route(method: newMethod ?? method, path: mount + "/allstarr/v2/" + parts.joined(separator: "/") + query)
+            Route(method: newMethod ?? method, path: mount + "/allstarr/v1/" + parts.joined(separator: "/") + query)
         }
         // A song's lyrics, also one version of them (`?sourceId=`): the same body on both versions.
         if parts.count == 3, parts[0] == "items", parts[2] == "lyrics", method == .get {
@@ -56,8 +57,8 @@ enum AllstarrV2Routes {
     }
 }
 
-/// Sends the generated client's v1 calls to their v2 routes (`AllstarrV2Routes`). Callers check the feature before
-/// calling; a v1 call with no v2 route here fails as a route the server doesn't have, without being sent.
+/// Sends the generated client's retired calls to their current routes (`AllstarrV2Routes`). Callers check the
+/// feature before calling; a call with no current route here fails as a route the server doesn't have, unsent.
 struct AllstarrV2RouteMiddleware: ClientMiddleware {
     let capabilities: AllstarrCapabilities?
 

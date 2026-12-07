@@ -81,7 +81,7 @@ struct AllstarrTrackFactsTests {
         let url = try #require(request.url)
         let components = try #require(URLComponents(url: url, resolvingAgainstBaseURL: false))
         // The facts alone are asked for: the rows already have each song's names and cover.
-        #expect(components.path == "/music/allstarr/v2/tracks/facts")
+        #expect(components.path == "/music/allstarr/v1/tracks/facts")
         let ids = try #require(components.queryItems?.first { $0.name == "ids" }?.value)
         #expect(Set(ids.split(separator: ",").map(String.init)) == ["ext-deezer-song-1", "library-9"])
         #expect(request.value(forHTTPHeaderField: "Authorization")?.contains("test-token") == true)

@@ -10,7 +10,7 @@ public struct AllstarrDetector: Sendable {
         self.session = session
     }
 
-    /// What `GET /allstarr/v2/session` says the server can do. Returns nil only when the server confirms the client
+    /// What `GET /allstarr/v1/session` says the server can do. Returns nil only when the server confirms the client
     /// API is absent with HTTP 404. Transport failures, other HTTP statuses and a session that can't be read are thrown
     /// for the caller to retry: a session that can't be read is never proof of a plain server (an account on allstarr
     /// whose session timed out on a weak line must not be turned into a plain one).
@@ -25,7 +25,7 @@ public struct AllstarrDetector: Sendable {
         // Screenshot tours check every screen as plain Jellyfin (Jellyfin first) against an allstarr server.
         if ProcessInfo.processInfo.arguments.contains("-SongbirdDebugPlainJellyfin") { return nil }
         #endif
-        var request = URLRequest(url: address.appending(path: "allstarr/v2/session"))
+        var request = URLRequest(url: address.appending(path: "allstarr/v1/session"))
         request.timeoutInterval = 8
         customHeaders.apply(to: &request)
         request.setValue(authorization, forHTTPHeaderField: "Authorization")
@@ -41,7 +41,7 @@ public struct AllstarrDetector: Sendable {
     }
 }
 
-/// `GET /allstarr/v2/session`: the server's features, the library's mark, how adds work and its build.
+/// `GET /allstarr/v1/session`: the server's features, the library's mark, how adds work and its build.
 struct AllstarrSession: Decodable {
     let serverVersion: String?
     let build: String?

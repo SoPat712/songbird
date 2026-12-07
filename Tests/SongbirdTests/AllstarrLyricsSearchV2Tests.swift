@@ -48,7 +48,7 @@ struct AllstarrLyricsSearchV2Tests {
         let request = try AllstarrLyricsSearchV2.request(q: "brand new", limit: 20, connection: Self.connection())
         let url = try #require(request.url)
         let components = try #require(URLComponents(url: url, resolvingAgainstBaseURL: false))
-        #expect(components.path == "/music/allstarr/v2/search/lyrics")
+        #expect(components.path == "/music/allstarr/v1/search/lyrics")
         #expect(components.queryItems?.first { $0.name == "q" }?.value == "brand new")
         #expect(components.queryItems?.first { $0.name == "limit" }?.value == "20")
         #expect(request.value(forHTTPHeaderField: "Authorization")?.contains("test-token") == true)

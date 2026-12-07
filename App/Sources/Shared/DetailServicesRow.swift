@@ -100,7 +100,7 @@ struct DetailServicesRow: View {
 
     /// A service's mark and name as the services line shows them, from its id and the name the server gave.
     static func serviceProvider(id: String, name: String?) -> AllstarrProvider {
-        let icon = URL(string: "allstarr/v2/providers")?.appendingPathComponent(id).appendingPathComponent("icon")
+        let icon = URL(string: "allstarr/v1/providers")?.appendingPathComponent(id).appendingPathComponent("icon")
         return AllstarrProvider(
             id: id, name: name ?? ForYouFormatting.serviceProvider(id)?.name ?? id,
             iconURL: icon, glyphURL: icon?.appending(queryItems: [URLQueryItem(name: "variant", value: "glyph")])

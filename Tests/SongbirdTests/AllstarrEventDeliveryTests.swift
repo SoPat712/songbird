@@ -122,7 +122,7 @@ struct AllstarrEventDeliveryTests {
         }
 
         #expect(received == [.playbackUpdated(itemId: "song")])
-        #expect(paths.withLock { Array($0.prefix(2)) } == ["/allstarr/v2/events", "/allstarr/v2/events"])
+        #expect(paths.withLock { Array($0.prefix(2)) } == ["/allstarr/v1/events", "/allstarr/v1/events"])
     }
 
     @Test func subscribersRetainIndependentInvalidationsAndReadyFrames() async {

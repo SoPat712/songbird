@@ -143,12 +143,12 @@ struct DownloadResilienceTests {
     /// has: only the same link can continue the bytes on the phone.
     @Test func aRetryFetchesTheSameSignedLinkWithItsResumeData() async throws {
         let fixture = try ResolvedDownloadFixture { call in
-            (200, playbackResolveAnswer(link: "https://media.example.test/allstarr/v2/stream/token-\(call)"))
+            (200, playbackResolveAnswer(link: "https://media.example.test/allstarr/v1/stream/token-\(call)"))
         }
         defer { fixture.cleanUp() }
         await fixture.enqueue(quality: .small)
         let first = try #require(await fixture.transport.requests.first)
-        #expect(first.request.url?.absoluteString == "https://media.example.test/allstarr/v2/stream/token-1")
+        #expect(first.request.url?.absoluteString == "https://media.example.test/allstarr/v1/stream/token-1")
         #expect(first.request.value(forHTTPHeaderField: "Authorization") == nil)
         #expect(fixture.asked.all == [PlaybackResolveBody(trackId: "song-1", tier: "low", purpose: "download")])
         let data = try PropertyListSerialization.data(
@@ -173,7 +173,7 @@ struct DownloadResilienceTests {
     func aNewLinkContinuesOnlyTheSameCopy(sameCopy: Bool) async throws {
         let fixture = try ResolvedDownloadFixture { call in
             (200, playbackResolveAnswer(
-                link: "https://media.example.test/allstarr/v2/stream/token-\(call)",
+                link: "https://media.example.test/allstarr/v1/stream/token-\(call)",
                 cacheKey: sameCopy ? "copy" : "copy-\(call)",
                 // Shorter than the margin a link is renewed with.
                 expiresIn: call == 1 ? 30 : 12 * 3_600
@@ -191,7 +191,7 @@ struct DownloadResilienceTests {
 
         let second = try #require(await fixture.transport.requests.last)
         #expect(await fixture.transport.requests.count == 2)
-        #expect(second.request.url?.absoluteString == "https://media.example.test/allstarr/v2/stream/token-2")
+        #expect(second.request.url?.absoluteString == "https://media.example.test/allstarr/v1/stream/token-2")
         #expect(fixture.asked.all.count == 2)
         #expect(second.resumeData == (sameCopy ? data : nil))
         await fixture.engine.removeAll(accountId: fixture.accountId)
@@ -199,7 +199,7 @@ struct DownloadResilienceTests {
 
     @Test func aLinkTheServerNoLongerAnswersIsAskedForAgain() async throws {
         let fixture = try ResolvedDownloadFixture { call in
-            (200, playbackResolveAnswer(link: "https://media.example.test/allstarr/v2/stream/token-\(call)"))
+            (200, playbackResolveAnswer(link: "https://media.example.test/allstarr/v1/stream/token-\(call)"))
         }
         defer { fixture.cleanUp() }
         await fixture.enqueue(quality: .original)
@@ -213,7 +213,7 @@ struct DownloadResilienceTests {
 
         let second = try #require(await fixture.transport.requests.last)
         #expect(await fixture.transport.requests.count == 2)
-        #expect(second.request.url?.absoluteString == "https://media.example.test/allstarr/v2/stream/token-2")
+        #expect(second.request.url?.absoluteString == "https://media.example.test/allstarr/v1/stream/token-2")
         #expect(second.resumeData == nil)
         #expect(fixture.asked.all.count == 2)
         await fixture.engine.removeAll(accountId: fixture.accountId)
@@ -222,7 +222,7 @@ struct DownloadResilienceTests {
     /// The server converts two songs at a time and answers a third with a wait.
     @Test func aBusyConversionWaitsOnTheSameLinkWithoutCountingATry() async throws {
         let fixture = try ResolvedDownloadFixture { call in
-            (200, playbackResolveAnswer(link: "https://media.example.test/allstarr/v2/stream/token-\(call)"))
+            (200, playbackResolveAnswer(link: "https://media.example.test/allstarr/v1/stream/token-\(call)"))
         }
         defer { fixture.cleanUp() }
         await fixture.enqueue(quality: .smallest)
@@ -280,7 +280,7 @@ struct DownloadResilienceTests {
         #expect(DownloadEngine.container(forContentType: nil) == nil)
 
         let fixture = try ResolvedDownloadFixture { call in
-            (200, playbackResolveAnswer(link: "https://media.example.test/allstarr/v2/stream/token-\(call)"))
+            (200, playbackResolveAnswer(link: "https://media.example.test/allstarr/v1/stream/token-\(call)"))
         }
         defer { fixture.cleanUp() }
         await fixture.enqueue(quality: .small, songs: 2)
@@ -401,7 +401,7 @@ private struct ResolvedDownloadFixture: Sendable {
         let asked = ResolveRequests()
         self.asked = asked
         let server = ServerTestSession { request in
-            #expect(request.url?.path(percentEncoded: false).hasSuffix("/allstarr/v2/playback/resolve") == true)
+            #expect(request.url?.path(percentEncoded: false).hasSuffix("/allstarr/v1/playback/resolve") == true)
             #expect(request.value(forHTTPHeaderField: "Authorization") == "test-authorization")
             let sent = try playbackResolveBody(request)
             let (status, body) = answer(asked.record(sent))

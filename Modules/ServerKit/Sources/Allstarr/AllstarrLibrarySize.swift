@@ -1,11 +1,11 @@
 import Foundation
 import SongbirdModels
 
-/// How much music the listener's own libraries hold (`GET /allstarr/v2/library/size`, session feature
+/// How much music the listener's own libraries hold (`GET /allstarr/v1/library/size`, session feature
 /// `librarySize`), for saying what downloading all of it would take. Only the libraries chosen in the listener's
 /// preferences count.
 public struct AllstarrLibrarySize: Decodable, Equatable, Sendable {
-    static let path = "allstarr/v2/library/size"
+    static let path = "allstarr/v1/library/size"
 
     /// Songs in the library.
     public var tracks: Int
