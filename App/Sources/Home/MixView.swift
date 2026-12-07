@@ -19,6 +19,7 @@ struct MixView: View {
     @State private var metadataRequest = UUID()
     @State private var saveRequest: UUID?
     @State private var showsSaveError = false
+    @State private var selection = SongSelection()
 
     var body: some View {
         let connection = accounts.currentMusicConnection
@@ -54,6 +55,7 @@ struct MixView: View {
             }
         )
         .environment(\.onPhoneIndex, isOffline ? OnPhoneLibrary.shared.index(accountID: source.accountID) : nil)
+        .songSelectionHost(selection, songs: displayedMix.tracks.map { songs[$0.id] ?? LibraryTrack(track: $0) })
         .task(id: source) {
             await AccountResponseCache.shared.use(accounts)
             guard !Task.isCancelled else { return }

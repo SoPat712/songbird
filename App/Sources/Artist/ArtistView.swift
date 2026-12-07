@@ -14,6 +14,7 @@ struct ArtistView: View {
     @Environment(BrowseRouter.self) private var router
     @Environment(\.dismiss) private var dismiss
     @State private var model = ArtistModel()
+    @State private var selection = SongSelection()
     @State private var openedSource: LibrarySourceID?
     @State private var playbackTask: Task<Void, Never>?
     @State private var follows = ArtistFollowStore.shared
@@ -79,6 +80,7 @@ struct ArtistView: View {
         )
         .environment(\.artistFollowAction, follow)
         .environment(\.onPhoneIndex, onPhone)
+        .songSelectionHost(selection, songs: Array((model.detail?.topSongs ?? []).prefix(5)))
         .toolbar {
             // With allstarr's follow, the Follow button is the artist's favorite control: allstarr follows every favourited artist,
             // from any app, so a separate Add to Favorites would be the same action twice.
