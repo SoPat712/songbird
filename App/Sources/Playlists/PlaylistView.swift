@@ -88,6 +88,7 @@ struct PlaylistView: View {
             delete: model.delete,
             showsBackButton: showsBackButton,
             isRefreshing: model.isLoading,
+            isReloadingInPlace: model.isReloadingInPlace,
             supportsEditing: accounts.musicFeatures.showsPlaylistEditing,
             supportsPins: accounts.musicFeatures.showsPlaylistPins
         )
@@ -294,6 +295,8 @@ private struct PlaylistContent: View {
     let delete: (IndexSet) -> Void
     var showsBackButton = true
     var isRefreshing = false
+    /// A reload behind the rows leaves Sort usable: choosing an order replaces the reload.
+    var isReloadingInPlace = false
     var supportsEditing = true
     var supportsPins = true
     @Environment(\.dismiss) private var dismiss
@@ -462,7 +465,7 @@ private struct PlaylistContent: View {
                 navigationIcon("arrow.up.arrow.down")
             }
             .tint(nil)
-            .disabled(isSaving || isRefreshing)
+            .disabled(isSaving || (isRefreshing && !isReloadingInPlace))
             .accessibilityLabel("Sort playlist")
             .accessibilityValue(sort.option.title)
             Menu {

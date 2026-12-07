@@ -45,6 +45,8 @@ final class PlaylistModel {
     private(set) var hasRestoredSort = false
     private(set) var isPreparingSort = false
     private(set) var isLoading = true
+    /// The playlist on screen is being asked for again behind its rows, which stay as they are until it answers.
+    private(set) var isReloadingInPlace = false
     private(set) var hasError = false
     private(set) var isSaving = false
     private(set) var nextStartIndex = 0
@@ -102,6 +104,7 @@ final class PlaylistModel {
         hasRestoredSort = false
         isPreparingSort = false
         isLoading = false
+        isReloadingInPlace = false
         isSaving = false
         hasError = false
         showsEditError = false
@@ -124,14 +127,20 @@ final class PlaylistModel {
         generation = request
         let samePlaylist = cacheAccountID == accountID && cacheItemID == id
         if !samePlaylist { clear(); generation = request }
+        // The order the playlist is on screen in, when this is a reload of it. Such a reload stays out of sight:
+        // the rows keep their order and stay playable while it is asked again, nothing is redrawn when it comes
+        // back the same, and a failure leaves the page as it was.
+        let shownSort = samePlaylist && detail != nil && !rows.isEmpty && !hasError && hasRestoredSort && !isPreparingSort
+            ? sort : nil
         library = connection.map { $0.musicLibrary }
         cacheAccountID = accountID
         cacheItemID = id
         hasError = false
         isLoading = true
+        isReloadingInPlace = shownSort != nil
         isSaving = false
         defer {
-            if generation == request { isLoading = false; isPreparingSort = false }
+            if generation == request { isLoading = false; isReloadingInPlace = false; isPreparingSort = false }
         }
         await preferenceTask?.value
         let restored: PlaylistSortPreference
@@ -144,7 +153,9 @@ final class PlaylistModel {
         guard generation == request, !Task.isCancelled else { return }
         sort = restored
         hasRestoredSort = true
-        isPreparingSort = !sort.isDefault
+        let reloadsInPlace = shownSort == restored
+        isReloadingInPlace = reloadsInPlace
+        isPreparingSort = !sort.isDefault && !reloadsInPlace
         if detail == nil, sort.isDefault, let accountID,
            let cached = await ResponseCache.shared.load(PlaylistScreenSnapshot.self, accountID: accountID, key: "playlist-screen:\(id)") {
             let prepared = await Task.detached(priority: .userInitiated) {
@@ -188,6 +199,12 @@ final class PlaylistModel {
             let first = try await library.playlistPresentation(id: id)
             try Task.checkCancellation()
             guard generation == request else { return }
+            let loadKey = LoadKey(id: id, source: LibrarySourceID(accountID: accountID, musicConnection: connection))
+            // A long playlist that hasn't changed isn't fetched to its end again, and its rows aren't replaced.
+            if reloadsInPlace, isShown(first) {
+                reloads.markLoaded(loadKey, startedAt: started)
+                return
+            }
             var refreshed = await Task.detached(priority: .userInitiated) {
                 PlaylistEntryCollection(entries: first.page.entries, dateAddedByEntryID: first.page.dateAddedByEntryID)
             }.value
@@ -218,12 +235,22 @@ final class PlaylistModel {
             total = count
             await prepareRows(request: request, pageID: pageRequest, updateHeader: true)
             guard generation == request, !Task.isCancelled else { return }
-            reloads.markLoaded(LoadKey(id: id, source: LibrarySourceID(accountID: accountID, musicConnection: connection)), startedAt: started)
+            reloads.markLoaded(loadKey, startedAt: started)
             await saveFirstPage()
         } catch {
             guard generation == request, !Task.isCancelled else { return }
-            hasError = true
+            // What is on screen stays when asking again fails; the page asks once more when it is next shown.
+            if !reloadsInPlace { hasError = true }
         }
+    }
+
+    /// Whether the playlist's first page came back as the one on screen: the same name and totals, the same date,
+    /// and the same songs in the same places.
+    private func isShown(_ first: PlaylistPresentation) -> Bool {
+        guard let detail, first.detail.summary == detail.summary, first.detail.canEdit == detail.canEdit,
+              first.updatedDate == updatedDate, first.page.total == total,
+              first.page.entries.count <= entries.entries.count else { return false }
+        return first.page.entries.elementsEqual(entries.entries.prefix(first.page.entries.count))
     }
 
     func loadMore(near index: Int) {
@@ -249,7 +276,13 @@ final class PlaylistModel {
     }
 
     func changeSort(_ preference: PlaylistSortPreference) {
-        guard sort != preference, !isSaving, !isLoading else { return }
+        guard sort != preference, !isSaving, !isLoading || isReloadingInPlace else { return }
+        if isLoading {
+            // A reload behind the rows gives way to the order just chosen; the page asks again when next shown.
+            generation = UUID()
+            isLoading = false
+            isReloadingInPlace = false
+        }
         cancelPaging()
         sort = preference
         isPreparingSort = true
