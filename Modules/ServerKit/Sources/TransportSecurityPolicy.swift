@@ -41,6 +41,7 @@ public struct TransportSecurityPolicy: Hashable, Sendable {
         try validate(url)
         let delegate = TransportSecurityRedirectDelegate(policy: self)
         let result = try await session.data(for: request, delegate: delegate)
+        ServerAnswers.shared.note(result.1)
         try delegate.validateRedirects()
         guard let finalURL = result.1.url else { throw URLError(.badURL) }
         try validate(finalURL)
@@ -55,6 +56,7 @@ public struct TransportSecurityPolicy: Hashable, Sendable {
         try validate(url)
         let delegate = TransportSecurityRedirectDelegate(policy: self)
         let result = try await session.bytes(for: request, delegate: delegate)
+        ServerAnswers.shared.note(result.1)
         do {
             try delegate.validateRedirects()
             guard let finalURL = result.1.url else { throw URLError(.badURL) }

@@ -35,6 +35,7 @@ public final class DownloadManager {
     /// Counts the phone's network changes (Wi-Fi, cellular, none), so the app can look among the account's addresses
     /// again: home and remote addresses answer on different networks.
     public private(set) var networkChanges = 0
+    @ObservationIgnored private var hasNetworkReport = false
     /// A short explanation of the most recent download failure.
     public private(set) var lastError: String?
 
@@ -381,8 +382,10 @@ public final class DownloadManager {
         let token = activation
         let wasOffline = isOffline
         let probeID = updateReachability { $0.beginChecking() }
+        // A server that answered something else moments ago is there: asking it again only costs a round trip.
         // A cancelled check says nothing about the server; keep the current state.
-        var result = await Self.canReach(connection)
+        let answeredLately = ServerAnswers.shared.answered(connection.baseURL, within: Self.recentAnswer)
+        var result = answeredLately ? true : await Self.canReach(connection)
         guard token == activation else { return }
         // One failed check on a phone on the move (a cell handoff, a dead spot) isn't an outage: ask once more
         // before treating a server that was answering as gone.
@@ -525,10 +528,14 @@ public final class DownloadManager {
     }
 
     private func networkChanged(connected: Bool, cellular: Bool) async {
-        networkChanges &+= 1
+        // The monitor's first report is the network the app started on, not a change: the launch's own checks
+        // already look for the server, and treating it as a change sent another check and a full account refresh.
+        let isFirstReport = !hasNetworkReport
+        hasNetworkReport = true
+        if !isFirstReport { networkChanges &+= 1 }
         await engine.networkChanged(connected: connected, cellular: cellular)
         await reports.setOnline(connected && !isOffline)
-        await refresh()
+        if !isFirstReport { await refresh() }
     }
 
     private func backgroundEventsDidFinish() {
@@ -538,6 +545,10 @@ public final class DownloadManager {
         finishedBackgroundEvents = false
         completion()
     }
+
+    /// How recent another answer from the server must be to stand in for a check of its own: under the 30 s between
+    /// checks, so a server that stopped answering is still checked at the next one.
+    static let recentAnswer: Duration = .seconds(25)
 
     /// Whether the server answers, or nil when the check was cancelled before it could tell.
     private nonisolated static func canReach(_ connection: MusicAccountConnection) async -> Bool? {
