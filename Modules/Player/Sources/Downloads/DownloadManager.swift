@@ -110,7 +110,7 @@ public final class DownloadManager {
         refreshTask = Task { [weak self] in
             while !Task.isCancelled {
                 do { try await Task.sleep(for: .seconds(30)) } catch { return }
-                await self?.refresh(refreshCollections: false)
+                await self?.refresh(refreshCollections: false, trustsRecentAnswer: true)
             }
         }
     }
@@ -161,7 +161,8 @@ public final class DownloadManager {
             let online = !isOffline
             Task { await reports.configure(accountId: accountId, musicConnection: connection, online: online) }
         }
-        if connectionChanged, observesNetwork { Task { await refresh() } }
+        // The address was just chosen by a check of its own, so an answer from it moments ago stands.
+        if connectionChanged, observesNetwork { Task { await refresh(refreshCollections: true, trustsRecentAnswer: true) } }
     }
 
     func configure(connection: JellyfinConnection?) async -> UUID? {
@@ -189,7 +190,7 @@ public final class DownloadManager {
                 let online = !isOffline
                 Task { await reports.configure(accountId: id, musicConnection: connection, online: online) }
             }
-            if observesNetwork { Task { await refresh() } }
+            if observesNetwork { Task { await refresh(refreshCollections: true, trustsRecentAnswer: true) } }
         } else if connection == nil {
             desiredAccountId = nil
             hasDesiredAccount = true
@@ -365,7 +366,11 @@ public final class DownloadManager {
         await refresh(refreshCollections: true)
     }
 
-    private func refresh(refreshCollections: Bool) async {
+    /// `trustsRecentAnswer` lets another answer from the server in the last 25 s stand in for the check: the routine
+    /// check every 30 s, and the ones when an account's address is set. A check after a failure (a song waiting for
+    /// its connection, a pull, Retry) or after the network changed must ask, or an answer from just before the line
+    /// dropped would hide the outage.
+    private func refresh(refreshCollections: Bool, trustsRecentAnswer: Bool = false) async {
         guard !settings.offlineMode, let accountId, let connection else { return }
         if isRefreshing {
             needsCollectionRefresh = needsCollectionRefresh || refreshCollections
@@ -384,7 +389,8 @@ public final class DownloadManager {
         let probeID = updateReachability { $0.beginChecking() }
         // A server that answered something else moments ago is there: asking it again only costs a round trip.
         // A cancelled check says nothing about the server; keep the current state.
-        let answeredLately = ServerAnswers.shared.answered(connection.baseURL, within: Self.recentAnswer)
+        let answeredLately = trustsRecentAnswer
+            && ServerAnswers.shared.answered(connection.baseURL, within: Self.recentAnswer)
         var result = answeredLately ? true : await Self.canReach(connection)
         guard token == activation else { return }
         // One failed check on a phone on the move (a cell handoff, a dead spot) isn't an outage: ask once more
@@ -546,7 +552,7 @@ public final class DownloadManager {
         completion()
     }
 
-    /// How recent another answer from the server must be to stand in for a check of its own: under the 30 s between
+    /// How recent another answer from the server must be to stand in for the routine check: under the 30 s between
     /// checks, so a server that stopped answering is still checked at the next one.
     static let recentAnswer: Duration = .seconds(25)
 
