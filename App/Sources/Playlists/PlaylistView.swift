@@ -364,20 +364,26 @@ private struct PlaylistContent: View {
 
             if detail != nil {
                 ForEach(rows) { row in
-                    PlaylistSongRow(row: row, source: source) { play(row.index, false) }
-                        .equatable()
-                        // The skeleton row can't outlive the list's diff, so each song covers its own placeholder row.
-                        .revealSlot(row.index, over: row.index < 6 ? ShimmerSkeletonRow(index: row.index) : nil)
-                        .padding(.top, row.index == 0 ? 6 : 0)
-                        .disabled(isEditing || !isOrderReady)
-                        .modifier(LovedSongMark(song: row.entry.song, gutterWidth: 16))
-                        .songContextMenu(row.entry.song, swipes: [.leading], swipeGutter: 16)
-                        .deleteDisabled(!canEditEntries)
-                        .moveDisabled(!canEditEntries)
-                        .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
-                        .listRowSeparator(.hidden)
-                        .listRowBackground(Color(.systemBackground))
-                        .onAppear { rowAppeared(row.index) }
+                    // One view per song by its type alone. A list counts the views of every row before it changes
+                    // anything, and a row whose modifiers decide what to show can only be counted by building it:
+                    // each update of the page (the tab bar changing size, a reload) built every row of a long
+                    // playlist, and froze for as long as that took.
+                    ZStack {
+                        PlaylistSongRow(row: row, source: source) { play(row.index, false) }
+                            .equatable()
+                            // The skeleton row can't outlive the list's diff, so each song covers its own placeholder row.
+                            .revealSlot(row.index, over: row.index < 6 ? ShimmerSkeletonRow(index: row.index) : nil)
+                            .padding(.top, row.index == 0 ? 6 : 0)
+                            .disabled(isEditing || !isOrderReady)
+                            .modifier(LovedSongMark(song: row.entry.song, gutterWidth: 16))
+                            .songContextMenu(row.entry.song, swipes: [.leading], swipeGutter: 16)
+                    }
+                    .deleteDisabled(!canEditEntries)
+                    .moveDisabled(!canEditEntries)
+                    .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
+                    .listRowSeparator(.hidden)
+                    .listRowBackground(Color(.systemBackground))
+                    .onAppear { rowAppeared(row.index) }
                 }
                 .onMove(perform: canEditEntries ? move : nil)
                 .onDelete(perform: canEditEntries ? delete : nil)

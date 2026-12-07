@@ -152,13 +152,17 @@ private struct OnDeviceContent<Row: View>: View {
             ForEach(albums) { album in
                 Section {
                     ForEach(album.items) { item in
-                        rowContent(OnDeviceSongRow(
-                            track: item.track,
-                            namesAlbum: !album.showsHeader,
-                            isCurrent: currentTrackId == item.id,
-                            isPlaying: isPlaying,
-                            play: { play(tracks, item.id, false) }
-                        ))
+                        // One view per song by its type alone, so the list needn't build every row to count
+                        // them each time the page updates (see the playlist page's rows).
+                        ZStack {
+                            rowContent(OnDeviceSongRow(
+                                track: item.track,
+                                namesAlbum: !album.showsHeader,
+                                isCurrent: currentTrackId == item.id,
+                                isPlaying: isPlaying,
+                                play: { play(tracks, item.id, false) }
+                            ))
+                        }
                         .listRowInsets(rowInsets)
                         .listRowSeparator(.hidden)
                         .listRowBackground(Color.clear)
