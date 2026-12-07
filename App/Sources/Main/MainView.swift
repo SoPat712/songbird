@@ -927,6 +927,12 @@ private struct MiniPlayerCoverState<Content: View>: View {
 /// A song held waiting plays the moment Songbird's server check passes again; starting to wait checks afresh instead of
 /// trusting a check up to 30 s old; and a network change, or every 30 s while the server can't be reached, looks
 /// again among the account's addresses, since home and remote addresses answer on different networks.
+/// How often the server is looked for while it isn't answering.
+private struct CheckPace: Hashable {
+    let isNeeded: Bool
+    let songIsWaiting: Bool
+}
+
 private struct ServerReconnect: ViewModifier {
     let player: PlayerController
     let accounts: AccountManager
@@ -954,10 +960,13 @@ private struct ServerReconnect: ViewModifier {
             .onChange(of: downloads.networkChanges) {
                 Task { await lookForServer() }
             }
-            .task(id: needsPeriodicCheck) {
+            .task(id: CheckPace(isNeeded: needsPeriodicCheck, songIsWaiting: player.isWaitingForConnection)) {
                 guard needsPeriodicCheck else { return }
+                // A song waiting for its connection is someone listening for the server to come back (often a
+                // restart, which leaves the network as it was and so sends no network change): every 5 s then.
+                let pause: Duration = player.isWaitingForConnection ? .seconds(5) : .seconds(30)
                 while !Task.isCancelled {
-                    do { try await Task.sleep(for: .seconds(30)) } catch { return }
+                    do { try await Task.sleep(for: pause) } catch { return }
                     await lookForServer()
                 }
             }
