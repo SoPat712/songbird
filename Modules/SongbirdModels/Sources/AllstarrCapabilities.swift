@@ -172,6 +172,9 @@ public struct AllstarrCapabilities: Hashable, Codable, Sendable {
         case v2ArtistFollow
         case v2Appearances
         case v2SimilarAlbums
+        /// Where a whole album's songs appear (`GET /allstarr/v1/albums/{id}/appearances`; session feature
+        /// `albumAppearances`), for an album page's Featured on. The song route answers only for songs.
+        case v2AlbumAppearances
         /// The listener's plays as light rows (`GET /allstarr/v1/me/history/rows`), each naming its song, artists and
         /// album by the ids pages open by.
         case v2HistoryRows

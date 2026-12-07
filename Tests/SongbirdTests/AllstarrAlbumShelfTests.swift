@@ -13,6 +13,23 @@ struct AllstarrAlbumShelfTests {
         #expect(server.requests.first?.request.url?.query == "limit=24")
     }
 
+    @Test func anAlbumsAppearancesComeFromTheAlbumRoute() async throws {
+        let server = AllstarrTestServer { _ in
+            .init(body: #"""
+            {"albumId":"talk","songCount":12,"appearances":[
+              {"kind":"mix","id":"mix_1","title":"Heavy Rotation","subtitle":null,"coverUrl":null,"matchedSongCount":3,"playlistId":"pl_1"}
+            ]}
+            """#)
+        }
+        let appearances = try await shelfService(server).albumAppearances(of: "talk")
+        #expect(appearances.map(\.title) == ["Heavy Rotation"])
+        #expect(server.requests.map { $0.request.url?.path(percentEncoded: false) } == ["/jellyfin/allstarr/v1/albums/talk/appearances"])
+        // A server that answers only the song route has no album shelf: the album isn't sent to the song route.
+        let songOnly = shelfService(server, capabilities: .init(serverVersion: "2", apiVersion: 2, features: ["v2Appearances": true]))
+        #expect(try await songOnly.albumAppearances(of: "talk").isEmpty)
+        #expect(server.requests.count == 1)
+    }
+
     @Test func unknownItemsHaveNoAppearancesOrSuggestions() async throws {
         let server = AllstarrTestServer { _ in .init(status: 404, body: #"{"code":"not_found","error":"Unknown item."}"#) }
         let service = shelfService(server)
@@ -150,7 +167,9 @@ struct AlbumShelfMergeTests {
 
 private func shelfService(
     _ server: AllstarrTestServer, isAllstarr: Bool = true,
-    capabilities: AllstarrCapabilities? = .init(serverVersion: "2", apiVersion: 2, features: ["v2Appearances": true, "v2SimilarAlbums": true])
+    capabilities: AllstarrCapabilities? = .init(
+        serverVersion: "2", apiVersion: 2, features: ["v2Appearances": true, "v2AlbumAppearances": true, "v2SimilarAlbums": true]
+    )
 ) -> AllstarrService {
     AllstarrService(
         connection: JellyfinConnection(

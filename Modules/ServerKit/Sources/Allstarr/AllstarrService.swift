@@ -451,9 +451,21 @@ public actor AllstarrService {
         return try? connection.url(path: ["allstarr", "v1", "mixes", mixId, "cover"], query: [])
     }
 
-    /// The listener's mixes and the playlists allstarr syncs that hold songs from an album or song, most songs
-    /// first and mixes before playlists. Playlists made in Jellyfin itself aren't included. A song or album
-    /// allstarr doesn't know (404) appears nowhere, so it's an empty list rather than an error.
+    /// The listener's mixes and the playlists allstarr syncs that hold an album's songs, most songs first and mixes
+    /// before playlists. Playlists made in Jellyfin itself aren't included. An album allstarr doesn't know (404)
+    /// appears nowhere, so it's an empty list rather than an error.
+    public func albumAppearances(of albumId: String) async throws -> [AllstarrAppearance] {
+        guard supports(.v2AlbumAppearances) else { return [] }
+        return try await shared("albumAppearances", albumId) { service in
+            try await service.request {
+                let request = try AllstarrDiscovery.albumAppearancesRequest(albumId: albumId, connection: service.connection)
+                let data = try await service.v2Data(for: request, session: service.tracksSession)
+                return try AllstarrDiscovery.appearances(from: data, connection: service.connection)
+            } ?? []
+        }
+    }
+
+    /// The same for one song. A song allstarr doesn't know (404) appears nowhere: an empty list, not an error.
     public func appearances(of itemId: String) async throws -> [AllstarrAppearance] {
         guard supports(.v2Appearances) else { return [] }
         return try await shared("appearances", itemId) { service in

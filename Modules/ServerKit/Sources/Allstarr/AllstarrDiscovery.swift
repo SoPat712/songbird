@@ -26,6 +26,13 @@ enum AllstarrDiscovery {
         )
     }
 
+    /// A whole album's appearances: the song route's answer, with `albumId` in place of `trackId`.
+    static func albumAppearancesRequest(albumId: String, connection: JellyfinConnection) throws -> URLRequest {
+        request(
+            try connection.url(path: ["allstarr", "v1", "albums", albumId, "appearances"], query: []), connection: connection
+        )
+    }
+
     static func similarAlbumsRequest(albumId: String, limit: Int, connection: JellyfinConnection) throws -> URLRequest {
         request(try connection.url(
             path: ["allstarr", "v1", "albums", albumId, "similar"], query: [URLQueryItem(name: "limit", value: String(limit))]

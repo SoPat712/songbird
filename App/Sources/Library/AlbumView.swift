@@ -723,7 +723,7 @@ private final class AlbumModel {
         if detail != nil, featuredOn == nil {
             let playlists = await ScreenResponseCache.load([PlaylistAppearance].self, accountID: accountID, key: "album-featured-on:\(id)")
             var appearances: [AllstarrAppearance]?
-            if Self.supports(.appearances, connection: connection, capabilities: capabilities) {
+            if Self.supports(.v2AlbumAppearances, connection: connection, capabilities: capabilities) {
                 appearances = await ScreenResponseCache.load([AllstarrAppearance].self, accountID: accountID, key: "album-appearances:\(id)")
             }
             guard generation == request, !Task.isCancelled else { return }
@@ -831,19 +831,20 @@ private final class AlbumModel {
         async let similar: [AlbumSummary]? = picksFromSimilarItems || !connection.capabilities.similarAlbums ? [] : try? await library.similarAlbums(to: id)
         async let allstarrSimilar: [AllstarrSimilarAlbum]? = picksFromSimilarItems
             ? try? await library.similarAlbumPicks(to: id) : []
-        async let allstarrAppearances = try? service?.appearances(of: id)
+        // The album's own route: the song route answers only for songs, so an album id there found nothing.
+        async let allstarrAppearances = try? service?.albumAppearances(of: id)
         // Finding the album in every playlist takes a while with many large ones. The shelves show what's ready
         // after a moment while the scan carries on (filling the shared index for next time), and late playlists
         // join Featured on when it finishes. With allstarr, its appearances answer in one request: its synced
         // playlists each cost the server dozens of service lookups to read (allstarr, 2026-11-08), so there's no scan
         // until its playlist kinds let Songbird read only the listener's own Jellyfin playlists.
-        let usesAppearances = Self.supports(.appearances, connection: connection, capabilities: capabilities)
+        let usesAppearances = Self.supports(.v2AlbumAppearances, connection: connection, capabilities: capabilities)
         let scan = Task { usesAppearances ? [] : try? await library.playlists(featuringAlbum: id) }
         let appearances = await allstarrAppearances
         let early = await Self.value(of: scan, within: .seconds(2))
         guard generation == request, !Task.isCancelled else { return }
         showFeatured(appearances: appearances, playlists: early)
-        if let appearances, Self.supports(.appearances, connection: connection, capabilities: capabilities) {
+        if let appearances, Self.supports(.v2AlbumAppearances, connection: connection, capabilities: capabilities) {
             await ScreenResponseCache.save(appearances, accountID: accountID, key: "album-appearances:\(id)")
         }
         let albums = await similar
