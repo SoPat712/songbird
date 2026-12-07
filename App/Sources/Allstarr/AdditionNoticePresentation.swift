@@ -26,7 +26,7 @@ struct AdditionNotice: Equatable {
 
     /// The notice for one word from the server about an add, or nil when there is nothing to tell (an add that was
     /// cancelled, a song that was in the library all along).
-    init?(_ update: AllstarrAdditionUpdate) {
+    init?(_ update: AllstarrAdditionUpdate, now: Date = .now) {
         let steps = update.steps
         let isAlbum = steps.unit == .album
         let name = steps.title.flatMap { $0.isEmpty ? nil : $0 }
@@ -36,8 +36,14 @@ struct AdditionNotice: Equatable {
         case .adding:
             kind = .working(progress: Self.progress(steps))
             title = String(localized: "Adding \(name)")
-            // A step this build has no words for is told in the server's own.
-            detail = Self.working(steps) ?? reason
+            if steps.step == .fetching, let start = steps.waitingUntil, start > now {
+                // Waiting its download turn, which can be minutes or the next day: the server's words say whose turn,
+                // and otherwise when it starts.
+                detail = reason ?? Self.waitingForTurn(until: start, now: now)
+            } else {
+                // A step this build has no words for is told in the server's own.
+                detail = Self.working(steps) ?? reason
+            }
         case .added:
             if update.libraryItemId == nil, steps.step == .scanning {
                 // The file is in place and the media server hasn't shown it yet: not done for the listener.
@@ -97,6 +103,14 @@ struct AdditionNotice: Equatable {
     private static func progress(_ steps: AllstarrAdditionSteps) -> Double? {
         guard let done = steps.stepsDone, let total = steps.stepsTotal, total > 0 else { return nil }
         return min(1, max(0, Double(done) / Double(total)))
+    }
+
+    /// "Waiting its turn to download · starts 4:10 PM", with the day when it isn't today.
+    static func waitingForTurn(until start: Date, now: Date, calendar: Calendar = .current) -> String {
+        let time = calendar.isDate(start, inSameDayAs: now)
+            ? start.formatted(date: .omitted, time: .shortened)
+            : start.formatted(.dateTime.weekday(.abbreviated).hour().minute())
+        return String(localized: "Waiting its turn to download · starts \(time)", comment: "A library add waiting for its download turn on a busy service account.")
     }
 
     static func words(for step: AllstarrAdditionSteps.Step) -> String {

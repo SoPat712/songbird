@@ -624,12 +624,16 @@ public struct AllstarrAdditionSteps: Hashable, Sendable {
     public var itemsDone: Int?
     public var itemsTotal: Int?
     public var unit: AllstarrLibraryUnit?
+    /// With `fetching`, when the next song's download starts: downloads take turns on each service account, so a
+    /// large add can wait minutes or, past the account's daily ceiling, until the next day.
+    public var waitingUntil: Date?
 
     public init(
         title: String? = nil, artist: String? = nil, step: Step? = nil, heldAt: Step? = nil,
         stepsDone: Int? = nil, stepsTotal: Int? = nil, itemsDone: Int? = nil, itemsTotal: Int? = nil,
-        unit: AllstarrLibraryUnit? = nil
+        unit: AllstarrLibraryUnit? = nil, waitingUntil: Date? = nil
     ) {
+        self.waitingUntil = waitingUntil
         self.title = title
         self.artist = artist
         self.step = step

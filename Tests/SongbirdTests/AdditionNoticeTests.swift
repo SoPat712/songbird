@@ -57,6 +57,26 @@ struct AdditionNoticeTests {
         #expect(dated.detail == "Your allowance frees up on Thursday.")
     }
 
+    @Test func anAddWaitingItsDownloadTurnSaysWhenItStarts() throws {
+        let now = Date(timeIntervalSince1970: 1_796_700_000)
+        let soon = now.addingTimeInterval(20 * 60)
+        let waiting = try #require(AdditionNotice(update(.adding, steps: AllstarrAdditionSteps(
+            title: "Glown Up", step: .fetching, stepsDone: 0, stepsTotal: 8, waitingUntil: soon
+        )), now: now))
+        #expect(waiting.title == "Adding Glown Up")
+        #expect(waiting.detail?.hasPrefix("Waiting its turn to download · starts ") == true)
+        // The server's own words say whose turn it waits for.
+        let named = try #require(AdditionNotice(update(.adding, reason: "Waiting for Deezer's next turn.", steps: AllstarrAdditionSteps(
+            title: "Glown Up", step: .fetching, waitingUntil: soon
+        )), now: now))
+        #expect(named.detail == "Waiting for Deezer's next turn.")
+        // Once the turn has come, the step is told as before.
+        let started = try #require(AdditionNotice(update(.adding, steps: AllstarrAdditionSteps(
+            title: "Glown Up", step: .fetching, stepsDone: 0, stepsTotal: 8, waitingUntil: now.addingTimeInterval(-5)
+        )), now: now))
+        #expect(started.detail?.hasPrefix("Getting the music") == true)
+    }
+
     @Test func anAlbumSaysHowManyOfItsSongsAreIn() throws {
         let working = try #require(AdditionNotice(update(.adding, steps: AllstarrAdditionSteps(
             title: "Paper Moons", step: .tagging, stepsDone: 30, stepsTotal: 96, itemsDone: 3, itemsTotal: 12, unit: .album

@@ -595,6 +595,23 @@ struct AllstarrEventParserTests {
         #expect(parser.lastEventID == "51")
     }
 
+    @Test func anAddWaitingItsTurnSaysUntilWhen() throws {
+        var parser = AllstarrEventParser()
+        let text = """
+        event: libraryAddition.updated
+        data: {"row":{"id":"add-1","itemId":"trk_1","unit":"song","state":"adding","title":"Glown Up","step":"fetching","stepsDone":0,"stepsTotal":8,"waitingUntil":"2026-12-08T10:40:00Z"}}
+
+
+        """
+        let events = parser.append(Data(text.utf8))
+        guard case .libraryAdditionUpdated(_, _, _, _, _, _, let steps)? = events.first else {
+            Issue.record("Expected a library add, got \(events)")
+            return
+        }
+        #expect(steps?.step == .fetching)
+        #expect(steps?.waitingUntil == Date(timeIntervalSince1970: 1_796_726_400))
+    }
+
     @Test func aMixIsTheSameMixInEitherSpelling() {
         #expect(AllstarrMixID.spellings(of: "mix_c5c69af052e24d07a5d39c1c1d6f0f11")
             == ["mix_c5c69af052e24d07a5d39c1c1d6f0f11", "c5c69af0-52e2-4d07-a5d3-9c1c1d6f0f11"])

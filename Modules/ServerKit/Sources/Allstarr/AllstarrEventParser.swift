@@ -152,6 +152,7 @@ struct AllstarrEventParser: Sendable {
         var stepsTotal: Int?
         var itemsDone: Int?
         var itemsTotal: Int?
+        var waitingUntil: String?
 
         /// What the row says of itself where the server has `additionSteps`; nil when it says none of it. The unit
         /// alone doesn't count: every server sends that.
@@ -159,7 +160,8 @@ struct AllstarrEventParser: Sendable {
             var steps = AllstarrAdditionSteps(
                 title: title, artist: artist, step: step.flatMap(AllstarrAdditionSteps.Step.init(rawValue:)),
                 heldAt: heldAt.flatMap(AllstarrAdditionSteps.Step.init(rawValue:)),
-                stepsDone: stepsDone, stepsTotal: stepsTotal, itemsDone: itemsDone, itemsTotal: itemsTotal
+                stepsDone: stepsDone, stepsTotal: stepsTotal, itemsDone: itemsDone, itemsTotal: itemsTotal,
+                waitingUntil: waitingUntil.flatMap { try? ServerDateTranscoder().decode($0) }
             )
             guard steps != AllstarrAdditionSteps() else { return nil }
             steps.unit = unit.flatMap(AllstarrLibraryUnit.init(rawValue:))
