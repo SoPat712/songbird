@@ -135,6 +135,22 @@ final class HomeFirstLoad {
     private var source: Source?
     private var isFinished = false
     private var waiters: [UUID: Waiter] = [:]
+    private var shelves: (source: Source, jumpBackIn: [JumpBackInItem], recentlyPlayed: [RecentPlay], at: ContinuousClock.Instant)?
+
+    /// Keeps what Home's load showed on its two recent shelves, so the widgets show the same lists without asking the
+    /// server for them again a second later (the full tour saw both asked twice in every launch).
+    func record(jumpBackIn: [JumpBackInItem], recentlyPlayed: [RecentPlay], accountID: UUID?, address: URL?) {
+        shelves = (Source(accountID: accountID, address: address), jumpBackIn, recentlyPlayed, .now)
+    }
+
+    /// Home's recent shelves for this account and address, when Home loaded them within `interval`.
+    func recentShelves(
+        accountID: UUID?, address: URL?, within interval: Duration
+    ) -> (jumpBackIn: [JumpBackInItem], recentlyPlayed: [RecentPlay])? {
+        guard let shelves, shelves.source == Source(accountID: accountID, address: address),
+              shelves.at.duration(to: .now) < interval else { return nil }
+        return (shelves.jumpBackIn, shelves.recentlyPlayed)
+    }
 
     func use(accountID: UUID?, address: URL?) {
         let next = Source(accountID: accountID, address: address)
@@ -366,6 +382,12 @@ final class HomeModel {
                     self.isLoading = false
                     self.loadingSections = []
                     self.hasFinishedFirstLoad = true
+                    if let feed = self.feed, self.loadedSections.isSuperset(of: [.jumpBackIn, .recentlyPlayed]) {
+                        self.firstLoad.record(
+                            jumpBackIn: feed.jumpBackIn, recentlyPlayed: feed.recentlyPlayed,
+                            accountID: source?.accountID, address: source?.address
+                        )
+                    }
                     self.firstLoad.finish(accountID: source?.accountID, address: source?.address)
                 }
             }

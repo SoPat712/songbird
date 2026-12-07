@@ -140,7 +140,8 @@ final class WidgetSnapshotWriter {
             artworkTask = nil
             pins.use(accounts)
             let version = revision
-            let refreshDeadline = ContinuousClock.now.advanced(by: .seconds(3))
+            // Long enough for Home's first load on a slow line, whose shelves the widgets then reuse.
+            let refreshDeadline = ContinuousClock.now.advanced(by: .seconds(10))
             refreshTask = Task { [weak self] in
                 guard let self else { return }
                 await self.store.setRevision(version)
@@ -270,7 +271,13 @@ final class WidgetSnapshotWriter {
     private func refreshRecent(revision version: Int) async {
         guard let connection = accounts.currentConnection else { return }
         do {
-            let sections = try await connection.musicLibrary.widgetRecentSections()
+            // What Home loaded moments ago is what the server would say again.
+            let sections: (jumpBackIn: [JumpBackInItem], recentlyPlayed: [RecentPlay])
+            if let shown = HomeFirstLoad.shared.recentShelves(accountID: sourceID, address: sourceURL, within: .seconds(60)) {
+                sections = shown
+            } else {
+                sections = try await connection.musicLibrary.widgetRecentSections()
+            }
             guard revision == version, !Task.isCancelled else { return }
             var items: [WidgetSnapshot.Item] = []
             for item in sections.jumpBackIn {
