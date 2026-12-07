@@ -26,6 +26,7 @@ struct PlaylistView: View {
     @State private var enqueueRequest = UUID()
     @State private var showsPlaybackError = false
     @State private var factsPrefetch = FactsPrefetcher()
+    @State private var selection = SongSelection()
 
     init(summary: PlaylistSummary, showsBackButton: Bool = true) {
         self.summary = summary
@@ -92,6 +93,7 @@ struct PlaylistView: View {
             supportsEditing: accounts.musicFeatures.showsPlaylistEditing,
             supportsPins: accounts.musicFeatures.showsPlaylistPins
         )
+        .songSelectionHost(selection, songs: model.rows.map(\.entry.song))
         .task(id: source) {
             await AccountResponseCache.shared.use(accounts)
             guard !Task.isCancelled else { return }

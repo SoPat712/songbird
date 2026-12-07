@@ -12,6 +12,7 @@ struct SavedItemsView: View {
     @Environment(ItemFactsStore.self) private var factsStore: ItemFactsStore?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var items: [SearchHit] = []
+    @State private var selection = SongSelection()
     @State private var isLoading = true
     @State private var failedOperation: SavedItemsOperation?
     @State private var generation = UUID()
@@ -143,6 +144,9 @@ struct SavedItemsView: View {
             }
         }
         .environment(\.onPhoneIndex, isOffline ? OnPhoneLibrary.shared.index(accountID: source.accountID) : nil)
+        .songSelectionHost(selection, songs: visibleItems.compactMap { hit in
+            if case .song(let song) = hit { song } else { nil }
+        })
         .onChange(of: source) { cancelShuffle() }
         .onChange(of: sortChoice) { items = ordered(items) }
         .onDisappear { cancelShuffle() }

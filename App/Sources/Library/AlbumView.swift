@@ -14,6 +14,7 @@ struct AlbumView: View {
     @Environment(ItemFactsStore.self) private var factsStore: ItemFactsStore?
     @Environment(\.dismiss) private var dismiss
     @State private var model = AlbumModel()
+    @State private var selection = SongSelection()
     @State private var openedSource: LibrarySourceID?
     @State private var mixMessage: String?
     @State private var libraryFailure: LibraryAdditionFailure?
@@ -101,6 +102,7 @@ struct AlbumView: View {
                 return true
             }
         )
+        .songSelectionHost(selection, songs: model.detail?.tracks ?? [])
         .reloadsWhenShownAgain {
             guard openedSource == source else { return }
             await model.load(id: summary.id, connection: connection, accountID: source.accountID, capabilities: capabilities)

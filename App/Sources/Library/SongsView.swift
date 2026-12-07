@@ -13,6 +13,7 @@ struct SongsView: View {
     @Environment(LibraryPlaybackCoordinator.self) private var playbackCoordinator
     @AppStorage("library.songs.sort") private var sortValue = SongSort.title.rawValue
     @State private var model = SongsModel()
+    @State private var selection = SongSelection()
     @State private var downloads = DownloadManager.shared
     @State private var playbackTask: Task<Void, Never>?
     @State private var playbackRequest = UUID()
@@ -58,6 +59,7 @@ struct SongsView: View {
             shuffle: { startPlayback(song: nil, shuffle: true) }
         )
         .environment(\.onPhoneIndex, onPhone)
+        .songSelectionHost(selection, songs: isCurrent ? model.songs : [])
         .task(id: SongsLoad(request: request, isOffline: isOffline)) {
             await AccountResponseCache.shared.use(accounts)
             await SavedPages.use(accounts)

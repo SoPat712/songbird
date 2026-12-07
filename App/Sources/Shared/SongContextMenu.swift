@@ -81,6 +81,7 @@ private struct SongContextMenuModifier: ViewModifier {
     @State private var downloads = DownloadManager.shared
     @State private var cachedSongs = CachedSongsIndex.shared
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOverEnabled
+    @Environment(\.songSelection) private var selection
 
     private var facts: ItemFacts? { factsStore?.facts(for: song.id) }
     private var isFavorite: Bool {
@@ -231,8 +232,11 @@ private struct SongContextMenuModifier: ViewModifier {
         } else if swipesOnly {
             content
                 .songRowSwipe(
-                    leading: swipeButtons(.leading), trailing: swipeButtons(.trailing), leadingReach: swipeGutter
+                    leading: swipeButtons(.leading), trailing: swipeButtons(.trailing),
+                    isEnabled: selection?.isSelecting != true, leadingReach: swipeGutter
                 ) { loadFavorite() }
+        } else if let selection, selection.isSelecting {
+            SelectableSongRow(content: content, song: currentSong, selection: selection)
         } else {
             content
                 .modifier(SongDownloadStatus(title: song.track.title, isDownloaded: isDownloaded && showsDownloadStatus, isUnavailable: isUnavailable))
@@ -465,6 +469,7 @@ struct SongMenuItems: View {
     @Environment(PlayerController.self) private var player
     @Environment(BrowseRouter.self) private var router
     @Environment(ItemFactsStore.self) private var factsStore: ItemFactsStore?
+    @Environment(\.songSelection) private var selection
     @State private var downloads = DownloadManager.shared
 
     private var facts: ItemFacts? { factsStore?.facts(for: song.id) }
@@ -489,6 +494,7 @@ struct SongMenuItems: View {
             }
             Section {
                 downloadButton
+                selectButton
                 detailsButton
                 shareButton
             }
@@ -511,6 +517,16 @@ struct SongMenuItems: View {
             detailsButton
             shareButton
             correctionButtons
+        }
+    }
+
+    /// Picks this song and starts picking more on its page, where the page offers it (`SongSelection`).
+    @ViewBuilder
+    private var selectButton: some View {
+        if let selection, !selection.isSelecting {
+            menuButton(String(localized: "Select", comment: "Song menu: start picking several songs to act on together."), systemImage: "checkmark.circle") {
+                selection.begin(with: song)
+            }
         }
     }
 
