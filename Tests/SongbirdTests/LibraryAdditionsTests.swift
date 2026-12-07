@@ -459,6 +459,21 @@ struct ItemFactsLibraryAdditionsTests {
         restored.use(accountId: nil, connection: nil, capabilities: nil)
     }
 
+    @Test func anAddPastTheAllowanceIsKeptAsWaitingAndCanBeCancelled() throws {
+        let rows = try AllstarrLibraryAdditions.additions(from: Data(#"""
+        [{"id":"add-9","itemId":"trk_waiting","requestedItemId":"ext-waiting","unit":"song","state":"waitingForAllowance",
+          "reason":"Your allowance frees up on Thursday."}]
+        """#.utf8))
+        let addition = try #require(rows.first)
+        #expect(addition.state == .waitingForAllowance && addition.kind == .addition && addition.isOpen)
+        let store = ItemFactsStore(service: libraryService())
+        store.applyLibraryAdditions(rows)
+        let state = try #require(store.libraryState(for: "ext-waiting"))
+        #expect(state.state == .waitingForAllowance)
+        // Already on its way: the menu doesn't offer Add again.
+        #expect(AllstarrLibraryState.action(for: state, rules: nil) == nil)
+    }
+
     @Test func requestedItemIdFromAListAndCancellationRestoreTheMenuAction() throws {
         let store = ItemFactsStore(service: libraryService())
         let waiting = try AllstarrLibraryAdditions.additions(from: Data(#"""

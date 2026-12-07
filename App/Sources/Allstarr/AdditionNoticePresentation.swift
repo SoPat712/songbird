@@ -73,6 +73,10 @@ struct AdditionNotice: Equatable {
             kind = .done
             title = String(localized: "Asked for \(name)")
             detail = String(localized: "Waiting for your server's admin")
+        case .waitingForAllowance:
+            kind = .done
+            title = String(localized: "\(name) will be added later")
+            detail = reason ?? String(localized: "It starts by itself when your add allowance frees up")
         case .notAdded, .inLibrary:
             return nil
         }

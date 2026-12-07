@@ -23,6 +23,8 @@ public struct AllstarrLibraryState: Codable, Hashable, Sendable {
         case notAdded = "none"
         /// Waiting for an admin to approve it in allstarr's dashboard.
         case requested
+        /// Past the listener's add allowance: it starts by itself, oldest first, once the allowance frees up.
+        case waitingForAllowance
         /// An admin turned the request down.
         case declined
         /// allstarr is bringing it into the library now.
@@ -94,7 +96,7 @@ public struct AllstarrLibraryState: Codable, Hashable, Sendable {
     ) -> AllstarrLibraryAction? {
         if let state {
             switch state.state {
-            case .inLibrary, .requested, .declined, .adding, .needsLook, .added:
+            case .inLibrary, .requested, .waitingForAllowance, .declined, .adding, .needsLook, .added:
                 return nil
             case .notAdded, .failed:
                 break
@@ -184,9 +186,9 @@ public struct AllstarrLibraryAddition: Identifiable, Hashable, Sendable {
         }
     }
 
-    /// Still on its way: a request waiting for approval, or an add allstarr is working on. Only these can be
-    /// cancelled.
-    public var isOpen: Bool { state == .requested || state == .adding }
+    /// Still on its way: a request waiting for approval, an add waiting for the allowance, or one allstarr is
+    /// working on. Only these can be cancelled.
+    public var isOpen: Bool { state == .requested || state == .waitingForAllowance || state == .adding }
 
     /// The songs of an album add that need a person to check them.
     public var songsNeedingLook: Int { songs.filter { $0.state == .needsLook }.count }

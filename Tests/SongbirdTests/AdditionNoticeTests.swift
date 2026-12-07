@@ -46,6 +46,17 @@ struct AdditionNoticeTests {
         #expect(silent.detail == "It needs an OK in the dashboard")
     }
 
+    @Test func anAddPastTheAllowanceSaysItStartsLater() throws {
+        let later = try #require(AdditionNotice(update(.waitingForAllowance, steps: AllstarrAdditionSteps(title: "Glown Up"))))
+        #expect(later.kind == .done)
+        #expect(later.title == "Glown Up will be added later")
+        #expect(later.detail == "It starts by itself when your add allowance frees up")
+        let dated = try #require(AdditionNotice(update(
+            .waitingForAllowance, reason: "Your allowance frees up on Thursday.", steps: AllstarrAdditionSteps(title: "Glown Up")
+        )))
+        #expect(dated.detail == "Your allowance frees up on Thursday.")
+    }
+
     @Test func anAlbumSaysHowManyOfItsSongsAreIn() throws {
         let working = try #require(AdditionNotice(update(.adding, steps: AllstarrAdditionSteps(
             title: "Paper Moons", step: .tagging, stepsDone: 30, stepsTotal: 96, itemsDone: 3, itemsTotal: 12, unit: .album

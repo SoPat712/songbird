@@ -106,6 +106,11 @@ enum LibraryAdditionPresentation {
                 title: String(localized: "Requested", comment: "A song or album waiting for the server's admin to approve adding it."),
                 detail: String(localized: "Waiting for your server's admin"), systemImage: "clock"
             )
+        case .waitingForAllowance:
+            return Status(
+                title: String(localized: "Waiting to Add", comment: "A library add past the listener's allowance, which starts by itself later."),
+                detail: String(localized: "Starts when your add allowance frees up"), systemImage: "clock"
+            )
         case .adding:
             return Status(title: addingTitle(state.progress), systemImage: "hourglass")
         case .added:
@@ -157,6 +162,8 @@ enum LibraryAdditionPresentation {
         switch addition.state {
         case .requested:
             return String(localized: "Waiting for approval")
+        case .waitingForAllowance:
+            return String(localized: "Waiting for your add allowance")
         case .adding:
             return addingTitle(addition.progress)
         case .added:
