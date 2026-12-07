@@ -63,6 +63,20 @@ final class PlaylistModel {
     @ObservationIgnored private var preferenceTask: Task<Void, Never>?
     @ObservationIgnored private var reloads = ReloadThrottle<LoadKey>()
 
+    #if DEBUG
+    /// `-SongbirdDebugPlaylistRows N`: shows a playlist's songs over again up to N rows, so a short test playlist
+    /// stands in for a long one when the page is measured.
+    private static let debugRowCount = UserDefaults.standard.integer(forKey: "SongbirdDebugPlaylistRows")
+
+    nonisolated private static func repeated(_ entries: [PlaylistDetail.Entry], upTo count: Int) -> [PlaylistDetail.Entry] {
+        guard count > entries.count, !entries.isEmpty else { return entries }
+        return (0..<count).map { index in
+            let entry = entries[index % entries.count]
+            return index < entries.count ? entry : PlaylistDetail.Entry(id: "\(entry.id)#\(index)", song: entry.song)
+        }
+    }
+    #endif
+
     private struct LoadKey: Hashable, Sendable {
         let id: String
         let source: LibrarySourceID
@@ -333,9 +347,17 @@ final class PlaylistModel {
         let entries = self.entries
         let preference = sort
         let date = updatedDate
+        #if DEBUG
+        let padTo = Self.debugRowCount
+        #endif
         let prepared = await Task.detached(priority: .userInitiated) {
-            let rows = preference.orderedEntries(entries.entries, dateAddedByEntryID: entries.dateAddedByEntryID)
-                .enumerated().map { PlaylistDisplayRow(entry: $0.element, index: $0.offset) }
+            let sorted = preference.orderedEntries(entries.entries, dateAddedByEntryID: entries.dateAddedByEntryID)
+            #if DEBUG
+            let ordered = Self.repeated(sorted, upTo: padTo)
+            #else
+            let ordered = sorted
+            #endif
+            let rows = ordered.enumerated().map { PlaylistDisplayRow(entry: $0.element, index: $0.offset) }
             let metadata = PlaylistFormatting.metadata(detail.summary)
             let subtitle = date.map { String(localized: "\(metadata) · Updated \($0.formatted(.dateTime.month(.abbreviated).day()))") } ?? metadata
             var covers: [URL] = []

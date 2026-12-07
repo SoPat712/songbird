@@ -16,6 +16,8 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         #if DEBUG
         DebugInterruptionSimulator.startIfRequested()
         DebugStemsLoad.startIfRequested()
+        // A route opened to be driven by touch has no tour to start the probe, so it counts from launch.
+        if ProcessInfo.processInfo.arguments.contains("-SongbirdDebugRoute") { DebugHitchProbe.startIfRequested() }
         #endif
         let deviceName = UIDevice.current.name
         let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0"
