@@ -84,6 +84,23 @@ struct OnPhoneIndexTests {
         #expect(index.playable(mix.tracks) == [downloaded])
     }
 
+    @Test func offlinePlaybackStartsAtTheTappedCopyOfARepeatedSong() throws {
+        let stranger = PlayableTrack(id: "not-here", title: "Fieldwork", artist: "Low Hum")
+        let playlist = [downloaded, stranger, kept, downloaded]
+
+        // The second copy of "Two Moons" was tapped: it is the third song still here, not the first.
+        let second = try #require(index.playable(playlist, startingAt: 3))
+        #expect(second.tracks == [downloaded, kept, downloaded])
+        #expect(second.start == 2)
+        #expect(index.playable(playlist, startingAt: 0)?.start == 0)
+        #expect(index.playable(playlist, startingAt: 2)?.start == 1)
+        // A song that isn't here doesn't hand its turn to another; no tapped row plays them from the top.
+        #expect(index.playable(playlist, startingAt: 1) == nil)
+        #expect(index.playable(playlist, startingAt: nil)?.start == nil)
+        #expect(index.playable(playlist, startingAt: 9)?.tracks == [downloaded, kept, downloaded])
+        #expect(index.playable([stranger], startingAt: 0) == nil)
+    }
+
     @Test func aJumpBackInTileFollowsWhatItOpens() {
         let played = Date(timeIntervalSince1970: 1_793_635_200)
         #expect(index.holds(.album(AlbumSummary(id: "paper-moons", title: "Paper Moons", artist: "Juno Reyes"), playedAt: played)))

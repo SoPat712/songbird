@@ -88,6 +88,22 @@ struct OnPhoneIndex: Equatable, Sendable {
         tracks.filter { songIDs.contains($0.id) }
     }
 
+    /// The songs among `tracks` that play with no server, and where the one at `index` lands among them. Found by
+    /// position, not by id, so a playlist holding a song twice starts at the copy that was tapped. Nil when none of
+    /// them is here, or when the tapped one isn't: another song doesn't start in its place.
+    func playable(_ tracks: [PlayableTrack], startingAt index: Int?) -> (tracks: [PlayableTrack], start: Int?)? {
+        var here: [PlayableTrack] = []
+        var start: Int?
+        for (position, track) in tracks.enumerated() where songIDs.contains(track.id) {
+            if position == index { start = here.count }
+            here.append(track)
+        }
+        guard !here.isEmpty else { return nil }
+        guard let index, tracks.indices.contains(index) else { return (here, nil) }
+        guard let start else { return nil }
+        return (here, start)
+    }
+
     private static func folded(_ name: String) -> String {
         name.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
             .trimmingCharacters(in: .whitespaces)

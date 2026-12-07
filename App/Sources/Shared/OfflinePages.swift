@@ -37,12 +37,7 @@ enum OfflinePages {
     static func onPhone(
         _ tracks: [PlayableTrack], startingAt index: Int?, accountID: UUID?
     ) -> (tracks: [PlayableTrack], start: Int?)? {
-        let tapped = index.flatMap { tracks.indices.contains($0) ? tracks[$0].id : nil }
-        let here = OnPhoneLibrary.shared.index(accountID: accountID).playable(tracks)
-        guard !here.isEmpty else { return nil }
-        guard let tapped else { return (here, nil) }
-        guard let start = here.firstIndex(where: { $0.id == tapped }) else { return nil }
-        return (here, start)
+        OnPhoneLibrary.shared.index(accountID: accountID).playable(tracks, startingAt: index)
     }
 }
 
