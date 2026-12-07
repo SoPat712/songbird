@@ -526,6 +526,20 @@ final class HomeModel {
         await refresh()
     }
 
+    /// After the event stream comes back from a gap whose events can't be replayed, Home loads again for the mix and
+    /// release news it may have missed: unless the load it shows began moments ago, when the gap was all but over.
+    /// At launch the stream's first connection is such a return, and Home loaded every section twice, a second apart.
+    func refreshAfterMissedEvents(now: Date = .now) async {
+        let requestSource = source
+        await fetchTask?.value
+        guard source == requestSource, !Task.isCancelled else { return }
+        if let lastAttempt, now.timeIntervalSince(lastAttempt) < Self.freshAfterGap { return }
+        await refresh()
+    }
+
+    /// How recent a load must be to count as already having what a gap in the event stream hid.
+    static let freshAfterGap: TimeInterval = 10
+
     /// Puts a song that has just been played at the top of Recently played, without waiting for Home to be opened
     /// again. The list keeps its length, so the last row leaves; the next load from the server
     /// replaces it with the server's own answer.

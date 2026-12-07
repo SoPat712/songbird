@@ -119,7 +119,8 @@ struct HomeView: View {
         .onChange(of: itemFacts?.libraryRevision) {
             Task {
                 guard model.source == currentSource else { return }
-                await model.refreshAfterCurrentRequest()
+                if itemFacts?.libraryRevisionIsAfterGap == true { await model.refreshAfterMissedEvents() }
+                else { await model.refreshAfterCurrentRequest() }
             }
         }
         // A picture changed on the server, or an album that had none got one: Home's tiles for it were loaded with
