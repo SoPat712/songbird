@@ -1,6 +1,7 @@
 import DesignSystem
 import Player
 import SwiftUI
+import UIKit
 
 /// Sleep timer presets, the active countdown and cancellation.
 struct SleepTimerView: View {
@@ -21,7 +22,7 @@ struct SleepTimerView: View {
                 .presentationBackground(Color(.systemBackground))
         } else {
             content
-                .presentationDetents(dynamicTypeSize.isAccessibilitySize || isPhoneLandscape ? [.large] : [.height(450), .large])
+                .presentationDetents(dynamicTypeSize.isAccessibilitySize || isPhoneLandscape ? [.large] : [.height(510), .large])
                 .presentationDragIndicator(.visible)
                 .presentationCornerRadius(36)
                 .presentationBackground {
@@ -75,6 +76,9 @@ struct SleepTimerContent: View {
     @ScaledMetric(relativeTo: .body) private var fadeLabelSize: CGFloat = 16
     @ScaledMetric(relativeTo: .subheadline) private var endLabelSize: CGFloat = 14
     @ScaledMetric(relativeTo: .title2) private var popoverMoonSize: CGFloat = 22
+    @State private var showsCustom = false
+    /// The last length chosen under Custom, offered first the next time.
+    @AppStorage("sleepTimer.customMinutes") private var customMinutes = 90
 
     var body: some View {
         if isPopover {
@@ -178,8 +182,44 @@ struct SleepTimerContent: View {
     }
 
     private var presets: some View {
+        VStack(spacing: 8) {
+            presetGrid
+            custom
+        }
+    }
+
+    /// Any length from a minute to almost a day, on a wheel like the Clock app's timer. The tile names the length
+    /// once one is running, or the last one chosen.
+    private var custom: some View {
+        let running = timer?.minutes.flatMap { Self.presetMinutes.contains($0) ? nil : $0 }
+        let length = SleepTimerLength.text(minutes: running ?? customMinutes)
+        return preset(
+            running == nil ? String(localized: "Custom · \(length)", comment: "Sleep timer tile that opens a wheel to pick any length; names the last length chosen.")
+                : String(localized: "\(length) (custom)", comment: "Sleep timer tile while a custom length runs."),
+            selected: running != nil, smaller: false
+        ) {
+            showsCustom = true
+        }
+        .accessibilityLabel("Custom length")
+        .accessibilityValue(running.map { _ in String(localized: "\(length), running") } ?? length)
+        .accessibilityHint("Opens a wheel to pick any length")
+        .popover(isPresented: $showsCustom, arrowEdge: .bottom) {
+            SleepTimerCustomPicker(minutes: customMinutes) { minutes in
+                customMinutes = minutes
+                showsCustom = false
+                onMinutes(minutes)
+            }
+            .presentationCompactAdaptation(.popover)
+            // The tiles under it shouldn't show through the wheel's numbers.
+            .presentationBackground(.thickMaterial)
+        }
+    }
+
+    private static let presetMinutes = [15, 30, 45, 60]
+
+    private var presetGrid: some View {
         LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: dynamicTypeSize.isAccessibilitySize ? 1 : 3), spacing: 8) {
-            ForEach([15, 30, 45, 60], id: \.self) { minutes in
+            ForEach(Self.presetMinutes, id: \.self) { minutes in
                 preset(minutes == 60 ? String(localized: "1 hour") : String(localized: "\(minutes.formatted(.number.grouping(.never))) min", comment: "Sleep timer preset in minutes."), selected: timer?.minutes == minutes, smaller: false) {
                     onMinutes(minutes)
                 }
@@ -228,6 +268,79 @@ struct SleepTimerContent: View {
         case .date: return NowPlayingTime.string((timer.remaining(at: date) ?? 0).rounded(.up))
         case .endOfTrack: return String(localized: "End of song")
         case .endOfAlbum: return String(localized: "End of album")
+        }
+    }
+}
+
+/// How a sleep timer's length reads: "1 hr 20 min", "45 min".
+enum SleepTimerLength {
+    static func text(minutes: Int) -> String {
+        let hours = minutes / 60, rest = minutes % 60
+        switch (hours, rest) {
+        case (0, _): return String(localized: "\(rest) min", comment: "Sleep timer length under an hour.")
+        case (_, 0): return String(localized: "\(hours) hr", comment: "Sleep timer length in whole hours.")
+        default: return String(localized: "\(hours) hr \(rest) min", comment: "Sleep timer length in hours and minutes.")
+        }
+    }
+}
+
+/// The wheel for a custom sleep timer and its Start button.
+private struct SleepTimerCustomPicker: View {
+    @State var minutes: Int
+    let start: @MainActor (Int) -> Void
+
+    var body: some View {
+        VStack(spacing: 12) {
+            CountdownWheel(minutes: $minutes)
+                .frame(width: 280, height: 190)
+            Button {
+                start(minutes)
+            } label: {
+                Text("Start · \(SleepTimerLength.text(minutes: minutes))")
+                    .font(.headline)
+                    .frame(maxWidth: .infinity, minHeight: 44)
+            }
+            .buttonStyle(.glassProminent)
+            .tint(SongbirdColor.accent)
+            .foregroundStyle(SongbirdColor.onAccent)
+            .accessibilityLabel(Text("Stop music in \(SleepTimerLength.text(minutes: minutes))"))
+        }
+        .padding(16)
+        .frame(width: 312)
+    }
+}
+
+/// UIKit's countdown wheel (hours and minutes, one minute to 23 hours 59), which SwiftUI has no picker for.
+private struct CountdownWheel: UIViewRepresentable {
+    @Binding var minutes: Int
+
+    func makeUIView(context: Context) -> UIDatePicker {
+        let picker = UIDatePicker()
+        picker.datePickerMode = .countDownTimer
+        picker.preferredDatePickerStyle = .wheels
+        picker.minuteInterval = 1
+        picker.countDownDuration = TimeInterval(max(1, minutes) * 60)
+        picker.addTarget(context.coordinator, action: #selector(Coordinator.changed(_:)), for: .valueChanged)
+        return picker
+    }
+
+    func updateUIView(_ picker: UIDatePicker, context: Context) {
+        context.coordinator.minutes = $minutes
+        let seconds = TimeInterval(max(1, minutes) * 60)
+        if abs(picker.countDownDuration - seconds) >= 60 { picker.countDownDuration = seconds }
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator(minutes: $minutes) }
+
+    @MainActor
+    final class Coordinator: NSObject {
+        var minutes: Binding<Int>
+
+        init(minutes: Binding<Int>) { self.minutes = minutes }
+
+        @objc func changed(_ picker: UIDatePicker) {
+            // The wheel can't go below a minute; a zero it reports while settling is read as one.
+            minutes.wrappedValue = max(1, Int((picker.countDownDuration / 60).rounded()))
         }
     }
 }
