@@ -63,9 +63,15 @@ struct HomeSections: View {
             availableWidth = width
         }
         #if DEBUG
-        // The `home-made-for-you` route opens the Made for you list once the mixes are in, for a screenshot.
-        .task(id: storedMixes?.count ?? feed.madeForYou.count) {
+        // The `home-made-for-you` route opens the Made for you list once the mixes are in, for a screenshot. On an
+        // allstarr account that keeps mixes (or hasn't said yet) it waits for the server's list: before the
+        // server's capabilities arrive Home shows the app's own mixes, and the list opened then pictured those.
+        .task(id: "\(storedMixes?.count ?? -1) \(feed.madeForYou.count) \(accounts?.currentCapabilities != nil)") {
+            let capabilities = accounts?.currentCapabilities
+            let serverKeepsMixes = accounts?.currentMusicConnection?.isAllstarr == true
+                && (capabilities == nil || capabilities?.supports(.mixes) == true)
             guard UITestSupport.route?.name == "home-made-for-you", !UITestRouteSession.shared.isFinished,
+                  !(serverKeepsMixes && storedMixes == nil),
                   (storedMixes?.count ?? feed.madeForYou.count) > 0 else { return }
             openMadeForYou()
             UITestRouteSession.shared.loaded("home-made-for-you")
