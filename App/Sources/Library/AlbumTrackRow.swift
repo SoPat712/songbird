@@ -35,11 +35,13 @@ struct AlbumTrackRow: View {
                 .padding(.leading, numberWidth + 12)
                 .padding(.trailing, 16)
         }
-        .padding(.leading, 16)
         // The star first, so it slides with the row.
-        // Left of the number, clear of a two-digit one.
-        .modifier(LovedSongMark(song: track, gutterWidth: 16, contentInset: 18))
-        .songContextMenu(track)
+        // Left of the number, clear of a two-digit one: 2 points right of the margin's middle.
+        .modifier(LovedSongMark(song: track, gutterWidth: 16, contentInset: 2))
+        .songContextMenu(track, swipeGutter: 16)
+        // The margin outside the row, so a selecting row's check circle starts at the margin and not at the
+        // screen's edge.
+        .padding(.leading, 16)
     }
 
     private var button: some View {

@@ -35,22 +35,32 @@ private struct SongSelectionHost: ViewModifier {
     }
 }
 
+extension EnvironmentValues {
+    /// How far a selecting row's check circle pushed the row in. A favorite star drawn in the margin to the row's
+    /// left moves out by as much, so it stays left of the circle instead of landing between the circle and the cover.
+    @Entry var songSelectionLead: CGFloat = 0
+}
+
 /// A song row while its page is selecting: a check circle before it, and a tap anywhere on it picks or unpicks it.
 /// The row's own buttons (play, its menu) wait until selecting ends.
 struct SelectableSongRow<Content: View>: View {
     let content: Content
     let song: LibraryTrack
     let selection: SongSelection
+    @ScaledMetric(relativeTo: .title3) private var circleWidth = 24
+    private let spacing: CGFloat = 12
 
     var body: some View {
         let isPicked = selection.isPicked(song.id)
-        HStack(spacing: 12) {
+        HStack(spacing: spacing) {
             Image(systemName: isPicked ? "checkmark.circle.fill" : "circle")
                 .font(.title3)
                 .foregroundStyle(isPicked ? SongbirdColor.accent : Color.secondary)
                 .contentTransition(.symbolEffect(.replace))
+                .frame(width: circleWidth)
                 .accessibilityHidden(true)
             content
+                .environment(\.songSelectionLead, circleWidth + spacing)
                 .allowsHitTesting(false)
         }
         .contentShape(.rect)

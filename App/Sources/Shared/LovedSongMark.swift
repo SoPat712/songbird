@@ -16,6 +16,7 @@ struct LovedSongMark: ViewModifier {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.layoutDirection) private var layoutDirection
     @Environment(\.redactionReasons) private var redactionReasons
+    @Environment(\.songSelectionLead) private var selectionLead
     @State private var downloads = DownloadManager.shared
 
     @ViewBuilder
@@ -29,7 +30,7 @@ struct LovedSongMark: ViewModifier {
                         .foregroundStyle(.primary)
                         .fixedSize()
                         .frame(width: gutterWidth)
-                        .offset(x: (contentInset - gutterWidth) * (layoutDirection == .rightToLeft ? -1 : 1))
+                        .offset(x: (contentInset - gutterWidth - selectionLead) * (layoutDirection == .rightToLeft ? -1 : 1))
                         .opacity(isLoved ? 1 : 0)
                         .animation(reduceMotion ? nil : SongbirdMotion.quick, value: isLoved)
                         .allowsHitTesting(false)

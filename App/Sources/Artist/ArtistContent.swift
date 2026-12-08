@@ -407,8 +407,14 @@ struct ArtistContent: View {
                     ) {
                         playTopSong(index)
                     }
-                    .modifier(LovedSongMark(song: song, gutterWidth: SongbirdSpacing.page, contentInset: SongbirdSpacing.page))
-                    .songContextMenu(song)
+                    .modifier(LovedSongMark(song: song, gutterWidth: SongbirdSpacing.page))
+                    .songContextMenu(song, swipeGutter: SongbirdSpacing.page)
+                    // The margin outside the row, so a selecting row's check circle starts at the margin and not
+                    // at the screen's edge.
+                    .padding(.leading, SongbirdSpacing.page)
+                    // The height its words need. The page offered each row about 60 points, and a title or album
+                    // line that wrapped ran over the divider below it, further still beside a check circle.
+                    .fixedSize(horizontal: false, vertical: true)
                     .revealSlot(index + 2)
                 }
             }
@@ -486,7 +492,6 @@ private struct ArtistSongRow: View {
                 .padding(.leading, 56)
                 .padding(.trailing, 16)
         }
-        .padding(.leading, SongbirdSpacing.page)
     }
 
     private var button: some View {
