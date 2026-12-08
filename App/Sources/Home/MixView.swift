@@ -240,7 +240,7 @@ private struct MixContent: View {
                         ForEach(Array(mix.tracks.enumerated()), id: \.offset) { index, track in
                             let metadata = songs[track.id]
                             let subtitle = metadata.map { String(localized: "\(MediaTitleFormatting.artist(track.artist)) · played \($0.playCount.formatted())×") }
-                                ?? [MediaTitleFormatting.artist(track.artist), MediaTitleFormatting.album(track.album)].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
+                                ?? [MediaTitleFormatting.artist(track.artist), MediaTitleFormatting.knownAlbum(track.album)].compactMap { $0 }.joined(separator: " · ")
                             LibrarySongRow(
                                 song: librarySong(track, metadata: metadata),
                                 subtitle: subtitle,

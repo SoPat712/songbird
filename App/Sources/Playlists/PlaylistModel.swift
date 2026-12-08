@@ -16,11 +16,16 @@ struct PlaylistDisplayRow: Identifiable, Equatable, Sendable {
         self.entry = entry
         self.index = index
         let song = entry.song
-        subtitle = [MediaTitleFormatting.artist(song.track.artist), MediaTitleFormatting.album(song.track.album)].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
+        // A song the server names no album for leaves it out, rather than saying "Unknown album".
+        let album = MediaTitleFormatting.knownAlbum(song.track.album)
+        subtitle = [MediaTitleFormatting.artist(song.track.artist), album].compactMap { $0 }.joined(separator: " · ")
         duration = PlaylistFormatting.duration(song.track.duration)
         let explicit = song.isExplicit == true
             ? String(localized: ", Explicit", comment: "Suffix marking an explicit song in its accessibility description.") : ""
-        accessibilityLabel = "\(MediaTitleFormatting.song(song.track.title))\(explicit), \(MediaTitleFormatting.artist(song.track.artist)), \(MediaTitleFormatting.album(song.track.album)), \(duration)"
+        accessibilityLabel = (
+            ["\(MediaTitleFormatting.song(song.track.title))\(explicit)", MediaTitleFormatting.artist(song.track.artist), album, duration]
+                .compactMap { $0 }.filter { !$0.isEmpty }
+        ).joined(separator: ", ")
     }
 }
 

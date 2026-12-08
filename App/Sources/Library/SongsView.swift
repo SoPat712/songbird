@@ -354,7 +354,7 @@ struct SongsContent: View {
     }
 
     private func row(_ song: LibraryTrack) -> some View {
-        SongsRow(song: song, subtitle: [MediaTitleFormatting.artist(song.track.artist), MediaTitleFormatting.album(song.track.album)].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · "), showsContextMenu: showsSongContextMenus, play: { play(song) })
+        SongsRow(song: song, subtitle: [MediaTitleFormatting.artist(song.track.artist), MediaTitleFormatting.knownAlbum(song.track.album)].compactMap { $0 }.joined(separator: " · "), showsContextMenu: showsSongContextMenus, play: { play(song) })
             .equatable()
             .onAppear { Task { await loadMore(song.id) } }
     }

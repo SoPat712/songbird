@@ -8,11 +8,14 @@ struct MediaTitleFormattingTests {
         #expect(MediaTitleFormatting.album(title) == String(localized: "Unknown album"))
         #expect(MediaTitleFormatting.artist(title) == String(localized: "Unknown artist"))
         #expect(MediaTitleFormatting.song(title) == String(localized: "Unknown song"))
+        // A line naming the album beside other facts leaves a missing one out.
+        #expect(MediaTitleFormatting.knownAlbum(title) == nil)
     }
 
     @Test(arguments: ["Paper Moons", "Juno Reyes", "Two Moons Over Ohio", "夜の歌", "  A title  "])
     func validTitlesKeepTheOriginalText(title: String) {
         #expect(MediaTitleFormatting.album(title) == title)
+        #expect(MediaTitleFormatting.knownAlbum(title) == title)
         #expect(MediaTitleFormatting.artist(title) == title)
         #expect(MediaTitleFormatting.song(title) == title)
     }
