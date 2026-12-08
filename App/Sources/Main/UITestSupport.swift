@@ -300,20 +300,25 @@ enum UITestSupport {
                                 "\(mix.name)|\(mix.kind)|\(mix.section ?? "-")|\(mix.state.rawValue)|\(mix.updatedAt.map { $0.formatted(.iso8601) } ?? "-")"
                             }
                             FileHandle.standardError.write(Data(("MIXPROBE order " + order.joined(separator: "; ") + "\n").utf8))
+                            // Standard error, unbuffered: what the app prints to standard output is lost when the
+                            // tour closes it.
+                            func say(_ line: String) { FileHandle.standardError.write(Data(("MIXPROBE " + line + "\n").utf8)) }
                             guard let mix = mixes.first(where: { $0.state == .ready && $0.itemCount > 0 }) else {
-                                print("MIXPROBE no ready mix among \(mixes.count)")
+                                say("no ready mix among \(mixes.count)")
                                 return
                             }
                             let songs = try await service.mixItems(mixId: mix.id)
                             let withArtist = songs.filter { $0.artistId != nil }.count
                             let withAlbum = songs.filter { $0.albumId != nil }.count
+                            let withAlbumName = songs.filter { $0.album?.isEmpty == false }.count
                             let withCover = songs.filter { $0.artworkURL != nil }.count
-                            print("MIXPROBE mixes \(mixes.count); mix \(AllstarrMixID.dashed(mix.id)) lists \(mix.itemCount), read \(songs.count); artist ids \(withArtist), album ids \(withAlbum), covers \(withCover)")
-                            print("MIXPROBE ids " + songs.map(\.id).joined(separator: ","))
-                            print("MIXPROBE artists " + songs.map { $0.artistId ?? "-" }.joined(separator: ","))
-                            print("MIXPROBE albums " + songs.map { $0.albumId ?? "-" }.joined(separator: ","))
+                            say("mixes \(mixes.count); mix \(AllstarrMixID.dashed(mix.id)) lists \(mix.itemCount), read \(songs.count); artist ids \(withArtist), album ids \(withAlbum), album names \(withAlbumName), covers \(withCover)")
+                            say("ids " + songs.map(\.id).joined(separator: ","))
+                            say("artists " + songs.map { $0.artistId ?? "-" }.joined(separator: ","))
+                            say("albums " + songs.map { $0.albumId ?? "-" }.joined(separator: ","))
+                            say("album names " + songs.map { $0.album ?? "-" }.joined(separator: "|"))
                         } catch {
-                            print("MIXPROBE failed \(error)")
+                            FileHandle.standardError.write(Data("MIXPROBE failed \(error)\n".utf8))
                         }
                     }
                 }
@@ -405,6 +410,26 @@ enum UITestSupport {
                     guard let first = try await library.playlists().first else { throw RouteError.empty }
                     guard !session.isFinished else { return }
                     libraryRouter.show(first)
+                    // `-SongbirdDebugPlaylistProbe`: reads the playlist as its page does and as a download does, and
+                    // tells how many songs each way names an album and more than one artist. Reads only.
+                    if ProcessInfo.processInfo.arguments.contains("-SongbirdDebugPlaylistProbe") {
+                        Task {
+                            func say(_ line: String) { FileHandle.standardError.write(Data(("PLAYLISTPROBE " + line + "\n").utf8)) }
+                            func tally(_ way: String, _ songs: [LibraryTrack]) {
+                                let albums = songs.filter { $0.track.album?.isEmpty == false }.count
+                                let featuring = songs.filter { !$0.featuring.isEmpty }.count
+                                say("\(way): \(songs.count) songs, \(albums) with an album, \(featuring) with featured artists; first: " + songs.prefix(3).map { "\($0.track.artist ?? "-")|\($0.track.album ?? "-")" }.joined(separator: "; "))
+                            }
+                            do {
+                                let page = try await library.playlistPresentation(id: first.id)
+                                tally("page", page.detail.entries.map(\.song))
+                                let whole = try await library.playlist(id: first.id)
+                                tally("download", whole.entries.map(\.song))
+                            } catch {
+                                say("failed \(error)")
+                            }
+                        }
+                    }
                 case "artist-first":
                     showLibrary(.artists)
                     // `artist-first:<artist id>` opens that artist instead, such as one a streamed song credits.
