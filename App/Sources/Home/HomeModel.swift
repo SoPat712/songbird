@@ -336,7 +336,12 @@ final class HomeModel {
                 hasFinishedFirstLoad = false
             } else {
                 if previous?.supportsMixes != source.supportsMixes {
-                    if !loadedSections.contains(.mixes) { storedMixes = source.supportsMixes ? [] : nil }
+                    // The server's stored mixes and the app's own are different lists. When the server's
+                    // capabilities arrive after a sign-in, the app's mixes already shown would otherwise stay
+                    // until the stored list answers, and Made for you would open them; the stored list's saved
+                    // copy, or its placeholders, take their place instead.
+                    storedMixes = source.supportsMixes ? [] : nil
+                    loadedSections.remove(.mixes)
                 }
                 if !source.supportsReleases {
                     releases = []
