@@ -303,7 +303,13 @@ enum UITestSupport {
                             // Standard error, unbuffered: what the app prints to standard output is lost when the
                             // tour closes it.
                             func say(_ line: String) { FileHandle.standardError.write(Data(("MIXPROBE " + line + "\n").utf8)) }
-                            guard let mix = mixes.first(where: { $0.state == .ready && $0.itemCount > 0 }) else {
+                            // `-SongbirdDebugMixProbeSource <id>` reads the mix kept from that service list (its
+                            // `sourcePlaylistId`, e.g. a Last.fm top-tracks feed) instead of the first ready one. A source
+                            // id has no spaces, which launch arguments split on.
+                            let source = UserDefaults.standard.string(forKey: "SongbirdDebugMixProbeSource")
+                            guard let mix = mixes.first(where: { mix in
+                                source.map { mix.sourcePlaylistId == $0 } ?? (mix.state == .ready && mix.itemCount > 0)
+                            }) else {
                                 say("no ready mix among \(mixes.count)")
                                 return
                             }
@@ -317,6 +323,10 @@ enum UITestSupport {
                             say("artists " + songs.map { $0.artistId ?? "-" }.joined(separator: ","))
                             say("albums " + songs.map { $0.albumId ?? "-" }.joined(separator: ","))
                             say("album names " + songs.map { $0.album ?? "-" }.joined(separator: "|"))
+                            let withLength = songs.filter { ($0.duration ?? 0) > 0 }.count
+                            say("lengths \(withLength) of \(songs.count); first: " + songs.prefix(5).map {
+                                "\($0.title)|\($0.artist ?? "-")|\($0.album ?? "-")|\(Int($0.duration ?? 0))"
+                            }.joined(separator: "; "))
                         } catch {
                             FileHandle.standardError.write(Data("MIXPROBE failed \(error)\n".utf8))
                         }
