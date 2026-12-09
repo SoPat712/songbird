@@ -5,7 +5,7 @@ import SongbirdModels
 /// shapes. A song is a whole v2 track; an album, an artist and a playlist are summaries; and each, like every
 /// linked copy, names the id its page opens by: `libraryId` when it is in the listener's library, else its older
 /// `ext-` id in `aliases` (Allstarr e77710ed, 2026-11-19).
-enum AllstarrSearchV2 {
+enum AllstarrSearch {
     static func request(term: String, limit: Int, connection: JellyfinConnection) throws -> URLRequest {
         var request = URLRequest(url: try connection.url(path: ["allstarr", "v1", "search"], query: [
             URLQueryItem(name: "q", value: term), URLQueryItem(name: "limit", value: String(limit)),
@@ -113,7 +113,7 @@ enum AllstarrSearchV2 {
                         artistId: track.artists.first?.pageID, album: track.album?.name, albumId: track.album?.pageID,
                         discNumber: track.disc, trackNumber: track.track,
                         duration: track.durationMs.map { Double($0) / 1_000 },
-                        artworkURL: AllstarrSearchV2.cover(
+                        artworkURL: AllstarrSearch.cover(
                             track.artwork?.url, libraryId: track.album?.libraryId ?? track.libraryItemId, connection: connection
                         ),
                         trackGain: track.trackGainDb, albumGain: track.albumGainDb,
@@ -124,22 +124,22 @@ enum AllstarrSearchV2 {
             }
             if let album {
                 return .album(AlbumSummary(
-                    id: AllstarrSearchV2.pageID(libraryId: album.libraryId, aliases: album.aliases, id: album.id),
+                    id: AllstarrSearch.pageID(libraryId: album.libraryId, aliases: album.aliases, id: album.id),
                     title: album.title, artist: album.artists?.first?.name ?? "", year: album.year,
-                    artworkURL: AllstarrSearchV2.cover(album.artwork?.url, libraryId: album.libraryId, connection: connection)
+                    artworkURL: AllstarrSearch.cover(album.artwork?.url, libraryId: album.libraryId, connection: connection)
                 ))
             }
             if let artist {
                 return .artist(ArtistSummary(
-                    id: AllstarrSearchV2.pageID(libraryId: artist.libraryId, aliases: artist.aliases, id: artist.id),
+                    id: AllstarrSearch.pageID(libraryId: artist.libraryId, aliases: artist.aliases, id: artist.id),
                     name: artist.name, artworkURL: connection.allstarrArtistImageURL(artist.artwork?.url)
                 ))
             }
             if let playlist {
                 return .playlist(PlaylistSummary(
-                    id: AllstarrSearchV2.pageID(libraryId: playlist.libraryId, aliases: playlist.aliases, id: playlist.id),
+                    id: AllstarrSearch.pageID(libraryId: playlist.libraryId, aliases: playlist.aliases, id: playlist.id),
                     name: playlist.name, songCount: playlist.trackCount ?? 0, duration: 0,
-                    artworkURL: AllstarrSearchV2.cover(playlist.artwork?.url, libraryId: playlist.libraryId, connection: connection),
+                    artworkURL: AllstarrSearch.cover(playlist.artwork?.url, libraryId: playlist.libraryId, connection: connection),
                     dateCreated: nil
                 ))
             }
@@ -153,7 +153,7 @@ enum AllstarrSearchV2 {
                 guard let id = entry.source, !id.isEmpty, seen.insert(id).inserted else { return nil }
                 return SearchResultSource(
                     id: id, name: entry.sourceName?.isEmpty == false ? entry.sourceName : nil,
-                    itemID: entry.id.map { AllstarrSearchV2.pageID(libraryId: entry.libraryId, aliases: entry.aliases, id: $0) }
+                    itemID: entry.id.map { AllstarrSearch.pageID(libraryId: entry.libraryId, aliases: entry.aliases, id: $0) }
                 )
             }
         }

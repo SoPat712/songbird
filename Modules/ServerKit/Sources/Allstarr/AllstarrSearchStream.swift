@@ -84,7 +84,7 @@ public struct AllstarrSearchStream: Sendable {
     private func readLines(
         _ term: String, limit: Int, librarySource: SearchResultSource?, receive: @escaping @Sendable (Update) async -> Void
     ) async throws {
-        let request = try AllstarrSearchV2.request(term: term, limit: limit, connection: connection)
+        let request = try AllstarrSearch.request(term: term, limit: limit, connection: connection)
         let (bytes, response) = try await connection.securityPolicy.bytes(for: request, session: session)
         defer { bytes.task.cancel() }
         // The policy's task delegate records API metrics when this stream completes or is cancelled.
@@ -98,7 +98,7 @@ public struct AllstarrSearchStream: Sendable {
             for try await line in bytes.lines {
                 try Task.checkCancellation()
                 guard !line.trimmingCharacters(in: .whitespaces).isEmpty else { continue }
-                let snapshot = try AllstarrSearchV2.snapshot(from: Data(line.utf8), connection: connection, library: librarySource)
+                let snapshot = try AllstarrSearch.snapshot(from: Data(line.utf8), connection: connection, library: librarySource)
                 if let lastRevision, snapshot.revision <= lastRevision { continue }
                 try Task.checkCancellation()
                 lastRevision = snapshot.revision

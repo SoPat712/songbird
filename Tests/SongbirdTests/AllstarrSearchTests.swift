@@ -3,7 +3,7 @@ import Foundation
 import SongbirdModels
 import Testing
 
-struct AllstarrSearchV2Tests {
+struct AllstarrSearchTests {
     private let connection = JellyfinConnection(
         baseURL: URL(string: "https://music.example")!, authorization: "token", deviceId: "device", userId: "listener",
         isAllstarr: true
@@ -51,7 +51,7 @@ struct AllstarrSearchV2Tests {
          "sections":{"songs":[],"albums":[],"artists":[{"id":"art_jio","kind":"artist","score":0.7,"source":"spotiflac-jiosaavn",
             "artist":{"id":"art_jio","name":"Ashnikko","isExternal":true,"artwork":null,"aliases":["ext-spotiflac-jiosaavn-artist-1550595"]}}],"playlists":[]}}
         """#
-        let snapshot = try AllstarrSearchV2.snapshot(from: Data(line.utf8), connection: connection, library: library)
+        let snapshot = try AllstarrSearch.snapshot(from: Data(line.utf8), connection: connection, library: library)
 
         #expect(snapshot.revision == 2 && snapshot.done && snapshot.providers == ["jellyfin", "deezer"] && snapshot.late == ["qobuz"])
         #expect(snapshot.top?.id == "artist-lib-ash")
@@ -87,8 +87,8 @@ struct AllstarrSearchV2Tests {
     }
 
     /// The request names v2's own types, and search as you type is no longer held on v1.
-    @Test func theRequestAsksV2ForEveryKind() throws {
-        let request = try AllstarrSearchV2.request(term: "charli xcx", limit: 40, connection: connection)
+    @Test func theRequestAsksForEveryKind() throws {
+        let request = try AllstarrSearch.request(term: "charli xcx", limit: 40, connection: connection)
         let url = try #require(request.url)
         #expect(url.path(percentEncoded: false) == "/allstarr/v1/search")
         let query = Dictionary(uniqueKeysWithValues: (URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []).map { ($0.name, $0.value ?? "") })

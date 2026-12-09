@@ -272,7 +272,7 @@ struct ItemFactsLibraryAdditionsTests {
 
     /// A v2 row names its item in v2's spelling; the page holds an older id, which the row lists as an alias. The
     /// state reaches that id, an event naming it moves the same row on, and a list still on its way keeps the event.
-    @Test func aV2RowsStateReachesTheIdsAPageHolds() async throws {
+    @Test func aRowsStateReachesTheIdsAPageHolds() async throws {
         let store = ItemFactsStore(service: libraryService())
         let listed = try AllstarrLibraryAdditions.additions(from: Data(#"""
         [{"id":"entry","itemId":"trk_sZXh0LXNvbmc","requestedItemId":"trk_sZXh0LXRhcHBlZA","unit":"song","state":"adding",
@@ -301,7 +301,7 @@ struct ItemFactsLibraryAdditionsTests {
     }
 
     /// With the session's `libraryAdditions`, the store adds and cancels on v2's routes.
-    @Test func theStoreTakesV2sRoutesWhereTheServerAnnouncesThem() async throws {
+    @Test func theStoreTakesTheRoutesWhereTheServerAnnouncesThem() async throws {
         let seen = Mutex<[String]>([])
         let server = ServerTestSession { request in
             let path = request.url?.path(percentEncoded: false) ?? ""

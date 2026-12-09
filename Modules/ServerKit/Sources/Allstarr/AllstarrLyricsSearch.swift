@@ -3,7 +3,7 @@ import SongbirdModels
 
 /// The library's lyric search on v2 (`GET /allstarr/v1/search/lyrics`, session feature `lyricsSearch`): the matching
 /// lines, each naming its song by a V2Track.
-enum AllstarrLyricsSearchV2 {
+enum AllstarrLyricsSearch {
     static func request(q: String, limit: Int, connection: JellyfinConnection) throws -> URLRequest {
         var request = URLRequest(url: try connection.url(
             path: ["allstarr", "v1", "search", "lyrics"],

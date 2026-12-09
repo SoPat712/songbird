@@ -130,7 +130,7 @@ struct AllstarrSearchStreamTests {
 
     /// Search as you type streams from v2 only: a server whose session doesn't announce it is searched as plain
     /// Jellyfin, whatever older names it gives, and nothing else is asked.
-    @Test func serversWithoutV2SearchAskOnlyTheLibrary() async {
+    @Test func serversWithoutSearchAskOnlyTheLibrary() async {
         let probe = SearchStreamProbe()
         let server = ServerTestSession { request in
             await probe.record(request)

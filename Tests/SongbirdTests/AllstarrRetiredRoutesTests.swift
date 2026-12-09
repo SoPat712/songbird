@@ -6,11 +6,11 @@ import Synchronization
 import Testing
 
 /// The generated client's v1 calls go to v2 where the server announces the feature, and nowhere else.
-struct AllstarrV2RoutesTests {
+struct AllstarrRetiredRoutesTests {
     private func moved(
         _ method: HTTPRequest.Method, _ path: String, _ features: Set<AllstarrCapabilities.Feature>
-    ) -> AllstarrV2Routes.Route? {
-        AllstarrV2Routes.moved(method: method, path: path) { features.contains($0) }
+    ) -> AllstarrRetiredRoutes.Route? {
+        AllstarrRetiredRoutes.moved(method: method, path: path) { features.contains($0) }
     }
 
     @Test func lyricSourcesAndTheChoiceMove() {
@@ -57,7 +57,7 @@ struct AllstarrV2RoutesTests {
         #expect(moved(.get, "/allstarr/v1/providers/deezer/icon", []) == nil)
     }
 
-    @Test func everythingElseHasNoV2Route() {
+    @Test func everythingElseHasNoCurrentRoute() {
         let all = Set(AllstarrCapabilities.Feature.allCases)
         #expect(moved(.get, "/allstarr/v1/mixes", all) == nil)
         #expect(moved(.post, "/allstarr/v1/items/details", all) == nil)
@@ -70,7 +70,7 @@ struct AllstarrV2RoutesTests {
     /// announces it, is never sent in its retired shape, and routes outside allstarr's pass through as they are.
     @Test func theMiddlewareSendsNothingInTheRetiredShape() async throws {
         let sent = Mutex<[String]>([])
-        let middleware = AllstarrV2RouteMiddleware(capabilities: AllstarrCapabilities(
+        let middleware = AllstarrRetiredRouteMiddleware(capabilities: AllstarrCapabilities(
             serverVersion: "2", apiVersion: 2, features: ["trackMatch": true]
         ))
         func send(_ method: HTTPRequest.Method, _ path: String) async throws {
@@ -88,7 +88,7 @@ struct AllstarrV2RoutesTests {
         for path in ["/allstarr/v1/items/x/lyrics/sources", "/allstarr/v1/mixes", "/allstarr/v1/items/details"] {
             await #expect(throws: AllstarrServiceError.notFound) { try await send(.get, path) }
         }
-        let unannounced = AllstarrV2RouteMiddleware(capabilities: nil)
+        let unannounced = AllstarrRetiredRouteMiddleware(capabilities: nil)
         await #expect(throws: AllstarrServiceError.notFound) {
             _ = try await unannounced.intercept(
                 HTTPRequest(method: .get, scheme: nil, authority: nil, path: "/allstarr/v1/items/x/match"), body: nil,

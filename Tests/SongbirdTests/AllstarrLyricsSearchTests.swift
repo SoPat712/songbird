@@ -3,11 +3,11 @@ import Foundation
 import SongbirdModels
 import Testing
 
-struct AllstarrLyricsSearchV2Tests {
+struct AllstarrLyricsSearchTests {
     /// v2's hits read as v1's did: a library song by its library id, a service song by its older id, the line with
     /// its timing and the lines around it, and the stored source.
     @Test func hitsNameTheirSongsByTheIdsPagesOpenBy() throws {
-        let hits = try AllstarrLyricsSearchV2.hits(from: Data(Self.body.utf8), connection: Self.connection())
+        let hits = try AllstarrLyricsSearch.hits(from: Data(Self.body.utf8), connection: Self.connection())
 
         #expect(hits.map(\.itemId) == ["library-song", "ext-deezer-song-1"])
         let library = try #require(hits.first)
@@ -38,14 +38,14 @@ struct AllstarrLyricsSearchV2Tests {
     /// One track this build can't read costs that hit alone.
     @Test func aTrackThatCantBeReadDropsOnlyItsHit() throws {
         let broken = Self.body.replacingOccurrences(of: #""title":"Sweet Thing""#, with: #""title":7"#)
-        let hits = try AllstarrLyricsSearchV2.hits(from: Data(broken.utf8), connection: Self.connection())
+        let hits = try AllstarrLyricsSearch.hits(from: Data(broken.utf8), connection: Self.connection())
         #expect(hits.map(\.itemId) == ["ext-deezer-song-1"])
     }
 
     /// The search asks v2's resource with the line and the limit, signed in as the listener; it stays on v1 until
     /// timed against it.
-    @Test func theSearchAsksV2sResource() throws {
-        let request = try AllstarrLyricsSearchV2.request(q: "brand new", limit: 20, connection: Self.connection())
+    @Test func theSearchAsksItsResource() throws {
+        let request = try AllstarrLyricsSearch.request(q: "brand new", limit: 20, connection: Self.connection())
         let url = try #require(request.url)
         let components = try #require(URLComponents(url: url, resolvingAgainstBaseURL: false))
         #expect(components.path == "/music/allstarr/v1/search/lyrics")

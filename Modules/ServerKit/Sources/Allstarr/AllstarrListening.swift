@@ -99,8 +99,8 @@ struct ListeningItemAnswer: Decodable, Sendable {
         // pages by: the media server's for something in the library, the older `ext-` id for something on a service.
         // A v2 id on its own opens nothing here, so an entry that has only that keeps no id.
         let own = Self.openableID(in: fields)
-        id = own ?? Self.unlessV2(fields.text("id", "itemId"))
-        songId = own ?? Self.unlessV2(fields.text("songId", "trackId"))
+        id = own ?? Self.unlessServerID(fields.text("id", "itemId"))
+        songId = own ?? Self.unlessServerID(fields.text("songId", "trackId"))
         albumId = fields.text("albumId")
         artistId = fields.text("artistId")
         title = fields.text("title", "songTitle")
@@ -108,7 +108,7 @@ struct ListeningItemAnswer: Decodable, Sendable {
         artist = fields.text("artist", "artistName", "albumArtist")
         if artist == nil, let nested = fields.fields("artist") {
             artist = nested.text("name")
-            artistId = artistId ?? Self.openableID(in: nested) ?? Self.unlessV2(nested.text("id", "artistId"))
+            artistId = artistId ?? Self.openableID(in: nested) ?? Self.unlessServerID(nested.text("id", "artistId"))
         }
         // v2's song rows credit every artist beside the one string v1 words the row with (`artist`, the artist the
         // plays were counted under); the first credit is the one its page opens.
@@ -119,7 +119,7 @@ struct ListeningItemAnswer: Decodable, Sendable {
         album = fields.text("album", "albumTitle")
         if album == nil, let nested = fields.fields("album") {
             album = nested.text("title", "name")
-            albumId = albumId ?? Self.openableID(in: nested) ?? Self.unlessV2(nested.text("id", "albumId"))
+            albumId = albumId ?? Self.openableID(in: nested) ?? Self.unlessServerID(nested.text("id", "albumId"))
         }
         year = fields.integer("year", "productionYear")
         playCount = fields.integer("playCount", "plays", "count")
@@ -134,7 +134,7 @@ struct ListeningItemAnswer: Decodable, Sendable {
         return aliases.first { $0.hasPrefix("ext-") } ?? aliases.first
     }
 
-    private static func unlessV2(_ id: String?) -> String? {
+    private static func unlessServerID(_ id: String?) -> String? {
         guard let id, !["trk_", "art_", "alb_", "pl_", "mix_"].contains(where: id.hasPrefix) else { return nil }
         return id
     }
@@ -150,7 +150,7 @@ struct ListeningItemAnswer: Decodable, Sendable {
                 throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath, debugDescription: "An artist without a name"))
             }
             self.name = name
-            id = ListeningItemAnswer.openableID(in: fields) ?? ListeningItemAnswer.unlessV2(fields.text("id"))
+            id = ListeningItemAnswer.openableID(in: fields) ?? ListeningItemAnswer.unlessServerID(fields.text("id"))
         }
     }
 }

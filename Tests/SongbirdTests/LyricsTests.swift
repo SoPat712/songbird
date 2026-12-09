@@ -211,7 +211,7 @@ struct LyricsTests {
 
     /// allstarr's lyrics are read from their v2 route alone: a server that doesn't announce it gives Jellyfin's lyrics,
     /// as a plain server does.
-    @Test func withoutV2sLyricsRouteOnlyJellyfinIsAsked() async throws {
+    @Test func withoutTheLyricsRouteOnlyJellyfinIsAsked() async throws {
         let transport = LyricsTestTransport(replies: [.init(json: jellyfinLyricsFixture)])
         let library = JellyfinLibrary(connection: lyricsConnection(trackLyrics: false), transport: transport)
         let lyrics = try #require(try await library.lyrics(itemId: "song-1", allstarrRich: true, richTransport: transport))

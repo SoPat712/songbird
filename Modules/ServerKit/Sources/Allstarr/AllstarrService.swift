@@ -73,7 +73,7 @@ public actor AllstarrService {
             JellyfinAuthenticationMiddleware(connection: connection),
             AllstarrErrorMiddleware(),
             AllstarrIconMiddleware(cache: icons),
-            AllstarrV2RouteMiddleware(capabilities: capabilities),
+            AllstarrRetiredRouteMiddleware(capabilities: capabilities),
         ]
         #if DEBUG
         middlewares.append(NetworkLogMiddleware())
@@ -90,7 +90,7 @@ public actor AllstarrService {
 
     /// Mixes come from v2 as a whole (the list, a mix's songs, its cover) or not at all: the list's ids are v2's own,
     /// and the songs must be the light rows, so the server has to announce both.
-    nonisolated var readsMixesFromV2: Bool { supports(.mixes) && supports(.mixRows) }
+    nonisolated var readsMixes: Bool { supports(.mixes) && supports(.mixRows) }
 
     /// Reads model metadata without downloading the archive; unsupported or disabled servers return nil.
     public func karaokeModel(session: URLSession = .api) async throws -> KaraokeModelManifest? {
@@ -423,11 +423,11 @@ public actor AllstarrService {
 
     /// Stored mixes in the listener's For you order, using the requested time zone when supplied.
     public func mixes(timeZoneId: String? = nil) async throws -> [AllstarrMix] {
-        guard readsMixesFromV2 else { return [] }
+        guard readsMixes else { return [] }
         return try await shared("mixes", timeZoneId ?? "") { service in
             try await service.request {
                 let request = try AllstarrMixes.listRequest(timeZoneId: timeZoneId, connection: service.connection)
-                let data = try await service.v2Data(for: request, session: service.tracksSession)
+                let data = try await service.readData(for: request, session: service.tracksSession)
                 return try AllstarrMixes.mixes(from: data, connection: service.connection)
             } ?? []
         }
@@ -435,11 +435,11 @@ public actor AllstarrService {
 
     /// Playable songs in stored mix order, with Jellyfin album artwork URLs.
     public func mixItems(mixId: String) async throws -> [PlayableTrack] {
-        guard readsMixesFromV2 else { return [] }
+        guard readsMixes else { return [] }
         return try await shared("mixItems", mixId) { service in
             try await service.request {
                 let request = try AllstarrMixes.rowsRequest(mixId: mixId, connection: service.connection)
-                let data = try await service.v2Data(for: request, session: service.tracksSession)
+                let data = try await service.readData(for: request, session: service.tracksSession)
                 return try AllstarrMixes.rows(from: data, connection: service.connection)
             } ?? []
         }
@@ -447,7 +447,7 @@ public actor AllstarrService {
 
     /// The authenticated generated-cover resource, or nil when mixes are unsupported.
     public func mixCoverURL(mixId: String) -> URL? {
-        guard readsMixesFromV2 else { return nil }
+        guard readsMixes else { return nil }
         return try? connection.url(path: ["allstarr", "v1", "mixes", mixId, "cover"], query: [])
     }
 
@@ -459,7 +459,7 @@ public actor AllstarrService {
         return try await shared("albumAppearances", albumId) { service in
             try await service.request {
                 let request = try AllstarrDiscovery.albumAppearancesRequest(albumId: albumId, connection: service.connection)
-                let data = try await service.v2Data(for: request, session: service.tracksSession)
+                let data = try await service.readData(for: request, session: service.tracksSession)
                 return try AllstarrDiscovery.appearances(from: data, connection: service.connection)
             } ?? []
         }
@@ -471,7 +471,7 @@ public actor AllstarrService {
         return try await shared("appearances", itemId) { service in
             try await service.request {
                 let request = try AllstarrDiscovery.appearancesRequest(itemId: itemId, connection: service.connection)
-                let data = try await service.v2Data(for: request, session: service.tracksSession)
+                let data = try await service.readData(for: request, session: service.tracksSession)
                 return try AllstarrDiscovery.appearances(from: data, connection: service.connection)
             } ?? []
         }
@@ -486,7 +486,7 @@ public actor AllstarrService {
                 let request = try AllstarrDiscovery.similarAlbumsRequest(
                     albumId: albumId, limit: limit, connection: service.connection
                 )
-                let data = try await service.v2Data(for: request, session: service.tracksSession)
+                let data = try await service.readData(for: request, session: service.tracksSession)
                 return try AllstarrDiscovery.similarAlbums(from: data, connection: service.connection)
             } ?? []
         }
@@ -498,7 +498,7 @@ public actor AllstarrService {
         let inbox = try await shared("releases") { service in
             try await service.request {
                 let request = try AllstarrDiscovery.releasesRequest(connection: service.connection)
-                let data = try await service.v2Data(for: request, session: service.tracksSession)
+                let data = try await service.readData(for: request, session: service.tracksSession)
                 let inbox = try AllstarrDiscovery.releases(from: data, connection: service.connection)
                 return ReleaseInbox(releases: inbox.releases, followedArtists: inbox.followedArtists)
             }
@@ -528,7 +528,7 @@ public actor AllstarrService {
     private func setFollow(_ follows: Bool, artistId: String) async throws -> AllstarrReleaseArtist? {
         try await request {
             let request = try AllstarrDiscovery.followRequest(follows, artistId: artistId, connection: connection)
-            let data = try await v2Data(for: request, session: tracksSession)
+            let data = try await readData(for: request, session: tracksSession)
             return try AllstarrDiscovery.followedArtist(from: data, connection: connection)
         }
     }
@@ -541,14 +541,14 @@ public actor AllstarrService {
         guard (2...200).contains(q.count), (1...50).contains(limit) else {
             throw AllstarrServiceError.invalidRequest("Lyrics queries require 2–200 characters and a limit of 1–50.")
         }
-        return try await shared("searchLyricsV2", q, String(limit)) { service in
-            try await service.searchLyricsOnV2(q, limit: limit)
+        return try await shared("searchLyrics", q, String(limit)) { service in
+            try await service.requestLyricsHits(q, limit: limit)
         }
     }
 
-    /// `searchLyrics` on v2 (`AllstarrLyricsSearchV2`); a 404 is no hits.
-    private func searchLyricsOnV2(_ q: String, limit: Int) async throws -> [LyricSearchHit] {
-        let request = try AllstarrLyricsSearchV2.request(q: q, limit: limit, connection: connection)
+    /// `searchLyrics` on v2 (`AllstarrLyricsSearch`); a 404 is no hits.
+    private func requestLyricsHits(_ q: String, limit: Int) async throws -> [LyricSearchHit] {
+        let request = try AllstarrLyricsSearch.request(q: q, limit: limit, connection: connection)
         let (data, response) = try await connection.securityPolicy.data(for: request, session: .api)
         try Task.checkCancellation()
         guard let response = response as? HTTPURLResponse else { throw URLError(.badServerResponse) }
@@ -556,7 +556,7 @@ public actor AllstarrService {
         guard response.statusCode == 200 else {
             throw AllstarrServiceError.response(status: response.statusCode, data: data)
         }
-        return try AllstarrLyricsSearchV2.hits(from: data, connection: connection)
+        return try AllstarrLyricsSearch.hits(from: data, connection: connection)
     }
 
     /// Reads go through the shared flights, so an identical read already on its way is asked for only once.

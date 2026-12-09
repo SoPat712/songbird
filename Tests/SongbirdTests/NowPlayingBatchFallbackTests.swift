@@ -119,7 +119,7 @@ struct NowPlayingBatchFallbackTests {
                 let response = try #require(HTTPURLResponse(
                     url: url, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: [:]
                 ))
-                let body = #"{"tracks":[\#(fallbackV2Track("recommendation"))],"next":null}"#
+                let body = #"{"tracks":[\#(fallbackTrackJSON("recommendation"))],"next":null}"#
                 return (response, Data(body.utf8))
             }
             batches.withLock { $0 += 1 }
@@ -203,12 +203,12 @@ private let fallbackRichLyrics = #"{"source":{"id":"server","name":"Server"},"fo
 private let fallbackSources = #"{"sources":[],"chosen":null,"revision":{"personal":null,"household":null}}"#
 private let fallbackMatch = #"{"state":"matched","confidence":1,"authority":"personal","current":null,"candidates":[],"revision":"one"}"#
 
-private func fallbackV2Track(_ id: String) -> String {
+private func fallbackTrackJSON(_ id: String) -> String {
     #"{"id":"trk_\#(id)","aliases":["\#(id)"],"libraryItemId":"\#(id)","isExternal":false,"provider":null,"externalIds":{},"title":"Song","artists":[{"id":"artist","name":"Artist"}],"albumArtists":[],"featuring":[],"album":{"id":"album","name":"Album"},"disc":1,"track":1,"durationMs":1000,"year":2026,"explicit":false,"artwork":null,"format":null,"trackGainDb":null,"albumGainDb":null,"saved":false,"playCount":0,"lastPlayedAt":null,"keep":{"state":"none","progress":null},"match":null,"lyrics":{"available":true,"format":"line","source":"server"}}"#
 }
 
 private func fallbackTrackResponse(_ id: String, failedLyrics: Bool = false, failedSources: Bool = false) -> String {
-    #"{"track":\#(fallbackV2Track(id)),"views":{"lyrics":\#(failedLyrics ? "null" : fallbackRichLyrics),"lyricsSources":\#(failedSources ? "null" : fallbackSources),"match":\#(fallbackMatch),"autoplay":{"tracks":[\#(fallbackV2Track("recommendation"))],"next":null}},"viewStatus":{"lyrics":"\#(failedLyrics ? "failed" : "ok")","lyricsSources":"\#(failedSources ? "failed" : "ok")"}}"#
+    #"{"track":\#(fallbackTrackJSON(id)),"views":{"lyrics":\#(failedLyrics ? "null" : fallbackRichLyrics),"lyricsSources":\#(failedSources ? "null" : fallbackSources),"match":\#(fallbackMatch),"autoplay":{"tracks":[\#(fallbackTrackJSON("recommendation"))],"next":null}},"viewStatus":{"lyrics":"\#(failedLyrics ? "failed" : "ok")","lyricsSources":"\#(failedSources ? "failed" : "ok")"}}"#
 }
 
 private actor BatchFallbackTransport: ClientTransport {

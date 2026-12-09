@@ -33,7 +33,7 @@ struct AllstarrListeningTests {
     }
 
     /// v2's stats: artwork as `{url}`, top songs as rows naming the ids the app plays and opens by.
-    @Test func statsReadV2sRows() throws {
+    @Test func statsReadTheServersRows() throws {
         let json = #"""
         {"playCount":12,"activeDays":3,
          "topSongs":[

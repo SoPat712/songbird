@@ -13,7 +13,7 @@ struct AllstarrMixesTests {
         )
     }
 
-    @Test func theListReadsV2sRows() throws {
+    @Test func theListReadsTheServersRows() throws {
         let body = #"""
         {"mixes":[
           {"id":"mix_0123456789abcdef0123456789abcdef","kind":"daily","name":"Daily Mix 1","description":"Stonefox and more",
@@ -78,7 +78,7 @@ struct AllstarrMixesTests {
         #expect(AllstarrMixID.matches("feed-1", "feed-1") && !AllstarrMixID.matches("feed-1", "feed-2"))
     }
 
-    @Test func theRequestsGoToV2() throws {
+    @Test func theRequestsGoToTheCurrentRoutes() throws {
         let list = try AllstarrMixes.listRequest(timeZoneId: "America/New_York", connection: Self.connection())
         #expect(list.url?.absoluteString == "https://music.test/music/allstarr/v1/mixes?timeZoneId=America/New_York"
             || list.url?.absoluteString == "https://music.test/music/allstarr/v1/mixes?timeZoneId=America%2FNew_York")

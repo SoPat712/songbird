@@ -27,7 +27,7 @@ struct AllstarrEventDeliveryTests {
 
     /// v2's stream: a dropped connection resumes from the last frame it read and is sent what it missed, so
     /// nothing is reloaded; a cursor too old to replay from is answered with "resync", which reloads.
-    @Test func aV2StreamResumesFromItsCursorInsteadOfReloading() async throws {
+    @Test func aStreamResumesFromItsCursorInsteadOfReloading() async throws {
         let cursors = Mutex<[String?]>([])
         let server = ServerTestSession.streaming { request in
             let connection = cursors.withLock { asked -> Int in

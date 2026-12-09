@@ -116,7 +116,7 @@ enum AllstarrMixes {
 
 extension AllstarrService {
     /// Sends a v2 read and gives its body, with the errors the generated client's calls give.
-    nonisolated func v2Data(for request: URLRequest, session: URLSession) async throws -> Data {
+    nonisolated func readData(for request: URLRequest, session: URLSession) async throws -> Data {
         try Task.checkCancellation()
         let policy = connection.securityPolicy
         let (data, response) = try await NetworkRetryPolicy.standard.run { _ -> NetworkAttemptResult<(Data, URLResponse)> in
