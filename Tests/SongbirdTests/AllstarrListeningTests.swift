@@ -32,7 +32,7 @@ struct AllstarrListeningTests {
         #expect(Set(labels).count == 24)
     }
 
-    /// v2's stats: artwork as `{url}`, top songs as rows naming the ids the app plays and opens by.
+    /// The stats: artwork as `{url}`, top songs as rows naming the ids the app plays and opens by.
     @Test func statsReadTheServersRows() throws {
         let json = #"""
         {"playCount":12,"activeDays":3,
@@ -44,7 +44,7 @@ struct AllstarrListeningTests {
            {"trackId":"trk_2","aliases":["ext-deezer-song-2"],"libraryItemId":null,"title":"On a Service",
             "artists":[{"id":"art_2","name":"Orbit","aliases":["ext-deezer-artist-7"]}],
             "album":{"id":"alb_2","name":"Far","aliases":["ext-deezer-album-9"]},"playCount":2,"artwork":null},
-           {"trackId":"trk_3","aliases":[],"libraryItemId":null,"title":"Only v2 ids",
+           {"trackId":"trk_3","aliases":[],"libraryItemId":null,"title":"Only allstarr ids",
             "artists":[{"id":"art_3","name":"Nobody"}],"album":{"id":"alb_3","name":"Nowhere"},"playCount":1,"artwork":null}
          ],
          "topArtists":[{"id":"art_1","name":"Stonefox","playCount":9,"artwork":{"url":"/allstarr/v1/artwork/artist"}},
@@ -55,14 +55,14 @@ struct AllstarrListeningTests {
         let stats = answer.stats(period: .month, year: nil, timeZone: newYork, connection: connection)
 
         #expect(stats.topSongs.map(\.id) == ["library-song", "ext-deezer-song-2", nil])
-        // The row is worded as the plays were counted (v1's one string) where v2 sends it, else by its credits.
+        // The row is worded as the plays were counted (`artist`) where the server sends it, else by its credits.
         #expect(stats.topSongs.map(\.artist) == ["Stonefox feat. Guest", "Orbit", "Nobody"])
         #expect(stats.topSongs.map(\.artistId) == ["library-artist", "ext-deezer-artist-7", nil])
         #expect(stats.topSongs.map(\.albumId) == ["library-album", "ext-deezer-album-9", nil])
         #expect(stats.topSongs.map(\.album) == ["Dreamstate", "Far", "Nowhere"])
         #expect(stats.topSongs.first?.artworkURL?.path.hasSuffix("/allstarr/v1/artwork/one") == true)
         #expect(stats.topSongs.first?.playCount == 9)
-        // An artist named only by a v2 id opens no page, so it carries none, as on v1.
+        // An artist named only by allstarr's id opens no page, so it carries none.
         #expect(stats.topArtists.first?.id == nil && stats.topArtists.first?.artworkURL?.path.hasSuffix("/artwork/artist") == true)
         #expect(stats.topArtists.last?.id == "library-artist-9")
         #expect(stats.topAlbums.first?.id == "library-album" && stats.topAlbums.first?.artworkURL != nil)

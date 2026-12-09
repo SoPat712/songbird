@@ -274,7 +274,7 @@ private extension JellyfinLibrary {
             guard var context = play.context, !context.id.isEmpty else { return nil }
             if context.kind == .mix {
                 // Jump back in opens playlists; a mix needs the Jellyfin identity it was published under.
-                // A play recorded before the move to v2 names the mix in v1's spelling.
+                // A play recorded before the move to the current API names the mix in the retired one's spelling.
                 guard let playlistId = mixes.first(where: { AllstarrMixID.matches($0.id, context.id) })?.playlistId,
                       !playlistId.isEmpty else { return nil }
                 context.id = playlistId

@@ -674,8 +674,8 @@ public final class ItemFactsStore {
             measuredGains[id] = gain
             measuredGainsRevision &+= 1
         case let .mixUpdated(mixId, playlistId):
-            // A mix page or its playlist page that's open reloads now, not when it's next opened. v2 names a mix
-            // `mix_<hex>` and v1 by the same hex as a dashed id; a page may hold either.
+            // A mix page or its playlist page that's open reloads now, not when it's next opened. allstarr names a
+            // mix `mix_<hex>` and the retired API by the same hex as a dashed id; a page may hold either.
             for id in AllstarrMixID.spellings(of: mixId) { mixChanges[id, default: 0] &+= 1 }
             if let playlistId { mixChanges[playlistId, default: 0] &+= 1 }
             resyncRefreshTask?.cancel()
@@ -1364,7 +1364,7 @@ extension ItemFactsStore {
             libraryAdditionsRequested = true
             applyLibraryAdditions(additions, preserving: changedJobs)
             #if DEBUG
-            // `-SongbirdDebugAdditionsProbe`: what the list made, to compare v1's with v2's.
+            // `-SongbirdDebugAdditionsProbe`: what the list made, to compare the two APIs' lists.
             if ProcessInfo.processInfo.arguments.contains("-SongbirdDebugAdditionsProbe") {
                 let rows = additions.map { addition in
                     let held = addition.itemIds.filter { $0.hasPrefix("ext-") }.sorted().joined(separator: ",")
@@ -1515,7 +1515,7 @@ extension ItemFactsStore {
                 libraryRequestIds.insert(addition.id)
             }
             addition.requestedItemId = addition.requestedItemId ?? old?.requestedItemId
-            // An event names the item by the id the add was asked with, which a v2 row lists among its aliases.
+            // An event names the item by the id the add was asked with, which a row lists among its aliases.
             if let changed = addition.itemIds.first(where: changedItems.contains) {
                 if let old {
                     addition.state = old.state

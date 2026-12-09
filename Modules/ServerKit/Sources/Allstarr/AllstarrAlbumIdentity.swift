@@ -70,7 +70,7 @@ public struct AllstarrAlbumIdentity: Equatable, Sendable {
     public var libraryAlbum: LibraryAlbum?
     /// Library albums of the same artist and title that its songs don't prove it to be, or several that they do.
     public var couldBe: [LibraryAlbum]
-    /// The album's rows that are the listener's own, under every id a row goes by (v2's and the older ids pages
+    /// The album's rows that are the listener's own, under every id a row goes by (allstarr's and the older ids pages
     /// hold), each with the library song it is. A row is the listener's when it carries a library song of its own
     /// or an album above names it; an album's own count covers that one library album only, so a page counts these.
     public var ownedRows: [String: String]
@@ -88,7 +88,7 @@ public struct AllstarrAlbumIdentity: Equatable, Sendable {
     }
 
     /// Reads `GET /allstarr/v1/albums/{id}?include=tracks`. Without the rows (`tracks` absent) the owned rows are
-    /// known by their v2 ids only.
+    /// known by allstarr's ids only.
     public init(answer data: Data) throws {
         let answer = try JSONDecoder().decode(Answer.self, from: data)
         libraryAlbum = answer.libraryAlbum?.value

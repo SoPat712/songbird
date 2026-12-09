@@ -117,7 +117,7 @@ public struct AllstarrArtistFacts: Equatable, Sendable, Decodable {
 
 /// A service artist that might be the library artist: the same name and, so far, nothing more.
 public struct AllstarrArtistCandidate: Equatable, Sendable, Decodable {
-    /// The v2 artist id.
+    /// allstarr's artist id.
     public var id: String
     /// The ids Songbird opens, such as `ext-deezer-artist-…`.
     public var aliases: [String]
@@ -233,7 +233,7 @@ public struct AllstarrArtistLink: Equatable, Sendable, Decodable {
     /// Who a hand fix applies to: the whole household (an admin's) or only this listener.
     public enum Scope: String, Sendable, Decodable { case household, you }
 
-    /// The v2 artist id.
+    /// allstarr's artist id.
     public var id: String
     /// The ids Songbird opens, such as `ext-deezer-artist-…`.
     public var aliases: [String]
@@ -270,7 +270,7 @@ public struct AllstarrArtistLink: Equatable, Sendable, Decodable {
         album = (try? fields.decodeIfPresent(String.self, forKey: .album)) ?? nil
     }
 
-    /// Whether `itemID` names this service artist, by its v2 id or an alias.
+    /// Whether `itemID` names this service artist, by allstarr's id or an alias.
     public func matches(_ itemID: String) -> Bool { id == itemID || aliases.contains(itemID) }
 }
 

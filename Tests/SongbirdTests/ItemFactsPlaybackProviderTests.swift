@@ -109,7 +109,7 @@ struct ItemFactsPlaybackProviderTests {
         store.setCurrentItem(nil)
     }
 
-    /// v2 reads a playback by the 32 hex characters the stream's answer carried; the hyphenated form gets a 400.
+    /// A playback is read by the 32 hex characters the stream's answer carried; the hyphenated form gets a 400.
     @Test func thePlaybackIsAskedForByTheIdAsTheStreamGaveIt() {
         #expect(AllstarrService.playbackStatusPath(requestId: "01a1f433-283f-7267-a952-d0750b97e390")
             == ["allstarr", "v1", "playback", "01a1f433283f7267a952d0750b97e390"])
@@ -531,7 +531,7 @@ private func detailsResponse(_ ids: [String], provider: String?, explicit: Bool 
     return #"{"tracks":[\#(tracks.joined(separator: ","))],"missing":[]}"#
 }
 
-/// A playback as v2 answers for a stream's request id; `itemId` is the server's own name for the song.
+/// A playback as allstarr answers for a stream's request id; `itemId` is the server's own name for the song.
 private func playbackResponse(itemId: String, provider: String?, delivered: Bool = false) -> String {
     let audio = delivered ? #"{"container":"mp3","codec":"mp3","bitDepth":null,"sampleRate":44100,"bitrate":128000}"# : "null"
     return #"""
@@ -540,7 +540,7 @@ private func playbackResponse(itemId: String, provider: String?, delivered: Bool
     """#
 }
 
-/// allstarr's v2 reads for these tests: songs' facts ("facts") and a playback by its stream's request ("playback"),
+/// allstarr's own reads for these tests: songs' facts ("facts") and a playback by its stream's request ("playback"),
 /// each numbered in its own count.
 private actor PlaybackProviderTransport {
     struct Request: Sendable {

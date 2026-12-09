@@ -131,7 +131,7 @@ public extension AllstarrService {
 extension ServiceLyricSearch {
     init(response data: Data, connection: JellyfinConnection, isMatching: Bool = false) throws {
         let decoder = JSONDecoder()
-        // V2 tracks carry ISO-8601 dates, as in the Now Playing batch.
+        // allstarr's tracks carry ISO-8601 dates, as in the Now Playing batch.
         decoder.dateDecodingStrategy = .custom { decoder in
             try ServerDateTranscoder().decode(decoder.singleValueContainer().decode(String.self))
         }

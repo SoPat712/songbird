@@ -135,7 +135,7 @@ struct RankedSearchSnapshotTests {
         #expect(legacy.results == SearchResults(top: library, merged: [library]))
     }
 
-    @Test func v2SearchRunsAlongsideTheScopedLibrary() async throws {
+    @Test func theServersSearchRunsAlongsideTheScopedLibrary() async throws {
         let gate = RankedLibraryGate()
         let probe = RankedSearchProbe()
         let server = ServerTestSession.streaming { request in

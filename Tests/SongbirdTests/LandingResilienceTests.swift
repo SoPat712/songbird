@@ -124,7 +124,7 @@ struct LandingResilienceTests {
     }
 }
 
-/// Mixes and releases, read from v2 at `server`.
+/// Mixes and releases, read from `server`.
 private func landingService(_ server: AllstarrTestServer) -> AllstarrService {
     AllstarrService(
         connection: JellyfinConnection(

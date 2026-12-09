@@ -43,7 +43,7 @@ struct ServiceLyricSearchTests {
         }
         #expect(try page(#"{"id":"art_1","name":"A","libraryId":"library-1","aliases":["ext-x-artist-1"]}"#) == "library-1")
         #expect(try page(#"{"id":"art_1","name":"A","aliases":["ext-x-artist-1"]}"#) == "ext-x-artist-1")
-        // A credit made from a name alone: only the v2 id, which the pages can't open and the player's menu hides.
+        // A credit made from a name alone: only allstarr's id, which the pages can't open and the player's menu hides.
         #expect(try page(#"{"id":"art_1","name":"A"}"#) == "art_1")
         #expect(try page(#"{"id":null,"name":"A"}"#) == nil)
     }

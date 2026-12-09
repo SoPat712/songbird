@@ -128,7 +128,7 @@ struct AllstarrSearchStreamTests {
         #expect(requests.first?.url?.absoluteString.contains("allstarrScope") == false)
     }
 
-    /// Search as you type streams from v2 only: a server whose session doesn't announce it is searched as plain
+    /// Search as you type streams only where announced: a server whose session doesn't announce it is searched as plain
     /// Jellyfin, whatever older names it gives, and nothing else is asked.
     @Test func serversWithoutSearchAskOnlyTheLibrary() async {
         let probe = SearchStreamProbe()

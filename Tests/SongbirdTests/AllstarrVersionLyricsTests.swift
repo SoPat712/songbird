@@ -300,7 +300,7 @@ private func versionLyricsConnection(isAllstarr: Bool = true) -> JellyfinConnect
     )
 }
 
-/// Version browsing, with its sources and a song's lyrics on their v2 routes.
+/// Version browsing, with its sources and a song's lyrics on their current routes.
 private let versionLyricsFeatures = ["lyricsSources": true, "lyricsVersions": true, "trackLyrics": true]
 
 private func versionLyricsService(

@@ -1,10 +1,10 @@
 import Foundation
 import SongbirdModels
 
-/// v2's search stream (`GET /allstarr/v1/search`): the same replacing snapshots as v1's ranked stream, in v2's own
-/// shapes. A song is a whole v2 track; an album, an artist and a playlist are summaries; and each, like every
-/// linked copy, names the id its page opens by: `libraryId` when it is in the listener's library, else its older
-/// `ext-` id in `aliases` (Allstarr e77710ed, 2026-11-19).
+/// allstarr's search stream (`GET /allstarr/v1/search`): the same replacing snapshots as the retired API's ranked
+/// stream, in the current one's shapes. A song is a whole track; an album, an artist and a playlist are summaries; and
+/// each, like every linked copy, names the id its page opens by: `libraryId` when it is in the listener's library, else
+/// its older `ext-` id in `aliases` (Allstarr e77710ed, 2026-11-19).
 enum AllstarrSearch {
     static func request(term: String, limit: Int, connection: JellyfinConnection) throws -> URLRequest {
         var request = URLRequest(url: try connection.url(path: ["allstarr", "v1", "search"], query: [
@@ -59,7 +59,7 @@ enum AllstarrSearch {
         )
     }
 
-    /// The id a page opens by: the media server's, else the older service id, else v2's own.
+    /// The id a page opens by: the media server's, else the older service id, else allstarr's own.
     private static func pageID(libraryId: String?, aliases: [String]?, id: String) -> String {
         libraryId ?? aliases?.first { $0.hasPrefix("ext-") } ?? aliases?.first ?? id
     }
@@ -69,7 +69,7 @@ enum AllstarrSearch {
             CoverVersions.shared.note(url)
             return url
         }
-        // A library item whose summary names no cover has its own, as v1's items did.
+        // A library item whose summary names no cover has its own, as the retired API's items did.
         return libraryId.flatMap {
             try? connection.url(path: ["Items", $0, "Images", "Primary"], query: [
                 URLQueryItem(name: "fillWidth", value: "600"), URLQueryItem(name: "quality", value: "90"),

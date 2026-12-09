@@ -1,10 +1,10 @@
 import Foundation
 import SongbirdModels
 
-/// The release inbox and follows, where a song appears, and albums like another, read from v2 in place of v1's
+/// The release inbox and follows, where a song appears, and albums like another, in place of the retired API's
 /// `releases`, `artists/{id}/follow`, `items/{id}/appearances` and `items/{id}/similar`.
 ///
-/// v2 names things by its own ids (`alb_…`, `art_…`, `pl_…`), which the app's pages can't open. Each answer also
+/// allstarr names things by its own ids (`alb_…`, `art_…`, `pl_…`), which the app's pages can't open. Each answer also
 /// carries the id a page opens by: the media server's for something in the library (`libraryId`,
 /// `albumLibraryId`, `playlistLibraryId`), or the older `ext-` id of something on a service (`aliases`).
 enum AllstarrDiscovery {

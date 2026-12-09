@@ -4,7 +4,7 @@ import SongbirdModels
 @testable import ServerKit
 import Testing
 
-/// Releases, follows, appearances and similar albums read from v2: each thing is named by the id its page opens by.
+/// Releases, follows, appearances and similar albums: each thing is named by the id its page opens by.
 struct AllstarrDiscoveryTests {
     private static func connection() -> JellyfinConnection {
         JellyfinConnection(
@@ -24,7 +24,7 @@ struct AllstarrDiscoveryTests {
            "artist":{"id":"art_2","name":"Orbit","imageUrl":"/allstarr/v1/artwork/orbit","aliases":["ext-deezer-artist-7"]},
            "albumId":"alb_2","albumAliases":["ext-deezer-album-9"],"coverUrl":"/allstarr/v1/releases/rel_2/cover"},
           {"id":"rel_unreadable","title":"No artist"},
-          {"id":"rel_3","title":"Only v2 ids","kind":"ep","releaseDate":null,
+          {"id":"rel_3","title":"Only allstarr ids","kind":"ep","releaseDate":null,
            "artist":{"id":null,"name":"Name Only","imageUrl":null},"albumId":"alb_3","coverUrl":""}
         ],"followedArtists":[
           {"id":"art_1","name":"Stonefox","imageUrl":null,"libraryId":"library-artist","aliases":null},

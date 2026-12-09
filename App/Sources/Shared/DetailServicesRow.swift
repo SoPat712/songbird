@@ -107,7 +107,7 @@ struct DetailServicesRow: View {
         )
     }
 
-    /// Older service IDs explicitly name their provider. Opaque v2 IDs are never decoded or guessed here.
+    /// Older service IDs explicitly name their provider. allstarr's own opaque IDs are never decoded or guessed here.
     private var externalProviderID: String? { Self.externalProviderID(of: itemID, kind: kind) }
 
     static func externalProviderID(of itemID: String, kind: Kind) -> String? {

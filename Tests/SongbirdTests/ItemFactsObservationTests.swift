@@ -194,7 +194,7 @@ private final class ObservationCount: Sendable {
     func increment() { count.withLock { $0 += 1 } }
 }
 
-/// Songs' facts for these tests, answered by v2's facts read.
+/// Songs' facts for these tests, answered by the facts read.
 private final class ObservedFactsTransport: Sendable {
     let server: AllstarrTestServer
     private let state: ObservedFactsState

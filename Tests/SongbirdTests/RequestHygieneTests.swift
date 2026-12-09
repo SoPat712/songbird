@@ -314,7 +314,7 @@ private let hygieneCapabilities = AllstarrCapabilities(
         .map { ($0.rawValue, true) })
 )
 
-/// A service whose generated-client calls reach `transport`, and whose own v2 reads reach it through `session`
+/// A service whose generated-client calls reach `transport`, and whose own reads reach it through `session`
 /// (its server's, unless another server forwards them).
 private func hygieneService(
     _ transport: HygieneTransport, connection: JellyfinConnection? = nil, session: URLSession? = nil
@@ -344,8 +344,8 @@ private actor HygieneWindows {
 }
 
 /// An allstarr server that records each request, answers when open, and notices when Songbird cancels one. The
-/// generated client's calls come through `send`, the service's own v2 reads through `server`; each is recorded by its
-/// operation ("tracksFacts", "mixes", "releases" and "appearances" for v2's).
+/// generated client's calls come through `send`, the service's own reads through `server`; each is recorded by its
+/// operation ("tracksFacts", "mixes", "releases" and "appearances" for those).
 private actor HygieneTransport: ClientTransport {
     struct Request: Sendable {
         let operationID: String
@@ -388,7 +388,7 @@ private actor HygieneTransport: ClientTransport {
         owner.transport = self
     }
 
-    /// One of the service's own v2 reads, named by its route.
+    /// One of the service's own reads, named by its route.
     func answer(_ request: URLRequest) async throws -> (status: Int, body: String) {
         let url = try #require(request.url)
         let path = url.path(percentEncoded: false)
@@ -517,7 +517,7 @@ private final class HygieneEventServer: Sendable {
     let address: URL
     private let box: HygieneEventBox
 
-    /// `answering` takes the service's other v2 reads (songs' facts), which go to the same address as the stream.
+    /// `answering` takes the service's other reads (songs' facts), which go to the same address as the stream.
     init(answering transport: HygieneTransport? = nil, reply: @escaping @Sendable (Int) -> Reply = { _ in Reply() }) {
         address = URL(string: "https://\(UUID().uuidString.lowercased()).events.test")!
         box = HygieneEventBox(transport: transport, reply: reply)

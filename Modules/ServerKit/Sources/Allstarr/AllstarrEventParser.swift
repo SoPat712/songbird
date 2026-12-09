@@ -3,20 +3,20 @@ import Foundation
 
 /// Incremental SSE framing; byte buffering preserves UTF-8 scalars split across network chunks.
 ///
-/// It reads both of allstarr's streams. v1 names a song by the one id it was reported with (`itemId`); v2 by its own
-/// id and the others it answers to (`trackId`, `aliases`), and since the app keys what it holds by the id it plays,
-/// a v2 event is given out once per id.
+/// It reads both of allstarr's streams. The retired API's named a song by the one id it was reported with (`itemId`);
+/// the current one names it by its own id and the others it answers to (`trackId`, `aliases`), and since the app keys
+/// what it holds by the id it plays, such an event is given out once per id.
 struct AllstarrEventParser: Sendable {
     /// What a frame says: something about the stream itself, or an event.
     enum Output: Equatable, Sendable {
-        /// The connection is live. v1 sends it as a connection opens; v2 after replaying what the cursor missed.
+        /// The connection is live, sent after replaying what the cursor missed (the retired API sent it at once).
         case ready
-        /// v2: the cursor was unknown or too old to replay from, so state has to be read again.
+        /// The cursor was unknown or too old to replay from, so state has to be read again.
         case resync
         case event(AllstarrEvent)
     }
 
-    /// The `id` of the last frame read: the cursor a v2 connection resumes from.
+    /// The `id` of the last frame read: the cursor a connection resumes from.
     private(set) var lastEventID: String?
     private var frameID: String?
     private var line: [UInt8] = []
@@ -98,7 +98,7 @@ struct AllstarrEventParser: Sendable {
     private struct Payload: Decodable {
         var id: LenientText?
         var itemId: String?
-        /// v2: the song's own id and the others it answers to.
+        /// The song's own id and the others it answers to.
         var trackId: String?
         var aliases: [String]?
         var state: String?
@@ -106,12 +106,12 @@ struct AllstarrEventParser: Sendable {
         var revision: AllstarrLyricsRevision?
         var mixId: String?
         var playlistId: String?
-        /// v2: the media server's id for a mix's playlist, which the app opens it by; `playlistId` is allstarr's own.
+        /// The media server's id for a mix's playlist, which the app opens it by; `playlistId` is allstarr's own.
         var playlistLibraryId: String?
         var count: Int?
         var libraryItemId: String?
         var reason: LenientText?
-        /// v2 puts a library add or request under `row`; v1 had its fields at the top.
+        /// A library add or request comes under `row`; the retired API had its fields at the top.
         var row: Row?
         var field: String?
         /// `track.updated`: the song as it now stands, and which of its facts changed.

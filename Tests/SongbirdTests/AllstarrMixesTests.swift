@@ -3,7 +3,7 @@ import SongbirdModels
 @testable import ServerKit
 import Testing
 
-/// Mixes read from v2: the list, a mix's songs as light rows, and a mix id in either spelling.
+/// Mixes: the list, a mix's songs as light rows, and a mix id in either spelling.
 struct AllstarrMixesTests {
     private static func connection() -> JellyfinConnection {
         JellyfinConnection(
@@ -38,7 +38,7 @@ struct AllstarrMixesTests {
         #expect(daily.updatedAt != nil)
         #expect(daily.coverURL?.absoluteString
             == "https://music.test/music/allstarr/v1/mixes/mix_0123456789abcdef0123456789abcdef/cover?v=7")
-        // The playlist page opens by the media server's id, not v2's own.
+        // The playlist page opens by the media server's id, not allstarr's own.
         #expect(daily.playlistId == "0f0e0d0c0b0a09080706050403020100")
         #expect(daily.artworkURLs?.count == 2 && daily.section == "madeForYou" && daily.inApps)
         let feed = mixes[1]
@@ -66,15 +66,16 @@ struct AllstarrMixesTests {
         #expect(tracks[0].album == "Dreamstate")
         #expect(tracks[0].artworkURL?.absoluteString == "https://music.test/music/allstarr/v1/artwork/abc")
         #expect(tracks[1].artistId == "library-artist" && tracks[1].duration == nil)
-        // A library song whose row names no cover gets the media server's own, as v1's items did.
+        // A library song whose row names no cover gets the media server's own, as the retired API's items did.
         #expect(tracks[1].artworkURL?.path == "/music/Items/library-2/Images/Primary")
     }
 
     @Test func aMixIsTheSameMixInEitherSpelling() {
-        let v2 = "mix_0123456789abcdef0123456789abcdef"
-        let v1 = "01234567-89ab-cdef-0123-456789abcdef"
-        #expect(AllstarrMixID.matches(v2, v1) && AllstarrMixID.matches(v1, v2) && AllstarrMixID.matches(v2, v2))
-        #expect(!AllstarrMixID.matches(v2, "mix_ffffffffffffffffffffffffffffffff"))
+        let own = "mix_0123456789abcdef0123456789abcdef"
+        let dashed = "01234567-89ab-cdef-0123-456789abcdef"
+        #expect(AllstarrMixID.matches(own, dashed) && AllstarrMixID.matches(dashed, own))
+        #expect(AllstarrMixID.matches(own, own))
+        #expect(!AllstarrMixID.matches(own, "mix_ffffffffffffffffffffffffffffffff"))
         #expect(AllstarrMixID.matches("feed-1", "feed-1") && !AllstarrMixID.matches("feed-1", "feed-2"))
     }
 

@@ -2,7 +2,7 @@ import Foundation
 import Synchronization
 import Testing
 
-/// Answers allstarr's v2 reads in memory, numbering each request: songs' facts
+/// Answers allstarr's own reads in memory, numbering each request: songs' facts
 /// (`GET /allstarr/v1/tracks/facts?ids=`, with the helpers below) or whatever a suite's `reply` gives. A connection
 /// reaches it at `address` through `session`.
 final class AllstarrTestServer: Sendable {
@@ -33,8 +33,8 @@ final class AllstarrTestServer: Sendable {
         }
     }
 
-    /// One song's facts as v2 writes them: a track whose aliases hold `id`, with `fields` in place of the defaults
-    /// (a song from the library, not saved, kept nowhere, without lyrics).
+    /// One song's facts as allstarr writes them: a track whose aliases hold `id`, with `fields` in place of the
+    /// defaults (a song from the library, not saved, kept nowhere, without lyrics).
     static func track(_ id: String, _ fields: [String: Any] = [:]) -> String {
         var track: [String: Any] = [
             "id": "trk_\(id)", "aliases": [id], "isExternal": false, "saved": false,

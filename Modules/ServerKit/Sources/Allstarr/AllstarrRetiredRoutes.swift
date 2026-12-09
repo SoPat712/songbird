@@ -36,7 +36,7 @@ enum AllstarrRetiredRoutes {
             let track = ["tracks", parts[1], "lyrics"]
             if parts.count == 4, parts[3] == "sources", method == .get { return current(track + ["sources"]) }
             if parts.count == 4, parts[3] == "source", method == .put { return current(track + ["source"]) }
-            // v1 cleared a choice with a POST; v2 deletes it, with the same body.
+            // The retired API cleared a choice with a POST; the current one deletes it, with the same body.
             if parts.count == 5, parts[3] == "source", parts[4] == "clear", method == .post {
                 return current(track + ["source"], .delete)
             }

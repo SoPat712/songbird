@@ -79,7 +79,7 @@ struct AllstarrAlbumIdentityTests {
         #expect(identity.couldBe.allSatisfy { $0.by == nil && $0.reason == "Same album. Your library has it more than once." })
         #expect(identity.ownedRowCount == 3 && identity.ownedRows["ext-3"] == "lib-3" && identity.ownedRows["ext-4"] == nil)
 
-        // Without the rows, the shared songs are known by their v2 ids only.
+        // Without the rows, the shared songs are known by allstarr's ids only.
         let starboy = #"""
         {"album":{"id":"alb_service","title":"Starboy"},
          "couldBe":[{"id":"alb_lib","title":"Starboy","artwork":{"url":"/a/s"},"libraryId":"7fc51519","year":2023,"songCount":2,"ownedSongs":1,

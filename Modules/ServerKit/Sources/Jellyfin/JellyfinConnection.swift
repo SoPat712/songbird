@@ -22,8 +22,9 @@ public struct JellyfinConnection: Sendable {
     public let musicLibraryIds: [String]
     /// The playlists the listener hid from Library on this device, which playlist lists leave out.
     public let hiddenPlaylistIds: Set<String>
-    /// Whether the server announces a song's lyrics on v2 (`GET /allstarr/v1/tracks/{id}/lyrics`, session feature
-    /// `trackLyrics`). The library reads lyrics without the account's capabilities at hand, so the snapshot carries it.
+    /// Whether the server announces a song's lyrics on their own route (`GET /allstarr/v1/tracks/{id}/lyrics`, session
+    /// feature `trackLyrics`). The library reads lyrics without the account's capabilities at hand, so the snapshot
+    /// carries it.
     public let allstarrTrackLyrics: Bool
     /// The listener's own headers for a server behind a protected address, such as Cloudflare Access service
     /// tokens. They go with every request to the server, beneath Songbird's own (`headers`).

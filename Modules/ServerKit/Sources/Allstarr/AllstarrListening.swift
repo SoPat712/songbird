@@ -95,9 +95,9 @@ struct ListeningItemAnswer: Decodable, Sendable {
             name = try decoder.singleValueContainer().decode(String.self)
             return
         }
-        // v2 names a thing by its own id (`trk_…`, `art_…`, `alb_…`) and, beside it, by the id the app plays and opens
-        // pages by: the media server's for something in the library, the older `ext-` id for something on a service.
-        // A v2 id on its own opens nothing here, so an entry that has only that keeps no id.
+        // allstarr names a thing by its own id (`trk_…`, `art_…`, `alb_…`) and, beside it, by the id the app plays and
+        // opens pages by: the media server's for something in the library, the older `ext-` id for something on a
+        // service. allstarr's id on its own opens nothing here, so an entry that has only that keeps no id.
         let own = Self.openableID(in: fields)
         id = own ?? Self.unlessServerID(fields.text("id", "itemId"))
         songId = own ?? Self.unlessServerID(fields.text("songId", "trackId"))
@@ -110,7 +110,7 @@ struct ListeningItemAnswer: Decodable, Sendable {
             artist = nested.text("name")
             artistId = artistId ?? Self.openableID(in: nested) ?? Self.unlessServerID(nested.text("id", "artistId"))
         }
-        // v2's song rows credit every artist beside the one string v1 words the row with (`artist`, the artist the
+        // The song rows credit every artist beside the one string the row is worded with (`artist`, the artist the
         // plays were counted under); the first credit is the one its page opens.
         if let credited = fields.list(Reference.self, "artists"), !credited.isEmpty {
             artist = artist ?? credited.map(\.name).joined(separator: ", ")
@@ -127,7 +127,7 @@ struct ListeningItemAnswer: Decodable, Sendable {
         firstPlayAt = fields.moment("firstPlayAt", "firstPlayedAt", "firstPlay")
     }
 
-    /// The id a page opens or the player plays by, when the entry carries one beside v2's own.
+    /// The id a page opens or the player plays by, when the entry carries one beside allstarr's own.
     private static func openableID(in fields: KeyedDecodingContainer<ListeningField>) -> String? {
         if let library = fields.text("libraryItemId", "libraryId") { return library }
         let aliases = fields.list(String.self, "aliases") ?? []
@@ -139,7 +139,7 @@ struct ListeningItemAnswer: Decodable, Sendable {
         return id
     }
 
-    /// One credited artist on a v2 song row.
+    /// One credited artist on a song row.
     private struct Reference: Decodable {
         let id: String?
         let name: String

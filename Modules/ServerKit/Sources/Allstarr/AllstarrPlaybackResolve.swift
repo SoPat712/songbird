@@ -109,7 +109,7 @@ public struct AllstarrPlaybackResolver: Sendable {
         client = AllstarrJSONClient(connection: connection, session: session)
     }
 
-    /// A link for `trackId`, which may be a v2 track id, an older `ext-` id or a library item id. Asked once: a
+    /// A link for `trackId`, which may be allstarr's track id, an older `ext-` id or a library item id. Asked once: a
     /// failure is the caller's to try again, since each answer is a new link.
     public func resolve(
         trackId: String, tier: AllstarrPlaybackTier, purpose: AllstarrPlaybackPurpose

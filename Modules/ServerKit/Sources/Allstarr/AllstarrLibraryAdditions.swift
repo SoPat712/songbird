@@ -7,8 +7,8 @@ import Foundation
 /// Answers are read leniently: missing fields stay unknown, and a row that can't be read is left out instead
 /// of failing the list.
 ///
-/// Rows spell `itemId` and `requestedItemId` as v2 ids and carry the older ids as `aliases`, and a cancellation is
-/// `DELETE /{id}`.
+/// Rows spell `itemId` and `requestedItemId` as allstarr's ids and carry the older ids as `aliases`, and a cancellation
+/// is `DELETE /{id}`.
 public struct AllstarrLibraryAdditions: Sendable {
     static let path = "allstarr/v1/library/additions"
     private let client: AllstarrJSONClient
@@ -257,7 +257,7 @@ private struct Lenient<Value: Decodable>: Decodable {
     }
 }
 
-/// v2's older ids of a row's item, or none where the server sent no list.
+/// The older ids of a row's item, or none where the server sent no list.
 private func libraryAliases<Key: CodingKey>(_ container: KeyedDecodingContainer<Key>, _ key: Key) -> [String] {
     ((try? container.decodeIfPresent([Lenient<String>].self, forKey: key)) ?? nil)?
         .compactMap(\.value).filter { !$0.isEmpty } ?? []

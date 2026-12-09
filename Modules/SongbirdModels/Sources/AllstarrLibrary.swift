@@ -138,8 +138,8 @@ public struct AllstarrLibraryAddition: Identifiable, Hashable, Sendable {
     public var createdAt: Date?
     /// Each song's own state for an album, so a song that needs a look can say so; empty for a single song.
     public var songs: [Song]
-    /// v2 spells `itemId` and `requestedItemId` its own way and lists the older ids of both here, which are the
-    /// ids pages hold (`ext-…`). Empty from v1, whose two ids are those already.
+    /// allstarr spells `itemId` and `requestedItemId` its own way and lists the older ids of both here, which are the
+    /// ids pages hold (`ext-…`). Empty when the two ids are those already.
     public var aliases: [String]
 
     /// Every id this add's item goes by: an item a page holds is this add's when its id is among them.
@@ -214,7 +214,7 @@ public struct AllstarrLibraryAdditionReceipt: Hashable, Sendable {
     public var libraryItemId: String?
     /// allstarr's plain-text explanation for the current state.
     public var reason: String?
-    /// The older ids of the item and of what was asked for, from v2 (see `AllstarrLibraryAddition.aliases`).
+    /// The older ids of the item and of what was asked for (see `AllstarrLibraryAddition.aliases`).
     public var aliases: [String]
     private var allowsStateInference: Bool
 

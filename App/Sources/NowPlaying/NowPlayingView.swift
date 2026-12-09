@@ -1223,12 +1223,12 @@ struct NowPlayingView: View {
         .modifier(NowPlayingSongSwipeGesture(travel: NowPlayingSongSwipe.titleTravel, isEnabled: !tablet))
     }
 
-    /// The artist and album ids the browse pages can open. Songs that arrive through Allstarr's v2 (Autoplay, the
-    /// Now Playing batch) carry v2 reference ids (`art_…`, `alb_…`), which the pages' Jellyfin routes answer with 403:
-    /// "Couldn't load artist" (found on a test phone, 2026-11-16). For a library song the loaded details hold the
-    /// server's own ids, which are used instead. Allstarr now sends an id the pages can open on the reference
-    /// itself (the library's, or a service item's older id); a credit made from a name alone has only its v2 id and
-    /// gets no entry rather than a page that can't load.
+    /// The artist and album ids the browse pages can open. Songs that arrive through allstarr's own reads (Autoplay,
+    /// the Now Playing batch) carry its reference ids (`art_…`, `alb_…`), which the pages' Jellyfin routes answer with
+    /// 403: "Couldn't load artist" (found on a test phone, 2026-11-16). For a library song the loaded details hold the
+    /// server's own ids, which are used instead. Allstarr now sends an id the pages can open on the reference itself
+    /// (the library's, or a service item's older id); a credit made from a name alone has only allstarr's id and gets
+    /// no entry rather than a page that can't load.
     private func browseIDs(for track: PlayableTrack) -> (artist: String?, album: String?) {
         let loaded = detail?.song.track.id == track.id ? detail?.song.track : nil
         func pick(_ first: String?, _ second: String?) -> String? {

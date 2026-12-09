@@ -225,7 +225,7 @@ struct AllstarrServiceTests {
             }
             #expect(request.operationID == "rejectItemMatch")
             #expect(request.request.method == .post)
-            // Every feature is on in these tests, v2's match among them, so the call goes to its v2 route.
+            // Every feature is on in these tests, the match among them, so the call goes to its current route.
             #expect(request.request.path == "/allstarr/v1/tracks/song/match/reject")
             let body = try JSONDecoder().decode([String: String].self, from: request.body)
             #expect(body == ["expectedRevision": "current-revision"])
@@ -312,8 +312,8 @@ struct AllstarrServiceTests {
         #expect(value.match?.authority == "personal" && value.lyrics.format == .word)
     }
 
-    /// A picture the server names for an artist resolves on this server: its current routes say "v2" today and will
-    /// say "v1" once its old v1 is gone, so both read alike.
+    /// A picture the server names for an artist resolves on this server: its routes said "v2" before its first API
+    /// was retired and say "v1" now, so both read alike.
     @Test(arguments: [
         "/allstarr/v1/artists/service-artist/image",
         "https://music.example/jellyfin/allstarr/v1/artists/service-artist/image",
@@ -526,9 +526,9 @@ struct AllstarrEventParserTests {
         ])
     }
 
-    /// v2's stream: a song comes with every id it answers to, frames carry ids, and "ready" and "resync" are
+    /// The event stream: a song comes with every id it answers to, frames carry ids, and "ready" and "resync" are
     /// different things.
-    @Test func v2EventsReachTheSongByEveryIdItIsKnownBy() {
+    @Test func eventsReachTheSongByEveryIdItIsKnownBy() {
         var parser = AllstarrEventParser()
         let text = """
         id: 41

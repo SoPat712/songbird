@@ -1,7 +1,7 @@
 import Foundation
 import SongbirdModels
 
-/// One v2 GET to perform inside an authenticated batch.
+/// One allstarr GET to perform inside an authenticated batch.
 public struct AllstarrBatchRequest: Encodable, Sendable {
     public let id: String
     public let path: String
@@ -55,12 +55,12 @@ public struct AllstarrBatchResponse: Decodable, Sendable {
 }
 
 public extension AllstarrService {
-    /// Runs supported v2 reads together; a missing endpoint returns nil for individual fallbacks.
+    /// Runs supported allstarr reads together; a missing endpoint returns nil for individual fallbacks.
     func batch(_ requests: [AllstarrBatchRequest], session: URLSession = .api) async throws -> AllstarrBatchResponse? {
         guard supports(.tracks), supports(.batch) else { return nil }
         guard (1...20).contains(requests.count), Set(requests.map(\.id)).count == requests.count,
               requests.allSatisfy({ !$0.id.isEmpty && $0.id.count <= 64 && $0.path.hasPrefix("/allstarr/v1/") }) else {
-            throw AllstarrServiceError.invalidRequest("A batch requires 1–20 distinct v2 reads.")
+            throw AllstarrServiceError.invalidRequest("A batch requires 1–20 distinct allstarr reads.")
         }
         struct Body: Encodable { let requests: [AllstarrBatchRequest] }
         var request = URLRequest(url: try connection.url(path: ["allstarr", "v1", "batch"], query: []))

@@ -22,7 +22,7 @@ struct AllstarrSearchTests {
     """#
 
     /// A snapshot's hits become what the search screen shows, each under the id its page opens by: the media
-    /// server's where the item is in the library, else its older service id; v2's own ids open nothing.
+    /// server's where the item is in the library, else its older service id; allstarr's own ids open nothing.
     @Test func hitsOpenByTheIdsPagesTake() throws {
         let line = #"""
         {"revision":2,"done":true,"providers":["jellyfin","deezer"],"late":["qobuz"],
@@ -86,7 +86,7 @@ struct AllstarrSearchTests {
         #expect(snapshot.sources["playlist-lib-playlist"]?.id == "jellyfin")
     }
 
-    /// The request names v2's own types, and search as you type is no longer held on v1.
+    /// The request names every kind the stream returns.
     @Test func theRequestAsksForEveryKind() throws {
         let request = try AllstarrSearch.request(term: "charli xcx", limit: 40, connection: connection)
         let url = try #require(request.url)

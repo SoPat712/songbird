@@ -41,7 +41,7 @@ struct AllstarrDetectorSessionTests {
         #expect(capabilities.libraryAdditions == .init(canAddDirectly: true, requiresApproval: false, defaultUnit: "album"))
     }
 
-    /// The session is the one request a sign-in makes: allstarr has no v1 list to ask any more.
+    /// The session is the one request a sign-in makes: allstarr has no older list to ask any more.
     @Test func aServerIsReadFromItsSessionAlone() async throws {
         let requests = Mutex<[URLRequest]>([])
         let server = ServerTestSession { request in

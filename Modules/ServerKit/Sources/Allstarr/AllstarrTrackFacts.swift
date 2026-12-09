@@ -1,7 +1,7 @@
 import Foundation
 import SongbirdModels
 
-/// Per-song facts from v2 (`GET /allstarr/v1/tracks/facts?ids=`): each song's saved, keep, match, lyrics and
+/// Per-song facts (`GET /allstarr/v1/tracks/facts?ids=`): each song's saved, keep, match, lyrics and
 /// listening state, without its names, artists, album and artwork, which the rows already have. (Whole tracks carry
 /// the same facts but measured two to five times slower; see `readsFactsFromTracks`.)
 ///
@@ -23,7 +23,7 @@ enum AllstarrTrackFacts {
     /// is left out.
     static func values(from data: Data, asked ids: [String], connection: JellyfinConnection) throws -> [String: ItemFacts] {
         let decoder = JSONDecoder()
-        // V2 tracks carry ISO-8601 dates, as in the Now Playing batch.
+        // allstarr's tracks carry ISO-8601 dates, as in the Now Playing batch.
         decoder.dateDecodingStrategy = .custom { decoder in
             try ServerDateTranscoder().decode(decoder.singleValueContainer().decode(String.self))
         }
@@ -61,7 +61,7 @@ enum AllstarrTrackFacts {
         }
     }
 
-    /// The facts on a v2 track, and nothing else of it, so the whole track and the facts-only answer both read.
+    /// The facts on an allstarr track, and nothing else of it, so the whole track and the facts-only answer both read.
     private struct Entry: Decodable {
         let id: String
         let aliases: [String]
@@ -88,7 +88,8 @@ enum AllstarrTrackFacts {
                         glyphURL: connection.allstarrResourceURL($0.glyphUrl)
                     )
                 },
-                // The codec names the sound ("AAC", "ALAC"), as v1's details did; a container such as m4a says less.
+                // The codec names the sound ("AAC", "ALAC"), as the retired API's details did; a container such as m4a
+                // says less.
                 audio: format.map {
                     AllstarrAudioFacts(
                         codec: $0.codec ?? $0.container, bitDepth: $0.bitDepth, sampleRate: $0.sampleRate, bitrate: $0.bitrate
@@ -113,7 +114,7 @@ extension AllstarrService {
     /// every list makes.
     nonisolated var readsFactsFromTracks: Bool {
         #if DEBUG
-        // `-SongbirdDebugFactsWholeTracks`: whole v2 tracks, for comparing the two reads on one build.
+        // `-SongbirdDebugFactsWholeTracks`: whole tracks, for comparing the two reads on one build.
         if Self.readsFactsFromWholeTracks { return supports(.tracks) }
         #endif
         return supports(.tracksFacts)

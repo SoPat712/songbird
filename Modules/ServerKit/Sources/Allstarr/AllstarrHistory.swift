@@ -6,7 +6,7 @@ public struct AllstarrHistory: Sendable {
     private let connection: JellyfinConnection
     private let client: AllstarrJSONClient
 
-    /// Nil unless this is an allstarr connection advertising its history as light rows. v2's own history embeds a
+    /// Nil unless this is an allstarr connection advertising its history as light rows. Its whole history embeds a
     /// whole track in every play and took 254 ms for fifty plays (Allstarr, a real library, 2026-11-19), so the app
     /// reads only the rows Allstarr added for this.
     public init?(connection: JellyfinConnection, capabilities: AllstarrCapabilities?, session: URLSession = .api) {
@@ -27,9 +27,9 @@ public struct AllstarrHistory: Sendable {
     }
 }
 
-/// v2's light history rows. A play names its song, artists and album by v2's ids and, beside them, by the ids the
-/// app plays and opens pages by: the media server's for something in the library, the older `ext-` id for something
-/// on a service. A play whose song can't be found any more has names only.
+/// allstarr's light history rows. A play names its song, artists and album by allstarr's ids and, beside them, by the
+/// ids the app plays and opens pages by: the media server's for something in the library, the older `ext-` id for
+/// something on a service. A play whose song can't be found any more has names only.
 struct AllstarrHistoryRowsAnswer: Decodable, Sendable {
     let plays: [Row]
     let next: String?

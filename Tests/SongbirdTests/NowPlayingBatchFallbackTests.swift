@@ -215,7 +215,7 @@ private actor BatchFallbackTransport: ClientTransport {
     private(set) var operations: [String: Int] = [:]
     private(set) var detailIds: [String] = []
 
-    /// Songs' facts, read from v2 beside the generated client's calls; counted as "tracksFacts".
+    /// Songs' facts, read beside the generated client's calls; counted as "tracksFacts".
     func facts(_ ids: [String]) -> String {
         operations["tracksFacts", default: 0] += 1
         detailIds.append(contentsOf: ids)

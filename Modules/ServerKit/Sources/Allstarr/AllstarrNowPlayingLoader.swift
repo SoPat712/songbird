@@ -276,7 +276,7 @@ extension JellyfinLibrary {
         var cursor: String?
         var visited: Set<String> = []
         let decoder = JSONDecoder()
-        // V2 tracks include ISO-8601 lastPlayedAt strings for previously played recommendations.
+        // allstarr's tracks include ISO-8601 lastPlayedAt strings for previously played recommendations.
         // Match the batch decoder; JSONDecoder's default numeric dates reject the entire page.
         decoder.dateDecodingStrategy = .custom { decoder in
             try ServerDateTranscoder().decode(decoder.singleValueContainer().decode(String.self))
@@ -319,10 +319,10 @@ private struct BatchTrackIdentity: Decodable {
     let aliases: [String]
 }
 
-/// A v2 track as the server writes it, shared by every v2 read that returns songs.
+/// A track as allstarr writes it, shared by every read that returns songs.
 struct BatchTrack: Decodable {
     /// `libraryId` is the media server's own id, sent when the artist or album is in the library (Allstarr,
-    /// 2026-11-16). The browse pages open by that id; the v2 reference id (`art_…`, `alb_…`) is refused there.
+    /// 2026-11-16). The browse pages open by that id; allstarr's reference id (`art_…`, `alb_…`) is refused there.
     /// One that is only on a service carries its older id (`ext-<provider>-artist-…`) in `aliases` instead, which
     /// the same pages open, as they do from search (2026-11-17). A credit made from a name alone has neither.
     struct Ref: Decodable {
@@ -386,7 +386,8 @@ struct BatchTrack: Decodable {
                     glyphURL: connection.allstarrResourceURL($0.glyphUrl)
                 )
             },
-            // The codec names the sound ("AAC", "ALAC"), as v1's details did; a container such as m4a says less.
+            // The codec names the sound ("AAC", "ALAC"), as the retired API's details did; a container such as m4a says
+            // less.
             audio: format.map {
                 AllstarrAudioFacts(
                     codec: $0.codec ?? $0.container, bitDepth: $0.bitDepth,

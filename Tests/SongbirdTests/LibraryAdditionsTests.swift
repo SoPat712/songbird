@@ -164,8 +164,8 @@ struct AllstarrLibraryAdditionsRouteTests {
         #expect(receipt.unit == .song && receipt.state == .notAdded)
     }
 
-    /// v2 lists, adds and cancels on its own routes; a cancellation is a DELETE of the add, with no body.
-    @Test func v2ListsAddsAndCancelsOnItsOwnRoutes() async throws {
+    /// The server lists, adds and cancels on its own routes; a cancellation is a DELETE of the add, with no body.
+    @Test func theServerListsAddsAndCancelsOnItsOwnRoutes() async throws {
         let seen = Mutex<[String]>([])
         let row = #"""
         {"id":"0b0e4a3e-7f0e-4a51-9d0c-3f1c8f1f6a10","itemId":"trk_sZXh0LXNvbmc","requestedItemId":"alb_ZXh0LWFsYnVt","unit":"album",
@@ -270,7 +270,7 @@ struct ItemFactsLibraryAdditionsTests {
         store.use(accountId: nil, connection: nil, capabilities: nil)
     }
 
-    /// A v2 row names its item in v2's spelling; the page holds an older id, which the row lists as an alias. The
+    /// A row names its item in allstarr's spelling; the page holds an older id, which the row lists as an alias. The
     /// state reaches that id, an event naming it moves the same row on, and a list still on its way keeps the event.
     @Test func aRowsStateReachesTheIdsAPageHolds() async throws {
         let store = ItemFactsStore(service: libraryService())
@@ -284,7 +284,7 @@ struct ItemFactsLibraryAdditionsTests {
             #expect(store.libraryState(for: id)?.additionId == "entry")
         }
 
-        // v2's event still carries v1's row: the id the add was asked with.
+        // The event still names the id the add was asked with.
         await store.receive(.libraryAdditionUpdated(id: "entry", itemId: "ext-tapped", state: .added, libraryItemId: "library-copy"))
         #expect(store.libraryAdditions?.count == 1)
         #expect(store.libraryAdditions?.first?.state == .added && store.libraryAdditions?.first?.songs.isEmpty == true)
@@ -300,7 +300,7 @@ struct ItemFactsLibraryAdditionsTests {
         store.use(accountId: nil, connection: nil, capabilities: nil)
     }
 
-    /// With the session's `libraryAdditions`, the store adds and cancels on v2's routes.
+    /// With the session's `libraryAdditions`, the store adds and cancels on the server's routes.
     @Test func theStoreTakesTheRoutesWhereTheServerAnnouncesThem() async throws {
         let seen = Mutex<[String]>([])
         let server = ServerTestSession { request in

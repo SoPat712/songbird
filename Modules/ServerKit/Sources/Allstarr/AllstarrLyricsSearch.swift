@@ -1,8 +1,8 @@
 import Foundation
 import SongbirdModels
 
-/// The library's lyric search on v2 (`GET /allstarr/v1/search/lyrics`, session feature `lyricsSearch`): the matching
-/// lines, each naming its song by a V2Track.
+/// The library's lyric search (`GET /allstarr/v1/search/lyrics`, session feature `lyricsSearch`): the matching
+/// lines, each naming its song by a whole track.
 enum AllstarrLyricsSearch {
     static func request(q: String, limit: Int, connection: JellyfinConnection) throws -> URLRequest {
         var request = URLRequest(url: try connection.url(
@@ -18,7 +18,7 @@ enum AllstarrLyricsSearch {
     /// The hits in the server's order (best first). A hit whose track this build can't read is left out alone.
     static func hits(from data: Data, connection: JellyfinConnection) throws -> [LyricSearchHit] {
         let decoder = JSONDecoder()
-        // V2 tracks carry ISO-8601 dates, as in the Now Playing batch.
+        // allstarr's tracks carry ISO-8601 dates, as in the Now Playing batch.
         decoder.dateDecodingStrategy = .custom { decoder in
             try ServerDateTranscoder().decode(decoder.singleValueContainer().decode(String.self))
         }
@@ -57,7 +57,7 @@ enum AllstarrLyricsSearch {
 
             func hit(connection: JellyfinConnection) -> LyricSearchHit? {
                 guard let track else { return nil }
-                // The id, artist and album the pages open by, as for every v2 song (`BatchTrack.playable`).
+                // The id, artist and album the pages open by, as for every allstarr song (`BatchTrack.playable`).
                 let song = track.playable(connection: connection)
                 let length = line.text.utf16.count
                 return LyricSearchHit(

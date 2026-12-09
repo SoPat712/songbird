@@ -209,8 +209,8 @@ struct LyricsTests {
         #expect(requests.map(\.operationID) == ["GetLyrics"])
     }
 
-    /// allstarr's lyrics are read from their v2 route alone: a server that doesn't announce it gives Jellyfin's lyrics,
-    /// as a plain server does.
+    /// allstarr's lyrics are read from their lyrics route alone: a server that doesn't announce it gives Jellyfin's
+    /// lyrics, as a plain server does.
     @Test func withoutTheLyricsRouteOnlyJellyfinIsAsked() async throws {
         let transport = LyricsTestTransport(replies: [.init(json: jellyfinLyricsFixture)])
         let library = JellyfinLibrary(connection: lyricsConnection(trackLyrics: false), transport: transport)
@@ -241,7 +241,7 @@ struct LyricsTests {
     }
 }
 
-/// A connection to a server that announces a song's lyrics on v2, unless `trackLyrics` is off.
+/// A connection to a server that announces a song's lyrics, unless `trackLyrics` is off.
 private func lyricsConnection(trackLyrics: Bool = true) -> JellyfinConnection {
     JellyfinConnection(
         baseURL: URL(string: "https://music.example/jellyfin")!, authorization: "test-authorization", deviceId: "device-1",

@@ -38,7 +38,7 @@ public actor AllstarrService {
     private var flushing = false
     private var generation: [String: UInt64] = [:]
     private let detailsCoalescing: Duration
-    /// The session for v2's track reads, which don't go through the generated client's transport.
+    /// The session for allstarr's own track reads, which don't go through the generated client's transport.
     let tracksSession: URLSession
     nonisolated let flightScope: AllstarrRequestFlights.Scope
 
@@ -88,8 +88,8 @@ public actor AllstarrService {
         connection.isAllstarr && capabilities?.supports(feature) == true
     }
 
-    /// Mixes come from v2 as a whole (the list, a mix's songs, its cover) or not at all: the list's ids are v2's own,
-    /// and the songs must be the light rows, so the server has to announce both.
+    /// Mixes come from the current API as a whole (the list, a mix's songs, its cover) or not at all: the list's ids
+    /// are allstarr's own, and the songs must be the light rows, so the server has to announce both.
     nonisolated var readsMixes: Bool { supports(.mixes) && supports(.mixRows) }
 
     /// Reads model metadata without downloading the archive; unsupported or disabled servers return nil.
@@ -546,7 +546,7 @@ public actor AllstarrService {
         }
     }
 
-    /// `searchLyrics` on v2 (`AllstarrLyricsSearch`); a 404 is no hits.
+    /// `searchLyrics`'s request (`AllstarrLyricsSearch`); a 404 is no hits.
     private func requestLyricsHits(_ q: String, limit: Int) async throws -> [LyricSearchHit] {
         let request = try AllstarrLyricsSearch.request(q: q, limit: limit, connection: connection)
         let (data, response) = try await connection.securityPolicy.data(for: request, session: .api)

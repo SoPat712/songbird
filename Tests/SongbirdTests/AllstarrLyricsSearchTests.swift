@@ -4,8 +4,8 @@ import SongbirdModels
 import Testing
 
 struct AllstarrLyricsSearchTests {
-    /// v2's hits read as v1's did: a library song by its library id, a service song by its older id, the line with
-    /// its timing and the lines around it, and the stored source.
+    /// The hits read as the retired API's did: a library song by its library id, a service song by its older id, the
+    /// line with its timing and the lines around it, and the stored source.
     @Test func hitsNameTheirSongsByTheIdsPagesOpenBy() throws {
         let hits = try AllstarrLyricsSearch.hits(from: Data(Self.body.utf8), connection: Self.connection())
 
@@ -42,8 +42,7 @@ struct AllstarrLyricsSearchTests {
         #expect(hits.map(\.itemId) == ["ext-deezer-song-1"])
     }
 
-    /// The search asks v2's resource with the line and the limit, signed in as the listener; it stays on v1 until
-    /// timed against it.
+    /// The search asks its resource with the line and the limit, signed in as the listener.
     @Test func theSearchAsksItsResource() throws {
         let request = try AllstarrLyricsSearch.request(q: "brand new", limit: 20, connection: Self.connection())
         let url = try #require(request.url)

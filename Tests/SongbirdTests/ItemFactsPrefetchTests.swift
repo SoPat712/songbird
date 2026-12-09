@@ -204,7 +204,7 @@ struct ItemFactsPrefetchTests {
     }
 }
 
-/// Songs' facts for these tests, answered by v2's facts read.
+/// Songs' facts for these tests, answered by the facts read.
 private final class FactsPrefetchTransport: Sendable {
     let server: AllstarrTestServer
     private let state: FactsPrefetchState

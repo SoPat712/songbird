@@ -1,9 +1,9 @@
 import Foundation
 import SongbirdModels
 
-/// The listener's mixes on v2 (`GET /allstarr/v1/mixes` and `…/mixes/{id}/rows`), in place of v1's `mixes` and
-/// `mixes/{id}/items`. A mix's id is v2's own (`mix_<32 hex>`); the routes take the older dashed spelling too, which
-/// a queue or a page saved before the move still holds (`AllstarrMixID`).
+/// The listener's mixes (`GET /allstarr/v1/mixes` and `…/mixes/{id}/rows`), in place of the retired API's `mixes` and
+/// `mixes/{id}/items`. A mix's id is allstarr's own (`mix_<32 hex>`); the routes take the older dashed spelling too,
+/// which a queue or a page saved before the move still holds (`AllstarrMixID`).
 enum AllstarrMixes {
     static func listRequest(timeZoneId: String?, connection: JellyfinConnection) throws -> URLRequest {
         request(try connection.url(
@@ -25,7 +25,7 @@ enum AllstarrMixes {
                 itemCount: row.itemCount, duration: Double(row.durationMs) / 1_000,
                 updatedAt: row.updatedAt.flatMap { try? ServerDateTranscoder().decode($0) },
                 coverURL: resource(row.coverUrl, connection), inApps: row.inApps ?? false,
-                // v2's `playlistId` is its own `pl_` id; the playlist page opens by the media server's.
+                // `playlistId` is allstarr's own `pl_` id; the playlist page opens by the media server's.
                 playlistId: row.playlistLibraryId,
                 artworkURLs: row.artworkUrls.map { $0.compactMap { resource($0, connection) } },
                 section: row.section, source: row.source, sourcePlaylistId: row.sourcePlaylistId
@@ -33,9 +33,9 @@ enum AllstarrMixes {
         }
     }
 
-    /// A mix's songs in its order, as the ids the app plays and browses by. They come as light rows: v2's whole
-    /// tracks (`…/mixes/{id}/tracks`) took 379–402 ms for a mix that v1 listed in 2–4 ms (Allstarr, 2026-11-19), so
-    /// Allstarr added rows that carry what a list row and the player need and no more. Marks and play counts come
+    /// A mix's songs in its order, as the ids the app plays and browses by. They come as light rows: whole tracks
+    /// (`…/mixes/{id}/tracks`) took 379–402 ms for a mix that the retired API listed in 2–4 ms (Allstarr, 2026-11-19),
+    /// so Allstarr added rows that carry what a list row and the player need and no more. Marks and play counts come
     /// from the facts route, as on every other list.
     static func rows(from data: Data, connection: JellyfinConnection) throws -> [PlayableTrack] {
         try JSONDecoder().decode(RowsAnswer.self, from: data).rows.compactMap(\.value).map { row in
@@ -45,7 +45,8 @@ enum AllstarrMixes {
                 artistId: row.artists.first?.pageID, album: row.album?.name, albumId: row.album?.pageID,
                 duration: row.durationMs.map { Double($0) / 1_000 },
                 artworkURL: resource(row.artwork?.url, connection)
-                    // A library song whose row names no cover has its album's, else its own, as v1's items did.
+                    // A library song whose row names no cover has its album's, else its own, as the retired API's items
+                    // did.
                     ?? (row.album?.libraryId ?? row.libraryItemId).flatMap {
                         try? connection.url(path: ["Items", $0, "Images", "Primary"], query: [
                             URLQueryItem(name: "fillWidth", value: "600"), URLQueryItem(name: "quality", value: "90"),
@@ -115,7 +116,8 @@ enum AllstarrMixes {
 }
 
 extension AllstarrService {
-    /// Sends a v2 read and gives its body, with the errors the generated client's calls give.
+    /// Sends one of allstarr's reads outside the generated client and gives its body, with the errors the generated
+    /// client's calls give.
     nonisolated func readData(for request: URLRequest, session: URLSession) async throws -> Data {
         try Task.checkCancellation()
         let policy = connection.securityPolicy

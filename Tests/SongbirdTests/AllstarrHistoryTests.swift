@@ -7,8 +7,8 @@ import Synchronization
 import Testing
 
 struct AllstarrHistoryTests {
-    /// v2's light rows: each play carries the ids its song plays by and its pages open by.
-    @Test func v2RowsNameASongByTheIdsItPlaysAndOpensBy() throws {
+    /// The light rows: each play carries the ids its song plays by and its pages open by.
+    @Test func rowsNameASongByTheIdsItPlaysAndOpensBy() throws {
         let answer = try JSONDecoder().decode(AllstarrHistoryRowsAnswer.self, from: Data(Self.historyJSON.utf8))
         let plays = answer.plays.map { $0.play(connection: historyConnection()) }
 
@@ -33,7 +33,7 @@ struct AllstarrHistoryTests {
         #expect((client != nil) == (isAllstarr && feature == true))
     }
 
-    /// History is read only as v2's light rows: a server that announces history without them has none to read.
+    /// History is read only as light rows: a server that announces history without them has none to read.
     @Test(arguments: [["stats": true], ["history": true]])
     func anUnadvertisedHistoryFeatureIsUnavailable(features: [String: Bool]) {
         let client = AllstarrHistory(

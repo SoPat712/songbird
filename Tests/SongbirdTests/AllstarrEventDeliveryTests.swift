@@ -25,7 +25,7 @@ struct AllstarrEventDeliveryTests {
         #expect(received.contains(.lyricsUpdated(itemId: "song-199", revision: .init(personal: nil, household: nil))))
     }
 
-    /// v2's stream: a dropped connection resumes from the last frame it read and is sent what it missed, so
+    /// The event stream: a dropped connection resumes from the last frame it read and is sent what it missed, so
     /// nothing is reloaded; a cursor too old to replay from is answered with "resync", which reloads.
     @Test func aStreamResumesFromItsCursorInsteadOfReloading() async throws {
         let cursors = Mutex<[String?]>([])
