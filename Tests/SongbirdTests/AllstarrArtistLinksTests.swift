@@ -191,7 +191,7 @@ private func linksTestConnection(_ server: ServerTestSession) -> JellyfinConnect
 }
 
 private func linksTestCapabilities(_ supportsLinks: Bool) -> AllstarrCapabilities {
-    AllstarrCapabilities(serverVersion: "1", apiVersion: 1, features: ["v2ArtistLinks": supportsLinks])
+    AllstarrCapabilities(serverVersion: "1", apiVersion: 1, features: ["artistLinks": supportsLinks])
 }
 
 private func linksResponse(_ request: URLRequest, status: Int) throws -> HTTPURLResponse {

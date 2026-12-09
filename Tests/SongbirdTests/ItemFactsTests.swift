@@ -19,7 +19,7 @@ struct ItemFactsStoreTests {
             """#
         }
         let capabilities = AllstarrCapabilities(
-            serverVersion: "2", apiVersion: 2, features: ["v2TracksFacts": true, "playCounts": feature]
+            serverVersion: "2", apiVersion: 2, features: ["tracksFacts": true, "playCounts": feature]
         )
         let store = ItemFactsStore(service: itemFactsStoreService(transport, capabilities: capabilities))
         let jellyfinDate = Date(timeIntervalSince1970: 100)
@@ -89,7 +89,7 @@ struct ItemFactsStoreTests {
             return #"{"sources":[],"chosen":{"sourceId":"\#(selectedID)","layer":"personal"},"revision":{"personal":{"id":"pin","revision":\#(request.number)},"household":null}}"#
         }
         let capabilities = AllstarrCapabilities(
-            serverVersion: "2", apiVersion: 2, features: ["lyricsSources": true, "v2LyricsSources": true]
+            serverVersion: "2", apiVersion: 2, features: ["lyricsSources": true]
         )
         let store = ItemFactsStore(service: itemFactsStoreService(transport, capabilities: capabilities))
         await store.loadSupplemental(for: "song")
@@ -124,7 +124,7 @@ struct ItemFactsStoreTests {
             credentialGeneration: UUID()
         )
         let capabilities = AllstarrCapabilities(
-            serverVersion: "2", apiVersion: 2, features: ["lyricsSources": true, "v2LyricsSources": true]
+            serverVersion: "2", apiVersion: 2, features: ["lyricsSources": true]
         )
         let store = ItemFactsStore(
             service: itemFactsStoreService(transport, connection: connection, capabilities: capabilities)
@@ -315,7 +315,7 @@ struct ItemFactsStoreTests {
             iconUrl: "/allstarr/v1/providers/jellyfin/icon", glyphUrl: nil
         )
         let capabilities = AllstarrCapabilities(
-            serverVersion: "2", apiVersion: 2, features: ["v2TracksFacts": true], library: library
+            serverVersion: "2", apiVersion: 2, features: ["tracksFacts": true], library: library
         )
         let store = ItemFactsStore(service: itemFactsStoreService(transport, capabilities: capabilities))
         store.request(["song"])
@@ -493,7 +493,7 @@ struct ItemFactsStoreTests {
     @Test func resyncRequestsRecentDemandAndPlaybackInsteadOfCachedHistory() async throws {
         let transport = ItemFactsStoreTransport { try itemFactsStoreResponse($0.ids) }
         let capabilities = AllstarrCapabilities(
-            serverVersion: "2", apiVersion: 2, features: ["v2TracksFacts": true]
+            serverVersion: "2", apiVersion: 2, features: ["tracksFacts": true]
         )
         let store = ItemFactsStore(service: itemFactsStoreService(transport, capabilities: capabilities), cacheLimit: 512)
         store.setCurrentItem("playing")
@@ -626,7 +626,7 @@ private func itemFactsStoreConnection(_ transport: ItemFactsStoreTransport) -> J
 private let itemFactsStoreCapabilities = AllstarrCapabilities(
     serverVersion: "2", apiVersion: 2,
     features: Dictionary(uniqueKeysWithValues: AllstarrCapabilities.Feature.allCases
-        .filter { !allstarrOwnReaderFeatures.contains($0) || $0 == .v2TracksFacts }.map { ($0.rawValue, true) })
+        .filter { !allstarrOwnReaderFeatures.contains($0) || $0 == .tracksFacts }.map { ($0.rawValue, true) })
 )
 
 private func itemFactsStoreService(

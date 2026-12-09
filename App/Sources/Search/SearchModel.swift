@@ -147,12 +147,12 @@ final class SearchModel {
                 #else
                 let fakesServices = false
                 #endif
-                let asksServices = fakesServices || capabilities?.supports(.v2LyricsSearchServices) == true
+                let asksServices = fakesServices || capabilities?.supports(.lyricsSearchServices) == true
                 isSearchingLyricServices = asksServices
                 awaitsServiceLyrics = asksServices
                 // Finding what each song plays is most of the services' time, so a server that can gives the
                 // songs first and the rows show while that goes on.
-                let asksTwice = fakesServices || capabilities?.supports(.v2LyricsSearchServicesResolve) == true
+                let asksTwice = fakesServices || capabilities?.supports(.lyricsSearchServicesResolve) == true
                 let early: (@MainActor @Sendable (ServiceLyricSearch) -> Void)?
                 if asksTwice {
                     early = { [weak self] songs in
@@ -198,7 +198,7 @@ final class SearchModel {
                 serviceLyricHits = found?.hits ?? []
                 lyricServicesUnavailable = found?.unavailable ?? []
                 isSearchingLyricServices = false
-            } else if let jellyfin = connection.jellyfin, connection.isAllstarr, capabilities?.supports(.v2Search) == true {
+            } else if let jellyfin = connection.jellyfin, connection.isAllstarr, capabilities?.supports(.search) == true {
                 let search = AllstarrSearchStream(connection: jellyfin)
                 streamedResults = SearchStreamResults(requestID: request)
                 snapshotCoalescer = RankedSearchCoalescer { [weak self] state in

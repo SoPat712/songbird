@@ -60,7 +60,7 @@ struct AllstarrEventDeliveryTests {
             connection: JellyfinConnection(
                 baseURL: server.address, authorization: "test-token", deviceId: "device", userId: "listener", isAllstarr: true
             ),
-            capabilities: AllstarrCapabilities(serverVersion: "2", apiVersion: 2, features: ["v2Events": true])
+            capabilities: AllstarrCapabilities(serverVersion: "2", apiVersion: 2, features: ["events": true])
         ), session: server.session)
         let stream = events.events()
         events.start()
@@ -109,7 +109,7 @@ struct AllstarrEventDeliveryTests {
             connection: JellyfinConnection(
                 baseURL: server.address, authorization: "test-token", deviceId: "device", userId: "listener", isAllstarr: true
             ),
-            capabilities: AllstarrCapabilities(serverVersion: "2", apiVersion: 2, features: ["events": true, "v2Events": true])
+            capabilities: AllstarrCapabilities(serverVersion: "2", apiVersion: 2, features: ["events": true])
         ), session: server.session)
         let stream = events.events()
         events.start()
@@ -155,6 +155,6 @@ private func eventDeliverySource() -> AllstarrEvents {
             baseURL: URL(string: "https://music.example")!, authorization: "test-token",
             deviceId: "device", userId: "listener", isAllstarr: true
         ),
-        capabilities: AllstarrCapabilities(serverVersion: "2", apiVersion: 2, features: ["v2Events": true])
+        capabilities: AllstarrCapabilities(serverVersion: "2", apiVersion: 2, features: ["events": true])
     ))
 }

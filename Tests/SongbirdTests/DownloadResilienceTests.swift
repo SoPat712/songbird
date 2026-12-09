@@ -389,7 +389,7 @@ private struct ResolvedDownloadFixture: Sendable {
         self.database = database
         // Where the account manager keeps what the server last announced.
         try database.setSetting(
-            AllstarrCapabilities(serverVersion: "2", apiVersion: 2, features: ["v2ResumableDownloads": true]),
+            AllstarrCapabilities(serverVersion: "2", apiVersion: 2, features: ["resumableDownloads": true]),
             forKey: "allstarrCapabilities.\(accountId.uuidString)"
         )
         let directory = FileManager.default.temporaryDirectory

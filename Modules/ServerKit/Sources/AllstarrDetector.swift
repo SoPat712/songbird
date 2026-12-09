@@ -64,37 +64,22 @@ struct AllstarrSession: Decodable {
         libraryAdditions = try? fields.decodeIfPresent(AllstarrCapabilities.LibraryAdditions.self, forKey: .libraryAdditions)
     }
 
-    /// The name a v2 feature has in the app's capability map: "myLibraries" is "v2MyLibraries".
-    static func capabilityKey(for name: String) -> String {
-        guard let first = name.first else { return "" }
-        return "v2" + first.uppercased() + name.dropFirst()
-    }
-
-    /// The app's capability map: each session feature under its `v2` key, and the older feature names the app still
-    /// asks about answered from them. Where an older name had a flag of its own, the v2 feature that carries the same
-    /// thing stands for it: rich lyrics come with lyric sources or the lyrics route, play counts with the facts.
-    /// `playActivity` was an admin page and has no listener API on v2; v2's titles carry no markers to turn off; v2 has
-    /// no one-time dashboard link (`dashboardLink`), only the dashboard's address.
+    /// The app's capability map: the session's features under their own names, and the older names the app still asks
+    /// about answered from them, where another feature carries the same thing: rich lyrics come with lyric sources or
+    /// the lyrics route, play counts with the facts. `playActivity` was an admin page and has no listener API; the
+    /// server's titles carry no markers to turn off; it has no one-time dashboard link (`dashboardLink`), only the
+    /// dashboard's address.
     var capabilities: AllstarrCapabilities {
         func on(_ names: String...) -> Bool { names.contains { features[$0] == true } }
-        let named: [(AllstarrCapabilities.Feature, Bool)] = [
-            (.titleMarkers, true), (.itemDetails, on("tracksFacts", "trackFacts")), (.playback, on("playback")),
-            (.lyricsRich, on("trackLyrics", "lyricsSources")), (.lyricsSources, on("lyricsSources")),
-            (.lyricsVersions, on("lyricsSources")), (.fixesMatch, on("trackMatch")), (.reports, on("reports")),
-            (.mixes, on("mixes")), (.releases, on("releases")), (.follow, on("artistFollow")),
-            (.lyricsSearch, on("lyricsSearch")), (.searchStream, on("search")), (.searchStreamRanked, on("search")),
-            (.searchStreamRankedLibrary, on("search")), (.events, on("events")), (.appearances, on("appearances")),
-            (.similarAlbums, on("similarAlbums")), (.libraryAdditions, on("libraryAdditions")), (.stats, on("stats")),
-            (.taste, on("taste")), (.history, on("history")), (.playCounts, on("tracksFacts", "trackFacts")),
-            (.playActivity, false), (.historyImports, on("historyImports")), (.historyRecheck, on("historyRecheck")),
-            (.dashboardLink, false), (.preferences, on("preferences")), (.karaokeModel, on("karaokeModel")),
+        let older: [(AllstarrCapabilities.Feature, Bool)] = [
+            (.titleMarkers, true), (.itemDetails, on("tracksFacts", "trackFacts")),
+            (.lyricsRich, on("trackLyrics", "lyricsSources")), (.lyricsVersions, on("lyricsSources")),
+            (.fixesMatch, on("trackMatch")), (.follow, on("artistFollow")), (.searchStream, on("search")),
+            (.searchStreamRanked, on("search")), (.searchStreamRankedLibrary, on("search")),
+            (.playCounts, on("tracksFacts", "trackFacts")), (.playActivity, false), (.dashboardLink, false),
         ]
-        var all = Dictionary(uniqueKeysWithValues: named.map { ($0.0.rawValue, $0.1) })
-        all["sound"] = on("sound")
-        for (name, isOn) in features {
-            let key = Self.capabilityKey(for: name)
-            if !key.isEmpty { all[key] = isOn }
-        }
+        var all = features
+        for (feature, isOn) in older { all[feature.rawValue] = isOn }
         return AllstarrCapabilities(
             serverVersion: serverVersion ?? "", apiVersion: 2, features: all, library: library,
             libraryAdditions: libraryAdditions, dashboard: dashboard, build: build

@@ -725,7 +725,7 @@ private final class AlbumModel {
         if detail != nil, featuredOn == nil {
             let playlists = await ScreenResponseCache.load([PlaylistAppearance].self, accountID: accountID, key: "album-featured-on:\(id)")
             var appearances: [AllstarrAppearance]?
-            if Self.supports(.v2AlbumAppearances, connection: connection, capabilities: capabilities) {
+            if Self.supports(.albumAppearances, connection: connection, capabilities: capabilities) {
                 appearances = await ScreenResponseCache.load([AllstarrAppearance].self, accountID: accountID, key: "album-appearances:\(id)")
             }
             guard generation == request, !Task.isCancelled else { return }
@@ -840,13 +840,13 @@ private final class AlbumModel {
         // join Featured on when it finishes. With allstarr, its appearances answer in one request: its synced
         // playlists each cost the server dozens of service lookups to read (allstarr, 2026-11-08), so there's no scan
         // until its playlist kinds let Songbird read only the listener's own Jellyfin playlists.
-        let usesAppearances = Self.supports(.v2AlbumAppearances, connection: connection, capabilities: capabilities)
+        let usesAppearances = Self.supports(.albumAppearances, connection: connection, capabilities: capabilities)
         let scan = Task { usesAppearances ? [] : try? await library.playlists(featuringAlbum: id) }
         let appearances = await allstarrAppearances
         let early = await Self.value(of: scan, within: .seconds(2))
         guard generation == request, !Task.isCancelled else { return }
         showFeatured(appearances: appearances, playlists: early)
-        if let appearances, Self.supports(.v2AlbumAppearances, connection: connection, capabilities: capabilities) {
+        if let appearances, Self.supports(.albumAppearances, connection: connection, capabilities: capabilities) {
             await ScreenResponseCache.save(appearances, accountID: accountID, key: "album-appearances:\(id)")
         }
         let albums = await similar

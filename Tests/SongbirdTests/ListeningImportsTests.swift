@@ -86,7 +86,7 @@ struct ListeningImportsTests {
     @Test(arguments: [nil, false, true] as [Bool?], [false, true])
     func importsRequireTheFeatureAndAllstarr(feature: Bool?, isAllstarr: Bool) {
         let capabilities = feature.map {
-            AllstarrCapabilities(serverVersion: "2", apiVersion: 2, features: ["v2HistoryImports": $0])
+            AllstarrCapabilities(serverVersion: "2", apiVersion: 2, features: ["historyImports": $0])
         }
         let client = AllstarrHistoryImports(
             connection: importsConnection(URL(string: "https://music.example")!, isAllstarr: isAllstarr),
@@ -108,7 +108,7 @@ private func importsConnection(_ baseURL: URL, isAllstarr: Bool = true) -> Jelly
 }
 
 private func importsCapabilities(recheck: Bool = true) -> AllstarrCapabilities {
-    AllstarrCapabilities(serverVersion: "2", apiVersion: 2, features: ["v2HistoryImports": true, "v2HistoryRecheck": recheck])
+    AllstarrCapabilities(serverVersion: "2", apiVersion: 2, features: ["historyImports": true, "historyRecheck": recheck])
 }
 
 private func importsResponse(_ request: URLRequest, body: String) throws -> (HTTPURLResponse, Data) {

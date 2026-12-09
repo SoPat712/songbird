@@ -138,8 +138,8 @@ struct NowPlayingBatchFallbackTests {
         let capabilities = AllstarrCapabilities(
             serverVersion: "2", apiVersion: 2,
             features: [
-                "v2Tracks": batch, "v2Batch": batch, "v2TracksFacts": true, "lyricsRich": true, "v2TrackLyrics": true,
-                "lyricsSources": true, "v2LyricsSources": true, "v2TrackMatch": true,
+                "tracks": batch, "batch": batch, "tracksFacts": true, "lyricsRich": true, "trackLyrics": true,
+                "lyricsSources": true, "trackMatch": true,
             ]
         )
         let service = AllstarrService(

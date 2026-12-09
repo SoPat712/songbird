@@ -64,7 +64,7 @@ struct DownloadsSettingsView: View {
         }
         .task(id: accounts.currentAccountId) {
             librarySize = nil
-            if accounts.currentCapabilities?.supports(.v2LibrarySize) == true, let connection = accounts.currentConnection {
+            if accounts.currentCapabilities?.supports(.librarySize) == true, let connection = accounts.currentConnection {
                 let size = try? await AllstarrLibrarySize.read(connection: connection)
                 if !Task.isCancelled { librarySize = size }
             }

@@ -23,7 +23,7 @@ struct SearchArtistLinkMenu: ViewModifier {
 
     private var service: AllstarrService? {
         guard let accounts, let connection = accounts.currentConnection,
-              accounts.currentCapabilities?.supports(.v2ArtistLinks) == true else { return nil }
+              accounts.currentCapabilities?.supports(.artistLinks) == true else { return nil }
         return AllstarrService(connection: connection, capabilities: accounts.currentCapabilities)
     }
 

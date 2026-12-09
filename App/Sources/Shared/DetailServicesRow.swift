@@ -149,7 +149,7 @@ struct DetailServicesRow: View {
             }
             guard kind == .artist, let linksArtistID,
                   accounts?.currentMusicConnection?.isAllstarr == true,
-                  request.capabilities?.supports(.v2ArtistLinks) == true,
+                  request.capabilities?.supports(.artistLinks) == true,
                   let connection = accounts?.currentConnection else { return }
             do {
                 let links = try await AllstarrService(connection: connection, capabilities: request.capabilities)

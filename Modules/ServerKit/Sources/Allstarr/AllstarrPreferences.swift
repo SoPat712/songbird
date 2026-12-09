@@ -28,7 +28,7 @@ public struct AllstarrPreferencesClient: Sendable {
     private let path = "allstarr/v1/me/preferences"
 
     public init?(connection: JellyfinConnection, capabilities: AllstarrCapabilities?, session: URLSession = .api) {
-        guard let capabilities, capabilities.supports(.v2Preferences) else { return nil }
+        guard let capabilities, capabilities.supports(.preferences) else { return nil }
         client = AllstarrJSONClient(connection: connection, session: session)
     }
 

@@ -27,7 +27,7 @@ struct AllstarrHistoryTests {
 
     @Test(arguments: [nil, false, true] as [Bool?], [false, true])
     func clientRequiresHistoryOnAnAllstarrConnection(feature: Bool?, isAllstarr: Bool) {
-        let capabilities = feature.map { AllstarrCapabilities(serverVersion: "2", apiVersion: 2, features: ["v2HistoryRows": $0]) }
+        let capabilities = feature.map { AllstarrCapabilities(serverVersion: "2", apiVersion: 2, features: ["historyRows": $0]) }
         let client = AllstarrHistory(connection: historyConnection(isAllstarr: isAllstarr), capabilities: capabilities)
 
         #expect((client != nil) == (isAllstarr && feature == true))
@@ -290,7 +290,7 @@ struct AllstarrHistoryTests {
 }
 
 private let historyCapabilities = AllstarrCapabilities(
-    serverVersion: "2", apiVersion: 2, features: ["history": true, "v2HistoryRows": true]
+    serverVersion: "2", apiVersion: 2, features: ["history": true, "historyRows": true]
 )
 
 private func historyConnection(baseURL: URL = URL(string: "https://music.example/jellyfin")!, isAllstarr: Bool = true) -> JellyfinConnection {

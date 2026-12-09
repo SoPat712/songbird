@@ -121,9 +121,9 @@ struct AllstarrServiceTests {
         #expect(await transport.requests.isEmpty)
     }
 
-    /// allstarr's calls go to its v2 routes only. A server whose session gives the older feature names without
-    /// their v2 routes is asked nothing, and each feature is unavailable, as on a plain Jellyfin server.
-    @Test func olderFeatureNamesWithoutTheirV2RoutesNeverRequest() async throws {
+    /// The older feature names stand only for what the session's own features announce: on by themselves they ask
+    /// nothing, and each feature is unavailable, as on a plain Jellyfin server.
+    @Test func olderFeatureNamesAloneNeverRequest() async throws {
         let transport = AllstarrTestTransport { request in
             Issue.record("asked \(request.request.path ?? "")")
             return .json("{}")
@@ -132,10 +132,12 @@ struct AllstarrServiceTests {
             Issue.record("asked \(request.request.url?.path(percentEncoded: false) ?? "")")
             return .facts([])
         }
+        let olderNames: [AllstarrCapabilities.Feature] = [
+            .titleMarkers, .itemDetails, .lyricsRich, .lyricsVersions, .fixesMatch, .follow, .searchStream,
+            .searchStreamRanked, .searchStreamRankedLibrary, .playCounts, .playActivity, .dashboardLink,
+        ]
         let older = AllstarrCapabilities(
-            serverVersion: "2", apiVersion: 2,
-            features: Dictionary(uniqueKeysWithValues: AllstarrCapabilities.Feature.allCases
-                .filter { !$0.rawValue.hasPrefix("v2") }.map { ($0.rawValue, true) })
+            serverVersion: "2", apiVersion: 2, features: Dictionary(uniqueKeysWithValues: olderNames.map { ($0.rawValue, true) })
         )
         let service = AllstarrService(
             connection: server.connection, capabilities: older, transport: transport, session: server.session
@@ -680,7 +682,7 @@ private extension AllstarrTestServer {
     func service() -> AllstarrService {
         AllstarrService(
             connection: connection, capabilities: AllstarrCapabilities(
-                serverVersion: "2", apiVersion: 2, features: ["v2TracksFacts": true]
+                serverVersion: "2", apiVersion: 2, features: ["tracksFacts": true]
             ),
             transport: AllstarrTestTransport { request in
                 Issue.record("asked the generated client for \(request.operationID)")

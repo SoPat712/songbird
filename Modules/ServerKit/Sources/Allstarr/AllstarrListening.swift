@@ -14,9 +14,9 @@ public struct AllstarrListening: Sendable {
         client = AllstarrJSONClient(connection: connection, session: session)
     }
 
-    public var supportsStats: Bool { connection.isAllstarr && capabilities?.supports(.v2Stats) == true }
-    public var supportsTaste: Bool { connection.isAllstarr && capabilities?.supports(.v2Taste) == true }
-    public var supportsSound: Bool { connection.isAllstarr && capabilities?.supports(.v2Sound) == true }
+    public var supportsStats: Bool { connection.isAllstarr && capabilities?.supports(.stats) == true }
+    public var supportsTaste: Bool { connection.isAllstarr && capabilities?.supports(.taste) == true }
+    public var supportsSound: Bool { connection.isAllstarr && capabilities?.supports(.sound) == true }
 
     /// The listener's stats for `period`. `year` picks the calendar year for `.year`, which is also a Recap; days
     /// and hours follow `timeZone`. Nil when the server doesn't offer stats.

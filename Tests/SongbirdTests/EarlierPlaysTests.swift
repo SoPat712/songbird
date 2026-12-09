@@ -130,7 +130,7 @@ struct EarlierPlaysTests {
             deviceId: "device", userId: "user", isAllstarr: true
         )
         try database.setSetting(
-            AllstarrCapabilities(serverVersion: "2", apiVersion: 2, features: ["v2DatedPlays": true]),
+            AllstarrCapabilities(serverVersion: "2", apiVersion: 2, features: ["datedPlays": true]),
             forKey: "allstarrCapabilities.\(accountId.uuidString)"
         )
         let transport = DatedPlayTransport()
@@ -156,7 +156,7 @@ struct EarlierPlaysTests {
             deviceId: "device", userId: "user", isAllstarr: true
         )
         try database.setSetting(
-            AllstarrCapabilities(serverVersion: "2", apiVersion: 2, features: ["v2DatedPlays": true]),
+            AllstarrCapabilities(serverVersion: "2", apiVersion: 2, features: ["datedPlays": true]),
             forKey: "allstarrCapabilities.\(accountId.uuidString)"
         )
         let transport = DatedPlayTransport()
@@ -189,7 +189,7 @@ struct EarlierPlaysTests {
             deviceId: "device", userId: "user", isAllstarr: true
         )
         try database.setSetting(
-            AllstarrCapabilities(serverVersion: "2", apiVersion: 2, features: ["v2DatedPlays": true]),
+            AllstarrCapabilities(serverVersion: "2", apiVersion: 2, features: ["datedPlays": true]),
             forKey: "allstarrCapabilities.\(accountId.uuidString)"
         )
         let transport = DatedPlayTransport()
@@ -221,7 +221,7 @@ struct EarlierPlaysTests {
             deviceId: "device", userId: "user", isAllstarr: true
         )
         try database.setSetting(
-            AllstarrCapabilities(serverVersion: "2", apiVersion: 2, features: ["v2DatedPlays": true]),
+            AllstarrCapabilities(serverVersion: "2", apiVersion: 2, features: ["datedPlays": true]),
             forKey: "allstarrCapabilities.\(accountId.uuidString)"
         )
         let transport = DatedPlayTransport()
@@ -275,7 +275,7 @@ struct EarlierPlaysTests {
             deviceId: "device", userId: "user", isAllstarr: true
         )
         try database.setSetting(
-            AllstarrCapabilities(serverVersion: "2", apiVersion: 2, features: ["v2DatedPlays": true]),
+            AllstarrCapabilities(serverVersion: "2", apiVersion: 2, features: ["datedPlays": true]),
             forKey: "allstarrCapabilities.\(accountId.uuidString)"
         )
         let transport = DatedPlayTransport()

@@ -330,9 +330,9 @@ struct AllstarrSearchStreamTests {
         #expect(await probe.rejected >= 1)
     }
 
-    private static let capabilities = AllstarrCapabilities(serverVersion: "test", apiVersion: 2, features: ["v2Search": true])
+    private static let capabilities = AllstarrCapabilities(serverVersion: "test", apiVersion: 2, features: ["search": true])
     private static let libraryCapabilities = AllstarrCapabilities(
-        serverVersion: "test", apiVersion: 2, features: ["v2Search": true],
+        serverVersion: "test", apiVersion: 2, features: ["search": true],
         library: .init(id: "jellyfin", name: "Jellyfin", iconUrl: "/allstarr/v1/providers/jellyfin/icon", glyphUrl: nil)
     )
 

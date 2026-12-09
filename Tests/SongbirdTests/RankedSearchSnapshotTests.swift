@@ -165,7 +165,7 @@ struct RankedSearchSnapshotTests {
         #expect(await probe.libraries == 1)
     }
 
-    private static let capabilities = AllstarrCapabilities(serverVersion: "test", apiVersion: 2, features: ["v2Search": true])
+    private static let capabilities = AllstarrCapabilities(serverVersion: "test", apiVersion: 2, features: ["search": true])
 
     /// A service artist hit, opening by its older `ext-` id.
     private static func artist(_ name: String) -> String {

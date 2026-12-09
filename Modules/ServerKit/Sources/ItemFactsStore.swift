@@ -577,7 +577,7 @@ public final class ItemFactsStore {
         let version = generation
         let task = Task { [weak self] in
             let snapshot: NowPlayingBatchSnapshot?
-            if service.supports(.v2Tracks), service.supports(.v2Batch) {
+            if service.supports(.tracks), service.supports(.batch) {
                 snapshot = await AllstarrNowPlayingLoader.shared.snapshot(for: itemId, connection: service.connection)
             } else {
                 snapshot = nil
@@ -1199,7 +1199,7 @@ public final class ItemFactsStore {
                     let start = ContinuousClock.now
                     #endif
                     var values: [String: ItemFacts] = [:]
-                    if service.supports(.v2Tracks), service.supports(.v2Batch) {
+                    if service.supports(.tracks), service.supports(.batch) {
                         for id in batch {
                             let snapshot = await AllstarrNowPlayingLoader.shared.snapshot(for: id, connection: service.connection)
                             values[id] = snapshot?.facts
@@ -1271,7 +1271,7 @@ public final class ItemFactsStore {
         playbackTask?.cancel()
         let request = UUID()
         playbackRequest = request
-        guard let service, service.supports(.v2PlaybackRequestStatus), let itemId = currentItemId else { return }
+        guard let service, service.supports(.playbackRequestStatus), let itemId = currentItemId else { return }
         let version = generation
         let session = playbackSession
         playbackTask = Task { [weak self] in
@@ -1337,7 +1337,7 @@ extension ItemFactsStore {
     /// on its way, so what the page shows is never older than what was last asked for.
     public func refreshLibraryAdditions() async {
         await libraryRestorationTask?.value
-        guard let service, service.supports(.v2LibraryAdditions) else { return }
+        guard let service, service.supports(.libraryAdditions) else { return }
         let routes = libraryAdditionRoutes(service)
         let version = generation
         let load = UUID()
@@ -1391,7 +1391,7 @@ extension ItemFactsStore {
         _ itemId: String, unit: AllstarrLibraryUnit, note: String? = nil
     ) async throws -> AllstarrLibraryAdditionReceipt? {
         await libraryRestorationTask?.value
-        guard let service, service.supports(.v2LibraryAdditions), !itemId.isEmpty else { return nil }
+        guard let service, service.supports(.libraryAdditions), !itemId.isEmpty else { return nil }
         // While adding isn't set up the server refuses every add with this sentence, so none is sent: the listener
         // is told what to do instead (adds failed all day on an unconfirmed naming pattern, 2026-11-19).
         if let setup = service.capabilities?.libraryAdditions?.setupNeeded?.trimmingCharacters(in: .whitespacesAndNewlines),
@@ -1449,7 +1449,7 @@ extension ItemFactsStore {
     /// to having nothing asked, and the list loads again to show what allstarr kept.
     public func cancelLibraryAddition(_ addition: AllstarrLibraryAddition) async throws {
         await libraryRestorationTask?.value
-        guard let service, service.supports(.v2LibraryAdditions) else { return }
+        guard let service, service.supports(.libraryAdditions) else { return }
         let version = generation
         let receipt: AllstarrLibraryAdditionReceipt
         do {
@@ -1599,7 +1599,7 @@ extension ItemFactsStore {
     /// Loads the adds and requests once per account while Songbird is in the foreground, so a song asked for
     /// yesterday shows as requested. A reconnect that may have missed events, or a failed load, loads again.
     private func loadLibraryAdditionsIfNeeded() {
-        guard active, !libraryAdditionsRequested, service?.supports(.v2LibraryAdditions) == true else { return }
+        guard active, !libraryAdditionsRequested, service?.supports(.libraryAdditions) == true else { return }
         libraryAdditionsRequested = true
         Task { [weak self] in await self?.refreshLibraryAdditions() }
     }

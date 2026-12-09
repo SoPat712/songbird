@@ -23,7 +23,7 @@ public extension AllstarrService {
     func lyricsTranslation(
         trackId: String, to language: String, session: URLSession = .api
     ) async throws -> AllstarrLyricsTranslation? {
-        guard supports(.v2LyricsTranslation) else { return nil }
+        guard supports(.lyricsTranslation) else { return nil }
         try Task.checkCancellation()
         var request = URLRequest(url: try connection.url(
             path: ["allstarr", "v1", "tracks", trackId, "lyrics", "translation"],

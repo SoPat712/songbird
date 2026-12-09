@@ -903,7 +903,7 @@ public final class AccountManager {
             credentialGeneration: credentialGenerations[accountId],
             musicLibraryIds: account.musicLibraries.map(\.id),
             hiddenPlaylistIds: hiddenPlaylists.ids(for: accountId),
-            allstarrTrackLyrics: capabilities[accountId]?.supports(.v2TrackLyrics) == true,
+            allstarrTrackLyrics: capabilities[accountId]?.supports(.trackLyrics) == true,
             customHeaders: customHeaders(for: accountId)
         )
     }
@@ -961,7 +961,7 @@ public final class AccountManager {
 
     /// Whether allstarr keeps this account's library choice, so Autoplay, mixes and other apps follow it too.
     public func serverKeepsMusicLibraries(for accountId: UUID) -> Bool {
-        capabilities[accountId]?.supports(.v2MyLibraries) == true
+        capabilities[accountId]?.supports(.myLibraries) == true
     }
 
     /// Saves a choice of music libraries made on this phone and, where allstarr keeps the listener's choice, sends it
@@ -1274,7 +1274,7 @@ public final class AccountManager {
             }
         }
         await persistCapabilities(found, for: account.id)
-        if found?.supports(.v2MyLibraries) == true {
+        if found?.supports(.myLibraries) == true {
             let accountId = account.id
             Task { await syncMusicLibraries(for: accountId) }
         }

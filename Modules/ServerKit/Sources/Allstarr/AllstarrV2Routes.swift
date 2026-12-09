@@ -29,10 +29,10 @@ enum AllstarrV2Routes {
         }
         // A song's lyrics, also one version of them (`?sourceId=`): the same body on both versions.
         if parts.count == 3, parts[0] == "items", parts[2] == "lyrics", method == .get {
-            return supports(.v2TrackLyrics) ? v2(["tracks", parts[1], "lyrics"]) : nil
+            return supports(.trackLyrics) ? v2(["tracks", parts[1], "lyrics"]) : nil
         }
         if parts.count >= 4, parts[0] == "items", parts[2] == "lyrics" {
-            guard supports(.v2LyricsSources) else { return nil }
+            guard supports(.lyricsSources) else { return nil }
             let track = ["tracks", parts[1], "lyrics"]
             if parts.count == 4, parts[3] == "sources", method == .get { return v2(track + ["sources"]) }
             if parts.count == 4, parts[3] == "source", method == .put { return v2(track + ["source"]) }
@@ -43,14 +43,14 @@ enum AllstarrV2Routes {
             return nil
         }
         if parts.count >= 3, parts[0] == "items", parts[2] == "match" {
-            guard supports(.v2TrackMatch) else { return nil }
+            guard supports(.trackMatch) else { return nil }
             let track = ["tracks", parts[1], "match"]
             if parts.count == 3, [.get, .put, .delete].contains(method) { return v2(track) }
             if parts.count == 4, parts[3] == "reject", method == .post { return v2(track + ["reject"]) }
             return nil
         }
-        if parts == ["reports"], method == .post, supports(.v2Reports) { return v2(parts) }
-        if parts.count == 3, parts[0] == "providers", parts[2] == "icon", method == .get, supports(.v2ProviderIcons) {
+        if parts == ["reports"], method == .post, supports(.reports) { return v2(parts) }
+        if parts.count == 3, parts[0] == "providers", parts[2] == "icon", method == .get, supports(.providerIcons) {
             return v2(parts)
         }
         return nil

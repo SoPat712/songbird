@@ -132,7 +132,7 @@ private func landingService(_ server: AllstarrTestServer) -> AllstarrService {
             isAllstarr: true
         ),
         capabilities: AllstarrCapabilities(
-            serverVersion: "2", apiVersion: 2, features: ["v2Mixes": true, "v2MixRows": true, "v2Releases": true]
+            serverVersion: "2", apiVersion: 2, features: ["mixes": true, "mixRows": true, "releases": true]
         ),
         session: server.session
     )

@@ -42,7 +42,7 @@ struct AllstarrJSONClientTests {
             return try jsonResponse(request, body: #"{"heartAction":"heart"}"#)
         }
         defer { withExtendedLifetime(server) {} }
-        let capabilities = AllstarrCapabilities(serverVersion: "test", apiVersion: 2, features: ["v2Preferences": true])
+        let capabilities = AllstarrCapabilities(serverVersion: "test", apiVersion: 2, features: ["preferences": true])
         let preferences = try #require(AllstarrPreferencesClient(
             connection: connection(server), capabilities: capabilities, session: server.session
         ))
@@ -50,8 +50,8 @@ struct AllstarrJSONClientTests {
         #expect(try await preferences.setHeartAction(.heart).heartAction == .heart)
     }
 
-    /// The preferences are v2's: a server that names them without their v2 route has none to read.
-    @Test(arguments: [[:], ["preferences": true]])
+    /// A server that doesn't announce the preferences, or turns them off, has none to read.
+    @Test(arguments: [[:], ["preferences": false]])
     func thePreferencesClientNeedsTheFeature(features: [String: Bool]) {
         let capabilities = AllstarrCapabilities(serverVersion: "test", apiVersion: 2, features: features)
         let connection = JellyfinConnection(

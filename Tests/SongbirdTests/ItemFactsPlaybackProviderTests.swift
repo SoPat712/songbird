@@ -471,7 +471,7 @@ private func service(_ transport: PlaybackProviderTransport) -> AllstarrService 
             deviceId: "facts-device", userId: "listener", isAllstarr: true
         ),
         capabilities: AllstarrCapabilities(
-            serverVersion: "2", apiVersion: 2, features: ["v2TracksFacts": true, "v2PlaybackRequestStatus": true]
+            serverVersion: "2", apiVersion: 2, features: ["tracksFacts": true, "playbackRequestStatus": true]
         ),
         session: transport.server.session
     )

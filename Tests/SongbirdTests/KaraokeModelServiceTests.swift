@@ -25,8 +25,8 @@ struct KaraokeModelServiceTests {
             let manifest = try await service.karaokeModel(session: server.session)
             #expect(manifest == nil)
         }
-        // Turned off, and named without its v2 route: the model is read from that route alone.
-        for features in [["karaokeModel": false, "v2KaraokeModel": false], ["karaokeModel": true]] {
+        // Turned off, or not announced.
+        for features in [["karaokeModel": false], [:]] {
             let disabled = AllstarrService(
                 connection: modelTestConnection(server.address),
                 capabilities: AllstarrCapabilities(serverVersion: "2", apiVersion: 2, features: features)
@@ -107,7 +107,7 @@ struct KaraokeModelServiceTests {
 private let karaokeManifestJSON = #"{"version":"htdemucs-ane-1","sha256":"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad","sizeBytes":79965006,"computeUnits":"neuralEngine","url":"/allstarr/v1/models/karaoke/htdemucs-ane-1/file","license":"MIT"}"#
 
 let modelTestCapabilities = AllstarrCapabilities(
-    serverVersion: "2", apiVersion: 2, features: ["karaokeModel": true, "v2KaraokeModel": true]
+    serverVersion: "2", apiVersion: 2, features: ["karaokeModel": true]
 )
 
 func modelTestConnection(_ url: URL, isAllstarr: Bool = true) -> JellyfinConnection {

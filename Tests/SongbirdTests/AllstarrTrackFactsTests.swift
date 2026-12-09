@@ -67,7 +67,7 @@ struct AllstarrTrackFactsTests {
         let service = AllstarrService(
             connection: Self.connection(server.address),
             capabilities: AllstarrCapabilities(serverVersion: "2", apiVersion: 2, features: [
-                "itemDetails": true, "v2Tracks": true, "v2TracksFacts": true,
+                "itemDetails": true, "tracks": true, "tracksFacts": true,
             ]),
             detailsCoalescing: .zero, session: server.session
         )
@@ -94,7 +94,7 @@ struct AllstarrTrackFactsTests {
         let older = AllstarrService(
             connection: Self.connection(server.address),
             capabilities: AllstarrCapabilities(serverVersion: "2", apiVersion: 2, features: [
-                "itemDetails": true, "v2Tracks": true,
+                "itemDetails": true, "tracks": true,
             ]),
             detailsCoalescing: .zero, session: server.session
         )

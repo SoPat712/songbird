@@ -196,7 +196,7 @@ struct ServiceLyricSearchTests {
         AllstarrService(
             connection: connection(server.address),
             capabilities: AllstarrCapabilities(serverVersion: "2", apiVersion: 2, features: [
-                "v2LyricsSearchServices": supported, "v2LyricsSearchServicesResolve": twoAnswers,
+                "lyricsSearchServices": supported, "lyricsSearchServicesResolve": twoAnswers,
             ])
         )
     }

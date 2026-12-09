@@ -122,11 +122,11 @@ struct AllstarrLyricsTranslationTests {
     @Test func capabilityFlagDecodesWithOtherFeatures() throws {
         let capabilities = try JSONDecoder().decode(
             AllstarrCapabilities.self,
-            from: Data(#"{"serverVersion":"524ebb9d","apiVersion":2,"features":{"v2LyricsTranslation":true}}"#.utf8)
+            from: Data(#"{"serverVersion":"524ebb9d","apiVersion":2,"features":{"lyricsTranslation":true}}"#.utf8)
         )
 
-        #expect(capabilities.supports(.v2LyricsTranslation))
-        #expect(!capabilities.supports(.v2ArtistLinks))
+        #expect(capabilities.supports(.lyricsTranslation))
+        #expect(!capabilities.supports(.artistLinks))
     }
 }
 
@@ -138,7 +138,7 @@ private func translationService(
             baseURL: server.address.appending(path: "music"), authorization: #"MediaBrowser Client="Songbird", Token="test-token""#,
             deviceId: "device", userId: "user", isAllstarr: isAllstarr
         ),
-        capabilities: AllstarrCapabilities(serverVersion: "1", apiVersion: 2, features: ["v2LyricsTranslation": supportsTranslation])
+        capabilities: AllstarrCapabilities(serverVersion: "1", apiVersion: 2, features: ["lyricsTranslation": supportsTranslation])
     )
 }
 

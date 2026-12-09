@@ -5,7 +5,8 @@ import Synchronization
 import Testing
 
 struct AllstarrDetectorSessionTests {
-    /// The session says everything the app asks about: each older feature name follows from a v2 feature.
+    /// The session says everything the app asks about: its features under their own names, and each older name
+    /// the app still asks about from the feature that carries the same thing.
     @Test func theSessionAnswersTheOlderFeatureNames() throws {
         let json = #"""
         {"listener":{"id":"l","name":"L"},"serverVersion":"2.4.0","build":"git-827f1058",
@@ -25,13 +26,13 @@ struct AllstarrDetectorSessionTests {
             .itemDetails, .playback, .lyricsRich, .lyricsSources, .lyricsVersions, .fixesMatch, .reports, .mixes,
             .releases, .follow, .searchStream, .searchStreamRanked, .searchStreamRankedLibrary, .events, .appearances,
             .similarAlbums, .libraryAdditions, .stats, .taste, .history, .playCounts, .historyImports, .preferences,
-            .v2Tracks, .v2Batch, .v2TracksFacts, .v2MixRows, .v2TrackLyrics, .v2Releases, .v2ArtistFollow, .v2Search,
+            .tracks, .batch, .tracksFacts, .mixRows, .trackLyrics, .artistFollow, .search, .sound,
         ]
         for feature in on { #expect(capabilities.supports(feature), "\(feature.rawValue)") }
-        // Off on the session stays off; v2 has no one-time dashboard link and no play-activity page.
+        // Off on the session stays off, and so does what it doesn't name; the server has no one-time dashboard link
+        // and no play-activity page.
         let off: [AllstarrCapabilities.Feature] = [
-            .lyricsSearch, .v2LyricsSearch, .historyRecheck, .v2HistoryRecheck, .karaokeModel, .v2KaraokeModel,
-            .dashboardLink, .playActivity,
+            .lyricsSearch, .historyRecheck, .karaokeModel, .myLibraries, .dashboardLink, .playActivity,
         ]
         for feature in off { #expect(!capabilities.supports(feature), "\(feature.rawValue)") }
         #expect(capabilities.serverVersion == "2.4.0" && capabilities.build == "git-827f1058")
@@ -59,12 +60,31 @@ struct AllstarrDetectorSessionTests {
         #expect(sent.map { $0.url?.path(percentEncoded: false) } == ["/allstarr/v1/session"])
         #expect(sent.first?.value(forHTTPHeaderField: "Authorization") == "token")
         #expect(sent.first?.value(forHTTPHeaderField: "X-Gate") == "open")
-        #expect(capabilities.supports(.mixes) && capabilities.supports(.v2Tracks) && capabilities.supports(.lyricsSearch))
-        // Session features join the map under their v2 names.
-        #expect(capabilities.supports(.v2MyLibraries) && !capabilities.supports(.v2Artists))
+        #expect(capabilities.supports(.mixes) && capabilities.supports(.tracks) && capabilities.supports(.lyricsSearch))
+        // Session features join the map under their own names.
+        #expect(capabilities.supports(.myLibraries) && !capabilities.supports(.artists))
         // The build changes with every release; the version doesn't.
         #expect(capabilities.serverVersion == "2.5.0" && capabilities.build == "git-1e4d7ef8")
         #expect(capabilities.library?.id == "jellyfin")
+    }
+
+    /// A copy saved before the app named features as the session does kept each one under "v2" and its name. It reads
+    /// under the session's names, so a phone that starts offline keeps what its server announced, and saves that way.
+    @Test func aCopySavedUnderTheOlderKeysReadsUnderTheSessionsNames() throws {
+        let saved = #"""
+        {"serverVersion":"2.5.0","apiVersion":2,"build":"git-1e4d7ef8",
+         "features":{"mixes":true,"v2Mixes":true,"v2MixRows":true,"v2MyLibraries":true,"v2Artists":false,
+                     "lyricsSearch":false,"v2LyricsSearch":false,"titleMarkers":true,"itemDetails":true,"v2TracksFacts":true}}
+        """#
+        let capabilities = try JSONDecoder().decode(AllstarrCapabilities.self, from: Data(saved.utf8))
+        let on: [AllstarrCapabilities.Feature] = [.mixes, .mixRows, .myLibraries, .titleMarkers, .itemDetails, .tracksFacts]
+        for feature in on { #expect(capabilities.supports(feature), "\(feature.rawValue)") }
+        #expect(!capabilities.supports(.artists) && !capabilities.supports(.lyricsSearch))
+        #expect(!capabilities.features.keys.contains { $0.hasPrefix("v2") })
+        #expect(capabilities.serverVersion == "2.5.0" && capabilities.build == "git-1e4d7ef8")
+
+        let again = try JSONDecoder().decode(AllstarrCapabilities.self, from: JSONEncoder().encode(capabilities))
+        #expect(again == capabilities)
     }
 }
 

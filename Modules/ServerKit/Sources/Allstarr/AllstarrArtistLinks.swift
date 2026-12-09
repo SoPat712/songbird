@@ -317,7 +317,7 @@ public extension AllstarrService {
     /// What a service artist is to the listener's library, or nil where the server doesn't say (older servers, a
     /// library artist's own id, an artist the server doesn't know).
     func artistIdentity(serviceArtistID: String, session: URLSession = .api) async throws -> AllstarrArtistIdentity? {
-        guard supports(.v2ArtistIdentity) else { return nil }
+        guard supports(.artistIdentity) else { return nil }
         // With the artist's albums read, the server can say which album titles each library artist shares with it.
         var request = URLRequest(url: try connection.url(
             path: ["allstarr", "v1", "artists", serviceArtistID], query: [URLQueryItem(name: "include", value: "albums")]
@@ -338,7 +338,7 @@ public extension AllstarrService {
     private func sendArtistLinks(
         method: String, path: [String], body: Data?, session: URLSession
     ) async throws -> AllstarrArtistLinks? {
-        guard supports(.v2ArtistLinks) else { return nil }
+        guard supports(.artistLinks) else { return nil }
         var request = URLRequest(url: try connection.url(path: path, query: []))
         request.httpMethod = method
         for (name, value) in connection.headers { request.setValue(value, forHTTPHeaderField: name) }

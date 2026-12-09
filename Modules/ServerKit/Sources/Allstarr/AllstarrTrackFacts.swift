@@ -114,9 +114,9 @@ extension AllstarrService {
     nonisolated var readsFactsFromTracks: Bool {
         #if DEBUG
         // `-SongbirdDebugFactsWholeTracks`: whole v2 tracks, for comparing the two reads on one build.
-        if Self.readsFactsFromWholeTracks { return supports(.v2Tracks) }
+        if Self.readsFactsFromWholeTracks { return supports(.tracks) }
         #endif
-        return supports(.v2TracksFacts)
+        return supports(.tracksFacts)
     }
 
     #if DEBUG

@@ -58,7 +58,7 @@ public final class AllstarrNowPlayingLoader {
         isOffline: Bool, session: URLSession = .api
     ) {
         guard let track, !track.id.isEmpty, let connection, connection.isAllstarr, !isOffline,
-              capabilities?.supports(.v2Tracks) == true, capabilities?.supports(.v2Batch) == true else {
+              capabilities?.supports(.tracks) == true, capabilities?.supports(.batch) == true else {
             clear()
             return
         }

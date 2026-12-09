@@ -94,7 +94,7 @@ public struct AllstarrMyLibrariesClient: Sendable {
     private let client: AllstarrJSONClient
 
     public init?(connection: JellyfinConnection, capabilities: AllstarrCapabilities?, session: URLSession = .api) {
-        guard capabilities?.supports(.v2MyLibraries) == true else { return nil }
+        guard capabilities?.supports(.myLibraries) == true else { return nil }
         client = AllstarrJSONClient(connection: connection, session: session)
     }
 

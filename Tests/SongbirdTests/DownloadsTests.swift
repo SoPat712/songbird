@@ -800,8 +800,8 @@ struct DownloadsTests {
     }
 
     @Test func theSmallestQualitiesAreOfferedOnlyWhereTheServerConvertsDownloads() {
-        let converts = AllstarrCapabilities(serverVersion: "2", apiVersion: 2, features: ["v2ResumableDownloads": true])
-        let older = AllstarrCapabilities(serverVersion: "2", apiVersion: 2, features: ["v2Tracks": true, "v2ResumableDownloads": false])
+        let converts = AllstarrCapabilities(serverVersion: "2", apiVersion: 2, features: ["resumableDownloads": true])
+        let older = AllstarrCapabilities(serverVersion: "2", apiVersion: 2, features: ["tracks": true, "resumableDownloads": false])
         let withoutConversion: [DownloadQuality] = [.original, .high, .normal]
         #expect(DownloadQuality.offered(for: converts) == withoutConversion + [.small, .smallest])
         #expect(DownloadQuality.offered(for: older) == withoutConversion)
@@ -824,8 +824,8 @@ struct DownloadsTests {
         let jellyfin = JellyfinConnection(
             baseURL: server.address, authorization: "test-authorization", deviceId: "device", userId: "user", isAllstarr: false
         )
-        let converts = AllstarrCapabilities(serverVersion: "2", apiVersion: 2, features: ["v2ResumableDownloads": true])
-        let older = AllstarrCapabilities(serverVersion: "2", apiVersion: 2, features: ["v2Tracks": true])
+        let converts = AllstarrCapabilities(serverVersion: "2", apiVersion: 2, features: ["resumableDownloads": true])
+        let older = AllstarrCapabilities(serverVersion: "2", apiVersion: 2, features: ["tracks": true])
         let song = PlayableTrack(id: "ext-deezer-song-1", title: "Song", artist: "Artist", container: "flac")
 
         let resolved = try await DownloadEngine.request(

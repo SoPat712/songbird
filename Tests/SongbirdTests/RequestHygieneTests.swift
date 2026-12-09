@@ -310,7 +310,7 @@ private func hygieneConnection(at address: URL) -> JellyfinConnection {
 private let hygieneCapabilities = AllstarrCapabilities(
     serverVersion: "2", apiVersion: 2,
     features: Dictionary(uniqueKeysWithValues: AllstarrCapabilities.Feature.allCases
-        .filter { ![.playback, .v2PlaybackRequestStatus, .libraryAdditions, .v2LibraryAdditions].contains($0) }
+        .filter { ![.playback, .playbackRequestStatus, .libraryAdditions].contains($0) }
         .map { ($0.rawValue, true) })
 )
 

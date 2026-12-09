@@ -62,7 +62,7 @@ public struct AllstarrSearchStream: Sendable {
     }
 
     private func supportsStream(_ capabilities: AllstarrCapabilities?) -> Bool {
-        connection.isAllstarr && capabilities?.supports(.v2Search) == true
+        connection.isAllstarr && capabilities?.supports(.search) == true
     }
 
     private func read(

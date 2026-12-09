@@ -71,7 +71,7 @@ struct LyricsTranslationHost: View {
 
     private var server: Server? {
         guard !usesFakeTranslator, let accountID, let accounts,
-              let capabilities = accounts.capabilities[accountID], capabilities.supports(.v2LyricsTranslation),
+              let capabilities = accounts.capabilities[accountID], capabilities.supports(.lyricsTranslation),
               let connection = accounts.musicConnection(for: accountID)?.jellyfin, connection.isAllstarr else { return nil }
         return Server(connection: connection, capabilities: capabilities)
     }

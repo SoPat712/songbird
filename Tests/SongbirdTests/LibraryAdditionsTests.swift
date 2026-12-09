@@ -334,9 +334,9 @@ struct ItemFactsLibraryAdditionsTests {
         store.use(accountId: nil, connection: nil, capabilities: nil)
     }
 
-    /// Adds go to v2's routes only: a server whose session doesn't announce them is sent nothing, and adding is
+    /// Adds go only to a server whose session announces them: one that turns them off is sent nothing, and adding is
     /// unavailable as on a plain server.
-    @Test func aServerWithoutV2AddsIsSentNothing() async throws {
+    @Test func aServerWithoutAddsIsSentNothing() async throws {
         let server = ServerTestSession { request in
             Issue.record("sent \(request.httpMethod ?? "") \(request.url?.path ?? "")")
             return try libraryResponse(request, body: "[]")
@@ -344,7 +344,7 @@ struct ItemFactsLibraryAdditionsTests {
         defer { withExtendedLifetime(server) {} }
         let store = ItemFactsStore(service: AllstarrService(
             connection: libraryTestConnection(server),
-            capabilities: AllstarrCapabilities(serverVersion: "2", apiVersion: 2, features: ["libraryAdditions": true]),
+            capabilities: AllstarrCapabilities(serverVersion: "2", apiVersion: 2, features: ["libraryAdditions": false]),
             transport: NoRequestsTransport()
         ))
         store.librarySession = server.session
@@ -364,7 +364,7 @@ struct ItemFactsLibraryAdditionsTests {
         defer { withExtendedLifetime(server) {} }
         let sentence = "Choose and confirm a naming pattern in library settings before adding songs."
         let capabilities = try JSONDecoder().decode(AllstarrCapabilities.self, from: Data(#"""
-        {"serverVersion":"2","apiVersion":2,"features":{"libraryAdditions":true,"v2LibraryAdditions":true},
+        {"serverVersion":"2","apiVersion":2,"features":{"libraryAdditions":true},
          "libraryAdditions":{"canAddDirectly":true,"requiresApproval":false,"defaultUnit":"album","setupNeeded":"\#(sentence)"}}
         """#.utf8))
         #expect(capabilities.libraryAdditions?.setupNeeded == sentence)
@@ -898,7 +898,7 @@ private func libraryService(connection: JellyfinConnection = libraryConnection) 
 
 private func libraryCapabilities(version: String = "1") -> AllstarrCapabilities {
     AllstarrCapabilities(
-        serverVersion: version, apiVersion: 2, features: ["libraryAdditions": true, "v2LibraryAdditions": true],
+        serverVersion: version, apiVersion: 2, features: ["libraryAdditions": true],
         libraryAdditions: AllstarrCapabilities.LibraryAdditions(canAddDirectly: false, requiresApproval: true)
     )
 }

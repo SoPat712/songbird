@@ -10,7 +10,7 @@ public struct AllstarrHistory: Sendable {
     /// whole track in every play and took 254 ms for fifty plays (Allstarr, a real library, 2026-11-19), so the app
     /// reads only the rows Allstarr added for this.
     public init?(connection: JellyfinConnection, capabilities: AllstarrCapabilities?, session: URLSession = .api) {
-        guard connection.isAllstarr, capabilities?.supports(.v2HistoryRows) == true else { return nil }
+        guard connection.isAllstarr, capabilities?.supports(.historyRows) == true else { return nil }
         self.connection = connection
         client = AllstarrJSONClient(connection: connection, session: session)
     }
@@ -101,9 +101,9 @@ public struct AllstarrHistoryImports: Sendable {
 
     /// Nil unless allstarr advertises history imports.
     public init?(connection: JellyfinConnection, capabilities: AllstarrCapabilities?, session: URLSession = .api) {
-        guard connection.isAllstarr, capabilities?.supports(.v2HistoryImports) == true else { return nil }
+        guard connection.isAllstarr, capabilities?.supports(.historyImports) == true else { return nil }
         client = AllstarrJSONClient(connection: connection, session: session)
-        supportsRecheck = capabilities?.supports(.v2HistoryRecheck) == true
+        supportsRecheck = capabilities?.supports(.historyRecheck) == true
     }
 
     /// Reads all imports, accepting incomplete records without losing the list.

@@ -161,7 +161,7 @@ struct ItemFactsObservationTests {
                 baseURL: transport.server.address, authorization: "test-token",
                 deviceId: "facts-device", userId: "listener", isAllstarr: true
             ),
-            capabilities: AllstarrCapabilities(serverVersion: "2", apiVersion: 2, features: ["v2TracksFacts": true]),
+            capabilities: AllstarrCapabilities(serverVersion: "2", apiVersion: 2, features: ["tracksFacts": true]),
             session: transport.server.session
         )
     }

@@ -243,8 +243,8 @@ struct AllstarrNowPlayingBatchTests {
 
         let cases: [(Bool, AllstarrCapabilities?, Bool)] = [
             (false, nowPlayingCapabilities(), false),
-            (true, AllstarrCapabilities(serverVersion: "1", apiVersion: 2, features: ["v2Tracks": true]), false),
-            (true, AllstarrCapabilities(serverVersion: "1", apiVersion: 2, features: ["v2Batch": true]), false),
+            (true, AllstarrCapabilities(serverVersion: "1", apiVersion: 2, features: ["tracks": true]), false),
+            (true, AllstarrCapabilities(serverVersion: "1", apiVersion: 2, features: ["batch": true]), false),
             (true, nowPlayingCapabilities(), true),
         ]
         for (isAllstarr, capabilities, offline) in cases {
@@ -362,7 +362,7 @@ private func track(_ id: String) -> PlayableTrack {
 }
 
 private func nowPlayingCapabilities() -> AllstarrCapabilities {
-    AllstarrCapabilities(serverVersion: "1", apiVersion: 2, features: ["v2Tracks": true, "v2Batch": true])
+    AllstarrCapabilities(serverVersion: "1", apiVersion: 2, features: ["tracks": true, "batch": true])
 }
 
 private func nowPlayingConnection(_ server: ServerTestSession, isAllstarr: Bool = true) -> JellyfinConnection {

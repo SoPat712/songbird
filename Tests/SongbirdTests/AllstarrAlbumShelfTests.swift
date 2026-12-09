@@ -25,7 +25,7 @@ struct AllstarrAlbumShelfTests {
         #expect(appearances.map(\.title) == ["Heavy Rotation"])
         #expect(server.requests.map { $0.request.url?.path(percentEncoded: false) } == ["/jellyfin/allstarr/v1/albums/talk/appearances"])
         // A server that answers only the song route has no album shelf: the album isn't sent to the song route.
-        let songOnly = shelfService(server, capabilities: .init(serverVersion: "2", apiVersion: 2, features: ["v2Appearances": true]))
+        let songOnly = shelfService(server, capabilities: .init(serverVersion: "2", apiVersion: 2, features: ["appearances": true]))
         #expect(try await songOnly.albumAppearances(of: "talk").isEmpty)
         #expect(server.requests.count == 1)
     }
@@ -43,15 +43,13 @@ struct AllstarrAlbumShelfTests {
             Issue.record("Servers without the capability must not be asked")
             return .init(body: "{}")
         }
-        // Plain Jellyfin, a server with the client API off, one without these features, one that names them without
-        // their v2 routes, and one with them turned off.
-        let older = AllstarrCapabilities(serverVersion: "1", apiVersion: 1, features: ["mixes": true, "lyricsSources": true])
+        // Plain Jellyfin, a server with the client API off, one without these features, and one with them turned off.
+        let others = AllstarrCapabilities(serverVersion: "1", apiVersion: 1, features: ["mixes": true, "lyricsSources": true])
         let services = [
             shelfService(server, isAllstarr: false),
             shelfService(server, capabilities: nil),
-            shelfService(server, capabilities: older),
-            shelfService(server, capabilities: .init(serverVersion: "2", apiVersion: 2, features: ["appearances": true, "similarAlbums": true])),
-            shelfService(server, capabilities: .init(serverVersion: "2", apiVersion: 2, features: ["v2Appearances": false, "v2SimilarAlbums": false])),
+            shelfService(server, capabilities: others),
+            shelfService(server, capabilities: .init(serverVersion: "2", apiVersion: 2, features: ["appearances": false, "similarAlbums": false])),
         ]
         for service in services {
             #expect(try await service.appearances(of: "talk").isEmpty)
@@ -168,7 +166,7 @@ struct AlbumShelfMergeTests {
 private func shelfService(
     _ server: AllstarrTestServer, isAllstarr: Bool = true,
     capabilities: AllstarrCapabilities? = .init(
-        serverVersion: "2", apiVersion: 2, features: ["v2Appearances": true, "v2AlbumAppearances": true, "v2SimilarAlbums": true]
+        serverVersion: "2", apiVersion: 2, features: ["appearances": true, "albumAppearances": true, "similarAlbums": true]
     )
 ) -> AllstarrService {
     AllstarrService(

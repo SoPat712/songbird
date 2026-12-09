@@ -227,7 +227,7 @@ struct ArtistCouldBeSection: View {
 
     private func read(_ service: AllstarrService, request: Request) async -> (entries: [ArtistCouldBeEntry], proven: ArtistCouldBeEntry?) {
         if isServiceArtist {
-            guard request.capabilities?.supports(.v2ArtistIdentity) == true,
+            guard request.capabilities?.supports(.artistIdentity) == true,
                   let identity = try? await service.artistIdentity(serviceArtistID: artist.id) else { return ([], nil) }
             func entry(_ other: AllstarrArtistIdentity.LibraryArtist) -> ArtistCouldBeEntry {
                 ArtistCouldBeEntry(
@@ -239,7 +239,7 @@ struct ArtistCouldBeSection: View {
             }
             return (identity.couldBe.map(entry), identity.libraryArtist.map(entry))
         }
-        guard request.capabilities?.supports(.v2ArtistCandidates) == true, !artist.id.hasPrefix("art_"),
+        guard request.capabilities?.supports(.artistCandidates) == true, !artist.id.hasPrefix("art_"),
               let links = try? await service.artistLinks(libraryArtistID: artist.id) else { return ([], nil) }
         return (links.candidates.map { candidate in
             ArtistCouldBeEntry(

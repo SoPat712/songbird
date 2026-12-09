@@ -22,7 +22,7 @@ public extension JellyfinLibrary {
             let middlewares: [any ClientMiddleware] = [
                 JellyfinAuthenticationMiddleware(connection: connection), LyricsRichResponseMiddleware(),
                 AllstarrV2RouteMiddleware(capabilities: AllstarrCapabilities(
-                    serverVersion: "", apiVersion: 2, features: [AllstarrCapabilities.Feature.v2TrackLyrics.rawValue: true]
+                    serverVersion: "", apiVersion: 2, features: [AllstarrCapabilities.Feature.trackLyrics.rawValue: true]
                 )),
             ]
             let richClient = AllstarrAPI.Client(

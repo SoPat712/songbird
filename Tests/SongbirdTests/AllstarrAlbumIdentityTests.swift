@@ -115,7 +115,7 @@ struct AllstarrAlbumIdentityTests {
             baseURL: server.address, authorization: "token", deviceId: "device", userId: "listener", isAllstarr: true
         )
         let on = AllstarrService(connection: connection, capabilities: AllstarrCapabilities(
-            serverVersion: "2", apiVersion: 2, features: ["v2AlbumIdentity": true]
+            serverVersion: "2", apiVersion: 2, features: ["albumIdentity": true]
         ))
         let identity = try #require(try await on.albumIdentity(
             serviceAlbumID: "ext-spotiflac-jiosaavn-album-11976406", session: server.session

@@ -27,7 +27,7 @@ private func matchTestService(status: HTTPResponse.Status, responseBody: String)
             baseURL: URL(string: "https://music.example")!,
             authorization: "test-token", deviceId: "device", userId: "listener", isAllstarr: true
         ),
-        capabilities: .init(serverVersion: "2", apiVersion: 2, features: ["v2TrackMatch": true]),
+        capabilities: .init(serverVersion: "2", apiVersion: 2, features: ["trackMatch": true]),
         transport: MatchTestTransport(status: status, responseBody: responseBody)
     )
 }

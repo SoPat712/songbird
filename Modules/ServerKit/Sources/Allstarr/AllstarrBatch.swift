@@ -57,7 +57,7 @@ public struct AllstarrBatchResponse: Decodable, Sendable {
 public extension AllstarrService {
     /// Runs supported v2 reads together; a missing endpoint returns nil for individual fallbacks.
     func batch(_ requests: [AllstarrBatchRequest], session: URLSession = .api) async throws -> AllstarrBatchResponse? {
-        guard supports(.v2Tracks), supports(.v2Batch) else { return nil }
+        guard supports(.tracks), supports(.batch) else { return nil }
         guard (1...20).contains(requests.count), Set(requests.map(\.id)).count == requests.count,
               requests.allSatisfy({ !$0.id.isEmpty && $0.id.count <= 64 && $0.path.hasPrefix("/allstarr/v1/") }) else {
             throw AllstarrServiceError.invalidRequest("A batch requires 1–20 distinct v2 reads.")

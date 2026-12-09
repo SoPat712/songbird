@@ -14,7 +14,7 @@ struct AllstarrV2RoutesTests {
     }
 
     @Test func lyricSourcesAndTheChoiceMove() {
-        let on: Set<AllstarrCapabilities.Feature> = [.v2LyricsSources]
+        let on: Set<AllstarrCapabilities.Feature> = [.lyricsSources]
         #expect(moved(.get, "/allstarr/v1/items/abc/lyrics/sources?includeLyrics=true", on)
             == .init(method: .get, path: "/allstarr/v1/tracks/abc/lyrics/sources?includeLyrics=true"))
         #expect(moved(.put, "/allstarr/v1/items/abc/lyrics/source", on)
@@ -29,7 +29,7 @@ struct AllstarrV2RoutesTests {
 
     /// v2's track read answers lyrics in another shape and took twice v1's time; its lyrics-only route answers as v1.
     @Test func aSongsLyricsMoveToTheLyricsOnlyRoute() {
-        let on: Set<AllstarrCapabilities.Feature> = [.v2TrackLyrics]
+        let on: Set<AllstarrCapabilities.Feature> = [.trackLyrics]
         #expect(moved(.get, "/music/allstarr/v1/items/ext-deezer-song-1/lyrics", on)
             == .init(method: .get, path: "/music/allstarr/v1/tracks/ext-deezer-song-1/lyrics"))
         #expect(moved(.get, "/allstarr/v1/items/abc/lyrics?sourceId=lrclib%3A42", on)
@@ -39,20 +39,20 @@ struct AllstarrV2RoutesTests {
     }
 
     @Test func theMatchMoves() {
-        let on: Set<AllstarrCapabilities.Feature> = [.v2TrackMatch]
+        let on: Set<AllstarrCapabilities.Feature> = [.trackMatch]
         for method in [HTTPRequest.Method.get, .put, .delete] {
             #expect(moved(method, "/allstarr/v1/items/ext-deezer-song-1/match", on)
                 == .init(method: method, path: "/allstarr/v1/tracks/ext-deezer-song-1/match"))
         }
         #expect(moved(.post, "/allstarr/v1/items/x/match/reject", on)
             == .init(method: .post, path: "/allstarr/v1/tracks/x/match/reject"))
-        #expect(moved(.get, "/allstarr/v1/items/x/match", [.v2LyricsSources]) == nil)
+        #expect(moved(.get, "/allstarr/v1/items/x/match", [.lyricsSources]) == nil)
     }
 
     @Test func reportsAndIconsMoveAndTheMountIsKept() {
-        #expect(moved(.post, "/music/allstarr/v1/reports", [.v2Reports])
+        #expect(moved(.post, "/music/allstarr/v1/reports", [.reports])
             == .init(method: .post, path: "/music/allstarr/v1/reports"))
-        #expect(moved(.get, "/allstarr/v1/providers/deezer/icon?variant=glyph&format=png&size=46", [.v2ProviderIcons])
+        #expect(moved(.get, "/allstarr/v1/providers/deezer/icon?variant=glyph&format=png&size=46", [.providerIcons])
             == .init(method: .get, path: "/allstarr/v1/providers/deezer/icon?variant=glyph&format=png&size=46"))
         #expect(moved(.get, "/allstarr/v1/providers/deezer/icon", []) == nil)
     }
@@ -71,7 +71,7 @@ struct AllstarrV2RoutesTests {
     @Test func theMiddlewareSendsNothingInTheRetiredShape() async throws {
         let sent = Mutex<[String]>([])
         let middleware = AllstarrV2RouteMiddleware(capabilities: AllstarrCapabilities(
-            serverVersion: "2", apiVersion: 2, features: ["v2TrackMatch": true]
+            serverVersion: "2", apiVersion: 2, features: ["trackMatch": true]
         ))
         func send(_ method: HTTPRequest.Method, _ path: String) async throws {
             let request = HTTPRequest(method: method, scheme: nil, authority: nil, path: path)

@@ -309,7 +309,7 @@ struct AllstarrListeningTests {
                 baseURL: server.address, authorization: connection.authorization,
                 deviceId: connection.deviceId, userId: connection.userId, isAllstarr: true
             ),
-            capabilities: .init(serverVersion: "2", apiVersion: 2, features: ["v2Stats": true]), session: server.session
+            capabilities: .init(serverVersion: "2", apiVersion: 2, features: ["stats": true]), session: server.session
         )
 
         let year = try #require(await listening.stats(.year, year: 2026, timeZone: newYork))
@@ -342,7 +342,7 @@ struct AllstarrListeningTests {
                 baseURL: server.address, authorization: connection.authorization,
                 deviceId: connection.deviceId, userId: connection.userId, isAllstarr: true
             ),
-            capabilities: .init(serverVersion: "2", apiVersion: 2, features: ["v2Taste": true, "v2Sound": true]),
+            capabilities: .init(serverVersion: "2", apiVersion: 2, features: ["taste": true, "sound": true]),
             session: server.session
         )
 
@@ -353,9 +353,9 @@ struct AllstarrListeningTests {
         #expect(count == 1)
     }
 
-    /// Stats, taste and sound are read from their v2 routes only: a server that doesn't announce them is asked
-    /// nothing, and the pages show them as unavailable.
-    @Test func listeningWithoutItsV2RoutesAsksNothing() async throws {
+    /// Stats, taste and sound are read only where the server announces them: one that doesn't, or turns them off, is
+    /// asked nothing, and the pages show them as unavailable.
+    @Test func listeningWithoutItsFeaturesAsksNothing() async throws {
         let server = ServerTestSession { request in
             Issue.record("asked \(request.url?.path(percentEncoded: false) ?? "")")
             throw URLError(.badURL)
@@ -366,7 +366,7 @@ struct AllstarrListeningTests {
                 baseURL: server.address, authorization: connection.authorization,
                 deviceId: connection.deviceId, userId: connection.userId, isAllstarr: true
             ),
-            capabilities: .init(serverVersion: "2", apiVersion: 2, features: ["stats": true, "taste": true, "sound": true]),
+            capabilities: .init(serverVersion: "2", apiVersion: 2, features: ["stats": false, "taste": false, "mixes": true]),
             session: server.session
         )
 

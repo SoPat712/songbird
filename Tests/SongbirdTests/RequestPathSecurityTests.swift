@@ -53,7 +53,7 @@ struct RequestPathSecurityTests {
         let service = AllstarrService(
             connection: connection,
             capabilities: AllstarrCapabilities(
-                serverVersion: "2", apiVersion: 2, features: ["v2Mixes": true, "v2MixRows": true, "v2ProviderIcons": true]
+                serverVersion: "2", apiVersion: 2, features: ["mixes": true, "mixRows": true, "providerIcons": true]
             ),
             transport: transport, iconCacheDirectory: server.directory, session: server.session
         )

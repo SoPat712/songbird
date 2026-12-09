@@ -375,7 +375,7 @@ actor PendingReportQueue {
         let capabilities = try? database.setting(
             AllstarrCapabilities.self, forKey: "allstarrCapabilities.\(accountId.uuidString)"
         )
-        return capabilities?.supports(.v2DatedPlays) == true
+        return capabilities?.supports(.datedPlays) == true
     }
 
     private func coalescedReports(accountId: UUID, database: AppDatabase) throws -> [PendingReportRecord] {

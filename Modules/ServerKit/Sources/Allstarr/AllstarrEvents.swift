@@ -60,7 +60,7 @@ public final class AllstarrEvents {
 
     /// Starts once when events are supported, replacing any older owner of this account's stream.
     public func start() {
-        guard !isRunning, service.supports(.v2Events) else { return }
+        guard !isRunning, service.supports(.events) else { return }
         Self.owners = Self.owners.filter { $0.value.events != nil }
         Self.owners[accountKey]?.events?.stop()
         Self.owners[accountKey] = Owner(self)

@@ -138,7 +138,7 @@ public extension AllstarrService {
     /// The first read of an album opened from search asks its service (260–760 ms on a real library, 140–330 after),
     /// so it belongs after the page is up, never before it.
     func albumIdentity(serviceAlbumID: String, session: URLSession = .api) async throws -> AllstarrAlbumIdentity? {
-        guard supports(.v2AlbumIdentity) else { return nil }
+        guard supports(.albumIdentity) else { return nil }
         var request = URLRequest(url: try connection.url(
             path: ["allstarr", "v1", "albums", serviceAlbumID], query: [URLQueryItem(name: "include", value: "tracks")]
         ))

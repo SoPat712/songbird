@@ -100,7 +100,7 @@ public extension AllstarrService {
     func searchLyricsAtServices(
         _ q: String, limit: Int = 10, resolvesTracks: Bool = true, session: URLSession = .api
     ) async throws -> ServiceLyricSearch? {
-        guard supports(.v2LyricsSearchServices), resolvesTracks || supports(.v2LyricsSearchServicesResolve) else {
+        guard supports(.lyricsSearchServices), resolvesTracks || supports(.lyricsSearchServicesResolve) else {
             return nil
         }
         let q = q.trimmingCharacters(in: .whitespacesAndNewlines)

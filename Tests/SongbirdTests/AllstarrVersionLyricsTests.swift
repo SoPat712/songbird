@@ -270,9 +270,10 @@ struct AllstarrVersionLyricsTests {
 
     @Test func versionBrowsingRequiresItsOwnAdvertisedCapability() async throws {
         let transport = VersionLyricsTransport(replies: [])
-        // Without v2's lyric routes too: allstarr's lyrics are read from them alone.
+        // Versions need both their own name and the lyric routes': allstarr's lyrics are read from those routes alone.
         let featureSets: [[String: Bool]?] = [
-            nil, [:], ["lyricsSources": true], ["lyricsVersions": false], ["lyricsSources": true, "lyricsVersions": true],
+            nil, [:], ["lyricsSources": true], ["lyricsVersions": false], ["lyricsVersions": true],
+            ["lyricsVersions": true, "trackLyrics": false],
         ]
         for features in featureSets {
             let service = versionLyricsService(transport, features: features)
@@ -300,11 +301,11 @@ private func versionLyricsConnection(isAllstarr: Bool = true) -> JellyfinConnect
 }
 
 /// Version browsing, with its sources and a song's lyrics on their v2 routes.
-private let versionLyricsFeatures = ["lyricsSources": true, "lyricsVersions": true, "v2LyricsSources": true, "v2TrackLyrics": true]
+private let versionLyricsFeatures = ["lyricsSources": true, "lyricsVersions": true, "trackLyrics": true]
 
 private func versionLyricsService(
     _ transport: VersionLyricsTransport,
-    features: [String: Bool]? = ["lyricsVersions": true, "v2TrackLyrics": true],
+    features: [String: Bool]? = ["lyricsVersions": true, "trackLyrics": true],
     isAllstarr: Bool = true
 ) -> AllstarrService {
     AllstarrService(
