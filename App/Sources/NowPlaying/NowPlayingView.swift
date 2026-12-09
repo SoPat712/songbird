@@ -201,6 +201,8 @@ struct NowPlayingView: View {
         isVisible && voiceOverIsRunning && scenePhase == .active && !lyricsAreBrowsing
             && !showsSleepTimer && !showsFavoriteError && songMenuPresentation == nil && songMenuDestination == nil
     }
+    /// On screen and not closing, for work put off until after opening (`NowPlayingClosing`).
+    private var staysOpen: Bool { isVisible && !NowPlayingClosing.hasBegun }
     /// A finger is on the screen or on a panel control.
     private var isTouching: Bool { touch.fingerIsDown || touch.controlIsHeld }
     /// The controls make room only for lyrics to read; over a loading, failed or offline message they stay
@@ -451,6 +453,7 @@ struct NowPlayingView: View {
         .environment(\.nowPlayingScrubPreview, scrubPreview)
         .onAppear {
             isVisible = true
+            NowPlayingClosing.hasBegun = false
             songSwipe.willArrive = { [queuePresentation] in queuePresentation.arrivesBySwipe = true }
             switchControlIsRunning = UIAccessibility.isSwitchControlRunning
             lyricsWaitForOpening = true
@@ -1690,11 +1693,11 @@ struct NowPlayingView: View {
             let isReady = await LyricsReveal.afterOpening {
                 lyricsWaitForOpening = false
                 // A tap on another view in the meantime already chose what shows; its own switch builds lyrics later.
-                guard isVisible, presentedPane == .lyrics, !lyricsPane.isMounted else { return false }
+                guard staysOpen, presentedPane == .lyrics, !lyricsPane.isMounted else { return false }
                 preparePane(.lyrics, offset: 0, scale: 1)
                 return true
             }
-            guard isReady, !Task.isCancelled, isVisible, presentedPane == .lyrics,
+            guard isReady, !Task.isCancelled, staysOpen, presentedPane == .lyrics,
                   lyricsReveal.animates, !wideLayoutIsActive, !isPhoneLandscape else { return }
             revealPane(.lyrics, animation: NowPlayingTransition.fade, lyricsReadyAt: .now, animatesLyricsOnMount: true)
         }
@@ -1706,13 +1709,13 @@ struct NowPlayingView: View {
     private func mountHiddenPanesAfterOpening(delay: Duration) {
         hiddenPanesTask?.cancel()
         hiddenPanesTask = Task { @MainActor in
-            guard (try? await Task.sleep(for: delay)) != nil, isVisible else { return }
+            guard (try? await Task.sleep(for: delay)) != nil, staysOpen else { return }
             hiddenPanesWaitForOpening = false
             var transaction = Transaction()
             transaction.disablesAnimations = true
             if usesNextCardLayout, !queuePane.isMounted {
                 withTransaction(transaction) { queuePane.isMounted = true }
-                guard (try? await Task.sleep(for: .milliseconds(150))) != nil, isVisible else { return }
+                guard (try? await Task.sleep(for: .milliseconds(150))) != nil, staysOpen else { return }
             }
             if usesNextCardLayout, !lyricsWaitForOpening, !lyricsPane.isMounted {
                 withTransaction(transaction) { lyricsPane.isMounted = true }
@@ -2884,6 +2887,15 @@ struct NowPlayingLyricsContent: View, Equatable {
         let duration = reveal.isShown && !reduceMotion ? 0.38 : 0.2
         return .easeOut(duration: duration).delay(reveal.isShown && !reduceMotion ? reveal.delay : 0)
     }
+}
+
+/// Whether Now Playing has begun to close. Its view stays on screen, and `onDisappear` waits, until the closing
+/// animation is over, so the work it puts off until after opening asks this as well: closed before then, it built Up
+/// next (and could bring the lyrics in) during the closing animation only to throw them away, a stall of 70–150 ms in
+/// the simulator.
+@MainActor
+enum NowPlayingClosing {
+    static var hasBegun = false
 }
 
 enum NowPlayingTransition {

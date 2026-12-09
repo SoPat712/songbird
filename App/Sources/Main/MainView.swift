@@ -186,6 +186,7 @@ struct MainView: View {
             .modifier(NowPlayingPresenceEffects(
                 isPresented: $showsNowPlaying, otherwiseBlocksPrompt: showsYou || playbackError != nil
             ) { presented in
+                NowPlayingClosing.hasBegun = !presented
                 if !presented { opensNowPlayingInLyrics = false } else { playbackError = nil }
             })
             .alert(playbackErrorTitle, isPresented: Binding(
