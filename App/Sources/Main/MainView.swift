@@ -201,6 +201,23 @@ struct MainView: View {
             .environment(\.usesTabletLayout, usesTabletLayout)
             .environment(\.isPadDevice, isPadDevice)
             #if DEBUG
+            // `-SongbirdDebugTabs`: switches from Home to Search and back four times, to time building Search the first
+            // time against switching to it once it exists. Needs no song and no server.
+            .task {
+                guard ProcessInfo.processInfo.arguments.contains("-SongbirdDebugTabs") else { return }
+                func pause(_ seconds: Double) async { try? await Task.sleep(for: .milliseconds(Int(seconds * 1000))) }
+                DebugHitchProbe.startIfRequested()
+                await pause(4)
+                for round in 1...4 {
+                    DebugHitchProbe.mark("search \(round)")
+                    selectedDestination = .tab(.search)
+                    await pause(1.5)
+                    DebugHitchProbe.mark("home \(round)")
+                    selectedDestination = .tab(.home)
+                    await pause(1.5)
+                }
+                DebugHitchProbe.mark("done")
+            }
             // `-SongbirdDebugOpenLyrics`: resumes the restored song and opens it in lyrics, for hands-free device traces.
             // `-SongbirdDebugTour`: Now Playing's own tour (see NowPlayingView), then closing it and opening a
             // playlist and an album, for hands-free device traces.
