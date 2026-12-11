@@ -21,9 +21,15 @@ struct SearchArtistLinkMenu: ViewModifier {
     @State private var failureFeedback = 0
     @State private var doneFeedback = 0
 
+    /// Whether the server joins and splits artists. Read in the body, so it must not build the service: that made a
+    /// service and its icon cache on disk for every search row each time the rows were drawn.
+    private var canLink: Bool {
+        accounts?.currentConnection != nil && accounts?.currentCapabilities?.supports(.artistLinks) == true
+    }
+
+    /// Made only when a link is changed.
     private var service: AllstarrService? {
-        guard let accounts, let connection = accounts.currentConnection,
-              accounts.currentCapabilities?.supports(.artistLinks) == true else { return nil }
+        guard canLink, let accounts, let connection = accounts.currentConnection else { return nil }
         return AllstarrService(connection: connection, capabilities: accounts.currentCapabilities)
     }
 
@@ -48,7 +54,7 @@ struct SearchArtistLinkMenu: ViewModifier {
     }
 
     func body(content: Content) -> some View {
-        if service != nil, !namesakes.isEmpty || !linked.isEmpty {
+        if canLink, !namesakes.isEmpty || !linked.isEmpty {
             content
                 .contextMenu {
                     ForEach(namesakes, id: \.id) { namesake in
