@@ -142,7 +142,10 @@ final class LyricsLayerSurfaceView: UIView {
             if LyricsFirstRows.areSpread, self.scene != nil {
                 retire(Array(parts.values))
             } else {
-                parts.values.forEach { $0.removeFromSuperview() }
+                parts.values.forEach {
+                    $0.discard()
+                    $0.removeFromSuperview()
+                }
             }
             parts = [:]
             self.scene = scene
@@ -158,6 +161,7 @@ final class LyricsLayerSurfaceView: UIView {
             for part in scene.parts(at: row) { wanted.insert(Key(row: row, part: part)) }
         }
         for (key, view) in parts where !wanted.contains(key) {
+            view.discard()
             view.removeFromSuperview()
             parts[key] = nil
         }
@@ -227,7 +231,10 @@ final class LyricsLayerSurfaceView: UIView {
             try? await Task.sleep(for: LyricsFirstRows.retiredRowsWait)
             while !Task.isCancelled, let self, !self.retiring.isEmpty {
                 let count = min(LyricsFirstRows.retiredRowsPerFrame, self.retiring.count)
-                self.retiring.suffix(count).forEach { $0.removeFromSuperview() }
+                self.retiring.suffix(count).forEach {
+                    $0.discard()
+                    $0.removeFromSuperview()
+                }
                 self.retiring.removeLast(count)
                 guard await LyricsReveal.waitForLayout(frames: 1) else { break }
             }
@@ -238,7 +245,10 @@ final class LyricsLayerSurfaceView: UIView {
     private func dropRetiredRows() {
         retireTask?.cancel()
         retireTask = nil
-        retiring.forEach { $0.removeFromSuperview() }
+        retiring.forEach {
+            $0.discard()
+            $0.removeFromSuperview()
+        }
         retiring = []
     }
 
@@ -255,7 +265,10 @@ final class LyricsLayerSurfaceView: UIView {
         if LyricsCostTrace.isOn { print("ROWS let go \(parts.count)") }
         let removalStarted = CACurrentMediaTime()
         #endif
-        parts.values.forEach { $0.removeFromSuperview() }
+        parts.values.forEach {
+            $0.discard()
+            $0.removeFromSuperview()
+        }
         #if DEBUG
         LyricsCostTrace.log("ROWS removed \(parts.count)", since: removalStarted)
         let releaseStarted = CACurrentMediaTime()
@@ -639,6 +652,15 @@ private final class LyricsLayerPartView: UIView {
         blurred = []
         copiesBySize.removeAll()
         invalidateBlur()
+    }
+
+    /// Empties the row before it is taken out of the window for good. A hosting view that leaves its window sees its
+    /// traits change and SwiftUI draws and measures its content once more; with the line still in it, closing Now
+    /// Playing rebuilt every lyric row just to throw it away (a 250 ms stall as the closing animation ended, phone
+    /// stall stacks, 2026-12-11).
+    func discard() {
+        invalidateBlur()
+        host.rootView = AnyView(EmptyView())
     }
 
     /// Sizes the row to its laid-out content, reusing copies already made at that size.
