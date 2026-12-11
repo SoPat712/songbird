@@ -135,6 +135,16 @@ struct SeekWithoutBlockingTests {
         #expect(!executor.events.contains { if case .play = $0 { true } else { false } })
     }
 
+    /// A running engine sends silence, which iOS takes as playing, so a pause stops it even with no song started.
+    @Test func pauseWithNoStartStillPausesTheEngine() throws {
+        let executor = RecordingAudioGraphNodeExecutor()
+        let graph = try AudioGraph(rendering: .realtime, nodeExecutor: executor)
+        graph.pause()
+        executor.runAll()
+        #expect(!graph.playing)
+        #expect(executor.events == [.pauseEngine])
+    }
+
     @Test func queuedPausePreservesTheFinalFrameWhenPlaybackResumes() throws {
         let executor = RecordingAudioGraphNodeExecutor()
         let graph = try AudioGraph(rendering: .realtime, nodeExecutor: executor)
@@ -285,6 +295,7 @@ private final class RecordingAudioGraphNodeExecutor: AudioGraphNodeExecuting, Se
         case play(ObjectIdentifier, UInt64)
         case stop(ObjectIdentifier)
         case pause
+        case pauseEngine
         case reset
         case stopEngine
     }
@@ -356,6 +367,10 @@ private final class RecordingAudioGraphNodeExecutor: AudioGraphNodeExecuting, Se
             $0.events.append(.pause)
             return $0.time
         }
+    }
+
+    func pause(_ engine: AVAudioEngine) {
+        state.withLock { $0.events.append(.pauseEngine) }
     }
 
     func stop(_ player: AVAudioPlayerNode) {

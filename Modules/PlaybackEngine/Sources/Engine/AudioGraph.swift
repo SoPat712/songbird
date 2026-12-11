@@ -33,6 +33,7 @@ protocol AudioGraphNodeExecuting: Sendable {
     func prepare(_ engine: AVAudioEngine) throws
     func start(_ players: [AVAudioPlayerNode], at hostTime: UInt64)
     func pause(_ players: [AVAudioPlayerNode], in engine: AVAudioEngine) -> AudioGraphNodeTime?
+    func pause(_ engine: AVAudioEngine)
     func stop(_ player: AVAudioPlayerNode)
     func reset(_ equalizer: AVAudioUnitEQ)
     func stop(_ engine: AVAudioEngine)
@@ -71,6 +72,10 @@ extension AudioGraphNodeExecuting {
         let time = renderTime(of: players[0])
         for player in players { player.pause() }
         return time
+    }
+
+    func pause(_ engine: AVAudioEngine) {
+        if engine.isRunning { engine.pause() }
     }
 
     func stop(_ player: AVAudioPlayerNode) { player.stop() }
@@ -400,7 +405,13 @@ final class AudioGraph {
     func pause(requeuing: Bool = false) {
         let players = players + stemPlayers.flatMap { $0 } + karaokeEnvelopes
         if let nodeExecutor, let transport {
-            guard transport.snapshot.startRequested else { return }
+            guard transport.snapshot.startRequested else {
+                // No song was started, but the engine may be running: warmed after an interruption, or started by a
+                // start that a pause then cancelled. A running engine sends silence, and iOS takes that as playing:
+                // the system's player showed a paused song as playing, its position stopped.
+                nodeExecutor.enqueue { [engine] in nodeExecutor.pause(engine) }
+                return
+            }
             _ = frame
             let suspension = transport.suspend(resetFrame: false)
             nodeExecutor.enqueue { [weak self, engine, players] in
