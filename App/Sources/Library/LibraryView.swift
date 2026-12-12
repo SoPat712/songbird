@@ -98,12 +98,15 @@ struct LibraryLandingContent: View {
 
     var body: some View {
         ScrollView {
-            // One 16 pt edge for everything, 32 pt above each section's title and 12 pt below it.
-            VStack(alignment: .leading, spacing: 32) {
+            // One 16 pt edge for everything. The category rows carry about 14 pt of their own above and below their
+            // names, so the gaps around the list are smaller than the 32 pt between other sections: with 32 on top
+            // of the rows' own space the list floated in about 46 pt of air while the pins sat tight under the title.
+            VStack(alignment: .leading, spacing: 0) {
                 // The pins come first, above the list of categories, with no title of their own.
                 if !pins.isEmpty {
                     PinnedGridContent(pins: pins)
-                        .padding(.top, 8)
+                        .padding(.top, 12)
+                        .padding(.bottom, 20)
                         .transition(.opacity)
                 }
 
@@ -111,10 +114,12 @@ struct LibraryLandingContent: View {
 
                 albums
                     .padding(.horizontal, 16)
+                    .padding(.top, 24)
 
                 if hasError {
                     retryMessage("Couldn't load Library", label: "Try loading Library again")
                         .padding(.horizontal, 16)
+                        .padding(.top, 32)
                         .transition(.opacity)
                 }
             }
