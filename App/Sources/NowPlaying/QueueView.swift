@@ -31,6 +31,7 @@ struct QueueView: View {
             onShuffle: player.setShuffle,
             onRepeat: player.setRepeat,
             onAutoplay: player.setAutoplay,
+            onRenewAutoplay: player.renewAutoplay,
             presentation: presentation, showsNextCard: showsNextCard
         )
     }
@@ -49,6 +50,7 @@ struct QueueContent: View {
     let onShuffle: @MainActor (Bool) -> Void
     let onRepeat: @MainActor (RepeatMode) -> Void
     let onAutoplay: @MainActor (Bool) -> Void
+    var onRenewAutoplay: @MainActor () -> Void = {}
     var presentation: QueuePresentation? = nil
     var showsNextCard = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -63,7 +65,8 @@ struct QueueContent: View {
             if !showsNextCard {
                 QueueButtons(
                     queue: queue, color: color,
-                    onShuffle: onShuffle, onRepeat: onRepeat, onAutoplay: onAutoplay
+                    onShuffle: onShuffle, onRepeat: onRepeat, onAutoplay: onAutoplay,
+                    onRenewAutoplay: onRenewAutoplay
                 )
                 .padding(.horizontal, 20)
             }
@@ -76,7 +79,8 @@ struct QueueContent: View {
                 isPresented: isPresented, color: color, background: background, onJump: onJump,
                 onRemove: { remove([$0]) }, onMove: move, onClear: clear,
                 showsNextCard: showsNextCard,
-                onShuffle: onShuffle, onRepeat: onRepeat, onAutoplay: onAutoplay
+                onShuffle: onShuffle, onRepeat: onRepeat, onAutoplay: onAutoplay,
+                onRenewAutoplay: onRenewAutoplay
             )
         }
         .onChange(of: queue, initial: true) { updatePresentation() }
@@ -177,6 +181,7 @@ struct QueueButtons: View {
     let onShuffle: @MainActor (Bool) -> Void
     let onRepeat: @MainActor (RepeatMode) -> Void
     let onAutoplay: @MainActor (Bool) -> Void
+    var onRenewAutoplay: @MainActor () -> Void = {}
     var compact = false
     @Environment(AccountManager.self) private var accounts: AccountManager?
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -195,7 +200,11 @@ struct QueueButtons: View {
                     selected: queue.repeatMode != .off, color: color, value: repeatValue, compact: compact
                 ) { onRepeat(nextRepeatMode) }
                 if accounts?.musicFeatures.showsRadio != false {
-                    QueueControlButton(title: String(localized: "Autoplay"), symbol: "infinity", selected: queue.isAutoplayOn, color: color, compact: compact) {
+                    QueueControlButton(
+                        title: String(localized: "Autoplay"), symbol: "infinity", selected: queue.isAutoplayOn,
+                        color: color, compact: compact, holdAction: onRenewAutoplay,
+                        holdName: String(localized: "New Autoplay Songs", comment: "Replaces the songs Autoplay picked with new ones.")
+                    ) {
                         onAutoplay(!queue.isAutoplayOn)
                     }
                 }
@@ -235,9 +244,14 @@ private struct QueueControlButton: View {
     let color: Color
     var value: String? = nil
     var compact = false
+    /// Touch and hold: a second action (Autoplay's new list). The tap that ends the hold does nothing more.
+    var holdAction: (@MainActor () -> Void)? = nil
+    var holdName: String? = nil
     let action: @MainActor () -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var presses = 0
+    @State private var holds = 0
+    @State private var heldDown = false
 
     var body: some View {
         Group {
@@ -248,15 +262,36 @@ private struct QueueControlButton: View {
             .accessibilityLabel(symbol == "repeat.1" || symbol == "repeat" ? String(localized: "Repeat") : title)
             .accessibilityValue(value ?? (selected ? String(localized: "On") : String(localized: "Off")))
             .accessibilityAddTraits(selected ? .isSelected : [])
+            .simultaneousGesture(LongPressGesture(minimumDuration: 0.5).onEnded { _ in
+                guard let holdAction else { return }
+                heldDown = true
+                holds += 1
+                holdAction()
+                // Should the button not report the release, a later tap still works.
+                Task { @MainActor in
+                    try? await Task.sleep(for: .seconds(3))
+                    heldDown = false
+                }
+            }, including: holdAction == nil ? .subviews : .all)
+            .sensoryFeedback(.impact(weight: .medium), trigger: holds)
+            .accessibilityActions {
+                if let holdAction, let holdName { Button(holdName) { holdAction() } }
+            }
+    }
+
+    private func tap() {
+        guard !heldDown else {
+            heldDown = false
+            return
+        }
+        withAnimation(reduceMotion ? SongbirdMotion.quickOut : SongbirdMotion.list) {
+            presses += 1
+            action()
+        }
     }
 
     private var roundButton: some View {
-        Button {
-            withAnimation(reduceMotion ? SongbirdMotion.quickOut : SongbirdMotion.list) {
-                presses += 1
-                action()
-            }
-        } label: {
+        Button(action: tap) {
             Image(systemName: symbol)
                 .font(.subheadline.weight(.semibold))
                 .contentTransition(reduceMotion ? .opacity : .symbolEffect(.replace))
@@ -272,12 +307,7 @@ private struct QueueControlButton: View {
     }
 
     private var button: some View {
-        Button {
-            withAnimation(reduceMotion ? SongbirdMotion.quickOut : SongbirdMotion.list) {
-                presses += 1
-                action()
-            }
-        } label: {
+        Button(action: tap) {
             HStack(spacing: 6) {
                 Image(systemName: symbol)
                     .contentTransition(reduceMotion ? .opacity : .symbolEffect(.replace))

@@ -72,6 +72,25 @@ struct PlayerAutomaticContinuationTests {
         #expect(fixture.audio.position == 0)
     }
 
+    @Test func renewingAutoplayReplacesItsSongsWithOnesItHadNotPicked() async throws {
+        let first = track("first", seconds: 200)
+        let recommendations = (1...30).map { track("similar-\($0)") }
+        let similar = PlayerTestSimilarTracks(result: recommendations)
+        let fixture = try PlayerRegressionFixture(
+            tracks: [first] + recommendations, similar: { try await similar.tracks(to: $0, limit: $1) }
+        )
+        defer { fixture.cleanUp() }
+        fixture.controller.setAutoplay(true)
+        fixture.controller.play([first])
+        try await playerEventually { fixture.controller.queue.autoplay.count == 20 }
+        #expect(fixture.controller.queue.autoplay.map(\.track.id) == recommendations.prefix(20).map(\.id))
+
+        fixture.controller.renewAutoplay()
+        try await playerEventually { fixture.controller.queue.autoplay.map(\.track.id) == recommendations.suffix(10).map(\.id) }
+        #expect(fixture.controller.queue.isAutoplayOn)
+        #expect(fixture.controller.queue.current?.track == first)
+    }
+
     @Test func disablingAutoplayEndsTheWaitAndIgnoresTheLateResponse() async throws {
         let last = track("last", seconds: 1)
         let recommendations = (1...3).map { track("similar-\($0)") }

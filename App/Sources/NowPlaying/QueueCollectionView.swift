@@ -27,6 +27,7 @@ struct QueueCollectionView: UIViewRepresentable {
     let onShuffle: @MainActor (Bool) -> Void
     let onRepeat: @MainActor (RepeatMode) -> Void
     let onAutoplay: @MainActor (Bool) -> Void
+    var onRenewAutoplay: @MainActor () -> Void = {}
     @Environment(\.nowPlayingStillness) private var stillness
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.usesTabletLayout) private var usesTabletLayout
@@ -357,7 +358,8 @@ struct QueueCollectionView: UIViewRepresentable {
                     queue: parent.queue, color: parent.color,
                     onShuffle: { [weak self] in self?.parent.onShuffle($0) },
                     onRepeat: { [weak self] in self?.parent.onRepeat($0) },
-                    onAutoplay: { [weak self] in self?.parent.onAutoplay($0) }
+                    onAutoplay: { [weak self] in self?.parent.onAutoplay($0) },
+                    onRenewAutoplay: { [weak self] in self?.parent.onRenewAutoplay() }
                 )
                 .padding(.vertical, 4)
                 .accessibilityElement(children: .contain)
