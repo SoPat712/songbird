@@ -179,7 +179,12 @@ final class CarPlayController: NSObject, CPTabBarTemplateDelegate {
             await AccountResponseCache.shared.use(accounts)
             guard accounts.currentAccountId == key.accountID, accounts.currentMusicConnection?.scope == key.scope else { return }
             let downloads = DownloadManager.shared
-            if activates { await downloads.activate(accountId: key.accountID, musicConnection: connection) }
+            if activates {
+                await downloads.activate(accountId: key.accountID, musicConnection: connection)
+                // Songs kept from listening play offline too; without this, started by CarPlay alone, only
+                // downloads counted as on the phone.
+                await CachedSongsIndex.shared.activate(accountId: key.accountID)
+            }
             guard let accountID = key.accountID, accounts.currentAccountId == accountID,
                   downloads.reachability.phase == .unknown else { return }
             downloads.useReachability(key.reachability, accountId: accountID)
