@@ -155,6 +155,8 @@ private final class AppSession {
     private let widgetWriter: WidgetSnapshotWriter
     private let watch: WatchBridge
     private let lyricsActivity: LyricsActivityBridge
+    /// Runs whatever is on screen: the phone, CarPlay alone, or nothing.
+    private let reconnector: ServerReconnector
 
     init(database: AppDatabase, model: KaraokeModelSetup.Configuration) {
         let identity = ClientIdentity(
@@ -190,6 +192,8 @@ private final class AppSession {
         SongbirdIntentRuntime.shared.configure(accounts: accounts, player: player, pins: pins, writer: writer)
         watch = WatchBridge(accounts: accounts, player: player, pins: pins)
         lyricsActivity = LyricsActivityBridge(player: player)
+        reconnector = ServerReconnector(player: player, accounts: accounts)
+        reconnector.start()
     }
 }
 

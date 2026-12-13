@@ -181,7 +181,6 @@ struct MainView: View {
                     .environment(itemFacts)
             }
             .modifier(PinPrompts(pins: pins))
-            .modifier(ServerReconnect(player: player, accounts: accounts))
             .additionNotice(itemFacts.additionUpdate, playback: player.playbackNotice)
             .modifier(NowPlayingPresenceEffects(
                 isPresented: $showsNowPlaying, otherwiseBlocksPrompt: showsYou || playbackError != nil
@@ -938,72 +937,6 @@ private struct MiniPlayerCoverState<Content: View>: View {
 
     var body: some View {
         content.environment(\.miniPlayerIsCovered, isCovered)
-    }
-}
-
-/// Keeps the server reachable as the phone moves between networks (songs were stuck on "Waiting for connection").
-/// A song held waiting plays the moment Songbird's server check passes again; starting to wait checks afresh instead of
-/// trusting a check up to 30 s old; and a network change, or every 30 s while the server can't be reached, looks
-/// again among the account's addresses, since home and remote addresses answer on different networks.
-/// How often the server is looked for while it isn't answering.
-private struct CheckPace: Hashable {
-    let isNeeded: Bool
-    let songIsWaiting: Bool
-}
-
-private struct ServerReconnect: ViewModifier {
-    let player: PlayerController
-    let accounts: AccountManager
-    @State private var downloads = DownloadManager.shared
-
-    private var needsPeriodicCheck: Bool {
-        !downloads.settings.offlineMode && (accounts.currentServerKind == .subsonic || downloads.isOffline)
-    }
-
-    func body(content: Content) -> some View {
-        content
-            .onChange(of: downloads.isOffline) { _, offline in
-                if !offline { player.serverIsReachableAgain() }
-            }
-            .onChange(of: player.isWaitingForConnection) { _, waiting in
-                if waiting {
-                    Task {
-                        if accounts.currentServerKind == .subsonic { await lookForServer() }
-                        else { await downloads.refresh() }
-                        // The check has just passed, so the connection isn't what the held song is waiting for.
-                        if !downloads.isOffline { player.serverAnsweredWhileWaiting() }
-                    }
-                }
-            }
-            .onChange(of: downloads.networkChanges) {
-                Task { await lookForServer() }
-            }
-            .task(id: CheckPace(isNeeded: needsPeriodicCheck, songIsWaiting: player.isWaitingForConnection)) {
-                guard needsPeriodicCheck else { return }
-                // A song waiting for its connection is someone listening for the server to come back (often a
-                // restart, which leaves the network as it was and so sends no network change): every 5 s then.
-                let pause: Duration = player.isWaitingForConnection ? .seconds(5) : .seconds(30)
-                while !Task.isCancelled {
-                    do { try await Task.sleep(for: pause) } catch { return }
-                    await lookForServer()
-                }
-            }
-    }
-
-    /// Looks for the active server after a network change and while reconnecting.
-    private func lookForServer() async {
-        guard !downloads.settings.offlineMode, let account = accounts.currentAccount else { return }
-        let before = accounts.currentMusicConnection?.baseURL
-        let isSubsonic = accounts.serverKind(for: account.id) == .subsonic
-        let answered = await accounts.refresh(account, waitForCapabilityRefresh: false, quietly: !isSubsonic)
-        guard accounts.currentAccountId == account.id else { return }
-        if isSubsonic || accounts.currentMusicConnection?.baseURL != before {
-            await downloads.activate(accountId: account.id, musicConnection: accounts.currentMusicConnection)
-            downloads.useReachability(accounts.currentReachability, accountId: account.id)
-        } else if answered {
-            // The same address answering again also ends the offline page, which shimmers until it does.
-            downloads.useReachability(.reachable, accountId: account.id)
-        }
     }
 }
 
