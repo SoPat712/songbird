@@ -21,7 +21,11 @@ struct KaraokeSettingsSection: ViewModifier {
                     installedBytes: store.installed?.manifest.sizeBytes, isPaused: store.isPaused,
                     turnsOnNextLaunch: store.turnsOnNextLaunch,
                     canDownload: store.isLoaded && !store.isChangingDownload && store.manifest != nil && store.supportsDownload,
-                    isChanging: store.isChangingDownload, offersDownload: store.isVisible, handLoaded: handLoaded,
+                    isChanging: store.isChangingDownload,
+                    offersDownload: KaraokeModelSettingsContent.offersDownload(
+                        isVisible: store.isVisible, state: store.state, handLoaded: handLoaded != nil
+                    ),
+                    handLoaded: handLoaded,
                     allowsCellular: Binding(
                         get: { store.allowsCellular },
                         set: { value in Task { await store.setAllowsCellular(value) } }
@@ -92,6 +96,18 @@ private struct KaraokeModelSettingsContent: View {
     let cancel: () -> Void
     let delete: () -> Void
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    /// Whether the server's model gets its row. A hand-loaded model plays ahead of any download, so with one on the
+    /// phone there is nothing to download; a download already under way, or a model already installed, still shows,
+    /// so it can be followed or removed.
+    static func offersDownload(isVisible: Bool, state: KaraokeModelDownloadState, handLoaded: Bool) -> Bool {
+        guard isVisible else { return false }
+        guard handLoaded else { return true }
+        switch state {
+        case .downloading, .verifying, .installing, .ready: return true
+        case .notDownloaded, .failed, .updateAvailable: return false
+        }
+    }
 
     var body: some View {
         SettingsSection(title: String(localized: "Karaoke")) {
