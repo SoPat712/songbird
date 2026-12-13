@@ -4,6 +4,7 @@ import AVKit
 import Casting
 import DesignSystem
 import Player
+import ServerKit
 import SwiftUI
 import UIKit
 
@@ -68,6 +69,7 @@ struct PlayOnSheet: View {
     let track: PlayableTrack?
     var palette: ArtworkPalette? = nil
     @Environment(CastController.self) private var cast: CastController?
+    @Environment(AccountManager.self) private var accounts: AccountManager?
     @Environment(\.dismiss) private var dismiss
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.isPhoneLandscape) private var isPhoneLandscape
@@ -75,6 +77,8 @@ struct PlayOnSheet: View {
     @State private var audioRoute = PlayOnAudioRoute.current
 
     private var foreground: Color { palette?.primaryText ?? .primary }
+    /// A Cast device streams from the server itself, so offline a connection could only fail.
+    private var isOffline: Bool { accounts.map { OfflinePages.isOffline(accounts: $0) } ?? false }
     private var isLocal: Bool { cast?.connectedDevice == nil }
     private var devices: [CastController.Device] {
         var devices = cast?.devices ?? []
@@ -116,7 +120,9 @@ struct PlayOnSheet: View {
                 }
                 // Devices found on the network join the list instead of popping in.
                 .animation(reduceMotion ? nil : SongbirdMotion.list, value: devices.map(\.id))
-                Text("Cast devices stream straight from your server, so they need to reach it (home network or a public HTTPS address).")
+                Text(isOffline
+                     ? LocalizedStringKey("You're offline. Cast devices stream straight from your server, so they work again once it answers.")
+                     : LocalizedStringKey("Cast devices stream straight from your server, so they need to reach it (home network or a public HTTPS address)."))
                     .font(.footnote)
                     .foregroundStyle(foreground.opacity(0.6))
                     .fixedSize(horizontal: false, vertical: true)
@@ -233,7 +239,7 @@ struct PlayOnSheet: View {
                 .contentShape(.rect)
             }
             .buttonStyle(.plain)
-            .disabled(selected || cast?.connectingDevice != nil)
+            .disabled(selected || cast?.connectingDevice != nil || isOffline)
             .accessibilityAddTraits(selected ? .isSelected : [])
             if selected {
                 Divider().overlay(foreground.opacity(0.1)).padding(.horizontal, 12)
