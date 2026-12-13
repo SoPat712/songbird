@@ -30,9 +30,10 @@ struct PlaylistDownloadMenuItems: View {
                 else { await downloads.download(playlist: playlist) }
             }
         }
-        .disabled(accounts.currentAccountId == nil)
+        // A download asks the server for the whole playlist, which can't happen offline: the tap did nothing.
+        .disabled(accounts.currentAccountId == nil || (!isKept && OfflinePages.isOffline(accounts: accounts)))
         .accessibilityLabel(isKept ? String(localized: "Remove Download") : String(localized: "Download Playlist"))
-        if !isKept {
+        if !isKept, !OfflinePages.isOffline(accounts: accounts) {
             DownloadQualityMenu(tracks: wholeTrackList) { quality in
                 let accountId = accounts.currentAccountId
                 let connection = accounts.currentMusicConnection

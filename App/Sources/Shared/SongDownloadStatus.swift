@@ -59,9 +59,10 @@ struct AlbumDownloadMenuItems: View {
                 else { await downloads.download(album: album) }
             }
         }
-        .disabled(accounts.currentAccountId == nil)
+        // From a list the album's songs have to be asked for, which can't happen offline: the tap did nothing.
+        .disabled(accounts.currentAccountId == nil || (!isKept && detail == nil && OfflinePages.isOffline(accounts: accounts)))
         .accessibilityLabel(isKept ? String(localized: "Remove Download") : String(localized: "Download Album"))
-        if !isKept {
+        if !isKept, detail != nil || !OfflinePages.isOffline(accounts: accounts) {
             DownloadQualityMenu(tracks: detail?.tracks.map(\.track)) { quality in
                 let accountId = accounts.currentAccountId
                 let connection = accounts.currentMusicConnection

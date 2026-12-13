@@ -68,7 +68,14 @@ struct AlbumView: View {
             addToQueue: {
                 guard openedSource == source,
                       let detail = model.detail else { return }
-                player.playLast(detail.tracks.map(\.track))
+                let tracks = detail.tracks.map(\.track)
+                // Offline only the songs on this iPhone go to the queue, as Play does: the others can't play.
+                if OfflinePages.isOffline(accounts: accounts) {
+                    guard let here = OfflinePages.onPhone(tracks, startingAt: nil, accountID: source.accountID) else { return }
+                    player.playLast(here.tracks)
+                } else {
+                    player.playLast(tracks)
+                }
             },
             showArtist: {
                 guard openedSource == source,

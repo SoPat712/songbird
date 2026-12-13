@@ -156,6 +156,7 @@ private struct PlaylistContextMenu: ViewModifier {
     @Environment(PinnedPlaylists.self) private var pins
     @State private var isLoading = false
     @State private var showsError = false
+    @State private var showsNotOnPhone = false
 
     func body(content: Content) -> some View {
         content
@@ -165,6 +166,11 @@ private struct PlaylistContextMenu: ViewModifier {
                 Button("OK", role: .cancel) {}
             } message: {
                 Text("Please try again.")
+            }
+            .alert("Playlist isn't downloaded", isPresented: $showsNotOnPhone) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text("Connect to your server to play this playlist, or download it before going offline.")
             }
     }
 
@@ -189,7 +195,23 @@ private struct PlaylistContextMenu: ViewModifier {
     }
 
     private func perform(_ action: PlaylistPlaybackAction) {
-        guard !isLoading, let connection = accounts.currentMusicConnection else { return }
+        guard !isLoading else { return }
+        // Offline the server can't be asked for the playlist: its songs on this iPhone play, as on its page.
+        if OfflinePages.isOffline(accounts: accounts) {
+            let accountID = accounts.currentAccountId
+            let saved = OnPhoneLibrary.shared.playlist(id: playlist.id, summary: playlist, accountID: accountID)
+            guard let here = OfflinePages.onPhone(saved?.entries.map(\.song.track) ?? [], startingAt: nil, accountID: accountID) else {
+                showsNotOnPhone = true
+                return
+            }
+            switch action {
+            case .play, .shuffle:
+                player.play(here.tracks, context: QueueContext(kind: .playlist, id: playlist.id, title: playlist.name), shuffle: action == .shuffle)
+            case .queue: player.playLast(here.tracks)
+            }
+            return
+        }
+        guard let connection = accounts.currentMusicConnection else { return }
         let source = LibrarySourceID(accountID: accounts.currentAccountId, musicConnection: connection)
         isLoading = true
         Task { @MainActor in
