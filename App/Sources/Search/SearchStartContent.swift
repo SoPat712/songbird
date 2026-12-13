@@ -16,6 +16,8 @@ struct SearchStartContent: View {
     let openGenre: @MainActor (MusicGenre) -> Void
     let openLyrics: @MainActor () -> Void
     var showsTitle = true
+    /// Offline a decade's page can only fail: it is asked of the server, and downloads keep no year to list by.
+    var showsDecades = true
     @Environment(\.usesTabletLayout) private var usesTabletLayout
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @ScaledMetric(relativeTo: .subheadline) private var chipFontSize = 14
@@ -37,7 +39,7 @@ struct SearchStartContent: View {
                         .transition(.opacity)
                 }
 
-                decadesSection
+                if showsDecades { decadesSection }
 
                 // Under the decades, so nothing above moves when the library's picks arrive.
                 if !genres.isEmpty {

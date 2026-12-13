@@ -91,7 +91,8 @@ private struct SearchAccountView: View {
                         filter = .lyrics
                         isSearchPresented = true
                     },
-                    showsTitle: query.isEmpty
+                    showsTitle: query.isEmpty,
+                    showsDecades: !OfflinePages.isOffline(accounts: accounts)
                 )
             } else {
                 SearchResultsContent(
