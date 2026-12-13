@@ -350,7 +350,9 @@ extension SongContextMenuModifier {
             return libraryPill
         case .addToPlaylist:
             guard accounts.musicFeatures.showsPlaylistEditing else { return nil }
-            return SongRowSwipeButton(action) { presentation = .playlist }
+            return SongRowSwipeButton(action, isEnabled: !OfflinePages.isOffline(accounts: accounts, downloads: downloads)) {
+                presentation = .playlist
+            }
         case .goToAlbum:
             // Left out on that album's own page, as in the menu.
             guard let router, let albumID = track.albumId,
@@ -487,7 +489,10 @@ struct SongMenuItems: View {
                 queueButton
             }
             Section {
-                if accounts.musicFeatures.showsPlaylistEditing { playlistButton }
+                // Offline a playlist can't be changed; the sheet only failed to load its list.
+                if accounts.musicFeatures.showsPlaylistEditing {
+                    playlistButton.disabled(OfflinePages.isOffline(accounts: accounts, downloads: downloads))
+                }
                 artistButton
                 albumButton
                 if accounts.musicFeatures.showsRadio { radioButton }
@@ -666,6 +671,12 @@ struct SongMenuItems: View {
 
     @ViewBuilder
     private var correctionButtons: some View {
+        // Each fix is chosen from what the server offers, so offline the sheets could only fail to load.
+        if !OfflinePages.isOffline(accounts: accounts, downloads: downloads) { onlineCorrectionButtons }
+    }
+
+    @ViewBuilder
+    private var onlineCorrectionButtons: some View {
         if AllstarrPresentation.supports(
             .fixesMatch, isAllstarr: accounts.currentMusicConnection?.isAllstarr == true,
             capabilities: accounts.currentCapabilities

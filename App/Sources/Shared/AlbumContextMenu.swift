@@ -21,6 +21,7 @@ private struct AlbumContextMenu: ViewModifier {
     @State private var isLoading = false
     @State private var showsError = false
     @State private var showsNotOnPhone = false
+    @State private var libraryFailure: LibraryAdditionFailure?
     @State private var showsFavoriteError = false
     @State private var playlistSongs: AlbumPlaylistSongs?
 
@@ -36,6 +37,16 @@ private struct AlbumContextMenu: ViewModifier {
                 Button("OK", role: .cancel) {}
             } message: {
                 Text("Connect to your server to play this album, or download it before going offline.")
+            }
+            // Add to Library from a tile: the failure was only announced to VoiceOver, so a sighted listener saw
+            // nothing happen.
+            .alert(libraryFailure?.title ?? "", isPresented: Binding(
+                get: { libraryFailure != nil },
+                set: { if !$0 { libraryFailure = nil } }
+            )) {
+                Button("OK", role: .cancel) { libraryFailure = nil }
+            } message: {
+                Text(libraryFailure?.message ?? "")
             }
             .alert("Couldn't update Favorites", isPresented: $showsFavoriteError) {
                 Button("OK", role: .cancel) {}
@@ -53,10 +64,11 @@ private struct AlbumContextMenu: ViewModifier {
             .disabled(isLoading)
         Button("Add to Queue", systemImage: "text.line.last.and.arrowtriangle.forward") { perform(.queue) }
             .disabled(isLoading)
-        if !OfflinePages.isOffline(accounts: accounts) {
-            // Every song of the album goes to the playlist; a playlist is changed on the server.
+        if accounts.musicFeatures.showsPlaylistEditing {
+            // Every song of the album goes to the playlist; a playlist is changed on the server, so offline it is
+            // greyed out, as in a song's menu.
             Button("Add to Playlist…", systemImage: "text.badge.plus") { perform(.playlist) }
-                .disabled(isLoading)
+                .disabled(isLoading || OfflinePages.isOffline(accounts: accounts))
         }
         // A list doesn't say whether an album is starred, so the menu says Unfavorite only once it knows: after
         // a star set here. Favorite on an album that is one already changes nothing.
@@ -70,7 +82,10 @@ private struct AlbumContextMenu: ViewModifier {
                 .disabled(isLoading)
         }
         AlbumDownloadMenuItems(album: album, detail: nil)
-        AlbumLibraryMenuItems(album: album)
+        AlbumLibraryMenuItems(album: album) { failure in
+            libraryFailure = failure
+            return true
+        }
     }
 
     private func perform(_ action: AlbumMenuAction) {
