@@ -37,6 +37,8 @@ public final class AccountManager {
     public let hiddenPlaylists: HiddenPlaylists
 
     public let identity: ClientIdentity
+    /// Headers by token; see `authorizationHeader(token:)`.
+    @ObservationIgnored private var authorizationHeaders: [String: String] = [:]
     public let auth: any ServerAuthenticating
     private let database: AppDatabase
     private let tokens: CachedTokenStore
@@ -660,10 +662,22 @@ public final class AccountManager {
     /// The `Authorization` header from credentials loaded before publishing the account.
     public func authorization(for accountId: UUID) -> String {
         guard serverKind(for: accountId) != .subsonic else { return "" }
-        guard !pendingSignOuts.contains(accountId) else { return identity.authorizationHeader(token: nil) }
+        guard !pendingSignOuts.contains(accountId) else { return authorizationHeader(token: nil) }
         let token = tokens.cachedToken(for: accountId)
         guard !StoredSubsonicCredentials.isStoredCredential(token) else { return "" }
-        return identity.authorizationHeader(token: token)
+        return authorizationHeader(token: token)
+    }
+
+    /// The header for a token, made once: views read the current connection in their bodies (each song row's menu,
+    /// each mix cover), and building the escaped header every time showed in the phone's stall stacks when a page
+    /// of rows was pushed. The identity never changes, so the token alone decides it.
+    private func authorizationHeader(token: String?) -> String {
+        let key = token.map { "t" + $0 } ?? "none"
+        if let cached = authorizationHeaders[key] { return cached }
+        let header = identity.authorizationHeader(token: token)
+        if authorizationHeaders.count > 16 { authorizationHeaders.removeAll() }
+        authorizationHeaders[key] = header
+        return header
     }
 
     /// Scopes a sign-in attempt's explicit HTTP consent to that address's host only. `customHeaders` are the ones
