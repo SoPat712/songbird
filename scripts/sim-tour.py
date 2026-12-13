@@ -138,6 +138,9 @@ OWNER_READ_ONLY_ROUTES = (
     "albums", "album-first", "songs", "search", "search-results:a", "search-results:charli", "search-results:bunny",
     "search-lyrics:love", "song-details-first",
 )
+# Routes a `--keep-state` run may open. The saved account could be any earlier run's, the owner's included, so only
+# pages that change nothing by being shown.
+KEEP_STATE_ROUTES = OWNER_READ_ONLY_ROUTES + ("you", "on-device", "favorites", "settings-storage", "settings-downloads")
 # SwiftUI context menus cannot be opened through the route interface.
 SKIPPED_ROUTES = ("song-menu-first",)
 # Routes that write something as the signed-in listener and undo it (`follow-probe` follows and unfollows one
@@ -206,6 +209,8 @@ class Tour:
         self.app_log = None
         self.app_log_dir = None
         self.network_log_full = False
+        # Start from what the app saved in an earlier run instead of signing in fresh.
+        self.keep_state = False
         self.failures = 0
         self.count = 0
         self.environment = os.environ.copy()
@@ -440,7 +445,7 @@ class Tour:
         print("Skipping: " + ", ".join(SKIPPED_ROUTES), flush=True)
         for pass_name, appearance, size in passes:
             self.appearance(appearance, size)
-            signed_in = False
+            signed_in = self.keep_state
             for number, route in enumerate(ROUTES + tuple(sorted(set(routes) - set(ROUTES))), start=1):
                 if route not in routes:
                     continue
@@ -471,6 +476,9 @@ def parse_arguments():
                         help="launch with -SongbirdNetworkLogFull YES (DEBUG: every request's path, timing and size)")
     parser.add_argument("--subsonic-demo", action="store_true",
                         help="sign in to Navidrome's public demo server (demo.navidrome.org) instead of the test account")
+    parser.add_argument("--keep-state", action="store_true",
+                        help="start from the app's saved state instead of signing in fresh: for checks that build on an "
+                             "earlier run, such as pages after download-album:<n>@offline turned Offline mode on")
     parser.add_argument("--listener", choices=("1", "2", "owner"), default="1",
                         help="account: 1 = JELLYFIN_LISTENER_*, 2 = JELLYFIN_LISTENER2_*, owner = the server owner's account "
                              "(JELLYFIN_ADMIN_*), allowed only on read-only routes and the dark pass")
@@ -499,6 +507,12 @@ def parse_arguments():
             parser.error("not allowed on the owner's account: " + ", ".join(sorted(unsafe)))
         if arguments.passes != "dark":
             parser.error("--listener owner runs only --passes dark")
+    if arguments.keep_state:
+        if not arguments.routes:
+            parser.error("--keep-state needs --routes")
+        unsafe = routes - set(KEEP_STATE_ROUTES)
+        if unsafe:
+            parser.error("--keep-state opens only pages that change nothing: " + ", ".join(sorted(unsafe)))
     passes = PASSES
     if arguments.passes:
         names = arguments.passes.split(",")
@@ -527,6 +541,7 @@ def main():
         tour.app_log_dir = os.path.abspath(arguments.app_log_dir)
         os.makedirs(tour.app_log_dir, exist_ok=True)
     tour.network_log_full = arguments.network_log_full
+    tour.keep_state = arguments.keep_state
     for name in ("SIGHUP", "SIGINT", "SIGTERM"):
         if hasattr(signal, name):
             signal.signal(getattr(signal, name), interrupt)
