@@ -394,7 +394,7 @@ extension SongContextMenuModifier {
         }
         let item = LibraryAdditionPresentation.menuItem(
             itemId: song.id, isExternal: facts?.isExternal, state: factsStore.libraryState(for: song.id),
-            albumState: albumState, capabilities: capabilities, unit: .song
+            albumState: albumState, capabilities: capabilities, unit: LibraryAdditionPresentation.songUnit(capabilities)
         )
         switch item {
         case let .action(action, unit, _)?:
@@ -594,7 +594,7 @@ struct SongMenuItems: View {
         }
         return LibraryAdditionPresentation.menuItem(
             itemId: song.id, isExternal: facts?.isExternal, state: factsStore.libraryState(for: song.id),
-            albumState: albumState, capabilities: capabilities, unit: .song
+            albumState: albumState, capabilities: capabilities, unit: LibraryAdditionPresentation.songUnit(capabilities)
         )
     }
 
