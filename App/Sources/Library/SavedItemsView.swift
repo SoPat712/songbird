@@ -275,6 +275,15 @@ struct SavedItemsView: View {
             guard generation == request else { return }
             var freshIDs: Set<String> = []
             let firstItems = first.items.filter { freshIDs.insert($0.id).inserted }
+            // With nothing on the page yet, the first page shows while the rest is read: reading all of a long
+            // list first (887 favorites, five pages one after another) kept the page on placeholders for over
+            // 15 s on the phone, and leaving before the end saved nothing for next time.
+            if items.isEmpty, !firstItems.isEmpty {
+                items = ordered(firstItems)
+                total = first.total
+                nextStartIndex = first.nextStartIndex
+                hasSnapshot = true
+            }
             var refreshed = firstItems
             var offset = first.nextStartIndex
             var refreshedTotal = first.total
