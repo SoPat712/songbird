@@ -1706,8 +1706,12 @@ struct NowPlayingView: View {
                 preparePane(.lyrics, offset: 0, scale: 1)
                 return true
             }
-            guard isReady, !Task.isCancelled, staysOpen, presentedPane == .lyrics,
-                  lyricsReveal.animates, !wideLayoutIsActive, !isPhoneLandscape else { return }
+            guard isReady, !Task.isCancelled, staysOpen, presentedPane == .lyrics else { return }
+            // The layout can turn wide (an iPad's first layout pass) or landscape while the lyrics wait. Its own
+            // settling ran while they were still waiting and left them hidden, and this skipped those layouts, so
+            // the iPad's lyrics side stayed empty, and the Lyrics button, already on, couldn't bring it back.
+            guard !wideLayoutIsActive, !isPhoneLandscape else { settleMode(); return }
+            guard lyricsReveal.animates else { return }
             revealPane(.lyrics, animation: NowPlayingTransition.fade, lyricsReadyAt: .now, animatesLyricsOnMount: true)
         }
     }
