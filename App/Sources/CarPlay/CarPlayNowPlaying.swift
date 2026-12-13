@@ -89,12 +89,14 @@ final class CarPlayNowPlayingController: NSObject, CPNowPlayingTemplateObserver 
     }
 
     /// The phone's rule (Now Playing's star): a save in progress, then the shared song facts, then song details.
+    /// With no server the star still works where the phone knows the song's state: the save is kept and sent later
+    /// (`SongFavorites`), as on the phone. Not knowing it, offline, the star waits instead of guessing.
     private var isFavorite: Bool? {
-        guard let context, let track = context.player.currentTrack, context.connection != nil, !context.isOffline else {
-            return nil
-        }
+        guard let context, let track = context.player.currentTrack else { return nil }
         if let pending = favorites.pending[track.id] { return pending }
-        return context.runtime.itemFacts?.isFavorite(for: track.id) ?? favorites.known[track.id] ?? false
+        let known = context.runtime.itemFacts?.isFavorite(for: track.id) ?? favorites.known[track.id]
+        guard context.connection != nil, !context.isOffline else { return known }
+        return known ?? false
     }
 
     private func apply(_ buttons: Buttons) {

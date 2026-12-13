@@ -1162,8 +1162,15 @@ struct NowPlayingView: View {
         let keep = facts?.isExternal == true ? facts?.keep : nil
         let favoriteLabel = isFavorite && (keep?.state == .kept || keep?.state == .inProgress)
             ? SongSaveGlyph.label(isSaved: true, keep: keep) : favoriteTitle
-        let favoriteIsUpdating = favoriteRequest != nil || detail == nil || accounts.currentMusicConnection == nil
+        // Waits only for a save in flight or a state nobody knows yet. With no server the heart is kept and sent
+        // later, as the song menus do; the star was greyed out offline even when the phone knew the song's state.
+        let favoriteIsKnown = favoriteOverride != nil || factsStore?.isFavorite(for: track.id) != nil || detail != nil
+        let favoriteIsUpdating = favoriteRequest != nil || !favoriteIsKnown
+        // The song menus' rule: offline, downloads and songs kept from listening play. Without the second, Add to
+        // Queue was greyed here for a song the row menus let through.
+        let cachedSongs = CachedSongsIndex.shared
         let isUnavailable = downloads.accountId == accounts.currentAccountId && downloads.isOffline && !downloads.isDownloaded(track.id)
+            && !(cachedSongs.accountId == accounts.currentAccountId && cachedSongs.contains(track.id))
         return Group {
             // One header for lyrics and Up next on a phone in portrait, so switching between them moves nothing:
             // two header views cross-fading drew the title and cover twice, a point or two apart.
