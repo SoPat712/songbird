@@ -140,7 +140,7 @@ OWNER_READ_ONLY_ROUTES = (
 )
 # Routes a `--keep-state` run may open. The saved account could be any earlier run's, the owner's included, so only
 # pages that change nothing by being shown.
-KEEP_STATE_ROUTES = OWNER_READ_ONLY_ROUTES + ("you", "on-device", "favorites", "settings-storage", "settings-downloads")
+KEEP_STATE_ROUTES = OWNER_READ_ONLY_ROUTES + ("you", "on-device", "favorites", "settings-storage", "settings-downloads", "play-on")
 # SwiftUI context menus cannot be opened through the route interface.
 SKIPPED_ROUTES = ("song-menu-first",)
 # Routes that write something as the signed-in listener and undo it (`follow-probe` follows and unfollows one
