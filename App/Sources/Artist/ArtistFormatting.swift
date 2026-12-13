@@ -5,7 +5,9 @@ enum ArtistFormatting {
     static func counts(_ artist: ArtistSummary) -> String {
         [
             artist.albumCount.map(AlbumFormatting.albumCount),
-            artist.songCount.map { count in
+            // A server that counts an artist's albums but not their songs sends 0, and the row said "1 album ·
+            // 0 songs"; a zero count is left out.
+            artist.songCount.flatMap { $0 > 0 ? $0 : nil }.map { count in
                 CachedFormatting.count(count, noun: "song") {
                     String(AttributedString(localized: "^[\($0) song](inflect: true)").characters)
                 }

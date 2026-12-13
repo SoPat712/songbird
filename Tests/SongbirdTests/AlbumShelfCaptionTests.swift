@@ -15,6 +15,12 @@ struct AlbumShelfCaptionTests {
         #expect(AlbumFormatting.releaseLine(date: nil, label: "Atlantic") == "Atlantic")
     }
 
+    /// A server that counts albums but not songs sends 0, and the row said "1 album · 0 songs".
+    @Test func anArtistsZeroSongCountIsLeftOut() {
+        #expect(ArtistFormatting.counts(ArtistSummary(id: "a", name: "A", albumCount: 1, songCount: 0)) == "1 album")
+        #expect(ArtistFormatting.counts(ArtistSummary(id: "a", name: "A", albumCount: 2, songCount: 7)) == "2 albums · 7 songs")
+    }
+
     @Test func anUnknownCountLeavesTheYearAlone() {
         #expect(AlbumFormatting.yearAndSongs(album(year: 2024, songs: nil)) == "2024")
         #expect(AlbumFormatting.yearAndSongs(album(year: 2024, songs: 0)) == "2024")
