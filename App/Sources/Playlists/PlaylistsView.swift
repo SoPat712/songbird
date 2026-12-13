@@ -149,6 +149,10 @@ struct PlaylistsView: View {
                 playlists = saved
                 hasSnapshot = true
             }
+            // Nothing saved: the playlists downloaded whole stand in, so they are still found from Playlists.
+            if playlists.isEmpty, !hasSnapshot {
+                playlists = OnPhoneLibrary.shared.playlists(accountID: source.accountID, downloads: downloads)
+            }
             hasNothingSaved = playlists.isEmpty && !hasSnapshot
             return
         }
@@ -266,7 +270,9 @@ private struct PlaylistsContent: View {
         ScrollView {
             VStack(spacing: 0) {
                 LibraryPageHeader(
-                    title: String(localized: "Playlists"), count: isLoading && allPlaylists.isEmpty ? nil : allPlaylists.count,
+                    // No count over empty places: offline with nothing saved, "0" said the listener had none.
+                    title: String(localized: "Playlists"),
+                    count: (isLoading || hasNothingSaved) && allPlaylists.isEmpty ? nil : allPlaylists.count,
                     spokenCount: PlaylistFormatting.playlists(allPlaylists.count)
                 )
                 PinnedPlaylistsGrid()

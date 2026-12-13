@@ -289,6 +289,15 @@ private final class AlbumsModel {
             }
         }
         guard generation == request, !Task.isCancelled else { return }
+        // Nothing saved for this order: the albums on the phone stand in, in color, so a downloaded album is still
+        // found from Albums. Empty places only when there are none.
+        if albums.isEmpty, total == nil {
+            let here = OnPhoneLibrary.shared.albums(accountID: source.accountID)
+            if !here.isEmpty {
+                albums = here
+                total = here.count
+            }
+        }
         hasMore = false
         isRefreshing = false
         isLoading = false

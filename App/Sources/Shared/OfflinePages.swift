@@ -93,6 +93,25 @@ final class OnPhoneLibrary {
         )
     }
 
+    /// The albums with songs on this iPhone, by title: what Albums shows offline when it never saved its list, as
+    /// after signing in and going offline without opening it, where it showed only empty places.
+    func albums(accountID: UUID?) -> [AlbumSummary] {
+        var seen: [String: AlbumSummary] = [:]
+        for song in tracks(accountID: accountID) {
+            guard let id = song.albumId, !id.isEmpty else { continue }
+            if var album = seen[id] {
+                album.songCount = (album.songCount ?? 0) + 1
+                seen[id] = album
+            } else {
+                seen[id] = AlbumSummary(
+                    id: id, title: song.album ?? "", artist: song.artist, artworkURL: song.artworkURL,
+                    songCount: 1
+                )
+            }
+        }
+        return seen.values.sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
+    }
+
     /// An artist's songs on this iPhone, grouped by album, then in each album's order.
     func songs(by artist: ArtistSummary, accountID: UUID?) -> [PlayableTrack] {
         OnPhoneIndex.songs(by: artist, in: tracks(accountID: accountID)).sorted {
@@ -118,6 +137,37 @@ final class OnPhoneLibrary {
             summary: summary, genres: [], playCount: 0, latestRelease: nil,
             topSongs: songs.map { LibraryTrack(track: $0) }, albums: albums, isFavorite: false
         )
+    }
+
+    /// The artists with songs on this iPhone, by name: what Artists shows offline when it never saved its list.
+    /// An artist's picture isn't kept, so the row draws its own stand-in. A song keeps only its whole credit
+    /// ("Hoodie Allen & Connor Price") beside its main artist's id, so the shortest credit of an artist's songs
+    /// names it: splitting on "&" would cut names like "Simon & Garfunkel".
+    func artists(accountID: UUID?) -> [ArtistSummary] {
+        var seen: [String: ArtistSummary] = [:]
+        for song in tracks(accountID: accountID) {
+            guard let id = song.artistId, !id.isEmpty else { continue }
+            if var artist = seen[id] {
+                artist.songCount = (artist.songCount ?? 0) + 1
+                if song.artist.count < artist.name.count { artist.name = song.artist }
+                seen[id] = artist
+            } else {
+                seen[id] = ArtistSummary(id: id, name: song.artist, songCount: 1)
+            }
+        }
+        return seen.values.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+    }
+
+    /// The playlists downloaded whole, by name: what Playlists shows offline when it never saved its list.
+    func playlists(accountID: UUID?, downloads: DownloadManager = .shared) -> [PlaylistSummary] {
+        guard let accountID, downloads.accountId == accountID else { return [] }
+        return downloads.collections.filter { $0.kind == .playlist && !$0.tracks.isEmpty }.map { collection in
+            PlaylistSummary(
+                id: collection.itemId, name: collection.title, songCount: collection.tracks.count,
+                duration: collection.tracks.reduce(0) { $0 + ($1.duration ?? 0) }, artworkURL: collection.artworkURL
+            )
+        }
+        .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
     }
 
     /// A playlist that was downloaded whole, as its page: every song it was downloaded with, in the playlist's

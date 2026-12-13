@@ -393,6 +393,15 @@ private final class ArtistsModel {
             }
         }
         guard generation == request, !Task.isCancelled else { return }
+        // Nothing saved for this order: the artists with songs on the phone stand in.
+        if artists.isEmpty, total == nil {
+            let here = OnPhoneLibrary.shared.artists(accountID: source.accountID)
+            if !here.isEmpty {
+                await present(here, request: request)
+                guard generation == request, !Task.isCancelled else { return }
+                total = here.count
+            }
+        }
         isRefreshing = false
         isLoading = false
         hasNothingSaved = artists.isEmpty && total == nil
