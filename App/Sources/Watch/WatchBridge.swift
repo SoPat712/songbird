@@ -133,7 +133,9 @@ final class WatchBridge {
         // With no server found the heart is kept on the phone and sent later (`KeptLibraryWrites`).
         guard let accountID = accounts.currentAccountId else { return .offline }
         pendingSaves[songID] = saved
-        let source = LibrarySourceID(accountID: accountID, connection: accounts.currentConnection)
+        // The music connection, which every server has: the Jellyfin-only one made the save fail its source check
+        // on OpenSubsonic, and the star flipped back.
+        let source = LibrarySourceID(accountID: accountID, musicConnection: accounts.currentMusicConnection)
         let accounts = accounts
         let facts = sharedFacts
         Task { [weak self] in
@@ -153,7 +155,11 @@ final class WatchBridge {
     /// Plays an album or playlist the way their pages on the phone do, paging long playlists in afterwards.
     private func play(_ collection: WatchCollection, index: Int?, songID: String?, shuffle: Bool) async -> WatchFailure? {
         let runtime = SongbirdIntentRuntime.shared
-        guard let accountID = accounts.currentAccountId, let connection = accounts.currentMusicConnection else { return .offline }
+        guard let accountID = accounts.currentAccountId else { return .signedOut }
+        // Offline the songs on this iPhone play, as from the phone's pages; the server isn't asked.
+        guard let connection = accounts.currentMusicConnection, !OfflinePages.isOffline(accounts: accounts) else {
+            return playOffline(collection, index: index, songID: songID, shuffle: shuffle, accountID: accountID)
+        }
         let requestToken = player.beginPlaybackRequest()
         let library = connection.musicLibrary
         let isCurrent = { [player] in
@@ -207,11 +213,33 @@ final class WatchBridge {
         return nil
     }
 
+    private func playOffline(
+        _ collection: WatchCollection, index: Int?, songID: String?, shuffle: Bool, accountID: UUID
+    ) -> WatchFailure? {
+        let here = OnPhoneLibrary.shared
+        let tracks: [PlayableTrack]
+        let context: QueueContext
+        switch collection.kind {
+        case .album:
+            tracks = here.album(id: collection.id, accountID: accountID)?.tracks.map(\.track) ?? []
+            context = QueueContext(kind: .album, id: collection.id, title: collection.title)
+        case .playlist:
+            tracks = here.playlist(id: collection.id, summary: nil, accountID: accountID)?.entries.map(\.song.track) ?? []
+            context = QueueContext(kind: .playlist, id: collection.id, title: collection.title)
+        case .artist:
+            return .invalid
+        }
+        guard !tracks.isEmpty else { return .offline }
+        let start = WatchCommand.startIndex(index, songID: songID, in: tracks.map(\.id))
+        player.play(tracks, startingAt: start, context: context, shuffle: shuffle)
+        return nil
+    }
+
     private func lyricsReply(for songID: String) -> WatchReply {
         if let exported, exported.songID == songID { return .lyrics(exported.lyrics) }
-        guard player.currentTrack?.id == songID else { return .noLyrics }
+        guard player.currentTrack?.id == songID, accounts.musicFeatures.showsLyrics else { return .noLyrics }
         switch currentLyricsState() {
-        case .none?, .failed?:
+        case .none?, .failed?, .waiting?:
             return .noLyrics
         default:
             fetchMissing()
@@ -265,15 +293,19 @@ final class WatchBridge {
         )
     }
 
+    /// Nil only while nobody knows yet. With no server the star still works where the phone knows the song's state:
+    /// the save is kept and sent later, as the phone's and the car's stars do.
     private func isSaved(_ songID: String) -> Bool? {
-        guard accounts.currentConnection != nil else { return nil }
-        return pendingSaves[songID] ?? sharedFacts?.isFavorite(for: songID) ?? savedSongs[songID]
+        pendingSaves[songID] ?? sharedFacts?.isFavorite(for: songID) ?? savedSongs[songID]
     }
 
     private func lyricsStatus(for songID: String) -> WatchLyricsStatus {
         if let exported, exported.songID == songID { return .available(revision: exported.revision) }
+        // A server without lyrics has none to wait for, as the phone hides its Lyrics button there.
+        guard accounts.musicFeatures.showsLyrics else { return .none }
         switch currentLyricsState() {
-        case .none?, .failed?: return .none
+        // Waiting is offline with nothing kept: the Watch said "Loading lyrics" until the server came back.
+        case .none?, .failed?, .waiting?: return .none
         default: return .loading
         }
     }
@@ -397,7 +429,8 @@ final class WatchBridge {
                 self.loadFallbackLyrics(for: track)
             }
         }
-        if isSaved(track.id) == nil, savedLookup == nil, let connection = accounts.currentConnection {
+        if isSaved(track.id) == nil, savedLookup == nil, !OfflinePages.isOffline(accounts: accounts),
+           let connection = accounts.currentMusicConnection {
             savedLookup = Task { [weak self] in
                 let detail = try? await connection.musicLibrary.songDetail(id: track.id)
                 guard let self, !Task.isCancelled else { return }
@@ -468,7 +501,7 @@ private struct PlaybackKey: Equatable {
     init(accounts: AccountManager, player: PlayerController) {
         account = accounts.currentAccountId.flatMap { accounts.pendingSignOuts.contains($0) ? nil : $0 }
         isLoaded = accounts.isLoaded
-        isConnected = accounts.currentConnection != nil
+        isConnected = accounts.currentMusicConnection != nil
         track = player.currentTrack
         entry = player.queue.current?.id
         isPlaying = player.isPlaying

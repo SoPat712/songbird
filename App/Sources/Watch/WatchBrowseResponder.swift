@@ -30,9 +30,13 @@ final class WatchBrowseResponder {
 
     func reply(to request: WatchBrowseRequest) async -> WatchReply {
         guard let accountID = accounts.currentAccountId else { return .failed(.signedOut) }
-        guard let connection = accounts.currentConnection else { return .failed(.offline) }
+        // Offline, or opened with no server found: what is on the phone, as the phone's offline pages show it.
+        // Every request failed "Server unavailable" before, downloads or not.
+        guard let connection = accounts.currentMusicConnection, !OfflinePages.isOffline(accounts: accounts) else {
+            return offlineReply(to: request, accountID: accountID)
+        }
         let library = connection.musicLibrary
-        let source = LibrarySourceID(accountID: accountID, connection: connection)
+        let source = LibrarySourceID(accountID: accountID, musicConnection: connection)
         let offset = max(0, request.offset)
         do {
             let page: WatchBrowsePage
@@ -90,7 +94,7 @@ final class WatchBrowseResponder {
                 }
                 page = WatchPaging.page(items: items, offset: offset)
             }
-            guard source == LibrarySourceID(accountID: accounts.currentAccountId, connection: accounts.currentConnection) else {
+            guard source == LibrarySourceID(accountID: accounts.currentAccountId, musicConnection: accounts.currentMusicConnection) else {
                 return .failed(.unavailable)
             }
             return .page(page)
@@ -102,7 +106,7 @@ final class WatchBrowseResponder {
     /// An album's songs, from the last page sent when it's still fresh, then the server, then the saved copy.
     func album(id: String, library: any MusicLibraryClient) async throws -> AlbumDetail {
         let accountID = accounts.currentAccountId
-        let source = LibrarySourceID(accountID: accountID, connection: accounts.currentConnection)
+        let source = LibrarySourceID(accountID: accountID, musicConnection: accounts.currentMusicConnection)
         if let recent, recent.key == "album:\(id)", recent.source == source, let album = recent.album,
            recent.loadedAt.duration(to: .now) < Self.freshness {
             return album
@@ -136,6 +140,34 @@ final class WatchBrowseResponder {
             guard let items = await saved() else { throw error }
             return items
         }
+    }
+
+    /// A page made from what is on this iPhone: downloaded playlists, the albums and artists with songs here, and
+    /// an album's, playlist's or artist's songs that are here.
+    private func offlineReply(to request: WatchBrowseRequest, accountID: UUID) -> WatchReply {
+        let here = OnPhoneLibrary.shared
+        let offset = max(0, request.offset)
+        let page: WatchBrowsePage
+        switch request {
+        case .playlists:
+            page = WatchPaging.page(items: items(for: pinnedFirst(here.playlists(accountID: accountID))), offset: offset)
+        case .albums:
+            page = WatchPaging.page(items: here.albums(accountID: accountID).map(Self.item), offset: offset)
+        case .artists:
+            page = WatchPaging.page(items: here.artists(accountID: accountID).map(Self.item), offset: offset)
+        case .album(let id, _):
+            guard let album = here.album(id: id, accountID: accountID) else { return .failed(.offline) }
+            page = WatchPaging.page(songs: album.tracks.map { WatchBridge.song($0.track) }, offset: offset)
+        case .playlist(let id, _):
+            guard let playlist = here.playlist(id: id, summary: nil, accountID: accountID) else { return .failed(.offline) }
+            page = WatchPaging.page(songs: playlist.entries.map { WatchBridge.song($0.song.track) }, offset: offset)
+        case .artist(let id, _):
+            let albumIDs = Set(here.tracks(accountID: accountID).filter { $0.artistId == id }.compactMap(\.albumId))
+            page = WatchPaging.page(
+                items: here.albums(accountID: accountID).filter { albumIDs.contains($0.id) }.map(Self.item), offset: offset
+            )
+        }
+        return .page(page)
     }
 
     /// Pinned playlists lead, in their pinned order, as on the phone's Library.
