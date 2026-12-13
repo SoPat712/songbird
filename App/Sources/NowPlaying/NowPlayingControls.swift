@@ -338,6 +338,10 @@ struct NowPlayingControls: View, Equatable {
                     .modifier(NowPlayingLyricsButtonActions(onWrongLyrics: onWrongLyrics, onAdjustTiming: onAdjustTiming))
                     .keyboardShortcut("l", modifiers: .command)
                 Spacer(minLength: 0)
+            } else {
+                // The lyrics button's empty slot, so Play stays in the middle opposite the queue button.
+                Color.clear.frame(width: 44, height: 44).accessibilityHidden(true)
+                Spacer(minLength: 0)
             }
             TransportSkipButton(direction: .previous, size: usesCompactPanel ? 26 : 30, width: isPhoneLandscape ? 44 : 52, height: usesCompactPanel ? 44 : 60, action: onPrevious)
                 .frame(width: 44)

@@ -1300,7 +1300,9 @@ struct NowPlayingView: View {
             track: player.currentTrack,
             onWrongLyrics: canChooseLyrics ? presentWrongLyrics : nil,
             onAdjustTiming: canAdjustTiming ? showTimingPill : nil,
-            actionsKey: isPhoneLandscape ? 1 : 0
+            actionsKey: isPhoneLandscape ? 1 : 0,
+            // Without it a server with no lyrics still showed the button, and tapping it did nothing.
+            supportsLyrics: supportsLyrics
         )
         .equatable()
         .environment(\.reportsControlHold, controlHold.reporting { isHeld in updateTouching { touch.controlIsHeld = isHeld } })
