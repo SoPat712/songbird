@@ -8,6 +8,13 @@ struct AlbumShelfCaptionTests {
         #expect(AlbumFormatting.yearAndSongs(album(year: 2019, songs: 12)) == "2019 · 12 songs")
     }
 
+    /// A self-released album's tags carry MusicBrainz's "[no label]", which the page printed as a label.
+    @Test func theReleaseLineLeavesOutTheNoLabelPlaceholder() {
+        #expect(AlbumFormatting.releaseLine(date: nil, label: "[no label]") == nil)
+        #expect(AlbumFormatting.releaseLine(date: nil, label: " [No Label] ") == nil)
+        #expect(AlbumFormatting.releaseLine(date: nil, label: "Atlantic") == "Atlantic")
+    }
+
     @Test func anUnknownCountLeavesTheYearAlone() {
         #expect(AlbumFormatting.yearAndSongs(album(year: 2024, songs: nil)) == "2024")
         #expect(AlbumFormatting.yearAndSongs(album(year: 2024, songs: 0)) == "2024")

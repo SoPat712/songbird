@@ -68,12 +68,19 @@ enum AlbumFormatting {
         return String(localized: "feat. \(artistNames(names)) · \(count)")
     }
 
+    /// Record labels worth showing, trimmed. MusicBrainz tags a self-released album "[no label]"; taggers copy
+    /// the placeholder into the file, and pages printed it as if it were a label's name.
+    static func realLabels(_ labels: [String]) -> [String] {
+        labels.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty && $0.lowercased() != "[no label]" }
+    }
+
     static func releaseLine(date: Date?, label: String?, locale: Locale = .current) -> String? {
         var parts: [String] = []
         if let date {
             parts.append(String(localized: "Released \(CachedFormatting.string(from: date, dateStyle: .long, locale: locale))"))
         }
-        if let label, !label.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+        if let label = realLabels([label].compactMap { $0 }).first {
             parts.append(label)
         }
         return parts.isEmpty ? nil : parts.joined(separator: " · ")

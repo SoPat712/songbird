@@ -567,7 +567,7 @@ struct SongDetailsContent: View {
         let release = detail.releaseDate.map { releaseDate($0) }
             ?? detail.year.map { $0.formatted(.number.grouping(.never)) }
         append(String(localized: "Released"), release, accessibilityValue: detail.releaseDate.map { releaseDate($0, accessibility: true) })
-        append(String(localized: "Label"), detail.labels.joined(separator: " · "))
+        append(String(localized: "Label"), AlbumFormatting.realLabels(detail.labels).joined(separator: " · "))
         let hasTrackNumber = (detail.trackNumber ?? song.track.trackNumber).map { $0 > 0 } == true
         append(hasTrackNumber ? String(localized: "Track") : String(localized: "Length"), SongDetailsFormatting.track(detail, fallback: song.track))
         append(String(localized: "File"), SongDetailsFormatting.file(detail))

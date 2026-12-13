@@ -37,7 +37,7 @@ struct LinerNotesFacts: Sendable {
                 parts.append(String(localized: "Track \(number)", locale: locale))
             }
         }
-        if let label = detail.labels.first.flatMap(Self.nonEmpty) { parts.append(label) }
+        if let label = AlbumFormatting.realLabels(detail.labels).first { parts.append(label) }
         if let yearText { parts.append(yearText) }
         sleeveLine = parts.isEmpty ? nil : parts.joined(separator: " · ")
 
