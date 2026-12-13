@@ -82,7 +82,10 @@ struct LibraryChipPageView: View {
                             Image(systemName: "shuffle")
                                 .accessibilityHidden(true)
                         }
-                        .disabled(accounts.currentMusicConnection == nil || isPreparingShuffle)
+                        // Offline it needs songs on the phone, not a connection: opened offline the app has none.
+                        .disabled(OfflinePages.isOffline(accounts: accounts)
+                            ? OnPhoneLibrary.shared.tracks(accountID: accounts.currentAccountId).isEmpty
+                            : accounts.currentMusicConnection == nil || isPreparingShuffle)
                         .accessibilityLabel("Shuffle all albums")
                     }
                 }

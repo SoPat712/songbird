@@ -20,6 +20,7 @@ private struct AlbumContextMenu: ViewModifier {
     @Environment(ItemFactsStore.self) private var factsStore: ItemFactsStore?
     @State private var isLoading = false
     @State private var showsError = false
+    @State private var showsNotOnPhone = false
     @State private var showsFavoriteError = false
     @State private var playlistSongs: AlbumPlaylistSongs?
 
@@ -30,6 +31,11 @@ private struct AlbumContextMenu: ViewModifier {
                 Button("OK", role: .cancel) {}
             } message: {
                 Text("Please try again.")
+            }
+            .alert("Album isn't downloaded", isPresented: $showsNotOnPhone) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text("Connect to your server to play this album, or download it before going offline.")
             }
             .alert("Couldn't update Favorites", isPresented: $showsFavoriteError) {
                 Button("OK", role: .cancel) {}
@@ -68,7 +74,23 @@ private struct AlbumContextMenu: ViewModifier {
     }
 
     private func perform(_ action: AlbumMenuAction) {
-        guard !isLoading, let connection = accounts.currentMusicConnection else { return }
+        guard !isLoading else { return }
+        // Offline only the album's songs on this iPhone play, and the server isn't asked. Handled before the
+        // connection is: opened offline the app has none, and Play did nothing.
+        if OfflinePages.isOffline(accounts: accounts), action == .play || action == .shuffle || action == .queue {
+            let tracks = OnPhoneLibrary.shared.album(id: album.id, accountID: accounts.currentAccountId)?.tracks.map(\.track) ?? []
+            guard !tracks.isEmpty else { showsNotOnPhone = true; return }
+            if action == .queue {
+                player.playLast(tracks)
+            } else {
+                player.play(
+                    tracks, context: QueueContext(kind: .album, id: album.id, title: album.title),
+                    shuffle: action == .shuffle
+                )
+            }
+            return
+        }
+        guard let connection = accounts.currentMusicConnection else { return }
         let source = LibrarySourceID(accountID: accounts.currentAccountId, musicConnection: connection)
         isLoading = true
         Task { @MainActor in

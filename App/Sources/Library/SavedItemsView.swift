@@ -138,7 +138,7 @@ struct SavedItemsView: View {
                         Image(systemName: "shuffle")
                             .accessibilityHidden(true)
                     }
-                    .disabled(connection == nil || !isCurrent || visibleItems.isEmpty || isPreparingShuffle)
+                    .disabled((connection == nil && !isOffline) || !isCurrent || visibleItems.isEmpty || isPreparingShuffle)
                     .accessibilityLabel("Shuffle favorites")
                 }
             }
@@ -314,18 +314,20 @@ struct SavedItemsView: View {
     /// Shuffles every favorite song. The page holds the first ones only, so the rest are fetched first; a tap on
     /// another song meanwhile takes over (the request token).
     private func shuffle(_ shown: [SearchHit], connection: MusicAccountConnection?, source: LibrarySourceID) {
-        guard let connection, !isPreparingShuffle else { return }
+        guard !isPreparingShuffle else { return }
         let loaded = shown.compactMap { hit -> PlayableTrack? in
             guard case .song(let song) = hit else { return nil }
             return song.track
         }
-        // Offline, Shuffle plays the favorites that are on the phone; the rest of the list isn't fetched.
+        // Offline, Shuffle plays the favorites that are on the phone; the rest of the list isn't fetched. Before
+        // the connection is asked for: opened offline the app has none, and Shuffle did nothing.
         if OfflinePages.isOffline(accounts: accounts, downloads: downloads) {
             let tracks = OnPhoneLibrary.shared.index(accountID: source.accountID).playable(loaded)
             guard !tracks.isEmpty else { return }
             player.play(tracks, context: QueueContext(kind: .songs, title: String(localized: "Favorites")), shuffle: true)
             return
         }
+        guard let connection else { return }
         let token = player.beginPlaybackRequest()
         // With the whole list on the page nothing more is fetched; while it is still arriving, the shuffle reads
         // the list from its start, because the rows shown are the top of another order than the server's.
