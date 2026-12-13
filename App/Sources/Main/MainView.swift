@@ -574,6 +574,7 @@ struct MainView: View {
             Tab("Search", systemImage: "magnifyingglass", value: MainDestination.tab(.search)) {
                 NavigationStack(path: $searchRouter.path) {
                     SearchView()
+                        .offlineContent(.search)
                         .toolbar { mainTabActions }
                         .browseDestinations()
                 }

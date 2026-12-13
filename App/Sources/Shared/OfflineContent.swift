@@ -7,8 +7,9 @@ import SwiftUI
 
 enum OfflineDestination {
     /// Home, the Library pages and For You stay themselves offline, drawn from what they last saved, under the
-    /// offline notice.
-    case home, library, forYou
+    /// offline notice. Search searches the songs on this iPhone under the same notice, which says why its results
+    /// are fewer.
+    case home, library, forYou, search
     /// A page that can't be drawn from saved data yet gives way to the music on this iPhone.
     case downloads
 }
@@ -40,7 +41,7 @@ private struct OfflineContentModifier: ViewModifier {
     func body(content: Content) -> some View {
         Group {
             switch destination {
-            case .home, .library, .forYou:
+            case .home, .library, .forYou, .search:
                 savedPage(content)
             case .downloads:
                 Group {
