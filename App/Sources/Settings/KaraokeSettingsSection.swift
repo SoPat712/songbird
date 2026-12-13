@@ -7,6 +7,7 @@ import SwiftUI
 struct KaraokeSettingsSection: ViewModifier {
     @Environment(AccountManager.self) private var accounts: AccountManager?
     @Environment(PlayerController.self) private var player: PlayerController?
+    @Environment(\.lyricsKaraokeControls) private var karaokeControls
     @State private var store: KaraokeModelStore?
     @State private var handLoaded: KaraokeModelSetup.HandLoaded?
 
@@ -40,9 +41,14 @@ struct KaraokeSettingsSection: ViewModifier {
                     pause: { Task { await store.pause() } },
                     cancel: { Task { await store.cancel() } },
                     delete: {
-                        // Removing the separator restores original audio without rebuilding the playing graph.
-                        player?.karaoke = nil
-                        player?.setKaraokeModel(at: nil)
+                        // A hand-loaded test model plays ahead of the downloaded one, so removing the download
+                        // leaves karaoke as it is. Otherwise removing the separator restores the original audio
+                        // without rebuilding the playing graph, and the mic goes with it.
+                        if handLoaded == nil {
+                            karaokeControls?.modelWasRemoved()
+                            player?.karaoke = nil
+                            player?.setKaraokeModel(at: nil)
+                        }
                         Task { await store.delete() }
                     }
                 )

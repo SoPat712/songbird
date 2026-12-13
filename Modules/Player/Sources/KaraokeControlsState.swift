@@ -13,8 +13,9 @@ public enum KaraokeStem: CaseIterable, Sendable {
 @MainActor
 @Observable
 public final class KaraokeControlsState {
-    /// Whether a model was present when this playback session was created.
-    public let modelAvailable: Bool
+    /// Whether a model was present when this playback session was created; false once it is removed in Settings.
+    /// A model downloaded later turns on at the next launch, which Settings says.
+    public private(set) var modelAvailable: Bool
     /// The last chosen mix, including while karaoke is off. The first time, vocals start at 40% so the singer stays
     /// faintly audible to sing along with.
     public private(set) var levels = KaraokeSettings(vocals: 0.4)
@@ -197,6 +198,15 @@ public final class KaraokeControlsState {
     public func endTouch() {
         isTouching = false
         scheduleHide()
+    }
+
+    /// The model was removed: karaoke turns off and the mic goes, instead of staying with nothing behind it.
+    public func modelWasRemoved() {
+        turnOff()
+        showsFailure = false
+        failureNeedsConnection = false
+        offersPreviousMix = false
+        modelAvailable = false
     }
 
     /// Dismisses the visible or pending panel while retaining the enabled mix and microphone state.

@@ -62,14 +62,14 @@ struct KaraokeNeedsSongNote: View {
     let foreground: Color
 
     static var spoken: String {
-        String(localized: "Karaoke needs the whole song. Download it, or try again with service.")
+        String(localized: "Karaoke needs the whole song. Download it, or try again once you’re online.")
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             Text("Karaoke needs the whole song")
                 .font(.subheadline.weight(.semibold))
-            Text("Download it, or try again with service")
+            Text("Download it, or try again once you’re online")
                 .font(.caption)
                 .opacity(0.7)
         }

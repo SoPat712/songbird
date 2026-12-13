@@ -40,6 +40,19 @@ struct KaraokeControlsTests {
         controls.tapMicrophone()
     }
 
+    /// Removing the model in Settings left the mic showing with nothing behind it.
+    @Test func removingTheModelTurnsKaraokeOffAndTakesTheMicAway() {
+        let controls = KaraokeControlsState(modelAvailable: true)
+        controls.tapMicrophone()
+        #expect(controls.isOn)
+
+        controls.modelWasRemoved()
+        #expect(!controls.modelAvailable)
+        #expect(!controls.isOn)
+        #expect(!controls.showsSliders)
+        #expect(!controls.offersPreviousMix)
+    }
+
     @Test func aSongChangeTurnsKaraokeOffAndATapBringsThePreviousMixBack() {
         let controls = KaraokeControlsState(modelAvailable: true)
         controls.tapMicrophone()
