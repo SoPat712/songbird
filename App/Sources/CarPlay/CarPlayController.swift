@@ -82,9 +82,7 @@ final class CarPlayController: NSObject, CPTabBarTemplateDelegate {
             let connection = accounts.currentMusicConnection
             return SessionKey(
                 accountID: accounts.currentAccountId, address: connection?.baseURL, scope: connection?.scope,
-                authorization: connection.map {
-                    ArtworkAuthorization(serverURL: $0.baseURL, headers: $0.headers, asksWithoutStandIns: $0.isAllstarr)
-                },
+                authorization: ArtworkAuthorization.current(accounts),
                 reachability: accounts.currentReachability
             )
         }) { [weak self] key in
