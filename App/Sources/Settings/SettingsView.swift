@@ -438,11 +438,11 @@ private struct SettingsContent: View {
             if supportsLyrics {
                 settingsToggle(String(localized: "Open Now Playing in lyrics"), symbol: "quote.bubble", isOn: $opensInLyrics)
                 SettingsDivider()
-                if isAllstarrConnected {
-                    settingsToggle(String(localized: "Translate lyrics"), symbol: "translate", isOn: $translatesLyrics)
-                        .accessibilityHint("Shows a translation under lyrics in another language. The translate button on the lyrics changes the same setting.")
-                    SettingsDivider()
-                }
+                // On every server with lyrics: lines are translated on the phone where the server has no translation,
+                // and the lyrics' Translate button, which changes the same setting, shows on every server.
+                settingsToggle(String(localized: "Translate lyrics"), symbol: "translate", isOn: $translatesLyrics)
+                    .accessibilityHint("Shows a translation under lyrics in another language. The translate button on the lyrics changes the same setting.")
+                SettingsDivider()
             }
             settingsToggle(String(localized: "Colors move with the music"), symbol: "sparkles", isOn: $colorsMoveWithMusic)
                 .accessibilityHint("The background's colors swell and move with the beat. They stay still while Reduce Motion is on.")

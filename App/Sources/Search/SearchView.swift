@@ -60,8 +60,11 @@ private struct SearchAccountView: View {
 
     private var term: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
     private var recent: [SearchRecent] { SearchRecent.decode(recentJSON) }
+    /// Lyrics are searched on the server, so offline the chip and the prompt's "lyrics" go: offline a search looks
+    /// through the songs on this iPhone, and the Lyrics chip only ended in an error.
     private var supportsLyricsSearch: Bool {
         MusicFeatureVisibility(music: connection?.capabilities ?? MusicServerCapabilities(), allstarr: capabilities).showsLyricSearch
+            && !OfflinePages.isOffline(accounts: accounts)
     }
     private var isLyrics: Bool { supportsLyricsSearch && filter == .lyrics }
     private var results: SearchResults? { model.source == source ? model.results : nil }
