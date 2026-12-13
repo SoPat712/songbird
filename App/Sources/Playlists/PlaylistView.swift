@@ -397,7 +397,9 @@ private struct PlaylistContent: View {
                             .padding(.top, row.index == 0 ? 6 : 0)
                             .disabled(isEditing || !isOrderReady)
                             .modifier(LovedSongMark(song: row.entry.song, gutterWidth: 16))
-                            .songContextMenu(row.entry.song, swipes: [.leading], swipeGutter: 16)
+                            // The trailing side is the list's delete only while editing; otherwise the row swipes
+                            // both ways, as an album's rows do.
+                            .songContextMenu(row.entry.song, swipes: isEditing ? [.leading] : [.leading, .trailing], swipeGutter: 16)
                     }
                     .deleteDisabled(!canEditEntries)
                     .moveDisabled(!canEditEntries)
