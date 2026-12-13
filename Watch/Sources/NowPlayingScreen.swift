@@ -126,8 +126,12 @@ struct NowPlayingToolbar: ToolbarContent {
             Button(saved ? "Remove from Favorites" : "Favorite", systemImage: saved ? "star.fill" : "star") { model.setSaved(!saved) }
                 .foregroundStyle(.primary)
                 .disabled(now.isSaved == nil || !model.isReachable)
-            VolumeControl(isFocused: isFocused)
-                .accessibilityLabel("iPhone volume")
+            // The crown turns the iPhone's own volume: casting, the sound comes from the Cast device and the
+            // crown changed nothing it could hear, and with the iPhone out of reach it moved nothing at all.
+            if model.isReachable, now.device == nil {
+                VolumeControl(isFocused: isFocused)
+                    .accessibilityLabel("iPhone volume")
+            }
             Button("Up Next", systemImage: "list.bullet") { model.path.append(.upNext) }
         }
     }
