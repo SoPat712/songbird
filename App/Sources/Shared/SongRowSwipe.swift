@@ -591,10 +591,13 @@ private struct SongRowSwipePills: View {
         } label: {
             Capsule(style: .continuous)
                 .fill(Self.fill(button, isFirst: isFirst))
-                .overlay {
+                // Held in one pill's width at the screen's edge: the first pill stretches as the row goes further,
+                // and its glyph stays put, as in Apple Music.
+                .overlay(alignment: side == .leading ? .leading : .trailing) {
                     Image(systemName: button.symbol)
                         .font(.system(size: SongRowSwipeMetrics.glyphSize, weight: .semibold))
                         .foregroundStyle(Self.glyphColor(button, isFirst: isFirst))
+                        .frame(width: pillWidth)
                         .accessibilityHidden(true)
                 }
                 .contentShape(.capsule)
@@ -668,10 +671,8 @@ private struct SongRowSwipeSpread: View, Animatable, Sendable {
     var body: some View {
         let width = max(0, from + (max(from, to) - from) * progress)
         let share = min(1, max(0, progress))
-        // The glyph rides from the middle of the pill out to its end by the row; in a pill narrower than one pill,
-        // on the last of the way home, it keeps to the middle.
-        let resting = from / 2
-        let center = resting + (max(resting, width - pillWidth / 2) - resting) * share
+        // The glyph stays where it stood in the first pill, at the screen's edge, while the pill spreads, as in
+        // Apple Music; the haptic at the detent says the swipe is armed. It rode out to the row's end before.
         Capsule(style: .continuous)
             .fill(fill)
             .frame(width: width)
@@ -679,9 +680,7 @@ private struct SongRowSwipeSpread: View, Animatable, Sendable {
                 Image(systemName: symbol)
                     .font(.system(size: SongRowSwipeMetrics.glyphSize, weight: .semibold))
                     .foregroundStyle(glyphColor)
-                    .scaleEffect(1 + 0.15 * share)
                     .frame(width: pillWidth)
-                    .offset(x: (isLeading ? 1 : -1) * (center - pillWidth / 2))
                     .accessibilityHidden(true)
             }
             // In at once, so the spread is seen from its first frame; it starts exactly over the first pill.
