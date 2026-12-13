@@ -90,7 +90,8 @@ struct PlaylistView: View {
             showsBackButton: showsBackButton,
             isRefreshing: model.isLoading,
             isReloadingInPlace: model.isReloadingInPlace,
-            supportsEditing: accounts.musicFeatures.showsPlaylistEditing,
+            // Offline an edit can't be saved, and it only ended in "Couldn't save playlist".
+            supportsEditing: accounts.musicFeatures.showsPlaylistEditing && !OfflinePages.isOffline(accounts: accounts),
             supportsPins: accounts.musicFeatures.showsPlaylistPins
         )
         .songSelectionHost(selection, songs: model.rows.map(\.entry.song))
@@ -149,6 +150,20 @@ struct PlaylistView: View {
     }
 
     private func startPlayback(detail: PlaylistDetail, index: Int?, shuffle: Bool, source: LibrarySourceID, connection: MusicAccountConnection?) {
+        let context = QueueContext(kind: .playlist, id: summary.id, title: detail.summary.name)
+        // Before the connection is asked for: opened offline, the app has none, and Play did nothing.
+        if OfflinePages.isOffline(accounts: accounts) {
+            // Offline only the playlist's songs on this iPhone play, and no more of it is fetched.
+            guard let here = OfflinePages.onPhone(model.displayedTracks, startingAt: index, accountID: source.accountID) else { return }
+            playbackTask?.cancel()
+            enqueueTask?.cancel()
+            enqueueRequest = UUID()
+            playbackRequest = UUID()
+            let requestToken = player.beginPlaybackRequest()
+            let start = here.start ?? (shuffle ? Int.random(in: here.tracks.indices) : 0)
+            player.play(here.tracks, startingAt: start, context: context, shuffle: shuffle, requestToken: requestToken)
+            return
+        }
         guard let connection else { return }
         playbackTask?.cancel()
         enqueueTask?.cancel()
@@ -156,14 +171,6 @@ struct PlaylistView: View {
         let operation = UUID()
         playbackRequest = operation
         let requestToken = player.beginPlaybackRequest()
-        let context = QueueContext(kind: .playlist, id: summary.id, title: detail.summary.name)
-        if OfflinePages.isOffline(accounts: accounts) {
-            // Offline only the playlist's songs on this iPhone play, and no more of it is fetched.
-            guard let here = OfflinePages.onPhone(model.displayedTracks, startingAt: index, accountID: source.accountID) else { return }
-            let start = here.start ?? (shuffle ? Int.random(in: here.tracks.indices) : 0)
-            player.play(here.tracks, startingAt: start, context: context, shuffle: shuffle, requestToken: requestToken)
-            return
-        }
         if !model.sort.isDefault || model.nextStartIndex >= model.total {
             let tracks = model.displayedTracks
             let start = index ?? (shuffle ? Int.random(in: tracks.indices) : 0)
@@ -215,6 +222,15 @@ struct PlaylistView: View {
     }
 
     private func enqueue(detail: PlaylistDetail, source: LibrarySourceID, connection: MusicAccountConnection?) {
+        if OfflinePages.isOffline(accounts: accounts) {
+            // Offline the server can't be asked for the rest, and a song not on this iPhone can't play: what is
+            // here goes to the queue, in the order shown, as Play does.
+            enqueueTask?.cancel()
+            enqueueRequest = UUID()
+            guard let here = OfflinePages.onPhone(model.displayedTracks, startingAt: nil, accountID: source.accountID) else { return }
+            player.playLast(here.tracks)
+            return
+        }
         guard let connection else { return }
         enqueueTask?.cancel()
         let operation = UUID()
