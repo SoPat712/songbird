@@ -19,7 +19,8 @@ struct StorageSettingsView: View {
             coverLimit: $coverLimit,
             clearCache: {
                 Task { await clearCache() }
-            }
+            },
+            isOffline: OfflinePages.isOffline(accounts: accounts, downloads: downloads)
         )
         .task(id: accounts.currentAccountId) {
             await downloads.activate(
@@ -72,6 +73,7 @@ private struct StorageSettingsContent: View {
     @Binding var songLimit: SongCacheLimit
     @Binding var coverLimit: CoverCacheLimit
     let clearCache: () -> Void
+    var isOffline = false
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -128,7 +130,10 @@ private struct StorageSettingsContent: View {
                     SettingsDestructiveRow(
                         title: String(localized: "Clear Cache"),
                         question: StorageSettingsFormatting.clearTitle(usage.cacheBytes),
-                        message: String(localized: "Downloads stay on this \(ThisDevice.name), with their covers and lyrics and the pages saved for offline."),
+                        // Offline, the songs kept from listening are the only ones besides downloads that play.
+                        message: isOffline
+                            ? String(localized: "Downloads stay on this \(ThisDevice.name). You're offline, so the songs kept from listening won't play again until you're back online.")
+                            : String(localized: "Downloads stay on this \(ThisDevice.name), with their covers and lyrics and the pages saved for offline."),
                         isDisabled: usage.cacheBytes == 0, action: clearCache
                     )
                 }

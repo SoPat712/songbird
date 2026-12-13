@@ -62,6 +62,7 @@ struct SettingsView: View {
             supportsLyrics: accounts.musicFeatures.showsLyrics,
             supportsSimilarTracks: accounts.musicFeatures.showsRadio,
             hasHiddenPlaylists: !accounts.hiddenPlaylists.playlists(for: accounts.currentAccountId).isEmpty,
+            canChangeOfflineMode: downloads.accountId != nil && downloads.accountId == accounts.currentAccountId,
             isAllstarrConnected: isAllstarr,
             status: AccountConnectionStatus(
                 offlineMode: offlineMode.wrappedValue,
@@ -220,6 +221,8 @@ private struct SettingsContent: View {
     var supportsLyrics = true
     var supportsSimilarTracks = true
     var hasHiddenPlaylists = false
+    /// False until this account's downloads are set up, when the Offline mode switch couldn't save.
+    var canChangeOfflineMode = true
     let isAllstarrConnected: Bool
     let status: AccountConnectionStatus
     let sections: YouSheetSections
@@ -326,6 +329,8 @@ private struct SettingsContent: View {
             .padding(.horizontal, 14)
             .padding(.vertical, 6)
             .frame(minHeight: 46)
+            // Until this account's downloads are set up the switch can't save, and a tap was ignored.
+            .disabled(!canChangeOfflineMode)
             .accessibilityLabel("Offline mode")
             SettingsDivider()
             LowDataSettingsRows()
