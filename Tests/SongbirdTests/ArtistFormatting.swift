@@ -1,0 +1,1 @@
+../../App/Sources/Artist/ArtistFormatting.swift
