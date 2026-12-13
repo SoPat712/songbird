@@ -83,7 +83,7 @@ struct MainView: View {
                 subsonicLyricsLoader: subsonicLyricsLoader
             ))
             .onAppear {
-                WatchBridge.current?.share(lyrics: lyricsLoader, facts: itemFacts)
+                WatchBridge.current?.share(lyrics: lyricsLoader, subsonicLyrics: subsonicLyricsLoader, facts: itemFacts)
                 // The Lock Screen's lyric reads the same lyrics, for the playing song only.
                 LyricsActivityBridge.current?.share(
                     lyrics: { [accounts, player, lyricsLoader, subsonicLyricsLoader] in

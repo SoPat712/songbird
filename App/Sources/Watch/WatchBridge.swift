@@ -21,6 +21,8 @@ final class WatchBridge {
     private let connection: WatchConnection
     private let browser: WatchBrowseResponder
     private weak var sharedLyrics: NowPlayingLyricsLoader?
+    /// The phone's OpenSubsonic lyrics, which come from their own loader; the Watch only followed the Jellyfin one.
+    private weak var sharedSubsonicLyrics: SubsonicLyricsLoader?
     private weak var sharedFacts: ItemFactsStore?
     /// Loads the playing song's lyrics while the Watch is open and no phone screen does (Songbird woken in the
     /// background by the Watch).
@@ -58,9 +60,10 @@ final class WatchBridge {
     }
 
     /// Lets the bridge follow the lyrics and song facts the phone's screens already load, instead of its own.
-    func share(lyrics: NowPlayingLyricsLoader, facts: ItemFactsStore) {
-        guard sharedLyrics !== lyrics || sharedFacts !== facts else { return }
+    func share(lyrics: NowPlayingLyricsLoader, subsonicLyrics: SubsonicLyricsLoader? = nil, facts: ItemFactsStore) {
+        guard sharedLyrics !== lyrics || sharedSubsonicLyrics !== subsonicLyrics || sharedFacts !== facts else { return }
         sharedLyrics = lyrics
+        sharedSubsonicLyrics = subsonicLyrics
         sharedFacts = facts
         guard isActive else { return }
         followLyrics()
@@ -313,6 +316,11 @@ final class WatchBridge {
     /// The playing song's lyrics from whichever loader is on that song, the phone screens' first.
     private func currentLyricsState() -> NowPlayingLyricsLoader.State? {
         guard let id = player.currentTrack?.id else { return nil }
+        if accounts.currentServerKind == .subsonic {
+            // With no phone screen up there is no OpenSubsonic loader to follow: no lyrics, not loading forever.
+            guard let subsonic = sharedSubsonicLyrics else { return NowPlayingLyricsLoader.State.none }
+            return subsonic.follows(id) ? subsonic.state : nil
+        }
         if let shared = sharedLyrics, shared.itemId == id { return shared.state }
         if let fallback = fallbackLyrics, fallback.itemId == id { return fallback.state }
         return nil
