@@ -793,6 +793,7 @@ private struct HeartActionRow: View {
     @State private var isSaving = false
     @State private var isLoading = false
     @State private var loadFailed = false
+    @State private var saveFailed = false
 
     var body: some View {
         Group {
@@ -820,6 +821,12 @@ private struct HeartActionRow: View {
         .accessibilityValue(value)
         .task {
             if action == nil { await load() }
+        }
+        // A failed save went back to the earlier choice without a word, as if the tap hadn't registered.
+        .alert("Couldn't change this setting", isPresented: $saveFailed) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text("Check your connection and try again.")
         }
     }
 
@@ -858,6 +865,7 @@ private struct HeartActionRow: View {
                 action = saved.heartAction ?? choice
             } else {
                 action = previous
+                saveFailed = true
             }
             isSaving = false
         }
