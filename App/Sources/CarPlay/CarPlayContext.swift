@@ -47,9 +47,15 @@ final class CarPlayContext: NSObject, CPInterfaceControllerDelegate {
     }
 
     var runtime: SongbirdIntentRuntime { .shared }
-    /// The phone's offline rule, read from observable state so observers follow it.
+    /// The phone's offline rule, read from observable state so observers follow it. Offline mode remembered from
+    /// the last launch counts before this account's download settings are read, as on the phone
+    /// (`OfflinePages.isOffline`): a cold start in the car showed the online tabs and asked the server.
     var isOffline: Bool {
         let downloads = DownloadManager.shared
+        if let accountID = accounts.currentAccountId, OfflineModeMemory.shared.isOn(for: accountID),
+           !(downloads.accountId == accountID && OfflineModeMemory.shared.isConfirmed(for: accountID)) {
+            return true
+        }
         return CarPlayLayout.isOffline(
             downloadsMatchAccount: downloads.accountId == accounts.currentAccountId,
             offlineMode: downloads.settings.offlineMode,
@@ -119,16 +125,35 @@ final class CarPlayContext: NSObject, CPInterfaceControllerDelegate {
 
     // MARK: Playback
 
+    /// Whether a page built for `source` still plays for the current account. The account decides, not the whole
+    /// source: a page opened before the address changed (home Wi-Fi to the outside address) or the car went offline
+    /// ignored every tap, with nothing said.
+    private func isCurrentAccount(_ source: LibrarySourceID) -> Bool {
+        source.accountID != nil && source.accountID == accounts.currentAccountId
+    }
+
+    /// Offline, only the songs on this iPhone play, the tapped one keeping its place, as on the phone
+    /// (`OfflinePages.onPhone`); nil after saying so when the tapped one isn't here.
+    private func playableOffline(_ tracks: [PlayableTrack], startingAt index: Int?) -> (tracks: [PlayableTrack], start: Int)? {
+        guard isOffline else { return (tracks, index ?? 0) }
+        guard let here = OfflinePages.onPhone(tracks, startingAt: index, accountID: accounts.currentAccountId) else {
+            showAlert(String(localized: "This song isn't downloaded"))
+            return nil
+        }
+        return (here.tracks, here.start ?? 0)
+    }
+
     /// Plays a list's songs for the account it was built for, then shows Now Playing.
     func play(_ tracks: [PlayableTrack], startingAt index: Int, context: QueueContext, source: LibrarySourceID) {
-        guard source == self.source, tracks.indices.contains(index) else { return }
-        player.play(tracks, startingAt: index, context: context)
+        guard isCurrentAccount(source), tracks.indices.contains(index),
+              let playable = playableOffline(tracks, startingAt: index) else { return }
+        player.play(playable.tracks, startingAt: playable.start, context: context)
         showNowPlaying()
     }
 
     /// A song picked out of search: it plays now and the queue stays, as on the phone (`PlayerController.playNow`).
     func playNow(_ track: PlayableTrack, context: QueueContext, source: LibrarySourceID) {
-        guard source == self.source else { return }
+        guard isCurrentAccount(source), playableOffline([track], startingAt: 0) != nil else { return }
         player.playNow(track, context: context)
         showNowPlaying()
     }
@@ -139,9 +164,14 @@ final class CarPlayContext: NSObject, CPInterfaceControllerDelegate {
         id: String, title: String, entries: [PlaylistDetail.Entry], base: Int, total: Int, index: Int,
         source: LibrarySourceID
     ) {
-        guard source == self.source, let connection, entries.indices.contains(index - base) else { return }
-        let requestToken = player.beginPlaybackRequest()
+        guard isCurrentAccount(source), entries.indices.contains(index - base) else { return }
         let context = QueueContext(kind: .playlist, id: id, title: title)
+        // Offline the rest of the playlist can't be fetched: what is loaded and on the phone plays.
+        guard !isOffline, let connection else {
+            play(entries.map(\.song.track), startingAt: index - base, context: context, source: source)
+            return
+        }
+        let requestToken = player.beginPlaybackRequest()
         player.play(entries.map(\.song.track), startingAt: index - base, context: context, requestToken: requestToken)
         let library = connection.musicLibrary
         let failure: @MainActor () -> Void = { [weak self] in
@@ -169,9 +199,13 @@ final class CarPlayContext: NSObject, CPInterfaceControllerDelegate {
         _ loaded: [LibraryTrack], from index: Int, nextStartIndex: Int, total: Int, sort: SongSort,
         source: LibrarySourceID
     ) {
-        guard source == self.source, let connection, loaded.indices.contains(index) else { return }
-        let requestToken = player.beginPlaybackRequest()
+        guard isCurrentAccount(source), loaded.indices.contains(index) else { return }
         let context = QueueContext(kind: .songs, id: UUID().uuidString, title: String(localized: "Songs"))
+        guard !isOffline, let connection else {
+            play(loaded.map(\.track), startingAt: index, context: context, source: source)
+            return
+        }
+        let requestToken = player.beginPlaybackRequest()
         player.play([loaded[index].track], context: context, requestToken: requestToken)
         player.appendToContext(loaded.dropFirst(index + 1).map(\.track))
         runtime.playbackCoordinator.continueLoading(

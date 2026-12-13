@@ -71,7 +71,22 @@ final class CarPlayLibraryTab: CarPlayTabContent {
     }
 
     private func open(_ category: CarPlayLibraryCategory, then done: @escaping () -> Void) {
-        guard let context, let library = context.library else { return done() }
+        guard let context else { return done() }
+        // Downloaded needs no server; the rest wait for one. Before the first server check ends there is none, and
+        // a tap did nothing, Downloaded included.
+        if category == .downloaded {
+            Task {
+                let sections = await context.downloadedSections()
+                let page = CarPlayList(title: Self.title(category), context: context)
+                page.show(sections, ifEmpty: CarPlayMessage(.nothingDownloaded))
+                context.push(page.template, owner: page, then: done)
+            }
+            return
+        }
+        guard let library = context.library else {
+            done()
+            return context.showAlert(String(localized: "Still looking for your music server. Try again in a moment."))
+        }
         let defaults = UserDefaults.standard
         switch category {
         case .playlists:
@@ -122,12 +137,7 @@ final class CarPlayLibraryTab: CarPlayTabContent {
                 then: done
             )
         case .downloaded:
-            Task {
-                let sections = await context.downloadedSections()
-                let page = CarPlayList(title: Self.title(category), context: context)
-                page.show(sections, ifEmpty: CarPlayMessage(.nothingDownloaded))
-                context.push(page.template, owner: page, then: done)
-            }
+            done()
         }
     }
 

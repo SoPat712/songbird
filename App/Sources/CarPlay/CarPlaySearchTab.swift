@@ -36,12 +36,8 @@ final class CarPlaySearchTab: CarPlayTabContent {
 
     private func showRecents() {
         guard let context, let state else { return }
-        guard !state.account.isOffline else {
-            recentJSON = nil
-            return list.showMessage(
-                String(localized: "You're offline"), subtitle: String(localized: "Search needs a connection to your music server.")
-            )
-        }
+        // Offline the recents stay: a query searches the songs on this iPhone, as the phone's Search does, and
+        // albums and playlists open from what was kept.
         // The phone's Search tab keeps them per account (SearchView).
         let key = "search.recent.\(state.account.accountID?.uuidString ?? "none")"
         let json = UserDefaults.standard.string(forKey: key) ?? "[]"
@@ -85,7 +81,16 @@ final class CarPlaySearchTab: CarPlayTabContent {
 
     /// A recent song plays on its own, as the phone's recents do.
     private func playSong(_ recent: SearchRecent, then done: @escaping () -> Void) {
-        guard let context, let library = context.library else { return done() }
+        guard let context else { return done() }
+        if context.isOffline {
+            defer { done() }
+            guard let track = OnPhoneLibrary.shared.tracks(accountID: context.accounts.currentAccountId)
+                .first(where: { $0.id == recent.id }) else {
+                return context.showAlert(String(localized: "This song isn't downloaded"))
+            }
+            return context.playNow(track, context: QueueContext(kind: .search, title: recent.title), source: context.source)
+        }
+        guard let library = context.library else { return done() }
         let source = context.source
         Task {
             defer { done() }
@@ -97,8 +102,19 @@ final class CarPlaySearchTab: CarPlayTabContent {
     }
 
     private func search(_ query: String, then done: @escaping () -> Void) {
-        guard let context, let library = context.library else { return done() }
+        guard let context else { return done() }
         let source = context.source
+        if context.isOffline {
+            let results = OnPhoneSearch.results(
+                for: query, in: OnPhoneLibrary.shared.tracks(accountID: context.accounts.currentAccountId)
+            )
+            let page = CarPlayList(title: query, context: context)
+            page.show(Self.sections(for: results, query: query, source: source, context: context), ifEmpty: CarPlayMessage(
+                String(localized: "No results"), subtitle: String(localized: "Nothing on this iPhone matches “\(query)”.")
+            ))
+            return context.push(page.template, owner: page, then: done)
+        }
+        guard let library = context.library else { return done() }
         Task {
             guard let results = try? await library.search(query, limit: 40) else {
                 done()

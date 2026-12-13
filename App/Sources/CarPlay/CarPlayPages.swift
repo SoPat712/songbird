@@ -297,7 +297,8 @@ extension CarPlayContext {
             [playlists.count, albums.count], maximumItemCount: maximumItemCount, maximumSectionCount: maximumSectionCount
         )
         return [
-            CarPlayListSection(header: String(localized: "Downloaded mixes").carPlayHeader, rows: Array(playlists.prefix(counts[0]))),
+            // Every downloaded playlist is here, mixes saved as playlists among them.
+            CarPlayListSection(header: String(localized: "Downloaded playlists").carPlayHeader, rows: Array(playlists.prefix(counts[0]))),
             CarPlayListSection(header: String(localized: "On this iPhone").carPlayHeader, rows: Array(albums.prefix(counts[1]))),
         ]
     }

@@ -161,7 +161,8 @@ final class CarPlayNowPlayingController: NSObject, CPNowPlayingTemplateObserver 
     /// Asks the server whether a new song is saved, unless the phone's facts already know.
     private func loadFavorite() {
         detailTask?.cancel()
-        guard let context, let track = context.player.currentTrack, let library = context.library else { return }
+        // Offline mode asks the server nothing; the star waits on what the phone already knows.
+        guard let context, !context.isOffline, let track = context.player.currentTrack, let library = context.library else { return }
         let source = context.source
         if favoritesSource != source {
             favoritesSource = source
