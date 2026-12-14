@@ -910,15 +910,6 @@ private extension MainDestination {
 }
 #endif
 
-private struct ComingSoonView: View {
-    let milestone: String
-    let detail: String
-
-    var body: some View {
-        ContentUnavailableView("Coming in \(milestone)", systemImage: "hammer", description: Text(detail))
-    }
-}
-
 /// Reacts to Now Playing opening and closing. MainView only passes the binding: reading the flag while it builds
 /// made every open and close rebuild all the tabs (about 50 ms a close in a device trace).
 private struct NowPlayingPresenceEffects: ViewModifier {

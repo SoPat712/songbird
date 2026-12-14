@@ -53,13 +53,6 @@ private struct CachedPage<Item: Codable & Sendable>: Codable, Sendable {
     let nextStartIndex: Int
 }
 
-struct LibraryLandingSnapshot: Codable, Sendable {
-    var songs: Int?
-    var albums: Int?
-    var playlists: Int?
-    var saved: [CachedSearchHit]?
-}
-
 struct AlbumHeaderSnapshot: Codable, Sendable {
     let isFavorite: Bool?
     let artist: CachedArtist?

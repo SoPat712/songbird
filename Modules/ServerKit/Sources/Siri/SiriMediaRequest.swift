@@ -69,15 +69,6 @@ public struct SiriMediaQuery: Hashable, Sendable {
     }
 }
 
-/// What a bare "play music" plays: the last queue, or the whole library shuffled when nothing is queued.
-public enum SiriBarePlay: Hashable, Sendable {
-    case resume, shuffleLibrary
-
-    public init(hasQueue: Bool) {
-        self = hasQueue ? .resume : .shuffleLibrary
-    }
-}
-
 /// A resolved item, carried in the identifier Siri hands back, so playing it never searches again.
 public enum SiriMediaIdentifier: Hashable, Sendable {
     case song(String)

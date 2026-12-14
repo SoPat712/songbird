@@ -1,14 +1,6 @@
 import SongbirdModels
 import Foundation
 
-/// Features with a section on For You, shared by its launch and live capability gates.
-enum ForYouAvailability {
-    static func supports(_ capabilities: AllstarrCapabilities?) -> Bool {
-        let features: [AllstarrCapabilities.Feature] = [.mixes, .releases, .stats, .taste]
-        return features.contains { capabilities?.supports($0) == true }
-    }
-}
-
 /// Words and numbers for the listening pages.
 enum ListeningFormatting {
     /// The period picker's labels.

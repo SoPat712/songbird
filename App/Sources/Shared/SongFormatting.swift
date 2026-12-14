@@ -95,14 +95,6 @@ enum SongFormatting {
         })
     }
 
-    static func albumMetadata(song: LibraryTrack, detail: SongDetail?) -> String {
-        joined([
-            MediaTitleFormatting.album(detail?.albumTitle ?? song.track.album),
-            detail?.year.map { $0.formatted(.number.grouping(.never)) },
-            song.track.trackNumber.map { String(localized: "track \($0.formatted(.number.grouping(.never)))") },
-        ])
-    }
-
     static func format(song: LibraryTrack, quality: AudioQuality?, audio: AllstarrAudioFacts? = nil) -> String? {
         [audio?.format, audio?.codec, song.track.container, quality?.codec]
             .compactMap(nonempty)

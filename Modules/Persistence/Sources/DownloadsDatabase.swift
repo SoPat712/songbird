@@ -245,11 +245,6 @@ public extension AppDatabase {
         }
     }
 
-    /// Deletes the specified item download for an account.
-    func deleteDownload(accountId: UUID, itemId: String) throws {
-        try deleteDownloads(accountId: accountId, itemIds: [itemId])
-    }
-
     /// Deletes the specified account's item downloads in one transaction.
     func deleteDownloads(accountId: UUID, itemIds: [String]) throws {
         guard !itemIds.isEmpty else { return }
@@ -278,11 +273,6 @@ public extension AppDatabase {
                 .order(Column("addedAt"), Column("id"), Column("kind"))
                 .fetchAll(db)
         }
-    }
-
-    /// Inserts a collection or updates the collection with the same account, id, and kind.
-    func saveDownloadCollection(_ record: DownloadCollectionRecord) throws {
-        try saveDownloadCollections([record])
     }
 
     /// Saves changed collection memberships in one transaction.

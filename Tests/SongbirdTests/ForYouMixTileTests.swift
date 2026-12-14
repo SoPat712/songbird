@@ -5,20 +5,6 @@ import Testing
 struct ForYouMixTileTests {
     private let english = Locale(identifier: "en_US")
 
-    @Test(arguments: [AllstarrCapabilities.Feature.stats, .taste, .mixes, .releases])
-    func forYouIsAvailableWithAnyOneSection(feature: AllstarrCapabilities.Feature) {
-        let capabilities = AllstarrCapabilities(serverVersion: "1", apiVersion: 1, features: [feature.rawValue: true])
-        #expect(ForYouAvailability.supports(capabilities))
-    }
-
-    @Test func forYouStaysHiddenWithoutASection() {
-        #expect(!ForYouAvailability.supports(nil))
-        let capabilities = AllstarrCapabilities(
-            serverVersion: "1", apiVersion: 1, features: ["follow": true, "stats": false, "taste": false]
-        )
-        #expect(!ForYouAvailability.supports(capabilities))
-    }
-
     @Test func aReleaseOpensAsItsAlbum() {
         let release = AllstarrRelease(
             id: "nightshift", title: "Nightshift", kind: "album", date: "2026-11-01",

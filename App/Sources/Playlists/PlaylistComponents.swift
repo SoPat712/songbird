@@ -39,37 +39,6 @@ struct PlaylistMosaic: View {
     }
 }
 
-/// Native prominent playback controls, with a readable artwork tint when available.
-struct HeaderPlayButtonStyle: ViewModifier {
-    let palette: ArtworkPalette?
-    @Environment(\.self) private var environment
-
-    func body(content: Content) -> some View {
-        if let tint = readableTint {
-            content
-                .buttonStyle(.glassProminent)
-                .tint(tint)
-                .foregroundStyle(.white)
-        } else {
-            content
-                .buttonStyle(.glassProminent)
-                .tint(nil)
-        }
-    }
-
-    private var readableTint: Color? {
-        guard let tint = palette?.background else { return nil }
-        let color = tint.resolve(in: environment)
-        guard color.opacity == 1 else { return nil }
-        func linear(_ component: Float) -> Double {
-            let value = Double(component)
-            return value <= 0.04045 ? value / 12.92 : pow((value + 0.055) / 1.055, 2.4)
-        }
-        let luminance = 0.2126 * linear(color.red) + 0.7152 * linear(color.green) + 0.0722 * linear(color.blue)
-        return 1.05 / (luminance + 0.05) >= 4.5 ? tint : nil
-    }
-}
-
 enum PlaylistFormatting {
     static func songs(_ count: Int) -> String {
         CachedFormatting.count(count, noun: "song") { String(AttributedString(localized: "^[\($0) song](inflect: true)").characters) }

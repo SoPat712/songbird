@@ -24,8 +24,6 @@ public struct Decade: Hashable, Sendable, Identifiable {
     }
 }
 
-struct BrowseNotImplemented: Error {}
-
 public extension JellyfinLibrary {
     /// Album artists, A–Z (or newest first), with album and song counts.
     func artists(sort: ArtistSort = .name, startIndex: Int, limit: Int) async throws -> (artists: [ArtistSummary], total: Int) {

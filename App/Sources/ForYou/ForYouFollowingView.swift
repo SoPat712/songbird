@@ -30,66 +30,18 @@ struct ForYouFollowingView: View {
     }
 }
 
-/// Following as a page of the You sheet, with its own model like the releases page.
-struct ForYouFollowingPage: View {
-    @Environment(AccountManager.self) private var accounts
-    @State private var model = ForYouModel(includesMixes: false)
-
-    var body: some View {
-        let source = currentSource
-        let connection = accounts.currentMusicConnection?.jellyfin.flatMap { $0.isAllstarr ? $0 : nil }
-        // Offline the list is the one last saved, and the server isn't asked.
-        let isOffline = OfflinePages.isOffline(accounts: accounts)
-        ForYouFollowingList(
-            model: model, source: source, connection: connection,
-            isCurrentSource: { source == currentSource }, isSettingsPage: true
-        )
-        .settingsTheme()
-        .navigationTitle("Following")
-        .hiddenNavigationTitle()
-        .tint(SongbirdColor.accent)
-        .task(id: ForYouLoad(source: source, isOffline: isOffline)) {
-            await model.load(
-                connection: connection, source: source, isOffline: isOffline,
-                isCurrentSource: { source == currentSource }
-            )
-        }
-        .onChange(of: source) { model.cancelActions() }
-        .onDisappear { model.cancelActions() }
-    }
-
-    private var currentSource: ForYouSourceID {
-        ForYouSourceID(
-            accountID: accounts.currentAccountId, musicConnection: accounts.currentMusicConnection,
-            capabilities: accounts.currentServerKind == .allstarr ? accounts.currentCapabilities : nil,
-            musicCapabilities: accounts.currentMusicCapabilities
-        )
-    }
-}
-
 private struct ForYouFollowingList: View {
     let model: ForYouModel
     let source: ForYouSourceID
     let connection: JellyfinConnection?
     let isCurrentSource: @MainActor () -> Bool
-    /// Inside the You sheet the song-tinted background shows through, as on the other Settings pages.
-    var isSettingsPage = false
 
     var body: some View {
         List {
-            Group {
-                if isSettingsPage {
-                    BrowseContentTitle(title: String(localized: "Following"))
-                        .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 12, trailing: 16))
-                        .listRowSeparator(.hidden)
-                }
-                rows
-            }
-            .listRowBackground(isSettingsPage ? Color.clear : nil)
+            rows
         }
         .placeholderReveal(isPlaceholder: model.followedArtists.isEmpty && model.isInitialLoadingFollowing)
         .listStyle(.plain)
-        .scrollContentBackground(isSettingsPage ? .hidden : .automatic)
         .phoneLandscapeReadingWidth()
         .refreshesItself {
             guard isCurrentSource() else { return }

@@ -67,13 +67,6 @@ enum UITestSupport {
         try? resetStorage()
     }
 
-    static func resetIfRequested() async throws {
-        guard isResetRequested else { return }
-        try await Task.detached(priority: .userInitiated) {
-            try resetStorage()
-        }.value
-    }
-
     @MainActor
     static func prepareLaunch(accounts: AccountManager) async {
         guard requiresLaunchPreparation else { return }

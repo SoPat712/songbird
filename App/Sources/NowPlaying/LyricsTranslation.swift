@@ -326,19 +326,6 @@ struct LyricsTranslationPlan: Codable, Equatable, Sendable {
             .split { !$0.isLetter && !$0.isNumber }.map(String.init)
     }
 
-    /// Words added, removed or replaced to turn one line into the other.
-    private static func wordDistance(_ from: [String], _ to: [String]) -> Int {
-        var previous = Array(0...to.count)
-        for (i, word) in from.enumerated() {
-            var current = [i + 1]
-            for (j, other) in to.enumerated() {
-                current.append(min(previous[j + 1] + 1, current[j] + 1, previous[j] + (word == other ? 0 : 1)))
-            }
-            previous = current
-        }
-        return previous[to.count]
-    }
-
     // One request per distinct text still supplies every occurrence of a repeated chorus.
     func expanding(_ translations: [Int: String], over sourceLines: [String]) -> [Int: String] {
         let values = Dictionary(uniqueKeysWithValues: lines.compactMap { line in

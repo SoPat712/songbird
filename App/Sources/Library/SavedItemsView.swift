@@ -418,32 +418,6 @@ private struct SavedItemsLoad: Hashable {
     let isOffline: Bool
 }
 
-struct SavedItemTile: View {
-    let hit: SearchHit
-    @ScaledMetric(relativeTo: .subheadline) private var titleSize = 14
-
-    var body: some View {
-        SavedItemLink(hit: hit) {
-            VStack(alignment: .leading, spacing: 5) {
-                ArtworkImage(url: hit.searchArtworkURL, cornerRadius: SongbirdRadius.cover, placeholder: hit.searchPlaceholder)
-                    .aspectRatio(1, contentMode: .fit)
-                    .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(hit.displaySearchTitle)
-                        .font(.system(size: titleSize, weight: .semibold))
-                        .foregroundStyle(.primary)
-                    Text(hit.savedSubtitle)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-                .fixedSize(horizontal: false, vertical: true)
-            }
-            .frame(maxWidth: .infinity, minHeight: 44, alignment: .topLeading)
-            .contentShape(.rect)
-        }
-    }
-}
-
 private struct SavedItemLink<Content: View>: View {
     let hit: SearchHit
     let content: Content

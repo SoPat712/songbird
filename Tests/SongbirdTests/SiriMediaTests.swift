@@ -14,8 +14,6 @@ struct SiriMediaTests {
         #expect(SiriMediaQuery(kind: .song, name: "Northbound", meansNowPlaying: true).isBare)
         #expect(!SiriMediaQuery(name: "Northbound").isBare)
         #expect(!SiriMediaQuery(genres: ["Jazz"]).isBare)
-        #expect(SiriBarePlay(hasQueue: true) == .resume)
-        #expect(SiriBarePlay(hasQueue: false) == .shuffleLibrary)
     }
 
     @Test func targetsFollowWhatWasNamed() {

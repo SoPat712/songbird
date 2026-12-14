@@ -1,8 +1,6 @@
-import AVKit
 import DesignSystem
 import ServerKit
 import SwiftUI
-import UIKit
 
 /// The shared route, support and You sheet actions on the main tabs.
 struct MainTabActions: View {
@@ -50,25 +48,6 @@ struct MainTabActions: View {
         #if DEBUG
         .task { if UITestSupport.route?.name == "support" { showsSupport = true } }
         #endif
-    }
-}
-
-/// The system audio route picker shared by browsing and Now Playing.
-struct AirPlayRoutePicker: UIViewRepresentable {
-    let color: Color
-    var label = String(localized: "AirPlay")
-
-    func makeUIView(context: Context) -> AVRoutePickerView {
-        let view = AVRoutePickerView()
-        view.prioritizesVideoDevices = false
-        view.accessibilityLabel = label
-        return view
-    }
-
-    func updateUIView(_ view: AVRoutePickerView, context: Context) {
-        view.tintColor = UIColor(color)
-        view.activeTintColor = UIColor(SongbirdColor.accent)
-        view.accessibilityLabel = label
     }
 }
 
