@@ -41,7 +41,7 @@ struct DatedPlay: Equatable, Sendable, Encodable {
 ///
 /// A start that never reached the server is not replayed as it was either. allstarr counts what was heard by the
 /// time since a play's first report, so a start sent minutes late with a position far along right behind it reads
-/// as a jump to the end (allstarr, 2026-11-22). A play that ended with its start still here goes out dated,
+/// as a jump to the end (allstarr). A play that ended with its start still here goes out dated,
 /// whatever its age. One still going on sends its start saying where the song is by now, which the server dates
 /// back by that much. One that has gone quiet, paused or cut off, waits until it speaks again or ends.
 enum EarlierPlays {

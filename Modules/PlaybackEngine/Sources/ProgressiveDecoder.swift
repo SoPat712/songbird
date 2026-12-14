@@ -871,7 +871,7 @@ final class ProgressiveStream: NSObject, @unchecked Sendable, StreamNetworkChang
     /// Gives the conversion asked for an id of its own in the address: the play's id, where it starts and its
     /// bitrate. Jellyfin keeps one converted file per play session and container and hands it to every later
     /// request in that session, whatever start or bitrate that one asks for (allstarr read this from Jellyfin's
-    /// source, 2026-11-21). So the request for the song's start after a stream that began at 11 s was answered with
+    /// source). So the request for the song's start after a stream that began at 11 s was answered with
     /// the audio from 11 s again, and a reconnect or a reload under the same id would get the old stretch too.
     /// Jellyfin's own apps use a new id for every conversion. The play's reports keep the play's own id.
     static func nameConversion(in query: inout [URLQueryItem], startTicks: Int64) {

@@ -75,7 +75,7 @@ struct ReportProblemSheet: View {
                 guard allstarrRequestIsCurrent(source, accounts: accounts) else { return }
                 guard receipt != nil else { throw AllstarrServiceError.unavailable }
                 // The checkmark draws itself in Send's place and rests a moment, then the sheet closes, as the other
-                // two fixes do. It was an alert until 2026-11-30.
+                // two fixes do.
                 sent = true
                 AccessibilityNotification.Announcement(String(localized: "Report sent")).post()
                 try await Task.sleep(for: .milliseconds(reduceMotion ? 450 : 650))

@@ -129,7 +129,7 @@ public struct JellyfinStreamResolver: MusicStreamResolving {
             offsetQuery.append(URLQueryItem(name: "startTimeTicks", value: String(ticks)))
         }
         // At 64 kbps the song is asked as AAC, which holds up far better than MP3 that small; the server sends it
-        // as an ADTS stream for library and streamed songs alike (checked against Allstarr, 2026-11-21).
+        // as an ADTS stream for library and streamed songs alike (checked against Allstarr).
         let format = quality == .smallest ? "aac" : "mp3"
         let url = try connection.url(
             path: ["Audio", track.id, "stream.\(format)"],

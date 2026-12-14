@@ -22,7 +22,7 @@ enum KaraokeModelSetup {
             guard let compiledURL else { return }
             // Always the GPU for now. On an iPhone 17 Pro, Core ML planned all 2,129 operations of the Neural Engine
             // model on the CPU (its 343,980-sample waveform branch is too long for the Neural Engine), and asking for
-            // the Neural Engine took 3.1 s per 5.85 s segment against 0.22 s on the GPU (2026-11-11).
+            // the Neural Engine took 3.1 s per 5.85 s segment against 0.22 s on the GPU.
             player.setKaraokeModel(at: compiledURL, vocalsAt: vocalsURL, computeUnits: .cpuAndGPU)
         }
     }
@@ -135,7 +135,7 @@ enum KaraokeModelSetup {
             for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true
         )
         // Named after the model's Documents folder ("StemsANE", "StemsVocals"): the full path changes with every
-        // install, so a key from it compiled the model again each time and left the old copy behind (2026-11-11).
+        // install, so a key from it compiled the model again each time and left the old copy behind.
         let directory = support.appending(
             path: "KaraokeModels/\(sourceURL.deletingLastPathComponent().lastPathComponent)", directoryHint: .isDirectory
         )

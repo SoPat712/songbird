@@ -4,7 +4,7 @@ import Foundation
 import MachO
 import Synchronization
 
-// What the main thread was doing during a stall (2026-12-01). The stall log says when the main thread was busy and
+// What the main thread was doing during a stall. The stall log says when the main thread was busy and
 // on which screen; this says with what. A second thread watches the turn the main thread is in, and once that turn
 // has run 12 ms it copies the main thread's call stack every 4 ms until the turn ends. A turn that ends as a stall
 // is written to `stall-stacks.log` beside `stalls.log`; the others are dropped.

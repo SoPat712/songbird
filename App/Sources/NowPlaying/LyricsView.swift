@@ -59,7 +59,7 @@ extension EnvironmentValues {
 /// Controls lyric row visibility independently of playback styling.
 extension EnvironmentValues {
     /// Whether Now Playing shows the lyrics. Hidden behind the cover or Up next they stay built but rest: the sung
-    /// line kept redrawing 120 times a second behind both (device trace, 2026-11-08).
+    /// line kept redrawing 120 times a second behind both (device trace).
     @Entry var lyricsAreOnStage = true
 }
 
@@ -1828,7 +1828,7 @@ struct LyricsLineContent: View {
     var loadingProgress: CGFloat?
     /// Off for rows a surface hosts one by one (the lyrics stage): such a row exists only while it is shown, and
     /// noting its own appearance in state drew every row twice whenever a song's lyrics were built
-    /// (`-SongbirdDebugLyricRowChanges`, 2026-11-19).
+    /// (`-SongbirdDebugLyricRowChanges`).
     var tracksAppearance = true
     var onWordSeek: (@MainActor (TimeInterval) -> Void)?
 
@@ -1951,7 +1951,7 @@ struct LyricsLineContent: View {
                     .font(.system(size: fontSize, weight: isBackground ? .bold : .heavy))
                     // Kerning, not tracking: tracking turns ligatures off, which made Core Text copy the font
                     // for every word of a line each time it was measured (about a fifth of the player's stalls
-                    // in a device trace, 2026-11-18). The two draw the same.
+                    // in a device trace). The two draw the same.
                     .kerning(isBackground ? 0 : -0.3)
                     .lineSpacing(lyricScale)
                     .foregroundStyle(color)

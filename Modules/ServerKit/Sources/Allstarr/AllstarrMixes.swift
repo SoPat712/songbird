@@ -34,7 +34,7 @@ enum AllstarrMixes {
     }
 
     /// A mix's songs in its order, as the ids the app plays and browses by. They come as light rows: whole tracks
-    /// (`…/mixes/{id}/tracks`) took 379–402 ms for a mix that the retired API listed in 2–4 ms (Allstarr, 2026-11-19),
+    /// (`…/mixes/{id}/tracks`) took 379–402 ms for a mix that the retired API listed in 2–4 ms (Allstarr),
     /// so Allstarr added rows that carry what a list row and the player need and no more. Marks and play counts come
     /// from the facts route, as on every other list.
     static func rows(from data: Data, connection: JellyfinConnection) throws -> [PlayableTrack] {

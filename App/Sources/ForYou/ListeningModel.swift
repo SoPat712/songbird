@@ -103,7 +103,7 @@ final class ListeningModel {
     /// The read of each request that is on its way. It belongs to the model, not to the page's own task, so moving
     /// to another period or leaving the page doesn't drop it: a year's stats can take seconds to build on the server,
     /// and a dropped request made the server throw the work away, so every return to the period started it again
-    /// (server logs, 2026-11-19: four reads dropped after 1 to 3 s, none answered).
+    /// (server logs: four reads dropped after 1 to 3 s, none answered).
     private var statsReads: [ListeningStatsRequest: Task<ListeningAnswer<ListeningStats>, Never>] = [:]
     private var tasteLoad: UUID?
 

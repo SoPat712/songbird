@@ -61,7 +61,7 @@ public final class ItemFactsStore {
     /// The shortest time between library refreshes caused by reconnects alone.
     @ObservationIgnored var resyncRefreshInterval: Duration = .seconds(300)
     /// How long songs wait for others to join their details request, so rows that show over a scroll's next
-    /// moment share one request instead of each asking (allstarr, 2026-11-08). A full batch goes at once.
+    /// moment share one request instead of each asking (allstarr). A full batch goes at once.
     @ObservationIgnored var detailsWindow: Duration = .milliseconds(100)
     /// Waits out a details window; tests replace it to end each window themselves.
     @ObservationIgnored var detailsWait: @Sendable (Duration) async -> Void = { try? await Task.sleep(for: $0) }
@@ -105,7 +105,7 @@ public final class ItemFactsStore {
     @ObservationIgnored private var playbackCorrections: [String: PlaybackProviderCorrection] = [:]
     @ObservationIgnored private var supplementalRequested: Set<String> = []
     /// Songs whose match someone asked to see (Song details). allstarr's /match is slow, so Now Playing and the
-    /// mini player load only the lyrics sources (allstarr, 2026-11-08).
+    /// mini player load only the lyrics sources (allstarr).
     @ObservationIgnored private var matchRequested: Set<String> = []
     @ObservationIgnored private var matchesLoaded: Set<String> = []
     @ObservationIgnored private var sourcesLoaded: Set<String> = []
@@ -409,7 +409,7 @@ public final class ItemFactsStore {
     /// Reloads a song after a successful write without waiting for its event hint. A favorite changes neither the
     /// song's match nor its lyrics sources, so it passes `keepsSupplemental` and those, with any load of them on
     /// its way, are left alone: dropping them gave up the lyrics-sources request in flight and asked again, five
-    /// times in six seconds around one heart (allstarr's log, 2026-11-18). A change of lyrics passes `dropsLyrics`:
+    /// times in six seconds around one heart (allstarr's log). A change of lyrics passes `dropsLyrics`:
     /// the lyrics remembered for the song are from before the change and go with its sources, as they do on
     /// `lyrics.updated`. Kept, the copy remembered without a choice came back on stage, old credit and all, while
     /// the sources were asked again.
@@ -982,7 +982,7 @@ public final class ItemFactsStore {
     }
 
     /// A reconnect only says events may have been missed. Answers still on their way were asked for after the
-    /// gap, so they stay instead of being cancelled and sent again (allstarr, 2026-11-08). Badges, album summaries,
+    /// gap, so they stay instead of being cancelled and sent again (allstarr). Badges, album summaries,
     /// matches and lyrics sources already loaded keep showing until their replacements arrive: songs in recent
     /// demand reload now, the rest when next shown, and restored rows always reload on demand. Only the playing
     /// song's lyrics sources reload at once; Song details reloads its own when it opens.
@@ -1393,7 +1393,7 @@ extension ItemFactsStore {
         await libraryRestorationTask?.value
         guard let service, service.supports(.libraryAdditions), !itemId.isEmpty else { return nil }
         // While adding isn't set up the server refuses every add with this sentence, so none is sent: the listener
-        // is told what to do instead (adds failed all day on an unconfirmed naming pattern, 2026-11-19).
+        // is told what to do instead (adds failed all day on an unconfirmed naming pattern).
         if let setup = service.capabilities?.libraryAdditions?.setupNeeded?.trimmingCharacters(in: .whitespacesAndNewlines),
            !setup.isEmpty {
             throw AllstarrServiceError.server(statusCode: 409, code: Self.setupNeededCode, message: setup)

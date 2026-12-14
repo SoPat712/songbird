@@ -24,7 +24,7 @@ public extension JellyfinLibrary {
                 }
             }
             // Two at a time: allstarr's synced playlists each cost the server many service lookups, and an album
-            // page opening while fourteen loaded at once slowed everything else (allstarr, 2026-11-08).
+            // page opening while fourteen loaded at once slowed everything else (allstarr).
             for _ in 0..<2 { start() }
             while let (id, count) = await group.next() {
                 results[id] = count

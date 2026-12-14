@@ -48,7 +48,7 @@ final class PhoneTouchTests: XCTestCase {
         keep("1-results")
         let chip = app.buttons["Songs"].firstMatch
         note("songs chip exists \(chip.exists), can be tapped \(chip.exists && chip.isHittable)")
-        // Something of the system's over the app (a call's banner and its menu, 2026-11-22) takes the touch
+        // Something of the system's over the app (a call's banner and its menu) takes the touch
         // meant for the app: nothing is touched unless the app's own control can be.
         guard chip.exists, chip.isHittable else {
             note("stopped: the Songs chip is covered")

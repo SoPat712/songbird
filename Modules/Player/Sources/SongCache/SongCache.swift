@@ -279,7 +279,7 @@ public actor SongCache {
         entries[key]?.lastPlayed = now()
         persistPlayDate(of: key)
         // Not announced: every seek plays from the cache, and re-listing on each one made every screen reading the
-        // cached songs redraw as playback resumed (a 160–380 ms freeze after each lyric tap, 2026-11-12).
+        // cached songs redraw as playback resumed (a 160–380 ms freeze after each lyric tap).
     }
 
     private func persistPlayDate(of key: SongCacheKey) {

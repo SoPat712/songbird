@@ -598,7 +598,7 @@ public final class PlayerController {
         next()
         // A song asked for plays, also in the place of a paused one. Opened again, the app restores its last song
         // paused, and a song picked from search then loaded paused under it: play had to be pressed a second time
-        // on the mini player (2026-11-22).
+        // on the mini player.
         if !isPlaying, queue.current?.track.id == track.id { resume() }
     }
 
@@ -1144,7 +1144,7 @@ public final class PlayerController {
         // song is still the same play. From its start it is a new one, as when it is repeated or played again.
         let continued = seconds > 1 ? reportedPlay.flatMap { $0.entryId == queue.current?.id ? $0.playSessionId : nil } : nil
         // The same play is reported on without a stop and a second start: the server read that stop as a skip at
-        // the reload's position for a song that kept playing (Allstarr, 2026-11-22). Its reports go on as progress,
+        // the reload's position for a song that kept playing (Allstarr). Its reports go on as progress,
         // which carries the new way of playing. A start that hadn't gone out yet still goes out, once.
         var reportsOn: PlayerReportEvent?
         if let continued, let session = reportSession, session.resolution.playSessionId == continued {
@@ -1227,10 +1227,10 @@ public final class PlayerController {
         }
         // The server answered Songbird's own check while this song was held, and its stream failed again: the
         // connection is fine, and it is this song the server can't open. One song the server answered 500 for sat on
-        // "Waiting for connection" for two minutes while everything else played ("Juicy", 2026-11-19).
+        // "Waiting for connection" for two minutes while everything else played ("Juicy").
         // A stream that timed out or stalled while the phone is connected isn't the song's fault on a slow line:
         // the song is asked again smaller, once, before the rule below can give it up. At full quality a slow
-        // line failed every song in turn, each skipped with "Couldn't play" (seen at 256 kbps, 2026-11-21).
+        // line failed every song in turn, each skipped with "Couldn't play" (seen at 256 kbps).
         var steppedDown = false
         if weakLineEntryId != entry.id, PlaybackFailureCause.isSlowLine(underlying), isConnected(),
            streamResolver?.noteWeakLine() == true {
@@ -2007,7 +2007,7 @@ public final class PlayerController {
 
     /// The song stops for a moment but its play goes on (a retry after a failed decode, a wait for the connection).
     /// The server hears where it is held, not a stop: a stop there is kept as a skip the listener never made, and
-    /// the start that followed as a second beginning (Allstarr, 2026-11-22). `loadCurrent` reports the play on
+    /// the start that followed as a second beginning (Allstarr). `loadCurrent` reports the play on
     /// when the song comes back; whatever ends it instead sends its stop.
     private func suspendReporting(at seconds: TimeInterval) {
         guard let session = reportSession else { return }

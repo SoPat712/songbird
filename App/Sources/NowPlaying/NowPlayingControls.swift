@@ -201,7 +201,7 @@ struct NowPlayingControls: View, Equatable {
         .animation(panelAnimation, value: karaokeControls?.showsSliders)
         .animation(NowPlayingTransition.fade, value: karaokeControls?.failureNeedsConnection)
         .animation(isPadDevice ? nil : panelAnimation, value: player?.remoteDeviceName != nil)
-        // No grabber on the panel: one was tried (2026-11-16) and felt unnatural. A swipe down still hides it.
+        // No grabber on the panel: one was tried and felt unnatural. A swipe down still hides it.
         .overlay(alignment: .top) {
             if !isPadDevice, let karaokeControls, karaokeControls.modelAvailable {
                 // A line along the panel's top edge that the card stands on, 8 pt above it. An alignment guide on

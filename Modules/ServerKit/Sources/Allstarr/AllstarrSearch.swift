@@ -4,7 +4,7 @@ import SongbirdModels
 /// allstarr's search stream (`GET /allstarr/v1/search`): the same replacing snapshots as the retired API's ranked
 /// stream, in the current one's shapes. A song is a whole track; an album, an artist and a playlist are summaries; and
 /// each, like every linked copy, names the id its page opens by: `libraryId` when it is in the listener's library, else
-/// its older `ext-` id in `aliases` (Allstarr e77710ed, 2026-11-19).
+/// its older `ext-` id in `aliases` (Allstarr e77710ed).
 enum AllstarrSearch {
     static func request(term: String, limit: Int, connection: JellyfinConnection) throws -> URLRequest {
         var request = URLRequest(url: try connection.url(path: ["allstarr", "v1", "search"], query: [

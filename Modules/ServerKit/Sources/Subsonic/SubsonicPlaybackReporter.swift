@@ -5,7 +5,7 @@ import SubsonicAPI
 /// Delivers ordered now-playing, scrobble and optional playback-state reports without delaying playback.
 ///
 /// A song counts as played once half of it or four minutes has gone by, whichever is less: the rule the app uses for
-/// its own Last.fm and ListenBrainz scrobbles (since 2026-11-19). A Subsonic server counts what the app
+/// its own Last.fm and ListenBrainz scrobbles. A Subsonic server counts what the app
 /// submits, and Navidrome passes it on to the listener's Last.fm, so until then every song that started, even one
 /// skipped after two seconds, was a play.
 public actor SubsonicPlaybackReporter: MusicPlaybackReporting {

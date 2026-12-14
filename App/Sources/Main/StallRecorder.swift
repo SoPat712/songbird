@@ -9,7 +9,7 @@ import QuartzCore
 import SwiftUI
 import UIKit
 
-// Stutter, written down while the app is used (2026-11-30). Test phones run Debug builds, so this is on for them
+// Stutter, written down while the app is used. Test phones run Debug builds, so this is on for them
 // and absent from a release build.
 //
 // Two records, both under Application Support/Songbird/Diagnostics:

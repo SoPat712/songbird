@@ -449,7 +449,7 @@ struct LyricsStage: View {
         // The first screen reaches the display before preparing distant text on a long song, nearest rows first and a
         // few per frame: batches of 20 cost 22–32 ms each on the phone and hitched the first line (up to 227 ms).
         // Six every 34 ms: each batch's hosted rows are laid out together when the frame commits, and in the simulator
-        // that is a late frame of 60–120 ms per batch, eight in a row after every skip (2026-11-19). Two every 16 ms
+        // that is a late frame of 60–120 ms per batch, eight in a row after every skip. Two every 16 ms
         // halved each late frame (median 55 against 103 ms) and left their sum where it was (7.3 against 6.8 s over
         // ten skips), so the cost is each row's own and the batches stay as they were until the phone says otherwise
         // (`LyricsRowBatches`).
@@ -481,7 +481,7 @@ struct LyricsStage: View {
     /// Builds the rows a screen shows at first, around the returned row: two before the current line and six from it.
     /// Every row is a hosted view that is laid out when the surface first measures it, so the first batch is what one
     /// main-thread turn pays for; the rest follow in `mountSymbols`'s batches (`LyricsRowBatches`). It was 32 rows, then
-    /// 16 (2026-11-18), neither of which the phone's skips showed a gain from; the lower rows arrive a frame or two later.
+    /// 16, neither of which the phone's skips showed a gain from; the lower rows arrive a frame or two later.
     @discardableResult
     private func mountFirstSymbols(of scene: LyricsStageScene) -> Int {
         let center = firstSymbolsCenter(of: scene)

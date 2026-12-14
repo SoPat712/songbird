@@ -2,7 +2,7 @@ import Foundation
 
 /// The level a streamed song plays at before its own loudness is known: the middle of the corrections the
 /// listener's library songs carry, since the services serve the same masters. In one real library that is −9.6 dB
-/// (measured by allstarr over all 1,471 songs, 2026-11-17); −8 stands in until enough library songs have been seen.
+/// (measured by allstarr over all 1,471 songs); −8 stands in until enough library songs have been seen.
 public struct LoudnessStandIn: Codable, Equatable, Sendable {
     public static let fallback: Float = -8
     /// Enough songs for their middle to mean something.

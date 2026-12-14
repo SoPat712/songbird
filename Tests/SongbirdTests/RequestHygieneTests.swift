@@ -7,7 +7,7 @@ import Synchronization
 import Testing
 
 /// allstarr measured Songbird sending bursts of requests it cancelled and sent again, and details for the same rows
-/// over and over (2026-11-08). These count what reaches the server.
+/// over and over. These count what reaches the server.
 @MainActor
 @Suite(.patientLimit)
 struct RequestHygieneTests {

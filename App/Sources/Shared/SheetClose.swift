@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// How a sheet is closed (since 2026-11-30).
+/// How a sheet is closed.
 ///
 /// A sheet the listener only reads or picks from has one ✕ at its top right: this glass button where the sheet
 /// draws its own top, or `sheetCloseBar` where it has a navigation bar. A sheet where something is typed or

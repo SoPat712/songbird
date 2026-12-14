@@ -86,8 +86,8 @@ struct KaraokeModelServiceTests {
         }
     }
 
-    /// The server names its current routes "v2" and will call them "v1" once its old v1 is gone; a model file it
-    /// names under either is fetched from that server.
+    /// Servers named their routes "v2" for a while before calling them "v1"; a model file named under either is
+    /// fetched from that server.
     @Test(arguments: ["v1", "v2"])
     func acceptsTheModelFileUnderEitherNameOfTheServersRoutes(version: String) throws {
         let service = AllstarrService(connection: modelTestConnection(URL(string: "https://music.test")!), capabilities: modelTestCapabilities)

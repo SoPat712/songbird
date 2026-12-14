@@ -1,7 +1,7 @@
 import Foundation
 
 /// Shares identical allstarr reads that are already on their way, so a second caller waits for the first answer
-/// instead of asking again (allstarr, 2026-11-08). A caller that's cancelled stops waiting at once; the request
+/// instead of asking again (allstarr). A caller that's cancelled stops waiting at once; the request
 /// itself is cancelled only when nobody is waiting for it anymore.
 actor AllstarrRequestFlights {
     static let shared = AllstarrRequestFlights()

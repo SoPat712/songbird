@@ -71,7 +71,8 @@ final class CarPlayController: NSObject, CPTabBarTemplateDelegate {
             let accountID = accounts.currentAccountId.flatMap { accounts.pendingSignOuts.contains($0) ? nil : $0 }
             let connection = accounts.currentMusicConnection
             let capabilities = accounts.currentCapabilities
-            // The phone's For You gate (MainView): an allstarr account with mixes or followed releases.
+            // CarPlay's For You has mixes and followed releases only; the phone's also shows stats and taste, so a
+            // server with only those has the tab on the phone and not in the car.
             let supportsForYou = accounts.currentServerKind == .allstarr
                 && ((accounts.currentMusicCapabilities?.mixes == true && capabilities?.supports(.mixes) == true)
                     || capabilities?.supports(.releases) == true)

@@ -56,7 +56,7 @@ enum LyricsTranslationDetection {
     }
 
     /// In a song that mixes languages, a line judged alone is often too short ("Un, dos, tres") or one the recognizer
-    /// can't place (romanized Hindi), so only about a third of the foreign lines were found (2026-11-11). Each line is
+    /// can't place (romanized Hindi), so only about a third of the foreign lines were found. Each line is
     /// judged again with the whole song's words: it is foreign when it has any word of the song's foreign lines that
     /// its confidently native lines never use. Sending a line too many is cheap, since a translation that comes back
     /// unchanged is dropped, while a missed line ("O mere pin code ka number") shows no translation at all. A line in the listener's script then translates from the song's main
@@ -183,7 +183,7 @@ enum LyricsTranslationDetection {
     }
 
     /// Lyrics sources mark their copies by swapping a few Latin letters for identical Cyrillic or Greek ones
-    /// ("l\u{435}ash", 2026-11-11: an English song showed the translate button for "Bulgarian"). In a word that also
+    /// ("l\u{435}ash": an English song showed the translate button for "Bulgarian"). In a word that also
     /// has Latin letters, each look-alike reads as the Latin letter it imitates. Words written wholly in another
     /// script are untouched.
     static func withoutLookAlikes(_ text: String) -> String {
@@ -296,7 +296,7 @@ struct LyricsTranslationPlan: Codable, Equatable, Sendable {
     /// same line, not a translation worth showing. Only a one-word swap of near-identical words counts as unchanged
     /// (same letters once case and accents are folded, or at most a quarter of the shorter word's letters differing):
     /// "amor" → "amour" is hidden, "tres" → "three" and "adiós" → "goodbye" are shown, as are short lines ("Uno" →
-    /// "One") and a word added or dropped. The same rule as Allstarr's server translation (2026-11-12).
+    /// "One") and a word added or dropped. The same rule as Allstarr's server translation.
     private static func isNearlyUnchanged(_ source: String, _ translation: String) -> Bool {
         guard normalized(source) != normalized(translation) else { return true }
         let from = foldedWords(source)
@@ -402,7 +402,7 @@ actor LyricsTranslationCache {
     }
 
     /// How long the server's translations are shown before it is asked again. The server's translations get better
-    /// (romanized lyrics, 2026-11-16: "Mann mast magan" came back untranslated), and a song translated once kept
+    /// (romanized lyrics: "Mann mast magan" came back untranslated), and a song translated once kept
     /// its first answer for as long as its cache file lived.
     static let serverFreshness: TimeInterval = 60 * 60
 

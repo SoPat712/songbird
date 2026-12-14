@@ -29,7 +29,7 @@ struct LyricsLayerContentKey: Equatable {
     let writtenBy: [String]
 
     /// Whether `other` draws rows differently. Showing or hiding the stage (Up next, the cover) only pauses the rows'
-    /// clocks, so their blurred copies stay valid; remaking them all cost ~200 ms per switch on the phone (2026-11-12).
+    /// clocks, so their blurred copies stay valid; remaking them all cost ~200 ms per switch on the phone.
     func changesLook(
         from other: Self?, includesLoadingReveal: Bool = true, includesTranslations: Bool = true
     ) -> Bool {
@@ -43,7 +43,7 @@ struct LyricsLayerContentKey: Equatable {
     }
 
     /// Whether only the stage's visibility differs, which rows don't draw: replacing every row's content on each
-    /// switch to Up next re-laid out and redrew all their text (~240 ms per switch on the phone, 2026-11-12).
+    /// switch to Up next re-laid out and redrew all their text (~240 ms per switch on the phone).
     func onlyVisibilityChanges(from other: Self?, includesLoadingReveal: Bool = true) -> Bool {
         guard let other, stageIsVisible != other.stageIsVisible,
               !changesLook(from: other, includesLoadingReveal: includesLoadingReveal) else { return false }
@@ -203,7 +203,7 @@ final class LyricsLayerSurfaceView: UIView {
         }
         // Rows whose look changed may have changed height, and are measured from here, with their new content in
         // place. A display frame that ran between the stage's change and this update measured the old content and
-        // cleared the request, which left lines sitting on top of their translations (simulator, 2026-11-16).
+        // cleared the request, which left lines sitting on top of their translations (simulator).
         if previousContentKey != nil, contentKey.changesLook(from: previousContentKey, includesLoadingReveal: false) {
             scene.invalidateMeasurements()
         }
@@ -220,7 +220,7 @@ final class LyricsLayerSurfaceView: UIView {
 
     /// The last song's rows leave the screen now and the view later: thrown away in the skip's own turn they were
     /// about a twentieth of its stall on the phone, and with them went the lyric font, which Core Text then set up
-    /// again for the new song's first row (another twentieth; in-app stall stacks, 2026-12-01 23:05). Kept a moment,
+    /// again for the new song's first row (another twentieth; in-app stall stacks). Kept a moment,
     /// they hold the font for the new rows, and they go a few a frame once the new song's first screen is in.
     private func retire(_ views: [LyricsLayerPartView]) {
         guard !views.isEmpty else { return }
@@ -253,9 +253,9 @@ final class LyricsLayerSurfaceView: UIView {
     }
 
     /// A hosted row that leaves its window is drawn once more by SwiftUI, and when Now Playing closes that was every
-    /// row, each then thrown away: most of a 300–400 ms stall just after each close (device trace, 2026-11-18). The
+    /// row, each then thrown away: most of a 300–400 ms stall just after each close (device trace). The
     /// rows are let go before that; a surface that returns to a window builds them again. Letting them go is cheap
-    /// itself: removing up to 98 rows took under 5 ms and releasing them less (simulator, 2026-11-19), so a skip's
+    /// itself: removing up to 98 rows took under 5 ms and releasing them less (simulator), so a skip's
     /// stall is in building the next song's rows, not in dropping the last one's.
     override func willMove(toWindow newWindow: UIWindow?) {
         super.willMove(toWindow: newWindow)
@@ -657,7 +657,7 @@ private final class LyricsLayerPartView: UIView {
     /// Empties the row before it is taken out of the window for good. A hosting view that leaves its window sees its
     /// traits change and SwiftUI draws and measures its content once more; with the line still in it, closing Now
     /// Playing rebuilt every lyric row just to throw it away (a 250 ms stall as the closing animation ended, phone
-    /// stall stacks, 2026-12-11).
+    /// stall stacks).
     func discard() {
         invalidateBlur()
         host.rootView = AnyView(EmptyView())

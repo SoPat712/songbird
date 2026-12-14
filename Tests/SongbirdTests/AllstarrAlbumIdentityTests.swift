@@ -3,7 +3,7 @@ import Foundation
 import SongbirdModels
 import Testing
 
-/// Shapes as Allstarr sent them from a real library on 183fbf2d (2026-11-19), with the ids shortened.
+/// Shapes as Allstarr sent them from a real library on 183fbf2d, with the ids shortened.
 struct AllstarrAlbumIdentityTests {
     /// A proven album: five of fifteen songs are the listener's. One row carries its own library song; the others
     /// are the listener's only through the album's `ownedTracks`, and every row is found by the older id a page holds.

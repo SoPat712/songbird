@@ -533,7 +533,7 @@ struct ItemFactsStoreTests {
         try await waitForState { ids.allSatisfy { store.facts(for: $0) != nil } }
         await store.finishDetails()
 
-        // Their answers were asked for after the gap, so none is cancelled or sent again (allstarr, 2026-11-08).
+        // Their answers were asked for after the gap, so none is cancelled or sent again (allstarr).
         #expect(await transport.requests.count == 3)
     }
 

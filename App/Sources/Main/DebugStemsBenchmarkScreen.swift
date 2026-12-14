@@ -72,7 +72,7 @@ private actor DebugStemsBenchmarkWorker {
             }
             let segment = try signal(count: StemSegmentPlan.segmentLength)
             // The Neural Engine goes first: loading it right after the GPU model, while that one's memory was still
-            // held, crossed iOS's per-app limit on an iPhone 17 Pro (jetsam, 2026-11-11).
+            // held, crossed iOS's per-app limit on an iPhone 17 Pro (jetsam).
             let units: [(name: String, value: MLComputeUnits)] = [
                 ("neuralEngine", .cpuAndNeuralEngine), ("cpuAndGPU", .cpuAndGPU), ("all", .all), ("cpuOnly", .cpuOnly),
             ]
@@ -150,7 +150,7 @@ private actor DebugStemsBenchmarkWorker {
     }
 
     /// `-SongbirdDebugStemsPlan`: where Core ML places each operation when the Neural Engine is allowed, and which
-    /// operations it keeps off it (on the iPhone the "Neural Engine" model ran entirely on the CPU, 2026-11-11).
+    /// operations it keeps off it (on the iPhone the "Neural Engine" model ran entirely on the CPU).
     private func reportPlan(compiledURL: URL, report: Report) async {
         let configuration = MLModelConfiguration()
         configuration.computeUnits = .cpuAndNeuralEngine

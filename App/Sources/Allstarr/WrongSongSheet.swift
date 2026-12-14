@@ -95,7 +95,7 @@ struct WrongSongSheet: View {
                 guard let result else { throw AllstarrServiceError.unavailable }
                 // The refresh may outlive the short dismissal. The list stays as it is so the pressed button keeps
                 // its place while its checkmark draws (0.35 s) and rests a moment; then the sheet closes, as Wrong
-                // Lyrics does. It was an alert until 2026-11-30.
+                // Lyrics does.
                 Task { await factsStore?.refresh([track.id]) }
                 savedAction = action
                 AccessibilityNotification.Announcement(

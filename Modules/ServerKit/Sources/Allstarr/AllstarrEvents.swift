@@ -18,7 +18,7 @@ public final class AllstarrEvents {
     public private(set) var lastError: AllstarrServiceError?
     /// How long the stream can go unheard before a ready frame means events may have been missed. allstarr
     /// pings every 25 seconds, so a connection that drops and comes straight back, or the first connection for
-    /// an account, doesn't reload everything (allstarr, 2026-11-08).
+    /// an account, doesn't reload everything (allstarr).
     @ObservationIgnored var missedEventsThreshold: Duration = .seconds(30)
 
     @ObservationIgnored private let service: AllstarrService

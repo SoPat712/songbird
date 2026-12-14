@@ -63,7 +63,7 @@ public struct AllstarrCapabilities: Hashable, Codable, Sendable {
         public var defaultUnit: String
         /// Present while the server would refuse every add because adding isn't set up, with its sentence to show
         /// ("Choose and confirm a naming pattern in library settings before adding songs."); nil once adds can
-        /// start (Allstarr 0a274d27, 2026-11-19).
+        /// start (Allstarr 0a274d27).
         public var setupNeeded: String?
 
         public init(canAddDirectly: Bool, requiresApproval: Bool, defaultUnit: String = "song", setupNeeded: String? = nil) {

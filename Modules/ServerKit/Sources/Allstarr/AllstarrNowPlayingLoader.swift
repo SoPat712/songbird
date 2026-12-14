@@ -178,7 +178,7 @@ public final class AllstarrNowPlayingLoader {
         guard let encoded = id.addingPercentEncoding(withAllowedCharacters: allowed) else { return nil }
         // The live contract spells the source view lyricsSources and exposes lyrics views only on single tracks.
         // Facts only: the stream link comes from the player's own playback resolve, since reading playback here
-        // opened the audio source inside a track read (Allstarr, 2026-11-12).
+        // opened the audio source inside a track read (Allstarr).
         let views = index == 0 ? "lyrics,lyricsSources,match" : "lyrics"
         return NowPlayingBatchRequest(
             itemId: id,
@@ -324,7 +324,7 @@ struct BatchTrack: Decodable {
     /// `libraryId` is the media server's own id, sent when the artist or album is in the library (Allstarr,
     /// 2026-11-16). The browse pages open by that id; allstarr's reference id (`art_…`, `alb_…`) is refused there.
     /// One that is only on a service carries its older id (`ext-<provider>-artist-…`) in `aliases` instead, which
-    /// the same pages open, as they do from search (2026-11-17). A credit made from a name alone has neither.
+    /// the same pages open, as they do from search. A credit made from a name alone has neither.
     struct Ref: Decodable {
         let id: String?
         let name: String

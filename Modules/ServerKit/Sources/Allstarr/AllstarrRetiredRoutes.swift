@@ -4,7 +4,7 @@ import OpenAPIRuntime
 import SongbirdModels
 
 /// Where a call the generated client writes in allstarr's retired first API goes in its current one, for the calls
-/// the two answer in the same shape (compared in allstarr's two specifications, 2026-11-19): only the route differs,
+/// the two answer in the same shape (compared in allstarr's two specifications): only the route differs,
 /// so the request is sent to the current route and everything that reads the answer stays as it is. Both live under
 /// `/allstarr/v1`, the retired one's shapes are simply gone; a call moves only where the server's session announces
 /// its feature, and a call that doesn't move is never sent.

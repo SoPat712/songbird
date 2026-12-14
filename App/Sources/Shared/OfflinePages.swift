@@ -9,7 +9,7 @@ import SwiftUI
 @MainActor
 enum OfflinePages {
     /// Whether the current account's pages are drawn from what they saved and ask the server nothing: Offline mode
-    /// is on, or the server doesn't answer. Rows dim by the same rule (`SongContextMenu`).
+    /// is on, or the server doesn't answer.
     static func isOffline(accounts: AccountManager, downloads: DownloadManager = .shared) -> Bool {
         isOffline(accountID: accounts.currentAccountId, downloads: downloads)
     }

@@ -205,7 +205,7 @@ final class BackgroundDownloadTransport: NSObject, URLSessionDownloadDelegate, S
         }
         // After the server or the network was gone for a while, a paused transfer's connection is dead, and the
         // background session would sit on it until it noticed: after a 25 s cut the queue took two minutes to move
-        // again even with the watchdog (simulator, 2026-11-21). Each one is stopped with its resume data instead
+        // again even with the watchdog (simulator). Each one is stopped with its resume data instead
         // and goes again at once, from where it was.
         let restarts = (paused ?? .zero) >= Self.staleAfter
         let tasks = await knownTasks()
@@ -392,7 +392,7 @@ final class BackgroundDownloadTransport: NSObject, URLSessionDownloadDelegate, S
     /// engine tries them again from where they stopped. Paused transfers are never stalled. One that hasn't
     /// received its first byte is given twice as long; it used to be left alone, and a connection cut just after a
     /// song was asked for then held its place in the queue for as long as the background session cared to wait,
-    /// with every later song behind it (four minutes and counting in the simulator, 2026-11-21).
+    /// with every later song behind it (four minutes and counting in the simulator).
     private func restartStalledDownloads() {
         let stalled = state.withLock { value -> [(DownloadTaskID, URLSessionDownloadTask)] in
             guard !value.suspended else {

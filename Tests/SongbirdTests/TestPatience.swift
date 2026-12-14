@@ -5,7 +5,7 @@ import Testing
 ///
 /// A minute by itself. The whole suite runs under the CPU guard on a shared Mac, and the guard stops the test
 /// process outright whenever the machine is busy, so a test that needs two seconds of work can be in the middle
-/// of it for minutes of the clock: those runs failed tests that were fine (the karaoke ones first, 2026-11-22).
+/// of it for minutes of the clock: those runs failed tests that were fine (the karaoke ones first).
 /// `scripts/test-mac.sh` says how patient to be with `TEST_RUNNER_SONGBIRD_TEST_MINUTES` (xcodebuild hands the
 /// test process the name without its prefix); a run from Xcode keeps the minute.
 enum TestPatience {

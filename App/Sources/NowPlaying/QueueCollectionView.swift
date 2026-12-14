@@ -219,7 +219,7 @@ struct QueueCollectionView: UIViewRepresentable {
             dataSource.reorderingHandlers.didReorder = { [weak self] transaction in
                 // UIKit calls this while it is still applying the drop's own snapshot, and a snapshot applied from
                 // in here is an exception: the app closed on a drop that moved a song to another group (seen in
-                // the simulator, 2026-11-21). The drop is taken up on the main queue's next turn.
+                // the simulator). The drop is taken up on the main queue's next turn.
                 let ids = transaction.finalSnapshot.itemIdentifiers
                 Task { @MainActor [weak self] in self?.didReorder(ids) }
             }

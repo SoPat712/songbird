@@ -211,7 +211,7 @@ struct SettingsValueRow: View {
     }
 }
 
-/// A row that removes something (since 2026-11-30): its words in red at the
+/// A row that removes something: its words in red at the
 /// row's left, and always a question before it acts. It stands in a card with other rows, or in a `SettingsCard`
 /// of its own.
 struct SettingsDestructiveRow: View {

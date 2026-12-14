@@ -4,7 +4,7 @@ import SwiftUI
 /// is out of sight waits until the screen has been left alone for a moment, so it never lands on a switch.
 ///
 /// The lyric rows of a pane that isn't showing are that work: built in batches, they cost the phone 14–42 ms a
-/// batch (2026-11-19), and they were built whenever their song arrived, under whatever the listener was pressing.
+/// batch, and they were built whenever their song arrived, under whatever the listener was pressing.
 @MainActor
 final class NowPlayingStillness {
     /// How long after a move the screen counts as still: the move's own motion and a little more.

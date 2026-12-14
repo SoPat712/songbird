@@ -3,7 +3,7 @@ import Foundation
 /// The rows a screen shows at first: two before the current line and six from it. While they wait hidden for an
 /// entrance (another song's lyrics after a skip, or an opened player's first), they are built one a display frame,
 /// nearest the current line first. Built together, they were one main-thread turn of 87–190 ms on the phone right
-/// after about half the skips, nearly all of it their text being laid out (in-app stall stacks, 2026-12-01 23:05).
+/// after about half the skips, nearly all of it their text being laid out (in-app stall stacks).
 /// The last song's rows are hidden at once and let go a few a frame a moment later (`LyricsLayerSurfaceView`).
 /// `-SongbirdDebugRowsAtOnce` (debug builds) builds and lets go of them all at once as before, to compare the two in
 /// one build.

@@ -5,7 +5,7 @@ import Synchronization
 
 /// The first seconds of the next two songs, kept in memory so a skip to either, or a second skip right after the
 /// first, starts at once instead of after a new request has crossed the distance to the server (far from
-/// the server, a song that wasn't on the phone took 1.65–2.1 s to sound, 2026-12-02). Only for songs
+/// the server, a song that wasn't on the phone took 1.65–2.1 s to sound). Only for songs
 /// that stream as their original file, at the quality they'd stream at now; never for a downloaded or cached song, nor
 /// offline, on a weak line or in low data mode (`PlayerStreamResolver.prefetchRequest` says which).
 ///
@@ -39,7 +39,7 @@ final class SongHeads {
     /// Songs whose heads are kept: the upcoming ones and the one starting, until it takes its head.
     private var kept: Set<String> = []
     /// The fetch running for each song. A song that stays upcoming keeps its fetch when the list around it changes:
-    /// a skip used to cancel a head 0.4 s from done for the song that had just become next (simulator, 2026-12-02).
+    /// a skip used to cancel a head 0.4 s from done for the song that had just become next (simulator).
     private var fetches: [String: Task<Void, Never>] = [:]
     /// The loop that fetches the upcoming songs' heads one at a time, which tests can await.
     private(set) var task: Task<Void, Never>?
@@ -119,7 +119,7 @@ final class SongHeads {
 
 /// The heads in memory. A song's stream takes its head as it opens, on its decoding thread, so a head that arrives
 /// after the player prepared the song still counts: the engine prepares the next song early, and one head finished
-/// 0.4 s before its skip but after that (simulator, 2026-12-02). Only one stream gets a head; one opened again, as
+/// 0.4 s before its skip but after that (simulator). Only one stream gets a head; one opened again, as
 /// after a failure, starts without it.
 final class SongHeadStore: Sendable {
     private let heads = Mutex<[SongCacheKey: StreamHead]>([:])

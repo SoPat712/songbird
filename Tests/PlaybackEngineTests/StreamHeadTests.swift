@@ -3,7 +3,7 @@ import Foundation
 import Synchronization
 import Testing
 
-/// The first seconds of upcoming songs fetched ahead, and streams that share one session (2026-12-02).
+/// The first seconds of upcoming songs fetched ahead, and streams that share one session.
 @Suite(.patientLimit)
 struct StreamHeadTests {
     private static func body(_ count: Int) -> Data {

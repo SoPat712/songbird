@@ -19,7 +19,7 @@ final class LyricsLayerSweepSink {
     }
     private(set) var revision = 0
     /// The line's size, which the part view springs on Core Animation instead of SwiftUI animating `scaleEffect`
-    /// every frame (its 0.89 s spring caused line changes' longest main-thread turns, 2026-11-11).
+    /// every frame (its 0.89 s spring caused line changes' longest main-thread turns).
     var scale: LyricsLayerScale?
 }
 

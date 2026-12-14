@@ -445,7 +445,7 @@ public final class StreamCache: NSObject, @unchecked Sendable, StreamNetworkChan
     }
 
     /// Where Allstarr names the streaming service a song's bytes came from. Without its own copy of the song, it may
-    /// take a later range from another service, whose bytes differ (Allstarr, 2026-12-02).
+    /// take a later range from another service, whose bytes differ (Allstarr).
     static let providerHeader = "X-Allstarr-Provider"
 
     /// Requires HTTPS or a local HTTP address when no account-specific validator is supplied.

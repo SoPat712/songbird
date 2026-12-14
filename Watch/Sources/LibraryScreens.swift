@@ -2,7 +2,7 @@ import Observation
 import SwiftUI
 import WatchLink
 
-/// Playlists, Albums and Artists. (On this Watch comes with downloads, in phase 2.)
+/// Playlists, Albums and Artists.
 struct LibraryScreen: View {
     var body: some View {
         List {

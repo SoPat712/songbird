@@ -6,7 +6,7 @@ import Synchronization
 ///
 /// The app's streams share one (`live`), so a song that isn't on the phone yet can start on a connection an earlier
 /// request left open instead of opening one of its own: one round trip to the server less, which was about 260 ms
-/// on a connection far from the server (2026-12-02). A stream
+/// on a connection far from the server. A stream
 /// made with a configuration of its own, as in tests, gets a session of its own, as every stream had before.
 ///
 /// Each request's callbacks reach its stream in order, on the stream's own queue, so one stream's work never holds

@@ -24,7 +24,7 @@ public extension JellyfinLibrary {
         // By album artist, album and name, not by name alone: on allstarr the favorites are library songs and
         // streamed ones joined, and its name order sorts the two together a window at a time, so songs could be
         // skipped or repeated from one page to the next. This order passes Jellyfin's pages through and puts the
-        // streamed songs after them, which is exact across pages (allstarr, 2026-11-30). Callers that show the
+        // streamed songs after them, which is exact across pages (allstarr). Callers that show the
         // list order it themselves (`FavoritesSort`).
         query.sortBy = [.albumArtist, .album, .sortName]
         query.sortOrder = [.ascending]

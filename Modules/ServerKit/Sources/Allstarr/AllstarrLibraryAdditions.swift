@@ -69,7 +69,7 @@ public struct AllstarrLibraryAdditions: Sendable {
         var request = URLRequest(url: url)
         request.httpMethod = method
         // Accepting an add can wait on the server's lookup of the album's names: 2-4 s as a rule and up to about
-        // 15 s at worst (Allstarr d4b713cc, 2026-11-19). Giving up at 20 s left that no room.
+        // 15 s at worst (Allstarr d4b713cc). Giving up at 20 s left that no room.
         request.timeoutInterval = 30
         connection.customHeaders.apply(to: &request)
         request.setValue(connection.authorization, forHTTPHeaderField: "Authorization")

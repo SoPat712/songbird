@@ -101,7 +101,7 @@ enum LyricSearchLine {
     }
 
     /// A match worth the large card: the server scored it as the whole phrase (1 is the whole line or phrase, lower
-    /// means only some of the words; allstarr, 2026-11-17), or the words typed stand together in it.
+    /// means only some of the words; allstarr), or the words typed stand together in it.
     static func isStrong(_ hit: LyricSearchHit, for query: String) -> Bool {
         hit.score >= 0.8 || holdsPhrase(query, in: hit)
     }

@@ -811,7 +811,7 @@ private struct SongRowSwipePan: UIGestureRecognizerRepresentable {
         /// Which of a navigation controller's swipes back a recognizer is, told by which one it is and not by its
         /// class: both are the same edge-pan class, so asking "is it an edge pan?" took iOS 26's swipe from
         /// anywhere for the edge's and let it through. On every pushed page a song swiped to the right went back
-        /// instead of showing Play Last (seen mid-swipe on the simulator, 2026-11-18).
+        /// instead of showing Play Last (seen mid-swipe on the simulator).
         private static func backSwipe(_ recognizer: UIGestureRecognizer) -> BackSwipe? {
             var responder: UIResponder? = recognizer.view
             while let current = responder {

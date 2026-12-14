@@ -462,7 +462,7 @@ final class AudioGraph {
 
     /// Sets a deck's mixer only when its volume changes, on the node operations queue. The transport tick asked on
     /// every pass, and each set takes AVAudioEngine's lock: while the queue held it after a seek (stopping and
-    /// rescheduling players) the main thread waited about 200 ms, a freeze after every lyric tap (2026-11-12).
+    /// rescheduling players) the main thread waited about 200 ms, a freeze after every lyric tap.
     func setVolume(_ volume: Float, on deck: Int) {
         let value = min(1, max(0, volume / engineDeckGain))
         guard appliedVolumes[deck] != value else { return }
