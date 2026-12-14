@@ -156,6 +156,8 @@ let project = Project(
                 .target(name: "CarPlayContent"),
                 .target(name: "WatchLink"),
                 .target(name: "SongbirdWidgets"),
+                // Shipped inside the iPhone app, so a paired Watch installs it with the iPhone app.
+                .target(name: "SongbirdWatch"),
             ],
             settings: .settings(base: swiftSettings.merging(carPlaySimulatorSettings) { $1 })
         ),
@@ -216,7 +218,7 @@ let project = Project(
         module("LyricsKit", destinations: watchSharedDestinations, deploymentTargets: watchSharedDeploymentTargets),
         // The iPhone–Watch protocol: messages, state and the lyrics schedule, with no WatchConnectivity code.
         module("WatchLink", destinations: watchSharedDestinations, deploymentTargets: watchSharedDeploymentTargets),
-        // The Watch app (phase 1: a remote for the iPhone). Not embedded in the iPhone app yet.
+        // The Watch app (phase 1: a remote for the iPhone), embedded in the iPhone app.
         .target(
             name: "SongbirdWatch",
             destinations: [.appleWatch],
