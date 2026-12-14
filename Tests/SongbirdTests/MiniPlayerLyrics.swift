@@ -1,1 +1,1 @@
-../../App/Sources/Main/MiniPlayerLyrics.swift
+../../App/Sources/NowPlaying/MiniPlayerLyrics.swift
