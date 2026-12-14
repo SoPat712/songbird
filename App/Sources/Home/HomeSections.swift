@@ -49,7 +49,8 @@ struct HomeSections: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: usesGrid ? 22 : 24) {
-            ForEach([HomeLoadingSection.mixes, .recentlyPlayed, .releases, .jumpBackIn], id: \.self) { section in
+            // What the listener was in comes first, in thumb reach; then today's mixes, then single songs.
+            ForEach([HomeLoadingSection.jumpBackIn, .mixes, .recentlyPlayed, .releases], id: \.self) { section in
                 sectionContent(section)
                     .id(section)
             }
@@ -144,25 +145,30 @@ struct HomeSections: View {
     /// Each section's first reveal slot, so a Home that arrives all at once rises top to bottom.
     static func firstSlot(_ section: HomeLoadingSection) -> Int {
         switch section {
-        case .mixes: 0
-        case .recentlyPlayed: 2
-        case .releases: 7
-        case .jumpBackIn: 8
+        case .jumpBackIn: 0
+        case .mixes: 4
+        case .recentlyPlayed: 6
+        case .releases: 9
         }
     }
 
-    private func storedMadeForYou(_ mixes: [HomeStoredMix]) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
+    /// allstarr's mixes Home shows: the first few of the day's order. For You lists every one, and the heading
+    /// opens them all here too.
+    static let storedMixLimit = 4
+
+    private func storedMadeForYou(_ allMixes: [HomeStoredMix]) -> some View {
+        let mixes = Array(allMixes.prefix(Self.storedMixLimit))
+        return VStack(alignment: .leading, spacing: 12) {
             Group {
                 if dynamicTypeSize.isAccessibilitySize {
                     VStack(alignment: .leading, spacing: 8) {
-                        storedMixHeading(mixes)
+                        storedMixHeading(allMixes)
                         if !usesGrid { AllstarrBrandChip() }
                     }
                     .padding(.horizontal, SongbirdSpacing.page)
                 } else {
                     HStack(alignment: .bottom) {
-                        storedMixHeading(mixes)
+                        storedMixHeading(allMixes)
                         Spacer(minLength: 12)
                         if !usesGrid { AllstarrBrandChip() }
                     }
@@ -221,7 +227,7 @@ struct HomeSections: View {
 
     private func storedMixHeading(_ mixes: [HomeStoredMix]) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            madeForYouTitle(opensList: mixes.count > 2)
+            madeForYouTitle(opensList: mixes.count > 2, showsMore: mixes.count > Self.storedMixLimit)
             if let updatedAt = mixes.compactMap(\.summary.updatedAt).max() {
                 Text("Refreshed \(HomeFormatting.relativeTime(updatedAt, now: now, locale: locale, calendar: calendar, timeZone: timeZone))")
                     .font(.footnote)
@@ -232,10 +238,10 @@ struct HomeSections: View {
     }
 
     /// The title opens the whole list where the cards are a long row to swipe through, in the same
-    /// way as Jump back in's. A grid already shows every mix.
-    private func madeForYouTitle(opensList: Bool) -> some View {
+    /// way as Jump back in's, or where Home shows only some of them. A grid otherwise shows every mix.
+    private func madeForYouTitle(opensList: Bool, showsMore: Bool = false) -> some View {
         var opens: (@MainActor () -> Void)?
-        if opensList, !usesGrid { opens = { openMadeForYou() } }
+        if opensList, !usesGrid || showsMore { opens = { openMadeForYou() } }
         return SectionHeading(title: String(localized: "Made for you"), opens: opens)
     }
 
