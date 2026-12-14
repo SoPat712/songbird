@@ -502,6 +502,9 @@ private struct PlaybackKey: Equatable {
     let playbackID: UUID
     let duration: TimeInterval?
     let device: String?
+    /// The lyrics timing nudge moves the position the Watch is sent, so a nudge is sent at once rather than at the
+    /// next resync, which runs only while the Watch app is open during playback.
+    let lyricsOffset: TimeInterval
 
     var songID: String? { track?.id }
 
@@ -518,6 +521,7 @@ private struct PlaybackKey: Equatable {
         playbackID = player.playbackID
         duration = player.duration
         device = player.remoteDeviceName
+        lyricsOffset = player.lyricsClock.offset
     }
 }
 
