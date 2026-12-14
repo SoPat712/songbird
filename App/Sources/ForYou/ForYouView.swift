@@ -217,6 +217,14 @@ struct ForYouContent: View {
                             .animation(reduceMotion ? nil : SongbirdMotion.quick, value: mixes)
                             .animation(reduceMotion ? nil : SongbirdMotion.quick, value: isLoadingMixes)
                     }
+                }
+                // The listener's own numbers come right after the daily mixes: at the bottom, under every shelf,
+                // they were easy to miss.
+                if let listening {
+                    ForYouListeningSection(card: listening)
+                        .padding(.top, showsMixes ? 24 : 16)
+                }
+                if showsMixes {
                     if !empty.contains(.madeForYou) {
                         madeForYou(sections.madeForYou)
                             .padding(.top, 18)
@@ -235,10 +243,6 @@ struct ForYouContent: View {
                         .padding(.top, showsMixes ? 18 : 16)
                         .animation(reduceMotion ? nil : SongbirdMotion.quick, value: releases)
                         .animation(reduceMotion ? nil : SongbirdMotion.quick, value: isLoadingReleases)
-                }
-                if let listening {
-                    ForYouListeningSection(card: listening)
-                        .padding(.top, showsMixes || showsReleases ? 24 : 16)
                 }
                 if !empty.isEmpty {
                     emptyNotes(empty)
