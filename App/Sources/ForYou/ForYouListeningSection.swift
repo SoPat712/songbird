@@ -26,11 +26,14 @@ struct ForYouListeningSection: View {
     var body: some View {
         section
             #if DEBUG
-            // The `for-you-listening` route opens Your listening from here, for a screenshot.
+            // The `for-you-listening` and `for-you-recap` routes open Your listening or this year's Recap from
+            // here, for a screenshot.
             .task {
-                guard UITestSupport.route?.name == "for-you-listening", !UITestRouteSession.shared.isFinished,
-                      card.showsStats, let router else { return }
-                router.show(ListeningDestination(source: card.source, page: .stats))
+                guard let name = UITestSupport.route?.name, ["for-you-listening", "for-you-recap"].contains(name),
+                      !UITestRouteSession.shared.isFinished, card.showsStats, let router else { return }
+                router.show(ListeningDestination(
+                    source: card.source, page: name == "for-you-recap" ? .recap(year: card.recapYear) : .stats
+                ))
             }
             #endif
     }

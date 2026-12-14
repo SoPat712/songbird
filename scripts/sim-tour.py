@@ -126,6 +126,7 @@ ROUTES = SIGNED_OUT_ROUTES + (
     "settings-scrobbling",
     "for-you",
     "for-you-listening",
+    "for-you-recap",
     "driving",
     "support",
     "play-on",
