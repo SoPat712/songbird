@@ -410,7 +410,7 @@ class Tour:
             # Account address selection and capability detection precede the
             # destination's own eight-second deadline.
             # An album download is ready when every song of it is on the phone.
-            self.wait_ready(route, 420 if route.startswith("download-album") else 60 if reset else 30)
+            self.wait_ready(route, 420 if route.startswith(("download-album", "download-playlist")) else 60 if reset else 30)
 
     def appearance(self, appearance, size):
         self.simctl(
@@ -493,7 +493,7 @@ def parse_arguments():
             route for route in routes - set(ROUTES) - set(PROBE_ROUTES)
             if not route.startswith((
                 "now-playing-lyrics:", "now-playing-artwork:", "play-first-album:", "search-lyrics:", "search-results:",
-                "artist-first:", "album-first:", "download-album:",
+                "artist-first:", "album-first:", "download-album:", "download-playlist:",
             ))
         }
         if unknown:

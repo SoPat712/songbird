@@ -361,9 +361,10 @@ enum UITestSupport {
                 print("FOLLOWPROBE unfollow answered \(unfollowed?.artistId ?? "nil") \"\(unfollowed?.name ?? "")\"; then listed: \(lists(after)); follows now: \(after.count)")
                 session.finish(status: "ready")
                 return
-            case "download-album":
+            case "download-album", "download-playlist":
                 // `download-album:<n>`: downloads the album n places down the list and waits until every song of it
                 // is on the phone, then shows On this iPhone. For offline runs, where the server is cut off afterwards.
+                // `download-playlist:<n>` does the same for the playlist n places down the Playlists list.
                 // `download-album:<n>@small` asks for it at that download quality instead of the account's, and
                 // `@offline` (or `-SongbirdDebugThenOffline`) switches Offline mode on once the album is on the phone,
                 // so the launches that follow show the app as the listener sees it with the switch on.
@@ -373,18 +374,30 @@ enum UITestSupport {
                 let quality = parts.dropFirst().compactMap(DownloadQuality.init(rawValue:)).first
                 let thenOffline = parts.dropFirst().contains("offline")
                     || ProcessInfo.processInfo.arguments.contains("-SongbirdDebugThenOffline")
-                guard let summary = try await library.albums(startIndex: place, limit: 1).albums.first else { throw RouteError.empty }
-                let detail = try await library.album(id: summary.id)
                 let downloads = DownloadManager.shared
-                await downloads.download(album: detail, quality: quality)
-                let ids = detail.tracks.map(\.id)
+                let title: String
+                let ids: [String]
+                if route.name == "download-playlist" {
+                    let playlists = try await library.playlists()
+                    guard playlists.indices.contains(place) else { throw RouteError.empty }
+                    let detail = try await library.playlist(id: playlists[place].id)
+                    title = detail.summary.name
+                    ids = detail.entries.map(\.song.id)
+                    await downloads.download(playlist: detail, quality: quality)
+                } else {
+                    guard let summary = try await library.albums(startIndex: place, limit: 1).albums.first else { throw RouteError.empty }
+                    let detail = try await library.album(id: summary.id)
+                    title = summary.title
+                    ids = detail.tracks.map(\.id)
+                    await downloads.download(album: detail, quality: quality)
+                }
                 var waited = 0
                 while !ids.allSatisfy({ downloads.isDownloaded($0) }), waited < 600 {
                     try await Task.sleep(for: .milliseconds(500))
                     waited += 1
                 }
                 let bytes = downloads.downloadedItems.filter { ids.contains($0.track.id) }.reduce(Int64(0)) { $0 + $1.bytes }
-                print("DOWNLOADPROBE album \(summary.title) at \(quality?.rawValue ?? "the account's quality"): \(ids.filter { downloads.isDownloaded($0) }.count) of \(ids.count) songs, \(bytes / 1_000) kB, after \(waited / 2) s")
+                print("DOWNLOADPROBE \(route.name == "download-playlist" ? "playlist" : "album") \(title) at \(quality?.rawValue ?? "the account's quality"): \(ids.filter { downloads.isDownloaded($0) }.count) of \(ids.count) songs, \(bytes / 1_000) kB, after \(waited / 2) s")
                 // The songs' covers and lyrics are kept before the line goes, as they would be given a minute.
                 DownloadExtras.shared.check(accounts: accounts)
                 await DownloadExtras.shared.settle()
@@ -640,7 +653,7 @@ final class UITestRouteSession {
             let asksServices = requested.name == "search-lyrics"
             let probes = requested.name == "follow-probe"
             // A whole album comes down before the route is ready, converted first when a smaller quality is asked.
-            let downloads = requested.name == "download-album"
+            let downloads = ["download-album", "download-playlist"].contains(requested.name)
             do { try await Task.sleep(for: .seconds(downloads ? 400 : requested.name == "wrong-lyrics" ? 15 : searchesSong ? 30 : asksServices || probes ? 20 : 8)) }
             catch { return }
             finish(status: "timeout")
