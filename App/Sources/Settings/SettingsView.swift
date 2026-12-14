@@ -271,10 +271,16 @@ private struct SettingsContent: View {
                 onThisDevice
                     .modifier(KaraokeSettingsSection())
                 if let dashboard {
-                    AllstarrDashboardSection(dashboard: dashboard, historyImports: historyImports)
+                    AllstarrDashboardSection(
+                        dashboard: dashboard, historyImports: historyImports, showsListening: showsListeningRow
+                    )
                 } else if let historyImports {
                     SettingsSection(title: "allstarr") {
                         ListeningImportsSettingsRow(client: historyImports)
+                        if showsListeningRow {
+                            SettingsDivider()
+                            ListeningSettingsRow()
+                        }
                     }
                 }
                 SettingsSection(title: String(localized: "Songbird")) {
@@ -474,8 +480,14 @@ private struct SettingsContent: View {
 
     /// Whether allstarr offers anything for songs it streams from a service.
     private var showsStreaming: Bool {
-        preferences != nil || sections.showsLibraryRequests || (!sections.showsListening && showsListeningHistory)
+        preferences != nil || sections.showsLibraryRequests || (showsListeningRow && !hasAllstarrSection)
     }
+
+    /// A server that keeps history without the stats For You shows still needs a way to that history.
+    private var showsListeningRow: Bool { !sections.showsListening && showsListeningHistory }
+
+    /// Your listening is allstarr's, so it sits in allstarr's group; without that group it stays with the songs.
+    private var hasAllstarrSection: Bool { dashboard != nil || historyImports != nil }
 
     private var streaming: some View {
         SettingsSection(title: String(localized: "Streaming songs")) {
@@ -496,19 +508,9 @@ private struct SettingsContent: View {
                 .accessibilityLabel("Library requests")
                 .accessibilityValue(libraryRequestsValue)
             }
-            // A server that keeps history without the stats For You shows still needs a way to that history.
-            if !sections.showsListening, showsListeningHistory {
+            if showsListeningRow, !hasAllstarrSection {
                 if preferences != nil || sections.showsLibraryRequests { SettingsDivider() }
-                NavigationLink {
-                    ListeningPageView(page: .stats, context: .settings)
-                } label: {
-                    SettingsValueRow(
-                        title: String(localized: "Your listening"), value: "", showsDisclosure: true,
-                        symbol: "chart.bar.xaxis"
-                    )
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Your listening")
+                ListeningSettingsRow()
             }
         }
     }
@@ -725,9 +727,26 @@ private struct AccountStatusLine: View {
 
 /// Opens allstarr's web dashboard in an in-app browser at its own address. Everyone signs in there, with the
 /// dashboard's own sign-in, which works in the in-app browser and is kept between visits.
+/// The stats page, from Settings, for a server whose For You doesn't show them.
+private struct ListeningSettingsRow: View {
+    var body: some View {
+        NavigationLink {
+            ListeningPageView(page: .stats, context: .settings)
+        } label: {
+            SettingsValueRow(
+                title: String(localized: "Your listening"), value: "", showsDisclosure: true,
+                symbol: "chart.bar.xaxis"
+            )
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Your listening")
+    }
+}
+
 private struct AllstarrDashboardSection: View {
     let dashboard: AllstarrDashboard
     var historyImports: AllstarrHistoryImports? = nil
+    var showsListening = false
     @State private var openedURL: URL?
 
     var body: some View {
@@ -744,6 +763,10 @@ private struct AllstarrDashboardSection: View {
             if let historyImports {
                 SettingsDivider()
                 ListeningImportsSettingsRow(client: historyImports)
+            }
+            if showsListening {
+                SettingsDivider()
+                ListeningSettingsRow()
             }
         }
         .sheet(item: Binding(get: { openedURL.map(OpenedDashboard.init) }, set: { openedURL = $0?.url })) { opened in
