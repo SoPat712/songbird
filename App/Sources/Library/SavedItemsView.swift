@@ -66,11 +66,13 @@ struct SavedItemsView: View {
         // Offline mode, or a server that doesn't answer: the list is what it last saved, and a song that isn't on
         // the phone keeps its row, dimmed.
         let isOffline = OfflinePages.isOffline(accounts: accounts, downloads: downloads)
+        // Offline with no list ever saved there's no count to give: "0" beside the empty rows said there were none.
+        let knowsCount = isCurrent && (hasSnapshot || !isLoading) && !(isOffline && !hasSnapshot && items.isEmpty)
 
         ScrollView {
             VStack(spacing: 0) {
                 LibraryPageHeader(
-                    title: title, count: isCurrent && (hasSnapshot || !isLoading) ? total - unfavorited.count : nil,
+                    title: title, count: knowsCount ? total - unfavorited.count : nil,
                     spokenCount: songsOnly ? HomeFormatting.songCount(total - unfavorited.count) : nil
                 )
                 PlaceholderReveal(isPlaceholder: showsPlaceholder) {
