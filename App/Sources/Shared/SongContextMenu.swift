@@ -367,7 +367,8 @@ extension SongContextMenuModifier {
             return downloadPill
         case .startRadio:
             guard accounts.musicFeatures.showsRadio else { return nil }
-            return SongRowSwipeButton(action, isEnabled: player != nil && !downloads.isOffline) {
+            let isOffline = OfflinePages.isOffline(accounts: accounts, downloads: downloads)
+            return SongRowSwipeButton(action, isEnabled: player != nil && !isOffline) {
                 player?.startRadio(from: track)
             }
         case .songDetails:
@@ -625,7 +626,8 @@ struct SongMenuItems: View {
             player.startRadio(from: song.track)
         }
         .accessibilityLabel("Start Radio")
-        .disabled(downloads.isOffline)
+        // The artist page's own check, so the two agree while a launch in Offline mode is still being confirmed.
+        .disabled(OfflinePages.isOffline(accounts: accounts, downloads: downloads))
     }
 
     @ViewBuilder
