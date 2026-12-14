@@ -88,7 +88,7 @@ struct SongsView: View {
     }
 
     private var currentSource: LibrarySourceID {
-        LibrarySourceID(accountID: accounts.currentAccountId, musicConnection: accounts.currentMusicConnection)
+        accounts.currentLibrarySource
     }
 
     /// Offline, only what is on the phone plays: the tapped song and the songs on the phone listed after it, or

@@ -13,7 +13,7 @@ struct MusicLibraryPrompt: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .task(id: LibrarySourceID(accountID: accounts.currentAccountId, musicConnection: accounts.currentMusicConnection)) {
+            .task(id: accounts.currentLibrarySource) {
                 await check()
             }
             .onChange(of: MusicLibraryPromptState(question: pending?.id, isBlocked: isBlocked), initial: true) {

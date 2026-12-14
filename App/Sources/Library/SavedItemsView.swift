@@ -223,7 +223,7 @@ struct SavedItemsView: View {
 
     private func load(connection: MusicAccountConnection?, source: LibrarySourceID) async {
         guard !Task.isCancelled,
-              source == LibrarySourceID(accountID: accounts.currentAccountId, musicConnection: accounts.currentMusicConnection) else { return }
+              source == accounts.currentLibrarySource else { return }
         let request = UUID()
         generation = request
         if loadedSource?.accountID != source.accountID {
@@ -353,7 +353,7 @@ struct SavedItemsView: View {
             let tracks = await FavoritesShuffle.tracks(
                 loaded: known, nextStartIndex: start, total: count
             ) { try await connection.musicLibrary.favoriteSongs(startIndex: $0, limit: 200).songs.map(\.track) }
-            let current = LibrarySourceID(accountID: accounts.currentAccountId, musicConnection: accounts.currentMusicConnection)
+            let current = accounts.currentLibrarySource
             guard !Task.isCancelled, !tracks.isEmpty, source == current else { return }
             player.play(
                 tracks, context: QueueContext(kind: .songs, title: String(localized: "Favorites")),

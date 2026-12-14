@@ -13,7 +13,7 @@ struct GenresView: View {
     @State private var hasError = false
 
     var body: some View {
-        let source = LibrarySourceID(accountID: accounts.currentAccountId, musicConnection: accounts.currentMusicConnection)
+        let source = accounts.currentLibrarySource
         let isCurrent = loadedSource == source
         // Drawn like Library's other lists: the big title scrolls with the rows, and the bar's title shows once
         // it has gone.

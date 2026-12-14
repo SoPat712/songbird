@@ -94,7 +94,7 @@ final class WatchBrowseResponder {
                 }
                 page = WatchPaging.page(items: items, offset: offset)
             }
-            guard source == LibrarySourceID(accountID: accounts.currentAccountId, musicConnection: accounts.currentMusicConnection) else {
+            guard source == accounts.currentLibrarySource else {
                 return .failed(.unavailable)
             }
             return .page(page)

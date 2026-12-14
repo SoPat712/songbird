@@ -1,12 +1,27 @@
 import SongbirdModels
 import Foundation
 import ServerKit
+import SwiftUI
 
 /// An add or request that didn't go through, for the screen that offered it to show.
 struct LibraryAdditionFailure: Identifiable {
     let id = UUID()
     let title: String
     let message: String
+}
+
+extension View {
+    /// The alert for an add or request that didn't go through; dismissing it clears the failure.
+    func libraryFailureAlert(_ failure: Binding<LibraryAdditionFailure?>) -> some View {
+        alert(failure.wrappedValue?.title ?? "", isPresented: Binding(
+            get: { failure.wrappedValue != nil },
+            set: { if !$0 { failure.wrappedValue = nil } }
+        )) {
+            Button("OK", role: .cancel) { failure.wrappedValue = nil }
+        } message: {
+            Text(failure.wrappedValue?.message ?? "")
+        }
+    }
 }
 
 /// Words and symbols for Add to Library and Request for Library, shared by the song menu, the album

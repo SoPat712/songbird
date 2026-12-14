@@ -187,7 +187,7 @@ private struct PlaylistContextMenu: ViewModifier {
             defer { isLoading = false }
             do {
                 let detail = try await connection.musicLibrary.playlist(id: playlist.id)
-                guard source == LibrarySourceID(accountID: accounts.currentAccountId, musicConnection: accounts.currentMusicConnection) else { return }
+                guard source == accounts.currentLibrarySource else { return }
                 let tracks = detail.entries.map(\.song.track)
                 guard !tracks.isEmpty else { return }
                 switch action {
@@ -196,7 +196,7 @@ private struct PlaylistContextMenu: ViewModifier {
                 case .queue: player.playLast(tracks)
                 }
             } catch {
-                guard source == LibrarySourceID(accountID: accounts.currentAccountId, musicConnection: accounts.currentMusicConnection) else { return }
+                guard source == accounts.currentLibrarySource else { return }
                 showsError = true
             }
         }

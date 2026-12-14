@@ -106,7 +106,7 @@ struct LibraryChipPageView: View {
     }
 
     private var currentSource: LibrarySourceID {
-        LibrarySourceID(accountID: accounts.currentAccountId, musicConnection: accounts.currentMusicConnection)
+        accounts.currentLibrarySource
     }
 
     private func cancelShuffle() {

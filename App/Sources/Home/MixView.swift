@@ -95,7 +95,7 @@ struct MixView: View {
     private var context: QueueContext { QueueContext(kind: .mix, id: displayedMix.id, title: displayedMix.title) }
 
     private var currentSource: LibrarySourceID {
-        LibrarySourceID(accountID: accounts.currentAccountId, musicConnection: accounts.currentMusicConnection)
+        accounts.currentLibrarySource
     }
 
     private func loadSongs(connection: MusicAccountConnection?, source: LibrarySourceID) async {

@@ -163,14 +163,7 @@ private struct SongContextMenuModifier: ViewModifier {
             } message: {
                 Text(downloadError ?? String(localized: "Please try downloading it again."))
             }
-            .alert(libraryFailure?.title ?? "", isPresented: Binding(
-                get: { libraryFailure != nil },
-                set: { if !$0 { libraryFailure = nil } }
-            )) {
-                Button("OK", role: .cancel) { libraryFailure = nil }
-            } message: {
-                Text(libraryFailure?.message ?? "")
-            }
+            .libraryFailureAlert($libraryFailure)
             .onAppear { isVisible = true }
             .onDisappear { isVisible = false }
             .onChange(of: song.id) {
@@ -214,7 +207,7 @@ private struct SongContextMenuModifier: ViewModifier {
             guard favoriteLoad == request else { return }
             favoriteLoad = nil
             guard generation == factsStore?.generation,
-                  source == LibrarySourceID(accountID: accounts.currentAccountId, musicConnection: accounts.currentMusicConnection) else { return }
+                  source == accounts.currentLibrarySource else { return }
             loadedFavorite = detail?.song.isFavorite
             favoriteLoadFailed = detail == nil
         }

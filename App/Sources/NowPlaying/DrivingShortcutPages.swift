@@ -69,7 +69,7 @@ private struct DrivingSavedPage: View {
     }
 
     private var currentSource: LibrarySourceID {
-        LibrarySourceID(accountID: accounts.currentAccountId, musicConnection: accounts.currentMusicConnection)
+        accounts.currentLibrarySource
     }
 
     private var savedTracks: [PlayableTrack] {
@@ -166,7 +166,7 @@ private struct DrivingMixesPage: View {
     }
 
     private var currentSource: LibrarySourceID {
-        LibrarySourceID(accountID: accounts.currentAccountId, musicConnection: accounts.currentMusicConnection)
+        accounts.currentLibrarySource
     }
 
     private func shuffleAll(source: LibrarySourceID) {

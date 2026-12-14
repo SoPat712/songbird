@@ -389,29 +389,6 @@ private struct LibraryRecentAlbumTile: View {
     }
 }
 
-// Account, address and music library changes invalidate requests without putting authorization in view identity.
-struct LibrarySourceID: Hashable, Sendable {
-    let accountID: UUID?
-    let address: URL?
-    let userID: String?
-    let isAllstarr: Bool?
-    let musicLibraryIDs: [String]?
-    let credentialGeneration: UUID?
-
-    init(accountID: UUID?, connection: JellyfinConnection?) {
-        self.init(accountID: accountID, musicConnection: connection.map(MusicAccountConnection.init))
-    }
-
-    init(accountID: UUID?, musicConnection connection: MusicAccountConnection?) {
-        self.accountID = accountID
-        address = connection?.baseURL
-        userID = connection?.userId
-        isAllstarr = connection?.isAllstarr
-        musicLibraryIDs = connection?.musicLibraryIds
-        credentialGeneration = connection?.credentialGeneration
-    }
-}
-
 @MainActor
 @Observable
 final class LibraryLandingModel {

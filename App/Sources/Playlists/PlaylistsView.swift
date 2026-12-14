@@ -36,7 +36,7 @@ struct PlaylistsView: View {
     }
 
     var body: some View {
-        let source = LibrarySourceID(accountID: accounts.currentAccountId, musicConnection: accounts.currentMusicConnection)
+        let source = accounts.currentLibrarySource
         // Offline mode, or a server that doesn't answer: the list is what it last saved, and a playlist that wasn't
         // downloaded keeps its cover, greyed.
         let isOffline = OfflinePages.isOffline(accounts: accounts, downloads: downloads)
@@ -125,7 +125,7 @@ struct PlaylistsView: View {
     private func load() async {
         let request = UUID()
         generation = request
-        let source = LibrarySourceID(accountID: accounts.currentAccountId, musicConnection: accounts.currentMusicConnection)
+        let source = accounts.currentLibrarySource
         if loadedSource?.accountID != source.accountID {
             playlists = []
             hasSnapshot = false
@@ -170,7 +170,7 @@ struct PlaylistsView: View {
             }
             try Task.checkCancellation()
             guard generation == request,
-                  source == LibrarySourceID(accountID: accounts.currentAccountId, musicConnection: accounts.currentMusicConnection) else { return }
+                  source == accounts.currentLibrarySource else { return }
             if playlists != loaded {
                 // The ones the filter hides fade out of a list already showing.
                 if !connection.musicLibraryIds.isEmpty, !playlists.isEmpty, !reduceMotion {
@@ -185,7 +185,7 @@ struct PlaylistsView: View {
             SiriVocabulary.playlistsLoaded(loaded, accountID: source.accountID)
         } catch {
             guard generation == request, !Task.isCancelled,
-                  source == LibrarySourceID(accountID: accounts.currentAccountId, musicConnection: accounts.currentMusicConnection) else { return }
+                  source == accounts.currentLibrarySource else { return }
             hasError = true
         }
     }
@@ -200,12 +200,12 @@ struct PlaylistsView: View {
         Task { @MainActor in
             do {
                 let playlist = try await connection.musicLibrary.createPlaylist(named: trimmed, itemIds: [])
-                guard source == LibrarySourceID(accountID: accounts.currentAccountId, musicConnection: accounts.currentMusicConnection) else { return }
+                guard source == accounts.currentLibrarySource else { return }
                 isCreating = false
                 playlists.insert(playlist, at: 0)
                 router.show(playlist)
             } catch {
-                guard source == LibrarySourceID(accountID: accounts.currentAccountId, musicConnection: accounts.currentMusicConnection) else { return }
+                guard source == accounts.currentLibrarySource else { return }
                 isCreating = false
                 showsCreateError = true
             }

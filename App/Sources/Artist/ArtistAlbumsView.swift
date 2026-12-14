@@ -15,7 +15,7 @@ struct ArtistAlbumsView: View {
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        let source = LibrarySourceID(accountID: accounts.currentAccountId, musicConnection: accounts.currentMusicConnection)
+        let source = accounts.currentLibrarySource
         ArtistAlbumsContent(artist: page.artist, albums: page.albums)
             .environment(
                 \.onPhoneIndex,

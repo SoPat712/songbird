@@ -125,7 +125,7 @@ struct SettingsView: View {
         .task(id: accounts.currentAccountId) {
             if let id = accounts.currentAccountId { await accounts.loadUserImage(for: id) }
         }
-        .task(id: LibrarySourceID(accountID: accounts.currentAccountId, musicConnection: accounts.currentMusicConnection)) {
+        .task(id: accounts.currentLibrarySource) {
             await loadMusicLibraries()
         }
         .task(id: accounts.currentAccountId) {

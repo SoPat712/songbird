@@ -65,7 +65,7 @@ struct DecadeView: View {
     }
 
     private var currentSource: LibrarySourceID {
-        LibrarySourceID(accountID: accounts.currentAccountId, musicConnection: accounts.currentMusicConnection)
+        accounts.currentLibrarySource
     }
 
     /// Plays every song of the decade's albums, in the page's order or shuffled.

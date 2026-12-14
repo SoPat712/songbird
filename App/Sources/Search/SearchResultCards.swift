@@ -131,7 +131,7 @@ struct SearchCoverTile: View {
             }
             // Its own height, so the cover is always as wide as the tile: offered the row's height, a tile with a
             // title or subtitle on more lines fitted its square into what was left, and one "charli" album drew
-            // smaller than its neighbours (allstarr's search, 2026-12-03).
+            // smaller than its neighbours (allstarr's search).
             .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity, alignment: .topLeading)
             .contentShape(.rect)

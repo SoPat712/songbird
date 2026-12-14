@@ -1235,7 +1235,7 @@ struct NowPlayingView: View {
 
     /// The artist and album ids the browse pages can open. Songs that arrive through allstarr's own reads (Autoplay,
     /// the Now Playing batch) carry its reference ids (`art_…`, `alb_…`), which the pages' Jellyfin routes answer with
-    /// 403: "Couldn't load artist" (found on a test phone, 2026-11-16). For a library song the loaded details hold the
+    /// 403: "Couldn't load artist" (found on a test phone). For a library song the loaded details hold the
     /// server's own ids, which are used instead. Allstarr now sends an id the pages can open on the reference itself
     /// (the library's, or a service item's older id); a credit made from a name alone has only allstarr's id and gets
     /// no entry rather than a page that can't load.
@@ -1474,7 +1474,7 @@ struct NowPlayingView: View {
         var transaction = Transaction()
         transaction.disablesAnimations = true
         // Every transaction here is one more pass over the whole player, about 16 ms each on the phone, and a switch
-        // ran four before anything moved (`-SongbirdDebugPlayerChanges`, 2026-11-18). With nothing to wait for and Up
+        // ran four before anything moved (`-SongbirdDebugPlayerChanges`). With nothing to wait for and Up
         // next already resting under the stage, the panes start in the same pass as the mode.
         let queueRests = queuePane.opacity > 0 || queuePane.isAt(NowPlayingRisePane.queue.presentation(isVisible: false))
         let startsAtOnce = queueRests && !(destination.isCompact && (showsNotes || coverReadyAt != nil))
@@ -1717,7 +1717,7 @@ struct NowPlayingView: View {
     }
 
     /// Building the lyrics and Up next that wait out of sight was about a quarter of the 290–380 ms the phone stalled
-    /// when Now Playing opened (device trace, 2026-11-18). They are built once the sheet is up instead, one after the
+    /// when Now Playing opened (device trace). They are built once the sheet is up instead, one after the
     /// other; a tap on either button before then builds them with its switch, as every switch once did.
     private func mountHiddenPanesAfterOpening(delay: Duration) {
         hiddenPanesTask?.cancel()
@@ -2053,7 +2053,7 @@ struct NowPlayingView: View {
                 selectMode(.lyrics)
                 try await pause(3)
                 // `-SongbirdDebugSkipsPairs`: some seconds on a song (the gap, at least five), then two skips a second
-                // apart, three times: the quick second skip that was silent far from the server (2026-12-02).
+                // apart, three times: the quick second skip that was silent far from the server.
                 if ProcessInfo.processInfo.arguments.contains("-SongbirdDebugSkipsPairs") {
                     for round in 1...3 {
                         try await pause(max(5, gap))

@@ -54,7 +54,7 @@ struct GenreView: View {
     }
 
     private var currentSource: LibrarySourceID {
-        LibrarySourceID(accountID: accounts.currentAccountId, musicConnection: accounts.currentMusicConnection)
+        accounts.currentLibrarySource
     }
 
     private func play(startingAt index: Int?, shuffle: Bool, source: LibrarySourceID) {

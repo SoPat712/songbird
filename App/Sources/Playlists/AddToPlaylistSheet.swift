@@ -19,7 +19,7 @@ struct AddToPlaylistSheet: View {
     }
 
     var body: some View {
-        let source = LibrarySourceID(accountID: accounts.currentAccountId, musicConnection: accounts.currentMusicConnection)
+        let source = accounts.currentLibrarySource
         VStack(spacing: 0) {
             header
             ScrollView {
@@ -53,7 +53,7 @@ struct AddToPlaylistSheet: View {
                                 Button {
                                     Task { @MainActor in
                                         if let addedTo = await model.add(songs, to: playlist) {
-                                            guard source == LibrarySourceID(accountID: accounts.currentAccountId, musicConnection: accounts.currentMusicConnection) else { return }
+                                            guard source == accounts.currentLibrarySource else { return }
                                             dismiss()
                                             PlaylistConfirmation.show(String(localized: "Added to \(addedTo)"))
                                         }
@@ -106,7 +106,7 @@ struct AddToPlaylistSheet: View {
             Button("Create") {
                 Task { @MainActor in
                     if let addedTo = await model.create(named: name, songs: songs) {
-                        guard source == LibrarySourceID(accountID: accounts.currentAccountId, musicConnection: accounts.currentMusicConnection) else { return }
+                        guard source == accounts.currentLibrarySource else { return }
                         dismiss()
                         PlaylistConfirmation.show(String(localized: "Added to \(addedTo)"))
                     }

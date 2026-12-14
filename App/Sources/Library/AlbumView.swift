@@ -92,7 +92,7 @@ struct AlbumView: View {
                     do {
                         if let mix = try await model.openMix(appearance, connection: connection, capabilities: capabilities),
                            !Task.isCancelled, openedSource == source,
-                           source == LibrarySourceID(accountID: accounts.currentAccountId, musicConnection: accounts.currentMusicConnection) {
+                           source == accounts.currentLibrarySource {
                             router.show(mix)
                         }
                     } catch {
@@ -161,14 +161,7 @@ struct AlbumView: View {
         } message: {
             Text(mixMessage ?? "")
         }
-        .alert(libraryFailure?.title ?? "", isPresented: Binding(
-            get: { libraryFailure != nil },
-            set: { if !$0 { libraryFailure = nil } }
-        )) {
-            Button("OK", role: .cancel) { libraryFailure = nil }
-        } message: {
-            Text(libraryFailure?.message ?? "")
-        }
+        .libraryFailureAlert($libraryFailure)
     }
 }
 
@@ -850,7 +843,7 @@ private final class AlbumModel {
         // Finding the album in every playlist takes a while with many large ones. The shelves show what's ready
         // after a moment while the scan carries on (filling the shared index for next time), and late playlists
         // join Featured on when it finishes. With allstarr, its appearances answer in one request: its synced
-        // playlists each cost the server dozens of service lookups to read (allstarr, 2026-11-08), so there's no scan
+        // playlists each cost the server dozens of service lookups to read (allstarr), so there's no scan
         // until its playlist kinds let Songbird read only the listener's own Jellyfin playlists.
         let usesAppearances = Self.supports(.albumAppearances, connection: connection, capabilities: capabilities)
         let scan = Task { usesAppearances ? [] : try? await library.playlists(featuringAlbum: id) }

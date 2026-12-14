@@ -491,7 +491,7 @@ struct MainView: View {
 
     private var nowPlaying: some View {
         // Equatable: this body runs several times per song change, and each run made a new, equal player value that
-        // SwiftUI redrew in full (three of the twelve passes per skip, `-SongbirdDebugPlayerChanges`, 2026-11-19).
+        // SwiftUI redrew in full (three of the twelve passes per skip, `-SongbirdDebugPlayerChanges`).
         NowPlayingView(initiallyShowsLyrics: opensNowPlayingInLyrics ? true : nil) {
             selectedDestination = .tab(.search)
         }
@@ -499,7 +499,7 @@ struct MainView: View {
         .environment(lyricsLoader)
         // The cover hangs outside the root's own `.environment` lines. Without this one the player on a Subsonic
         // account never heard of its lyrics: three dots for as long as the song played (seen on Navidrome's demo
-        // server, 2026-11-19), while the mini player, which reads the loader directly, had them.
+        // server), while the mini player, which reads the loader directly, had them.
         .environment(subsonicLyricsLoader)
     }
 
@@ -780,7 +780,7 @@ private struct CurrentItemFactsSync: ViewModifier {
         // A stream that answers after its song became current brings the id its quality is read by.
         // Onto the main queue before anything written here runs: the stream's delegate posts this from its own
         // queue, and a closure made in a view's body may only run on the main actor. With the id read first, the
-        // app stopped the moment a stream answered (three crash reports from a test phone, 2026-11-17).
+        // app stopped the moment a stream answered (three crash reports from a test phone).
         .onReceive(
             NotificationCenter.default.publisher(for: AllstarrPlaybackRequests.didRecord)
                 .receive(on: DispatchQueue.main)
@@ -810,7 +810,7 @@ func prepareNowPlayingBatch(player: PlayerController, accounts: AccountManager) 
 
 /// Loads the playing song's lyrics and keeps the player's clock on them, from a modifier of its own. Read in the main
 /// view's body, every change of the lyrics, their request or a song's lyric sources redrew the root of the app: five
-/// times per skip (`-SongbirdDebugPlayerChanges`, 2026-11-19). A modifier and not a background view: one more
+/// times per skip (`-SongbirdDebugPlayerChanges`). A modifier and not a background view: one more
 /// `.background` in the main view's chain was more than the compiler would type-check.
 private struct PlayingLyricsLoading: ViewModifier {
     let itemFacts: ItemFactsStore
@@ -847,7 +847,7 @@ private struct PlayingLyricsLoading: ViewModifier {
     private var subsonicLyricsRequest: SubsonicLyricsRequest {
         SubsonicLyricsRequest(
             itemID: player.currentTrack?.id,
-            source: LibrarySourceID(accountID: accounts.currentAccountId, musicConnection: accounts.currentMusicConnection),
+            source: accounts.currentLibrarySource,
             isEnabled: accounts.currentServerKind == .subsonic && accounts.musicFeatures.showsLyrics,
             isOffline: DownloadManager.shared.accountId == accounts.currentAccountId && DownloadManager.shared.isOffline,
             networkRevision: DownloadManager.shared.networkChanges

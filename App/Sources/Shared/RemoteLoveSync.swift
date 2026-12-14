@@ -31,9 +31,9 @@ struct RemoteLoveSync: ViewModifier {
             }
             .task(id: RemoteFavoriteRequest(
                 itemID: player.currentTrack?.id,
-                source: LibrarySourceID(accountID: accounts.currentAccountId, musicConnection: accounts.currentMusicConnection)
+                source: accounts.currentLibrarySource
             )) {
-                let source = LibrarySourceID(accountID: accounts.currentAccountId, musicConnection: accounts.currentMusicConnection)
+                let source = accounts.currentLibrarySource
                 guard let track = player.currentTrack, factsStore?.isFavorite(for: track.id) == nil,
                       libraryFavorites[track.id] == nil, let connection = accounts.currentMusicConnection,
                       let detail = try? await connection.musicLibrary.songDetail(id: track.id) else { return }
@@ -70,7 +70,7 @@ struct RemoteLoveSync: ViewModifier {
             } catch {
                 saved = false
             }
-            guard source == LibrarySourceID(accountID: accounts.currentAccountId, musicConnection: accounts.currentMusicConnection) else { return }
+            guard source == accounts.currentLibrarySource else { return }
             if pending == change { pending = nil }
             if saved { libraryFavorites[track.id] = change.loved }
             if player.currentTrack?.id == track.id { player.setRemoteLoved(saved ? change.loved : current) }

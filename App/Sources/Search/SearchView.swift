@@ -71,7 +71,7 @@ private struct SearchAccountView: View {
     /// The start page's picks from the library, once they are this account's.
     private var startShelves: SearchStartShelves? { shelves.scopeKey == source ? shelves : nil }
     private var currentSource: LibrarySourceID {
-        LibrarySourceID(accountID: accounts.currentAccountId, musicConnection: accounts.currentMusicConnection)
+        accounts.currentLibrarySource
     }
 
     var body: some View {
@@ -133,7 +133,7 @@ private struct SearchAccountView: View {
         .hiddenNavigationTitle()
         .toolbar(.visible, for: .navigationBar)
         // Always shown: left to hide as the results scroll, the field was gone when it was looked for, and pulling
-        // the results down to bring it back left them stuck part of the way (2026-11-17).
+        // the results down to bring it back left them stuck part of the way.
         .searchable(
             text: $query,
             isPresented: $isSearchPresented,

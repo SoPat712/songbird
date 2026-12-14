@@ -79,7 +79,7 @@ final class CarPlayForYouTab: CarPlayTabContent {
     private static func source(_ accounts: AccountManager) -> ForYouSourceID {
         ForYouSourceID(
             accountID: accounts.currentAccountId, connection: accounts.currentMusicConnection?.jellyfin,
-            capabilities: accounts.currentServerKind == .allstarr ? accounts.currentCapabilities : nil
+            capabilities: accounts.currentAllstarrCapabilities
         )
     }
 

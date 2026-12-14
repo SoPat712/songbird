@@ -265,7 +265,7 @@ struct PlaylistView: View {
     }
 
     private func isCurrentSource(_ source: LibrarySourceID) -> Bool {
-        source == LibrarySourceID(accountID: accounts.currentAccountId, musicConnection: accounts.currentMusicConnection)
+        source == accounts.currentLibrarySource
     }
 }
 

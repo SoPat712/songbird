@@ -38,11 +38,7 @@ struct ListeningTastePage: View {
     }
 
     private var currentSource: ForYouSourceID {
-        ForYouSourceID(
-            accountID: accounts.currentAccountId, musicConnection: accounts.currentMusicConnection,
-            capabilities: accounts.currentServerKind == .allstarr ? accounts.currentCapabilities : nil,
-            musicCapabilities: accounts.currentMusicCapabilities
-        )
+        accounts.currentForYouSource
     }
 }
 

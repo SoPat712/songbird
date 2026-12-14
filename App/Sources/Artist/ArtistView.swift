@@ -154,7 +154,7 @@ struct ArtistView: View {
     }
 
     private var currentSource: LibrarySourceID {
-        LibrarySourceID(accountID: accounts.currentAccountId, musicConnection: accounts.currentMusicConnection)
+        accounts.currentLibrarySource
     }
 
     private func followAction(artist: ArtistSummary, source: LibrarySourceID, connection: JellyfinConnection?) -> ArtistFollowAction? {

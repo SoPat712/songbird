@@ -6,7 +6,7 @@ import SwiftUI
 
 extension View {
     /// Touch and hold an album anywhere it is listed. The playlist menu's three ways to play, Add to Playlist and
-    /// Favorite (since 2026-11-30), then what the album page's own menu offers.
+    /// Favorite, then what the album page's own menu offers.
     func albumContextMenu(_ album: AlbumSummary) -> some View {
         modifier(AlbumContextMenu(album: album))
     }
@@ -40,14 +40,7 @@ private struct AlbumContextMenu: ViewModifier {
             }
             // Add to Library from a tile: the failure was only announced to VoiceOver, so a sighted listener saw
             // nothing happen.
-            .alert(libraryFailure?.title ?? "", isPresented: Binding(
-                get: { libraryFailure != nil },
-                set: { if !$0 { libraryFailure = nil } }
-            )) {
-                Button("OK", role: .cancel) { libraryFailure = nil }
-            } message: {
-                Text(libraryFailure?.message ?? "")
-            }
+            .libraryFailureAlert($libraryFailure)
             .alert("Couldn't update Favorites", isPresented: $showsFavoriteError) {
                 Button("OK", role: .cancel) {}
             } message: {
@@ -174,7 +167,7 @@ private struct AlbumContextMenu: ViewModifier {
     }
 
     private var currentSource: LibrarySourceID {
-        LibrarySourceID(accountID: accounts.currentAccountId, musicConnection: accounts.currentMusicConnection)
+        accounts.currentLibrarySource
     }
 }
 

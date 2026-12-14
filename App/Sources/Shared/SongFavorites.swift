@@ -33,7 +33,7 @@ enum SongFavorites {
         }
         await KeptLibraryWrites.shared.forget(.song, itemId: track.id, accountId: accountId)
         guard accounts.currentAccountId == accountId,
-              source == LibrarySourceID(accountID: accounts.currentAccountId, musicConnection: accounts.currentMusicConnection),
+              source == accounts.currentLibrarySource,
               factsStore?.generation == generation else { throw CancellationError() }
         factsStore?.setFavorite(favorite, for: track.id)
         await factsStore?.refresh([track.id], keepsSupplemental: true)
