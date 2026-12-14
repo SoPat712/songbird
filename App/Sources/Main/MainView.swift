@@ -538,8 +538,10 @@ struct MainView: View {
                         ForEach(pins.playlists) { playlist in
                             Tab(value: MainDestination.playlist(playlist.id)) {
                                 NavigationStack(path: $libraryRouter.path) {
+                                    // Offline it stays the saved playlist under the notice, as when opened from
+                                    // Library, rather than giving way to everything on the iPad.
                                     PlaylistView(summary: playlist, showsBackButton: false)
-                                        .offlineContent(.downloads)
+                                        .offlineContent(.library)
                                         .browseDestinations()
                                 }
                                 .environment(libraryRouter)
