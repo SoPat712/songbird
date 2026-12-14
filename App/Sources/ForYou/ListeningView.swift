@@ -122,6 +122,7 @@ struct ListeningStatsContent: View {
     }()
 
     var body: some View {
+        ScrollViewReader { proxy in
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 header
@@ -178,6 +179,16 @@ struct ListeningStatsContent: View {
             .padding(.bottom, 24)
             .phoneLandscapeReadingWidth()
         }
+        #if DEBUG
+        // `-SongbirdDebugListeningIDs` also scrolls to Top artists once they're in, for a screenshot of them.
+        .task(id: stats?.topArtists.count ?? 0) {
+            guard ProcessInfo.processInfo.arguments.contains("-SongbirdDebugListeningIDs"),
+                  stats?.topArtists.isEmpty == false else { return }
+            try? await Task.sleep(for: .milliseconds(600))
+            proxy.scrollTo(Self.topArtistsID, anchor: .top)
+        }
+        #endif
+        }
         .refreshesItself { await refresh() }
         .listeningPageBackground()
         .navigationTitle("Your listening")
@@ -185,6 +196,8 @@ struct ListeningStatsContent: View {
         .toolbar(.visible, for: .navigationBar)
         .tint(SongbirdColor.accent)
     }
+
+    private static let topArtistsID = "listening-top-artists"
 
     private var header: some View {
         VStack(alignment: .leading, spacing: 2) {
@@ -252,6 +265,7 @@ struct ListeningStatsContent: View {
             artistShelf(String(localized: "Top artists"), artists: stats.topArtists)
                 .padding(.top, 28)
                 .revealSlot(5)
+                .id(Self.topArtistsID)
             #if DEBUG
             // `-SongbirdDebugListeningIDs`: the id each top artist opens by ("none" draws a card that can't be
             // tapped), for a screenshot of what the server sent.
