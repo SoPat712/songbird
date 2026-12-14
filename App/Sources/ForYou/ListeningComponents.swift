@@ -311,6 +311,46 @@ struct ListeningCoverCard: View {
     }
 }
 
+/// A top artist in its own card: the rank in the corner (the first in the accent), a large round photo, and
+/// the name and plays under it.
+struct ListeningRankedArtistCard: View {
+    let rank: Int
+    let name: String
+    let playCount: Int
+    let artworkURL: URL?
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @ScaledMetric(relativeTo: .body) private var photoSize: CGFloat = 112
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(verbatim: "#\(rank)")
+                .font(.title3.weight(.heavy))
+                .monospacedDigit()
+                .foregroundStyle(rank == 1 ? AnyShapeStyle(SongbirdColor.accent) : AnyShapeStyle(.secondary))
+            ListeningArtwork(name: name, url: artworkURL, isArtist: true, size: photoSize)
+                .frame(maxWidth: .infinity)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(name)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.primary)
+                    // Two lines kept for every name, so the cards in a row line up.
+                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? 6 : 2, reservesSpace: !dynamicTypeSize.isAccessibilitySize)
+                Text(ListeningFormatting.plays(playCount))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(14)
+        .frame(width: photoSize + 28, alignment: .leading)
+        .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: SongbirdRadius.card, style: .continuous))
+        .contentShape(RoundedRectangle(cornerRadius: SongbirdRadius.card, style: .continuous))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(String(localized: "Number \(rank), \(name)"))
+        .accessibilityValue(ListeningFormatting.plays(playCount))
+    }
+}
+
 /// Library pages for the songs, artists and albums on a listening page, when allstarr sent their ids.
 enum ListeningLinks {
     static func album(_ album: ListeningStats.Album) -> AnyHashable? {

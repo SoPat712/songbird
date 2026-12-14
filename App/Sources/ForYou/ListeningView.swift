@@ -282,7 +282,7 @@ struct ListeningStatsContent: View {
             artistShelf(
                 String(localized: "New artists"),
                 detail: String(localized: "\(ListeningFormatting.artists(stats.newArtistCount ?? stats.newArtists.count)) you hadn't played before"),
-                artists: stats.newArtists
+                artists: stats.newArtists, ranked: false
             )
             .padding(.top, 28)
             .revealSlot(9)
@@ -396,17 +396,27 @@ struct ListeningStatsContent: View {
         )
     }
 
-    private func artistShelf(_ title: String, detail: String? = nil, artists: [ListeningStats.Artist]) -> some View {
+    /// Top artists are ranked cards; new artists have no order, so they keep the plain round photos.
+    private func artistShelf(
+        _ title: String, detail: String? = nil, artists: [ListeningStats.Artist], ranked: Bool = true
+    ) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             ListeningSectionTitle(title: title, detail: detail)
                 .padding(.horizontal, SongbirdSpacing.page)
             ListeningCarousel(items: artists) { index, artist in
                 ListeningItemLink(value: ListeningLinks.artist(artist)) {
-                    ListeningCoverCard(
-                        title: MediaTitleFormatting.artist(artist.name),
-                        subtitle: ListeningFormatting.plays(artist.playCount),
-                        artworkURL: artist.artworkURL, isArtist: true, size: ShelfCover.artist, rank: index + 1
-                    )
+                    if ranked {
+                        ListeningRankedArtistCard(
+                            rank: index + 1, name: MediaTitleFormatting.artist(artist.name),
+                            playCount: artist.playCount, artworkURL: artist.artworkURL
+                        )
+                    } else {
+                        ListeningCoverCard(
+                            title: MediaTitleFormatting.artist(artist.name),
+                            subtitle: ListeningFormatting.plays(artist.playCount),
+                            artworkURL: artist.artworkURL, isArtist: true, size: ShelfCover.artist
+                        )
+                    }
                 }
             }
         }
