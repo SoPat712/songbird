@@ -30,6 +30,10 @@ final class CarPlayPagedList<Item: Identifiable & Hashable & Sendable> where Ite
     private weak var context: CarPlayContext?
     private var isLoading = false
     private var hasFailed = false
+    /// A More… tapped while the first page was being asked for again; it loads once that answer is in, instead of
+    /// the tap doing nothing.
+    private var moreAfterRefresh: (() -> Void)?
+    private var isRefreshing = false
 
     init(
         title: String?, context: CarPlayContext, base: Int = 0, items: [Item] = [], total: Int? = nil,
@@ -66,6 +70,7 @@ final class CarPlayPagedList<Item: Identifiable & Hashable & Sendable> where Ite
     func refresh() {
         guard let fetch, !isLoading else { return }
         isLoading = true
+        isRefreshing = true
         hasFailed = false
         if items.isEmpty { render() }
         let limit = max(1, min(Self.pageSize, capacity - 1))
@@ -80,13 +85,15 @@ final class CarPlayPagedList<Item: Identifiable & Hashable & Sendable> where Ite
                 self.items = items
                 self.total = page.total
                 if changed || items.isEmpty { self.render() }
+                self.runMoreAfterRefresh()
                 if self.base == 0 { await self.onFirstPage?(items, page.total) }
             } catch {
                 guard let self else { return }
                 self.isLoading = false
-                guard !(error is CancellationError) else { return }
+                guard !(error is CancellationError) else { return self.runMoreAfterRefresh() }
                 self.hasFailed = true
                 if self.items.isEmpty { self.render() }
+                self.runMoreAfterRefresh()
             }
         }
     }
@@ -126,7 +133,14 @@ final class CarPlayPagedList<Item: Identifiable & Hashable & Sendable> where Ite
 
     private func loadMore(_ done: @escaping () -> Void) {
         let limit = CarPlayPaging.nextPageLimit(loaded: items.count, maximumItemCount: capacity, pageSize: Self.pageSize)
-        guard let fetch, !isLoading, limit > 0 else { return done() }
+        guard let fetch, limit > 0 else { return done() }
+        guard !isLoading else {
+            // A second tap while the next page loads still does nothing; only the first page's answer is waited for.
+            guard isRefreshing else { return done() }
+            moreAfterRefresh?()
+            moreAfterRefresh = done
+            return
+        }
         isLoading = true
         let start = base + items.count
         Task { [weak self] in
@@ -148,6 +162,13 @@ final class CarPlayPagedList<Item: Identifiable & Hashable & Sendable> where Ite
                 }
             }
         }
+    }
+
+    private func runMoreAfterRefresh() {
+        isRefreshing = false
+        guard let done = moreAfterRefresh else { return }
+        moreAfterRefresh = nil
+        loadMore(done)
     }
 
     private func continueInNewList(after shown: Int, _ done: @escaping () -> Void) {
