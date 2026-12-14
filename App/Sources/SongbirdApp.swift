@@ -157,6 +157,8 @@ private final class AppSession {
     private let lyricsActivity: LyricsActivityBridge
     /// Runs whatever is on screen: the phone, CarPlay alone, or nothing.
     private let reconnector: ServerReconnector
+    /// Cover credentials, downloads and offline state for the current account, whatever woke Songbird.
+    private let preparer: SessionPreparer
 
     init(database: AppDatabase, model: KaraokeModelSetup.Configuration) {
         let identity = ClientIdentity(
@@ -194,6 +196,8 @@ private final class AppSession {
         lyricsActivity = LyricsActivityBridge(player: player)
         reconnector = ServerReconnector(player: player, accounts: accounts)
         reconnector.start()
+        preparer = SessionPreparer(accounts: accounts)
+        preparer.start()
     }
 }
 

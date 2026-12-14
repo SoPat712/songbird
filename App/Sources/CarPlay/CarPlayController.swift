@@ -6,19 +6,11 @@ import Player
 import ServerKit
 import UIKit
 
-/// The car screen: its root and tabs, rebuilt when the account or its allstarr features change, and the
-/// session housekeeping the phone's window does when it's open. CarPlay can start Songbird with no phone window,
-/// so everything comes from the intents' headless session, never from a SwiftUI view.
+/// The car screen: its root and tabs, rebuilt when the account or its allstarr features change. CarPlay can start
+/// Songbird with no phone window, so everything comes from the intents' headless session, never from a SwiftUI
+/// view; the session's own housekeeping is `SessionPreparer`'s.
 @MainActor
 final class CarPlayController: NSObject, CPTabBarTemplateDelegate {
-    private struct SessionKey: Equatable {
-        let accountID: UUID?
-        let address: URL?
-        let scope: MusicLibraryScope?
-        let authorization: ArtworkAuthorization?
-        let reachability: ServerReachability
-    }
-
     private let interface: CPInterfaceController
     private var context: CarPlayContext?
     private var nowPlaying: CarPlayNowPlayingController?
@@ -27,9 +19,7 @@ final class CarPlayController: NSObject, CPTabBarTemplateDelegate {
     private var tabs: [CarPlayTab: any CarPlayTabContent] = [:]
     private var shownTabs: [CarPlayTab] = []
     private var accountID: UUID?
-    private var preparedSession: (accountID: UUID?, scope: MusicLibraryScope?)?
     private var stateObservation: CarPlayObservation<CarPlayTabState>?
-    private var sessionObservation: CarPlayObservation<SessionKey>?
     private var startTask: Task<Void, Never>?
 
     init(interface: CPInterfaceController) {
@@ -45,7 +35,6 @@ final class CarPlayController: NSObject, CPTabBarTemplateDelegate {
     func stop() {
         startTask?.cancel()
         stateObservation?.cancel()
-        sessionObservation?.cancel()
         nowPlaying?.stop()
         context?.stop()
         tabs = [:]
@@ -78,16 +67,6 @@ final class CarPlayController: NSObject, CPTabBarTemplateDelegate {
         let nowPlaying = CarPlayNowPlayingController(context: context)
         nowPlaying.start()
         self.nowPlaying = nowPlaying
-        sessionObservation = CarPlayObservation({
-            let connection = accounts.currentMusicConnection
-            return SessionKey(
-                accountID: accounts.currentAccountId, address: connection?.baseURL, scope: connection?.scope,
-                authorization: ArtworkAuthorization.current(accounts),
-                reachability: accounts.currentReachability
-            )
-        }) { [weak self] key in
-            self?.prepareSession(key)
-        }
         stateObservation = CarPlayObservation({ [unowned context] in
             let accountID = accounts.currentAccountId.flatMap { accounts.pendingSignOuts.contains($0) ? nil : $0 }
             let connection = accounts.currentMusicConnection
@@ -163,29 +142,5 @@ final class CarPlayController: NSObject, CPTabBarTemplateDelegate {
         tabBar = nil
         shownTabs = []
         interface.setRootTemplate(template, animated: false) { _, _ in }
-    }
-
-    /// What the phone's RootView does for an account while its window is open: artwork credentials, the
-    /// account's response snapshots, and its downloads and offline state.
-    private func prepareSession(_ key: SessionKey) {
-        if ArtworkPipeline.shared.authorizer != key.authorization { ArtworkPipeline.shared.authorizer = key.authorization }
-        guard let accounts = context?.accounts else { return }
-        let connection = accounts.currentMusicConnection
-        let activates = preparedSession.map { $0.accountID != key.accountID || $0.scope != key.scope } ?? true
-        preparedSession = (key.accountID, key.scope)
-        Task {
-            await AccountResponseCache.shared.use(accounts)
-            guard accounts.currentAccountId == key.accountID, accounts.currentMusicConnection?.scope == key.scope else { return }
-            let downloads = DownloadManager.shared
-            if activates {
-                await downloads.activate(accountId: key.accountID, musicConnection: connection)
-                // Songs kept from listening play offline too; without this, started by CarPlay alone, only
-                // downloads counted as on the phone.
-                await CachedSongsIndex.shared.activate(accountId: key.accountID)
-            }
-            guard let accountID = key.accountID, accounts.currentAccountId == accountID,
-                  downloads.reachability.phase == .unknown else { return }
-            downloads.useReachability(key.reachability, accountId: accountID)
-        }
     }
 }
