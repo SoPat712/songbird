@@ -77,11 +77,15 @@ public extension JellyfinLibrary {
         return LibraryPlaylists(all: all, filtered: filtered(known.merging(checked) { $1 }), hiddenIds: hidden)
     }
 
-    /// The playlists Add to Playlist offers: every one the server lists but those hidden on this device.
-    /// The music library filter doesn't apply, so a playlist of the listener's never goes missing from it.
+    /// The playlists Add to Playlist offers: every one the server lists but those hidden on this device and
+    /// allstarr's read-only ones, which refuse new songs. The music library filter doesn't apply, so a playlist of
+    /// the listener's never goes missing from it.
     func playlistsForAdding() async throws -> [PlaylistSummary] {
         let hidden = connection.hiddenPlaylistIds
-        return try await allPlaylists().filter { !hidden.contains($0.id) }
+        return try await playlistItems()
+            .filter { !Self.isReadOnlyPlaylist($0) }
+            .map { try collectionPlaylistSummary(from: $0) }
+            .filter { !hidden.contains($0.id) }
     }
 
     /// Every playlist the server lists for the listener, newest first, with nothing filtered or hidden: what

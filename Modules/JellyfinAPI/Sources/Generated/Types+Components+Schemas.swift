@@ -2510,7 +2510,7 @@ extension Components {
                     yield &self.storage.value.currentProgram
                 }
             }
-            /// A synced playlist's kind: Yours, Feed, Followed, or Mix for an allstarr mix.
+            /// A synced playlist's kind: Yours, Feed, Followed, Mix for an allstarr mix, or Smart for a smart playlist.
             ///
             /// - Remark: Generated from `#/components/schemas/BaseItemDto/AllstarrPlaylistKind`.
             public var allstarrPlaylistKind: Swift.String? {
@@ -2585,6 +2585,17 @@ extension Components {
                 }
                 _modify {
                     yield &self.storage.value.allstarrSource
+                }
+            }
+            /// True on a playlist allstarr builds itself, whose songs the listener can't change.
+            ///
+            /// - Remark: Generated from `#/components/schemas/BaseItemDto/AllstarrReadOnly`.
+            public var allstarrReadOnly: Swift.Bool? {
+                get  {
+                    self.storage.value.allstarrReadOnly
+                }
+                _modify {
+                    yield &self.storage.value.allstarrReadOnly
                 }
             }
             /// When this song joined the synced playlist it is listed in; absent when unknown.
@@ -2775,13 +2786,14 @@ extension Components {
             ///   - timerId: Gets or sets the timer identifier.
             ///   - normalizationGain: Gets or sets the gain required for audio normalization.
             ///   - currentProgram: Gets or sets the current program.
-            ///   - allstarrPlaylistKind: A synced playlist's kind: Yours, Feed, Followed, or Mix for an allstarr mix.
+            ///   - allstarrPlaylistKind: A synced playlist's kind: Yours, Feed, Followed, Mix for an allstarr mix, or Smart for a smart playlist.
             ///   - allstarrMixKind: An allstarr mix's kind, such as daily-1, discover-weekly or external.
             ///   - allstarrMixSection: Where an allstarr mix belongs: madeForYou, moods, custom or yourServices.
             ///   - allstarrMixState: Whether an allstarr mix is ready, building, waiting for listening, or empty.
             ///   - allstarrMixSource: The service an external mix comes from, such as lastfm or listenbrainz.
             ///   - allstarrReason: Why allstarr put a song in a mix.
             ///   - allstarrSource: Where a similar album comes from: library, or the service's id.
+            ///   - allstarrReadOnly: True on a playlist allstarr builds itself, whose songs the listener can't change.
             ///   - allstarrPlaylistAddedAt: When this song joined the synced playlist it is listed in; absent when unknown.
             ///   - allstarrFavoritedAt: When the listener favorited this item through allstarr; absent for a favorite older than that record.
             ///   - allstarrProvider:
@@ -2946,6 +2958,7 @@ extension Components {
                 allstarrMixSource: Swift.String? = nil,
                 allstarrReason: Swift.String? = nil,
                 allstarrSource: Swift.String? = nil,
+                allstarrReadOnly: Swift.Bool? = nil,
                 allstarrPlaylistAddedAt: Foundation.Date? = nil,
                 allstarrFavoritedAt: Foundation.Date? = nil,
                 allstarrProvider: Components.Schemas.AllstarrItemProvider? = nil
@@ -3111,6 +3124,7 @@ extension Components {
                     allstarrMixSource: allstarrMixSource,
                     allstarrReason: allstarrReason,
                     allstarrSource: allstarrSource,
+                    allstarrReadOnly: allstarrReadOnly,
                     allstarrPlaylistAddedAt: allstarrPlaylistAddedAt,
                     allstarrFavoritedAt: allstarrFavoritedAt,
                     allstarrProvider: allstarrProvider
@@ -3277,6 +3291,7 @@ extension Components {
                 case allstarrMixSource = "AllstarrMixSource"
                 case allstarrReason = "AllstarrReason"
                 case allstarrSource = "AllstarrSource"
+                case allstarrReadOnly = "AllstarrReadOnly"
                 case allstarrPlaylistAddedAt = "AllstarrPlaylistAddedAt"
                 case allstarrFavoritedAt = "AllstarrFavoritedAt"
                 case allstarrProvider = "AllstarrProvider"
@@ -4511,7 +4526,7 @@ extension Components {
                 ///
                 /// - Remark: Generated from `#/components/schemas/BaseItemDto/CurrentProgram`.
                 var currentProgram: Components.Schemas.BaseItemDto.CurrentProgramPayload?
-                /// A synced playlist's kind: Yours, Feed, Followed, or Mix for an allstarr mix.
+                /// A synced playlist's kind: Yours, Feed, Followed, Mix for an allstarr mix, or Smart for a smart playlist.
                 ///
                 /// - Remark: Generated from `#/components/schemas/BaseItemDto/AllstarrPlaylistKind`.
                 var allstarrPlaylistKind: Swift.String?
@@ -4539,6 +4554,10 @@ extension Components {
                 ///
                 /// - Remark: Generated from `#/components/schemas/BaseItemDto/AllstarrSource`.
                 var allstarrSource: Swift.String?
+                /// True on a playlist allstarr builds itself, whose songs the listener can't change.
+                ///
+                /// - Remark: Generated from `#/components/schemas/BaseItemDto/AllstarrReadOnly`.
+                var allstarrReadOnly: Swift.Bool?
                 /// When this song joined the synced playlist it is listed in; absent when unknown.
                 ///
                 /// - Remark: Generated from `#/components/schemas/BaseItemDto/AllstarrPlaylistAddedAt`.
@@ -4710,6 +4729,7 @@ extension Components {
                     allstarrMixSource: Swift.String? = nil,
                     allstarrReason: Swift.String? = nil,
                     allstarrSource: Swift.String? = nil,
+                    allstarrReadOnly: Swift.Bool? = nil,
                     allstarrPlaylistAddedAt: Foundation.Date? = nil,
                     allstarrFavoritedAt: Foundation.Date? = nil,
                     allstarrProvider: Components.Schemas.AllstarrItemProvider? = nil
@@ -4874,6 +4894,7 @@ extension Components {
                     self.allstarrMixSource = allstarrMixSource
                     self.allstarrReason = allstarrReason
                     self.allstarrSource = allstarrSource
+                    self.allstarrReadOnly = allstarrReadOnly
                     self.allstarrPlaylistAddedAt = allstarrPlaylistAddedAt
                     self.allstarrFavoritedAt = allstarrFavoritedAt
                     self.allstarrProvider = allstarrProvider

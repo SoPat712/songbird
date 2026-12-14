@@ -21,7 +21,7 @@
 
 - allstarr adds fields of its own to Jellyfin's items: a synced playlist's kind
   (AllstarrPlaylistKind: "Yours", "Feed", "Followed", or "Mix" for its mixes), a mix's kind, section,
-  state and source, why a song is in a mix, and where a similar album comes from with its service's
+  state and source, whether a playlist is read-only (AllstarrReadOnly), why a song is in a mix, and where a similar album comes from with its service's
   mark (AllstarrSource, AllstarrProvider). They're added to BaseItemDto as optional fields (see
   ALLSTARR_ITEM_FIELDS); plain Jellyfin never sends them, so they decode as nil there.
 
@@ -42,7 +42,7 @@ OPTIONAL_FOR_OLDER_SERVERS = {
 
 # allstarr's own fields on Jellyfin items, all optional strings.
 ALLSTARR_ITEM_FIELDS = {
-    "AllstarrPlaylistKind": "A synced playlist's kind: Yours, Feed, Followed, or Mix for an allstarr mix.",
+    "AllstarrPlaylistKind": "A synced playlist's kind: Yours, Feed, Followed, Mix for an allstarr mix, or Smart for a smart playlist.",
     "AllstarrMixKind": "An allstarr mix's kind, such as daily-1, discover-weekly or external.",
     "AllstarrMixSection": "Where an allstarr mix belongs: madeForYou, moods, custom or yourServices.",
     "AllstarrMixState": "Whether an allstarr mix is ready, building, waiting for listening, or empty.",
@@ -130,6 +130,11 @@ item = spec.get("components", {}).get("schemas", {}).get("BaseItemDto")
 if isinstance(item, dict) and isinstance(item.get("properties"), dict):
     for name, description in ALLSTARR_ITEM_FIELDS.items():
         item["properties"].setdefault(name, {"type": "string", "description": description})
+    # On playlists allstarr builds itself (mixes, smart playlists): adding, removing and reordering are refused.
+    item["properties"].setdefault("AllstarrReadOnly", {
+        "type": "boolean",
+        "description": "True on a playlist allstarr builds itself, whose songs the listener can't change.",
+    })
     # When a song joined a synced playlist, on that playlist's rows; left out when allstarr doesn't know.
     item["properties"].setdefault("AllstarrPlaylistAddedAt", {
         "type": "string", "format": "date-time", "nullable": True,

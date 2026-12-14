@@ -49,7 +49,7 @@ public extension JellyfinLibrary {
         var summary = try collectionPlaylistSummary(from: item)
         summary.songCount = max(summary.songCount, page.total)
         return PlaylistPresentation(
-            detail: PlaylistDetail(summary: summary, entries: page.entries, canEdit: item.canDelete ?? false),
+            detail: PlaylistDetail(summary: summary, entries: page.entries, canEdit: Self.canEditPlaylist(item)),
             page: page,
             updatedDate: item.dateLastMediaAdded ?? item.dateCreated
         )

@@ -221,6 +221,36 @@ struct PlaylistFilterTests {
         // Add to Playlist offers every playlist, as the filter doesn't apply to it.
         #expect(try await library.playlistsForAdding().map(\.id) == ["kept", "theirs", "elsewhere"])
     }
+
+    /// allstarr refuses new songs in its mixes and smart playlists (409), so Add to Playlist leaves them out:
+    /// by the explicit flag, and by kind for mixes on servers from before it.
+    @Test func addToPlaylistLeavesOutAllstarrsReadOnlyPlaylists() async throws {
+        let server = FakePlaylistServer(playlists: [
+            .init(id: "mine", songs: [song(1)]),
+            .init(id: "feed", songs: [song(1)], allstarrKind: "Feed"),
+            .init(id: "smart", songs: [song(1)], allstarrKind: "Smart", readOnly: true),
+            .init(id: "flagged", songs: [song(1)], readOnly: true),
+            .init(id: "older-mix", songs: [song(1)], allstarrKind: "Mix"),
+        ], libraries: ["music": [song(1)]])
+        for libraries in [[], ["music"]] {
+            let library = server.library(libraries)
+            #expect(try await library.playlistsForAdding().map(\.id) == ["mine", "feed"])
+            // They still play and Siri still finds them.
+            #expect(try await library.allPlaylists().count == 5)
+        }
+    }
+
+    @Test func allstarrsReadOnlyPlaylistsCantBeEditedWhateverCanDeleteSays() throws {
+        func item(_ fields: [String: Any]) throws -> Components.Schemas.BaseItemDto {
+            try JSONDecoder().decode(Components.Schemas.BaseItemDto.self, from: JSONSerialization.data(withJSONObject: fields))
+        }
+        #expect(JellyfinLibrary.canEditPlaylist(try item(["Id": "a", "CanDelete": true])))
+        #expect(!JellyfinLibrary.canEditPlaylist(try item(["Id": "a"])))
+        #expect(!JellyfinLibrary.canEditPlaylist(try item(["Id": "a", "CanDelete": true, "AllstarrReadOnly": true])))
+        #expect(!JellyfinLibrary.canEditPlaylist(try item(["Id": "a", "CanDelete": true, "AllstarrPlaylistKind": "Mix"])))
+        #expect(!JellyfinLibrary.canEditPlaylist(try item(["Id": "a", "CanDelete": true, "AllstarrPlaylistKind": "smart"])))
+        #expect(JellyfinLibrary.canEditPlaylist(try item(["Id": "a", "CanDelete": true, "AllstarrPlaylistKind": "Yours"])))
+    }
 }
 
 /// Playlists hidden by hand.
@@ -348,12 +378,15 @@ private actor FakePlaylistServer: ClientTransport {
         var revision = 0
         /// allstarr's AllstarrPlaylistKind on the item; nil, as plain Jellyfin sends none.
         var allstarrKind: String?
+        /// allstarr's AllstarrReadOnly on the item.
+        var readOnly: Bool
 
         init(
             id: String, name: String? = nil, owner: String = "listener", shares: [String] = [], isPublic: Bool = false,
-            songs: [String], allstarrKind: String? = nil
+            songs: [String], allstarrKind: String? = nil, readOnly: Bool = false
         ) {
             self.allstarrKind = allstarrKind
+            self.readOnly = readOnly
             self.id = id
             self.name = name ?? id
             self.owner = owner
@@ -417,6 +450,7 @@ private actor FakePlaylistServer: ClientTransport {
                     var item: [String: Any] = ["Id": playlist.id, "Name": playlist.name, "Type": "Playlist", "ChildCount": playlist.songs.count]
                     if sendsEtags, recorded.values("fields").contains("Etag") { item["Etag"] = "\(playlist.id)-\(playlist.revision)" }
                     if let kind = playlist.allstarrKind { item["AllstarrPlaylistKind"] = kind }
+                    if playlist.readOnly { item["AllstarrReadOnly"] = true }
                     return item
                 }
                 return try json(["Items": items, "TotalRecordCount": items.count])

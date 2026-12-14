@@ -124,7 +124,7 @@ public extension JellyfinLibrary {
     }
 
     /// Loads playlist entries in server order; an entry limit returns only the first page.
-    /// Editing requires the server's CanDelete flag.
+    /// Editing requires the server's CanDelete flag, and never applies to allstarr's read-only playlists.
     func playlist(id: String, entryLimit: Int? = nil) async throws -> PlaylistDetail {
         if let entryLimit { _ = try collectionPage(startIndex: 0, limit: entryLimit) }
         async let itemResponse = client.getItem(.init(path: .init(itemId: id), query: .init(userId: connection.userId)))
@@ -143,7 +143,7 @@ public extension JellyfinLibrary {
         return PlaylistDetail(
             summary: summary,
             entries: entries,
-            canEdit: item.canDelete ?? false
+            canEdit: Self.canEditPlaylist(item)
         )
     }
 
@@ -379,6 +379,22 @@ extension JellyfinLibrary {
             artworkURL: artworkURL(itemId: id, tag: item.imageTags?.additionalProperties["Primary"]),
             dateAdded: item.dateCreated
         )
+    }
+
+    /// Whether allstarr builds this playlist itself, a mix or a smart playlist, and answers any change to its songs
+    /// with 409 "Playlist is read-only". Servers from before the explicit flag mark their mixes by kind alone.
+    static func isReadOnlyPlaylist(_ item: Components.Schemas.BaseItemDto) -> Bool {
+        if item.allstarrReadOnly == true { return true }
+        switch item.allstarrPlaylistKind?.lowercased() {
+        case "mix", "smart": return true
+        default: return false
+        }
+    }
+
+    /// Whether the listener can change the playlist's songs. CanDelete alone isn't enough: allstarr's read-only
+    /// playlists are the listener's to play but not to edit.
+    static func canEditPlaylist(_ item: Components.Schemas.BaseItemDto) -> Bool {
+        item.canDelete == true && !isReadOnlyPlaylist(item)
     }
 
     func collectionPlaylistSummary(from item: Components.Schemas.BaseItemDto) throws -> PlaylistSummary {
