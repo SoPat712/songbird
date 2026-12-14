@@ -112,8 +112,8 @@ struct LibraryLandingContent: View {
 
                 categories
 
+                // The row of covers runs to the screen's edges; everything else in the section keeps the 16 pt edge.
                 albums
-                    .padding(.horizontal, 16)
                     .padding(.top, 8)
 
                 if hasError {
@@ -144,6 +144,15 @@ struct LibraryLandingContent: View {
             category(.artists, symbol: "person", count: counts.artists)
             category(.albums, symbol: "square.stack", count: counts.albums)
             category(.songs, symbol: "music.note", count: counts.songs)
+            // Genres need the server, so offline the row would only lead to an error.
+            if onPhone == nil {
+                NavigationLink {
+                    GenresView()
+                } label: {
+                    LibraryCategoryRow(title: String(localized: "Genres"), symbol: "guitars", count: nil, isLoading: false)
+                }
+                .accessibilityLabel("Genres")
+            }
             NavigationLink {
                 SavedItemsView(songsOnly: true)
             } label: {
@@ -188,6 +197,7 @@ struct LibraryLandingContent: View {
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Recently added, see all")
+            .padding(.horizontal, 16)
 
             if hasNoSavedAlbums, recentlyAdded.isEmpty, !isLoadingAlbums {
                 albumPlaceholders
@@ -198,10 +208,13 @@ struct LibraryLandingContent: View {
                 PlaceholderReveal(isPlaceholder: recentlyAdded.isEmpty && isLoadingAlbums, alignment: .leading) {
                     if !recentlyAdded.isEmpty {
                         let slots = PlaceholderRevealTiming.standard.slots(for: recentlyAdded.prefix(12).map(\.id))
-                        LazyVGrid(columns: albumColumns, alignment: .leading, spacing: AlbumGrid.rowSpacing) {
+                        // A row like Home's shelves: about five covers at a glance instead of two big ones under
+                        // the mini player. The heading opens the whole grid.
+                        albumRow {
                             ForEach(recentlyAdded) { album in
                                 NavigationLink(value: AnyHashable(album)) {
                                     LibraryRecentAlbumTile(album: album)
+                                        .frame(width: recentTileWidth)
                                 }
                                 .buttonStyle(.plain)
                                 .albumContextMenu(album)
@@ -213,6 +226,7 @@ struct LibraryLandingContent: View {
                         .transition(.opacity)
                     } else if !isLoadingAlbums, !hasAlbumsError, !hasError {
                         ContentUnavailableView("No albums yet", systemImage: "square.stack")
+                            .padding(.horizontal, 16)
                             .revealSlot(0)
                     }
                 } placeholder: {
@@ -226,6 +240,7 @@ struct LibraryLandingContent: View {
 
             if hasAlbumsError, !hasError {
                 retryMessage("Couldn't load recently added albums", label: "Try loading recently added albums again")
+                    .padding(.horizontal, 16)
                     .transition(.opacity)
             }
         }
@@ -233,23 +248,33 @@ struct LibraryLandingContent: View {
         .animation(reduceMotion ? nil : SongbirdMotion.quick, value: isLoadingAlbums)
     }
 
-    /// The grid's own shape with nothing in it: shimmering while the albums load, still where nothing was saved to
+    /// The row's own shape with nothing in it: shimmering while the albums load, still where nothing was saved to
     /// show offline.
     private var albumPlaceholders: some View {
-        LazyVGrid(columns: albumColumns, alignment: .leading, spacing: AlbumGrid.rowSpacing) {
+        albumRow {
             ForEach(0..<6, id: \.self) { index in
                 LibraryRecentAlbumTile(album: AlbumSummary(id: "", title: "Album title", artist: "Artist"))
+                    .frame(width: recentTileWidth)
                     .redacted(reason: .placeholder)
                     .revealSlot(index)
             }
         }
     }
 
-    private var albumColumns: [GridItem] {
-        if isPhoneLandscape {
-            return [GridItem(.adaptive(minimum: dynamicTypeSize.isAccessibilitySize ? 280 : 168), spacing: AlbumGrid.columnSpacing, alignment: .top)]
+    /// Recently added scrolls sideways, edge to edge, with the page's 16 pt inset at either end.
+    private func albumRow<Content: View>(@ViewBuilder content: () -> Content) -> some View {
+        ScrollView(.horizontal) {
+            LazyHStack(alignment: .top, spacing: AlbumGrid.columnSpacing) {
+                content()
+            }
+            .padding(.horizontal, 16)
         }
-        return Array(repeating: GridItem(.flexible(), spacing: AlbumGrid.columnSpacing, alignment: .top), count: dynamicTypeSize.isAccessibilitySize ? 1 : 2)
+        .scrollIndicators(.hidden)
+        .scrollClipDisabled()
+    }
+
+    private var recentTileWidth: CGFloat {
+        dynamicTypeSize.isAccessibilitySize ? 220 : isPhoneLandscape ? 168 : 140
     }
 
     private func retryMessage(_ message: LocalizedStringKey, label: LocalizedStringKey) -> some View {
