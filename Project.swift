@@ -17,10 +17,11 @@ let appGroup = "group.me.joshpatra.songbird"
 let appGroupEntitlements: Entitlements = .dictionary([
     "com.apple.security.application-groups": .array([.string(appGroup)]),
 ])
-/// The app's own: the shared container plus Siri, which handles media requests in the app.
+/// The app's own: the shared container, Siri (which handles media requests in the app) and CarPlay audio.
 let appEntitlements: Entitlements = .dictionary([
     "com.apple.security.application-groups": .array([.string(appGroup)]),
     "com.apple.developer.siri": .boolean(true),
+    "com.apple.developer.carplay-audio": .boolean(true),
     // Karaoke's stem model: loading it on the Neural Engine crossed iOS's default per-app memory limit (jetsam,
     // 2026-11-11).
     "com.apple.developer.kernel.increased-memory-limit": .boolean(true),
@@ -44,12 +45,6 @@ let carPlayInfoPlist: [String: Plist.Value] = [
         "UISceneConfigurations": [:],
     ],
 ]
-/// Apple hasn't granted the CarPlay audio entitlement yet, so only simulator builds carry it and device builds
-/// keep signing with `appEntitlements` alone. The file repeats `appEntitlements`; keep the two in step.
-let carPlaySimulatorSettings: SettingsDictionary = [
-    "CODE_SIGN_ENTITLEMENTS[sdk=iphonesimulator*]": "App/SongbirdSimulator.entitlements",
-]
-
 let swiftSettings: SettingsDictionary = [
     "SWIFT_VERSION": "6.0",
     "SWIFT_STRICT_CONCURRENCY": "complete",
@@ -159,7 +154,7 @@ let project = Project(
                 // Shipped inside the iPhone app, so a paired Watch installs it with the iPhone app.
                 .target(name: "SongbirdWatch"),
             ],
-            settings: .settings(base: swiftSettings.merging(carPlaySimulatorSettings) { $1 })
+            settings: .settings(base: swiftSettings)
         ),
         .target(
             name: "SongbirdWidgets",
