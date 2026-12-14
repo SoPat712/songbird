@@ -36,7 +36,7 @@ public extension SubsonicLibrary {
     func playlistsForAdding() async throws -> [PlaylistSummary] {
         try await prepare()
         return try await playlistRecords().filter {
-            $0.owner == connection.username && !connection.hiddenPlaylistIds.contains($0.id)
+            isEditable(owner: $0.owner, readonly: $0.readonly) && !connection.hiddenPlaylistIds.contains($0.id)
         }.map(playlistSummary)
     }
 
@@ -278,7 +278,7 @@ private extension SubsonicLibrary {
         let entries = (value.entry ?? []).enumerated().prefix(entryLimit ?? .max).map { position, song in
             PlaylistDetail.Entry(id: ids[position], song: libraryTrack(song))
         }
-        return PlaylistDetail(summary: playlistSummary(value), entries: entries, canEdit: value.owner == connection.username)
+        return PlaylistDetail(summary: playlistSummary(value), entries: entries, canEdit: isEditable(owner: value.owner, readonly: value.readonly))
     }
 
     func entryPage(_ value: PlaylistWithSongs, startIndex: Int, limit: Int) throws -> PlaylistEntryPage {
@@ -304,7 +304,13 @@ private extension SubsonicLibrary {
     }
 
     func requireEditable(_ value: PlaylistWithSongs) throws {
-        guard value.owner == connection.username else { throw SubsonicLibraryError.playlistNotEditable }
+        guard isEditable(owner: value.owner, readonly: value.readonly) else { throw SubsonicLibraryError.playlistNotEditable }
+    }
+
+    /// The listener's own playlist, unless the server marks it read-only: a smart playlist is the listener's but
+    /// its songs come from its rules, and allstarr's mixes refuse every change.
+    func isEditable(owner: String?, readonly: Bool?) -> Bool {
+        owner == connection.username && readonly != true
     }
 }
 

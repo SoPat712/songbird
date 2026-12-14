@@ -24,6 +24,8 @@ public struct Playlist: Decodable, Sendable, Identifiable, Equatable, Hashable {
     public let created: Date?
     public let changed: Date?
     public let coverArt: String?
+    /// OpenSubsonic: the playlist's songs can't be changed (a server's smart playlist). Absent on older servers.
+    public let readonly: Bool?
 
     // MARK: Public initializer
 
@@ -37,7 +39,8 @@ public struct Playlist: Decodable, Sendable, Identifiable, Equatable, Hashable {
         isPublic: Bool? = nil,
         created: Date? = nil,
         changed: Date? = nil,
-        coverArt: String? = nil
+        coverArt: String? = nil,
+        readonly: Bool? = nil
     ) {
         self.id        = id
         self.name      = name
@@ -49,6 +52,7 @@ public struct Playlist: Decodable, Sendable, Identifiable, Equatable, Hashable {
         self.created   = created
         self.changed   = changed
         self.coverArt  = coverArt
+        self.readonly  = readonly
     }
 
     // MARK: CodingKeys
@@ -56,7 +60,7 @@ public struct Playlist: Decodable, Sendable, Identifiable, Equatable, Hashable {
     enum CodingKeys: String, CodingKey {
         case id, name, comment, owner
         case isPublic = "public"
-        case songCount, duration, created, changed, coverArt
+        case songCount, duration, created, changed, coverArt, readonly
     }
 
     public static func == (lhs: Playlist, rhs: Playlist) -> Bool { lhs.id == rhs.id }
@@ -78,6 +82,8 @@ public struct PlaylistWithSongs: Decodable, Sendable, Identifiable, Equatable, H
     public let created: Date?
     public let changed: Date?
     public let coverArt: String?
+    /// OpenSubsonic: the playlist's songs can't be changed (a server's smart playlist). Absent on older servers.
+    public let readonly: Bool?
     /// The ordered list of tracks in this playlist.
     public let entry: [Song]?
 
@@ -94,6 +100,7 @@ public struct PlaylistWithSongs: Decodable, Sendable, Identifiable, Equatable, H
         created: Date? = nil,
         changed: Date? = nil,
         coverArt: String? = nil,
+        readonly: Bool? = nil,
         entry: [Song]? = nil
     ) {
         self.id        = id
@@ -106,13 +113,14 @@ public struct PlaylistWithSongs: Decodable, Sendable, Identifiable, Equatable, H
         self.created   = created
         self.changed   = changed
         self.coverArt  = coverArt
+        self.readonly  = readonly
         self.entry     = entry
     }
 
     enum CodingKeys: String, CodingKey {
         case id, name, comment, owner
         case isPublic = "public"
-        case songCount, duration, created, changed, coverArt, entry
+        case songCount, duration, created, changed, coverArt, readonly, entry
     }
 
     public static func == (lhs: PlaylistWithSongs, rhs: PlaylistWithSongs) -> Bool { lhs.id == rhs.id }

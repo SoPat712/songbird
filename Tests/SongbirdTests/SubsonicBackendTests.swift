@@ -555,6 +555,19 @@ struct SubsonicBackendTests {
         #expect(!requests.contains { ["createPlaylist", "updatePlaylist", "deletePlaylist"].contains($0.endpoint) })
     }
 
+    /// A smart playlist is the listener's own, but its server marks it read-only and refuses changes to its songs.
+    @Test func readOnlyPlaylistsRejectEveryWriteEvenWhenTheListenersOwn() async throws {
+        let transport = SubsonicFixtureTransport(playlistReadOnly: true)
+        let library = SubsonicLibrary(connection: connection(transport: transport))
+        let playlist = try await library.playlist(id: "playlist-1")
+        #expect(!playlist.canEdit)
+        try await expectLibraryError(.playlistNotEditable) {
+            try await library.add(["song-1"], toPlaylist: "playlist-1")
+        }
+        let requests = await transport.requests
+        #expect(!requests.contains { $0.endpoint == "updatePlaylist" })
+    }
+
     @Test func playlistProtocolRenamesAndDeletesOwnedPlaylists() async throws {
         let transport = SubsonicFixtureTransport()
         let connection = connection(transport: transport)
@@ -1248,13 +1261,18 @@ private actor SubsonicFixtureTransport: HTTPTransport {
     private(set) var requests: [SubsonicRecordedRequest] = []
     private let responses: [String: String]
     private let playlistOwner: String
+    private let playlistReadOnly: Bool
     private let statusCodes: [String: Int]
     private var playlistSongIDs = ["repeat", "middle", "repeat", "tail"]
     private var playlistName = "Road trip"
 
-    init(responses: [String: String] = [:], playlistOwner: String = "listener", statusCodes: [String: Int] = [:]) {
+    init(
+        responses: [String: String] = [:], playlistOwner: String = "listener", playlistReadOnly: Bool = false,
+        statusCodes: [String: Int] = [:]
+    ) {
         self.responses = responses
         self.playlistOwner = playlistOwner
+        self.playlistReadOnly = playlistReadOnly
         self.statusCodes = statusCodes
     }
 
@@ -1312,10 +1330,11 @@ private actor SubsonicFixtureTransport: HTTPTransport {
 
     private func playlistJSON() throws -> String {
         let entries = playlistSongIDs.map { ["id": $0, "title": $0, "artist": "Juno Reyes", "duration": 10] as [String: Any] }
-        let playlist: [String: Any] = [
+        var playlist: [String: Any] = [
             "id": "playlist-1", "name": playlistName, "owner": playlistOwner, "public": false,
             "songCount": entries.count, "duration": entries.count * 10, "entry": entries
         ]
+        if playlistReadOnly { playlist["readonly"] = true }
         let response: [String: Any] = [
             "subsonic-response": ["status": "ok", "version": "1.16.1", "playlist": playlist]
         ]
