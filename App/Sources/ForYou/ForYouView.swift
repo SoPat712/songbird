@@ -208,20 +208,25 @@ struct ForYouContent: View {
             ) { $0.summary },
             yourServices: split.yourServices
         )
+        let empty = emptySections(daily: sections.daily, madeForYou: sections.madeForYou)
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 header
                     .padding(.horizontal, SongbirdSpacing.page)
 
                 if showsMixes {
-                    dailyMixes(sections.daily)
-                        .padding(.top, 16)
-                        .animation(reduceMotion ? nil : SongbirdMotion.quick, value: mixes)
-                        .animation(reduceMotion ? nil : SongbirdMotion.quick, value: isLoadingMixes)
-                    madeForYou(sections.madeForYou)
-                        .padding(.top, 18)
-                        .animation(reduceMotion ? nil : SongbirdMotion.quick, value: mixes)
-                        .animation(reduceMotion ? nil : SongbirdMotion.quick, value: isLoadingMixes)
+                    if !empty.contains(.daily) {
+                        dailyMixes(sections.daily)
+                            .padding(.top, 16)
+                            .animation(reduceMotion ? nil : SongbirdMotion.quick, value: mixes)
+                            .animation(reduceMotion ? nil : SongbirdMotion.quick, value: isLoadingMixes)
+                    }
+                    if !empty.contains(.madeForYou) {
+                        madeForYou(sections.madeForYou)
+                            .padding(.top, 18)
+                            .animation(reduceMotion ? nil : SongbirdMotion.quick, value: mixes)
+                            .animation(reduceMotion ? nil : SongbirdMotion.quick, value: isLoadingMixes)
+                    }
                     if !sections.yourServices.isEmpty || (isLoadingMixes ?? isLoading) || mixesFailed {
                         fromYourServices(sections.yourServices)
                             .padding(.top, 18)
@@ -229,7 +234,7 @@ struct ForYouContent: View {
                             .animation(reduceMotion ? nil : SongbirdMotion.quick, value: isLoadingMixes)
                     }
                 }
-                if showsReleases {
+                if showsReleases, !empty.contains(.releases) {
                     newReleases
                         .padding(.top, showsMixes ? 18 : 16)
                         .animation(reduceMotion ? nil : SongbirdMotion.quick, value: releases)
@@ -238,6 +243,11 @@ struct ForYouContent: View {
                 if let listening {
                     ForYouListeningSection(card: listening)
                         .padding(.top, showsMixes || showsReleases ? 24 : 16)
+                }
+                if !empty.isEmpty {
+                    emptyNotes(empty)
+                        .padding(.top, 24)
+                        .transition(.opacity)
                 }
                 if !showsMixes, !showsReleases, listening == nil {
                     ContentUnavailableView(
@@ -259,6 +269,57 @@ struct ForYouContent: View {
         .hiddenNavigationTitle()
         .toolbar(.visible, for: .navigationBar)
         .tint(SongbirdColor.accent)
+    }
+
+    /// A section with nothing in it yet: its name and why, as one line at the bottom, where a whole empty
+    /// shelf used to push the sections that have something further down.
+    enum EmptySection: CaseIterable {
+        case daily, madeForYou, releases
+
+        var title: String {
+            switch self {
+            case .daily: String(localized: "Your daily mixes")
+            case .madeForYou: String(localized: "Made for you")
+            case .releases: String(localized: "New releases")
+            }
+        }
+
+        var detail: String {
+            switch self {
+            case .daily: String(localized: "Keep listening and they'll appear here.")
+            case .madeForYou: String(localized: "Your personal mixes appear as you listen.")
+            case .releases: String(localized: "You're all caught up.")
+            }
+        }
+    }
+
+    /// The sections that finished loading with nothing in them. Loading, failed and offline-unsaved sections keep
+    /// their own place and shape.
+    private func emptySections(daily: [ForYouStoredMix], madeForYou: [ForYouStoredMix]) -> [EmptySection] {
+        let mixesSettled = showsMixes && !(isLoadingMixes ?? isLoading) && !mixesFailed && !unsavedSections.contains(.mixes)
+        let releasesSettled = showsReleases && !(isLoadingReleases ?? isLoading) && !releasesFailed
+            && !unsavedSections.contains(.releases)
+        return EmptySection.allCases.filter { section in
+            switch section {
+            case .daily: mixesSettled && daily.isEmpty
+            case .madeForYou: mixesSettled && madeForYou.isEmpty
+            case .releases: releasesSettled && releases.isEmpty
+            }
+        }
+    }
+
+    private func emptyNotes(_ sections: [EmptySection]) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            ForEach(sections, id: \.self) { section in
+                Text("\(Text(section.title).fontWeight(.semibold).foregroundStyle(.primary)) · \(section.detail)")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, SongbirdSpacing.page)
+        .accessibilityElement(children: .combine)
     }
 
     private var header: some View {
