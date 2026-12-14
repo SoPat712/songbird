@@ -148,6 +148,12 @@ struct ListeningFixtureScreen: View {
                 historyFailed: hasError, refresh: {}
             )
             .defaultScrollAnchor(opensAtEnd ? .bottom : .top)
+            // Taps on the artist and album cards push a stand-in page, so a tour can tell a card that opens from
+            // one that doesn't.
+            .navigationDestination(for: AnyHashable.self) { value in
+                Text(verbatim: "Opened \(value)")
+                    .accessibilityIdentifier("listening-fixture-opened")
+            }
         }
     }
 }

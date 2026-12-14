@@ -252,6 +252,15 @@ struct ListeningStatsContent: View {
             artistShelf(String(localized: "Top artists"), artists: stats.topArtists)
                 .padding(.top, 28)
                 .revealSlot(5)
+            #if DEBUG
+            // `-SongbirdDebugListeningIDs`: the id each top artist opens by ("none" draws a card that can't be
+            // tapped), for a screenshot of what the server sent.
+            if ProcessInfo.processInfo.arguments.contains("-SongbirdDebugListeningIDs") {
+                Text(verbatim: stats.topArtists.map { "\($0.name): \($0.id ?? "none")" }.joined(separator: "\n"))
+                    .font(.caption2.monospaced())
+                    .padding(.horizontal, SongbirdSpacing.page)
+            }
+            #endif
         }
         if !stats.topAlbums.isEmpty {
             topAlbums(stats.topAlbums)
