@@ -12,6 +12,7 @@ struct MusicLibrarySettingsView: View {
     /// still under way.
     @State private var draft: MusicLibraryDraft?
     @State private var pendingSave: Task<Void, Never>?
+    @State private var saveFailed = false
 
     var body: some View {
         let account = accounts.currentAccount
@@ -37,9 +38,20 @@ struct MusicLibrarySettingsView: View {
             let previous = pendingSave
             pendingSave = Task {
                 await previous?.value
-                try? await accounts.chooseMusicLibraries(choice, for: accountId)
+                do {
+                    try await accounts.chooseMusicLibraries(choice, for: accountId)
+                } catch {
+                    // The page goes back to the saved choice; without a word it looked like the tap didn't register.
+                    if draft == saving { saveFailed = true }
+                }
                 if draft == saving { draft = nil }
             }
+        }
+        // Only saving on the phone can fail here; a choice the server didn't get is sent again later.
+        .alert("Couldn't change the library", isPresented: $saveFailed) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text("Try again in a moment.")
         }
         // Another app may have changed the choice allstarr keeps.
         .task(id: account?.id) {
