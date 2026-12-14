@@ -163,7 +163,7 @@ private struct BrowseStatusRows: View {
                 .listRowBackground(Color.clear)
         } else if let failure = loader.failure {
             VStack(alignment: .leading, spacing: 4) {
-                Text(failure == .offline ? "Your music server is unavailable." : "Open Songbird on your iPhone.")
+                Text(failure.listMessage)
                     .font(.footnote)
                     .foregroundStyle(.secondary)
                 Button("Try Again") { Task { await retry() } }

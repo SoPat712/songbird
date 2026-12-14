@@ -60,10 +60,8 @@ struct NowPlayingScreen: View {
     @ViewBuilder
     private var notice: some View {
         if !model.isReachable || model.failure != nil {
-            Label(
-                model.failure == .offline ? "Server unavailable" : "Open Songbird on your iPhone",
-                systemImage: model.failure == .offline ? "wifi.slash" : "iphone.slash"
-            )
+            let failure = model.isReachable ? model.failure ?? .unavailable : .unavailable
+            Label(failure.notice, systemImage: failure.symbol)
             .font(.caption2)
             .padding(.horizontal, 8)
             .padding(.vertical, 4)
@@ -133,6 +131,41 @@ struct NowPlayingToolbar: ToolbarContent {
                     .accessibilityLabel("iPhone volume")
             }
             Button("Up Next", systemImage: "list.bullet") { model.path.append(.upNext) }
+        }
+    }
+}
+
+extension WatchFailure {
+    /// A short line for why a tap didn't land. Each reason has its own: a play that failed because the server
+    /// didn't answer and one refused because the iPhone has no account read differently, and neither is fixed by
+    /// opening Songbird.
+    var notice: LocalizedStringKey {
+        switch self {
+        case .signedOut: "Sign in on your iPhone"
+        case .offline: "Server unavailable"
+        case .unavailable: "Open Songbird on your iPhone"
+        case .notFound: "No longer available"
+        case .invalid: "Can't do that from Apple Watch"
+        }
+    }
+
+    /// The same for a list that couldn't load, as a sentence.
+    var listMessage: LocalizedStringKey {
+        switch self {
+        case .signedOut: "Sign in to Songbird on your iPhone."
+        case .offline: "Your music server is unavailable."
+        case .unavailable: "Open Songbird on your iPhone."
+        case .notFound: "This is no longer available."
+        case .invalid: "This can't be opened on Apple Watch."
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .signedOut: "person.crop.circle.badge.xmark"
+        case .offline: "wifi.slash"
+        case .unavailable: "iphone.slash"
+        case .notFound, .invalid: "exclamationmark.circle"
         }
     }
 }
