@@ -49,8 +49,7 @@ struct HomeSections: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: usesGrid ? 22 : 24) {
-            // What the listener was in comes first, in thumb reach; then today's mixes, then single songs.
-            ForEach([HomeLoadingSection.jumpBackIn, .mixes, .recentlyPlayed, .releases], id: \.self) { section in
+            ForEach([HomeLoadingSection.mixes, .recentlyPlayed, .releases, .jumpBackIn], id: \.self) { section in
                 sectionContent(section)
                     .id(section)
             }
@@ -145,10 +144,10 @@ struct HomeSections: View {
     /// Each section's first reveal slot, so a Home that arrives all at once rises top to bottom.
     static func firstSlot(_ section: HomeLoadingSection) -> Int {
         switch section {
-        case .jumpBackIn: 0
-        case .mixes: 4
-        case .recentlyPlayed: 6
-        case .releases: 9
+        case .mixes: 0
+        case .recentlyPlayed: 2
+        case .releases: 7
+        case .jumpBackIn: 8
         }
     }
 
