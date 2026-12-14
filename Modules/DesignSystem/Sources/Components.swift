@@ -113,19 +113,39 @@ public struct InitialAvatar: View {
     .padding(20)
 }
 
-/// The small "allstarr" chip shown next to allstarr-powered sections.
+/// The small "allstarr" chip shown next to allstarr-powered sections: allstarr's own mark when the server has sent
+/// it, a star until then.
 public struct AllstarrChip: View {
-    public init() {}
+    let mark: Image?
+    @ScaledMetric(relativeTo: .caption) private var markSize: CGFloat = 12
+
+    public init(mark: Image? = nil) {
+        self.mark = mark
+    }
 
     public var body: some View {
-        Label("allstarr", systemImage: "star.fill")
-            .font(.caption.weight(.semibold))
-            .labelStyle(.titleAndIcon)
-            .imageScale(.small)
-            .foregroundStyle(.secondary)
-            .padding(.horizontal, 9)
-            .padding(.vertical, 4)
-            .background(Color(.secondarySystemFill), in: .capsule)
+        HStack(spacing: 4) {
+            if let mark {
+                mark
+                    .resizable()
+                    .renderingMode(.template)
+                    .interpolation(.high)
+                    .scaledToFit()
+                    .frame(width: markSize, height: markSize)
+                    .accessibilityHidden(true)
+            } else {
+                Image(systemName: "star.fill")
+                    .imageScale(.small)
+                    .accessibilityHidden(true)
+            }
+            Text(verbatim: "allstarr")
+        }
+        .font(.caption.weight(.semibold))
+        .foregroundStyle(.secondary)
+        .padding(.horizontal, 9)
+        .padding(.vertical, 4)
+        .background(Color(.secondarySystemFill), in: .capsule)
+        .accessibilityElement(children: .combine)
     }
 }
 

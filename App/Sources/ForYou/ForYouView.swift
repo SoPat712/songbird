@@ -263,10 +263,8 @@ struct ForYouContent: View {
 
     private var header: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text("FROM ALLSTARR")
-                .font(.footnote.weight(.semibold))
-                .tracking(0.4)
-                .foregroundStyle(.secondary)
+            // The same chip as Home's Made for you, so allstarr's sections read the same on both tabs.
+            AllstarrBrandChip()
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }

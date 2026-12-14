@@ -157,14 +157,14 @@ struct HomeSections: View {
                 if dynamicTypeSize.isAccessibilitySize {
                     VStack(alignment: .leading, spacing: 8) {
                         storedMixHeading(mixes)
-                        if !usesGrid { AllstarrChip() }
+                        if !usesGrid { AllstarrBrandChip() }
                     }
                     .padding(.horizontal, SongbirdSpacing.page)
                 } else {
                     HStack(alignment: .bottom) {
                         storedMixHeading(mixes)
                         Spacer(minLength: 12)
-                        if !usesGrid { AllstarrChip() }
+                        if !usesGrid { AllstarrBrandChip() }
                     }
                     .padding(.horizontal, SongbirdSpacing.page)
                 }
