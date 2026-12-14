@@ -15,6 +15,7 @@ struct AccountsView: View {
     @State private var confirmSignOut = false
     @State private var addingAddress = false
     @State private var addressToRemove: URL?
+    @State private var removeAddressFailed = false
     @State private var editingCustomHeaders = false
     @State private var shownCertificate: ShownCertificate?
 
@@ -101,10 +102,22 @@ struct AccountsView: View {
         ) { address in
             Button("Remove \(Self.label(for: address))", role: .destructive) {
                 guard let account = accounts.currentAccount else { return }
-                Task { try? await accounts.removeAddress(address, from: account.id) }
+                Task {
+                    do {
+                        try await accounts.removeAddress(address, from: account.id)
+                    } catch {
+                        // Only saving on this device can fail; the address stays and is still tried.
+                        removeAddressFailed = true
+                    }
+                }
             }
         } message: { _ in
             Text("Songbird stops trying this address. You can add it again later.")
+        }
+        .alert("Couldn't remove the address", isPresented: $removeAddressFailed) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text("Try again in a moment.")
         }
         .sheet(isPresented: $addingAddress) {
             if let account = accounts.currentAccount {
