@@ -1,0 +1,64 @@
+import SongbirdModels
+import Foundation
+@testable import PlaybackEngine
+@testable import Player
+import Testing
+
+@Suite(.serialized, .patientLimit)
+@MainActor
+struct AutoplayPicksTests {
+    private func track(_ id: String, artist: String = "Artist", seconds: TimeInterval = 20) -> PlayableTrack {
+        PlayableTrack(id: id, title: id, artist: artist, duration: seconds, container: "flac")
+    }
+
+    @Test func aSongSuggestedForSeveralRecentSongsMovesUp() {
+        let blended = AutoplayPicks.blend([
+            [track("a"), track("b"), track("shared")],
+            [track("shared"), track("c")],
+        ])
+        // Last for the playing song alone, but suggested for the song before too.
+        #expect(blended.map(\.id) == ["a", "shared", "b", "c"])
+    }
+
+    @Test func removedSongsNeverComeBackAndPlayedOnesOnlyWhenTooFewAreLeft() {
+        var picks = AutoplayPicks()
+        picks.noteRemoval(of: track("removed"), id: "removed")
+        let suggestions = ["removed", "played", "new-1", "new-2"].map { track($0) }
+        #expect(picks.choose(suggestions, played: ["played"], renewing: false, minimum: 2).map(\.id) == ["new-1", "new-2"])
+        // Too few new songs: one played long enough ago may return, one of the last 30 played may not.
+        let older = (0..<30).map { "recent-\($0)" }
+        #expect(picks.choose(suggestions, played: ["played"] + older, renewing: false, minimum: 3).map(\.id)
+            == ["new-1", "new-2", "played"])
+        #expect(picks.choose(suggestions, played: older + ["played"], renewing: false, minimum: 3).map(\.id)
+            == ["new-1", "new-2"])
+    }
+
+    @Test func aFreshListPutsAnArtistTakenOutTwiceLast() {
+        var picks = AutoplayPicks()
+        picks.noteRemoval(of: track("x-1", artist: "X"), id: "x-1")
+        picks.noteRemoval(of: track("x-2", artist: "X"), id: "x-2")
+        let suggestions = [track("x-3", artist: "X"), track("y-1", artist: "Y")]
+        #expect(picks.choose(suggestions, played: [], renewing: false).map(\.id) == ["x-3", "y-1"])
+        #expect(picks.choose(suggestions, played: [], renewing: true).map(\.id) == ["y-1", "x-3"])
+    }
+
+    @Test func aSongTakenOutOfAutoplayIsLeftOutOfTheFreshList() async throws {
+        let first = track("first", seconds: 200)
+        let recommendations = (1...40).map { track("similar-\($0)") }
+        let similar = PlayerTestSimilarTracks(result: recommendations)
+        let fixture = try PlayerRegressionFixture(
+            tracks: [first] + recommendations, similar: { try await similar.tracks(to: $0, limit: $1) }
+        )
+        defer { fixture.cleanUp() }
+        fixture.controller.setAutoplay(true)
+        fixture.controller.play([first])
+        try await playerEventually { fixture.controller.queue.autoplay.count == 20 }
+        let removed = try #require(fixture.controller.queue.autoplay.first { $0.track.id == "similar-3" })
+        fixture.controller.remove([removed.id])
+        // Removing doesn't rebuild the list.
+        #expect(fixture.controller.queue.autoplay.map(\.track.id) == recommendations.prefix(20).map(\.id).filter { $0 != "similar-3" })
+
+        fixture.controller.renewAutoplay()
+        try await playerEventually { fixture.controller.queue.autoplay.map(\.track.id) == recommendations.suffix(20).map(\.id) }
+    }
+}

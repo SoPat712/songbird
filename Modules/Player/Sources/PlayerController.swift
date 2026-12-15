@@ -171,6 +171,8 @@ public final class PlayerController {
     @ObservationIgnored private var lastAutoplayRequest: AutoplayRequest?
     /// Songs the next Autoplay request leaves out: the list it replaces (`renewAutoplay`).
     @ObservationIgnored private var autoplayExclusions: Set<String> = []
+    /// Songs taken out of Autoplay since playback last started from something new.
+    @ObservationIgnored private var autoplayPicks = AutoplayPicks()
     @ObservationIgnored private var pendingAutoplayContinuation: UUID?
     @ObservationIgnored private var savedQueues: [UUID: PlayerSavedQueue] = [:]
     @ObservationIgnored private var libraryTrackIDs: [String: String] = [:]
@@ -559,6 +561,7 @@ public final class PlayerController {
         stopReporting(at: playbackPosition)
         cancelAutoplay()
         lastAutoplayRequest = nil
+        autoplayPicks = AutoplayPicks()
         playGeneration = UUID()
         contextIsLoading = false
         isWaitingForContext = false
@@ -1098,6 +1101,11 @@ public final class PlayerController {
     func remove(_ entryIDs: Set<UUID>) {
         if deferUntilQueueRestored({ $0.remove(entryIDs) }) { return }
         guard (queue.playingNext + queue.continuePlaying + queue.autoplay).contains(where: { entryIDs.contains($0.id) }) else { return }
+        // A song taken out of Autoplay never comes back in this queue and shapes the next fresh list; the rest of
+        // the list stays as it is.
+        for entry in queue.autoplay where entryIDs.contains(entry.id) {
+            autoplayPicks.noteRemoval(of: entry.track, id: libraryTrackIDs[entry.track.id] ?? entry.track.id)
+        }
         queue.remove(entryIDs)
         lastAutoplayRequest = nil
         queueDidChange()
@@ -1862,9 +1870,20 @@ public final class PlayerController {
         isLoadingAutoplay = true
         let exclusions = autoplayExclusions
         autoplayExclusions = []
+        let renewing = !exclusions.isEmpty
+        // A fresh list the listener asked for draws on the last few songs, not only the playing one.
+        let seeds = renewing ? recentAutoplaySeeds(after: entry) : [entry.track.id]
         autoplayTask = Task { [weak self] in
             // A renewed list asks for more, so enough are left once the songs it replaces are taken out.
-            let tracks = try? await similarTracks(entry.track.id, exclusions.isEmpty ? 20 : 40)
+            let limit = renewing ? 40 : 20
+            let lists = await withTaskGroup(of: (Int, [PlayableTrack]?).self) { group in
+                for (index, seed) in seeds.enumerated() {
+                    group.addTask { (index, try? await similarTracks(seed, limit)) }
+                }
+                var lists = [[PlayableTrack]?](repeating: nil, count: seeds.count)
+                for await (index, list) in group { lists[index] = list }
+                return lists
+            }
             guard let self, self.autoplayRequestId == requestId else { return }
             self.autoplayTask = nil
             self.autoplayRequestId = nil
@@ -1873,19 +1892,26 @@ public final class PlayerController {
                 self.requestAutoplay()
                 return
             }
-            guard self.queue.needsAutoplay, let tracks else {
+            guard self.queue.needsAutoplay, lists.contains(where: { $0 != nil }) else {
                 self.finishAutoplayContinuation()
                 return
             }
             let excludedIDs = Set([entry.track.id, self.queue.current?.track.id].compactMap { $0 }
                 .map { self.libraryTrackIDs[$0] ?? $0 })
             // Refill compares library identities too, so a moved suggestion cannot return under its streaming ID.
-            var recommendations = tracks.compactMap { track -> PlayableTrack? in
-                var track = track
-                track.id = self.libraryTrackIDs[track.id] ?? track.id
-                return excludedIDs.contains(track.id) ? nil : track
+            let suggestions = lists.map { list in
+                (list ?? []).compactMap { track -> PlayableTrack? in
+                    var track = track
+                    track.id = self.libraryTrackIDs[track.id] ?? track.id
+                    return excludedIDs.contains(track.id) ? nil : track
+                }
             }
-            if !exclusions.isEmpty {
+            let played = self.queue.history.map { self.libraryTrackIDs[$0.track.id] ?? $0.track.id }
+            var recommendations = self.autoplayPicks.choose(
+                suggestions.count > 1 ? AutoplayPicks.blend(suggestions) : suggestions[0],
+                played: played, renewing: renewing
+            )
+            if renewing {
                 // A server with few similar songs may have nothing new: then the same songs in a new order.
                 let fresh = recommendations.filter { !exclusions.contains($0.id) }
                 recommendations = fresh.count >= 5 ? Array(fresh.prefix(20)) : recommendations.shuffled()
@@ -1900,6 +1926,16 @@ public final class PlayerController {
             self.requestAutoplay()
             if self.remoteTarget != nil { self.reloadRemoteQueue() }
         }
+    }
+
+    /// The playing song and up to two different songs played just before it.
+    private func recentAutoplaySeeds(after entry: QueueEntry) -> [String] {
+        var seen: Set<String> = [libraryTrackIDs[entry.track.id] ?? entry.track.id]
+        var seeds = [entry.track.id]
+        for past in queue.history.reversed() where seeds.count < 3 {
+            if seen.insert(libraryTrackIDs[past.track.id] ?? past.track.id).inserted { seeds.append(past.track.id) }
+        }
+        return seeds
     }
 
     private func cancelAutoplay() {
