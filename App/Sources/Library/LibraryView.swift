@@ -381,10 +381,14 @@ private struct LibraryRecentAlbumTile: View {
                 Text(MediaTitleFormatting.artist(album.artist))
                     .font(.footnote)
                     .foregroundStyle(.secondary)
+                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
             }
             .fixedSize(horizontal: false, vertical: true)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
+        // The row is as tall as its tallest tile; without this a tile whose artist wraps to a second line kept the
+        // row's height by shrinking its cover instead of growing.
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(maxWidth: .infinity, alignment: .topLeading)
         .contentShape(.rect)
     }
 }
