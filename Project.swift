@@ -49,6 +49,10 @@ let swiftSettings: SettingsDictionary = [
     "SWIFT_VERSION": "6.0",
     "SWIFT_STRICT_CONCURRENCY": "complete",
     "ENABLE_USER_SCRIPT_SANDBOXING": "YES",
+    // One version for the app, its extensions and the Watch app, which the App Store requires to match. Each upload
+    // needs a new build number: pass CURRENT_PROJECT_VERSION=<n> when archiving.
+    "MARKETING_VERSION": "1.0.0",
+    "CURRENT_PROJECT_VERSION": "1",
     // No signing team here: device builds pass DEVELOPMENT_TEAM (scripts/build-device.sh reads it from
     // SONGBIRD_DEVELOPMENT_TEAM), and Xcode asks for one when you run on a device. Simulator and Mac builds need none.
     "CODE_SIGN_STYLE": "Automatic",
@@ -97,8 +101,8 @@ let project = Project(
             deploymentTargets: deploymentTargets,
             infoPlist: .extendingDefault(with: [
                 "CFBundleDisplayName": "Songbird",
-                "CFBundleShortVersionString": "0.1.0",
-                "CFBundleVersion": "1",
+                "CFBundleShortVersionString": "$(MARKETING_VERSION)",
+                "CFBundleVersion": "$(CURRENT_PROJECT_VERSION)",
                 "CFBundleURLTypes": [[
                     "CFBundleURLName": "me.joshpatra.songbird",
                     "CFBundleURLSchemes": ["songbird"],
@@ -164,11 +168,12 @@ let project = Project(
             deploymentTargets: deploymentTargets,
             infoPlist: .extendingDefault(with: [
                 "CFBundleDisplayName": "Songbird",
-                "CFBundleShortVersionString": "0.1.0",
-                "CFBundleVersion": "1",
+                "CFBundleShortVersionString": "$(MARKETING_VERSION)",
+                "CFBundleVersion": "$(CURRENT_PROJECT_VERSION)",
                 "NSExtension": ["NSExtensionPointIdentifier": "com.apple.widgetkit-extension"],
             ]),
             sources: ["Extensions/Widgets/Sources/**"],
+            resources: ["Extensions/Widgets/Resources/**"],
             entitlements: appGroupEntitlements,
             dependencies: [
                 .target(name: "SongbirdModels"),
@@ -222,8 +227,8 @@ let project = Project(
             deploymentTargets: .watchOS("26.0"),
             infoPlist: .extendingDefault(with: [
                 "CFBundleDisplayName": "Songbird",
-                "CFBundleShortVersionString": "0.1.0",
-                "CFBundleVersion": "1",
+                "CFBundleShortVersionString": "$(MARKETING_VERSION)",
+                "CFBundleVersion": "$(CURRENT_PROJECT_VERSION)",
                 "WKApplication": true,
                 "WKCompanionAppBundleIdentifier": "me.joshpatra.songbird",
             ]),
@@ -246,8 +251,8 @@ let project = Project(
             deploymentTargets: .watchOS("26.0"),
             infoPlist: .extendingDefault(with: [
                 "CFBundleDisplayName": "Songbird",
-                "CFBundleShortVersionString": "0.1.0",
-                "CFBundleVersion": "1",
+                "CFBundleShortVersionString": "$(MARKETING_VERSION)",
+                "CFBundleVersion": "$(CURRENT_PROJECT_VERSION)",
                 "NSExtension": ["NSExtensionPointIdentifier": "com.apple.widgetkit-extension"],
             ]),
             sources: ["Watch/Widgets/**", "Watch/Shared/**"],
