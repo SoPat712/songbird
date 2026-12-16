@@ -14,6 +14,7 @@ struct ArtistView: View {
     @Environment(BrowseRouter.self) private var router
     @Environment(\.dismiss) private var dismiss
     @State private var model = ArtistModel()
+    @State private var extras = ArtistExtrasModel()
     @State private var selection = SongSelection()
     @State private var openedSource: LibrarySourceID?
     @State private var playbackTask: Task<Void, Never>?
@@ -76,7 +77,9 @@ struct ArtistView: View {
                 playbackTask?.cancel()
                 await load(connection: connection, source: source, isOffline: isOffline)
             },
-            supportsRadio: accounts.musicFeatures.showsRadio && !isOffline
+            supportsRadio: accounts.musicFeatures.showsRadio && !isOffline,
+            page: isOffline ? nil : extras.page,
+            concerts: isOffline ? nil : extras.concerts
         )
         .environment(\.artistFollowAction, follow)
         .environment(\.onPhoneIndex, onPhone)
@@ -120,6 +123,19 @@ struct ArtistView: View {
         .reloadsWhenShownAgain {
             guard openedSource == source else { return }
             await load(connection: connection, source: source, isOffline: isOffline)
+        }
+        .task(id: ArtistExtrasRequest(
+            artistID: summary.id, source: source, isOffline: isOffline,
+            artistPages: accounts.currentCapabilities?.supports(.artistPages) == true,
+            concerts: accounts.currentCapabilities?.supports(.concerts) == true
+        )) {
+            let request = ArtistExtrasRequest(
+                artistID: summary.id, source: source, isOffline: isOffline,
+                artistPages: accounts.currentCapabilities?.supports(.artistPages) == true,
+                concerts: accounts.currentCapabilities?.supports(.concerts) == true
+            )
+            guard request.artistPages || request.concerts else { return }
+            await extras.load(request, connection: connection?.jellyfin, capabilities: accounts.currentCapabilities)
         }
         .task(id: ArtistLoad(source: source, isOffline: isOffline)) {
             await AccountResponseCache.shared.use(accounts)

@@ -21,6 +21,10 @@ struct ArtistContent: View {
     let showAlbums: @MainActor () -> Void
     let retry: @MainActor @Sendable () async -> Void
     var supportsRadio = true
+    /// Allstarr's artist page: singles and EPs apart from the albums, what the artist appears on, similar artists.
+    var page: AllstarrArtistPage?
+    /// The artist's upcoming concerts, where allstarr has them.
+    var concerts: AllstarrArtistConcerts?
     @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -101,16 +105,29 @@ struct ArtistContent: View {
                                 .frame(maxWidth: readingContentWidth)
                                 .revealSlot(0)
                         }
+                        if let concerts {
+                            ArtistOnTourRow(artist: artist, concerts: concerts)
+                                .padding(.horizontal, SongbirdSpacing.page)
+                                .padding(.top, 12)
+                                .frame(maxWidth: readingContentWidth)
+                                .transition(.opacity)
+                        }
                         if !detail.topSongs.isEmpty {
                             topSongs(detail)
                                 .padding(.top, 16)
                                 .frame(maxWidth: readingContentWidth)
                         }
-                        if !detail.albums.isEmpty {
+                        if !shownAlbums(detail).isEmpty {
                             albums(detail)
                                 .padding(.top, 16)
                                 .phoneLandscapeReadingWidth()
                                 .revealSlot(7)
+                        }
+                        if let page, page.hasShelves {
+                            ArtistPageShelves(page: page)
+                                .padding(.top, 16)
+                                .phoneLandscapeReadingWidth()
+                                .transition(.opacity)
                         }
                         if detail.latestRelease == nil, detail.topSongs.isEmpty, detail.albums.isEmpty, !isLoading {
                             // A page with nothing on it is a dead end: a song's artist can be one the server
@@ -421,6 +438,15 @@ struct ArtistContent: View {
         }
     }
 
+    /// With allstarr's page, Albums holds only albums (the page's own list, services' included); singles, EPs and
+    /// releases led by others move to their own shelves. Without it, the media server's list as it is.
+    private func shownAlbums(_ detail: ArtistDetail) -> [AlbumSummary] {
+        guard let page else { return detail.albums }
+        if !page.albums.isEmpty { return page.albums }
+        let elsewhere = Set((page.singles + page.appearsOn).map(\.id))
+        return detail.albums.filter { !elsewhere.contains($0.id) }
+    }
+
     private func albums(_ detail: ArtistDetail) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             // The name opens every album and carries the arrow, as a section does on Home and For You.
@@ -433,7 +459,7 @@ struct ArtistContent: View {
                     alignment: .leading,
                     spacing: AlbumGrid.rowSpacing
                 ) {
-                    ForEach(detail.albums) { album in
+                    ForEach(shownAlbums(detail)) { album in
                         NavigationLink(value: AnyHashable(album)) { AlbumTile(album: album) }
                             .buttonStyle(.plain)
                             .albumContextMenu(album)
@@ -446,7 +472,7 @@ struct ArtistContent: View {
             } else {
                 ScrollView(.horizontal) {
                     LazyHStack(alignment: .top, spacing: 12) {
-                        ForEach(detail.albums) { album in
+                        ForEach(shownAlbums(detail)) { album in
                             NavigationLink(value: AnyHashable(album)) {
                                 // Title and year under the cover, as on a tablet and on every other shelf.
                                 AlbumShelfTile(

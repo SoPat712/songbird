@@ -21,8 +21,21 @@ func searchDisplayHits(results: SearchResults?, sections: RankedSearchSections?)
 /// proposal stands; partial song matches never displace it. Whatever comes out of that is shown only when it is a
 /// sure match for what was typed (`searchIsSureMatch`); otherwise there is no top result.
 func searchTopResult(query: String, proposed: SearchHit?, hits: [SearchHit]) -> SearchHit? {
+    // A pasted link names one song, album or artist, and the server answers with it; its words are in no name.
+    if searchIsLink(query) { return proposed ?? hits.first }
     guard let top = searchPreferredResult(query: query, proposed: proposed, hits: hits) else { return nil }
     return searchIsSureMatch(top, for: query) ? top : nil
+}
+
+/// Whether the search is one streaming-service link (Spotify, Apple Music, Deezer, Tidal, Qobuz, YouTube Music), which
+/// allstarr answers with the song, album or artist it names.
+func searchIsLink(_ query: String) -> Bool {
+    let text = query.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !text.contains(where: \.isWhitespace), let url = URL(string: text),
+          url.scheme == "https" || url.scheme == "http", let host = url.host()?.lowercased() else { return false }
+    let services = ["spotify.com", "spotify.link", "music.apple.com", "deezer.com", "deezer.page.link", "tidal.com",
+                    "qobuz.com", "music.youtube.com", "youtube.com", "youtu.be"]
+    return services.contains { host == $0 || host.hasSuffix("." + $0) }
 }
 
 /// Whether every word typed is in the result's own names: its title or name, its artist, and for a song its album.

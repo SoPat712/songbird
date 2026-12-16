@@ -294,7 +294,7 @@ private struct RankedSearchRows: View {
                 if let top = lead?.result {
                     SearchTopResult(
                         hit: top, provider: provider(top), isLoading: playingID == top.id,
-                        open: { open(top) }, play: { play(top) }
+                        open: { open(top) }, play: { play(top) }, fromLink: searchIsLink(query)
                     )
                     .padding(.horizontal, 16)
                     .padding(.top, 6)
@@ -419,7 +419,11 @@ private struct RankedSearchRows: View {
 
     private func sectionHeader(_ scope: SearchFilter) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
-            SectionHeading(title: scope.title, size: .detail)
+            // Under the item a pasted link names, the rest are other versions of it.
+            SectionHeading(
+                title: searchIsLink(query) && filter == .all && scope == .songs ? String(localized: "Other versions") : scope.title,
+                size: .detail
+            )
             Spacer(minLength: 0)
             SectionHeadingAction(
                 title: String(localized: "See all"), spokenTitle: String(localized: "See all \(scope.title)")

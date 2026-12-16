@@ -155,7 +155,11 @@ struct SearchTopResult: View {
     let open: @MainActor () -> Void
     let play: @MainActor () -> Void
     var previewPalette: ArtworkPalette? = nil
+    /// The search was a pasted link, and this is what it names.
+    var fromLink = false
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    private var label: String { fromLink ? hit.searchLinkLabel : hit.searchTopLabel }
 
     var body: some View {
         SearchArtworkCard(artworkURL: hit.searchArtworkURL, previewPalette: previewPalette) { foreground in
@@ -172,7 +176,7 @@ struct SearchTopResult: View {
                         .frame(width: 44, height: 44)
                         .accessibilityHidden(true)
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(hit.searchTopLabel)
+                            Text(label)
                                 .font(.caption2.weight(.heavy))
                                 .tracking(0.8)
                                 .foregroundStyle(foreground.opacity(0.8))
@@ -207,7 +211,7 @@ struct SearchTopResult: View {
             .foregroundStyle(foreground)
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(hit.searchTopLabel), \(hit.displaySearchTitle), \(hit.displaySearchSubtitle)")
+        .accessibilityLabel("\(label), \(hit.displaySearchTitle), \(hit.displaySearchSubtitle)")
         .accessibilityValue(isLoading ? String(localized: "Loading") : hit.searchSourceLabel(provider))
         .accessibilityAddTraits(.isButton)
         .accessibilityAction { open() }
@@ -318,6 +322,15 @@ extension SearchHit {
         case .album(let album): !album.id.hasPrefix("ext-")
         case .artist(let artist): !artist.id.hasPrefix("ext-")
         case .playlist(let playlist): !playlist.id.hasPrefix("ext-")
+        }
+    }
+
+    var searchLinkLabel: String {
+        switch self {
+        case .song: String(localized: "FROM YOUR LINK · SONG")
+        case .album: String(localized: "FROM YOUR LINK · ALBUM")
+        case .artist: String(localized: "FROM YOUR LINK · ARTIST")
+        case .playlist: String(localized: "FROM YOUR LINK · PLAYLIST")
         }
     }
 

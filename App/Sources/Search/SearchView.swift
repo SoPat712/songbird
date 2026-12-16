@@ -92,7 +92,14 @@ private struct SearchAccountView: View {
                         isSearchPresented = true
                     },
                     showsTitle: query.isEmpty,
-                    showsDecades: !OfflinePages.isOffline(accounts: accounts)
+                    showsDecades: !OfflinePages.isOffline(accounts: accounts),
+                    supportsLinks: accounts.currentCapabilities?.supports(.searchLinks) == true
+                        && !OfflinePages.isOffline(accounts: accounts),
+                    pasteLink: { link in
+                        filter = .all
+                        query = link
+                        isSearchPresented = true
+                    }
                 )
             } else {
                 SearchResultsContent(

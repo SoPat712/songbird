@@ -2,6 +2,7 @@ import SongbirdModels
 import DesignSystem
 import ServerKit
 import SwiftUI
+import UniformTypeIdentifiers
 
 struct SearchStartContent: View {
     let recent: [SearchRecent]
@@ -18,6 +19,14 @@ struct SearchStartContent: View {
     var showsTitle = true
     /// Offline a decade's page can only fail: it is asked of the server, and downloads keep no year to list by.
     var showsDecades = true
+    /// The server opens what a pasted streaming-service link names.
+    var supportsLinks = false
+    /// Searches for a link pasted from the clipboard.
+    var pasteLink: @MainActor (String) -> Void = { _ in }
+    /// Whether the clipboard holds a link, as a link or as text that is one. Asking only whether it does shows no
+    /// "Allow paste?" prompt; the link itself is read through the system's own Paste button.
+    @State private var clipboardHasLink = UIPasteboard.general.hasURLs
+    @Environment(\.scenePhase) private var scenePhase
     @Environment(\.usesTabletLayout) private var usesTabletLayout
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @ScaledMetric(relativeTo: .subheadline) private var chipFontSize = 14
@@ -26,8 +35,25 @@ struct SearchStartContent: View {
     @AppStorage("search.hidesLyricsTip") private var hidesLyricsTip = false
 
     var body: some View {
+        content
+            .task(id: scenePhase) {
+                guard scenePhase == .active else { return }
+                await checkClipboard()
+            }
+            .onReceive(NotificationCenter.default.publisher(for: UIPasteboard.changedNotification)) { _ in
+                Task { await checkClipboard() }
+            }
+            .animation(.snappy, value: clipboardHasLink)
+    }
+
+    private var content: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
+                if supportsLinks, clipboardHasLink {
+                    pasteLinkCard
+                        .padding(.horizontal, SongbirdSpacing.page)
+                        .transition(.opacity)
+                }
                 if supportsLyricsSearch, !hidesLyricsTip {
                     lyricsCard
                         .padding(.horizontal, SongbirdSpacing.page)
@@ -96,6 +122,68 @@ struct SearchStartContent: View {
             .accessibilityLabel("Hide this tip")
         }
         .background(Color(.secondarySystemBackground), in: .rect(cornerRadius: SongbirdRadius.card))
+    }
+
+    private var pasteLinkCard: some View {
+        HStack(spacing: 12) {
+            Image(systemName: "link")
+                .font(.title3.weight(.semibold))
+                .foregroundStyle(SongbirdColor.onAccent)
+                .frame(width: 36, height: 36)
+                .background(SongbirdColor.accent, in: .rect(cornerRadius: SongbirdRadius.coverRow))
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 0) {
+                Text("You copied a link")
+                    .font(.subheadline.weight(.semibold))
+                Text("Paste it to open the song, album or artist it names.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            // A link copied from a share sheet is a link; one copied out of a message is text.
+            PasteButton(supportedContentTypes: [.url, .plainText]) { providers in
+                guard let provider = providers.first else { return }
+                Task { @MainActor in
+                    if let link = await Self.link(from: provider) { pasteLink(link) }
+                }
+            }
+            .labelStyle(.titleAndIcon)
+            .buttonBorderShape(.capsule)
+            .tint(SongbirdColor.accent)
+        }
+        .padding(.leading, 14)
+        .padding(.trailing, 10)
+        .padding(.vertical, 12)
+        .background(Color(.secondarySystemBackground), in: .rect(cornerRadius: SongbirdRadius.card))
+    }
+
+    private func checkClipboard() async {
+        guard supportsLinks else { return }
+        let pasteboard = UIPasteboard.general
+        if pasteboard.hasURLs {
+            clipboardHasLink = true
+        } else if pasteboard.hasStrings,
+                  let found = try? await pasteboard.detectedPatterns(for: [\UIPasteboard.DetectedValues.probableWebURL]) {
+            clipboardHasLink = !found.isEmpty
+        } else {
+            clipboardHasLink = false
+        }
+    }
+
+    private static func link(from provider: NSItemProvider) async -> String? {
+        if provider.canLoadObject(ofClass: URL.self) {
+            let url = await withCheckedContinuation { (done: CheckedContinuation<URL?, Never>) in
+                _ = provider.loadObject(ofClass: URL.self) { url, _ in done.resume(returning: url) }
+            }
+            if let url { return url.absoluteString }
+        }
+        guard provider.canLoadObject(ofClass: String.self) else { return nil }
+        let text = await withCheckedContinuation { (done: CheckedContinuation<String?, Never>) in
+            _ = provider.loadObject(ofClass: String.self) { text, _ in done.resume(returning: text) }
+        }
+        let trimmed = text?.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.flatMap { $0.isEmpty ? nil : $0 }
     }
 
     private var lyricsTipButton: some View {
