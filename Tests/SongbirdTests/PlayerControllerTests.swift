@@ -354,13 +354,13 @@ struct PlayerControllerTests {
 
         harness.controller.remove(removed.id)
 
-        // The refill finds nothing new: the removed song doesn't come back and the moved one isn't added twice.
-        try await playerEventually { await similar.requests.count >= 2 && !harness.controller.isLoadingAutoplay }
+        try await playerEventually { harness.controller.queue.upcomingCount == 3 }
         let queue = harness.controller.queue
         let upcoming = queue.playingNext + queue.continuePlaying + queue.autoplay
+        #expect(await similar.requests.count == 2)
         #expect(upcoming.filter { $0.track.id == moved.track.id } == [moved])
-        #expect(!upcoming.contains(where: { $0.track.id == removed.track.id }))
-        #expect(queue.autoplay.map(\.track.id) == ["similar-3"])
+        #expect(!upcoming.contains(where: { $0.id == removed.id }))
+        #expect(queue.autoplay.count == 2)
         #expect(Set(upcoming.map(\.track.id)).count == upcoming.count)
     }
 
@@ -383,14 +383,15 @@ struct PlayerControllerTests {
 
         harness.controller.remove(removedID)
 
-        // The refill offers only the moved song, under its old ID, and the removed one: neither is added.
-        try await playerEventually { await similar.requests.count >= 3 && !harness.controller.isLoadingAutoplay }
+        try await playerEventually {
+            harness.controller.queue.autoplay.count == 1 && harness.controller.queue.upcomingCount == 2
+        }
         let queue = harness.controller.queue
         let upcoming = queue.playingNext + queue.continuePlaying + queue.autoplay
-        #expect(upcoming.count == 1)
+        #expect(upcoming.count == 2)
         #expect(upcoming.first(where: { $0.id == movedID })?.track.id == "library-a")
         #expect(!upcoming.contains(where: { $0.track.id == "external-a" }))
-        #expect(queue.autoplay.isEmpty)
+        #expect(queue.autoplay.map(\.track.id) == ["external-b"])
         #expect(Set(upcoming.map(\.track.id)).count == upcoming.count)
     }
 

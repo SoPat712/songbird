@@ -20,17 +20,18 @@ struct AutoplayPicksTests {
         #expect(blended.map(\.id) == ["a", "shared", "b", "c"])
     }
 
-    @Test func removedSongsNeverComeBackAndPlayedOnesOnlyWhenTooFewAreLeft() {
+    @Test func removedSongsComeBackLastAndPlayedOnesOnlyWhenTooFewAreLeft() {
         var picks = AutoplayPicks()
         picks.noteRemoval(of: track("removed"), id: "removed")
         let suggestions = ["removed", "played", "new-1", "new-2"].map { track($0) }
-        #expect(picks.choose(suggestions, played: ["played"], renewing: false, minimum: 2).map(\.id) == ["new-1", "new-2"])
+        #expect(picks.choose(suggestions, played: ["played"], renewing: false, minimum: 2).map(\.id)
+            == ["new-1", "new-2", "removed"])
         // Too few new songs: one played long enough ago may return, one of the last 30 played may not.
         let older = (0..<30).map { "recent-\($0)" }
-        #expect(picks.choose(suggestions, played: ["played"] + older, renewing: false, minimum: 3).map(\.id)
-            == ["new-1", "new-2", "played"])
-        #expect(picks.choose(suggestions, played: older + ["played"], renewing: false, minimum: 3).map(\.id)
-            == ["new-1", "new-2"])
+        #expect(picks.choose(suggestions, played: ["played"] + older, renewing: false, minimum: 4).map(\.id)
+            == ["new-1", "new-2", "played", "removed"])
+        #expect(picks.choose(suggestions, played: older + ["played"], renewing: false, minimum: 4).map(\.id)
+            == ["new-1", "new-2", "removed"])
     }
 
     @Test func aFreshListPutsAnArtistTakenOutTwiceLast() {
@@ -42,7 +43,7 @@ struct AutoplayPicksTests {
         #expect(picks.choose(suggestions, played: [], renewing: true).map(\.id) == ["y-1", "x-3"])
     }
 
-    @Test func aSongTakenOutOfAutoplayIsLeftOutOfTheFreshList() async throws {
+    @Test func aSongTakenOutOfAutoplayGoesAfterTheRestOfTheFreshList() async throws {
         let first = track("first", seconds: 200)
         let recommendations = (1...40).map { track("similar-\($0)") }
         let similar = PlayerTestSimilarTracks(result: recommendations)

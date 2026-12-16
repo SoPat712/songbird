@@ -173,7 +173,7 @@ public final class PlayerController {
     @ObservationIgnored private var lastAutoplayRequest: AutoplayRequest?
     /// Songs the next Autoplay request leaves out: the list it replaces (`renewAutoplay`).
     @ObservationIgnored private var autoplayExclusions: Set<String> = []
-    /// Songs taken out of Autoplay since playback last started from something new.
+    /// Songs taken out of Autoplay since playback last started from something new: they come back only after the rest.
     @ObservationIgnored private var autoplayPicks = AutoplayPicks()
     @ObservationIgnored private var pendingAutoplayContinuation: UUID?
     @ObservationIgnored private var savedQueues: [UUID: PlayerSavedQueue] = [:]
@@ -1103,8 +1103,8 @@ public final class PlayerController {
     func remove(_ entryIDs: Set<UUID>) {
         if deferUntilQueueRestored({ $0.remove(entryIDs) }) { return }
         guard (queue.playingNext + queue.continuePlaying + queue.autoplay).contains(where: { entryIDs.contains($0.id) }) else { return }
-        // A song taken out of Autoplay never comes back in this queue and shapes the next fresh list; the rest of
-        // the list stays as it is.
+        // A song taken out of Autoplay comes back only after the rest until playback starts from something new, and
+        // shapes the next fresh list; the rest of the list stays as it is.
         for entry in queue.autoplay where entryIDs.contains(entry.id) {
             autoplayPicks.noteRemoval(of: entry.track, id: libraryTrackIDs[entry.track.id] ?? entry.track.id)
         }
@@ -1949,13 +1949,13 @@ public final class PlayerController {
         return seeds
     }
 
-    /// What a server that takes exclusions should never return: songs the listener took out, the list a fresh one
-    /// replaces, and the last 30 played. Older plays stay allowed, so a small library still has something to offer.
+    /// What a server that takes exclusions should never return: the list a fresh one replaces and the last 30
+    /// played. Older plays stay allowed, so a small library still has something to offer. Songs the listener took
+    /// out aren't sent: they may come back, after the rest (`AutoplayPicks.choose`).
     private func autoplayExclusionHints(replacing exclusions: Set<String>) -> [String] {
         let played = queue.history.suffix(30).reversed().map { libraryTrackIDs[$0.track.id] ?? $0.track.id }
         var seen: Set<String> = []
-        return (autoplayPicks.removed.sorted() + exclusions.sorted() + played)
-            .filter { seen.insert($0).inserted }.prefix(200).map { $0 }
+        return (exclusions.sorted() + played).filter { seen.insert($0).inserted }.prefix(200).map { $0 }
     }
 
     private func cancelAutoplay() {

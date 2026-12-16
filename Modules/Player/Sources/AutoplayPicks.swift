@@ -2,9 +2,9 @@ import SongbirdModels
 
 /// How Autoplay turns the server's suggestions into the songs it adds: what it leaves out, and, for a fresh list the
 /// listener asked for, how suggestions for several recent songs are blended. Removing a song doesn't rebuild the
-/// list; it only shapes what Autoplay adds later.
+/// list; it only shapes what Autoplay adds later, and only until playback starts from something new.
 struct AutoplayPicks {
-    /// Songs taken out of Autoplay, by library identity. They are never offered again in this queue.
+    /// Songs taken out of Autoplay, by library identity. They may come back, but after everything else.
     private(set) var removed: Set<String> = []
     /// How many songs by each artist were taken out. An artist taken out twice goes to the end of a fresh list.
     private(set) var removedArtists: [String: Int] = [:]
@@ -39,21 +39,23 @@ struct AutoplayPicks {
         }.map(\.track)
     }
 
-    /// The songs to add, from suggestions already keyed by library identity: never a removed song, and a played
-    /// one only when too few unplayed ones are left (a small library runs out), and then none of the last 30
-    /// played. A fresh list the listener asked for puts artists they took out twice last.
+    /// The songs to add, from suggestions already keyed by library identity: a played one only when too few
+    /// unplayed ones are left (a small library runs out), and then none of the last 30 played. Songs taken out go
+    /// after the rest rather than away, and a fresh list the listener asked for also puts artists they took out
+    /// twice after the rest.
     func choose(
         _ suggestions: [PlayableTrack], played: [String], renewing: Bool, minimum: Int = 5
     ) -> [PlayableTrack] {
-        let kept = suggestions.filter { !removed.contains($0.id) }
         let playedIDs = Set(played)
-        var picks = kept.filter { !playedIDs.contains($0.id) }
+        var picks = suggestions.filter { !playedIDs.contains($0.id) }
         if picks.count < minimum {
             let recent = Set(played.suffix(30))
-            picks += kept.filter { playedIDs.contains($0.id) && !recent.contains($0.id) }
+            picks += suggestions.filter { playedIDs.contains($0.id) && !recent.contains($0.id) }
         }
-        let demoted = Set(removedArtists.filter { $0.value >= 2 }.keys)
-        guard renewing, !demoted.isEmpty else { return picks }
-        return picks.filter { !demoted.contains(Self.artistKey($0)) } + picks.filter { demoted.contains(Self.artistKey($0)) }
+        let demotedArtists = renewing ? Set(removedArtists.filter { $0.value >= 2 }.keys) : []
+        let isDemoted = { (track: PlayableTrack) in
+            removed.contains(track.id) || demotedArtists.contains(Self.artistKey(track))
+        }
+        return picks.filter { !isDemoted($0) } + picks.filter(isDemoted)
     }
 }
