@@ -45,6 +45,11 @@ public extension JellyfinLibrary {
         return recommendationTracks(try response.ok.body.json.items ?? [], excluding: itemId, limit: limit)
     }
 
+    func autoplayTracks(to itemId: String, limit: Int, seeds: [String], exclude: [String]) async throws -> [PlayableTrack] {
+        guard connection.isAllstarr else { return try await similarTracks(to: itemId, limit: limit) }
+        return try await freshAllstarrAutoplay(to: itemId, limit: limit, seeds: seeds, exclude: exclude)
+    }
+
     private func instantMix(
         from seed: String, count: Int32, excluding itemId: String, limit: Int
     ) async throws -> [PlayableTrack] {

@@ -68,6 +68,9 @@ public protocol MusicLibraryBrowsing: Sendable {
     func albumGain(for track: PlayableTrack, cachedOnly: Bool) async throws -> Float?
     /// Returns similar library songs, or an empty list when unsupported.
     func similarTracks(to itemId: String, limit: Int) async throws -> [PlayableTrack]
+    /// Autoplay's songs, drawing also on `seeds` (the listener's last few songs) and never returning `exclude`, where
+    /// the server can; others answer as `similarTracks(to:limit:)` and the caller blends and filters itself.
+    func autoplayTracks(to itemId: String, limit: Int, seeds: [String], exclude: [String]) async throws -> [PlayableTrack]
     /// Returns similar library albums, or an empty list when unsupported.
     func similarAlbums(to albumId: String, limit: Int) async throws -> [AlbumSummary]
 }
@@ -126,6 +129,10 @@ public extension MusicLibraryBrowsing {
     /// Resolves album gain, allowing a request for missing metadata.
     func albumGain(for track: PlayableTrack) async throws -> Float? {
         try await albumGain(for: track, cachedOnly: false)
+    }
+
+    func autoplayTracks(to itemId: String, limit: Int, seeds: [String], exclude: [String]) async throws -> [PlayableTrack] {
+        try await similarTracks(to: itemId, limit: limit)
     }
 
     /// Returns up to twenty similar songs.

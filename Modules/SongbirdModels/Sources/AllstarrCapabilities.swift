@@ -227,5 +227,8 @@ public struct AllstarrCapabilities: Hashable, Codable, Sendable {
         /// A play heard earlier, such as offline, sent as one play dated when it was heard
         /// (`POST /allstarr/v1/me/plays`).
         case datedPlays
+        /// Autoplay takes the listener's last few songs as extra seeds and songs never to return
+        /// (`GET /allstarr/v1/tracks/{id}/autoplay?seed=&exclude=`).
+        case autoplaySeeds
     }
 }

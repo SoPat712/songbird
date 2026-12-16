@@ -154,6 +154,8 @@ public final class PlayerController {
     @ObservationIgnored private var lastCrossfadeLength: Double = 4
     @ObservationIgnored private var reporter: (any PlaybackReporting)?
     @ObservationIgnored private var similarTracks: (@Sendable (String, Int) async throws -> [PlayableTrack])?
+    /// Autoplay with the listener's recent songs as extra seeds and songs never to return, for a server that takes them.
+    @ObservationIgnored private var autoplayTracks: (@Sendable (String, Int, [String], [String]) async throws -> [PlayableTrack])?
     @ObservationIgnored private var reportSession: PlayerReportSession?
     @ObservationIgnored private var reportTask: Task<Void, Never>?
     @ObservationIgnored private var persistenceTask: Task<Void, Never>?
@@ -1871,18 +1873,27 @@ public final class PlayerController {
         let exclusions = autoplayExclusions
         autoplayExclusions = []
         let renewing = !exclusions.isEmpty
-        // A fresh list the listener asked for draws on the last few songs, not only the playing one.
-        let seeds = renewing ? recentAutoplaySeeds(after: entry) : [entry.track.id]
+        let recent = recentAutoplaySeeds(after: entry)
+        // A server that takes seeds blends the last few songs itself and leaves out what the listener removed, in
+        // one request. Elsewhere a fresh list the listener asked for blends them here, one request per song.
+        let serverAutoplay = accounts?.currentServerKind == .allstarr
+            && accounts?.currentCapabilities?.supports(.autoplaySeeds) == true ? autoplayTracks : nil
+        let seeds = serverAutoplay == nil && renewing ? recent : [entry.track.id]
+        let exclude = serverAutoplay == nil ? [] : autoplayExclusionHints(replacing: exclusions)
         autoplayTask = Task { [weak self] in
             // A renewed list asks for more, so enough are left once the songs it replaces are taken out.
             let limit = renewing ? 40 : 20
-            let lists = await withTaskGroup(of: (Int, [PlayableTrack]?).self) { group in
-                for (index, seed) in seeds.enumerated() {
-                    group.addTask { (index, try? await similarTracks(seed, limit)) }
+            let lists: [[PlayableTrack]?] = if let serverAutoplay {
+                [try? await serverAutoplay(entry.track.id, limit, Array(recent.dropFirst()), exclude)]
+            } else {
+                await withTaskGroup(of: (Int, [PlayableTrack]?).self) { group in
+                    for (index, seed) in seeds.enumerated() {
+                        group.addTask { (index, try? await similarTracks(seed, limit)) }
+                    }
+                    var lists = [[PlayableTrack]?](repeating: nil, count: seeds.count)
+                    for await (index, list) in group { lists[index] = list }
+                    return lists
                 }
-                var lists = [[PlayableTrack]?](repeating: nil, count: seeds.count)
-                for await (index, list) in group { lists[index] = list }
-                return lists
             }
             guard let self, self.autoplayRequestId == requestId else { return }
             self.autoplayTask = nil
@@ -1936,6 +1947,15 @@ public final class PlayerController {
             if seen.insert(libraryTrackIDs[past.track.id] ?? past.track.id).inserted { seeds.append(past.track.id) }
         }
         return seeds
+    }
+
+    /// What a server that takes exclusions should never return: songs the listener took out, the list a fresh one
+    /// replaces, and the last 30 played. Older plays stay allowed, so a small library still has something to offer.
+    private func autoplayExclusionHints(replacing exclusions: Set<String>) -> [String] {
+        let played = queue.history.suffix(30).reversed().map { libraryTrackIDs[$0.track.id] ?? $0.track.id }
+        var seen: Set<String> = []
+        return (autoplayPicks.removed.sorted() + exclusions.sorted() + played)
+            .filter { seen.insert($0).inserted }.prefix(200).map { $0 }
     }
 
     private func cancelAutoplay() {
@@ -2244,11 +2264,15 @@ public final class PlayerController {
                 ?? connection.musicPlaybackReporter()
             let library = connection.musicLibrary
             similarTracks = { itemId, limit in try await library.similarTracks(to: itemId, limit: limit) }
+            autoplayTracks = { itemId, limit, seeds, exclude in
+                try await library.autoplayTracks(to: itemId, limit: limit, seeds: seeds, exclude: exclude)
+            }
         } else {
             // Opened with no connection, the account has no server to report to yet. What is played from the phone
             // is kept all the same, or a flight's listening would never reach the listener's history.
             reporter = DownloadManager.shared.playbackReporterKeepingPlays(accountId: snapshot.0)
             similarTracks = nil
+            autoplayTracks = nil
         }
         updateSystemControls()
     }

@@ -267,8 +267,10 @@ extension AllstarrService {
 
 // Autoplay generations have their own resource and never share the reusable facts/lyrics batch.
 extension JellyfinLibrary {
+    /// `seeds` and `exclude` go with every page of one cursor, as the server's order depends on them; the server allows
+    /// 3 seeds and 200 exclusions.
     func freshAllstarrAutoplay(
-        to itemId: String, limit: Int, session: URLSession = .api
+        to itemId: String, limit: Int, seeds: [String] = [], exclude: [String] = [], session: URLSession = .api
     ) async throws -> [PlayableTrack] {
         guard limit > 0 else { return [] }
         var tracks: [PlayableTrack] = []
@@ -285,6 +287,8 @@ extension JellyfinLibrary {
         for _ in 0..<4 {
             var query = [URLQueryItem(name: "limit", value: String(min(50, limit - tracks.count)))]
             if let cursor { query.append(URLQueryItem(name: "cursor", value: cursor)) }
+            query += seeds.filter { !$0.isEmpty && $0 != itemId }.prefix(3).map { URLQueryItem(name: "seed", value: $0) }
+            query += exclude.filter { !$0.isEmpty }.prefix(200).map { URLQueryItem(name: "exclude", value: $0) }
             let url = try connection.url(path: ["allstarr", "v1", "tracks", itemId, "autoplay"], query: query)
             var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 20)
             for (name, value) in connection.headers { request.setValue(value, forHTTPHeaderField: name) }

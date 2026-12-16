@@ -60,6 +60,33 @@ struct AllstarrNowPlayingBatchTests {
         #expect(tracks.map(\.id) == ["autoplay", "unplayed"])
     }
 
+    @Test func autoplaySendsTheSameSeedsAndExclusionsWithEveryPage() async throws {
+        let queries = Mutex<[[URLQueryItem]]>([])
+        let server = ServerTestSession { request in
+            let url = try #require(request.url)
+            let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+            queries.withLock { $0.append(items) }
+            if !items.contains(where: { $0.name == "cursor" }) {
+                return (try response(for: request, status: 200), Data(#"{"tracks":[],"next":"page-two"}"#.utf8))
+            }
+            let fixture = try JSONSerialization.jsonObject(with: Data(trackBody(itemId: "seed", malformedLyrics: false).utf8)) as! [String: Any]
+            let views = fixture["views"] as! [String: Any]
+            return (try response(for: request, status: 200), try JSONSerialization.data(withJSONObject: views["autoplay"]!))
+        }
+        defer { withExtendedLifetime(server) {} }
+        let library = JellyfinLibrary(connection: nowPlayingConnection(server))
+        // The main song is never sent again as a seed, empty ids never go, and at most 3 seeds go.
+        _ = try await library.freshAllstarrAutoplay(
+            to: "seed", limit: 20, seeds: ["seed", "a", "", "b", "c", "d"], exclude: ["x", "", "y"], session: server.session
+        )
+        let sent = queries.withLock { $0 }
+        #expect(sent.count == 2)
+        for items in sent {
+            #expect(items.filter { $0.name == "seed" }.map(\.value) == ["a", "b", "c"])
+            #expect(items.filter { $0.name == "exclude" }.map(\.value) == ["x", "y"])
+        }
+    }
+
     @Test func autoplayFollowsAnEmptyPartialPageWithoutChangingItsSeed() async throws {
         let cursors = Mutex<[String?]>([])
         let server = ServerTestSession { request in
