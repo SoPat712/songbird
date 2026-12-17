@@ -41,6 +41,7 @@ public final class KaraokeControlsState {
     @ObservationIgnored private weak var player: PlayerController?
     @ObservationIgnored private let preparationFailed: Bool
     @ObservationIgnored private var didWarmUp = false
+    @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private var isTouching = false
     @ObservationIgnored private var hideTask: Task<Void, Never>?
     @ObservationIgnored private var failureTask: Task<Void, Never>?
@@ -52,8 +53,12 @@ public final class KaraokeControlsState {
 
     /// Creates a session control; omitting the player produces a silent preview. `sourceCount` is four, or six for a
     /// model that also separates guitar and piano.
-    public init(player: PlayerController? = nil, modelAvailable: Bool = false, preparationFailed: Bool = false, sourceCount: Int = 4) {
+    public init(
+        player: PlayerController? = nil, modelAvailable: Bool = false, preparationFailed: Bool = false,
+        sourceCount: Int = 4, defaults: UserDefaults = .standard
+    ) {
         self.player = player
+        self.defaults = defaults
         self.modelAvailable = modelAvailable
         self.preparationFailed = preparationFailed
         stems = sourceCount >= 6 ? KaraokeStem.allCases : [.vocals, .drums, .bass, .other]
@@ -131,9 +136,16 @@ public final class KaraokeControlsState {
         if isOn { player?.karaoke = levels }
     }
 
-    /// Starts cold work once, when the lyrics first reach the stage.
+    /// Set the first time karaoke is turned on, and kept.
+    public static let everUsedKey = "karaoke.everUsed"
+
+    /// Whether karaoke has ever been turned on here. Until then the model is not warmed: loading it runs it on the GPU,
+    /// which costs battery and writes the GPU's caches (about a gigabyte a day) for people who never sing along.
+    public var everUsed: Bool { defaults.bool(forKey: Self.everUsedKey) }
+
+    /// Starts cold work once, when the lyrics first reach the stage, for listeners who have used karaoke before.
     public func lyricsDidAppear() {
-        guard modelAvailable, !preparationFailed, !didWarmUp else { return }
+        guard modelAvailable, !preparationFailed, !didWarmUp, everUsed else { return }
         didWarmUp = true
         player?.warmUpKaraokeModel()
     }
@@ -238,6 +250,7 @@ public final class KaraokeControlsState {
         failureTask?.cancel()
         if !isOn {
             isOn = true
+            if !everUsed { defaults.set(true, forKey: Self.everUsedKey) }
             player?.karaoke = levels
         }
         // The mic shows progress in the output row until the model is ready to open the mixer.

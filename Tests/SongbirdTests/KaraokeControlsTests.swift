@@ -237,6 +237,16 @@ struct KaraokeControlsTests {
         controls.tapMicrophone()
     }
 
+    @Test func theModelWarmsUpOnlyAfterKaraokeWasFirstUsed() throws {
+        let defaults = try #require(UserDefaults(suiteName: "karaoke-ever-used-\(UUID().uuidString)"))
+        let controls = KaraokeControlsState(modelAvailable: true, defaults: defaults)
+        #expect(!controls.everUsed)
+        controls.lyricsDidAppear()
+        controls.tapMicrophone()
+        #expect(controls.everUsed)
+        #expect(KaraokeControlsState(modelAvailable: true, defaults: defaults).everUsed)
+    }
+
     @Test func failedPreparationShowsAnErrorAndLeavesKaraokeOff() throws {
         let fixture = try PlayerRegressionFixture()
         defer { fixture.cleanUp() }
