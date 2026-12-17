@@ -453,7 +453,9 @@ final class LyricsStageModel {
     func follow(firstRow: Int, lastRow: Int, at time: TimeInterval, motion: Motion) {
         guard time.isFinite, rows.indices.contains(firstRow) else { return }
         advance(to: time)
-        absorbPan(addingVelocity: currentPanVelocity(at: time))
+        // A follow stops a coasting throw where it is and springs back from rest. Handed the throw's speed, the lines
+        // kept sliding away for a moment after Back to current line was tapped before they turned back.
+        absorbPan()
         interaction = .idle
         isBrowsing = false
         let last = max(firstRow, min(rows.count - 1, lastRow))
@@ -771,9 +773,9 @@ final class LyricsStageModel {
         }
     }
 
-    private func absorbPan(addingVelocity velocity: Double = 0) {
-        guard panTranslation != 0 || velocity != 0 else { return }
-        for index in rows.indices { rows[index].y.translate(by: panTranslation, addingVelocity: velocity) }
+    private func absorbPan() {
+        guard panTranslation != 0 else { return }
+        for index in rows.indices { rows[index].y.translate(by: panTranslation, addingVelocity: 0) }
         panTranslation = 0
     }
 
@@ -804,16 +806,6 @@ final class LyricsStageModel {
         guard excess > 0 else { return 1 }
         let denominator = 1 + 0.55 * excess / Double(rubberBandDimension)
         return 0.55 / (denominator * denominator)
-    }
-
-    private func currentPanVelocity(at time: TimeInterval) -> Double {
-        switch interaction {
-        case .idle: 0
-        case .dragging: dragVelocity
-        case .momentum:
-            Self.momentum(velocity: momentumInitialVelocity, elapsed: max(0, time - momentumStartTime)).velocity
-        case .returning: returnSpring.velocity
-        }
     }
 
     private func startMomentum(velocity: Double, at time: TimeInterval) {

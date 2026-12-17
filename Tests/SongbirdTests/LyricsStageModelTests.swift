@@ -609,6 +609,26 @@ struct LyricsStageModelTests {
         #expect(abs(model.frame(at: 4).minY - before.minY - 10) < 1e-9)
     }
 
+    /// Back to current line during a throw stops the coasting at once and heads straight back.
+    @Test func followingDuringAThrowTurnsBackAtOnce() {
+        let model = makeModel()
+        model.follow(firstRow: 4, lastRow: 4, at: 0, motion: .immediate)
+        let resting = model.frame(at: 4).minY
+        model.beginPan(at: 1)
+        model.endPan(velocity: -1_500, at: 1)
+        model.advance(to: 1.1)
+        var previous = model.frame(at: 4).minY
+        #expect(previous < resting)
+        model.follow(firstRow: 4, lastRow: 4, at: 1.1, motion: .follow)
+        for tick in 1...240 {
+            model.advance(to: 1.1 + Double(tick) / 120)
+            let now = model.frame(at: 4).minY
+            #expect(now >= previous - 1e-9)
+            previous = now
+        }
+        #expect(abs(previous - resting) < 0.5)
+    }
+
     @Test func scrollingIdleTimeIsIndependentOfTheNextDisplayFrame() {
         let model = makeModel()
         model.follow(firstRow: 4, lastRow: 4, at: 0, motion: .immediate)
