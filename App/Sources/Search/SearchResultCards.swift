@@ -216,7 +216,8 @@ struct SearchTopResult: View {
         .accessibilityAddTraits(.isButton)
         .accessibilityAction { open() }
         .accessibilityAction(named: Text("Play")) { if !isLoading { play() } }
-        .modifier(SearchSongMenu(hit: hit, swipes: []))
+        // A top song swipes like every song row: Add to Queue and the rest, as Settings › Swipe actions says.
+        .modifier(SearchSongMenu(hit: hit))
         .modifier(SearchArtistLinkMenu(hit: hit, origin: provider))
         .prefetchExternalAlbum(id: hit.prefetchAlbumID)
     }
