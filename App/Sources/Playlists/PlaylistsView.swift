@@ -261,10 +261,12 @@ private struct PlaylistsContent: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.onPhoneIndex) private var onPhone
 
-    /// The listener's own playlists, and everything on plain Jellyfin.
-    private var playlists: [PlaylistSummary] { allPlaylists.filter { $0.source == nil } }
-    private var feeds: [PlaylistSummary] { allPlaylists.filter { $0.source == .feed } }
-    private var followed: [PlaylistSummary] { allPlaylists.filter { $0.source == .followed } }
+    /// The listener's own playlists, and everything on plain Jellyfin. A pinned playlist shows only in the pinned
+    /// grid, never a second time in the list under it.
+    private var playlists: [PlaylistSummary] { unpinned.filter { $0.source == nil } }
+    private var feeds: [PlaylistSummary] { unpinned.filter { $0.source == .feed } }
+    private var followed: [PlaylistSummary] { unpinned.filter { $0.source == .followed } }
+    private var unpinned: [PlaylistSummary] { allPlaylists.filter { !pins.isPinned($0.id) } }
 
     var body: some View {
         ScrollView {
@@ -276,7 +278,7 @@ private struct PlaylistsContent: View {
                     spokenCount: PlaylistFormatting.playlists(allPlaylists.count)
                 )
                 PinnedPlaylistsGrid()
-                if !pins.pins.isEmpty {
+                if !pins.pins.isEmpty, !playlists.isEmpty {
                     sectionTitle(String(localized: "All playlists"))
                 }
                 PlaceholderReveal(isPlaceholder: isLoading && allPlaylists.isEmpty, spacing: 0) {
