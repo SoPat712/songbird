@@ -233,6 +233,10 @@ final class AudioGraph {
     private let stemPlayers: [[AVAudioPlayerNode]]
     private let stemGains: [[AVAudioUnitEffect]]
     private let originalGains: [AVAudioUnitEffect]
+    /// The karaoke gains' own objects, read once here: `auAudioUnit` takes AVAudioEngine's lock, and while the node
+    /// queue held it after a seek, reading it on the main thread to reset the gains froze the screen for 200 ms.
+    private let originalGainUnits: [KaraokeGain]
+    private let stemGainUnits: [[KaraokeGain]]
     private let karaokeEnvelopes: [AVAudioPlayerNode]
     private let mixers = [AVAudioMixerNode(), AVAudioMixerNode()]
     /// Each deck's mixer volume as last set, so an unchanged volume costs nothing.
@@ -251,8 +255,12 @@ final class AudioGraph {
         // One player per source a model can separate; a four-source model leaves the last two silent.
         let sources = KaraokeSettings.sourceCount
         stemPlayers = includesStems ? (0..<2).map { _ in (0..<sources).map { _ in AVAudioPlayerNode() } } : []
-        stemGains = includesStems ? (0..<2).map { _ in (0..<sources).map { _ in KaraokeGainAudioUnit.makeNode() } } : []
-        originalGains = includesStems ? (0..<2).map { _ in KaraokeGainAudioUnit.makeNode(original: true) } : []
+        let stemGains = includesStems ? (0..<2).map { _ in (0..<sources).map { _ in KaraokeGainAudioUnit.makeNode() } } : []
+        let originalGains = includesStems ? (0..<2).map { _ in KaraokeGainAudioUnit.makeNode(original: true) } : []
+        self.stemGains = stemGains
+        self.originalGains = originalGains
+        stemGainUnits = stemGains.map { $0.compactMap { ($0.auAudioUnit as? KaraokeGainAudioUnit)?.gain } }
+        originalGainUnits = originalGains.compactMap { ($0.auAudioUnit as? KaraokeGainAudioUnit)?.gain }
         karaokeEnvelopes = includesStems ? (0..<2).map { _ in AVAudioPlayerNode() } : []
         self.rendering = rendering
         let executor: (any AudioGraphNodeExecuting)? = rendering.isOffline ? nil : (nodeExecutor ?? RealtimeAudioGraphNodeExecutor())
@@ -433,8 +441,8 @@ final class AudioGraph {
     func flush() {
         let players = players + stemPlayers.flatMap { $0 } + karaokeEnvelopes
         defer {
-            for node in originalGains + stemGains.flatMap({ $0 }) {
-                (node.auAudioUnit as? KaraokeGainAudioUnit)?.gain.setEnabled(karaokeEnabled, delayed: false)
+            for gain in originalGainUnits + stemGainUnits.flatMap({ $0 }) {
+                gain.setEnabled(karaokeEnabled, delayed: false)
             }
         }
         if let nodeExecutor, let transport {
@@ -480,14 +488,12 @@ final class AudioGraph {
         let enabled = settings != nil
         let activationChanged = enabled != karaokeEnabled
         let delayed = activationChanged && enabled && playing && frame > 0
-        for node in originalGains {
-            guard let gain = (node.auAudioUnit as? KaraokeGainAudioUnit)?.gain else { continue }
+        for gain in originalGainUnits {
             gain.setLevel(1 - gains.original)
             if activationChanged { gain.setEnabled(enabled, delayed: delayed) }
         }
-        for deck in stemGains {
-            for (index, node) in deck.enumerated() {
-                guard let gain = (node.auAudioUnit as? KaraokeGainAudioUnit)?.gain else { continue }
+        for deck in stemGainUnits {
+            for (index, gain) in deck.enumerated() {
                 gain.setLevel(gains.stems[index])
                 if activationChanged { gain.setEnabled(enabled, delayed: delayed) }
             }
