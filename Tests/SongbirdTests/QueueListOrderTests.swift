@@ -547,6 +547,25 @@ struct QueueListOrderTests {
         #expect(QueueListOrder(queue: queue, autoplayRows: queue.autoplay, showsAutoplay: true).nextCardItems.map(\.id) == final)
     }
 
+    /// Dropped just above the next-song card, a song plays next: it goes first in Playing Next, ahead of the card's.
+    @Test func aSongDroppedAboveTheCardPlaysNext() throws {
+        var queue = makeQueue()
+        let order = QueueListOrder(queue: queue, autoplayRows: queue.autoplay, showsAutoplay: true)
+        let card = try #require(order.nextCard?.entry)
+        let moving = try #require(queue.autoplay.last)
+        var final = order.nextCardItems.map(\.id)
+        final.removeAll { $0 == .entry(moving.id) }
+        let cardIndex = try #require(final.firstIndex(of: .nextCard))
+        final.insert(.entry(moving.id), at: cardIndex)
+
+        let plan = order.moves(fromNextCardOrder: final)
+        apply(plan, to: &queue)
+
+        #expect(plan == [.init(entryID: moving.id, section: .playingNext, index: 0)])
+        #expect(queue.playingNext.first?.id == moving.id)
+        #expect(queue.playingNext.dropFirst().first?.id == card.id)
+    }
+
     @Test func portraitReorderingRestoresHiddenHeadersAndKeepsHistory() throws {
         var queue = makeQueue()
         queue.advance(userInitiated: true)
@@ -691,8 +710,16 @@ struct QueueSnapTests {
         #expect(QueueSnap.rest(target: 40, speed: 0, stops: [], limit: 2_000, reach: song) == nil)
     }
 
-    @Test func theStandardReachIsOneSong() {
-        #expect(QueueSnap.standardReach == 1)
+    @Test func theStandardReachIsASongAndAHalf() {
+        #expect(QueueSnap.standardReach == 1.5)
+    }
+
+    /// A slow release has no momentum to bend, so the list springs to the label; a moving one is steered there.
+    @Test func onlyASlowReleaseSprings() {
+        #expect(QueueSnap.springs(speed: 0))
+        #expect(QueueSnap.springs(speed: -0.2))
+        #expect(!QueueSnap.springs(speed: 0.4))
+        #expect(!QueueSnap.springs(speed: -1.2))
     }
 }
 

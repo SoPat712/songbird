@@ -148,6 +148,7 @@ struct QueueCollectionView: UIViewRepresentable {
         private let detentFeedback = UISelectionFeedbackGenerator()
         private weak var reorderHold: UILongPressGestureRecognizer?
         private var isReordering = false
+        private var reorderEndedAt = Date.distantPast
         private var rowsByID: [ID: Row] = [:]
         private var order: QueueListOrder?
         private var heights: QueueListHeights
@@ -396,6 +397,8 @@ struct QueueCollectionView: UIViewRepresentable {
         }
 
         private func jump(_ id: ID) {
+            // The dragged row travels under the finger, so letting go of it reads as a tap on its button.
+            guard !isReordering, Date().timeIntervalSince(reorderEndedAt) > 0.5 else { return }
             guard let row = rowsByID[id], row.isEnabled, let entry = row.entry else { return }
             parent.onJump(entry.id)
         }
@@ -470,7 +473,7 @@ struct QueueCollectionView: UIViewRepresentable {
             let symbol: String
             switch swipe {
             case .addToQueue:
-                title = String(localized: "Add to Queue")
+                title = String(localized: "Play Last")
                 symbol = "text.line.last.and.arrowtriangle.forward"
             case .remove:
                 title = String(localized: "Remove")
@@ -483,6 +486,7 @@ struct QueueCollectionView: UIViewRepresentable {
             action.image = UIImage(systemName: symbol)
             action.image?.accessibilityLabel = title
             switch swipe {
+            // Play Last's orange, as on every song row's swipe (`SongRowSwipe.fill`).
             case .addToQueue: action.backgroundColor = .systemOrange
             case .remove: break
             }
@@ -563,6 +567,10 @@ struct QueueCollectionView: UIViewRepresentable {
                 header = ids.firstIndex(of: .header(.playingNext))
             }
             guard let header else { return currentIndexPath }
+            // Just above the next-song card is a place too: the song then plays next.
+            if parent.showsNextCard, let card = ids.firstIndex(of: .nextCard), proposedIndexPath.item <= card {
+                return IndexPath(item: card, section: 0)
+            }
             let maximum: Int
             if !parent.queue.isAutoplayOn, let autoplay = ids.firstIndex(of: .header(.autoplay)) {
                 maximum = autoplay
@@ -690,7 +698,26 @@ struct QueueCollectionView: UIViewRepresentable {
                 target: targetContentOffset.pointee.y, speed: velocity.y, stops: sectionStops, limit: limit,
                 reach: CGFloat(QueueSnap.reachInRows * heights.song)
             ) else { return }
-            targetContentOffset.pointee.y = rest
+            guard QueueSnap.springs(speed: velocity.y) else {
+                targetContentOffset.pointee.y = rest
+                return
+            }
+            // Let go slowly near a label: UIKit has no momentum to bend towards it and moved the list there in a
+            // jump or a crawl. The list stops under the finger instead and springs the label into place, with the
+            // same tick a label gives passing the top.
+            let here = scrollView.contentOffset
+            targetContentOffset.pointee = here
+            guard abs(rest - here.y) > 0.5 else { return }
+            DispatchQueue.main.async { [weak self] in
+                guard !scrollView.isTracking else { return }
+                self?.detentFeedback.selectionChanged()
+                UIView.animate(
+                    withDuration: QueueSnap.springDuration, delay: 0, usingSpringWithDamping: QueueSnap.springDamping,
+                    initialSpringVelocity: 0, options: [.allowUserInteraction, .beginFromCurrentState]
+                ) {
+                    scrollView.contentOffset = CGPoint(x: here.x, y: rest)
+                }
+            }
         }
 
         /// One light tick each time a section's label passes the top under the finger or while coasting.
@@ -753,9 +780,11 @@ struct QueueCollectionView: UIViewRepresentable {
             case .ended:
                 if isReordering { collectionView.endInteractiveMovement() }
                 isReordering = false
+                reorderEndedAt = Date()
             default:
                 if isReordering { collectionView.cancelInteractiveMovement() }
                 isReordering = false
+                reorderEndedAt = Date()
             }
         }
 

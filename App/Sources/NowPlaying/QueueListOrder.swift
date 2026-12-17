@@ -90,6 +90,17 @@ struct QueueListOrder {
               Set(finalOrder).count == finalOrder.count,
               Set(finalOrder) == Set(displayed),
               let label = displayed.firstIndex(of: .afterThat) else { return [] }
+        // A song dropped between the label and the card goes in front of the card's song: first in Playing Next.
+        if let card = finalOrder.firstIndex(of: .nextCard), let dropLabel = finalOrder.firstIndex(of: .afterThat),
+           dropLabel < card {
+            let lifted = finalOrder[(dropLabel + 1)..<card].compactMap { id -> UUID? in
+                if case .entry(let entryID) = id { return entryID }
+                return nil
+            }
+            if !lifted.isEmpty {
+                return lifted.reversed().map { Move(entryID: $0, section: .playingNext, index: 0) }
+            }
+        }
         // The label and the card under it never move.
         let controls = displayed.firstIndex(of: .nextCard) ?? label
         guard finalOrder.prefix(controls + 1) == displayed.prefix(controls + 1) else { return [] }
@@ -280,8 +291,9 @@ enum QueueListHold {
 enum QueueSnap {
     /// Test builds can try another reach in Settings › Test tuning; without a choice the standard reach holds.
     static let reachKey = "queueSnapReach"
-    /// The reach, in song rows.
-    static let standardReach = 1.0
+    /// The reach, in song rows: one and a half, so a label pulls the way Apple Music's do; the two and a half of the
+    /// first build pulled from so far that rows near a label couldn't be scrolled to precisely.
+    static let standardReach = 1.5
     static var reachInRows: Double {
         let chosen = UserDefaults.standard.double(forKey: reachKey)
         return chosen > 0 ? chosen : standardReach
@@ -289,6 +301,13 @@ enum QueueSnap {
 
     /// The speed at release, in points per millisecond, from which a flick is left alone.
     static let freeSpeed: CGFloat = 3.5
+
+    /// Below this release speed there's no momentum to bend towards the label, so the list springs there instead.
+    static let springSpeed: CGFloat = 0.3
+    static let springDuration: TimeInterval = 0.45
+    static let springDamping: CGFloat = 0.82
+
+    static func springs(speed: CGFloat) -> Bool { abs(speed) < springSpeed }
 
     /// Where a scroll that would come to rest at `target` rests instead: the nearest of `stops`, when it is within
     /// `reach` points and no further than `limit`, the furthest the list scrolls. Nil leaves the scroll alone.
