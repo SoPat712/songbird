@@ -7,7 +7,7 @@ import UIKit
 
 extension View {
     /// The long-press menu every song row uses: a preview
-    /// card, then Favorite, Add to Library, Add to Queue, Add to Playlist…, Go to Artist, Go to Album, Start Radio and
+    /// card, then Favorite, Add to Library, Play Next, Play Last, Add to Playlist…, Go to Artist, Go to Album, Start Radio and
     /// Song Details… and Share….
     /// `swipes` names the sides a swipe may open on this row (Settings › Swipe actions says what they hold). A list
     /// that already swipes one way (swipe to delete) leaves that side out; a card, or a row whose swipe is put on the
@@ -322,16 +322,28 @@ extension SongContextMenuModifier {
     /// menu leaves out for the song is left out here too, and one it greys out can't be run.
     func swipeButtons(_ side: SongSwipeSettings.Side) -> [SongRowSwipeButton] {
         guard swipes.contains(side) else { return [] }
-        return swipeSettings.settings[side].compactMap { swipeButton($0) }
+        var actions = swipeSettings.settings[side]
+        // With nothing queued yet, Play Last and Play Next would do the same: Play Next stands alone in Play Last's
+        // place, as on Apple Music.
+        if player?.hasListenerQueue != true, actions.contains(.playLast) {
+            actions = actions.filter { $0 != .playNext }.map { $0 == .playLast ? .playNext : $0 }
+        }
+        return actions.compactMap { swipeButton($0) }
     }
 
     private func swipeButton(_ action: SongSwipeAction) -> SongRowSwipeButton? {
         let track = song.track
         let player = self.player
         switch action {
-        case .addToQueue:
+        case .playLast:
             return SongRowSwipeButton(action, isEnabled: player != nil && !isUnavailable) {
                 player?.playLast([track])
+                QueueConfirmation.show(next: false)
+            }
+        case .playNext:
+            return SongRowSwipeButton(action, isEnabled: player != nil && !isUnavailable) {
+                player?.playNext([track])
+                QueueConfirmation.show(next: true)
             }
         case .favorite:
             return SongRowSwipeButton(
@@ -529,12 +541,19 @@ struct SongMenuItems: View {
         }
     }
 
-    /// The song goes to the end of the listener's own queue, ahead of the rest of the album or playlist.
+    /// Apple Music's two: Play Next puts the song first in the listener's own queue, Play Last at its end (still
+    /// ahead of the rest of the album or playlist).
+    @ViewBuilder
     private var queueButton: some View {
-        menuButton(String(localized: "Add to Queue"), systemImage: "text.line.last.and.arrowtriangle.forward") {
-            player.playLast([song.track])
+        menuButton(String(localized: "Play Next"), systemImage: "text.line.first.and.arrowtriangle.forward") {
+            player.playNext([song.track])
+            QueueConfirmation.show(next: true)
         }
-        .accessibilityLabel("Add to Queue")
+        .disabled(isUnavailable)
+        menuButton(String(localized: "Play Last"), systemImage: "text.line.last.and.arrowtriangle.forward") {
+            player.playLast([song.track])
+            QueueConfirmation.show(next: false)
+        }
         .disabled(isUnavailable)
     }
 

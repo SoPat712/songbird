@@ -45,13 +45,14 @@ struct MixView: View {
                 player.play(tracks, startingAt: start, context: context, shuffle: shuffle)
             },
             save: { save(connection: connection, source: source) },
-            addToQueue: {
+            addToQueue: { next in
                 guard openedSource == source, currentSource == source else { return }
                 let tracks = isOffline
                     ? OnPhoneLibrary.shared.index(accountID: source.accountID).playable(displayedMix.tracks)
                     : displayedMix.tracks
                 guard !tracks.isEmpty else { return }
-                player.playLast(tracks)
+                next ? player.playNext(tracks) : player.playLast(tracks)
+                QueueConfirmation.show(next: next)
             }
         )
         .environment(\.onPhoneIndex, isOffline ? OnPhoneLibrary.shared.index(accountID: source.accountID) : nil)
@@ -161,7 +162,8 @@ private struct MixContent: View {
     var isOffline = false
     let play: @MainActor (Int?, Bool) -> Void
     let save: @MainActor () -> Void
-    let addToQueue: @MainActor () -> Void
+    /// Play Next when true, Play Last when false.
+    let addToQueue: @MainActor (_ next: Bool) -> Void
     var showsSongContextMenus = true
     @Environment(\.dismiss) private var dismiss
     @Environment(\.usesTabletLayout) private var usesTabletLayout
@@ -310,7 +312,8 @@ private struct MixContent: View {
     private var navigationControls: some ToolbarContent {
         ToolbarItem(placement: .topBarTrailing) {
             Menu {
-                Button("Add to Queue", systemImage: "text.line.last.and.arrowtriangle.forward", action: addToQueue)
+                Button("Play Next", systemImage: "text.line.first.and.arrowtriangle.forward") { addToQueue(true) }
+                Button("Play Last", systemImage: "text.line.last.and.arrowtriangle.forward") { addToQueue(false) }
                 Button("Save as Playlist", systemImage: "text.badge.plus", action: save)
                     .disabled(!canSave || isSaving || mix.tracks.isEmpty)
                     .accessibilityLabel("Save as Playlist")
@@ -362,7 +365,7 @@ private struct MixPreview: View {
                 canSave: true,
                 play: { _, _ in },
                 save: {},
-                addToQueue: {},
+                addToQueue: { _ in },
                 showsSongContextMenus: false
             )
         }

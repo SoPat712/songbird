@@ -65,16 +65,18 @@ struct AlbumView: View {
             isFavorite: model.isFavorite,
             isSavingFavorite: model.isSavingFavorite || model.isRefreshingHeader,
             canShowArtist: model.artist != nil,
-            addToQueue: {
+            addToQueue: { next in
                 guard openedSource == source,
                       let detail = model.detail else { return }
                 let tracks = detail.tracks.map(\.track)
                 // Offline only the songs on this iPhone go to the queue, as Play does: the others can't play.
                 if OfflinePages.isOffline(accounts: accounts) {
                     guard let here = OfflinePages.onPhone(tracks, startingAt: nil, accountID: source.accountID) else { return }
-                    player.playLast(here.tracks)
+                    next ? player.playNext(here.tracks) : player.playLast(here.tracks)
+                    QueueConfirmation.show(next: next)
                 } else {
-                    player.playLast(tracks)
+                    next ? player.playNext(tracks) : player.playLast(tracks)
+                    QueueConfirmation.show(next: next)
                 }
             },
             showArtist: {
@@ -187,7 +189,8 @@ struct AlbumContent: View {
     var isFavorite: Bool? = nil
     var isSavingFavorite = false
     var canShowArtist = false
-    var addToQueue: @MainActor () -> Void = {}
+    /// Play Next when true, Play Last when false.
+    var addToQueue: @MainActor (_ next: Bool) -> Void = { _ in }
     var showArtist: @MainActor () -> Void = {}
     var toggleFavorite: @MainActor () -> Void = {}
     var openMix: @MainActor (AllstarrAppearance) -> Void = { _ in }
@@ -281,7 +284,8 @@ struct AlbumContent: View {
         ToolbarItem(placement: .topBarTrailing) {
             Menu {
                 Group {
-                    Button("Add to Queue", systemImage: "text.line.last.and.arrowtriangle.forward", action: addToQueue)
+                    Button("Play Next", systemImage: "text.line.first.and.arrowtriangle.forward") { addToQueue(true) }
+                    Button("Play Last", systemImage: "text.line.last.and.arrowtriangle.forward") { addToQueue(false) }
                     Button("Shuffle", systemImage: "shuffle") { play(nil, true) }
                 }
                 .disabled(detail?.tracks.isEmpty ?? true)

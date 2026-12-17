@@ -611,14 +611,20 @@ private struct SongRowSwipePills: View {
     /// Songbird's own colors, not Apple Music's (a first set of ten different tints looked
     /// bad): the side's first action, the one a long swipe runs, is the
     /// accent; the others are quiet, with the accent on their glyphs. One that removes something stays red.
+    /// Play Last and Play Next always wear Apple Music's colors, first or not, so each reads the same everywhere.
     static func fill(_ button: SongRowSwipeButton, isFirst: Bool) -> Color {
         if button.isDestructive { return .red }
+        if keepsOwnColor(button) { return button.tint }
         return isFirst ? SongbirdColor.accent : Color(.systemGray4)
     }
 
     static func glyphColor(_ button: SongRowSwipeButton, isFirst: Bool) -> Color {
-        if button.isDestructive { return .white }
+        if button.isDestructive || keepsOwnColor(button) { return .white }
         return isFirst ? SongbirdColor.onAccent : SongbirdColor.accent
+    }
+
+    private static func keepsOwnColor(_ button: SongRowSwipeButton) -> Bool {
+        button.id == "playLast" || button.id == "playNext"
     }
 
     /// How much of the pill `place` steps in from the screen's edge has room to show, from 0 to 1.

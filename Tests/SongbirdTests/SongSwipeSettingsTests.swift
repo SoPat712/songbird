@@ -3,43 +3,42 @@ import Testing
 
 @MainActor
 struct SongSwipeSettingsTests {
-    /// Apple Music's sides by default: the queue on one, Add to Library on the other. The queue has one action,
-    /// as on Spotify. Favorite was there the first evening and was taken back.
-    @Test func theQueueSideHoldsAddToQueueAloneByDefault() {
+    /// Sides with one queue action, as the tests of moving and limits were written for.
+    private let oneQueueAction = SongSwipeSettings(leading: [.playLast], trailing: [.addToLibrary, .download])
+
+    /// Apple Music's sides by default: Play Last and Play Next on one, Add to Library and Download on the other.
+    @Test func theQueueSideHoldsPlayLastAndPlayNextByDefault() {
         let settings = SongSwipeSettings.standard
 
-        #expect(settings.leading == [.addToQueue])
+        #expect(settings.leading == [.playLast, .playNext])
         #expect(settings.trailing == [.addToLibrary, .download])
         #expect(settings.unused == [.favorite, .addToPlaylist, .goToAlbum, .goToArtist, .startRadio, .songDetails])
-        #expect(settings.side(of: .addToQueue) == .leading)
+        #expect(settings.side(of: .playNext) == .leading)
         #expect(settings.side(of: .download) == .trailing)
         #expect(settings.side(of: .favorite) == nil)
     }
 
-    /// Sides saved while the queue had two actions: Play Last is Add to Queue under its old name, and a saved Play
-    /// Next is read as it, once.
-    @Test func aSavedPlayNextOrPlayLastIsReadAsAddToQueue() {
-        #expect(SongSwipeAction.addToQueue.rawValue == "playLast")
+    /// The saved names never change: a side saved with Play Last or Play Next reads back as it was.
+    @Test func aSavedPlayNextOrPlayLastReadsBackAsItself() {
+        #expect(SongSwipeAction.playLast.rawValue == "playLast")
+        #expect(SongSwipeAction.playNext.rawValue == "playNext")
         withScratchDefaults { defaults in
             defaults.set(["playLast", "playNext"], forKey: SongSwipeSettings.leadingKey)
-            #expect(SongSwipeSettings(defaults: defaults).leading == [.addToQueue])
+            #expect(SongSwipeSettings(defaults: defaults).leading == [.playLast, .playNext])
 
             defaults.set(["playNext", "favorite"], forKey: SongSwipeSettings.leadingKey)
-            #expect(SongSwipeSettings(defaults: defaults).leading == [.addToQueue, .favorite])
-
-            defaults.set(["favorite", "playNext"], forKey: SongSwipeSettings.leadingKey)
-            #expect(SongSwipeSettings(defaults: defaults).leading == [.favorite, .addToQueue])
+            #expect(SongSwipeSettings(defaults: defaults).leading == [.playNext, .favorite])
         }
     }
 
     /// Two on each side at most: more makes the swipe too big.
     @Test func aSideHoldsAtMostTwo() {
-        var settings = SongSwipeSettings.standard
+        var settings = oneQueueAction
 
         #expect(settings.canAdd(to: .leading))
         let changed0 = settings.add(.favorite, to: .leading)
         #expect(changed0)
-        #expect(settings.leading == [.addToQueue, .favorite])
+        #expect(settings.leading == [.playLast, .favorite])
         #expect(!settings.canAdd(to: .leading))
         let full = settings
         let changed1 = settings.add(.goToAlbum, to: .leading)
@@ -52,22 +51,22 @@ struct SongSwipeSettingsTests {
         let changed3 = settings.add(.goToArtist, to: .trailing)
         #expect(!changed3)
         // Lists that come in too long are cut, keeping the first two.
-        let long = SongSwipeSettings(leading: [.songDetails, .addToQueue, .favorite], trailing: [])
-        #expect(long.leading == [.songDetails, .addToQueue])
+        let long = SongSwipeSettings(leading: [.songDetails, .playLast, .favorite], trailing: [])
+        #expect(long.leading == [.songDetails, .playLast])
         #expect(long.trailing.isEmpty)
     }
 
     @Test func noActionSitsOnBothSidesOrTwiceOnOne() {
         // The leading side keeps an action both lists name.
-        let both = SongSwipeSettings(leading: [.favorite, .addToQueue, .favorite], trailing: [.addToQueue, .download])
-        #expect(both.leading == [.favorite, .addToQueue])
+        let both = SongSwipeSettings(leading: [.favorite, .playLast, .favorite], trailing: [.playLast, .download])
+        #expect(both.leading == [.favorite, .playLast])
         #expect(both.trailing == [.download])
 
         // Adding to the other side moves it there.
-        var settings = SongSwipeSettings(leading: [.addToQueue, .favorite], trailing: [.download])
+        var settings = SongSwipeSettings(leading: [.playLast, .favorite], trailing: [.download])
         let changed4 = settings.add(.favorite, to: .trailing)
         #expect(changed4)
-        #expect(settings.leading == [.addToQueue])
+        #expect(settings.leading == [.playLast])
         #expect(settings.trailing == [.download, .favorite])
         // Adding it where it already is changes nothing.
         let changed5 = settings.add(.favorite, to: .trailing)
@@ -75,7 +74,7 @@ struct SongSwipeSettingsTests {
         #expect(settings.trailing == [.download, .favorite])
 
         // A full side takes nothing from the other, and the other keeps what it had.
-        let twoASide = SongSwipeSettings(leading: [.addToQueue, .favorite], trailing: [.addToLibrary, .download])
+        let twoASide = SongSwipeSettings(leading: [.playLast, .favorite], trailing: [.addToLibrary, .download])
         var full = twoASide
         let changed6 = full.add(.download, to: .leading)
         #expect(!changed6)
@@ -83,20 +82,20 @@ struct SongSwipeSettingsTests {
     }
 
     @Test func removingAnActionFreesItToBeAddedAgain() {
-        var settings = SongSwipeSettings.standard
+        var settings = oneQueueAction
 
-        settings.remove(.addToQueue)
+        settings.remove(.playLast)
         #expect(settings.leading.isEmpty)
-        #expect(settings.unused.contains(.addToQueue))
+        #expect(settings.unused.contains(.playLast))
         // Removing what isn't there changes nothing.
-        settings.remove(.addToQueue)
+        settings.remove(.playLast)
         settings.remove(.songDetails)
         #expect(settings.leading.isEmpty)
         #expect(settings.trailing == [.addToLibrary, .download])
         // It comes back at the end of the side it is added to.
-        let changed7 = settings.add(.addToQueue, to: .leading)
+        let changed7 = settings.add(.playLast, to: .leading)
         #expect(changed7)
-        #expect(settings.leading == [.addToQueue])
+        #expect(settings.leading == [.playLast])
         // A side can be emptied.
         settings.remove(.addToLibrary)
         settings.remove(.download)
@@ -105,21 +104,21 @@ struct SongSwipeSettingsTests {
 
     /// A full side should be changeable without deleting first.
     @Test func anActionCanBeSwappedForOneOnNeitherSide() {
-        var settings = SongSwipeSettings.standard
+        var settings = oneQueueAction
 
         let swapped = settings.replace(.addToLibrary, with: .favorite)
         #expect(swapped)
         #expect(settings.trailing == [.favorite, .download])
         // One already on a side, or swapped for one that isn't there, changes nothing.
-        let taken = settings.replace(.favorite, with: .addToQueue)
+        let taken = settings.replace(.favorite, with: .playLast)
         let missing = settings.replace(.songDetails, with: .goToAlbum)
         #expect(!taken && !missing)
-        #expect(settings.leading == [.addToQueue])
+        #expect(settings.leading == [.playLast])
         #expect(settings.trailing == [.favorite, .download])
     }
 
     @Test func movingReordersAnActionWithinItsSide() {
-        var settings = SongSwipeSettings.standard
+        var settings = oneQueueAction
 
         settings.move(.download, by: -1)
         #expect(settings.trailing == [.download, .addToLibrary])
@@ -132,12 +131,12 @@ struct SongSwipeSettingsTests {
         #expect(settings.trailing == [.addToLibrary, .download])
         // The other side is untouched, and an action on neither side doesn't move.
         settings.move(.songDetails, by: 1)
-        settings.move(.addToQueue, by: 1)
-        #expect(settings == .standard)
+        settings.move(.playLast, by: 1)
+        #expect(settings == oneQueueAction)
     }
 
     @Test func aListDragMovesRowsTheWayOnMoveDescribesIt() {
-        var settings = SongSwipeSettings.standard
+        var settings = oneQueueAction
 
         // The first row dragged below the last.
         settings.move(on: .trailing, fromOffsets: IndexSet(integer: 0), toOffset: 2)
@@ -148,7 +147,7 @@ struct SongSwipeSettingsTests {
         // Dropped where it was, and offsets that name no row: nothing moves.
         settings.move(on: .trailing, fromOffsets: IndexSet(integer: 1), toOffset: 1)
         settings.move(on: .trailing, fromOffsets: IndexSet(integer: 9), toOffset: 0)
-        #expect(settings == .standard)
+        #expect(settings == oneQueueAction)
     }
 
     @Test func savedSidesComeBackAndUnknownActionsAreDropped() {
@@ -176,7 +175,7 @@ struct SongSwipeSettingsTests {
 
     @Test func savingWritesTheRawValuesUnderTheTwoKeys() {
         withScratchDefaults { defaults in
-            var settings = SongSwipeSettings.standard
+            var settings = oneQueueAction
             settings.add(.songDetails, to: .leading)
             settings.save(to: defaults)
 
@@ -191,11 +190,11 @@ struct SongSwipeSettingsTests {
             let store = SongSwipeSettingsStore(defaults: defaults)
             #expect(store.settings == .standard)
             // A change that changes nothing saves nothing.
-            store.update { $0.move(.addToQueue, by: -1) }
+            store.update { $0.move(.playLast, by: -1) }
             #expect(defaults.object(forKey: SongSwipeSettings.leadingKey) == nil)
 
-            store.update { $0.remove(.addToQueue) }
-            #expect(defaults.stringArray(forKey: SongSwipeSettings.leadingKey) == [])
+            store.update { $0.remove(.playLast) }
+            #expect(defaults.stringArray(forKey: SongSwipeSettings.leadingKey) == ["playNext"])
             #expect(SongSwipeSettingsStore(defaults: defaults).settings == store.settings)
 
             store.reset()

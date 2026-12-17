@@ -106,7 +106,7 @@ private struct SongSelectionBar: View {
                     player.play(songs.map(\.track), startingAt: 0, context: QueueContext(kind: .songs, title: String(localized: "Selected songs")))
                     selection.end()
                 }
-                action(String(localized: "Add to Queue"), systemImage: "text.line.last.and.arrowtriangle.forward", songs: songs) { songs in
+                action(String(localized: "Play Last"), systemImage: "text.line.last.and.arrowtriangle.forward", songs: songs) { songs in
                     player.playLast(songs.map(\.track))
                     confirm(AttributedString(localized: "Added to your queue"))
                 }

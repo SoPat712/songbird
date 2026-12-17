@@ -59,10 +59,10 @@ struct PlaylistView: View {
                       let detail = model.detail, !model.rows.isEmpty else { return }
                 startPlayback(detail: detail, index: index, shuffle: shuffle, source: source, connection: connection)
             },
-            addToQueue: {
+            addToQueue: { next in
                 guard openedSource == source, !model.isSaving, !model.isPreparingSort,
                       let detail = model.detail, !model.rows.isEmpty else { return }
-                enqueue(detail: detail, source: source, connection: connection)
+                enqueue(detail: detail, source: source, connection: connection, next: next)
             },
             togglePin: {
                 guard openedSource == source else { return }
@@ -221,14 +221,15 @@ struct PlaylistView: View {
         }
     }
 
-    private func enqueue(detail: PlaylistDetail, source: LibrarySourceID, connection: MusicAccountConnection?) {
+    private func enqueue(detail: PlaylistDetail, source: LibrarySourceID, connection: MusicAccountConnection?, next: Bool) {
         if OfflinePages.isOffline(accounts: accounts) {
             // Offline the server can't be asked for the rest, and a song not on this iPhone can't play: what is
             // here goes to the queue, in the order shown, as Play does.
             enqueueTask?.cancel()
             enqueueRequest = UUID()
             guard let here = OfflinePages.onPhone(model.displayedTracks, startingAt: nil, accountID: source.accountID) else { return }
-            player.playLast(here.tracks)
+            next ? player.playNext(here.tracks) : player.playLast(here.tracks)
+            QueueConfirmation.show(next: next)
             return
         }
         guard let connection else { return }
@@ -247,7 +248,8 @@ struct PlaylistView: View {
                 }
                 try Task.checkCancellation()
                 guard enqueueRequest == operation, isCurrentSource(source), player.queue.context == previousContext else { return }
-                player.playLast(tracks)
+                next ? player.playNext(tracks) : player.playLast(tracks)
+                QueueConfirmation.show(next: next)
             } catch {
                 guard !Task.isCancelled, enqueueRequest == operation, isCurrentSource(source) else { return }
                 showsPlaybackError = true
@@ -303,7 +305,8 @@ private struct PlaylistContent: View {
     let isPinned: Bool
     @Binding var isEditing: Bool
     let play: (Int?, Bool) -> Void
-    let addToQueue: () -> Void
+    /// Play Next when true, Play Last when false.
+    let addToQueue: (_ next: Bool) -> Void
     let togglePin: () -> Void
     let retry: @MainActor @Sendable () async -> Void
     let rowAppeared: (Int) -> Void
@@ -496,7 +499,9 @@ private struct PlaylistContent: View {
                     .disabled(isSaving || isRefreshing || isPreparingSort)
                     .accessibilityLabel(isEditing ? String(localized: "Done editing playlist") : String(localized: "Edit playlist"))
                 }
-                Button("Add to Queue", systemImage: "text.line.last.and.arrowtriangle.forward", action: addToQueue)
+                Button("Play Next", systemImage: "text.line.first.and.arrowtriangle.forward") { addToQueue(true) }
+                    .disabled(!isOrderReady || rows.isEmpty || isSaving)
+                Button("Play Last", systemImage: "text.line.last.and.arrowtriangle.forward") { addToQueue(false) }
                     .disabled(!isOrderReady || rows.isEmpty || isSaving)
                 if supportsPins {
                     Button(isPinned ? String(localized: "Unpin") : String(localized: "Pin to Top"), systemImage: isPinned ? "pin.slash" : "pin", action: togglePin)

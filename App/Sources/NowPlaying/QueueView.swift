@@ -445,7 +445,7 @@ struct QueueRowMoveActions: ViewModifier {
                 .accessibilityAction(named: "Move Down") { down() }
                 .accessibilityAction(named: "Move to Playing Next") { playingNext() }
                 .accessibilityAction(named: "Move to Continue Playing") { continuePlaying() }
-                .accessibilityAction(named: "Add to Queue") { addToQueue() }
+                .accessibilityAction(named: "Play Last") { addToQueue() }
                 .accessibilityAction(named: "Remove") { remove() }
         } else {
             content

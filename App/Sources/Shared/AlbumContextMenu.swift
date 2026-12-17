@@ -55,7 +55,9 @@ private struct AlbumContextMenu: ViewModifier {
             .disabled(isLoading)
         Button("Shuffle", systemImage: "shuffle") { perform(.shuffle) }
             .disabled(isLoading)
-        Button("Add to Queue", systemImage: "text.line.last.and.arrowtriangle.forward") { perform(.queue) }
+        Button("Play Next", systemImage: "text.line.first.and.arrowtriangle.forward") { perform(.next) }
+            .disabled(isLoading)
+        Button("Play Last", systemImage: "text.line.last.and.arrowtriangle.forward") { perform(.queue) }
             .disabled(isLoading)
         if accounts.musicFeatures.showsPlaylistEditing {
             // Every song of the album goes to the playlist; a playlist is changed on the server, so offline it is
@@ -85,11 +87,15 @@ private struct AlbumContextMenu: ViewModifier {
         guard !isLoading else { return }
         // Offline only the album's songs on this iPhone play, and the server isn't asked. Handled before the
         // connection is: opened offline the app has none, and Play did nothing.
-        if OfflinePages.isOffline(accounts: accounts), action == .play || action == .shuffle || action == .queue {
+        if OfflinePages.isOffline(accounts: accounts), action == .play || action == .shuffle || action == .queue || action == .next {
             let tracks = OnPhoneLibrary.shared.album(id: album.id, accountID: accounts.currentAccountId)?.tracks.map(\.track) ?? []
             guard !tracks.isEmpty else { showsNotOnPhone = true; return }
             if action == .queue {
                 player.playLast(tracks)
+                QueueConfirmation.show(next: false)
+            } else if action == .next {
+                player.playNext(tracks)
+                QueueConfirmation.show(next: true)
             } else {
                 player.play(
                     tracks, context: QueueContext(kind: .album, id: album.id, title: album.title),
@@ -132,7 +138,8 @@ private struct AlbumContextMenu: ViewModifier {
                         tracks, context: QueueContext(kind: .album, id: album.id, title: album.title),
                         shuffle: action == .shuffle
                     )
-                case .queue: player.playLast(tracks)
+                case .queue: player.playLast(tracks); QueueConfirmation.show(next: false)
+                case .next: player.playNext(tracks); QueueConfirmation.show(next: true)
                 case .artist, .playlist: break
                 }
             } catch {
@@ -171,7 +178,7 @@ private struct AlbumContextMenu: ViewModifier {
     }
 }
 
-private enum AlbumMenuAction { case play, shuffle, queue, artist, playlist }
+private enum AlbumMenuAction { case play, shuffle, queue, next, artist, playlist }
 
 /// The songs of the album touched, for the Add to Playlist sheet.
 private struct AlbumPlaylistSongs: Identifiable {

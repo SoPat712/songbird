@@ -149,7 +149,9 @@ private struct PlaylistContextMenu: ViewModifier {
             .disabled(isLoading)
         Button("Shuffle", systemImage: "shuffle") { perform(.shuffle) }
             .disabled(isLoading)
-        Button("Add to Queue", systemImage: "text.line.last.and.arrowtriangle.forward") { perform(.queue) }
+        Button("Play Next", systemImage: "text.line.first.and.arrowtriangle.forward") { perform(.next) }
+            .disabled(isLoading)
+        Button("Play Last", systemImage: "text.line.last.and.arrowtriangle.forward") { perform(.queue) }
             .disabled(isLoading)
         if accounts.musicFeatures.showsPlaylistPins {
             Button(pins.isPinned(playlist.id) ? String(localized: "Unpin") : String(localized: "Pin to Top"), systemImage: pins.isPinned(playlist.id) ? "pin.slash" : "pin") {
@@ -176,7 +178,8 @@ private struct PlaylistContextMenu: ViewModifier {
             switch action {
             case .play, .shuffle:
                 player.play(here.tracks, context: QueueContext(kind: .playlist, id: playlist.id, title: playlist.name), shuffle: action == .shuffle)
-            case .queue: player.playLast(here.tracks)
+            case .queue: player.playLast(here.tracks); QueueConfirmation.show(next: false)
+            case .next: player.playNext(here.tracks); QueueConfirmation.show(next: true)
             }
             return
         }
@@ -193,7 +196,8 @@ private struct PlaylistContextMenu: ViewModifier {
                 switch action {
                 case .play, .shuffle:
                     player.play(tracks, context: QueueContext(kind: .playlist, id: playlist.id, title: playlist.name), shuffle: action == .shuffle)
-                case .queue: player.playLast(tracks)
+                case .queue: player.playLast(tracks); QueueConfirmation.show(next: false)
+                case .next: player.playNext(tracks); QueueConfirmation.show(next: true)
                 }
             } catch {
                 guard source == accounts.currentLibrarySource else { return }
@@ -203,7 +207,7 @@ private struct PlaylistContextMenu: ViewModifier {
     }
 }
 
-private enum PlaylistPlaybackAction { case play, shuffle, queue }
+private enum PlaylistPlaybackAction { case play, shuffle, queue, next }
 
 /// Hides a playlist from every playlist list on this iPhone, or brings it back. Search still finds it.
 struct PlaylistHideMenuItem: View {
@@ -278,6 +282,72 @@ enum PlaylistConfirmation {
         Task { @MainActor in
             try? await Task.sleep(for: .seconds(2))
             toast.removeFromSuperview()
+        }
+    }
+}
+
+/// What Apple Music shows after Play Next or Play Last: a small card low in the middle of the screen with the
+/// action's glyph and a few words, fading in and out by itself.
+@MainActor
+enum QueueConfirmation {
+    static func show(next: Bool) {
+        show(
+            next ? String(localized: "Playing Next") : String(localized: "Added to Queue"),
+            systemImage: next ? "text.line.first.and.arrowtriangle.forward" : "text.line.last.and.arrowtriangle.forward"
+        )
+    }
+
+    private static weak var shown: UIView?
+
+    static func show(_ message: String, systemImage: String) {
+        guard let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene })
+            .first(where: { $0.activationState == .foregroundActive }),
+              let window = scene.windows.first(where: \.isKeyWindow) else { return }
+        shown?.removeFromSuperview()
+        let card = UIVisualEffectView(effect: UIBlurEffect(style: .systemThickMaterial))
+        card.layer.cornerRadius = 18
+        card.layer.cornerCurve = .continuous
+        card.clipsToBounds = true
+        card.isUserInteractionEnabled = false
+        card.translatesAutoresizingMaskIntoConstraints = false
+        let icon = UIImageView(image: UIImage(systemName: systemImage))
+        icon.tintColor = .label
+        icon.preferredSymbolConfiguration = UIImage.SymbolConfiguration(textStyle: .title3, scale: .medium)
+        let label = UILabel()
+        label.text = message
+        label.font = UIFontMetrics(forTextStyle: .headline).scaledFont(for: .systemFont(ofSize: 17, weight: .semibold))
+        label.adjustsFontForContentSizeCategory = true
+        label.textColor = .label
+        label.numberOfLines = 0
+        let row = UIStackView(arrangedSubviews: [icon, label])
+        row.axis = .horizontal
+        row.spacing = 10
+        row.alignment = .center
+        row.translatesAutoresizingMaskIntoConstraints = false
+        card.contentView.addSubview(row)
+        window.addSubview(card)
+        NSLayoutConstraint.activate([
+            row.topAnchor.constraint(equalTo: card.contentView.topAnchor, constant: 14),
+            row.bottomAnchor.constraint(equalTo: card.contentView.bottomAnchor, constant: -14),
+            row.leadingAnchor.constraint(equalTo: card.contentView.leadingAnchor, constant: 18),
+            row.trailingAnchor.constraint(equalTo: card.contentView.trailingAnchor, constant: -18),
+            card.centerXAnchor.constraint(equalTo: window.centerXAnchor),
+            card.centerYAnchor.constraint(equalTo: window.centerYAnchor, constant: window.bounds.height * 0.28),
+            card.leadingAnchor.constraint(greaterThanOrEqualTo: window.safeAreaLayoutGuide.leadingAnchor, constant: 20),
+            card.trailingAnchor.constraint(lessThanOrEqualTo: window.safeAreaLayoutGuide.trailingAnchor, constant: -20),
+        ])
+        shown = card
+        card.alpha = 0
+        card.transform = CGAffineTransform(scaleX: 0.94, y: 0.94)
+        let reduceMotion = UIAccessibility.isReduceMotionEnabled
+        UIView.animate(withDuration: 0.2) {
+            card.alpha = 1
+            if !reduceMotion { card.transform = .identity }
+        }
+        UIAccessibility.post(notification: .announcement, argument: message)
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(1.4))
+            UIView.animate(withDuration: 0.3, animations: { card.alpha = 0 }) { _ in card.removeFromSuperview() }
         }
     }
 }

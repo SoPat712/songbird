@@ -1,21 +1,19 @@
 import Foundation
+import DesignSystem
 import Observation
 import SwiftUI
 
 /// One thing a swipe on a song row can do.
 /// The raw values are what Settings saves, so one is never changed.
 ///
-/// The queue has one action, Add to Queue: the song goes to the end of the listener's own queue, ahead of the rest
-/// of the album or playlist, and is moved from there in Up Next, as on
-/// Spotify. It was two, Play Next and Play Last; it keeps Play Last's saved
-/// name, and a saved Play Next is read as it.
+/// The queue's two actions are Apple Music's: Play Last puts the song at the end of the listener's own queue, ahead
+/// of the rest of the album or playlist; Play Next puts it first. Both are on by default, and either can be taken
+/// off in Settings › Swipe actions.
 enum SongSwipeAction: String, CaseIterable, Identifiable, Sendable {
-    case addToQueue = "playLast"
+    case playLast
+    case playNext
     case favorite, addToLibrary, addToPlaylist, goToAlbum, goToArtist, download, startRadio
     case songDetails
-
-    /// What Play Next was saved as, before the queue had one action.
-    static let retiredPlayNext = "playNext"
 
     var id: String { rawValue }
 
@@ -23,7 +21,8 @@ enum SongSwipeAction: String, CaseIterable, Identifiable, Sendable {
     /// ("Unfavorite", "Remove Download").
     var title: String {
         switch self {
-        case .addToQueue: String(localized: "Add to Queue")
+        case .playLast: String(localized: "Play Last")
+        case .playNext: String(localized: "Play Next")
         case .favorite: String(localized: "Favorite")
         case .addToLibrary: String(localized: "Add to Library")
         case .addToPlaylist: String(localized: "Add to Playlist")
@@ -38,7 +37,8 @@ enum SongSwipeAction: String, CaseIterable, Identifiable, Sendable {
     /// The same glyphs as the long-press menu, except Add to Library, which is Apple Music's plus.
     var symbol: String {
         switch self {
-        case .addToQueue: "text.line.last.and.arrowtriangle.forward"
+        case .playLast: "text.line.last.and.arrowtriangle.forward"
+        case .playNext: "text.line.first.and.arrowtriangle.forward"
         case .favorite: "star"
         case .addToLibrary: "plus"
         case .addToPlaylist: "text.badge.plus"
@@ -50,11 +50,12 @@ enum SongSwipeAction: String, CaseIterable, Identifiable, Sendable {
         }
     }
 
-    /// The pill's color. Add to Queue is the orange Apple Music gives Play Last; the rest are told apart by colors
-    /// of about the same weight, so a white glyph reads on each.
+    /// The pill's color. The queue's two keep Apple Music's: Play Last orange, Play Next purple (Songbird's accent),
+    /// wherever they show; the rest are told apart by colors of about the same weight, so a white glyph reads on each.
     var tint: Color {
         switch self {
-        case .addToQueue: .orange
+        case .playLast: .orange
+        case .playNext: SongbirdColor.accent
         case .favorite: .pink
         case .addToLibrary: .blue
         case .addToPlaylist: .teal
@@ -86,11 +87,11 @@ struct SongSwipeSettings: Equatable, Sendable {
     static let leadingKey = "songSwipe.leading"
     static let trailingKey = "songSwipe.trailing"
 
-    /// Apple Music's sides: the queue on one, Add to Library on the other. The first of a side is the one at the
-    /// screen's edge and the one a long swipe runs. The queue's side holds Add to Queue alone, like Spotify's.
-    /// Favorite was here at first and was taken back the same evening; it can still be chosen in Settings.
+    /// Apple Music's sides: Play Last and Play Next on one (Play Last at the edge, where a long swipe runs it), Add to
+    /// Library and Download on the other. With nothing queued yet the two do the same, and Play Next stands alone in
+    /// Play Last's place. Favorite can be chosen in Settings.
     static let standard = SongSwipeSettings(
-        leading: [.addToQueue], trailing: [.addToLibrary, .download]
+        leading: [.playLast, .playNext], trailing: [.addToLibrary, .download]
     )
 
     private(set) var leading: [SongSwipeAction]
@@ -209,7 +210,7 @@ struct SongSwipeSettings: Equatable, Sendable {
 
     private static func read(_ key: String, from defaults: UserDefaults) -> [SongSwipeAction]? {
         defaults.stringArray(forKey: key)?.compactMap {
-            $0 == SongSwipeAction.retiredPlayNext ? .addToQueue : SongSwipeAction(rawValue: $0)
+            SongSwipeAction(rawValue: $0)
         }
     }
 }

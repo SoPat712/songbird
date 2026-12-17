@@ -141,7 +141,7 @@ struct SongSwipeSettingsView: View {
             return accounts.musicFeatures.showsPlaylistEditing
         case .startRadio:
             return accounts.musicFeatures.showsRadio
-        case .addToQueue, .favorite, .goToAlbum, .goToArtist, .download, .songDetails:
+        case .playLast, .playNext, .favorite, .goToAlbum, .goToArtist, .download, .songDetails:
             return true
         }
     }
