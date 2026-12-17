@@ -167,7 +167,7 @@ actor PlayerTestReporter: PlaybackReporting {
 actor PlayerTestSimilarTracks {
     private(set) var requests: [String] = []
     private let result: [PlayableTrack]
-    private let fails: Bool
+    private var fails: Bool
     private var suspended: Bool
     private var waiters: [CheckedContinuation<Void, Never>] = []
 
@@ -182,6 +182,11 @@ actor PlayerTestSimilarTracks {
         if suspended { await withCheckedContinuation { waiters.append($0) } }
         if fails { throw PlayerTestError.recommendations }
         return Array(result.prefix(limit))
+    }
+
+    func hold(failing: Bool = false) {
+        suspended = true
+        fails = failing
     }
 
     func release() {

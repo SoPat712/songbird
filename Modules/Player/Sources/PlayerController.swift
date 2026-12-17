@@ -13,7 +13,15 @@ import ServerKit
 @MainActor
 @Observable
 public final class PlayerController {
-    public private(set) var queue = PlayQueue()
+    public private(set) var queue = PlayQueue() {
+        didSet {
+            let has = !queue.playingNext.isEmpty
+            if has != hasListenerQueue { hasListenerQueue = has }
+        }
+    }
+    /// Whether the listener has queued songs of their own (Playing Next). Song rows read this, not `queue`, so a song
+    /// change doesn't redraw every row on a page; it changes only when the queue empties or gets its first song.
+    public private(set) var hasListenerQueue = false
     /// A recommendation request is running; the queue uses this for its loading placeholders.
     public private(set) var isLoadingAutoplay = false
     public private(set) var status: PlaybackStatus = .idle
@@ -173,6 +181,11 @@ public final class PlayerController {
     @ObservationIgnored private var lastAutoplayRequest: AutoplayRequest?
     /// Songs the next Autoplay request leaves out: the list it replaces (`renewAutoplay`).
     @ObservationIgnored private var autoplayExclusions: Set<String> = []
+    /// A fresh list was asked for: the current one stays until it arrives, then is swapped in one step.
+    @ObservationIgnored private var renewingAutoplay = false
+    /// Asks again after a request the server couldn't answer, so a list doesn't stay empty after an outage.
+    @ObservationIgnored private var autoplayRetryTask: Task<Void, Never>?
+    @ObservationIgnored private var autoplayRetries = 0
     /// Songs taken out of Autoplay since playback last started from something new: they come back only after the rest.
     @ObservationIgnored private var autoplayPicks = AutoplayPicks()
     @ObservationIgnored private var pendingAutoplayContinuation: UUID?
@@ -564,6 +577,7 @@ public final class PlayerController {
         cancelAutoplay()
         lastAutoplayRequest = nil
         autoplayPicks = AutoplayPicks()
+        autoplayRetries = 0
         playGeneration = UUID()
         contextIsLoading = false
         isWaitingForContext = false
@@ -1025,16 +1039,22 @@ public final class PlayerController {
         queueDidChange()
     }
 
-    /// Throws away the songs Autoplay picked and asks for new ones, leaving out the ones it had picked. Turns
-    /// Autoplay on if it was off.
+    /// Asks for new songs in place of the ones Autoplay picked, leaving those out. The current list stays until
+    /// the new one arrives, and stays for good if the server can't answer or has nothing new. Turns Autoplay on if
+    /// it was off.
     public func renewAutoplay() {
         if deferUntilQueueRestored({ $0.renewAutoplay() }) { return }
-        autoplayExclusions = Set(queue.autoplay.map { libraryTrackIDs[$0.track.id] ?? $0.track.id })
+        guard queue.isAutoplayOn else {
+            setAutoplay(true)
+            return
+        }
+        let exclusions = Set(queue.autoplay.map { libraryTrackIDs[$0.track.id] ?? $0.track.id })
         cancelAutoplay()
-        queue.setAutoplay(false)
-        queue.setAutoplay(true)
+        autoplayExclusions = exclusions
+        renewingAutoplay = true
         lastAutoplayRequest = nil
         queueDidChange()
+        requestAutoplay()
     }
 
     /// Applies and saves Settings → Playback (crossfade, normalization, equalizer).
@@ -1857,8 +1877,9 @@ public final class PlayerController {
     }
 
     private func requestAutoplay() {
+        let replacing = renewingAutoplay && queue.isAutoplayOn && queue.repeatMode == .off
         guard engineLoaded || remoteTarget != nil || pendingAutoplayContinuation != nil,
-              !contextIsLoading, queue.needsAutoplay, autoplayTask == nil,
+              !contextIsLoading, queue.needsAutoplay || replacing, autoplayTask == nil,
               let entry = queue.current, let similarTracks else { return }
         let request = AutoplayRequest(
             entryId: entry.id,
@@ -1870,8 +1891,10 @@ public final class PlayerController {
         let generation = autoplayGeneration
         autoplayRequestId = requestId
         isLoadingAutoplay = true
+        autoplayRetryTask?.cancel()
         let exclusions = autoplayExclusions
         autoplayExclusions = []
+        renewingAutoplay = false
         let renewing = !exclusions.isEmpty
         let recent = recentAutoplaySeeds(after: entry)
         // A server that takes seeds blends the last few songs itself and leaves out what the listener removed, in
@@ -1903,7 +1926,14 @@ public final class PlayerController {
                 self.requestAutoplay()
                 return
             }
-            guard self.queue.needsAutoplay, lists.contains(where: { $0 != nil }) else {
+            guard lists.contains(where: { $0 != nil }) else {
+                // The server didn't answer: a list being replaced stays as it was; an empty one asks again soon.
+                self.lastAutoplayRequest = nil
+                self.retryAutoplay()
+                self.finishAutoplayContinuation()
+                return
+            }
+            guard self.queue.needsAutoplay || (replacing && self.queue.isAutoplayOn) else {
                 self.finishAutoplayContinuation()
                 return
             }
@@ -1926,6 +1956,15 @@ public final class PlayerController {
                 // A server with few similar songs may have nothing new: then the same songs in a new order.
                 let fresh = recommendations.filter { !exclusions.contains($0.id) }
                 recommendations = fresh.count >= 5 ? Array(fresh.prefix(20)) : recommendations.shuffled()
+            }
+            self.autoplayRetries = 0
+            if replacing {
+                // Nothing came back: keep the list there is rather than leave Autoplay empty.
+                guard !recommendations.isEmpty else {
+                    self.finishAutoplayContinuation()
+                    return
+                }
+                self.queue.clearAutoplay()
             }
             self.queue.appendAutoplay(recommendations)
             self.queueStructureDirty = true
@@ -1958,9 +1997,27 @@ public final class PlayerController {
         return (exclusions.sorted() + played).filter { seen.insert($0).inserted }.prefix(200).map { $0 }
     }
 
+    /// Three more tries, 15 s, 1 min and 4 min apart: enough to ride out a server restart without asking a server
+    /// that never has similar songs again and again.
+    private func retryAutoplay() {
+        autoplayRetryTask?.cancel()
+        guard autoplayRetries < 3 else { return }
+        let delay = 15 * Int(pow(4, Double(autoplayRetries)))
+        autoplayRetries += 1
+        autoplayRetryTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(delay))
+            guard !Task.isCancelled, let self else { return }
+            self.autoplayRetryTask = nil
+            self.requestAutoplay()
+        }
+    }
+
     private func cancelAutoplay() {
         autoplayGeneration = UUID()
         autoplayTask?.cancel()
+        autoplayRetryTask?.cancel()
+        autoplayRetryTask = nil
+        renewingAutoplay = false
         isLoadingAutoplay = false
         finishAutoplayContinuation()
     }

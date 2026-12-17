@@ -62,4 +62,46 @@ struct AutoplayPicksTests {
         fixture.controller.renewAutoplay()
         try await playerEventually { fixture.controller.queue.autoplay.map(\.track.id) == recommendations.suffix(20).map(\.id) }
     }
+
+    @Test func holdingAutoplayKeepsTheListUntilTheNewOneArrives() async throws {
+        let first = track("first", seconds: 200)
+        let recommendations = (1...40).map { track("similar-\($0)") }
+        let similar = PlayerTestSimilarTracks(result: recommendations)
+        let fixture = try PlayerRegressionFixture(
+            tracks: [first] + recommendations, similar: { try await similar.tracks(to: $0, limit: $1) }
+        )
+        defer { fixture.cleanUp() }
+        fixture.controller.setAutoplay(true)
+        fixture.controller.play([first])
+        try await playerEventually { fixture.controller.queue.autoplay.count == 20 }
+        let before = fixture.controller.queue.autoplay.map(\.track.id)
+
+        await similar.hold()
+        fixture.controller.renewAutoplay()
+        try await playerEventually { fixture.controller.isLoadingAutoplay }
+        #expect(fixture.controller.queue.autoplay.map(\.track.id) == before)
+        await similar.release()
+        try await playerEventually { fixture.controller.queue.autoplay.map(\.track.id) == recommendations.suffix(20).map(\.id) }
+    }
+
+    @Test func holdingAutoplayWhileTheServerIsDownKeepsTheList() async throws {
+        let first = track("first", seconds: 200)
+        let recommendations = (1...40).map { track("similar-\($0)") }
+        let similar = PlayerTestSimilarTracks(result: recommendations)
+        let fixture = try PlayerRegressionFixture(
+            tracks: [first] + recommendations, similar: { try await similar.tracks(to: $0, limit: $1) }
+        )
+        defer { fixture.cleanUp() }
+        fixture.controller.setAutoplay(true)
+        fixture.controller.play([first])
+        try await playerEventually { fixture.controller.queue.autoplay.count == 20 }
+        let before = fixture.controller.queue.autoplay.map(\.track.id)
+
+        await similar.hold(failing: true)
+        fixture.controller.renewAutoplay()
+        try await playerEventually { fixture.controller.isLoadingAutoplay }
+        await similar.release()
+        try await playerEventually { !fixture.controller.isLoadingAutoplay }
+        #expect(fixture.controller.queue.autoplay.map(\.track.id) == before)
+    }
 }
