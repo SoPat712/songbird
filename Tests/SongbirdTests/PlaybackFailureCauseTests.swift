@@ -15,6 +15,8 @@ struct PlaybackFailureCauseTests {
         #expect(PlaybackFailureCause.isSlowLine(PlayerStreamFailure(sessionId: "s", underlying: URLError(.timedOut))))
 
         #expect(!PlaybackFailureCause.isSlowLine(StreamCache.Failure.network("decode")))
+        // The server closed every request at once: it answered, so the song can't be had, not a slow line.
+        #expect(!PlaybackFailureCause.isSlowLine(StreamCache.Failure.network("refused")))
         #expect(!PlaybackFailureCause.isSlowLine(StreamCache.Failure.httpStatus(500)))
         #expect(!PlaybackFailureCause.isSlowLine(ProgressiveDecoder.Failure.httpStatus(503)))
         #expect(!PlaybackFailureCause.isSlowLine(URLError(.notConnectedToInternet)))

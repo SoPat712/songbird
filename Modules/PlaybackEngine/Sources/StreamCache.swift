@@ -341,6 +341,9 @@ public final class StreamCache: NSObject, @unchecked Sendable, StreamNetworkChan
     private var requestedOffset: Int64 = 0
     private var bytesToDiscard: Int64 = 0
     private var receivedByteCount: Int64 = 0
+    private var lastRequestAt: TimeInterval?
+    /// Requests the server closed within a moment, before any audio: it answered, so the line isn't what's slow.
+    private var quickRefusals = 0
     // Bytes written since the last reconnect was granted, toward refunding the reconnects.
     private var bytesSinceReconnect: Int64 = 0
     private var reportedFile = false
@@ -668,6 +671,7 @@ public final class StreamCache: NSObject, @unchecked Sendable, StreamNetworkChan
     // Call with `condition` locked. A gap asks for just its bytes; any other request runs to the end.
     private func request(from offset: Int64, to end: Int64? = nil, filling: Bool = false, reason: String = "request") {
         guard failure == nil, reconnectWork == nil else { return }
+        lastRequestAt = clock.now()
         task?.cancel()
         watchdogWork?.cancel()
         fillWork?.cancel()
@@ -717,6 +721,13 @@ public final class StreamCache: NSObject, @unchecked Sendable, StreamNetworkChan
         }
     }
 
+    /// Under this long from a request to its connection closing, with nothing received, the server closed it.
+    static let quickRefusal: TimeInterval = 2
+
+    /// Why a song that never started gave up: "refused" when the server kept closing the connection at once (it
+    /// can't open the song; asking smaller won't help), "stall" when nothing came in time.
+    private var startupFailureReason: String { quickRefusals > 0 ? "refused" : "stall" }
+
     // Call with `condition` locked. No reader can start a request while this work is pending.
     private func reconnect(reason: String) {
         guard failure == nil, reconnectWork == nil else { return }
@@ -726,6 +737,9 @@ public final class StreamCache: NSObject, @unchecked Sendable, StreamNetworkChan
         }
         let offset = writeOffset
         let end = requestEnd
+        if reason == "reset", receivedByteCount == 0, let lastRequestAt, clock.now() - lastRequestAt < Self.quickRefusal {
+            quickRefusals += 1
+        }
         task?.cancel()
         task = nil
         watchdogWork?.cancel()
@@ -734,7 +748,7 @@ public final class StreamCache: NSObject, @unchecked Sendable, StreamNetworkChan
             - clock.now()
         if receivedByteCount == 0, remaining <= 0 {
             recordStartupRetry(reason: reason, decision: "startup-timeout", remaining: remaining)
-            fail(.network("stall"), reason: "stall")
+            fail(.network(startupFailureReason), reason: startupFailureReason)
             return
         }
         guard let delay = reconnectPolicy.nextDelay() else {
@@ -762,7 +776,7 @@ public final class StreamCache: NSObject, @unchecked Sendable, StreamNetworkChan
                 - self.clock.now()
             if self.receivedByteCount == 0, remaining <= 0 {
                 self.recordStartupRetry(reason: reason, decision: "startup-timeout", remaining: remaining)
-                self.fail(.network("stall"), reason: "stall")
+                self.fail(.network(self.startupFailureReason), reason: self.startupFailureReason)
                 return
             }
             self.record(event: "reconnect", reason: reason)
@@ -792,7 +806,7 @@ public final class StreamCache: NSObject, @unchecked Sendable, StreamNetworkChan
             if now < deadline { self.scheduleWatchdog() }
             else if self.receivedByteCount == 0 {
                 self.recordStartupRetry(reason: "stall", decision: "startup-timeout", remaining: 0)
-                self.fail(.network("stall"), reason: "stall")
+                self.fail(.network(self.startupFailureReason), reason: self.startupFailureReason)
             }
             else { self.reconnect(reason: "stall") }
         }

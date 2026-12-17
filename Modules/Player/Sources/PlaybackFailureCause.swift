@@ -24,7 +24,11 @@ enum PlaybackFailureCause: Equatable {
         let error = (error as? PlayerStreamFailure)?.underlying ?? error
         switch error {
         case let failure as StreamCache.Failure:
-            if case .network(let reason) = failure { return reason != "decode" && failure != .headMismatch }
+            // "refused": the server closed every request at once. It answered, so the line isn't slow; the song is
+            // what it can't open (an extension's service failing showed "weak connection" and dropped the quality).
+            if case .network(let reason) = failure {
+                return reason != "decode" && reason != "refused" && failure != .headMismatch
+            }
             return false
         case let failure as ProgressiveDecoder.Failure:
             switch failure {
