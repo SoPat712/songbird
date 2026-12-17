@@ -102,6 +102,7 @@ private struct KaraokeModelSettingsContent: View {
     let cancel: () -> Void
     let delete: () -> Void
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @AppStorage(KaraokeControlsState.preloadKey) private var preloads = false
 
     /// Whether the server's model gets its row. A hand-loaded model plays ahead of any download, so with one on the
     /// phone there is nothing to download; a download already under way, or a model already installed, still shows,
@@ -125,6 +126,10 @@ private struct KaraokeModelSettingsContent: View {
                     value: String(localized: "In use · \(bytes(handLoaded.bytes))"), symbol: "hammer"
                 )
                 .accessibilityElement(children: .combine)
+            }
+            if installedBytes != nil || handLoaded != nil {
+                SettingsDivider()
+                preloadRow
             }
             if let removableBytes {
                 SettingsDivider()
@@ -152,6 +157,26 @@ private struct KaraokeModelSettingsContent: View {
             }
         }
         .tint(SongbirdColor.accent)
+    }
+
+    /// Loading the model early makes the first tap of the microphone instant, at the cost of running it on the GPU
+    /// each time the lyrics first open; off by default.
+    private var preloadRow: some View {
+        Toggle(isOn: $preloads) {
+            HStack(spacing: 12) {
+                SettingsSymbol(name: "bolt")
+                VStack(alignment: .leading, spacing: 2) {
+                    SettingsRowText(text: String(localized: "Load ahead of time"))
+                    Text("Karaoke starts at once, but uses more battery each time you open Songbird")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 8)
+        .frame(minHeight: 46)
     }
 
     /// The model, what state it is in, and the one thing to do about it at the row's end, as an App Store row has it.

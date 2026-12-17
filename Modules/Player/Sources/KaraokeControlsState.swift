@@ -136,16 +136,17 @@ public final class KaraokeControlsState {
         if isOn { player?.karaoke = levels }
     }
 
-    /// Set the first time karaoke is turned on, and kept.
-    public static let everUsedKey = "karaoke.everUsed"
+    /// The Settings switch that loads the model ahead of time.
+    public static let preloadKey = "karaoke.preload"
 
-    /// Whether karaoke has ever been turned on here. Until then the model is not warmed: loading it runs it on the GPU,
-    /// which costs battery and writes the GPU's caches (about a gigabyte a day) for people who never sing along.
-    public var everUsed: Bool { defaults.bool(forKey: Self.everUsedKey) }
+    /// Whether the listener asked for the model to be loaded before karaoke is turned on. Off by default: loading it
+    /// runs it on the GPU, which costs battery and writes the GPU's caches (about a gigabyte a day) for people who
+    /// never sing along. Off, the model loads on the first tap of the microphone.
+    public var preloads: Bool { defaults.bool(forKey: Self.preloadKey) }
 
-    /// Starts cold work once, when the lyrics first reach the stage, for listeners who have used karaoke before.
+    /// Starts cold work once, when the lyrics first reach the stage, if the listener chose to load the model early.
     public func lyricsDidAppear() {
-        guard modelAvailable, !preparationFailed, !didWarmUp, everUsed else { return }
+        guard modelAvailable, !preparationFailed, !didWarmUp, preloads else { return }
         didWarmUp = true
         player?.warmUpKaraokeModel()
     }
@@ -250,7 +251,6 @@ public final class KaraokeControlsState {
         failureTask?.cancel()
         if !isOn {
             isOn = true
-            if !everUsed { defaults.set(true, forKey: Self.everUsedKey) }
             player?.karaoke = levels
         }
         // The mic shows progress in the output row until the model is ready to open the mixer.
