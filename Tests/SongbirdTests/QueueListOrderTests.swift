@@ -710,6 +710,15 @@ struct QueueSnapTests {
         #expect(QueueSnap.rest(target: 40, speed: 0, stops: [], limit: 2_000, reach: song) == nil)
     }
 
+    /// The end of the list is a resting place too: a short list's last songs sat under a label's pull.
+    @Test func theEndOfAShortListCanBeReached() {
+        let shortStops: [CGFloat] = [0, 90]
+        #expect(QueueSnap.rest(target: 40, speed: 0, stops: shortStops, limit: 50, reach: song * 1.5) == nil)
+        #expect(QueueSnap.rest(target: 50, speed: 0.4, stops: shortStops, limit: 50, reach: song * 1.5) == nil)
+        // Nearer the label than the end, the label still takes it.
+        #expect(QueueSnap.rest(target: 15, speed: 0, stops: shortStops, limit: 50, reach: song * 1.5) == 0)
+    }
+
     @Test func theStandardReachIsASongAndAHalf() {
         #expect(QueueSnap.standardReach == 1.5)
     }

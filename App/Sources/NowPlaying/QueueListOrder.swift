@@ -309,12 +309,14 @@ enum QueueSnap {
 
     static func springs(speed: CGFloat) -> Bool { abs(speed) < springSpeed }
 
-    /// Where a scroll that would come to rest at `target` rests instead: the nearest of `stops`, when it is within
-    /// `reach` points and no further than `limit`, the furthest the list scrolls. Nil leaves the scroll alone.
+    /// Where a scroll that would come to rest at `target` rests instead: the nearest of `stops` the list can reach,
+    /// when it is within `reach` points. `limit`, the furthest the list scrolls, is a resting place of its own: with
+    /// a short Autoplay list the end sat less than a reach below a label, every release snapped back to the label and
+    /// the last songs could never be scrolled into view. Nil leaves the scroll alone.
     static func rest(target: CGFloat, speed: CGFloat, stops: [CGFloat], limit: CGFloat, reach: CGFloat) -> CGFloat? {
         guard abs(speed) < freeSpeed,
-              let nearest = stops.min(by: { abs($0 - target) < abs($1 - target) }),
-              abs(nearest - target) <= reach, nearest <= limit + 0.5 else { return nil }
+              let nearest = stops.filter({ $0 <= limit + 0.5 }).min(by: { abs($0 - target) < abs($1 - target) }),
+              abs(nearest - target) <= reach, abs(nearest - target) < abs(limit - target) else { return nil }
         return nearest
     }
 }
