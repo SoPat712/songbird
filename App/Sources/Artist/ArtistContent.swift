@@ -23,8 +23,6 @@ struct ArtistContent: View {
     var supportsRadio = true
     /// Allstarr's artist page: singles and EPs apart from the albums, what the artist appears on, similar artists.
     var page: AllstarrArtistPage?
-    /// The artist's upcoming concerts, where allstarr has them.
-    var concerts: AllstarrArtistConcerts?
     @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -104,13 +102,6 @@ struct ArtistContent: View {
                                 .padding(.top, 16)
                                 .frame(maxWidth: readingContentWidth)
                                 .revealSlot(0)
-                        }
-                        if let concerts {
-                            ArtistOnTourRow(artist: artist, concerts: concerts)
-                                .padding(.horizontal, SongbirdSpacing.page)
-                                .padding(.top, 12)
-                                .frame(maxWidth: readingContentWidth)
-                                .transition(.opacity)
                         }
                         if !detail.topSongs.isEmpty {
                             topSongs(detail)

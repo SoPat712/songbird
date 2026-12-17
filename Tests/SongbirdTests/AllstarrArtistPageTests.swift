@@ -37,53 +37,6 @@ struct AllstarrArtistPageTests {
         #expect(try AllstarrService.artistPage(from: Data(#"{"artist":{"id":"art_1","name":"A"}}"#.utf8), connection: connection) == nil)
     }
 
-    @Test func anArtistsDatesKeepNearbyApartAndOnlyHTTPSLinks() throws {
-        let body = #"""
-        {"status":"ready","source":"ticketmaster","artist":{"name":"Example Act","state":"ready","url":"https://www.ticketmaster.example/artist"},
-         "nearby":[{"id":"c1","name":"Example Act","url":"https://www.ticketmaster.example/1","date":"2027-03-14","time":"20:00","status":"onSale","venue":{"name":"Example Hall","city":"Springfield","region":"IL","countryCode":"US"},"distanceKm":19.3}],
-         "other":[{"id":"c2","name":"Example Act","url":"http://insecure.example/2","date":"2027-03-02","time":null,"status":"notYetOnSale","onSaleAt":"2027-01-09T15:00:00Z","venue":{"name":"Far Arena","city":"Shelbyville","countryCode":"US"}},
-                  {"id":"c3","name":"Example Act","url":null,"date":null,"time":null,"status":"somethingNew","venue":null}],
-         "moreDates":true}
-        """#
-        let concerts = try #require(try AllstarrService.artistConcerts(from: Data(body.utf8), connection: connection))
-        #expect(concerts.nearby.map(\.id) == ["c1"])
-        #expect(concerts.nearby.first?.status == .onSale)
-        #expect(concerts.other.first?.url == nil)
-        #expect(concerts.other.first?.onSaleAt != nil)
-        #expect(concerts.other.last?.status == .unknown)
-        // Every date, soonest first; a date still to be announced last.
-        #expect(concerts.all.map(\.id) == ["c2", "c1", "c3"])
-        #expect(concerts.moreDates)
-        #expect(concerts.artistURL?.host() == "www.ticketmaster.example")
-    }
-
-    @Test func anArtistWithNoDatesShowsNoRow() throws {
-        let body = #"{"status":"ready","artist":{"name":"A","state":"notFound"},"nearby":[],"other":[]}"#
-        #expect(try AllstarrService.artistConcerts(from: Data(body.utf8), connection: connection) == nil)
-    }
-
-    @Test func followedArtistsOpenByTheirLibraryID() throws {
-        let body = #"""
-        {"status":"ready","artists":[
-          {"artist":{"id":"art_1","name":"Near Act","imageUrl":null,"libraryId":"lib-artist-1"},"url":"https://www.ticketmaster.example/a","nearby":[{"id":"c1","name":"Near Act","date":"2027-04-01","status":"onSale"}],"otherCount":3},
-          {"artist":{"id":"art_2","name":"Far Act","imageUrl":null,"aliases":["ext-deezer-artist-2"]},"nearby":[],"otherCount":5}],
-         "followed":2,"pending":1,"notFound":0}
-        """#
-        let found = try #require(try AllstarrService.followedConcerts(from: Data(body.utf8), connection: connection))
-        #expect(found.nearby.map(\.artist.id) == ["lib-artist-1"])
-        #expect(found.artists.last?.artist.id == "ext-deezer-artist-2")
-        #expect(found.pending == 1)
-    }
-
-    @Test func concertDatesStayOnTheVenuesDay() {
-        let concert = AllstarrConcert(id: "c", name: "", date: "2027-03-14", time: "20:00")
-        let day = ConcertFormatting.day(concert)
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = ConcertFormatting.venueTimeZone
-        #expect(day.map { calendar.component(.day, from: $0) } == 14)
-        #expect(ConcertFormatting.day(AllstarrConcert(id: "c", name: "")) == nil)
-    }
-
     @Test(arguments: [
         ("https://open.spotify.com/track/abc123", true),
         ("https://music.apple.com/us/album/x/1", true),

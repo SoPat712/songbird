@@ -15,8 +15,6 @@ struct ForYouView: View {
     @State private var mixMessage: String?
     @State private var observedLibraryRevision: UUID?
     @State private var downloads = DownloadManager.shared
-    /// Followed artists playing near the listener, read when For You opens (Ticketmaster allows a few lookups a day).
-    @State private var concerts: (source: ForYouSourceID, entries: [AllstarrFollowedConcerts.Entry])?
 
     init(model: ForYouModel = ForYouModel()) {
         _model = State(initialValue: model)
@@ -101,8 +99,7 @@ struct ForYouView: View {
                 ))
             },
             savedMixSongs: isCurrent && isOffline ? model.savedMixSongs : [:],
-            unsavedSections: isCurrent && isOffline ? model.unsavedSections : [],
-            concerts: !isOffline && concerts?.source == source ? concerts?.entries ?? [] : []
+            unsavedSections: isCurrent && isOffline ? model.unsavedSections : []
         )
         .environment(\.onPhoneIndex, onPhone)
         .task(id: ForYouLoad(source: source, isOffline: isOffline)) {
@@ -114,18 +111,6 @@ struct ForYouView: View {
                 connection: connection, source: source, isOffline: isOffline,
                 isCurrentSource: { source == currentSource }
             )
-        }
-        .task(id: ForYouLoad(source: source, isOffline: isOffline)) {
-            guard !isOffline, let connection, source.capabilities?.supports(.concerts) == true else { return }
-            let service = AllstarrService(connection: connection, capabilities: source.capabilities)
-            // Artists not looked up lately are looked up during the read; while some are left, read once more.
-            for attempt in 0..<2 {
-                guard let found = try? await service.followedConcerts(lookups: 10),
-                      !Task.isCancelled, source == currentSource else { return }
-                concerts = (source, found.nearby)
-                guard found.pending > 0, attempt == 0 else { return }
-                do { try await Task.sleep(for: .seconds(3)) } catch { return }
-            }
         }
         .task(id: source) {
             // The listening card's last 30 days, shared with Your listening through the response cache.
@@ -203,8 +188,6 @@ struct ForYouContent: View {
     var savedMixSongs: [String: [String]] = [:]
     /// Offline, the sections nothing was saved for: each keeps its place, drawn empty and still.
     var unsavedSections: Set<ForYouSavedSection> = []
-    /// Followed artists playing near the listener; the shelf shows only when there are any.
-    var concerts: [AllstarrFollowedConcerts.Entry] = []
     @Environment(\.onPhoneIndex) private var onPhone
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -234,11 +217,6 @@ struct ForYouContent: View {
                             .animation(reduceMotion ? nil : SongbirdMotion.quick, value: mixes)
                             .animation(reduceMotion ? nil : SongbirdMotion.quick, value: isLoadingMixes)
                     }
-                }
-                if !concerts.isEmpty {
-                    ForYouConcertsShelf(entries: concerts)
-                        .padding(.top, 24)
-                        .transition(.opacity)
                 }
                 // The listener's own numbers come right after the daily mixes: at the bottom, under every shelf,
                 // they were easy to miss.

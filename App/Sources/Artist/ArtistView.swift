@@ -78,8 +78,7 @@ struct ArtistView: View {
                 await load(connection: connection, source: source, isOffline: isOffline)
             },
             supportsRadio: accounts.musicFeatures.showsRadio && !isOffline,
-            page: isOffline ? nil : extras.page,
-            concerts: isOffline ? nil : extras.concerts
+            page: isOffline ? nil : extras.page
         )
         .environment(\.artistFollowAction, follow)
         .environment(\.onPhoneIndex, onPhone)
@@ -126,15 +125,13 @@ struct ArtistView: View {
         }
         .task(id: ArtistExtrasRequest(
             artistID: summary.id, source: source, isOffline: isOffline,
-            artistPages: accounts.currentCapabilities?.supports(.artistPages) == true,
-            concerts: accounts.currentCapabilities?.supports(.concerts) == true
+            artistPages: accounts.currentCapabilities?.supports(.artistPages) == true
         )) {
             let request = ArtistExtrasRequest(
                 artistID: summary.id, source: source, isOffline: isOffline,
-                artistPages: accounts.currentCapabilities?.supports(.artistPages) == true,
-                concerts: accounts.currentCapabilities?.supports(.concerts) == true
+                artistPages: accounts.currentCapabilities?.supports(.artistPages) == true
             )
-            guard request.artistPages || request.concerts else { return }
+            guard request.artistPages else { return }
             await extras.load(request, connection: connection?.jellyfin, capabilities: accounts.currentCapabilities)
         }
         .task(id: ArtistLoad(source: source, isOffline: isOffline)) {

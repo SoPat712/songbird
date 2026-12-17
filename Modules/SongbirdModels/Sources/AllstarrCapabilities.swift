@@ -233,8 +233,6 @@ public struct AllstarrCapabilities: Hashable, Codable, Sendable {
         /// The artist as one page across the library and the listener's services
         /// (`GET /allstarr/v1/artists/{id}?include=page`).
         case artistPages
-        /// Upcoming concerts from Ticketmaster, once a key is saved (`/allstarr/v1/concerts`).
-        case concerts
         /// A pasted streaming-service link searches for the song, album or artist it names.
         case searchLinks
     }
