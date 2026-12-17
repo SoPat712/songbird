@@ -207,8 +207,11 @@ struct NowPlayingView: View {
     private var isTouching: Bool { touch.fingerIsDown || touch.controlIsHeld }
     /// The controls make room only for lyrics to read; over a loading, failed or offline message they stay
     /// (offline, the controls hid over "Lyrics failed").
+    /// Only while audio is really playing: a song still loading, buffering or waiting for its connection keeps the
+    /// controls up, where the listener is watching for it to start.
     private var canHideControls: Bool {
-        isVisible && mode == .lyrics && player.isPlaying && scenePhase == .active
+        isVisible && mode == .lyrics && player.isPlaying && player.status == .playing && !player.isWaitingForConnection
+            && scenePhase == .active
             && lyrics?.lines.isEmpty == false
             && UIDevice.current.userInterfaceIdiom == .phone
             && !dynamicTypeSize.isAccessibilitySize && !voiceOverIsRunning && !switchControlIsRunning
