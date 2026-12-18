@@ -392,7 +392,6 @@ struct PlayOnAudioRoute {
                                     .contains(where: name.contains)
                                     ? "hifispeaker"
                                     : "headphones"
-            case .some(.headphones): "headphones"
             default: "hifispeaker"
             }
         // A glyph this iOS doesn't have would draw nothing.

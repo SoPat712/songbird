@@ -25,3 +25,19 @@ opt_in_rules:
   - unowned_variable_capture
   - weak_delegate
   - private_over_fileprivate
+disabled_rules:
+  # swift-format owns layout; these would fight its output.
+  - trailing_comma
+  - opening_brace
+  - closure_parameter_position
+  - line_length
+  # SwiftUI's own idioms: `let _ =` in a view body, Button { } label: { }, `var x: T? = nil` in view inputs.
+  - redundant_discardable_let
+  - multiple_closures_with_trailing_closure
+  - implicit_optional_initialization
+identifier_name:
+  # Math, geometry and audio code uses x, y, dt and friends on purpose.
+  min_length: 1
+  max_length: 60
+type_name:
+  min_length: 2
