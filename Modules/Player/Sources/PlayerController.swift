@@ -71,6 +71,9 @@ public final class PlayerController {
     public private(set) var playbackNotice: PlaybackNotice?
     /// The connection dropped, so the song is held where it stopped until it returns.
     public private(set) var isWaitingForConnection = false
+    /// The song is held because the server answered with an error (its source is failing), not because the phone
+    /// is offline. Set only while `isWaitingForConnection` is.
+    public private(set) var isWaitingForServer = false
     /// The playing song's stretches already on this iPhone, in seconds of the song, where a jump starts at
     /// once. Empty while casting. Updated at most twice a second, and only when they change.
     public private(set) var loadedRanges: [ClosedRange<TimeInterval>] = []
@@ -1403,6 +1406,8 @@ public final class PlayerController {
         if wasPlaying {
             connectionWait = wait
             isWaitingForConnection = true
+            let server = PlaybackFailureCause.isServerAnswer(error)
+            if isWaitingForServer != server { isWaitingForServer = server }
         }
         synchronizeLyricsClock()
         scheduleConnectionRetry()
@@ -1545,6 +1550,7 @@ public final class PlayerController {
         connectionWait?.retryTask?.cancel()
         connectionWait = nil
         if isWaitingForConnection { isWaitingForConnection = false }
+        if isWaitingForServer { isWaitingForServer = false }
     }
 
     private func publishPlaybackFailure(_ message: String) {

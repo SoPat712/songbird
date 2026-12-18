@@ -23,6 +23,22 @@ struct PlaybackFailureCauseTests {
         #expect(!PlaybackFailureCause.isSlowLine(AllstarrServiceError.unavailable))
     }
 
+    /// A song whose server answered with errors waits on the server, not the connection, and the label says so.
+    /// It is still held and tried again, since the source can come back.
+    @Test func aServerAnswerIsNotAWaitForTheConnection() {
+        #expect(PlaybackFailureCause.isServerAnswer(StreamCache.Failure.network("server")))
+        #expect(PlaybackFailureCause.isServerAnswer(StreamCache.Failure.network("refused")))
+        #expect(PlaybackFailureCause.isServerAnswer(ProgressiveDecoder.Failure.httpStatus(503)))
+        #expect(PlaybackFailureCause.isServerAnswer(
+            PlayerStreamFailure(sessionId: "s", underlying: StreamCache.Failure.httpStatus(502))
+        ))
+        #expect(!PlaybackFailureCause.isServerAnswer(StreamCache.Failure.network("stall")))
+        #expect(!PlaybackFailureCause.isServerAnswer(ProgressiveDecoder.Failure.timedOut))
+        #expect(!PlaybackFailureCause.isServerAnswer(URLError(.notConnectedToInternet)))
+        #expect(PlaybackFailureCause(StreamCache.Failure.network("server")) == .connection)
+        #expect(!PlaybackFailureCause.isSlowLine(StreamCache.Failure.network("server")))
+    }
+
     /// The rest of a song that doesn't match the first seconds fetched ahead says nothing about the line: the song
     /// loads again without them instead of every song being asked smaller.
     @Test func aHeadThatDoesNotMatchTheRestIsNotASlowLine() {

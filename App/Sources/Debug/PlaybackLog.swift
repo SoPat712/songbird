@@ -67,7 +67,9 @@ final class PlaybackLog {
             parts.append("song=none")
         }
         parts.append("status=\(status(player.status))")
-        if player.isWaitingForConnection { parts.append("waiting-for-connection") }
+        if player.isWaitingForConnection {
+            parts.append(player.isWaitingForServer ? "waiting-for-server" : "waiting-for-connection")
+        }
         if let error = player.lastError { parts.append("error=\"\(error)\"") }
         if let notice = player.playbackNotice { parts.append("notice=\(notice.kind)") }
         if let device = player.remoteDeviceName { parts.append("on=\"\(device)\"") }

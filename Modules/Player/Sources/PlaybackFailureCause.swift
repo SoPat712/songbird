@@ -27,7 +27,7 @@ enum PlaybackFailureCause: Equatable {
             // "refused": the server closed every request at once. It answered, so the line isn't slow; the song is
             // what it can't open (an extension's service failing showed "weak connection" and dropped the quality).
             if case .network(let reason) = failure {
-                return reason != "decode" && reason != "refused" && failure != .headMismatch
+                return reason != "decode" && reason != "refused" && reason != "server" && failure != .headMismatch
             }
             return false
         case let failure as ProgressiveDecoder.Failure:
@@ -37,6 +37,28 @@ enum PlaybackFailureCause: Equatable {
             }
         case let error as URLError:
             return error.code == .timedOut || error.code == .networkConnectionLost
+        default:
+            return false
+        }
+    }
+
+    /// Whether the server answered the song's requests, with an error or by closing them at once: it is reachable,
+    /// so a song held for it waits on the server (its source failing), not on the connection.
+    static func isServerAnswer(_ error: any Error) -> Bool {
+        let error = (error as? PlayerStreamFailure)?.underlying ?? error
+        switch error {
+        case let failure as StreamCache.Failure:
+            switch failure {
+            case .network(let reason): return reason == "server" || reason == "refused"
+            case .httpStatus: return true
+            default: return false
+            }
+        case let failure as ProgressiveDecoder.Failure:
+            if case .httpStatus = failure { return true }
+            return false
+        case let failure as AllstarrServiceError:
+            if case .server = failure { return true }
+            return false
         default:
             return false
         }

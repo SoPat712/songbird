@@ -25,6 +25,22 @@ struct StreamCacheReconnectTests {
         #expect(CacheReconnectServer.attempts(fixture.path) == ["1", "2"])
     }
 
+    /// Every request answered 503: the server is reachable and the song's source failed, which a slow line
+    /// doesn't explain, so the song is reported as failed on the server.
+    @Test func errorAnswersBeforeAnyAudioAreTheServersFailure() async throws {
+        let fixture = try CacheReconnectFixture(
+            replies: [.init(bytes: 0, statusCode: 503), .init(bytes: 0, statusCode: 502), .init(bytes: 0, statusCode: 503)],
+            policy: StreamReconnectPolicy(delays: [0.01, 0.01], stallTimeout: 8)
+        )
+        defer { fixture.close() }
+        do {
+            _ = try await readAll(fixture.cache, count: fixture.body.count)
+            Issue.record("Expected the song to fail")
+        } catch {
+            #expect(error as? StreamCache.Failure == .network("server"))
+        }
+    }
+
     @Test func anEmptyUnknownLengthResponseRetriesInsteadOfFinishingTheSong() async throws {
         let fixture = try CacheReconnectFixture(replies: [
             .init(bytes: 0, ignoresRange: true, declaresLength: false), .init(),

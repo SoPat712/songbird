@@ -1020,7 +1020,7 @@ private struct NowPlayingScrubber: View {
         return layout {
             timeLabel(NowPlayingTime.string(elapsed), alignment: .leading)
             if player?.isWaitingForConnection == true {
-                Text("Waiting for connection")
+                Text(player?.isWaitingForServer == true ? "Waiting for the server" : "Waiting for connection")
                     .foregroundStyle(color)
                     .frame(maxWidth: .infinity)
                     .multilineTextAlignment(.center)

@@ -37,6 +37,7 @@ struct MiniPlayerView: View {
                 isPlaying: player.isPlaying,
                 status: player.status,
                 isWaitingForConnection: player.isWaitingForConnection,
+                isWaitingForServer: player.isWaitingForServer,
                 canGoNext: player.queue.peekNext() != nil || player.queue.repeatMode == .all,
                 isInline: placement == .inline && !usesTabletLayout,
                 onTogglePlayPause: player.togglePlayPause,
@@ -60,6 +61,7 @@ private struct MiniPlayerContent: View {
     let isPlaying: Bool
     let status: PlaybackStatus
     let isWaitingForConnection: Bool
+    let isWaitingForServer: Bool
     let canGoNext: Bool
     let isInline: Bool
     let onTogglePlayPause: @MainActor () -> Void
@@ -79,11 +81,16 @@ private struct MiniPlayerContent: View {
     @State private var swipeOffset: CGFloat = 0
     @State private var skipFeedback = false
 
+    private var waitingLabel: String {
+        isWaitingForServer ? String(localized: "Waiting for the server") : String(localized: "Waiting for connection")
+    }
+
     init(
         track: PlayableTrack,
         isPlaying: Bool,
         status: PlaybackStatus,
         isWaitingForConnection: Bool = false,
+        isWaitingForServer: Bool = false,
         canGoNext: Bool,
         isInline: Bool,
         onTogglePlayPause: @escaping @MainActor () -> Void,
@@ -100,6 +107,7 @@ private struct MiniPlayerContent: View {
         self.isPlaying = isPlaying
         self.status = status
         self.isWaitingForConnection = isWaitingForConnection
+        self.isWaitingForServer = isWaitingForServer
         self.canGoNext = canGoNext
         self.isInline = isInline
         self.onTogglePlayPause = onTogglePlayPause
@@ -121,11 +129,11 @@ private struct MiniPlayerContent: View {
                     artwork
                     Group {
                         if isWaitingForConnection {
-                            // The song holds its place until the connection returns.
+                            // The song holds its place until the connection, or the server's source, returns.
                             VStack(alignment: .leading, spacing: 0) {
                                 Text(MediaTitleFormatting.song(track.title))
                                     .font(.subheadline.weight(.semibold))
-                                Text("Waiting for connection")
+                                Text(waitingLabel)
                                     .font(.subheadline)
                                     .foregroundStyle(.secondary)
                             }
@@ -160,7 +168,7 @@ private struct MiniPlayerContent: View {
             .accessibilityHint("Show Now Playing")
             .accessibilityValue(
                 isWaitingForConnection
-                    ? String(localized: "Waiting for connection")
+                    ? waitingLabel
                     : sourceProvider.map { String(localized: "Plays from \($0.name)") } ?? ""
             )
             .accessibilityAction(named: Text("Next")) { if canGoNext { onNext() } }

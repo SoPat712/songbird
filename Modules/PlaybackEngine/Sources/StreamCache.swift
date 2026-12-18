@@ -344,6 +344,8 @@ public final class StreamCache: NSObject, @unchecked Sendable, StreamNetworkChan
     private var lastRequestAt: TimeInterval?
     /// Requests the server closed within a moment, before any audio: it answered, so the line isn't what's slow.
     private var quickRefusals = 0
+    /// Requests the server answered with an error status (5xx, 429): it is reachable, and the song is what failed.
+    private var serverErrors = 0
     // Bytes written since the last reconnect was granted, toward refunding the reconnects.
     private var bytesSinceReconnect: Int64 = 0
     private var reportedFile = false
@@ -724,9 +726,12 @@ public final class StreamCache: NSObject, @unchecked Sendable, StreamNetworkChan
     /// Under this long from a request to its connection closing, with nothing received, the server closed it.
     static let quickRefusal: TimeInterval = 2
 
-    /// Why a song that never started gave up: "refused" when the server kept closing the connection at once (it
-    /// can't open the song; asking smaller won't help), "stall" when nothing came in time.
-    private var startupFailureReason: String { quickRefusals > 0 ? "refused" : "stall" }
+    /// Why a song that never started gave up: "server" when the server answered with an error status, "refused"
+    /// when it kept closing the connection at once (it can't open the song; asking smaller won't help), "stall"
+    /// when nothing came in time.
+    private var startupFailureReason: String {
+        serverErrors > 0 ? "server" : quickRefusals > 0 ? "refused" : "stall"
+    }
 
     // Call with `condition` locked. No reader can start a request while this work is pending.
     private func reconnect(reason: String) {
@@ -755,7 +760,8 @@ public final class StreamCache: NSObject, @unchecked Sendable, StreamNetworkChan
             if receivedByteCount == 0 {
                 recordStartupRetry(reason: reason, decision: "exhausted", remaining: remaining)
             }
-            fail(.network(reason), reason: reason)
+            let why = receivedByteCount == 0 && serverErrors > 0 ? "server" : reason
+            fail(.network(why), reason: why)
             return
         }
         if receivedByteCount == 0 {
@@ -1071,8 +1077,11 @@ extension StreamCache: StreamSessionClient {
             if http.expectedContentLength > 0 { contentLength = http.expectedContentLength }
             responseEnd = http.expectedContentLength > 0 ? http.expectedContentLength : nil
         default:
+            // Written down on its own: the retry that follows is logged as a reset, like a dropped connection.
+            record(event: "status", reason: "http-\(http.statusCode)")
             let retryable = http.statusCode == 408 || http.statusCode == 429 || (500...599).contains(http.statusCode)
             if retryable {
+                if http.statusCode != 408 { serverErrors += 1 }
                 reconnect(reason: "reset")
             } else {
                 failDownload(.httpStatus(http.statusCode), reason: "reset")

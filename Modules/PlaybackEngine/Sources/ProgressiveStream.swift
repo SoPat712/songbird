@@ -200,6 +200,9 @@ final class ProgressiveStream: NSObject, @unchecked Sendable, StreamNetworkChang
     private var responseStartedAt: TimeInterval?
     private var responseFailure: Failure?
     private var responseReason: String?
+    /// The last error status the server answered a request with. A song that never started then failed on the
+    /// server's side, not on a slow line, and says so (`startupFailure`).
+    private var serverErrorStatus: Int?
     private var fullFileLength: Int64?
     private var ignoresStartTime = false
     private var parser: AudioFileStreamID?
@@ -781,7 +784,7 @@ final class ProgressiveStream: NSObject, @unchecked Sendable, StreamNetworkChang
             let now = clock.now()
             if now >= openingDeadline {
                 recordStartupRetry(reason: "stall", decision: "startup-timeout")
-                terminalFailure(.timedOut, reason: "stall")
+                terminalFailure(startupFailure, reason: startupFailureReason)
                 // The position never became playable, so the opening fails even with audio stored elsewhere.
                 failure = failure ?? .timedOut
                 continue
@@ -967,6 +970,10 @@ final class ProgressiveStream: NSObject, @unchecked Sendable, StreamNetworkChang
         reconnectQueue.async { completion(nil) }
     }
 
+    /// How a song that never started gave up: on the server's error answer if it gave one, else as a stall.
+    private var startupFailure: Failure { serverErrorStatus.map(Failure.httpStatus) ?? .timedOut }
+    private var startupFailureReason: String { serverErrorStatus == nil ? "stall" : "server" }
+
     private func failureReason(_ error: Failure) -> String {
         switch error {
         case .timedOut: "stall"
@@ -990,7 +997,7 @@ final class ProgressiveStream: NSObject, @unchecked Sendable, StreamNetworkChang
         guard failure == nil, !reconnectPending else { return }
         if !hasAudio, clock.now() >= openingDeadline {
             recordStartupRetry(reason: reason, decision: "startup-timeout")
-            terminalFailure(.timedOut, reason: "stall")
+            terminalFailure(startupFailure, reason: startupFailureReason)
             return
         }
         let (time, frame) = kind == .recover ? decodedEnd : downloadEnd
@@ -1058,7 +1065,7 @@ final class ProgressiveStream: NSObject, @unchecked Sendable, StreamNetworkChang
         guard failure == nil, reconnectPending, reconnectID == id else { return }
         if !hasAudio, clock.now() >= openingDeadline {
             recordStartupRetry(reason: reason, decision: "startup-timeout")
-            terminalFailure(.timedOut, reason: "stall")
+            terminalFailure(startupFailure, reason: startupFailureReason)
             return
         }
         log(event: "reconnect", reason: reason, position: time)
@@ -1653,6 +1660,9 @@ extension ProgressiveStream: URLSessionDataDelegate {
             return
         }
         guard (200..<300).contains(http.statusCode) else {
+            // Written down on its own: the retry that follows is logged as a reset, like a dropped connection.
+            log(event: "status", reason: "http-\(http.statusCode)")
+            serverErrorStatus = http.statusCode
             if http.statusCode == 408 || http.statusCode == 429 || (500...599).contains(http.statusCode) {
                 endResponse(error: .httpStatus(http.statusCode), reason: "reset")
             } else {
