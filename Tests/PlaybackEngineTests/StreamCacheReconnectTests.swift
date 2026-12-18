@@ -56,7 +56,8 @@ struct StreamCacheReconnectTests {
             _ = try await reading.value
             Issue.record("Expected the startup allowance to expire during backoff")
         } catch {
-            #expect(error as? StreamCache.Failure == .network("stall"))
+            // The server closed each request at once without a byte, so it refused the song rather than stalled.
+            #expect(error as? StreamCache.Failure == .network("refused"))
         }
         #expect(clock.now >= 0.49)
         #expect(fixture.offsets == [0, 0])
