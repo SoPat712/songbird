@@ -175,6 +175,9 @@ private final class AppSession {
         self.accounts = accounts
         let player = PlayerController(accounts: accounts, database: database)
         player.nowPlayingArtwork = NowPlayingCovers()
+        #if DEBUG
+        PlaybackLog.shared.start(player: player)
+        #endif
         self.player = player
         model.configure(player: player)
         karaokeControls = KaraokeControlsState(
