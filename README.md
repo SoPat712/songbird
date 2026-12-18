@@ -15,13 +15,11 @@ Jellyfin · OpenSubsonic (Navidrome and friends) · [allstarr](https://github.co
 </div>
 
 <p align="center">
-  <img src="docs/images/home.png" width="23%" alt="Home">
-  <img src="docs/images/now-playing-lyrics.png" width="23%" alt="Now Playing with synced lyrics">
-  <img src="docs/images/queue.png" width="23%" alt="Playing Next and Continue Playing">
+  <img src="docs/images/now-playing-lyrics.png" width="23%" alt="Word-by-word synced lyrics, with duets">
+  <img src="docs/images/queue.png" width="23%" alt="Playing Next and Autoplay">
   <img src="docs/images/for-you.png" width="23%" alt="For You, with allstarr">
+  <img src="docs/images/lyrics.png" width="23%" alt="Synced lyrics on Now Playing">
 </p>
-
-<p align="center"><sub>Screenshots show the app's built-in sample data.</sub></p>
 
 Songbird is built entirely with Apple's own frameworks to feel like it belongs on the system: Liquid Glass,
 Dynamic Type, VoiceOver, the Lock Screen and Dynamic Island, widgets, Siri, CarPlay and the Watch. It talks only to
