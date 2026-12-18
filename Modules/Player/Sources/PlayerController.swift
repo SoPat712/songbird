@@ -78,6 +78,10 @@ public final class PlayerController {
     public private(set) var isFullyLoaded = false
     /// Loves or unloves the current song when the lock screen's love button is tapped; the app supplies it.
     @ObservationIgnored public var onRemoteLove: (@MainActor () -> Void)?
+    /// The lock screen's and car's covers, from the app's cover cache; the app supplies it.
+    @ObservationIgnored public var nowPlayingArtwork: (any NowPlayingArtworkSource)? {
+        didSet { nowPlaying?.artworkSource = nowPlayingArtwork }
+    }
     /// The external playback device, or nil while playing on this device.
     public private(set) var remoteDeviceName: String?
     /// The heard mix's levels for the Now Playing colors; nil while another device plays.
@@ -2515,6 +2519,9 @@ public final class PlayerController {
             queueIndex: queue.current == nil ? nil : queue.earlierCount,
             queueCount: queue.earlierCount + (queue.current == nil ? 0 : 1) + queue.upcomingCount
         )
+        // A long queue holds thousands of songs; only the first few are read, without copying the rest.
+        let upcoming = [queue.playingNext, queue.continuePlaying, queue.autoplay].lazy.joined().prefix(3)
+        nowPlaying?.prepareArtwork(next: upcoming.lazy.compactMap(\.track.artworkURL).first)
         remoteCommands?.setAvailability(
             canGoNext: queue.current != nil && (queue.upcomingCount > 0 || queue.repeatMode == .all),
             canGoPrevious: currentTrack != nil,

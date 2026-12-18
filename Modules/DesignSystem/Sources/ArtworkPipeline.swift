@@ -180,6 +180,22 @@ public final class ArtworkPipeline {
         }
     }
 
+    /// Decodes a cover into memory ahead of time, such as the next song's for the lock screen and a Bluetooth car
+    /// stereo, so `cachedDecodedImage` has it the moment the song starts.
+    public func warm(_ url: URL, pixelSize: Int) {
+        Task(priority: .utility) { _ = try? await self.image(for: url, pixelSize: max(1, pixelSize)) }
+    }
+
+    /// A cover already decoded at this size, without waiting; nil when it isn't in memory.
+    public func cachedDecodedImage(for url: URL, pixelSize: Int) -> CGImage? {
+        let url = asked(CoverVersions.shared.current(asked(url)))
+        guard (try? ArtworkRedirectDelegate.validate(url, authorizer: authorizer)) != nil else { return nil }
+        return cachedImage(for: ImageKey(
+            url: url, pixelSize: ArtworkImageRequest.bucket(for: CGFloat(max(1, pixelSize))),
+            authorizationRevision: requestRevision(for: url)
+        ))?.image
+    }
+
     /// Keeps the covers of downloaded songs for good, fetching the ones not yet on the phone, a few at a time.
     /// Returns the addresses that are kept now.
     public func keep(_ urls: [URL]) async -> Set<URL> {

@@ -24,6 +24,11 @@ public final class NowPlayingCenter {
     /// cover is asked for outside the app's signed sessions, and a server behind a protected address answers 403
     /// without them. Asked only when a cover is about to be fetched.
     public var artworkHeaders: @MainActor (URL) -> [String: String] = { _ in [:] }
+    /// The app's own cover cache. Without it every song change downloaded its cover again, and the lock screen,
+    /// CarPlay and Bluetooth car stereos showed no cover for a second or more on a weak connection. Nil, or no
+    /// picture from it, falls back to fetching the cover here.
+    public var artworkSource: (any NowPlayingArtworkSource)?
+    private var preparedURL: URL?
 
     private struct ArtworkKey: Equatable, Sendable {
         let trackID: String
@@ -55,7 +60,9 @@ public final class NowPlayingCenter {
         if artworkKey != key {
             artworkTask?.cancel()
             artworkTask = nil
-            artwork = nil
+            // A cover already in memory goes out with the title. Many Bluetooth car stereos ask for the cover once,
+            // when the song changes, and miss one published a moment later until the next song.
+            artwork = key.flatMap { artworkSource?.cachedImage(for: $0.url) }.map(Self.makeArtwork(from:))
             artworkKey = key
         }
 
@@ -70,15 +77,24 @@ public final class NowPlayingCenter {
 
         guard let key, artwork == nil, artworkTask == nil else { return }
         let loader = artworkLoader
+        let source = artworkSource
         let headers = artworkHeaders(key.url)
         artworkTask = Task { @MainActor [weak self] in
-            let image = await loader.image(at: key.url, headers: headers)
+            var image = await source?.image(for: key.url)
+            if image == nil, !Task.isCancelled { image = await loader.image(at: key.url, headers: headers) }
             guard !Task.isCancelled, let self, self.artworkKey == key else { return }
             self.artworkTask = nil
             guard let image else { return }
             self.artwork = Self.makeArtwork(from: image)
             self.attachArtwork()
         }
+    }
+
+    /// Has the next song's cover ready in memory, so it is published together with that song's title.
+    public func prepareArtwork(next url: URL?) {
+        guard url != preparedURL else { return }
+        preparedURL = url
+        if let url { artworkSource?.prepare(url) }
     }
 
     /// Removes metadata and cancels any artwork request for the current track.
@@ -148,6 +164,17 @@ public final class NowPlayingCenter {
         info[MPMediaItemPropertyArtwork] = artwork
         center.nowPlayingInfo = info
     }
+}
+
+/// Where the system's Now Playing covers come from: the app's own cover cache, at the size they are shown at.
+@MainActor
+public protocol NowPlayingArtworkSource: AnyObject {
+    /// The cover, read from the cache or fetched into it; nil when it can't be had.
+    func image(for url: URL) async -> CGImage?
+    /// The cover when it is already decoded in memory, without waiting.
+    func cachedImage(for url: URL) -> CGImage?
+    /// Decodes the cover into memory ahead of time.
+    func prepare(_ url: URL)
 }
 
 /// Takes the listener's own headers off a redirect that leaves the cover's host (`RedirectHeaders`).
