@@ -1101,10 +1101,14 @@ private struct NowPlayingScrubber: View {
         return layout {
             timeLabel(NowPlayingTime.string(elapsed), alignment: .leading)
             if player?.isWaitingForConnection == true {
-                Text(player?.isWaitingForServer == true ? "Waiting for the server" : "Waiting for connection")
-                    .foregroundStyle(color)
-                    .frame(maxWidth: .infinity)
-                    .multilineTextAlignment(.center)
+                Text(
+                    player?.isWaitingForServer == true
+                        ? player?.serverWaitDetail ?? String(localized: "Waiting for the server")
+                        : String(localized: "Waiting for connection")
+                )
+                .foregroundStyle(color)
+                .frame(maxWidth: .infinity)
+                .multilineTextAlignment(.center)
             } else if let error = player?.lastError {
                 Text(error)
                     .foregroundStyle(color)

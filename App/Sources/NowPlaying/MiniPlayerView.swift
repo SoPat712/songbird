@@ -41,6 +41,7 @@ struct MiniPlayerView: View {
                 status: player.status,
                 isWaitingForConnection: player.isWaitingForConnection,
                 isWaitingForServer: player.isWaitingForServer,
+                serverWaitDetail: player.serverWaitDetail,
                 canGoNext: player.queue.peekNext() != nil || player.queue.repeatMode == .all,
                 isInline: placement == .inline && !usesTabletLayout,
                 onTogglePlayPause: player.togglePlayPause,
@@ -66,6 +67,7 @@ private struct MiniPlayerContent: View {
     let status: PlaybackStatus
     let isWaitingForConnection: Bool
     let isWaitingForServer: Bool
+    let serverWaitDetail: String?
     let canGoNext: Bool
     let isInline: Bool
     let onTogglePlayPause: @MainActor () -> Void
@@ -86,7 +88,9 @@ private struct MiniPlayerContent: View {
     @State private var skipFeedback = false
 
     private var waitingLabel: String {
-        isWaitingForServer ? String(localized: "Waiting for the server") : String(localized: "Waiting for connection")
+        isWaitingForServer
+            ? serverWaitDetail ?? String(localized: "Waiting for the server")
+            : String(localized: "Waiting for connection")
     }
 
     init(
@@ -95,6 +99,7 @@ private struct MiniPlayerContent: View {
         status: PlaybackStatus,
         isWaitingForConnection: Bool = false,
         isWaitingForServer: Bool = false,
+        serverWaitDetail: String? = nil,
         canGoNext: Bool,
         isInline: Bool,
         onTogglePlayPause: @escaping @MainActor () -> Void,
@@ -112,6 +117,7 @@ private struct MiniPlayerContent: View {
         self.status = status
         self.isWaitingForConnection = isWaitingForConnection
         self.isWaitingForServer = isWaitingForServer
+        self.serverWaitDetail = serverWaitDetail
         self.canGoNext = canGoNext
         self.isInline = isInline
         self.onTogglePlayPause = onTogglePlayPause

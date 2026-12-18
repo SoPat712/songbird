@@ -6,6 +6,13 @@ extension AllstarrService {
     /// what was delivered and by which service, kept from the playback's start, so it answers after the stream has
     /// closed. Nil when the server no longer knows the playback.
     func playbackStatus(requestId: String, session: URLSession = .api) async throws -> PlaybackFacts? {
+        try await playbackStatusData(requestId: requestId, session: session).map {
+            try PlaybackFacts(status: $0, connection: connection)
+        }
+    }
+
+    /// The playback's answer as the server sent it; nil when it no longer knows the playback.
+    func playbackStatusData(requestId: String, session: URLSession = .api) async throws -> Data? {
         var request = URLRequest(
             url: try connection.url(path: Self.playbackStatusPath(requestId: requestId), query: []))
         for (name, value) in connection.headers { request.setValue(value, forHTTPHeaderField: name) }
@@ -13,7 +20,7 @@ extension AllstarrService {
         let (data, response) = try await connection.securityPolicy.data(for: request, session: session)
         guard let response = response as? HTTPURLResponse else { throw URLError(.badServerResponse) }
         switch response.statusCode {
-        case 200: return try PlaybackFacts(status: data, connection: connection)
+        case 200: return data
         case 404: return nil
         default: throw AllstarrServiceError.response(status: response.statusCode, data: data)
         }

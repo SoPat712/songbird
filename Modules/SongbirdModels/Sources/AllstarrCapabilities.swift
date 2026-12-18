@@ -194,6 +194,9 @@ public struct AllstarrCapabilities: Hashable, Codable, Sendable {
         case lyricsSearchServicesResolve
         /// A playback read by the request id on its stream's answer, which keeps answering after the stream closes.
         case playbackRequestStatus
+        /// Which services the server tried for a playback and how each answered, in order (`attempts` on
+        /// `GET /allstarr/v1/playback/{id}`), so a song no service could serve says which were busy.
+        case playbackAttempts
         /// The listener's sound, beside their taste profile.
         case sound
         case trackMatch

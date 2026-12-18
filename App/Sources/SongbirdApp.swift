@@ -162,6 +162,7 @@ private final class AppSession {
     private let lyricsActivity: LyricsActivityBridge
     /// Runs whatever is on screen: the phone, CarPlay alone, or nothing.
     private let reconnector: ServerReconnector
+    private let serverWaitDetails: ServerWaitDetails
     /// Cover credentials, downloads and offline state for the current account, whatever woke Songbird.
     private let preparer: SessionPreparer
 
@@ -204,6 +205,7 @@ private final class AppSession {
         watch = WatchBridge(accounts: accounts, player: player, pins: pins)
         lyricsActivity = LyricsActivityBridge(player: player)
         reconnector = ServerReconnector(player: player, accounts: accounts)
+        serverWaitDetails = ServerWaitDetails(player: player, accounts: accounts)
         reconnector.start()
         preparer = SessionPreparer(accounts: accounts)
         preparer.start()

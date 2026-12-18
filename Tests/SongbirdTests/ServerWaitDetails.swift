@@ -1,0 +1,1 @@
+../../App/Sources/NowPlaying/ServerWaitDetails.swift

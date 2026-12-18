@@ -69,6 +69,7 @@ final class PlaybackLog {
         parts.append("status=\(status(player.status))")
         if player.isWaitingForConnection {
             parts.append(player.isWaitingForServer ? "waiting-for-server" : "waiting-for-connection")
+            if let detail = player.serverWaitDetail { parts.append("server=\"\(detail)\"") }
         }
         if let error = player.lastError { parts.append("error=\"\(error)\"") }
         if let notice = player.playbackNotice { parts.append("notice=\(notice.kind)") }

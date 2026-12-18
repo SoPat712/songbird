@@ -74,6 +74,9 @@ public final class PlayerController {
     /// The song is held because the server answered with an error (its source is failing), not because the phone
     /// is offline. Set only while `isWaitingForConnection` is.
     public private(set) var isWaitingForServer = false
+    /// What the server said about the held song, in a few words ("Deezer and Tidal are busy"); the app supplies it
+    /// while `isWaitingForServer`, and it clears when the wait ends.
+    public var serverWaitDetail: String?
     /// The playing song's stretches already on this iPhone, in seconds of the song, where a jump starts at
     /// once. Empty while casting. Updated at most twice a second, and only when they change.
     public private(set) var loadedRanges: [ClosedRange<TimeInterval>] = []
@@ -1582,6 +1585,7 @@ public final class PlayerController {
         connectionWait = nil
         if isWaitingForConnection { isWaitingForConnection = false }
         if isWaitingForServer { isWaitingForServer = false }
+        if serverWaitDetail != nil { serverWaitDetail = nil }
     }
 
     private func publishPlaybackFailure(_ message: String) {
