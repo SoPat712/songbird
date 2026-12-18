@@ -18,7 +18,7 @@ final class PlaybackLog {
     static let shared = PlaybackLog()
 
     private nonisolated static let categories: Set<String> = [
-        "stream", "engine", "network", "audio-session", "playback-reporting", "launch",
+        "stream", "engine", "network", "audio-session", "playback-reporting", "launch", "search",
     ]
     private var player: PlayerController?
     private var lastState = ""

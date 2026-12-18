@@ -5,6 +5,10 @@ import Player
 import ServerKit
 import SongbirdModels
 import SwiftUI
+import os
+
+/// What the Search tab saves to its recent searches, and taps it turns away, so a missing recent can be traced.
+private let searchLog = Logger(subsystem: "me.joshpatra.songbird", category: "search")
 
 /// The Search tab's start page and merged library results.
 struct SearchView: View {
@@ -242,8 +246,15 @@ private struct SearchAccountView: View {
     }
 
     private func remember(_ entry: SearchRecent) {
-        guard source.accountID != nil, source.accountID == accounts.currentAccountId else { return }
-        recentJSON = SearchRecent.encode([entry] + recent.filter { $0.identity != entry.identity })
+        guard source.accountID != nil, source.accountID == accounts.currentAccountId else {
+            searchLog.notice("recent not saved: another account's page kind=\(entry.kind.rawValue, privacy: .public)")
+            return
+        }
+        let saved = [entry] + recent.filter { $0.identity != entry.identity }
+        recentJSON = SearchRecent.encode(saved)
+        searchLog.notice(
+            "recent saved kind=\(entry.kind.rawValue, privacy: .public) id=\(entry.id, privacy: .public) count=\(SearchRecent.decode(recentJSON).count, privacy: .public)"
+        )
     }
 
     private func openRecent(_ entry: SearchRecent) {
@@ -269,7 +280,10 @@ private struct SearchAccountView: View {
     }
 
     private func open(_ hit: SearchHit) {
-        guard source.accountID == accounts.currentAccountId, model.source == source else { return }
+        guard source.accountID == accounts.currentAccountId, model.source == source else {
+            searchLog.notice("result tap ignored: results belong to another library id=\(hit.id, privacy: .public)")
+            return
+        }
         dismissKeyboard()
         pendingAction = nil
         lyricAction = nil
@@ -303,7 +317,10 @@ private struct SearchAccountView: View {
     }
 
     private func beginPlayback(_ entry: SearchRecent) {
-        guard source.accountID == accounts.currentAccountId else { return }
+        guard source.accountID == accounts.currentAccountId else {
+            searchLog.notice("play tap ignored: another account's page id=\(entry.id, privacy: .public)")
+            return
+        }
         dismissKeyboard()
         lyricAction = nil
         lyricSeek.cancel()
