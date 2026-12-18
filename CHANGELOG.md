@@ -14,4 +14,4 @@ The first public release.
 - With an allstarr server: For You mixes, search across streaming services, lyrics from more sources, and the
   ability to report a wrong song or wrong lyrics.
 - When a song can't be fetched because the server's sources are busy, Now Playing says it's waiting for the server
-  instead of blaming your connection.
+  instead of blaming your connection, and with allstarr names the services that were busy.
