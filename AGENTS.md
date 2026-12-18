@@ -15,6 +15,8 @@ working notes and takes precedence over this file. The folder isn't part of the 
 - Unit tests run natively on macOS, without a simulator: `scripts/test-mac.sh` (extra arguments go to
   `xcodebuild`, e.g. `-only-testing:SongbirdTests/PersistenceTests`). Run the smallest set that proves a change,
   then the full suite once.
+- Format with `scripts/format.sh` and check with `scripts/lint.sh` (swift-format and SwiftLint, as CI runs them)
+  before committing.
 - Device builds: `scripts/build-device.sh`, with `SONGBIRD_DEVELOPMENT_TEAM` set (see below).
 - Screens without a server: DEBUG builds open any screen directly with `-SongbirdDebugRoute <route>`;
   `scripts/sim-tour.py` builds for the simulator and screenshots every route. The `fixture-*` routes need no

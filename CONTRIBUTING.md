@@ -46,6 +46,19 @@ identifiers and app groups in `Project.swift` locally, and don't commit that cha
   the simulator.
 - Anything that plays audio in a test or a tour launches with `-SongbirdDebugSilent`.
 
+## Formatting and lint
+
+- `scripts/format.sh` formats every Swift file with swift-format (it ships with Xcode; settings in `.swift-format`).
+- `scripts/lint.sh` runs the same checks as CI: swift-format in lint mode and SwiftLint (pinned in `mise.toml`,
+  settings in `.swiftlint.yml`). Findings that predate the linter are kept in `.swiftlint-baseline.json`; new code
+  shouldn't add to them. Silence a rule only on the line that needs it, with the reason:
+  `// swiftlint:disable:next force_unwrapping - the literal is a valid URL`.
+- The generated API clients (`Modules/*API/Sources/Generated`) and the copied-in SwiftSonic source
+  (`Modules/SubsonicAPI`) are left as their generator or upstream wrote them. Change the spec in `APIs/` and run
+  `scripts/generate-api-clients.sh` instead of editing generated code.
+- The whole tree was reformatted in one commit, listed in `.git-blame-ignore-revs`; run
+  `git config blame.ignoreRevsFile .git-blame-ignore-revs` so blame skips it.
+
 ## Pull requests
 
 - Keep each pull request to one change, with a description of what it does and how you checked it. Include

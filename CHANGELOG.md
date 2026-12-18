@@ -1,0 +1,17 @@
+# Changelog
+
+What changed in each release of Songbird, in plain language. Versions follow [semantic versioning](https://semver.org);
+each TestFlight or App Store build is tagged.
+
+## Unreleased: 1.0.0
+
+The first public release.
+
+- Plays your music from a Jellyfin, Navidrome or other OpenSubsonic server, on iPhone, iPad, Apple Watch and CarPlay.
+- Synced lyrics with word-by-word timing where the server has it, on the lock screen and Apple Watch too.
+- Downloads for offline listening, with their covers kept on the phone.
+- A queue with Play Next, Play Last and Autoplay, which keeps going from your library when a list ends.
+- With an allstarr server: For You mixes, search across streaming services, lyrics from more sources, and the
+  ability to report a wrong song or wrong lyrics.
+- When a song can't be fetched because the server's sources are busy, Now Playing says it's waiting for the server
+  instead of blaming your connection.
