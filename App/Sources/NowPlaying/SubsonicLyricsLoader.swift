@@ -37,7 +37,8 @@ final class SubsonicLyricsLoader {
 
     func load(_ request: SubsonicLyricsRequest, connection: MusicAccountConnection?) async {
         guard self.request != request || completedRequest != request else { return }
-        let changesSong = self.request?.itemID != request.itemID
+        let changesSong =
+            self.request?.itemID != request.itemID
             || self.request?.source.accountID != request.source.accountID
         self.request = request
         completedRequest = nil

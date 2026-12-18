@@ -1,9 +1,9 @@
 import AllstarrAPI
-import SongbirdModels
 import Foundation
 import LyricsKit
 import OpenAPIRuntime
 import OpenAPIURLSession
+import SongbirdModels
 
 /// An account-scoped allstarr client. Create a new instance when its connection or capabilities change.
 public actor AllstarrService {
@@ -57,11 +57,13 @@ public actor AllstarrService {
         self.capabilities = capabilities
         self.detailsCoalescing = detailsCoalescing
         tracksSession = session
-        let sharing: AllstarrRequestFlights.Transport = if let transport {
-            type(of: transport) is AnyObject.Type ? .object(ObjectIdentifier(transport as AnyObject)) : .instance(UUID())
-        } else {
-            .shared
-        }
+        let sharing: AllstarrRequestFlights.Transport =
+            if let transport {
+                type(of: transport) is AnyObject.Type
+                    ? .object(ObjectIdentifier(transport as AnyObject)) : .instance(UUID())
+            } else {
+                .shared
+            }
         flightScope = AllstarrRequestFlights.Scope(
             baseURL: connection.baseURL, userId: connection.userId, deviceId: connection.deviceId,
             authorization: connection.authorization, transport: sharing
@@ -80,7 +82,8 @@ public actor AllstarrService {
         #endif
         client = AllstarrAPI.Client(
             serverURL: connection.baseURL, configuration: ServerDateTranscoder.configuration,
-            transport: TransportSecurityClientTransport(policy: connection.securityPolicy, transport: transport), middlewares: middlewares
+            transport: TransportSecurityClientTransport(policy: connection.securityPolicy, transport: transport),
+            middlewares: middlewares
         )
     }
 
@@ -115,20 +118,24 @@ public actor AllstarrService {
     public nonisolated func karaokeModelURL(for manifest: KaraokeModelManifest) throws -> URL {
         try manifest.validate()
         guard let components = URLComponents(string: manifest.url), components.scheme == nil,
-              components.host == nil, components.query == nil, components.fragment == nil else {
+            components.host == nil, components.query == nil, components.fragment == nil
+        else {
             throw URLError(.badURL)
         }
         let parts = components.path.split(separator: "/").map(String.init)
         // The server's routes were "v2" until its first API was retired and they became "v1"; a file route a server
         // from before that gives still carries "v2".
         guard parts.count >= 6, parts[0] == "allstarr", ["v1", "v2"].contains(parts[1]),
-              Array(parts[2..<4]) == ["models", "karaoke"],
-              !parts.contains(".."), !parts.contains(".") else { throw URLError(.badURL) }
+            Array(parts[2..<4]) == ["models", "karaoke"],
+            !parts.contains(".."), !parts.contains(".")
+        else { throw URLError(.badURL) }
         return try connection.url(path: parts, query: [])
     }
 
     /// Makes the authenticated archive request after the listener opts in.
-    public nonisolated func karaokeModelRequest(for manifest: KaraokeModelManifest, allowsCellular: Bool) throws -> URLRequest {
+    public nonisolated func karaokeModelRequest(
+        for manifest: KaraokeModelManifest, allowsCellular: Bool
+    ) throws -> URLRequest {
         var request = URLRequest(url: try karaokeModelURL(for: manifest))
         for (name, value) in connection.headers { request.setValue(value, forHTTPHeaderField: name) }
         request.setValue("application/octet-stream", forHTTPHeaderField: "Accept")
@@ -274,16 +281,19 @@ public actor AllstarrService {
     public func providerIcon(id: String, glyph: Bool = false, pixelSize: Int? = nil) async throws -> Data? {
         guard supports(.providerIcons) else { return nil }
         let size = glyph ? pixelSize.map { min(256, max(16, $0)) } : nil
-        let query = glyph
+        let query =
+            glyph
             ? Operations.GetProviderIcon.Input.Query(variant: .glyph, format: .png, size: size)
             : Operations.GetProviderIcon.Input.Query()
         return try await shared("providerIcon", id, glyph ? "glyph" : "icon", size.map(String.init) ?? "") { service in
-            guard let response = try await service.request({
-                try await service.client.getProviderIcon(.init(path: .init(providerId: id), query: query)).ok
-            }) else { return nil }
+            guard
+                let response = try await service.request({
+                    try await service.client.getProviderIcon(.init(path: .init(providerId: id), query: query)).ok
+                })
+            else { return nil }
             let body: HTTPBody
             switch response.body {
-            case let .imageSvgXml(value), let .png(value):
+            case .imageSvgXml(let value), .png(let value):
                 body = value
             }
             return try await Data(collecting: body, upTo: AllstarrIconCache.maximumBytes)
@@ -301,11 +311,15 @@ public actor AllstarrService {
     public func lyrics(itemId: String, sourceId: String) async throws -> Lyrics? {
         guard supports(.lyricsVersions), supports(.trackLyrics) else { return nil }
         return try await shared("lyrics", itemId, sourceId) { service in
-            guard let response = try await service.request({
-                try await service.client.getItemLyrics(.init(
-                    path: .init(itemId: itemId), query: .init(sourceId: sourceId)
-                )).ok.body.json
-            }) else { return nil }
+            guard
+                let response = try await service.request({
+                    try await service.client.getItemLyrics(
+                        .init(
+                            path: .init(itemId: itemId), query: .init(sourceId: sourceId)
+                        )
+                    ).ok.body.json
+                })
+            else { return nil }
             return service.richLyrics(response)
         }
     }
@@ -315,7 +329,8 @@ public actor AllstarrService {
         guard supports(.lyricsSources) else { return nil }
         return try await shared("lyricsSources", itemId) { service in
             try await service.request {
-                service.lyricsSources(try await service.client.getLyricsSources(.init(path: .init(itemId: itemId))).ok.body.json)
+                service.lyricsSources(
+                    try await service.client.getLyricsSources(.init(path: .init(itemId: itemId))).ok.body.json)
             }
         }
     }
@@ -326,21 +341,30 @@ public actor AllstarrService {
         guard supports(.lyricsSources), supports(.lyricsVersions) else { return nil }
         return try await shared("lyricsVersionSources", itemId) { service in
             try await service.request {
-                service.lyricsVersionSources(try await service.client.getLyricsSources(.init(
-                    path: .init(itemId: itemId), query: .init(includeLyrics: true)
-                )).ok.body.json)
+                service.lyricsVersionSources(
+                    try await service.client.getLyricsSources(
+                        .init(
+                            path: .init(itemId: itemId), query: .init(includeLyrics: true)
+                        )
+                    ).ok.body.json)
             }
         }
     }
 
     /// Pins a personal source. A stale or changed source throws `AllstarrServiceError.conflict`.
     @discardableResult
-    public func pinLyricsSource(itemId: String, sourceId: String, revision: AllstarrLyricsRevision) async throws -> AllstarrLyricsSources? {
+    public func pinLyricsSource(
+        itemId: String, sourceId: String, revision: AllstarrLyricsRevision
+    ) async throws -> AllstarrLyricsSources? {
         guard supports(.lyricsSources) else { return nil }
         let result = try await request {
-            lyricsSelection(try await client.setLyricsSource(.init(
-                path: .init(itemId: itemId), body: .json(.init(sourceId: sourceId, expectedRevision: lyricsRevision(revision)))
-            )).ok.body.json)
+            lyricsSelection(
+                try await client.setLyricsSource(
+                    .init(
+                        path: .init(itemId: itemId),
+                        body: .json(.init(sourceId: sourceId, expectedRevision: lyricsRevision(revision)))
+                    )
+                ).ok.body.json)
         }
         invalidateDetails(for: [itemId])
         return result
@@ -348,12 +372,17 @@ public actor AllstarrService {
 
     /// Clears only the caller's pin, restoring household or automatic selection.
     @discardableResult
-    public func clearLyricsSource(itemId: String, revision: AllstarrLyricsRevision) async throws -> AllstarrLyricsSources? {
+    public func clearLyricsSource(
+        itemId: String, revision: AllstarrLyricsRevision
+    ) async throws -> AllstarrLyricsSources? {
         guard supports(.lyricsSources) else { return nil }
         let result = try await request {
-            lyricsSelection(try await client.clearLyricsSource(.init(
-                path: .init(itemId: itemId), body: .json(.init(expectedRevision: lyricsRevision(revision)))
-            )).ok.body.json)
+            lyricsSelection(
+                try await client.clearLyricsSource(
+                    .init(
+                        path: .init(itemId: itemId), body: .json(.init(expectedRevision: lyricsRevision(revision)))
+                    )
+                ).ok.body.json)
         }
         invalidateDetails(for: [itemId])
         return result
@@ -364,7 +393,8 @@ public actor AllstarrService {
         guard supports(.trackMatch) else { return nil }
         return try await shared("match", itemId) { service in
             try await service.request {
-                service.matchFacts(try await service.client.getItemMatch(.init(path: .init(itemId: itemId))).ok.body.json)
+                service.matchFacts(
+                    try await service.client.getItemMatch(.init(path: .init(itemId: itemId))).ok.body.json)
             }
         }
     }
@@ -374,9 +404,13 @@ public actor AllstarrService {
     public func setMatch(itemId: String, candidateId: String, revision: String) async throws -> AllstarrMatch? {
         guard supports(.trackMatch) else { return nil }
         let result = try await request {
-            matchFacts(try await client.setItemMatch(.init(
-                path: .init(itemId: itemId), body: .json(.init(candidateId: candidateId, expectedRevision: revision))
-            )).ok.body.json)
+            matchFacts(
+                try await client.setItemMatch(
+                    .init(
+                        path: .init(itemId: itemId),
+                        body: .json(.init(candidateId: candidateId, expectedRevision: revision))
+                    )
+                ).ok.body.json)
         }
         invalidateDetails(for: [itemId])
         return result
@@ -387,9 +421,12 @@ public actor AllstarrService {
     public func rejectMatch(itemId: String, revision: String) async throws -> AllstarrMatch? {
         guard supports(.trackMatch) else { return nil }
         let result = try await request {
-            matchFacts(try await client.rejectItemMatch(.init(
-                path: .init(itemId: itemId), body: .json(.init(expectedRevision: revision))
-            )).ok.body.json)
+            matchFacts(
+                try await client.rejectItemMatch(
+                    .init(
+                        path: .init(itemId: itemId), body: .json(.init(expectedRevision: revision))
+                    )
+                ).ok.body.json)
         }
         invalidateDetails(for: [itemId])
         return result
@@ -400,9 +437,12 @@ public actor AllstarrService {
     public func clearMatch(itemId: String, revision: String) async throws -> AllstarrMatch? {
         guard supports(.trackMatch) else { return nil }
         let result = try await request {
-            matchFacts(try await client.clearItemMatch(.init(
-                path: .init(itemId: itemId), query: .init(expectedRevision: revision)
-            )).ok.body.json)
+            matchFacts(
+                try await client.clearItemMatch(
+                    .init(
+                        path: .init(itemId: itemId), query: .init(expectedRevision: revision)
+                    )
+                ).ok.body.json)
         }
         invalidateDetails(for: [itemId])
         return result
@@ -410,14 +450,22 @@ public actor AllstarrService {
 
     /// Submits a personal problem report and returns its receipt identifier.
     @discardableResult
-    public func report(itemId: String? = nil, kind: AllstarrReportKind, note: String, playbackRequestId: String? = nil) async throws -> String? {
+    public func report(
+        itemId: String? = nil, kind: AllstarrReportKind, note: String, playbackRequestId: String? = nil
+    ) async throws -> String? {
         guard supports(.reports) else { return nil }
         let note = note.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard (1...2_000).contains(note.count) else { throw AllstarrServiceError.invalidRequest("Notes must contain 1–2,000 characters.") }
+        guard (1...2_000).contains(note.count) else {
+            throw AllstarrServiceError.invalidRequest("Notes must contain 1–2,000 characters.")
+        }
         return try await request {
-            try await client.createReport(.init(body: .json(.init(
-                kind: kind.rawValue, note: note, itemId: itemId, playbackRequestId: playbackRequestId
-            )))).created.body.json.id
+            try await client.createReport(
+                .init(
+                    body: .json(
+                        .init(
+                            kind: kind.rawValue, note: note, itemId: itemId, playbackRequestId: playbackRequestId
+                        )))
+            ).created.body.json.id
         }
     }
 
@@ -458,7 +506,8 @@ public actor AllstarrService {
         guard supports(.albumAppearances) else { return [] }
         return try await shared("albumAppearances", albumId) { service in
             try await service.request {
-                let request = try AllstarrDiscovery.albumAppearancesRequest(albumId: albumId, connection: service.connection)
+                let request = try AllstarrDiscovery.albumAppearancesRequest(
+                    albumId: albumId, connection: service.connection)
                 let data = try await service.readData(for: request, session: service.tracksSession)
                 return try AllstarrDiscovery.appearances(from: data, connection: service.connection)
             } ?? []

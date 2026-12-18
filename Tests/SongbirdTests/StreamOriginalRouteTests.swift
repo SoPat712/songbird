@@ -1,7 +1,7 @@
-import SongbirdModels
 import Foundation
 import PlaybackEngine
 import ServerKit
+import SongbirdModels
 import Testing
 
 struct StreamOriginalRouteTests {
@@ -55,7 +55,9 @@ struct StreamOriginalRouteTests {
     }
 
     @Test(arguments: ["aac", "m4a", "mp3", "flac"], [StreamingQuality.normal, .low])
-    func lowerCellularQualityTranscodesExternalFormatsAboveTarget(container: String, quality: StreamingQuality) async throws {
+    func lowerCellularQualityTranscodesExternalFormatsAboveTarget(
+        container: String, quality: StreamingQuality
+    ) async throws {
         let codec = container == "m4a" ? "aac" : container
         let resolver = JellyfinStreamResolver(
             connection: connection(),
@@ -87,7 +89,9 @@ struct StreamOriginalRouteTests {
     }
 
     @Test(arguments: ["aac", "m4a", "mp3"], [StreamingQuality.normal, .low])
-    func lowerCellularQualityKeepsEfficientOriginalWithinTarget(container: String, quality: StreamingQuality) async throws {
+    func lowerCellularQualityKeepsEfficientOriginalWithinTarget(
+        container: String, quality: StreamingQuality
+    ) async throws {
         let connection = connection()
         let codec = container == "m4a" ? "aac" : container
         let resolver = JellyfinStreamResolver(
@@ -105,7 +109,8 @@ struct StreamOriginalRouteTests {
 
     @Test func cellularHighKeepsALowBitrateM4AWithoutCodecMetadata() async throws {
         let connection = connection()
-        let resolver = JellyfinStreamResolver(connection: connection, settings: StreamingQualitySettings(onCellular: .high), networkKind: { .cellular })
+        let resolver = JellyfinStreamResolver(
+            connection: connection, settings: StreamingQualitySettings(onCellular: .high), networkKind: { .cellular })
         let track = track(id: "library-song", container: "m4a", bitrate: 256_000)
 
         let source = try await resolver.source(for: track)
@@ -131,7 +136,8 @@ struct StreamOriginalRouteTests {
 
     @Test(arguments: ["flac", "m4a"])
     func ordinaryTracksKeepCellularHighTranscodeRoute(container: String) async throws {
-        let resolver = JellyfinStreamResolver(connection: connection(), settings: StreamingQualitySettings(onCellular: .high), networkKind: { .cellular })
+        let resolver = JellyfinStreamResolver(
+            connection: connection(), settings: StreamingQualitySettings(onCellular: .high), networkKind: { .cellular })
         let track = track(id: "library-song", container: container, bitrate: 900_000)
 
         let source = try await resolver.source(for: track)
@@ -141,7 +147,8 @@ struct StreamOriginalRouteTests {
 
     @Test func ordinaryEfficientTrackWithinTargetKeepsOriginal() async throws {
         let connection = connection()
-        let resolver = JellyfinStreamResolver(connection: connection, settings: StreamingQualitySettings(onCellular: .high), networkKind: { .cellular })
+        let resolver = JellyfinStreamResolver(
+            connection: connection, settings: StreamingQualitySettings(onCellular: .high), networkKind: { .cellular })
         let track = track(id: "library-song", container: "mp3", bitrate: 256_000)
 
         let source = try await resolver.source(for: track)
@@ -153,7 +160,8 @@ struct StreamOriginalRouteTests {
     func ordinaryPassThroughFilesUseTheStaticRoute(container: String, bitrate: Int?) async throws {
         let connection = connection()
         let resolver = JellyfinStreamResolver(
-            connection: connection, settings: StreamingQualitySettings(onCellular: .high), networkKind: { .cellular }, audioCodec: { _ in "aac" }
+            connection: connection, settings: StreamingQualitySettings(onCellular: .high), networkKind: { .cellular },
+            audioCodec: { _ in "aac" }
         )
         let track = track(id: "library-song", container: container, bitrate: bitrate)
 
@@ -164,7 +172,8 @@ struct StreamOriginalRouteTests {
 
     @Test func mp3AtTheFormatMaximumUsesTheStaticRouteEvenWithAnOverstatedBitrate() async throws {
         let connection = connection()
-        let resolver = JellyfinStreamResolver(connection: connection, settings: StreamingQualitySettings(onCellular: .high), networkKind: { .cellular })
+        let resolver = JellyfinStreamResolver(
+            connection: connection, settings: StreamingQualitySettings(onCellular: .high), networkKind: { .cellular })
         let track = track(id: "library-song", container: "mp3", bitrate: 900_000)
 
         let source = try await resolver.source(for: track)
@@ -186,10 +195,13 @@ struct StreamOriginalRouteTests {
     }
 
     @Test(arguments: ["mp3", "aac", "m4a"], [NetworkKind.wifi, .cellular])
-    func unknownExternalBitrateKeepsTheSelectedTranscodeRouteWhenOriginalsAreDisabled(container: String, network: NetworkKind) async throws {
+    func unknownExternalBitrateKeepsTheSelectedTranscodeRouteWhenOriginalsAreDisabled(
+        container: String, network: NetworkKind
+    ) async throws {
         let resolver = JellyfinStreamResolver(
             connection: connection(),
-            settings: StreamingQualitySettings(onWiFi: .high, onCellular: .high, preferOriginalOnWiFi: false, preferOriginalOnCellular: false),
+            settings: StreamingQualitySettings(
+                onWiFi: .high, onCellular: .high, preferOriginalOnWiFi: false, preferOriginalOnCellular: false),
             networkKind: { network }, audioCodec: { _ in "aac" }
         )
         let track = track(container: container)
@@ -214,7 +226,7 @@ struct StreamOriginalRouteTests {
     }
 
     private func expectOriginal(_ source: StreamSource, track: PlayableTrack, connection: JellyfinConnection) {
-        guard case let .file(url, headers, container) = source else {
+        guard case .file(let url, let headers, let container) = source else {
             Issue.record("Expected an original file")
             return
         }
@@ -229,7 +241,7 @@ struct StreamOriginalRouteTests {
     }
 
     private func expectTranscode(_ source: StreamSource, track: PlayableTrack, bitrate: Int) {
-        guard case let .transcode(url, headers, container) = source else {
+        guard case .transcode(let url, let headers, let container) = source else {
             Issue.record("Expected an MP3 transcode")
             return
         }
@@ -244,6 +256,10 @@ struct StreamOriginalRouteTests {
     }
 
     private func query(_ url: URL) -> [String: String] {
-        Dictionary((URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []).map { ($0.name, $0.value ?? "") }) { first, _ in first }
+        Dictionary(
+            (URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []).map {
+                ($0.name, $0.value ?? "")
+            }
+        ) { first, _ in first }
     }
 }

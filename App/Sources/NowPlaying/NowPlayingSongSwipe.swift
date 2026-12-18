@@ -38,7 +38,9 @@ final class NowPlayingSongSwipe {
     /// The song a listener's skip in that direction goes to.
     static func neighbour(step: Int, in queue: PlayQueue) -> PlayableTrack? {
         if step < 0 { return queue.history.last?.track }
-        if let next = queue.playingNext.first ?? queue.continuePlaying.first ?? queue.autoplay.first { return next.track }
+        if let next = queue.playingNext.first ?? queue.continuePlaying.first ?? queue.autoplay.first {
+            return next.track
+        }
         return queue.repeatMode == .all ? queue.peekNext() : nil
     }
 
@@ -46,7 +48,9 @@ final class NowPlayingSongSwipe {
         guard !isArriving else { return }
         if isSideways == nil {
             isSideways = abs(translation.width) > 1.5 * abs(translation.height)
-            trace("touch moved \(Int(translation.width)), \(Int(translation.height)): \(isSideways == true ? "sideways" : "not a song swipe")")
+            trace(
+                "touch moved \(Int(translation.width)), \(Int(translation.height)): \(isSideways == true ? "sideways" : "not a song swipe")"
+            )
         }
         guard isSideways == true else { return }
         let step = translation.width < 0 ? 1 : -1
@@ -73,15 +77,18 @@ final class NowPlayingSongSwipe {
         if reduceMotion {
             // Nothing follows the finger; the swipe changes the song as it ends, as it did before.
             guard let step = NowPlayingTitleSwipe.step(translation: translation, predicted: predicted),
-                  Self.neighbour(step: step, in: player.queue) != nil else { return }
+                Self.neighbour(step: step, in: player.queue) != nil
+            else { return }
             UIImpactFeedbackGenerator(style: .light).impactOccurred()
             if step > 0 { player.next() } else { player.skipToPrevious() }
             return
         }
         guard wasSideways else { return }
-        guard let neighbour, travel > 0, NowPlayingTitleSwipe.commits(
-            progress: progress, predicted: predicted.width / travel
-        ) else {
+        guard let neighbour, travel > 0,
+            NowPlayingTitleSwipe.commits(
+                progress: progress, predicted: predicted.width / travel
+            )
+        else {
             trace("let go at \(progress), back to the song")
             settleBack()
             return
@@ -157,7 +164,9 @@ final class NowPlayingSongSwipe {
     /// `-SongbirdDebugSongSwipe` and `-SongbirdDebugSongSwipeTrace`: say on stderr what each swipe did.
     private func trace(_ message: @autoclosure () -> String) {
         #if DEBUG
-        guard ProcessInfo.processInfo.arguments.contains(where: { $0.hasPrefix("-SongbirdDebugSongSwipe") }) else { return }
+        guard ProcessInfo.processInfo.arguments.contains(where: { $0.hasPrefix("-SongbirdDebugSongSwipe") }) else {
+            return
+        }
         FileHandle.standardError.write(Data("SWIPE \(message())\n".utf8))
         #endif
     }
@@ -257,7 +266,11 @@ struct NowPlayingSwipeTitles<Block: View>: View {
                         .transition(.identity)
                 }
             }
-            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+            .onGeometryChange(for: CGFloat.self) {
+                $0.size.width
+            } action: {
+                width = $0
+            }
             // The lines leave and arrive under the row's own edges, not across the cover and the buttons.
             .mask { NowPlayingSwipeTitleEdges(isSwiping: progress != 0 || neighbour != nil) }
     }
@@ -269,13 +282,17 @@ private struct NowPlayingSwipeTitleEdges: View {
 
     var body: some View {
         Rectangle()
-            .fill(isSwiping ? AnyShapeStyle(LinearGradient(
-                stops: [
-                    .init(color: .clear, location: 0), .init(color: .black, location: 0.05),
-                    .init(color: .black, location: 0.95), .init(color: .clear, location: 1),
-                ],
-                startPoint: .leading, endPoint: .trailing
-            )) : AnyShapeStyle(Color.black))
+            .fill(
+                isSwiping
+                    ? AnyShapeStyle(
+                        LinearGradient(
+                            stops: [
+                                .init(color: .clear, location: 0), .init(color: .black, location: 0.05),
+                                .init(color: .black, location: 0.95), .init(color: .clear, location: 1),
+                            ],
+                            startPoint: .leading, endPoint: .trailing
+                        )) : AnyShapeStyle(Color.black)
+            )
             .padding(.horizontal, isSwiping ? 0 : -600)
             .padding(.vertical, -60)
     }

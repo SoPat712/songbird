@@ -7,7 +7,9 @@ struct LyricsControlsPolicyTests {
         #expect(hidden(after: .scroll(.forward), initially: initiallyHidden))
         #expect(hidden(after: .scroll(.forward), initially: initiallyHidden, touching: true, browsing: true))
         #expect(hidden(after: .scroll(.back), initially: initiallyHidden) == initiallyHidden)
-        #expect(hidden(after: .scroll(.back), initially: initiallyHidden, touching: true, browsing: true) == initiallyHidden)
+        #expect(
+            hidden(after: .scroll(.back), initially: initiallyHidden, touching: true, browsing: true) == initiallyHidden
+        )
     }
 
     @Test(arguments: [false, true])
@@ -18,12 +20,15 @@ struct LyricsControlsPolicyTests {
     @Test(arguments: [false, true])
     func emptySpaceTapLeavesControlsUnchanged(initiallyHidden: Bool) {
         #expect(hidden(after: .tap(.emptySpace), initially: initiallyHidden) == initiallyHidden)
-        #expect(hidden(after: .tap(.emptySpace), initially: initiallyHidden, touching: true, browsing: true) == initiallyHidden)
+        #expect(
+            hidden(after: .tap(.emptySpace), initially: initiallyHidden, touching: true, browsing: true)
+                == initiallyHidden)
     }
 
     @Test(arguments: [LyricsControlsPolicy.TapTarget.lyricLine, .button], [false, true])
     func contentTapLeavesControlsUnchanged(target: LyricsControlsPolicy.TapTarget, initiallyHidden: Bool) {
-        #expect(hidden(after: .tap(target), initially: initiallyHidden, touching: true, browsing: true) == initiallyHidden)
+        #expect(
+            hidden(after: .tap(target), initially: initiallyHidden, touching: true, browsing: true) == initiallyHidden)
     }
 
     @Test(arguments: [false, true])
@@ -52,7 +57,7 @@ struct LyricsControlsPolicyTests {
     }
 
     @Test(arguments: [
-        LyricsControlsPolicy.Event.bottomEdgeSwipe(upwardTravel: 30),
+        LyricsControlsPolicy.Event.bottomEdgeSwipe(upwardTravel: 30)
     ])
     func revealedControlsGetAFullIdleInterval(event: LyricsControlsPolicy.Event) {
         let afterReveal = hidden(after: event, initially: true)

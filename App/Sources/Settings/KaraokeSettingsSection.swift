@@ -1,7 +1,7 @@
-import SongbirdModels
 import DesignSystem
 import Player
 import ServerKit
+import SongbirdModels
 import SwiftUI
 
 struct KaraokeSettingsSection: ViewModifier {
@@ -21,7 +21,8 @@ struct KaraokeSettingsSection: ViewModifier {
                     state: store.state, sizeBytes: store.manifest?.sizeBytes ?? store.installed?.manifest.sizeBytes,
                     installedBytes: store.installed?.manifest.sizeBytes, isPaused: store.isPaused,
                     turnsOnNextLaunch: store.turnsOnNextLaunch,
-                    canDownload: store.isLoaded && !store.isChangingDownload && store.manifest != nil && store.supportsDownload,
+                    canDownload: store.isLoaded && !store.isChangingDownload && store.manifest != nil
+                        && store.supportsDownload,
                     isChanging: store.isChangingDownload,
                     offersDownload: KaraokeModelSettingsContent.offersDownload(
                         isVisible: store.isVisible, state: store.state, handLoaded: handLoaded != nil
@@ -34,8 +35,7 @@ struct KaraokeSettingsSection: ViewModifier {
                     download: { Task { await store.download() } },
                     retry: {
                         Task {
-                            if store.manifest != nil { await store.download() }
-                            else { await refresh() }
+                            if store.manifest != nil { await store.download() } else { await refresh() }
                         }
                     },
                     pause: { Task { await store.pause() } },
@@ -66,12 +66,18 @@ struct KaraokeSettingsSection: ViewModifier {
     }
 
     private func refresh() async {
-        guard let account = accounts?.currentAccount else { store = nil; return }
+        guard let account = accounts?.currentAccount else {
+            store = nil
+            return
+        }
         let current = KaraokeModelStores.shared.store(accountID: account.id, serverID: account.serverId)
         store = current
         if let connection = accounts?.currentConnection {
-            await current.refresh(service: AllstarrService(connection: connection, capabilities: accounts?.currentCapabilities))
-        } else { await current.refresh(service: nil) }
+            await current.refresh(
+                service: AllstarrService(connection: connection, capabilities: accounts?.currentCapabilities))
+        } else {
+            await current.refresh(service: nil)
+        }
     }
 
     private struct Source: Hashable {
@@ -182,7 +188,8 @@ private struct KaraokeModelSettingsContent: View {
     /// The model, what state it is in, and the one thing to do about it at the row's end, as an App Store row has it.
     /// It was a loose "Download" in purple text under the description, which looked bad.
     private var modelRow: some View {
-        let layout = dynamicTypeSize.isAccessibilitySize
+        let layout =
+            dynamicTypeSize.isAccessibilitySize
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
             : AnyLayout(HStackLayout(spacing: 12))
         return HStack(spacing: 12) {
@@ -194,7 +201,7 @@ private struct KaraokeModelSettingsContent: View {
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
-                    if case let .downloading(progress) = state {
+                    if case .downloading(let progress) = state {
                         ProgressView(value: progress.fraction)
                             .progressViewStyle(.linear)
                             .padding(.top, 4)
@@ -215,10 +222,12 @@ private struct KaraokeModelSettingsContent: View {
         let size = sizeBytes.map(bytes)
         switch state {
         case .notDownloaded:
-            if isPaused { return [String(localized: "Download paused"), size].compactMap { $0 }.joined(separator: " · ") }
+            if isPaused {
+                return [String(localized: "Download paused"), size].compactMap { $0 }.joined(separator: " · ")
+            }
             // The size on its own line: beside the button the two didn't fit one, and "· 80 MB" wrapped alone.
             return [String(localized: "Removes or lowers the vocals"), size].compactMap { $0 }.joined(separator: "\n")
-        case let .downloading(progress):
+        case .downloading(let progress):
             return progressText(progress)
         case .verifying:
             return String(localized: "Verifying…")
@@ -229,7 +238,7 @@ private struct KaraokeModelSettingsContent: View {
                 .compactMap { $0 }.joined(separator: " · ")
             return turnsOnNextLaunch
                 ? String(localized: "\(installed) · turns on next time you open Songbird") : installed
-        case let .failed(message):
+        case .failed(let message):
             return message
         case .updateAvailable:
             return [String(localized: "Update available"), size].compactMap { $0 }.joined(separator: " · ")
@@ -239,7 +248,9 @@ private struct KaraokeModelSettingsContent: View {
     @ViewBuilder private var control: some View {
         switch state {
         case .notDownloaded:
-            pill(isPaused ? String(localized: "Resume") : String(localized: "Download"), enabled: canDownload, perform: download)
+            pill(
+                isPaused ? String(localized: "Resume") : String(localized: "Download"), enabled: canDownload,
+                perform: download)
         case .downloading:
             HStack(spacing: 0) {
                 roundButton("pause.fill", label: String(localized: "Pause"), perform: pause)
@@ -311,13 +322,16 @@ private struct KaraokeModelSettingsContent: View {
         return String(localized: "\(done) of \(total) MB")
     }
 
-    private func bytes(_ value: Int64) -> String { ByteCountFormatter.string(fromByteCount: value, countStyle: .decimal) }
+    private func bytes(_ value: Int64) -> String {
+        ByteCountFormatter.string(fromByteCount: value, countStyle: .decimal)
+    }
 }
 
 #Preview("Karaoke download") {
     KaraokeModelSettingsContent(
         state: .downloading(KaraokeModelProgress(bytes: 32_000_000, total: 79_965_006)),
-        sizeBytes: 79_965_006, installedBytes: nil, isPaused: false, turnsOnNextLaunch: false, canDownload: true, isChanging: false,
+        sizeBytes: 79_965_006, installedBytes: nil, isPaused: false, turnsOnNextLaunch: false, canDownload: true,
+        isChanging: false,
         allowsCellular: .constant(false), download: {}, retry: {}, pause: {}, cancel: {}, delete: {}
     )
     .padding(16)

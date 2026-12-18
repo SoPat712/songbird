@@ -1,6 +1,6 @@
-import SongbirdModels
 import Foundation
 import ServerKit
+import SongbirdModels
 
 typealias PlaybackReporting = MusicPlaybackReporting
 

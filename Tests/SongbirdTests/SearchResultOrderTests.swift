@@ -1,5 +1,5 @@
-import SongbirdModels
 import ServerKit
+import SongbirdModels
 import Testing
 
 struct SearchResultOrderTests {
@@ -41,16 +41,19 @@ struct SearchResultOrderTests {
     @Test func visibleMetadataAndHeightsStayStableUntilRelease() {
         let old = hit("a", title: "Before")
         let replacement = hit("a", title: "After")
-        let frozen = SearchResultOrder.shown(current: [old], incoming: [replacement], firstBelowViewport: 1, interacting: true)
+        let frozen = SearchResultOrder.shown(
+            current: [old], incoming: [replacement], firstBelowViewport: 1, interacting: true)
         #expect(frozen == [old])
-        let released = SearchResultOrder.shown(current: frozen, incoming: [replacement], firstBelowViewport: 1, interacting: false)
+        let released = SearchResultOrder.shown(
+            current: frozen, incoming: [replacement], firstBelowViewport: 1, interacting: false)
         #expect(released == [replacement])
     }
 
     @Test func aRetainedServerIdentityCannotAppearAgainAsAnotherKind() {
         let old = hit("shared")
         let replacement = SearchHit.album(AlbumSummary(id: "shared", title: "Album", artist: "Artist"))
-        let frozen = SearchResultOrder.shown(current: [old], incoming: [replacement], firstBelowViewport: 1, interacting: true)
+        let frozen = SearchResultOrder.shown(
+            current: [old], incoming: [replacement], firstBelowViewport: 1, interacting: true)
         #expect(frozen == [old])
     }
 

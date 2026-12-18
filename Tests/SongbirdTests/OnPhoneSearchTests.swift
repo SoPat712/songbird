@@ -5,10 +5,14 @@ import Testing
 /// Search with no server looks through the songs on the phone.
 struct OnPhoneSearchTests {
     private let tracks = [
-        PlayableTrack(id: "1", title: "Call Me", artist: "FLO", artistId: "flo", album: "Therapy at the Club", albumId: "tatc"),
-        PlayableTrack(id: "2", title: "Cry Ugly", artist: "FLO", artistId: "flo", album: "Therapy at the Club", albumId: "tatc"),
-        PlayableTrack(id: "3", title: "Good Girl", artist: "ILIYA", artistId: "iliya", album: "GOOD GIRL", albumId: "gg"),
-        PlayableTrack(id: "4", title: "Don\u{2019}t Call", artist: "Beyonc\u{e9}", artistId: "b", album: "Flow", albumId: "fl"),
+        PlayableTrack(
+            id: "1", title: "Call Me", artist: "FLO", artistId: "flo", album: "Therapy at the Club", albumId: "tatc"),
+        PlayableTrack(
+            id: "2", title: "Cry Ugly", artist: "FLO", artistId: "flo", album: "Therapy at the Club", albumId: "tatc"),
+        PlayableTrack(
+            id: "3", title: "Good Girl", artist: "ILIYA", artistId: "iliya", album: "GOOD GIRL", albumId: "gg"),
+        PlayableTrack(
+            id: "4", title: "Don\u{2019}t Call", artist: "Beyonc\u{e9}", artistId: "b", album: "Flow", albumId: "fl"),
     ]
 
     @Test func aSongIsFoundByItsTitleWhateverTheCase() {
@@ -25,7 +29,10 @@ struct OnPhoneSearchTests {
 
     @Test func accentsAndWordOrderDontMatter() {
         #expect(OnPhoneSearch.results(for: "beyonce", in: tracks).merged.map(\.id) == ["artist-b", "song-4"])
-        #expect(OnPhoneSearch.results(for: "club therapy", in: tracks).merged.map(\.id) == ["song-1", "song-2", "album-tatc"])
+        #expect(
+            OnPhoneSearch.results(for: "club therapy", in: tracks).merged.map(\.id) == [
+                "song-1", "song-2", "album-tatc",
+            ])
     }
 
     @Test func nothingTypedOrNothingFoundGivesNoResults() {

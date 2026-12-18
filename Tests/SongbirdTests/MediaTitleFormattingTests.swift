@@ -1,5 +1,5 @@
-import SongbirdModels
 import Foundation
+import SongbirdModels
 import Testing
 
 struct MediaTitleFormattingTests {

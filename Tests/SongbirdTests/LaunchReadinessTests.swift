@@ -1,9 +1,10 @@
-import SongbirdModels
 import Foundation
 import Persistence
-@testable import Player
 import ServerKit
+import SongbirdModels
 import Testing
+
+@testable import Player
 
 @MainActor
 @Suite(.patientLimit)
@@ -52,9 +53,11 @@ struct LaunchReadinessTests {
         defer { withExtendedLifetime(server) {} }
         let database = try AppDatabase.makeInMemory()
         let account = try database.save(launchReadinessAccount(at: server.address))
-        let cached = hasFeatures ? AllstarrCapabilities(
-            serverVersion: "1", apiVersion: 1, features: ["mixes": true, "releases": true]
-        ) : nil
+        let cached =
+            hasFeatures
+            ? AllstarrCapabilities(
+                serverVersion: "1", apiVersion: 1, features: ["mixes": true, "releases": true]
+            ) : nil
         try database.setSetting(cached, forKey: "allstarrCapabilities.\(account.id.uuidString)")
         try database.setSetting(true, forKey: "allstarrCapabilitiesKnown.\(account.id.uuidString)")
         let manager = launchReadinessManager(database: database, server: server)

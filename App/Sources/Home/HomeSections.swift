@@ -1,6 +1,6 @@
-import SongbirdModels
 import DesignSystem
 import ServerKit
+import SongbirdModels
 import SwiftUI
 
 struct HomeSections: View {
@@ -41,7 +41,12 @@ struct HomeSections: View {
     }
     private var mixWidth: CGFloat {
         let maximumWidth: CGFloat = dynamicTypeSize.isAccessibilitySize ? 400 : 300
-        return min(maximumWidth, max(0, (availableWidth - 2 * SongbirdSpacing.page - CGFloat(mixColumnCount - 1) * 16) / CGFloat(mixColumnCount)))
+        return min(
+            maximumWidth,
+            max(
+                0,
+                (availableWidth - 2 * SongbirdSpacing.page - CGFloat(mixColumnCount - 1) * 16) / CGFloat(mixColumnCount)
+            ))
     }
     private var mixColumns: [GridItem] {
         Array(repeating: GridItem(.fixed(mixWidth), spacing: 16, alignment: .top), count: mixColumnCount)
@@ -68,25 +73,29 @@ struct HomeSections: View {
         // server's capabilities arrive Home shows the app's own mixes, and the list opened then pictured those.
         .task(id: "\(storedMixes?.count ?? -1) \(feed.madeForYou.count) \(accounts?.currentCapabilities != nil)") {
             let capabilities = accounts?.currentCapabilities
-            let serverKeepsMixes = accounts?.currentMusicConnection?.isAllstarr == true
+            let serverKeepsMixes =
+                accounts?.currentMusicConnection?.isAllstarr == true
                 && (capabilities == nil || capabilities?.supports(.mixes) == true)
             guard UITestSupport.route?.name == "home-made-for-you", !UITestRouteSession.shared.isFinished,
-                  !(serverKeepsMixes && storedMixes == nil),
-                  (storedMixes?.count ?? feed.madeForYou.count) > 0 else { return }
+                !(serverKeepsMixes && storedMixes == nil),
+                (storedMixes?.count ?? feed.madeForYou.count) > 0
+            else { return }
             openMadeForYou()
             UITestRouteSession.shared.loaded("home-made-for-you")
         }
         // `home-jump-back-in` opens Jump back in's own page the same way.
         .task(id: feed.jumpBackIn.count) {
             guard UITestSupport.route?.name == "home-jump-back-in", !UITestRouteSession.shared.isFinished,
-                  !feed.jumpBackIn.isEmpty, let accounts, let router else { return }
-            router.show(JumpBackInDestination(
-                source: HomeSourceID(
-                    accountID: accounts.currentAccountId, musicConnection: accounts.currentMusicConnection,
-                    capabilities: accounts.currentCapabilities, musicCapabilities: accounts.currentMusicCapabilities
-                ),
-                items: feed.jumpBackIn
-            ))
+                !feed.jumpBackIn.isEmpty, let accounts, let router
+            else { return }
+            router.show(
+                JumpBackInDestination(
+                    source: HomeSourceID(
+                        accountID: accounts.currentAccountId, musicConnection: accounts.currentMusicConnection,
+                        capabilities: accounts.currentCapabilities, musicCapabilities: accounts.currentMusicCapabilities
+                    ),
+                    items: feed.jumpBackIn
+                ))
             UITestRouteSession.shared.loaded("home-jump-back-in")
         }
         #endif
@@ -197,7 +206,8 @@ struct HomeSections: View {
                         ForEach(Array(mixes.enumerated()), id: \.element.id) { index, mix in
                             HomeStoredMixCard(
                                 mix: mix,
-                                width: dynamicTypeSize.isAccessibilitySize ? max(340, availableWidth - 2 * SongbirdSpacing.page) : 300,
+                                width: dynamicTypeSize.isAccessibilitySize
+                                    ? max(340, availableWidth - 2 * SongbirdSpacing.page) : 300,
                                 isLoading: loadingMixID == mix.id,
                                 open: { openStoredMix(mix) },
                                 play: { playStoredMix(mix) }
@@ -228,10 +238,12 @@ struct HomeSections: View {
         VStack(alignment: .leading, spacing: 0) {
             madeForYouTitle(opensList: mixes.count > 2, showsMore: mixes.count > Self.storedMixLimit)
             if let updatedAt = mixes.compactMap(\.summary.updatedAt).max() {
-                Text("Refreshed \(HomeFormatting.relativeTime(updatedAt, now: now, locale: locale, calendar: calendar, timeZone: timeZone))")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                Text(
+                    "Refreshed \(HomeFormatting.relativeTime(updatedAt, now: now, locale: locale, calendar: calendar, timeZone: timeZone))"
+                )
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
             }
         }
     }
@@ -246,13 +258,14 @@ struct HomeSections: View {
 
     private func openMadeForYou() {
         guard let accounts, let router else { return }
-        router.show(MadeForYouDestination(
-            source: HomeSourceID(
-                accountID: accounts.currentAccountId, musicConnection: accounts.currentMusicConnection,
-                capabilities: accounts.currentCapabilities, musicCapabilities: accounts.currentMusicCapabilities
-            ),
-            storedMixes: storedMixes ?? [], mixes: storedMixes == nil ? feed.madeForYou : []
-        ))
+        router.show(
+            MadeForYouDestination(
+                source: HomeSourceID(
+                    accountID: accounts.currentAccountId, musicConnection: accounts.currentMusicConnection,
+                    capabilities: accounts.currentCapabilities, musicCapabilities: accounts.currentMusicCapabilities
+                ),
+                storedMixes: storedMixes ?? [], mixes: storedMixes == nil ? feed.madeForYou : []
+            ))
     }
 
     private var madeForYou: some View {
@@ -275,7 +288,8 @@ struct HomeSections: View {
                         ForEach(Array(feed.madeForYou.enumerated()), id: \.element.id) { index, mix in
                             HomeMixCard(
                                 mix: mix,
-                                width: dynamicTypeSize.isAccessibilitySize ? max(340, availableWidth - 2 * SongbirdSpacing.page) : 300,
+                                width: dynamicTypeSize.isAccessibilitySize
+                                    ? max(340, availableWidth - 2 * SongbirdSpacing.page) : 300,
                                 play: { playMix(mix) }
                             )
                             .offlineDimmed(onPhone.map { !$0.holds(mix: mix) } ?? false, opening: AnyHashable(mix))
@@ -299,13 +313,15 @@ struct HomeSections: View {
                 title: String(localized: "Jump back in"),
                 opens: {
                     guard let accounts, let router else { return }
-                    router.show(JumpBackInDestination(
-                        source: HomeSourceID(
-                            accountID: accounts.currentAccountId, musicConnection: accounts.currentMusicConnection,
-                            capabilities: accounts.currentCapabilities, musicCapabilities: accounts.currentMusicCapabilities
-                        ),
-                        items: feed.jumpBackIn
-                    ))
+                    router.show(
+                        JumpBackInDestination(
+                            source: HomeSourceID(
+                                accountID: accounts.currentAccountId, musicConnection: accounts.currentMusicConnection,
+                                capabilities: accounts.currentCapabilities,
+                                musicCapabilities: accounts.currentMusicCapabilities
+                            ),
+                            items: feed.jumpBackIn
+                        ))
                 },
                 showsArrow: !usesGrid
             )

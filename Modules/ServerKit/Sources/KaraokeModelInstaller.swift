@@ -64,7 +64,8 @@ public struct KaraokeModelInstaller: KaraokeModelInstalling {
         let expected = compiledURL(in: directory, version: record.manifest.version)
         let expectedPath = expected.path(percentEncoded: false)
         guard record.compiledURL.isFileURL,
-              record.compiledURL.standardizedFileURL.path(percentEncoded: false) == expectedPath else {
+            record.compiledURL.standardizedFileURL.path(percentEncoded: false) == expectedPath
+        else {
             throw Failure.invalidInstalledRecord
         }
         // Checked before resolving links: resolving a path that doesn't exist can drop /private and fail the match.
@@ -91,7 +92,8 @@ public struct KaraokeModelInstaller: KaraokeModelInstalling {
         let previous = try Self.installed(in: directory)
         if let previous, previous.manifest.version == manifest.version {
             guard previous.manifest.sha256.lowercased() == manifest.sha256.lowercased(),
-                  previous.manifest.sizeBytes == manifest.sizeBytes else {
+                previous.manifest.sizeBytes == manifest.sizeBytes
+            else {
                 throw Failure.versionAlreadyInstalled
             }
             Self.removeOrphanVersions(in: directory, keeping: previous.manifest)
@@ -145,24 +147,28 @@ public struct KaraokeModelInstaller: KaraokeModelInstalling {
 
     private static func removeOrphanVersions(in directory: URL, keeping manifest: KaraokeModelManifest) {
         let files = FileManager.default
-        guard let entries = try? files.contentsOfDirectory(
-            at: directory, includingPropertiesForKeys: [.isDirectoryKey, .isSymbolicLinkKey], options: .skipsHiddenFiles
-        ) else { return }
+        guard
+            let entries = try? files.contentsOfDirectory(
+                at: directory, includingPropertiesForKeys: [.isDirectoryKey, .isSymbolicLinkKey],
+                options: .skipsHiddenFiles
+            )
+        else { return }
         for entry in entries {
             let version = entry.lastPathComponent
             guard version != manifest.version, version.caseInsensitiveCompare("Transfer") != .orderedSame,
-                  let values = try? entry.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey]),
-                  values.isDirectory == true, values.isSymbolicLink != true else { continue }
+                let values = try? entry.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey]),
+                values.isDirectory == true, values.isSymbolicLink != true
+            else { continue }
             let candidate = KaraokeModelManifest(
                 version: version, sha256: manifest.sha256, sizeBytes: manifest.sizeBytes,
                 computeUnits: manifest.computeUnits, url: manifest.url, license: manifest.license
             )
-            do { try candidate.validate() }
-            catch { continue }
+            do { try candidate.validate() } catch { continue }
             // The compiled child distinguishes version folders from unrelated store metadata.
             let compiled = entry.appendingPathComponent(compiledName, isDirectory: true)
             guard let compiledValues = try? compiled.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey]),
-                  compiledValues.isDirectory == true, compiledValues.isSymbolicLink != true else { continue }
+                compiledValues.isDirectory == true, compiledValues.isSymbolicLink != true
+            else { continue }
             try? files.removeItem(at: entry)
         }
     }
@@ -195,9 +201,11 @@ public struct KaraokeModelInstaller: KaraokeModelInstalling {
     }
 
     private static func extractArchive(_ archive: URL, to directory: URL) throws {
-        guard let file = ArchiveByteStream.fileStream(
-            path: FilePath(archive.path(percentEncoded: false)), mode: .readOnly, options: [], permissions: []
-        ) else { throw Failure.invalidArchive }
+        guard
+            let file = ArchiveByteStream.fileStream(
+                path: FilePath(archive.path(percentEncoded: false)), mode: .readOnly, options: [], permissions: []
+            )
+        else { throw Failure.invalidArchive }
         defer { try? file.close() }
         guard let decompressed = ArchiveByteStream.decompressionStream(readingFrom: file) else {
             throw Failure.invalidArchive
@@ -207,19 +215,22 @@ public struct KaraokeModelInstaller: KaraokeModelInstalling {
             throw Failure.invalidArchive
         }
         defer { try? decoded.close() }
-        guard let extracted = ArchiveStream.extractStream(
-            extractingTo: FilePath(directory.path(percentEncoded: false)),
-            selectUsing: { message, path, data in
-                if message == .extractFail { return .cancel }
-                guard message == .extractBegin else { return .ok }
-                let components = path.description.split(separator: "/", omittingEmptySubsequences: false)
-                guard components.first == Substring(packageName),
-                      components.allSatisfy({ !$0.isEmpty && $0 != "." && $0 != ".." }),
-                      case let .header(header)? = data,
-                      header.entryType == .regularFile || header.entryType == .directory else { return .cancel }
-                return .ok
-            }
-        ) else { throw Failure.invalidArchive }
+        guard
+            let extracted = ArchiveStream.extractStream(
+                extractingTo: FilePath(directory.path(percentEncoded: false)),
+                selectUsing: { message, path, data in
+                    if message == .extractFail { return .cancel }
+                    guard message == .extractBegin else { return .ok }
+                    let components = path.description.split(separator: "/", omittingEmptySubsequences: false)
+                    guard components.first == Substring(packageName),
+                        components.allSatisfy({ !$0.isEmpty && $0 != "." && $0 != ".." }),
+                        case .header(let header)? = data,
+                        header.entryType == .regularFile || header.entryType == .directory
+                    else { return .cancel }
+                    return .ok
+                }
+            )
+        else { throw Failure.invalidArchive }
         var closed = false
         defer { if !closed { try? extracted.close() } }
         _ = try ArchiveStream.process(readingFrom: decoded, writingTo: extracted)
@@ -249,7 +260,10 @@ public struct KaraokeModelInstaller: KaraokeModelInstalling {
             case .invalidInstalledRecord:
                 String(localized: "The saved model information is invalid. Delete the model and download it again.")
             case .versionAlreadyInstalled:
-                String(localized: "The server changed this model without changing its version. Ask the server administrator to publish a new version.")
+                String(
+                    localized:
+                        "The server changed this model without changing its version. Ask the server administrator to publish a new version."
+                )
             }
         }
     }

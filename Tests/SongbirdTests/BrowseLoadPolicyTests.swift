@@ -12,10 +12,14 @@ struct BrowseLoadPolicyTests {
         #expect(reloads.isFresh("playlist", now: start.advanced(by: .seconds(59))))
         #expect(!reloads.isFresh("playlist", now: start.advanced(by: .seconds(60))))
         #expect(!reloads.isFresh("other playlist", now: start.advanced(by: .seconds(1))))
-        #expect(reloads.isFresh("playlist", changedAt: start.advanced(by: .seconds(-1)), now: start.advanced(by: .seconds(2))))
+        #expect(
+            reloads.isFresh(
+                "playlist", changedAt: start.advanced(by: .seconds(-1)), now: start.advanced(by: .seconds(2))))
         // Songs added while the playlist loaded, or after, make it load again.
         #expect(!reloads.isFresh("playlist", changedAt: start, now: start.advanced(by: .seconds(2))))
-        #expect(!reloads.isFresh("playlist", changedAt: start.advanced(by: .seconds(1)), now: start.advanced(by: .seconds(2))))
+        #expect(
+            !reloads.isFresh(
+                "playlist", changedAt: start.advanced(by: .seconds(1)), now: start.advanced(by: .seconds(2))))
         reloads.reset()
         #expect(!reloads.isFresh("playlist", now: start.advanced(by: .seconds(1))))
     }

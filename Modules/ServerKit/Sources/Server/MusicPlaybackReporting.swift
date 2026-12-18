@@ -1,5 +1,5 @@
-import SongbirdModels
 import Foundation
+import SongbirdModels
 
 /// How the player receives audio from a music server.
 public enum MusicPlaybackMethod: Sendable {
@@ -13,9 +13,13 @@ public enum MusicPlaybackMethod: Sendable {
 /// now-playing and scrobble submissions, retaining session identity to avoid duplicate submissions.
 public protocol MusicPlaybackReporting: Sendable {
     /// Enqueues the start of a playback session.
-    func started(track: PlayableTrack, playSessionId: String, positionSeconds: TimeInterval, isPaused: Bool, method: MusicPlaybackMethod) async
+    func started(
+        track: PlayableTrack, playSessionId: String, positionSeconds: TimeInterval, isPaused: Bool,
+        method: MusicPlaybackMethod) async
     /// Enqueues the current playback position and pause state.
-    func progress(track: PlayableTrack, playSessionId: String, positionSeconds: TimeInterval, isPaused: Bool, method: MusicPlaybackMethod) async
+    func progress(
+        track: PlayableTrack, playSessionId: String, positionSeconds: TimeInterval, isPaused: Bool,
+        method: MusicPlaybackMethod) async
     /// Enqueues the final position for a playback session.
     func stopped(track: PlayableTrack, playSessionId: String, positionSeconds: TimeInterval) async
     /// Enqueues a whole play that was heard earlier and is only delivered now (heard offline). The server should
@@ -28,7 +32,8 @@ extension MusicPlaybackReporting {
     public func heardEarlier(
         track: PlayableTrack, playSessionId: String, positionSeconds: TimeInterval, startedAt: Date
     ) async {
-        await started(track: track, playSessionId: playSessionId, positionSeconds: 0, isPaused: false, method: .directPlay)
+        await started(
+            track: track, playSessionId: playSessionId, positionSeconds: 0, isPaused: false, method: .directPlay)
         await stopped(track: track, playSessionId: playSessionId, positionSeconds: positionSeconds)
     }
 }

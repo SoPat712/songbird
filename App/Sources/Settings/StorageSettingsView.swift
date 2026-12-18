@@ -1,7 +1,7 @@
-import SongbirdModels
 import DesignSystem
 import Player
 import ServerKit
+import SongbirdModels
 import SwiftUI
 
 struct StorageSettingsView: View {
@@ -82,12 +82,21 @@ private struct StorageSettingsContent: View {
             VStack(spacing: 18) {
                 BrowseContentTitle(title: String(localized: "Storage"))
                 StorageBarCard(
-                    headline: String(localized: "\(bytes(storage.totalBytes + usage.cacheBytes + usage.keptBytes)) on this \(ThisDevice.name)"),
+                    headline: String(
+                        localized:
+                            "\(bytes(storage.totalBytes + usage.cacheBytes + usage.keptBytes)) on this \(ThisDevice.name)"
+                    ),
                     segments: [
-                        StorageBarCard.Segment(title: String(localized: "Downloads"), bytes: storage.totalBytes, color: StorageColor.downloads),
-                        StorageBarCard.Segment(title: String(localized: "Song cache"), bytes: usage.songBytes, color: StorageColor.songs),
-                        StorageBarCard.Segment(title: String(localized: "Covers"), bytes: usage.allCoverBytes, color: StorageColor.covers),
-                        StorageBarCard.Segment(title: String(localized: "Library"), bytes: usage.allLibraryBytes, color: StorageColor.library),
+                        StorageBarCard.Segment(
+                            title: String(localized: "Downloads"), bytes: storage.totalBytes,
+                            color: StorageColor.downloads),
+                        StorageBarCard.Segment(
+                            title: String(localized: "Song cache"), bytes: usage.songBytes, color: StorageColor.songs),
+                        StorageBarCard.Segment(
+                            title: String(localized: "Covers"), bytes: usage.allCoverBytes, color: StorageColor.covers),
+                        StorageBarCard.Segment(
+                            title: String(localized: "Library"), bytes: usage.allLibraryBytes,
+                            color: StorageColor.library),
                     ],
                     freeBytes: storage.freeBytes, capacityBytes: storage.capacityBytes
                 )
@@ -96,7 +105,8 @@ private struct StorageSettingsContent: View {
                         DownloadsSettingsView()
                     } label: {
                         SettingsValueRow(
-                            title: String(localized: "Downloads"), value: bytes(storage.totalBytes), showsDisclosure: true
+                            title: String(localized: "Downloads"), value: bytes(storage.totalBytes),
+                            showsDisclosure: true
                         )
                     }
                     .buttonStyle(.plain)
@@ -114,7 +124,10 @@ private struct StorageSettingsContent: View {
                 }
                 SettingsSection(
                     title: String(localized: "Limits"),
-                    footer: String(localized: "Songbird keeps songs you've played so they start without the network. The ones played longest ago go first.")
+                    footer: String(
+                        localized:
+                            "Songbird keeps songs you've played so they start without the network. The ones played longest ago go first."
+                    )
                 ) {
                     limitMenu(
                         String(localized: "Song cache"), accessibilityTitle: String(localized: "Song cache limit"),
@@ -132,8 +145,14 @@ private struct StorageSettingsContent: View {
                         question: StorageSettingsFormatting.clearTitle(usage.cacheBytes),
                         // Offline, the songs kept from listening are the only ones besides downloads that play.
                         message: isOffline
-                            ? String(localized: "Downloads stay on this \(ThisDevice.name). You're offline, so the songs kept from listening won't play again until you're back online.")
-                            : String(localized: "Downloads stay on this \(ThisDevice.name), with their covers and lyrics and the pages saved for offline."),
+                            ? String(
+                                localized:
+                                    "Downloads stay on this \(ThisDevice.name). You're offline, so the songs kept from listening won't play again until you're back online."
+                            )
+                            : String(
+                                localized:
+                                    "Downloads stay on this \(ThisDevice.name), with their covers and lyrics and the pages saved for offline."
+                            ),
                         isDisabled: usage.cacheBytes == 0, action: clearCache
                     )
                 }
@@ -166,7 +185,8 @@ private struct StorageSettingsContent: View {
                 }
             }
         } label: {
-            let layout = dynamicTypeSize.isAccessibilitySize
+            let layout =
+                dynamicTypeSize.isAccessibilitySize
                 ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
                 : AnyLayout(HStackLayout(spacing: 12))
             layout {

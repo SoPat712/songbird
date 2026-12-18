@@ -1,5 +1,5 @@
-import SongbirdModels
 import Foundation
+import SongbirdModels
 
 /// Words and numbers for the listening pages.
 enum ListeningFormatting {
@@ -80,8 +80,10 @@ enum ListeningFormatting {
         var reference = Calendar(identifier: .gregorian)
         reference.timeZone = calendar.timeZone
         guard let day = referenceDate ?? reference.date(from: DateComponents(year: 2001, month: 1, day: 15)),
-              let date = reference.date(bySettingHour: hour, minute: 0, second: 0, of: day) else { return String(hour) }
-        return date.formatted(Date.FormatStyle(date: .omitted, time: .omitted, calendar: calendar, timeZone: calendar.timeZone).hour())
+            let date = reference.date(bySettingHour: hour, minute: 0, second: 0, of: day)
+        else { return String(hour) }
+        return date.formatted(
+            Date.FormatStyle(date: .omitted, time: .omitted, calendar: calendar, timeZone: calendar.timeZone).hour())
     }
 
     /// A broad part of the day for the peak hour.
@@ -132,7 +134,9 @@ enum ListeningFormatting {
     }
 
     /// Years with plays to look back on, newest first: from the earliest counted play to this year, at most ten.
-    static func recapYears(_ stats: some Sequence<ListeningStats>, now: Date = .now, calendar: Calendar = .current) -> [Int] {
+    static func recapYears(
+        _ stats: some Sequence<ListeningStats>, now: Date = .now, calendar: Calendar = .current
+    ) -> [Int] {
         let current = calendar.component(.year, from: now)
         let earliest = stats.flatMap { [$0.firstPlayAt, $0.observedSince] }.compactMap { $0 }.min()
         let first = earliest.map { calendar.component(.year, from: $0) } ?? current - 1
@@ -176,9 +180,12 @@ enum ListeningFormatting {
     /// How a trait leans next to the library.
     static func lean(_ lean: ListeningSound.Lean) -> String {
         switch lean {
-        case .above: String(localized: "More than your library", comment: "How a sound trait compares with the library.")
-        case .below: String(localized: "Less than your library", comment: "How a sound trait compares with the library.")
-        case .even: String(localized: "About the same as your library", comment: "How a sound trait compares with the library.")
+        case .above:
+            String(localized: "More than your library", comment: "How a sound trait compares with the library.")
+        case .below:
+            String(localized: "Less than your library", comment: "How a sound trait compares with the library.")
+        case .even:
+            String(localized: "About the same as your library", comment: "How a sound trait compares with the library.")
         }
     }
 

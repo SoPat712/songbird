@@ -1,9 +1,9 @@
-import SongbirdModels
 import DesignSystem
 import Observation
 import PlaybackEngine
 import Player
 import ServerKit
+import SongbirdModels
 import SwiftUI
 
 /// A playlist's artwork, remembered display order, playback controls and editing.
@@ -45,7 +45,12 @@ struct PlaylistView: View {
             source: source,
             headerSubtitle: model.headerSubtitle ?? initialSubtitle,
             coverURLs: model.coverURLs.isEmpty ? summary.artworkURL.map { [$0] } ?? [] : model.coverURLs,
-            sort: Binding(get: { model.sort }, set: { isEditing = false; model.changeSort($0) }),
+            sort: Binding(
+                get: { model.sort },
+                set: {
+                    isEditing = false
+                    model.changeSort($0)
+                }),
             isPreparingSort: model.isPreparingSort,
             isOrderReady: model.hasRestoredSort && !model.isPreparingSort && (!model.hasError || model.sort.isDefault),
             isLoading: model.isLoading,
@@ -56,17 +61,23 @@ struct PlaylistView: View {
             isEditing: $isEditing,
             play: { index, shuffle in
                 guard openedSource == source, !model.isSaving, !model.isPreparingSort,
-                      let detail = model.detail, !model.rows.isEmpty else { return }
+                    let detail = model.detail, !model.rows.isEmpty
+                else { return }
                 startPlayback(detail: detail, index: index, shuffle: shuffle, source: source, connection: connection)
             },
             addToQueue: { next in
                 guard openedSource == source, !model.isSaving, !model.isPreparingSort,
-                      let detail = model.detail, !model.rows.isEmpty else { return }
+                    let detail = model.detail, !model.rows.isEmpty
+                else { return }
                 enqueue(detail: detail, source: source, connection: connection, next: next)
             },
             togglePin: {
                 guard openedSource == source else { return }
-                if pins.isPinned(summary.id) { pins.unpin(summary.id) } else { pins.pin(model.detail?.summary ?? summary) }
+                if pins.isPinned(summary.id) {
+                    pins.unpin(summary.id)
+                } else {
+                    pins.pin(model.detail?.summary ?? summary)
+                }
             },
             retry: { await model.load(id: summary.id, connection: connection, accountID: source.accountID) },
             rowAppeared: { index in
@@ -74,12 +85,16 @@ struct PlaylistView: View {
                 prefetchFacts(around: index)
             },
             loadMore: {
-                if model.nextStartIndex < model.total { model.loadNextPage() }
-                else { Task { await model.load(id: summary.id, connection: connection, accountID: source.accountID) } }
+                if model.nextStartIndex < model.total {
+                    model.loadNextPage()
+                } else {
+                    Task { await model.load(id: summary.id, connection: connection, accountID: source.accountID) }
+                }
             },
             edit: {
-                if isEditing { isEditing = false }
-                else {
+                if isEditing {
+                    isEditing = false
+                } else {
                     Task {
                         if await model.prepareForEditing(), openedSource == source { isEditing = true }
                     }
@@ -149,12 +164,15 @@ struct PlaylistView: View {
         }
     }
 
-    private func startPlayback(detail: PlaylistDetail, index: Int?, shuffle: Bool, source: LibrarySourceID, connection: MusicAccountConnection?) {
+    private func startPlayback(
+        detail: PlaylistDetail, index: Int?, shuffle: Bool, source: LibrarySourceID, connection: MusicAccountConnection?
+    ) {
         let context = QueueContext(kind: .playlist, id: summary.id, title: detail.summary.name)
         // Before the connection is asked for: opened offline, the app has none, and Play did nothing.
         if OfflinePages.isOffline(accounts: accounts) {
             // Offline only the playlist's songs on this iPhone play, and no more of it is fetched.
-            guard let here = OfflinePages.onPhone(model.displayedTracks, startingAt: index, accountID: source.accountID) else { return }
+            guard let here = OfflinePages.onPhone(model.displayedTracks, startingAt: index, accountID: source.accountID)
+            else { return }
             playbackTask?.cancel()
             enqueueTask?.cancel()
             enqueueRequest = UUID()
@@ -182,12 +200,17 @@ struct PlaylistView: View {
         let total = max(model.total, detail.entries.count)
         let start = index ?? (shuffle ? Int.random(in: 0..<total) : 0)
         if detail.entries.indices.contains(start) {
-            player.play(detail.entries.map(\.song.track), startingAt: start, context: context, shuffle: shuffle, requestToken: requestToken)
+            player.play(
+                detail.entries.map(\.song.track), startingAt: start, context: context, shuffle: shuffle,
+                requestToken: requestToken)
             playbackCoordinator.continueLoading(
                 library: library, playlistID: detail.summary.id, offset: offset, total: total,
-                seen: Set(detail.entries.map(\.id)), context: context, accounts: accounts, player: player, requestToken: requestToken
+                seen: Set(detail.entries.map(\.id)), context: context, accounts: accounts, player: player,
+                requestToken: requestToken
             ) {
-                guard playbackIsCurrent(operation, source: source), player.playbackRequestToken == requestToken else { return }
+                guard playbackIsCurrent(operation, source: source), player.playbackRequestToken == requestToken else {
+                    return
+                }
                 showsPlaybackError = true
             }
             return
@@ -199,35 +222,44 @@ struct PlaylistView: View {
                 let page = try await library.playlistEntries(id: detail.summary.id, startIndex: pageStart, limit: 200)
                 try Task.checkCancellation()
                 guard playbackIsCurrent(operation, source: source), player.playGeneration == generation,
-                      player.playbackRequestToken == requestToken else { return }
+                    player.playbackRequestToken == requestToken
+                else { return }
                 guard page.entries.indices.contains(start - pageStart) else {
                     showsPlaybackError = true
                     return
                 }
-                player.play(page.entries.map(\.song.track), startingAt: start - pageStart, context: context, shuffle: shuffle, requestToken: requestToken)
+                player.play(
+                    page.entries.map(\.song.track), startingAt: start - pageStart, context: context, shuffle: shuffle,
+                    requestToken: requestToken)
                 playbackCoordinator.continueLoading(
                     library: library, playlistID: detail.summary.id, offset: 0, total: page.total,
                     skipping: pageStart..<(pageStart + page.entries.count), seen: Set(page.entries.map(\.id)),
                     context: context, accounts: accounts, player: player, requestToken: requestToken
                 ) {
-                    guard playbackIsCurrent(operation, source: source), player.playbackRequestToken == requestToken else { return }
+                    guard playbackIsCurrent(operation, source: source), player.playbackRequestToken == requestToken
+                    else { return }
                     showsPlaybackError = true
                 }
             } catch {
-                guard !Task.isCancelled, playbackIsCurrent(operation, source: source), player.playGeneration == generation,
-                      player.playbackRequestToken == requestToken else { return }
+                guard !Task.isCancelled, playbackIsCurrent(operation, source: source),
+                    player.playGeneration == generation,
+                    player.playbackRequestToken == requestToken
+                else { return }
                 showsPlaybackError = true
             }
         }
     }
 
-    private func enqueue(detail: PlaylistDetail, source: LibrarySourceID, connection: MusicAccountConnection?, next: Bool) {
+    private func enqueue(
+        detail: PlaylistDetail, source: LibrarySourceID, connection: MusicAccountConnection?, next: Bool
+    ) {
         if OfflinePages.isOffline(accounts: accounts) {
             // Offline the server can't be asked for the rest, and a song not on this iPhone can't play: what is
             // here goes to the queue, in the order shown, as Play does.
             enqueueTask?.cancel()
             enqueueRequest = UUID()
-            guard let here = OfflinePages.onPhone(model.displayedTracks, startingAt: nil, accountID: source.accountID) else { return }
+            guard let here = OfflinePages.onPhone(model.displayedTracks, startingAt: nil, accountID: source.accountID)
+            else { return }
             next ? player.playNext(here.tracks) : player.playLast(here.tracks)
             QueueConfirmation.show(next: next)
             return
@@ -241,13 +273,15 @@ struct PlaylistView: View {
         enqueueTask = Task {
             do {
                 let tracks: [PlayableTrack]
-                if let displayedTracks { tracks = displayedTracks }
-                else {
+                if let displayedTracks {
+                    tracks = displayedTracks
+                } else {
                     let playlist = try await connection.musicLibrary.playlist(id: detail.summary.id)
                     tracks = await Task.detached(priority: .userInitiated) { playlist.entries.map(\.song.track) }.value
                 }
                 try Task.checkCancellation()
-                guard enqueueRequest == operation, isCurrentSource(source), player.queue.context == previousContext else { return }
+                guard enqueueRequest == operation, isCurrentSource(source), player.queue.context == previousContext
+                else { return }
                 next ? player.playNext(tracks) : player.playLast(tracks)
                 QueueConfirmation.show(next: next)
             } catch {
@@ -347,7 +381,8 @@ private struct PlaylistContent: View {
                 .onScrollGeometryChange(for: Bool.self) { scrollGeometry in
                     !usesTabletLayout && !isPhoneLandscape
                         && scrollGeometry.contentOffset.y + scrollGeometry.contentInsets.top
-                            < PlaylistCoverHeader.portraitCoverHeight(for: geometry.size.width) - geometry.safeAreaInsets.top
+                            < PlaylistCoverHeader.portraitCoverHeight(for: geometry.size.width)
+                            - geometry.safeAreaInsets.top
                 } action: { _, isUnderStatusBar in
                     coverIsUnderStatusBar = isUnderStatusBar
                 }
@@ -402,7 +437,8 @@ private struct PlaylistContent: View {
                             .modifier(LovedSongMark(song: row.entry.song, gutterWidth: 16))
                             // The trailing side is the list's delete only while editing; otherwise the row swipes
                             // both ways, as an album's rows do.
-                            .songContextMenu(row.entry.song, swipes: isEditing ? [.leading] : [.leading, .trailing], swipeGutter: 16)
+                            .songContextMenu(
+                                row.entry.song, swipes: isEditing ? [.leading] : [.leading, .trailing], swipeGutter: 16)
                     }
                     .deleteDisabled(!canEditEntries)
                     .moveDisabled(!canEditEntries)
@@ -463,7 +499,8 @@ private struct PlaylistContent: View {
     }
 
     private var canEditEntries: Bool {
-        supportsEditing && isEditing && sort.isDefault && detail?.canEdit == true && !isSaving && !isRefreshing && !isPreparingSort
+        supportsEditing && isEditing && sort.isDefault && detail?.canEdit == true && !isSaving && !isRefreshing
+            && !isPreparingSort
     }
 
     @ToolbarContentBuilder
@@ -471,19 +508,24 @@ private struct PlaylistContent: View {
         ToolbarItemGroup(placement: .topBarTrailing) {
             // Sort in the top bar, where every list page keeps it; it was inside the menu beside it.
             Menu {
-                Picker("Sort by", selection: Binding(
-                    get: { sort.option },
-                    set: { sort = PlaylistSortPreference(option: $0, isReversed: sort.isReversed) }
-                )) {
+                Picker(
+                    "Sort by",
+                    selection: Binding(
+                        get: { sort.option },
+                        set: { sort = PlaylistSortPreference(option: $0, isReversed: sort.isReversed) }
+                    )
+                ) {
                     ForEach(PlaylistSortOption.allCases, id: \.self) { option in
                         Text(option.title).tag(option)
                     }
                 }
                 .pickerStyle(.inline)
-                Toggle("Reverse Order", isOn: Binding(
-                    get: { sort.isReversed },
-                    set: { sort = PlaylistSortPreference(option: sort.option, isReversed: $0) }
-                ))
+                Toggle(
+                    "Reverse Order",
+                    isOn: Binding(
+                        get: { sort.isReversed },
+                        set: { sort = PlaylistSortPreference(option: sort.option, isReversed: $0) }
+                    ))
             } label: {
                 navigationIcon("arrow.up.arrow.down")
             }
@@ -493,23 +535,30 @@ private struct PlaylistContent: View {
             .accessibilityValue(sort.option.title)
             Menu {
                 if supportsEditing, detail?.canEdit == true {
-                    Button(isEditing ? String(localized: "Done Editing") : String(localized: "Edit Playlist"), systemImage: isEditing ? "checkmark" : "pencil") {
+                    Button(
+                        isEditing ? String(localized: "Done Editing") : String(localized: "Edit Playlist"),
+                        systemImage: isEditing ? "checkmark" : "pencil"
+                    ) {
                         edit()
                     }
                     .disabled(isSaving || isRefreshing || isPreparingSort)
-                    .accessibilityLabel(isEditing ? String(localized: "Done editing playlist") : String(localized: "Edit playlist"))
+                    .accessibilityLabel(
+                        isEditing ? String(localized: "Done editing playlist") : String(localized: "Edit playlist"))
                 }
                 Button("Play Next", systemImage: "text.line.first.and.arrowtriangle.forward") { addToQueue(true) }
                     .disabled(!isOrderReady || rows.isEmpty || isSaving)
                 Button("Play Last", systemImage: "text.line.last.and.arrowtriangle.forward") { addToQueue(false) }
                     .disabled(!isOrderReady || rows.isEmpty || isSaving)
                 if supportsPins {
-                    Button(isPinned ? String(localized: "Unpin") : String(localized: "Pin to Top"), systemImage: isPinned ? "pin.slash" : "pin", action: togglePin)
+                    Button(
+                        isPinned ? String(localized: "Unpin") : String(localized: "Pin to Top"),
+                        systemImage: isPinned ? "pin.slash" : "pin", action: togglePin)
                 }
                 Button("Shuffle", systemImage: "shuffle") { play(nil, true) }
                     .disabled(!isOrderReady || rows.isEmpty || isSaving)
                 PlaylistHideMenuItem(playlist: summary)
-                PlaylistDownloadMenuItems(playlist: summary, detail: detail.flatMap { $0.entries.count >= $0.summary.songCount ? $0 : nil })
+                PlaylistDownloadMenuItems(
+                    playlist: summary, detail: detail.flatMap { $0.entries.count >= $0.summary.songCount ? $0 : nil })
             } label: {
                 navigationIcon("ellipsis")
             }
@@ -670,7 +719,9 @@ struct PlaylistCoverHeader: View {
                         LinearGradient(
                             stops: [
                                 .init(color: .clear, location: 0),
-                                .init(color: background.opacity(0.96), location: min(1, 32 / max(1, geometry.size.height))),
+                                .init(
+                                    color: background.opacity(0.96), location: min(1, 32 / max(1, geometry.size.height))
+                                ),
                                 .init(color: background, location: 1),
                             ],
                             startPoint: .top, endPoint: .bottom
@@ -696,16 +747,18 @@ struct PlaylistCoverHeader: View {
             .clipped()
             .overlay {
                 LinearGradient(
-                    stops: usesTabletLayout ? [
-                        .init(color: .clear, location: 0.5),
-                        .init(color: background.opacity(0.55), location: 0.72),
-                        .init(color: background, location: 1),
-                    ] : [
-                        .init(color: .clear, location: 0),
-                        .init(color: .clear, location: 0.68),
-                        .init(color: background.opacity(0.7), location: 0.84),
-                        .init(color: background, location: 1),
-                    ],
+                    stops: usesTabletLayout
+                        ? [
+                            .init(color: .clear, location: 0.5),
+                            .init(color: background.opacity(0.55), location: 0.72),
+                            .init(color: background, location: 1),
+                        ]
+                        : [
+                            .init(color: .clear, location: 0),
+                            .init(color: .clear, location: 0.68),
+                            .init(color: background.opacity(0.7), location: 0.84),
+                            .init(color: background, location: 1),
+                        ],
                     startPoint: .top, endPoint: .bottom
                 )
             }
@@ -724,7 +777,11 @@ struct PlaylistCoverHeader: View {
                 .tracking(-0.5)
                 .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
                 .padding(.top, 4)
-                .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxY } action: { titleMoved($0) }
+                .onGeometryChange(for: CGFloat.self) {
+                    $0.frame(in: .global).maxY
+                } action: {
+                    titleMoved($0)
+                }
             Text(subtitle)
                 .font(.subheadline)
                 .foregroundStyle(secondaryText)
@@ -753,7 +810,8 @@ struct PlaylistPlaybackButtons: View {
     @ScaledMetric(relativeTo: .body) private var buttonSize = 16
 
     var body: some View {
-        let layout = dynamicTypeSize.isAccessibilitySize
+        let layout =
+            dynamicTypeSize.isAccessibilitySize
             ? AnyLayout(VStackLayout(spacing: 12))
             : AnyLayout(HStackLayout(spacing: 12))
         // At the accessibility sizes the buttons are stacked and as tall as their words need: held to the fixed
@@ -762,7 +820,9 @@ struct PlaylistPlaybackButtons: View {
         let tallest: CGFloat? = dynamicTypeSize.isAccessibilitySize ? nil : height
         GlassEffectContainer(spacing: 12) {
             layout {
-                Button { play(0, false) } label: {
+                Button {
+                    play(0, false)
+                } label: {
                     actionLabel(String(localized: "Play"), icon: "play.fill", weight: .bold, isWaiting: isPreparing)
                 }
                 .buttonStyle(.glassProminent)
@@ -774,7 +834,9 @@ struct PlaylistPlaybackButtons: View {
                 .frame(minHeight: height, maxHeight: tallest)
                 .accessibilityLabel("Play \(title)")
                 .accessibilityValue(isPreparing ? String(localized: "Loading songs") : "")
-                Button { play(nil, true) } label: {
+                Button {
+                    play(nil, true)
+                } label: {
                     actionLabel(String(localized: "Shuffle"), icon: "shuffle", weight: .semibold)
                 }
                 .buttonStyle(.glass)
@@ -850,7 +912,6 @@ private struct PlaylistSongRow: View, Equatable {
     }
 }
 
-
 #if DEBUG
 private struct PlaylistPreviewContent: View {
     @Environment(\.usesTabletLayout) private var usesTabletLayout
@@ -868,18 +929,28 @@ private struct PlaylistPreviewContent: View {
                             canPlay: true, play: { _, _ in }, titleMoved: { _ in }
                         )
                         SongRowsPreview {
-                            PlaylistSongRow(row: PlaylistDisplayRow(
-                                entry: PlaylistDetail.Entry(id: "kindling-entry", song: LibraryTrack(track: PlayableTrack(
-                                    id: "kindling", title: "Kindling", artist: "The Lantern Choir", album: "Ember Season", duration: 238
-                                ), isFavorite: true)), index: 0
-                            ), source: nil) {}
-                                .modifier(LovedSongMark(song: LibraryTrack(track: PlayableTrack(
-                                    id: "kindling", title: "Kindling", artist: "The Lantern Choir", duration: 238
-                                ), isFavorite: true), gutterWidth: 16))
+                            PlaylistSongRow(
+                                row: PlaylistDisplayRow(
+                                    entry: PlaylistDetail.Entry(
+                                        id: "kindling-entry",
+                                        song: LibraryTrack(
+                                            track: PlayableTrack(
+                                                id: "kindling", title: "Kindling", artist: "The Lantern Choir",
+                                                album: "Ember Season", duration: 238
+                                            ), isFavorite: true)), index: 0
+                                ), source: nil
+                            ) {}
+                            .modifier(
+                                LovedSongMark(
+                                    song: LibraryTrack(
+                                        track: PlayableTrack(
+                                            id: "kindling", title: "Kindling", artist: "The Lantern Choir",
+                                            duration: 238
+                                        ), isFavorite: true), gutterWidth: 16))
                         }
-                            .padding(.horizontal, 16)
-                            .padding(.top, 6)
-                            .frame(maxWidth: usesTabletLayout ? 900 : .infinity)
+                        .padding(.horizontal, 16)
+                        .padding(.top, 6)
+                        .frame(maxWidth: usesTabletLayout ? 900 : .infinity)
                     }
                 }
                 .contentMargins(.top, 0, for: .scrollContent)

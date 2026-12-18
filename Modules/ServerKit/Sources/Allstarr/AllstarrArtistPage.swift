@@ -1,5 +1,5 @@
-import SongbirdModels
 import Foundation
+import SongbirdModels
 
 /// The parts of allstarr's one artist page (`GET /allstarr/v1/artists/{id}?include=page`, session feature
 /// `artistPages`) that the media server alone can't give: the artist's singles and EPs apart from its albums, what it
@@ -32,12 +32,13 @@ public struct AllstarrArtistPage: Hashable, Sendable {
     public var hasShelves: Bool { !singles.isEmpty || !appearsOn.isEmpty || !similar.isEmpty || bio != nil }
 }
 
-public extension AllstarrService {
+extension AllstarrService {
     /// The artist's page, or nil where the server has no artist pages or doesn't know the artist.
-    func artistPage(id: String, session: URLSession = .api) async throws -> AllstarrArtistPage? {
+    public func artistPage(id: String, session: URLSession = .api) async throws -> AllstarrArtistPage? {
         guard supports(.artistPages) else { return nil }
-        let data = try await read(["allstarr", "v1", "artists", id], query: [URLQueryItem(name: "include", value: "page")],
-                                  session: session)
+        let data = try await read(
+            ["allstarr", "v1", "artists", id], query: [URLQueryItem(name: "include", value: "page")],
+            session: session)
         guard let data else { return nil }
         return try Self.artistPage(from: data, connection: connection)
     }
@@ -57,11 +58,13 @@ public extension AllstarrService {
 
     // MARK: Decoding
 
-    static func artistPage(from data: Data, connection: JellyfinConnection) throws -> AllstarrArtistPage? {
+    public static func artistPage(from data: Data, connection: JellyfinConnection) throws -> AllstarrArtistPage? {
         guard let page = try JSONDecoder().decode(PageAnswer.self, from: data).page else { return nil }
         func albums(_ rows: [Lossy<PageAlbum>]?) -> [AlbumSummary] {
             var seen: Set<String> = []
-            return (rows ?? []).compactMap(\.value).compactMap { $0.summary(connection) }.filter { seen.insert($0.id).inserted }
+            return (rows ?? []).compactMap(\.value).compactMap { $0.summary(connection) }.filter {
+                seen.insert($0.id).inserted
+            }
         }
         let singles = (albums(page.eps) + albums(page.singles)).sorted { ($0.year ?? 0) > ($1.year ?? 0) }
         let bio = page.bio.map(plainText).flatMap { $0.isEmpty ? nil : $0 }
@@ -78,11 +81,14 @@ public extension AllstarrService {
     }
 
     /// A biography as a service writes it can carry markup; the page shows plain text.
-    static func plainText(_ html: String) -> String {
-        var text = html.replacingOccurrences(of: "<br\\s*/?>|</p>", with: "\n", options: [.regularExpression, .caseInsensitive])
+    public static func plainText(_ html: String) -> String {
+        var text = html.replacingOccurrences(
+            of: "<br\\s*/?>|</p>", with: "\n", options: [.regularExpression, .caseInsensitive])
         text = text.replacingOccurrences(of: "<[^>]+>", with: "", options: .regularExpression)
-        for (entity, character) in [("&amp;", "&"), ("&quot;", "\""), ("&#39;", "'"), ("&apos;", "'"), ("&lt;", "<"),
-                                    ("&gt;", ">"), ("&nbsp;", " ")] {
+        for (entity, character) in [
+            ("&amp;", "&"), ("&quot;", "\""), ("&#39;", "'"), ("&apos;", "'"), ("&lt;", "<"),
+            ("&gt;", ">"), ("&nbsp;", " "),
+        ] {
             text = text.replacingOccurrences(of: entity, with: character)
         }
         return text.replacingOccurrences(of: "\n{3,}", with: "\n\n", options: .regularExpression)

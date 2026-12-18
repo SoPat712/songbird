@@ -1,5 +1,5 @@
-import Foundation
 import DesignSystem
+import Foundation
 import Observation
 import SwiftUI
 
@@ -136,7 +136,8 @@ struct SongSwipeSettings: Equatable, Sendable {
     @discardableResult
     mutating func replace(_ action: SongSwipeAction, with other: SongSwipeAction) -> Bool {
         guard let side = side(of: action), self.side(of: other) == nil,
-              let index = self[side].firstIndex(of: action) else { return false }
+            let index = self[side].firstIndex(of: action)
+        else { return false }
         var actions = self[side]
         actions[index] = other
         set(actions, on: side)

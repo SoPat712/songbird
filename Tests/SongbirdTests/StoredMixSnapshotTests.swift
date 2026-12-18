@@ -1,14 +1,14 @@
-import SongbirdModels
 import Foundation
+import SongbirdModels
 import Testing
 
 struct StoredMixSnapshotTests {
     @Test(arguments: ["", #", "section":null, "source":null, "sourcePlaylistId":null"#])
     func olderMixSnapshotsRestoreWithoutServiceFields(fields: String) throws {
         let json = #"""
-        {"id":"discover", "kind":"discover-weekly", "name":"Discover Weekly", "description":"Fresh finds",
-         "state":"ready", "itemCount":30, "duration":7200, "inApps":true\#(fields)}
-        """#
+            {"id":"discover", "kind":"discover-weekly", "name":"Discover Weekly", "description":"Fresh finds",
+             "state":"ready", "itemCount":30, "duration":7200, "inApps":true\#(fields)}
+            """#
         let snapshot = try JSONDecoder().decode(CachedStoredMixSummary.self, from: Data(json.utf8))
         let restored = AllstarrMix(snapshot: snapshot)
 

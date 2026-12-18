@@ -31,10 +31,11 @@ struct SearchStartSamplingTests {
     }
 
     @Test func pagesComeFromDifferentPlacesEachTime() {
-        let draws = Set((1...20).map { seed -> [Int] in
-            var generator = SamplingGenerator(seed: UInt64(seed))
-            return SearchStartSampling.offsets(total: 1_000, pages: 4, size: 3, using: &generator)
-        })
+        let draws = Set(
+            (1...20).map { seed -> [Int] in
+                var generator = SamplingGenerator(seed: UInt64(seed))
+                return SearchStartSampling.offsets(total: 1_000, pages: 4, size: 3, using: &generator)
+            })
         #expect(draws.count > 1)
     }
 
@@ -58,17 +59,28 @@ struct SearchStartSamplingTests {
 
     @Test func genresAreDrawnAtRandom() {
         let names = (1...30).map { "Genre \($0)" }
-        let draws = Set((1...20).map { seed -> [String] in
-            var generator = SamplingGenerator(seed: UInt64(seed))
-            return SearchStartSampling.pick(names, count: 12, using: &generator)
-        })
+        let draws = Set(
+            (1...20).map { seed -> [String] in
+                var generator = SamplingGenerator(seed: UInt64(seed))
+                return SearchStartSampling.pick(names, count: 12, using: &generator)
+            })
         #expect(draws.count > 1)
     }
 
     @Test func aSmallLibraryIsShownWhole() async throws {
         let calls = SamplingCalls()
-        let exact = try await SearchStartSampling.items(page: exactList(7), counted: { await calls.add(); return 7 })
-        let openEnded = try await SearchStartSampling.items(page: openEndedList(5), counted: { await calls.add(); return 5 })
+        let exact = try await SearchStartSampling.items(
+            page: exactList(7),
+            counted: {
+                await calls.add()
+                return 7
+            })
+        let openEnded = try await SearchStartSampling.items(
+            page: openEndedList(5),
+            counted: {
+                await calls.add()
+                return 5
+            })
         let none = try await SearchStartSampling.items(page: exactList(0))
         let asked = await calls.count
         #expect(exact.map(\.id).sorted() == Array(0..<7))
@@ -86,7 +98,12 @@ struct SearchStartSamplingTests {
 
     @Test func aServerThatOnlySaysMoreFollowIsAskedForItsSize() async throws {
         let calls = SamplingCalls()
-        let rows = try await SearchStartSampling.items(page: openEndedList(300), counted: { await calls.add(); return 300 })
+        let rows = try await SearchStartSampling.items(
+            page: openEndedList(300),
+            counted: {
+                await calls.add()
+                return 300
+            })
         let asked = await calls.count
         #expect(asked == 1)
         #expect(rows.count == 12)
@@ -142,10 +159,10 @@ private struct SamplingGenerator: RandomNumberGenerator {
     }
 
     mutating func next() -> UInt64 {
-        state &+= 0x9E3779B97F4A7C15
+        state &+= 0x9E37_79B9_7F4A_7C15
         var value = state
-        value = (value ^ (value >> 30)) &* 0xBF58476D1CE4E5B9
-        value = (value ^ (value >> 27)) &* 0x94D049BB133111EB
+        value = (value ^ (value >> 30)) &* 0xBF58_476D_1CE4_E5B9
+        value = (value ^ (value >> 27)) &* 0x94D0_49BB_1331_11EB
         return value ^ (value >> 31)
     }
 }

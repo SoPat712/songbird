@@ -91,7 +91,8 @@ public final class RemoteCommandBinder {
         let changed = command.isEnabled != enabled || command.isActive != (loved == true)
         command.isEnabled = enabled
         command.isActive = loved == true
-        command.localizedTitle = loved == true ? String(localized: "Remove from Favorites") : String(localized: "Favorite")
+        command.localizedTitle =
+            loved == true ? String(localized: "Remove from Favorites") : String(localized: "Favorite")
         command.localizedShortTitle = command.localizedTitle
         // The lock screen redraws its buttons when the song's info is published, not when a command changes, so a
         // song loved in Songbird kept an empty star there. Publishing the same info again redraws it.

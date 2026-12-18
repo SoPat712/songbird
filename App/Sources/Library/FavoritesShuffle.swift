@@ -73,7 +73,8 @@ enum FavoritesSort: String, CaseIterable, Sendable {
     private func comesFirst(_ first: LibraryTrack, _ second: LibraryTrack) -> Bool? {
         switch self {
         case .title:
-            return Self.text(first.track.title, second.track.title) ?? Self.text(first.track.artist, second.track.artist)
+            return Self.text(first.track.title, second.track.title)
+                ?? Self.text(first.track.artist, second.track.artist)
         case .artist:
             return Self.text(first.track.artist, second.track.artist) ?? Self.inAlbum(first.track, second.track)
         case .album:
@@ -91,7 +92,7 @@ enum FavoritesSort: String, CaseIterable, Sendable {
     /// The later of two dates first, and a date before none; nil when they don't differ.
     private static func newer(_ first: Date?, _ second: Date?) -> Bool? {
         switch (first, second) {
-        case let (first?, second?): first == second ? nil : first > second
+        case (let first?, let second?): first == second ? nil : first > second
         case (.some, nil): true
         case (nil, .some): false
         case (nil, nil): nil
@@ -103,7 +104,9 @@ enum FavoritesSort: String, CaseIterable, Sendable {
         let albums = (first.album ?? "", second.album ?? "")
         if albums.0.isEmpty != albums.1.isEmpty { return !albums.0.isEmpty }
         if let byAlbum = text(albums.0, albums.1) { return byAlbum }
-        let places = ((first.discNumber ?? 1, first.trackNumber ?? .max), (second.discNumber ?? 1, second.trackNumber ?? .max))
+        let places = (
+            (first.discNumber ?? 1, first.trackNumber ?? .max), (second.discNumber ?? 1, second.trackNumber ?? .max)
+        )
         if places.0 != places.1 { return places.0 < places.1 }
         return text(first.title, second.title)
     }

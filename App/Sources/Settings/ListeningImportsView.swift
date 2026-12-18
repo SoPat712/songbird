@@ -1,7 +1,7 @@
-import SongbirdModels
 import DesignSystem
 import Observation
 import ServerKit
+import SongbirdModels
 import SwiftUI
 
 /// History imports offered by the connected allstarr server.
@@ -195,7 +195,9 @@ private struct ListeningImportsContent: View {
 
     private var recheckSection: some View {
         SettingsSection(title: String(localized: "Unmatched plays")) {
-            Button { Task { await recheck() } } label: {
+            Button {
+                Task { await recheck() }
+            } label: {
                 SettingsValueRow(
                     title: String(localized: "Check Unmatched Plays Again"),
                     value: isRechecking ? String(localized: "Checking…") : ""
@@ -213,7 +215,8 @@ private struct ListeningImportsContent: View {
                 SettingsDivider()
                 SettingsValueRow(title: String(localized: "Doubtful"), value: result.doubtful?.formatted() ?? "—")
                 SettingsDivider()
-                SettingsValueRow(title: String(localized: "Doubtful plays"), value: result.doubtfulPlays?.formatted() ?? "—")
+                SettingsValueRow(
+                    title: String(localized: "Doubtful plays"), value: result.doubtfulPlays?.formatted() ?? "—")
             }
             if recheckFailed {
                 SettingsDivider()
@@ -230,10 +233,13 @@ private struct ListeningImportsContent: View {
 }
 
 #Preview("Listening history imports") {
-    let imports = try? JSONDecoder().decode([AllstarrHistoryImport].self, from: Data(#"""
-    [{"importId":"history-1","displayFileName":"Listening history.json","preview":{"format":"spotify"},
-      "expiresAt":"2026-12-01T12:00:00Z","importedRows":7209,"resolvedRows":7000,"state":2,"jobState":"completed"}]
-    """#.utf8))
+    let imports = try? JSONDecoder().decode(
+        [AllstarrHistoryImport].self,
+        from: Data(
+            #"""
+            [{"importId":"history-1","displayFileName":"Listening history.json","preview":{"format":"spotify"},
+              "expiresAt":"2026-12-01T12:00:00Z","importedRows":7209,"resolvedRows":7000,"state":2,"jobState":"completed"}]
+            """#.utf8))
     NavigationStack {
         ListeningImportsContent(imports: imports, supportsRecheck: true, reload: {}, recheck: {})
     }

@@ -15,23 +15,57 @@ struct LyricsActivityFixtureScreen: View {
     static let perPage = 3
 
     private static let cases: [(String, LyricsActivityDisplay, Bool)] = [
-        ("line", .init(title: "Two Moons Over Ohio", artist: "Juno Reyes", line: "Drove all night with the windows down",
-                       next: "Two moons over Ohio"), true),
-        ("long line", .init(title: "Two Moons Over Ohio", artist: "Juno Reyes",
-                            line: "And every mile marker read like a name I used to know, every exit a door I never opened, every town a song",
-                            next: "I never learned the names of the stars"), true),
-        ("break", .init(title: "Two Moons Over Ohio", artist: "Juno Reyes", next: "I never learned the names of the stars",
-                        isBreak: true), true),
-        ("last line", .init(title: "Two Moons Over Ohio", artist: "Juno Reyes", line: "One for you, one for me"), false),
-        ("no lyrics", .init(title: "Instrumental Interlude (Live at the Fillmore)", artist: "The Night Shift Orchestra"), true),
-        ("paused", .init(title: "Two Moons Over Ohio", artist: "Juno Reyes", line: "Drove all night with the windows down",
-                         next: "Two moons over Ohio", isPlaying: false), true),
-        ("stale", .init(title: "Two Moons Over Ohio", artist: "Juno Reyes", line: "Drove all night with the windows down",
-                        isStale: true), true),
-        ("right to left", .init(title: "שיר", artist: "זמרת", line: "שלום עולם, הלילה אנחנו שרים", next: "مرحبا بالعالم"), false),
+        (
+            "line",
+            .init(
+                title: "Two Moons Over Ohio", artist: "Juno Reyes", line: "Drove all night with the windows down",
+                next: "Two moons over Ohio"), true
+        ),
+        (
+            "long line",
+            .init(
+                title: "Two Moons Over Ohio", artist: "Juno Reyes",
+                line:
+                    "And every mile marker read like a name I used to know, every exit a door I never opened, every town a song",
+                next: "I never learned the names of the stars"), true
+        ),
+        (
+            "break",
+            .init(
+                title: "Two Moons Over Ohio", artist: "Juno Reyes", next: "I never learned the names of the stars",
+                isBreak: true), true
+        ),
+        (
+            "last line", .init(title: "Two Moons Over Ohio", artist: "Juno Reyes", line: "One for you, one for me"),
+            false
+        ),
+        (
+            "no lyrics",
+            .init(title: "Instrumental Interlude (Live at the Fillmore)", artist: "The Night Shift Orchestra"), true
+        ),
+        (
+            "paused",
+            .init(
+                title: "Two Moons Over Ohio", artist: "Juno Reyes", line: "Drove all night with the windows down",
+                next: "Two moons over Ohio", isPlaying: false), true
+        ),
+        (
+            "stale",
+            .init(
+                title: "Two Moons Over Ohio", artist: "Juno Reyes", line: "Drove all night with the windows down",
+                isStale: true), true
+        ),
+        (
+            "right to left",
+            .init(title: "שיר", artist: "זמרת", line: "שלום עולם, הלילה אנחנו שרים", next: "مرحبا بالعالم"), false
+        ),
         ("cjk", .init(title: "夜に駆ける", artist: "YOASOBI", line: "沈むように溶けてゆくように", next: "二人だけの空が広がる夜に"), true),
-        ("emoji", .init(title: "🌙🌙", artist: "Juno Reyes & Ada Mirren feat. The Very Long Collaboration Name",
-                        line: "🎶 la la la 🎶 ✨", next: "(ooh, ooh)"), true),
+        (
+            "emoji",
+            .init(
+                title: "🌙🌙", artist: "Juno Reyes & Ada Mirren feat. The Very Long Collaboration Name",
+                line: "🎶 la la la 🎶 ✨", next: "(ooh, ooh)"), true
+        ),
     ]
 
     @State private var cover: CGImage?
@@ -39,7 +73,9 @@ struct LyricsActivityFixtureScreen: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                ForEach(Array(Self.cases.enumerated().dropFirst(page * Self.perPage).prefix(Self.perPage)), id: \.offset) { _, item in
+                ForEach(
+                    Array(Self.cases.enumerated().dropFirst(page * Self.perPage).prefix(Self.perPage)), id: \.offset
+                ) { _, item in
                     let (name, display, hasCover) = item
                     Text(verbatim: name)
                         .font(.caption2.monospaced())
@@ -84,8 +120,10 @@ struct LyricsActivityFixtureScreen: View {
     private static func drawCover() -> CGImage? {
         let side = 120
         guard let space = CGColorSpace(name: CGColorSpace.sRGB),
-              let context = CGContext(data: nil, width: side, height: side, bitsPerComponent: 8, bytesPerRow: side * 4,
-                                      space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+            let context = CGContext(
+                data: nil, width: side, height: side, bitsPerComponent: 8, bytesPerRow: side * 4,
+                space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+        else { return nil }
         context.setFillColor(CGColor(red: 0.45, green: 0.08, blue: 0.2, alpha: 1))
         context.fill(CGRect(x: 0, y: 0, width: side, height: side))
         context.setFillColor(CGColor(red: 0.98, green: 0.78, blue: 0.3, alpha: 1))

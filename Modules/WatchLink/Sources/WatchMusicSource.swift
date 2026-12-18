@@ -17,9 +17,9 @@ public enum WatchSourceEvent: Hashable, Sendable {
     case reachable(Bool)
 }
 
-public extension WatchMusicSource {
+extension WatchMusicSource {
     /// Performs a command and returns the state after it.
-    func perform(_ command: WatchCommand) async throws -> WatchPhoneState {
+    public func perform(_ command: WatchCommand) async throws -> WatchPhoneState {
         switch try await send(.command(command)) {
         case .state(let state): return state
         case .failed(let failure): throw failure
@@ -27,7 +27,7 @@ public extension WatchMusicSource {
         }
     }
 
-    func browse(_ request: WatchBrowseRequest) async throws -> WatchBrowsePage {
+    public func browse(_ request: WatchBrowseRequest) async throws -> WatchBrowsePage {
         switch try await send(.browse(request)) {
         case .page(let page): return page
         case .failed(let failure): throw failure
@@ -35,7 +35,7 @@ public extension WatchMusicSource {
         }
     }
 
-    func artwork(_ url: String, pixels: Int) async throws -> Data? {
+    public func artwork(_ url: String, pixels: Int) async throws -> Data? {
         switch try await send(.artwork(url: url, pixels: pixels)) {
         case .artwork(let data): return data
         case .failed(.notFound): return nil

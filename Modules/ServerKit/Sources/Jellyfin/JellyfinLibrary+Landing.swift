@@ -1,6 +1,6 @@
-import SongbirdModels
 import Foundation
 import JellyfinAPI
+import SongbirdModels
 
 /// Independently loaded Library landing data; nil marks a failed request.
 public struct LibraryLandingSections: Sendable {
@@ -30,9 +30,9 @@ public struct LibraryLandingSections: Sendable {
     }
 }
 
-public extension JellyfinLibrary {
+extension JellyfinLibrary {
     /// Loads counts and each favorite item type independently, preserving successful sections.
-    func libraryLanding(limit: Int = 2) async -> LibraryLandingSections {
+    public func libraryLanding(limit: Int = 2) async -> LibraryLandingSections {
         async let songs = try? landingCount(of: .audio)
         async let albums = try? landingCount(of: .musicAlbum)
         async let playlists = try? landingCount(of: .playlist)
@@ -42,10 +42,15 @@ public extension JellyfinLibrary {
         async let savedPlaylists = try? landingSaved(types: [.playlist], limit: limit)
         let favorites = await (savedSongs, savedAlbums, savedArtists, savedPlaylists)
         let loaded = [favorites.0, favorites.1, favorites.2, favorites.3].compactMap { $0 }
-        let saved = loaded.isEmpty ? nil : Array(loaded.flatMap { $0 }.sorted {
-            if $0.date != $1.date { return ($0.date ?? .distantPast) > ($1.date ?? .distantPast) }
-            return $0.hit.id < $1.hit.id
-        }.prefix(max(0, limit))).map(\.hit)
+        let saved =
+            loaded.isEmpty
+            ? nil
+            : Array(
+                loaded.flatMap { $0 }.sorted {
+                    if $0.date != $1.date { return ($0.date ?? .distantPast) > ($1.date ?? .distantPast) }
+                    return $0.hit.id < $1.hit.id
+                }.prefix(max(0, limit))
+            ).map(\.hit)
         return await LibraryLandingSections(
             songs: songs, albums: albums, playlists: playlists, saved: saved,
             hasSavedError: favorites.0 == nil || favorites.1 == nil || favorites.2 == nil
@@ -53,7 +58,7 @@ public extension JellyfinLibrary {
     }
 
     /// Returns the listener's total song, album and playlist counts.
-    func libraryCounts() async throws -> (songs: Int, albums: Int, playlists: Int) {
+    public func libraryCounts() async throws -> (songs: Int, albums: Int, playlists: Int) {
         async let songs = landingCount(of: .audio)
         async let albums = landingCount(of: .musicAlbum)
         async let playlists = landingCount(of: .playlist)
@@ -61,7 +66,7 @@ public extension JellyfinLibrary {
     }
 
     /// Returns favorites by item creation date, newest first; omitting `limit` loads every favorite.
-    func recentlySaved(limit: Int = .max) async throws -> [SearchHit] {
+    public func recentlySaved(limit: Int = .max) async throws -> [SearchHit] {
         try await landingSaved(types: [.audio, .musicAlbum, .musicArtist, .playlist], limit: limit).map(\.hit)
     }
 }
@@ -71,8 +76,10 @@ private struct LandingSavedItem: Sendable {
     let date: Date?
 }
 
-private extension JellyfinLibrary {
-    func landingSaved(types: [Components.Schemas.BaseItemKind], limit: Int) async throws -> [LandingSavedItem] {
+extension JellyfinLibrary {
+    fileprivate func landingSaved(
+        types: [Components.Schemas.BaseItemKind], limit: Int
+    ) async throws -> [LandingSavedItem] {
         guard limit > 0 else { throw JellyfinLandingError.invalidLimit }
         var query = Operations.GetItems.Input.Query()
         query.userId = connection.userId
@@ -111,7 +118,7 @@ private extension JellyfinLibrary {
         return hits
     }
 
-    func landingCount(of type: Components.Schemas.BaseItemKind) async throws -> Int {
+    fileprivate func landingCount(of type: Components.Schemas.BaseItemKind) async throws -> Int {
         var query = Operations.GetItems.Input.Query()
         query.userId = connection.userId
         query.recursive = true
@@ -121,7 +128,7 @@ private extension JellyfinLibrary {
         return try await musicLibraryItems(query).totalRecordCount.map(Int.init) ?? 0
     }
 
-    func landingSearchHit(from item: Components.Schemas.BaseItemDto) throws -> SearchHit? {
+    fileprivate func landingSearchHit(from item: Components.Schemas.BaseItemDto) throws -> SearchHit? {
         guard let id = item.id, !id.isEmpty else { throw JellyfinLandingError.missingItemId }
         let cover = artworkURL(itemId: id, tag: item.imageTags?.additionalProperties["Primary"])
         switch item._type?.value1 {
@@ -130,38 +137,42 @@ private extension JellyfinLibrary {
             let primaryArtists = albumArtists.isEmpty ? Array((item.artists ?? []).prefix(1)) : albumArtists
             var seen = Set(primaryArtists.map { $0.lowercased() })
             let featuring = (item.artists ?? []).filter { !$0.isEmpty && seen.insert($0.lowercased()).inserted }
-            return .song(LibraryTrack(
-                track: try playableTrack(from: item),
-                playCount: item.userData?.value1.playCount.map(Int.init) ?? 0,
-                isFavorite: item.userData?.value1.isFavorite ?? false,
-                featuring: featuring
-            ))
+            return .song(
+                LibraryTrack(
+                    track: try playableTrack(from: item),
+                    playCount: item.userData?.value1.playCount.map(Int.init) ?? 0,
+                    isFavorite: item.userData?.value1.isFavorite ?? false,
+                    featuring: featuring
+                ))
         case .musicAlbum:
-            return .album(AlbumSummary(
-                id: id,
-                title: item.name ?? "",
-                artist: item.albumArtist ?? item.albumArtists?.first?.name ?? item.artists?.first ?? "",
-                year: item.productionYear.map(Int.init),
-                artworkURL: cover,
-                dateAdded: item.dateCreated
-            ))
+            return .album(
+                AlbumSummary(
+                    id: id,
+                    title: item.name ?? "",
+                    artist: item.albumArtist ?? item.albumArtists?.first?.name ?? item.artists?.first ?? "",
+                    year: item.productionYear.map(Int.init),
+                    artworkURL: cover,
+                    dateAdded: item.dateCreated
+                ))
         case .musicArtist:
-            return .artist(ArtistSummary(
-                id: id,
-                name: item.name ?? "",
-                artworkURL: cover,
-                albumCount: (item.albumCount ?? item.childCount).map(Int.init),
-                songCount: item.songCount.map(Int.init)
-            ))
+            return .artist(
+                ArtistSummary(
+                    id: id,
+                    name: item.name ?? "",
+                    artworkURL: cover,
+                    albumCount: (item.albumCount ?? item.childCount).map(Int.init),
+                    songCount: item.songCount.map(Int.init)
+                ))
         case .playlist:
-            return .playlist(PlaylistSummary(
-                id: id,
-                name: item.name ?? "",
-                songCount: item.childCount.map(Int.init) ?? item.songCount.map(Int.init) ?? 0,
-                duration: (item.runTimeTicks ?? item.cumulativeRunTimeTicks).map { Double($0) / 10_000_000 } ?? 0,
-                artworkURL: cover,
-                dateCreated: item.dateCreated
-            ))
+            return .playlist(
+                PlaylistSummary(
+                    id: id,
+                    name: item.name ?? "",
+                    songCount: item.childCount.map(Int.init) ?? item.songCount.map(Int.init) ?? 0,
+                    duration: (item.runTimeTicks ?? item.cumulativeRunTimeTicks).map { Double($0) / 10_000_000 } ?? 0,
+                    artworkURL: cover,
+                    dateCreated: item.dateCreated
+                ))
         default:
             return nil
         }

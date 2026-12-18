@@ -10,12 +10,12 @@ let watchSharedDestinations: Destinations = [.iPhone, .iPad, .mac, .appleWatch]
 let watchSharedDeploymentTargets: DeploymentTargets = .multiplatform(iOS: "26.0", macOS: "26.0", watchOS: "26.0")
 /// The Watch app and its Smart Stack card share their own container on the Watch.
 let watchAppGroupEntitlements: Entitlements = .dictionary([
-    "com.apple.security.application-groups": .array([.string("group.me.joshpatra.songbird.watch")]),
+    "com.apple.security.application-groups": .array([.string("group.me.joshpatra.songbird.watch")])
 ])
 /// Shared container for the app, widgets and controls.
 let appGroup = "group.me.joshpatra.songbird"
 let appGroupEntitlements: Entitlements = .dictionary([
-    "com.apple.security.application-groups": .array([.string(appGroup)]),
+    "com.apple.security.application-groups": .array([.string(appGroup)])
 ])
 /// The app's own: the shared container, Siri (which handles media requests in the app) and CarPlay audio.
 let appEntitlements: Entitlements = .dictionary([
@@ -33,11 +33,13 @@ let carPlayInfoPlist: [String: Plist.Value] = [
     "UIApplicationSceneManifest": [
         "UIApplicationSupportsMultipleScenes": true,
         "UISceneConfigurations": [
-            "CPTemplateApplicationSceneSessionRoleApplication": [[
-                "UISceneClassName": "CPTemplateApplicationScene",
-                "UISceneConfigurationName": "CarPlay",
-                "UISceneDelegateClassName": "$(PRODUCT_MODULE_NAME).CarPlaySceneDelegate",
-            ]],
+            "CPTemplateApplicationSceneSessionRoleApplication": [
+                [
+                    "UISceneClassName": "CPTemplateApplicationScene",
+                    "UISceneConfigurationName": "CarPlay",
+                    "UISceneDelegateClassName": "$(PRODUCT_MODULE_NAME).CarPlaySceneDelegate",
+                ]
+            ]
         ],
     ],
     "UIApplicationSceneManifest~ipad": [
@@ -99,46 +101,50 @@ let project = Project(
             product: .app,
             bundleId: "me.joshpatra.songbird",
             deploymentTargets: deploymentTargets,
-            infoPlist: .extendingDefault(with: [
-                "CFBundleDisplayName": "Songbird",
-                "CFBundleShortVersionString": "$(MARKETING_VERSION)",
-                "CFBundleVersion": "$(CURRENT_PROJECT_VERSION)",
-                "CFBundleURLTypes": [[
-                    "CFBundleURLName": "me.joshpatra.songbird",
-                    "CFBundleURLSchemes": ["songbird"],
-                ]],
-                "UILaunchScreen": [:],
-                // ProMotion: without this, iPhone caps SwiftUI's frame-driven animations (lyrics, the
-                // scrubber, loading dots) at 60 Hz. iPad needs no key.
-                "CADisableMinimumFrameDurationOnPhone": true,
-                "UIBackgroundModes": ["audio"],
-                // The playing song's lyric on the Lock Screen and in the Dynamic Island (LyricsActivityBridge).
-                "NSSupportsLiveActivities": true,
-                "NSLocalNetworkUsageDescription": "Songbird connects to music servers on your home network and finds Chromecast devices to play on.",
-                // Cast discovery uses the generic Bonjour service.
-                "NSBonjourServices": ["_googlecast._tcp"],
-                // Since iOS 17, ATS blocks plain HTTP to IP addresses; most home Jellyfin servers are
-                // http://<LAN IP>:8096. Keep arbitrary loads off: background downloads follow
-                // redirects without consulting the task delegate, and widget/lock-screen artwork
-                // still needs policy enforcement before the remote-HTTP override is safe.
-                "NSAppTransportSecurity": ["NSAllowsLocalNetworking": true],
-                "ITSAppUsesNonExemptEncryption": false,
-                // Siri's media requests, handled in the app.
-                "NSSiriUsageDescription": "Siri can play your music, save songs and add them to playlists.",
-                "INIntentsSupported": ["INPlayMediaIntent", "INAddMediaIntent", "INUpdateMediaAffinityIntent"],
-                "INSupportedMediaCategories": ["INMediaCategoryMusic"],
-                "UISupportedInterfaceOrientations": [
-                    "UIInterfaceOrientationPortrait",
-                    "UIInterfaceOrientationLandscapeLeft",
-                    "UIInterfaceOrientationLandscapeRight",
-                ],
-                "UISupportedInterfaceOrientations~ipad": [
-                    "UIInterfaceOrientationPortrait",
-                    "UIInterfaceOrientationPortraitUpsideDown",
-                    "UIInterfaceOrientationLandscapeLeft",
-                    "UIInterfaceOrientationLandscapeRight",
-                ],
-            ].merging(carPlayInfoPlist) { $1 }),
+            infoPlist: .extendingDefault(
+                with: [
+                    "CFBundleDisplayName": "Songbird",
+                    "CFBundleShortVersionString": "$(MARKETING_VERSION)",
+                    "CFBundleVersion": "$(CURRENT_PROJECT_VERSION)",
+                    "CFBundleURLTypes": [
+                        [
+                            "CFBundleURLName": "me.joshpatra.songbird",
+                            "CFBundleURLSchemes": ["songbird"],
+                        ]
+                    ],
+                    "UILaunchScreen": [:],
+                    // ProMotion: without this, iPhone caps SwiftUI's frame-driven animations (lyrics, the
+                    // scrubber, loading dots) at 60 Hz. iPad needs no key.
+                    "CADisableMinimumFrameDurationOnPhone": true,
+                    "UIBackgroundModes": ["audio"],
+                    // The playing song's lyric on the Lock Screen and in the Dynamic Island (LyricsActivityBridge).
+                    "NSSupportsLiveActivities": true,
+                    "NSLocalNetworkUsageDescription":
+                        "Songbird connects to music servers on your home network and finds Chromecast devices to play on.",
+                    // Cast discovery uses the generic Bonjour service.
+                    "NSBonjourServices": ["_googlecast._tcp"],
+                    // Since iOS 17, ATS blocks plain HTTP to IP addresses; most home Jellyfin servers are
+                    // http://<LAN IP>:8096. Keep arbitrary loads off: background downloads follow
+                    // redirects without consulting the task delegate, and widget/lock-screen artwork
+                    // still needs policy enforcement before the remote-HTTP override is safe.
+                    "NSAppTransportSecurity": ["NSAllowsLocalNetworking": true],
+                    "ITSAppUsesNonExemptEncryption": false,
+                    // Siri's media requests, handled in the app.
+                    "NSSiriUsageDescription": "Siri can play your music, save songs and add them to playlists.",
+                    "INIntentsSupported": ["INPlayMediaIntent", "INAddMediaIntent", "INUpdateMediaAffinityIntent"],
+                    "INSupportedMediaCategories": ["INMediaCategoryMusic"],
+                    "UISupportedInterfaceOrientations": [
+                        "UIInterfaceOrientationPortrait",
+                        "UIInterfaceOrientationLandscapeLeft",
+                        "UIInterfaceOrientationLandscapeRight",
+                    ],
+                    "UISupportedInterfaceOrientations~ipad": [
+                        "UIInterfaceOrientationPortrait",
+                        "UIInterfaceOrientationPortraitUpsideDown",
+                        "UIInterfaceOrientationLandscapeLeft",
+                        "UIInterfaceOrientationLandscapeRight",
+                    ],
+                ].merging(carPlayInfoPlist) { $1 }),
             sources: ["App/Sources/**"],
             resources: ["App/Resources/**"],
             entitlements: appEntitlements,
@@ -184,37 +190,51 @@ let project = Project(
         module("SongbirdModels", destinations: coreDestinations, deploymentTargets: coreDeploymentTargets),
         // Built for the Mac too, where nothing of it is drawn: the unit tests of its covers, colors and shapes
         // run there with all the others (they compiled to nothing while the Mac couldn't import it).
-        module("DesignSystem", destinations: coreDestinations, deploymentTargets: coreDeploymentTargets, dependencies: [
-            .target(name: "SongbirdModels"),
-        ]),
+        module(
+            "DesignSystem", destinations: coreDestinations, deploymentTargets: coreDeploymentTargets,
+            dependencies: [
+                .target(name: "SongbirdModels")
+            ]),
         // Artwork-driven visuals, kept in their own module so their licensing can differ later.
         module("Ambience", dependencies: [.target(name: "DesignSystem")]),
-        module("Casting", destinations: coreDestinations, deploymentTargets: coreDeploymentTargets, dependencies: [
-            .target(name: "SongbirdModels"),
-            .target(name: "Player"),
-            .target(name: "ServerKit"),
-            .target(name: "CastKit"),
-            .target(name: "PlaybackEngine"),
-        ]),
-        module("JellyfinAPI", destinations: coreDestinations, deploymentTargets: coreDeploymentTargets, dependencies: [
-            .external(name: "OpenAPIRuntime"),
-            .external(name: "OpenAPIURLSession"),
-            .external(name: "HTTPTypes"),
-        ], settings: generatedClientSettings),
-        module("AllstarrAPI", destinations: coreDestinations, deploymentTargets: coreDeploymentTargets, dependencies: [
-            .external(name: "OpenAPIRuntime"),
-            .external(name: "OpenAPIURLSession"),
-            .external(name: "HTTPTypes"),
-        ], settings: generatedClientSettings),
+        module(
+            "Casting", destinations: coreDestinations, deploymentTargets: coreDeploymentTargets,
+            dependencies: [
+                .target(name: "SongbirdModels"),
+                .target(name: "Player"),
+                .target(name: "ServerKit"),
+                .target(name: "CastKit"),
+                .target(name: "PlaybackEngine"),
+            ]),
+        module(
+            "JellyfinAPI", destinations: coreDestinations, deploymentTargets: coreDeploymentTargets,
+            dependencies: [
+                .external(name: "OpenAPIRuntime"),
+                .external(name: "OpenAPIURLSession"),
+                .external(name: "HTTPTypes"),
+            ], settings: generatedClientSettings),
+        module(
+            "AllstarrAPI", destinations: coreDestinations, deploymentTargets: coreDeploymentTargets,
+            dependencies: [
+                .external(name: "OpenAPIRuntime"),
+                .external(name: "OpenAPIURLSession"),
+                .external(name: "HTTPTypes"),
+            ], settings: generatedClientSettings),
         // The Subsonic/OpenSubsonic client: SwiftSonic's MIT source, copied in (Modules/SubsonicAPI/README.md).
-        module("SubsonicAPI", destinations: coreDestinations, deploymentTargets: coreDeploymentTargets, settings: generatedClientSettings),
-        module("Persistence", destinations: coreDestinations, deploymentTargets: coreDeploymentTargets, dependencies: [
-            .target(name: "SongbirdModels"),
-            .external(name: "GRDB"),
-        ]),
-        module("PlaybackEngine", destinations: coreDestinations, deploymentTargets: coreDeploymentTargets, dependencies: [
-            .target(name: "SongbirdModels"),
-        ]),
+        module(
+            "SubsonicAPI", destinations: coreDestinations, deploymentTargets: coreDeploymentTargets,
+            settings: generatedClientSettings),
+        module(
+            "Persistence", destinations: coreDestinations, deploymentTargets: coreDeploymentTargets,
+            dependencies: [
+                .target(name: "SongbirdModels"),
+                .external(name: "GRDB"),
+            ]),
+        module(
+            "PlaybackEngine", destinations: coreDestinations, deploymentTargets: coreDeploymentTargets,
+            dependencies: [
+                .target(name: "SongbirdModels")
+            ]),
         module("LyricsKit", destinations: watchSharedDestinations, deploymentTargets: watchSharedDeploymentTargets),
         // The iPhone–Watch protocol: messages, state and the lyrics schedule, with no WatchConnectivity code.
         module("WatchLink", destinations: watchSharedDestinations, deploymentTargets: watchSharedDeploymentTargets),
@@ -260,30 +280,36 @@ let project = Project(
             settings: .settings(base: swiftSettings)
         ),
         // The car screen's tabs, sections, paging and playing row: plain logic without CarPlay, tested on the Mac.
-        module("CarPlayContent", destinations: coreDestinations, deploymentTargets: coreDeploymentTargets, dependencies: [
-            .target(name: "SongbirdModels"),
-            .target(name: "PlaybackEngine"),
-        ]),
+        module(
+            "CarPlayContent", destinations: coreDestinations, deploymentTargets: coreDeploymentTargets,
+            dependencies: [
+                .target(name: "SongbirdModels"),
+                .target(name: "PlaybackEngine"),
+            ]),
         // Songbird's own Cast v2 sender: no Google code. Self-contained so it can be published separately.
         module("CastKit", destinations: coreDestinations, deploymentTargets: coreDeploymentTargets),
-        module("Player", destinations: coreDestinations, deploymentTargets: coreDeploymentTargets, dependencies: [
-            .target(name: "SongbirdModels"),
-            .target(name: "PlaybackEngine"),
-            .target(name: "ServerKit"),
-            .target(name: "Persistence"),
-        ]),
-        module("ServerKit", destinations: coreDestinations, deploymentTargets: coreDeploymentTargets, dependencies: [
-            .target(name: "SongbirdModels"),
-            .target(name: "JellyfinAPI"),
-            .target(name: "SubsonicAPI"),
-            .target(name: "AllstarrAPI"),
-            .target(name: "Persistence"),
-            .target(name: "PlaybackEngine"),
-            .target(name: "LyricsKit"),
-            .external(name: "OpenAPIRuntime"),
-            .external(name: "OpenAPIURLSession"),
-            .external(name: "HTTPTypes"),
-        ]),
+        module(
+            "Player", destinations: coreDestinations, deploymentTargets: coreDeploymentTargets,
+            dependencies: [
+                .target(name: "SongbirdModels"),
+                .target(name: "PlaybackEngine"),
+                .target(name: "ServerKit"),
+                .target(name: "Persistence"),
+            ]),
+        module(
+            "ServerKit", destinations: coreDestinations, deploymentTargets: coreDeploymentTargets,
+            dependencies: [
+                .target(name: "SongbirdModels"),
+                .target(name: "JellyfinAPI"),
+                .target(name: "SubsonicAPI"),
+                .target(name: "AllstarrAPI"),
+                .target(name: "Persistence"),
+                .target(name: "PlaybackEngine"),
+                .target(name: "LyricsKit"),
+                .external(name: "OpenAPIRuntime"),
+                .external(name: "OpenAPIURLSession"),
+                .external(name: "HTTPTypes"),
+            ]),
         .target(
             name: "SongbirdTests",
             destinations: [.mac],

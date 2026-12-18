@@ -1,13 +1,14 @@
-import SongbirdModels
 import Foundation
 import ServerKit
+import SongbirdModels
 
 /// Server ordering for a decade's album pages.
 public typealias DecadeAlbumSort = MusicDecadeAlbumSort
 
 /// Bounded library requests used by the album viewport and song letter index.
 public struct LibraryBrowseRequests: Sendable {
-    private let albumPage: @Sendable (Decade, DecadeAlbumSort, Int, Int) async throws -> (albums: [AlbumSummary], total: Int)
+    private let albumPage:
+        @Sendable (Decade, DecadeAlbumSort, Int, Int) async throws -> (albums: [AlbumSummary], total: Int)
     private let countSongs: @Sendable (String?, String?) async throws -> Int
 
     /// Creates library requests with the account's authentication and transport policy.
@@ -31,17 +32,24 @@ public struct LibraryBrowseRequests: Sendable {
     }
 
     init(
-        albums: @escaping @Sendable (Decade, DecadeAlbumSort, Int, Int) async throws -> (albums: [AlbumSummary], total: Int) = { _, _, _, _ in throw URLError(.unsupportedURL) },
-        songCount: @escaping @Sendable (String?, String?) async throws -> Int = { _, _ in throw URLError(.unsupportedURL) }
+        albums:
+            @escaping @Sendable (Decade, DecadeAlbumSort, Int, Int) async throws -> (albums: [AlbumSummary], total: Int) =
+            { _, _, _, _ in throw URLError(.unsupportedURL) },
+        songCount: @escaping @Sendable (String?, String?) async throws -> Int = { _, _ in
+            throw URLError(.unsupportedURL)
+        }
     ) {
         albumPage = albums
         countSongs = songCount
     }
 
     /// Returns one server-ordered page of albums in the requested decade.
-    public func albums(in decade: Decade, sort: DecadeAlbumSort, startIndex: Int, limit: Int) async throws -> (albums: [AlbumSummary], total: Int) {
+    public func albums(
+        in decade: Decade, sort: DecadeAlbumSort, startIndex: Int, limit: Int
+    ) async throws -> (albums: [AlbumSummary], total: Int) {
         guard startIndex >= 0, limit > 0, Int32(exactly: startIndex) != nil, Int32(exactly: limit) != nil,
-              let year = Int32(exactly: decade.startYear), year <= Int32.max - 9 else { throw URLError(.badURL) }
+            let year = Int32(exactly: decade.startYear), year <= Int32.max - 9
+        else { throw URLError(.badURL) }
         let page = try await albumPage(decade, sort, startIndex, limit)
         guard page.total >= 0 else { throw URLError(.cannotParseResponse) }
         return page

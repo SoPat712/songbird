@@ -86,10 +86,13 @@ struct LyricsMotionTargetsTests {
     }
 
     @Test func lineTimedLyricsUseTheWholeInferredLineDuration() {
-        let timeline = LyricsTimeline(lyrics: Lyrics(timing: .line, lines: [
-            LyricLine(id: 0, start: 10, end: nil, text: "Stay with me"),
-            LyricLine(id: 1, start: 14, end: 18, text: "Until the morning"),
-        ]))
+        let timeline = LyricsTimeline(
+            lyrics: Lyrics(
+                timing: .line,
+                lines: [
+                    LyricLine(id: 0, start: 10, end: nil, text: "Stay with me"),
+                    LyricLine(id: 1, start: 14, end: 18, text: "Until the morning"),
+                ]))
         let halfway = LyricsMotionTargets.word(progress: timeline.lineProgress(lineIndex: 0, at: 12))
         #expect(halfway == LyricsMotionTargets.word(progress: 0.5))
         let ending = LyricsMotionTargets.word(progress: timeline.lineProgress(lineIndex: 0, at: 14))
@@ -98,9 +101,12 @@ struct LyricsMotionTargetsTests {
     }
 
     @Test func interludeDotsUseEqualThirdsAndSpringTheBreathingTarget() throws {
-        let gaps = LyricInterlude.gaps(in: Lyrics(timing: .line, lines: [
-            LyricLine(id: 0, start: 6, end: 8, text: "Begin"),
-        ]))
+        let gaps = LyricInterlude.gaps(
+            in: Lyrics(
+                timing: .line,
+                lines: [
+                    LyricLine(id: 0, start: 6, end: 8, text: "Begin")
+                ]))
         let gap = try #require(gaps.first)
         let values = (0..<3).map {
             LyricsMotionTargets.dot(progress: gap.dotProgress($0, at: 3), breathingScale: 1.12)

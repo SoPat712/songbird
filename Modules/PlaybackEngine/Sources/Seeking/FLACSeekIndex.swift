@@ -119,7 +119,8 @@ struct FLACSeekIndex: Sendable {
         }
         let margin = frameBytes * 2
         let point = points.last { $0.sample <= sample }
-        let estimate = point.map { audioStart + $0.offset }
+        let estimate =
+            point.map { audioStart + $0.offset }
             ?? max(audioStart, byteOffset(for: sample) - margin)
         let estimatedFrame = try findFrame(from: estimate, source: source)
         if let frame = estimatedFrame, frame.sample <= sample {
@@ -161,7 +162,9 @@ struct FLACSeekIndex: Sendable {
             let end = header.sample + Int64(header.blockSize)
             let frames = (chains.removeValue(forKey: header.sample)?.frames ?? 0) + 1
             chains[end] = (frames, end)
-            if best.map({ frames > $0.frames || (frames == $0.frames && end > $0.end) }) ?? true { best = (frames, end) }
+            if best.map({ frames > $0.frames || (frames == $0.frames && end > $0.end) }) ?? true {
+                best = (frames, end)
+            }
         }
         return best?.end
     }
@@ -188,7 +191,8 @@ struct FLACSeekIndex: Sendable {
 
     func frameHeader(_ bytes: [UInt8], at start: Int) -> (sample: Int64, blockSize: Int)? {
         guard start + 6 <= bytes.count, bytes[start + 1] & 0xfe == 0xf8,
-              bytes[start + 3] & 1 == 0 else { return nil }
+            bytes[start + 3] & 1 == 0
+        else { return nil }
         let blockCode = Int(bytes[start + 2] >> 4)
         let rateCode = Int(bytes[start + 2] & 15)
         let channelCode = Int(bytes[start + 3] >> 4)
@@ -196,7 +200,8 @@ struct FLACSeekIndex: Sendable {
         let frameChannels = channelCode <= 7 ? channelCode + 1 : (channelCode <= 10 ? 2 : 0)
         let depths = [bitsPerSample, 8, 12, 0, 16, 20, 24, 32]
         guard frameChannels == channels, depths[depthCode] == bitsPerSample,
-              blockCode != 0, rateCode != 15 else { return nil }
+            blockCode != 0, rateCode != 15
+        else { return nil }
         var cursor = start + 4
         guard let number = codedNumber(bytes, cursor: &cursor) else { return nil }
 
@@ -220,8 +225,10 @@ struct FLACSeekIndex: Sendable {
         default: blockSize = 256 << (blockCode - 8)
         }
         let rate: Int
-        let rates = [sampleRate, 88_200, 176_400, 192_000, 8_000, 16_000, 22_050, 24_000,
-                     32_000, 44_100, 48_000, 96_000]
+        let rates = [
+            sampleRate, 88_200, 176_400, 192_000, 8_000, 16_000, 22_050, 24_000,
+            32_000, 44_100, 48_000, 96_000,
+        ]
         if rateCode < rates.count {
             rate = rates[rateCode]
         } else {
@@ -242,7 +249,8 @@ struct FLACSeekIndex: Sendable {
         guard totalSamples == 0 || sample < totalSamples else { return nil }
         if totalSamples > 0 {
             guard sample + Int64(blockSize) <= totalSamples,
-                  blockSize >= minimumBlockSize || sample + Int64(blockSize) == totalSamples else { return nil }
+                blockSize >= minimumBlockSize || sample + Int64(blockSize) == totalSamples
+            else { return nil }
         }
         return (sample, blockSize)
     }

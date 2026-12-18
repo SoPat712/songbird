@@ -1,6 +1,6 @@
-import SongbirdModels
 import Foundation
 import ServerKit
+import SongbirdModels
 import Testing
 
 /// The small client for allstarr routes the generated client doesn't describe yet, and what's built on it:
@@ -43,9 +43,10 @@ struct AllstarrJSONClientTests {
         }
         defer { withExtendedLifetime(server) {} }
         let capabilities = AllstarrCapabilities(serverVersion: "test", apiVersion: 2, features: ["preferences": true])
-        let preferences = try #require(AllstarrPreferencesClient(
-            connection: connection(server), capabilities: capabilities, session: server.session
-        ))
+        let preferences = try #require(
+            AllstarrPreferencesClient(
+                connection: connection(server), capabilities: capabilities, session: server.session
+            ))
 
         #expect(try await preferences.setHeartAction(.heart).heartAction == .heart)
     }
@@ -55,7 +56,8 @@ struct AllstarrJSONClientTests {
     func thePreferencesClientNeedsTheFeature(features: [String: Bool]) {
         let capabilities = AllstarrCapabilities(serverVersion: "test", apiVersion: 2, features: features)
         let connection = JellyfinConnection(
-            baseURL: URL(string: "https://music.example")!, authorization: "a", deviceId: "d", userId: "u", isAllstarr: true
+            baseURL: URL(string: "https://music.example")!, authorization: "a", deviceId: "d", userId: "u",
+            isAllstarr: true
         )
         #expect(AllstarrPreferencesClient(connection: connection, capabilities: capabilities) == nil)
     }
@@ -107,15 +109,18 @@ struct AllstarrJSONClientTests {
 
     private func connection(_ server: ServerTestSession) -> JellyfinConnection {
         JellyfinConnection(
-            baseURL: server.address, authorization: "test-authorization", deviceId: "device", userId: "user", isAllstarr: true
+            baseURL: server.address, authorization: "test-authorization", deviceId: "device", userId: "user",
+            isAllstarr: true
         )
     }
 }
 
-private func jsonResponse(_ request: URLRequest, status: Int = 200, body: String = "") throws -> (HTTPURLResponse, Data) {
+private func jsonResponse(_ request: URLRequest, status: Int = 200, body: String = "") throws -> (HTTPURLResponse, Data)
+{
     let url = try #require(request.url)
-    let response = try #require(HTTPURLResponse(
-        url: url, statusCode: status, httpVersion: "HTTP/1.1", headerFields: ["Content-Type": "application/json"]
-    ))
+    let response = try #require(
+        HTTPURLResponse(
+            url: url, statusCode: status, httpVersion: "HTTP/1.1", headerFields: ["Content-Type": "application/json"]
+        ))
     return (response, Data(body.utf8))
 }

@@ -58,7 +58,8 @@ struct LyricsTranslationTests {
 
     @Test func preferredLanguageWinsAndEmptyPreferencesUseFallback() {
         let fallback = Locale.Language(identifier: "ko-KR")
-        let preferred = LyricsTranslationDetection.targetLanguage(preferredLanguages: ["en-GB", "ko"], fallback: fallback)
+        let preferred = LyricsTranslationDetection.targetLanguage(
+            preferredLanguages: ["en-GB", "ko"], fallback: fallback)
         let withoutPreferences = LyricsTranslationDetection.targetLanguage(preferredLanguages: [], fallback: fallback)
 
         #expect(preferred == Locale.Language(identifier: "en-GB").minimalIdentifier)
@@ -101,11 +102,12 @@ struct LyricsTranslationTests {
     }
 
     @Test func aSpanishSongIsTranslatable() {
-        let plan = LyricsTranslationDetection.plan(for: [
-            "La luz de la mañana entra despacio por la ventana",
-            "Las estrellas nos esperan al final del camino",
-            "We left our shadows by the river",
-        ], targetLanguage: "en")
+        let plan = LyricsTranslationDetection.plan(
+            for: [
+                "La luz de la mañana entra despacio por la ventana",
+                "Las estrellas nos esperan al final del camino",
+                "We left our shadows by the river",
+            ], targetLanguage: "en")
 
         #expect(plan.hasTranslatableLines)
         #expect(plan.lines.map(\.index) == [0, 1])
@@ -150,8 +152,9 @@ struct LyricsTranslationTests {
     @Test func lookAlikesReadAsLatinOnlyInsideLatinWords() {
         #expect(LyricsTranslationDetection.withoutLookAlikes("l\u{435}ash \u{0410}ll") == "leash All")
         // A word written wholly in Cyrillic stays Cyrillic, so a Russian song is still translatable.
-        #expect(LyricsTranslationDetection.withoutLookAlikes("\u{43E}\u{43D}\u{430} \u{441}\u{43E}\u{43D}")
-            == "\u{43E}\u{43D}\u{430} \u{441}\u{43E}\u{43D}")
+        #expect(
+            LyricsTranslationDetection.withoutLookAlikes("\u{43E}\u{43D}\u{430} \u{441}\u{43E}\u{43D}")
+                == "\u{43E}\u{43D}\u{430} \u{441}\u{43E}\u{43D}")
         #expect(LyricsTranslationDetection.needsTranslation("Я люблю тебя, моя дорогая", targetLanguage: "en"))
     }
 
@@ -174,7 +177,8 @@ struct LyricsTranslationTests {
     @Test func repeatedForeignLineCountsOnceTowardTheThreshold() {
         let english = (0..<12).map { "We left our shadows by the river number \($0)" }
         let foreign = "La luz de la mañana entra despacio por la ventana"
-        let plan = LyricsTranslationDetection.plan(for: english + Array(repeating: foreign, count: 4), targetLanguage: "en")
+        let plan = LyricsTranslationDetection.plan(
+            for: english + Array(repeating: foreign, count: 4), targetLanguage: "en")
 
         #expect(!plan.hasTranslatableLines)
     }
@@ -250,11 +254,13 @@ struct LyricsTranslationTests {
     }
 
     @Test func groupsKeepSourceLanguagesAndOriginalIndicesSeparate() {
-        let plan = LyricsTranslationPlan(targetLanguage: "en", lines: [
-            .init(index: 0, text: "평온한 오후", sourceLanguage: "ko"),
-            .init(index: 1, text: "Te quiero", sourceLanguage: "es"),
-            .init(index: 2, text: "별빛이 우리를 기다려", sourceLanguage: "ko"),
-        ])
+        let plan = LyricsTranslationPlan(
+            targetLanguage: "en",
+            lines: [
+                .init(index: 0, text: "평온한 오후", sourceLanguage: "ko"),
+                .init(index: 1, text: "Te quiero", sourceLanguage: "es"),
+                .init(index: 2, text: "별빛이 우리를 기다려", sourceLanguage: "ko"),
+            ])
 
         #expect(plan.groups.count == 2)
         #expect(plan.groups.map(\.sourceLanguage) == ["ko", "es"])
@@ -262,23 +268,27 @@ struct LyricsTranslationTests {
     }
 
     @Test func undetectedLinesShareANilSourceGroup() {
-        let plan = LyricsTranslationPlan(targetLanguage: "en", lines: [
-            .init(index: 0, text: "Uncertain", sourceLanguage: nil),
-            .init(index: 1, text: "평온한 오후", sourceLanguage: "ko"),
-            .init(index: 2, text: "La lumière du matin", sourceLanguage: "fr"),
-            .init(index: 3, text: "Les étoiles nous attendent", sourceLanguage: "fr"),
-            .init(index: 4, text: "Uncertain again", sourceLanguage: nil),
-        ])
+        let plan = LyricsTranslationPlan(
+            targetLanguage: "en",
+            lines: [
+                .init(index: 0, text: "Uncertain", sourceLanguage: nil),
+                .init(index: 1, text: "평온한 오후", sourceLanguage: "ko"),
+                .init(index: 2, text: "La lumière du matin", sourceLanguage: "fr"),
+                .init(index: 3, text: "Les étoiles nous attendent", sourceLanguage: "fr"),
+                .init(index: 4, text: "Uncertain again", sourceLanguage: nil),
+            ])
 
         #expect(plan.groups.map(\.sourceLanguage) == [nil, "ko", "fr"])
         #expect(plan.groups.map { $0.lines.map(\.index) } == [[0, 4], [1], [2, 3]])
     }
 
     @Test func sourceGroupIsNilWhenNothingWasDetected() {
-        let plan = LyricsTranslationPlan(targetLanguage: "en", lines: [
-            .init(index: 0, text: "Uncertain", sourceLanguage: nil),
-            .init(index: 1, text: "Also uncertain", sourceLanguage: nil),
-        ])
+        let plan = LyricsTranslationPlan(
+            targetLanguage: "en",
+            lines: [
+                .init(index: 0, text: "Uncertain", sourceLanguage: nil),
+                .init(index: 1, text: "Also uncertain", sourceLanguage: nil),
+            ])
 
         #expect(plan.groups.count == 1)
         #expect(plan.groups.first?.sourceLanguage == nil)
@@ -286,11 +296,13 @@ struct LyricsTranslationTests {
     }
 
     @Test func partialResultsKeepReturnedLinesMatchedByIdentifier() {
-        let plan = LyricsTranslationPlan(targetLanguage: "en", lines: [
-            .init(index: 1, text: "  평온한   오후  ", sourceLanguage: "ko"),
-            .init(index: 3, text: "작은 창문 너머로 내일을 불러", sourceLanguage: "ko"),
-            .init(index: 5, text: "별빛이 우리를 기다려", sourceLanguage: "ko"),
-        ])
+        let plan = LyricsTranslationPlan(
+            targetLanguage: "en",
+            lines: [
+                .init(index: 1, text: "  평온한   오후  ", sourceLanguage: "ko"),
+                .init(index: 3, text: "작은 창문 너머로 내일을 불러", sourceLanguage: "ko"),
+                .init(index: 5, text: "별빛이 우리를 기다려", sourceLanguage: "ko"),
+            ])
         let translations = plan.translations(from: [
             (clientIdentifier: "5", targetText: "The starlight waits for us"),
             (clientIdentifier: "1", targetText: "A peaceful afternoon"),
@@ -300,10 +312,12 @@ struct LyricsTranslationTests {
     }
 
     @Test func invalidOrEmptyResponsesDoNotDiscardUsableResults() {
-        let plan = LyricsTranslationPlan(targetLanguage: "en", lines: [
-            .init(index: 1, text: "평온한 오후", sourceLanguage: "ko"),
-            .init(index: 3, text: "별빛이 우리를 기다려", sourceLanguage: "ko"),
-        ])
+        let plan = LyricsTranslationPlan(
+            targetLanguage: "en",
+            lines: [
+                .init(index: 1, text: "평온한 오후", sourceLanguage: "ko"),
+                .init(index: 3, text: "별빛이 우리를 기다려", sourceLanguage: "ko"),
+            ])
         let translations = plan.translations(from: [
             (clientIdentifier: nil, targetText: "No identifier"),
             (clientIdentifier: "line-one", targetText: "Invalid identifier"),
@@ -316,9 +330,11 @@ struct LyricsTranslationTests {
     }
 
     @Test func noUsableResultsReturnAnEmptySuccess() {
-        let plan = LyricsTranslationPlan(targetLanguage: "en", lines: [
-            .init(index: 1, text: "평온한 오후", sourceLanguage: "ko"),
-        ])
+        let plan = LyricsTranslationPlan(
+            targetLanguage: "en",
+            lines: [
+                .init(index: 1, text: "평온한 오후", sourceLanguage: "ko")
+            ])
         let empty = plan.translations(from: [])
         let unusable = plan.translations(from: [
             (clientIdentifier: "1", targetText: "  "),
@@ -332,10 +348,12 @@ struct LyricsTranslationTests {
 
     @Test(arguments: ["acqua di gio!", " ACQUA\nDI GIO ", "Acqua—di—Giò…"])
     func unchangedTranslationsIgnoreCaseDiacriticsPunctuationAndWhitespace(response: String) {
-        let plan = LyricsTranslationPlan(targetLanguage: "en", lines: [
-            .init(index: 0, text: "Acqua di Giò", sourceLanguage: "it"),
-            .init(index: 1, text: "Vuelve a mi lado", sourceLanguage: "es"),
-        ])
+        let plan = LyricsTranslationPlan(
+            targetLanguage: "en",
+            lines: [
+                .init(index: 0, text: "Acqua di Giò", sourceLanguage: "it"),
+                .init(index: 1, text: "Vuelve a mi lado", sourceLanguage: "es"),
+            ])
         let translations = plan.translations(from: [
             (clientIdentifier: "0", targetText: response),
             (clientIdentifier: "1", targetText: "Come back to my side"),
@@ -345,16 +363,18 @@ struct LyricsTranslationTests {
     }
 
     @Test func onlyANearIdenticalOneWordSwapIsNotATranslation() {
-        let plan = LyricsTranslationPlan(targetLanguage: "en", lines: [
-            .init(index: 0, text: "Mi amor eterno siempre", sourceLanguage: "es"),
-            .init(index: 1, text: "O mere pin code ka number", sourceLanguage: "hi"),
-            .init(index: 2, text: "Uno", sourceLanguage: "es"),
-            .init(index: 3, text: "Go get a lightbulb, después hablamos", sourceLanguage: "es"),
-            .init(index: 4, text: "No, no, adiós", sourceLanguage: "es"),
-            .init(index: 5, text: "Uno, dos, tres", sourceLanguage: "es"),
-            .init(index: 6, text: "Mi corazon es tuyo", sourceLanguage: "es"),
-            .init(index: 7, text: "Baby, give it to me", sourceLanguage: "es"),
-        ])
+        let plan = LyricsTranslationPlan(
+            targetLanguage: "en",
+            lines: [
+                .init(index: 0, text: "Mi amor eterno siempre", sourceLanguage: "es"),
+                .init(index: 1, text: "O mere pin code ka number", sourceLanguage: "hi"),
+                .init(index: 2, text: "Uno", sourceLanguage: "es"),
+                .init(index: 3, text: "Go get a lightbulb, después hablamos", sourceLanguage: "es"),
+                .init(index: 4, text: "No, no, adiós", sourceLanguage: "es"),
+                .init(index: 5, text: "Uno, dos, tres", sourceLanguage: "es"),
+                .init(index: 6, text: "Mi corazon es tuyo", sourceLanguage: "es"),
+                .init(index: 7, text: "Baby, give it to me", sourceLanguage: "es"),
+            ])
         let translations = plan.translations(from: [
             (clientIdentifier: "0", targetText: "Mi amour eterno siempre"),
             (clientIdentifier: "1", targetText: "Oh, my pin code number"),
@@ -366,10 +386,11 @@ struct LyricsTranslationTests {
             (clientIdentifier: "7", targetText: "Baby, give it to me now"),
         ])
 
-        #expect(translations == [
-            1: "Oh, my pin code number", 2: "One", 3: "Go get a lightbulb, we'll talk later",
-            4: "No, no, goodbye", 5: "Uno, dos, three", 7: "Baby, give it to me now",
-        ])
+        #expect(
+            translations == [
+                1: "Oh, my pin code number", 2: "One", 3: "Go get a lightbulb, we'll talk later",
+                4: "No, no, goodbye", 5: "Uno, dos, three", 7: "Baby, give it to me now",
+            ])
     }
 
     @Test func distinctRequestsSupplyEveryRepeatedLine() {
@@ -406,7 +427,8 @@ struct LyricsTranslationTests {
     }
 
     @Test func translationsSurviveReopeningCacheInFolderWithSpace() async throws {
-        let directory = URL.temporaryDirectory.appending(path: "Translation cache \(UUID())", directoryHint: .isDirectory)
+        let directory = URL.temporaryDirectory.appending(
+            path: "Translation cache \(UUID())", directoryHint: .isDirectory)
         defer { try? FileManager.default.removeItem(at: directory) }
         let key = LyricsTranslationCacheKey(songID: "a song", targetLanguage: "en")
         let lines = ["평온한 Afternoon", "We left our shadows by the river", "(별빛이 우리를 기다려)"]
@@ -423,11 +445,14 @@ struct LyricsTranslationTests {
         #expect(memory.translations == translations)
         #expect(disk.translations == translations)
         #expect(disk.plan == initial.plan)
-        #expect(FileManager.default.fileExists(atPath: directory.appendingPathComponent(key.fileName).path(percentEncoded: false)))
+        #expect(
+            FileManager.default.fileExists(
+                atPath: directory.appendingPathComponent(key.fileName).path(percentEncoded: false)))
     }
 
     @Test func changedLyricsAndDifferentLanguageDoNotReuseTranslations() async throws {
-        let directory = URL.temporaryDirectory.appending(path: "Translation versions \(UUID())", directoryHint: .isDirectory)
+        let directory = URL.temporaryDirectory.appending(
+            path: "Translation versions \(UUID())", directoryHint: .isDirectory)
         defer { try? FileManager.default.removeItem(at: directory) }
         let key = LyricsTranslationCacheKey(songID: "song", targetLanguage: "en")
         let cache = LyricsTranslationCache(directory: directory)
@@ -446,7 +471,8 @@ struct LyricsTranslationTests {
     }
 
     @Test func partialTranslationsSurviveReopeningCache() async throws {
-        let directory = URL.temporaryDirectory.appending(path: "Partial translation cache \(UUID())", directoryHint: .isDirectory)
+        let directory = URL.temporaryDirectory.appending(
+            path: "Partial translation cache \(UUID())", directoryHint: .isDirectory)
         defer { try? FileManager.default.removeItem(at: directory) }
         let key = LyricsTranslationCacheKey(songID: "a song", targetLanguage: "en")
         let lines = ["평온한 오후", "별빛이 우리를 기다려"]
@@ -462,7 +488,8 @@ struct LyricsTranslationTests {
     }
 
     @Test func unchangedResultsCacheAnUnavailableVerdict() async throws {
-        let directory = URL.temporaryDirectory.appending(path: "Empty translation cache \(UUID())", directoryHint: .isDirectory)
+        let directory = URL.temporaryDirectory.appending(
+            path: "Empty translation cache \(UUID())", directoryHint: .isDirectory)
         defer { try? FileManager.default.removeItem(at: directory) }
         let key = LyricsTranslationCacheKey(songID: "song", targetLanguage: "en")
         let lines = ["평온한 오후"]
@@ -482,7 +509,8 @@ struct LyricsTranslationTests {
     }
 
     @Test func oldCacheVersionDoesNotSupplyPlansOrTranslations() async throws {
-        let directory = URL.temporaryDirectory.appending(path: "Versioned translation cache \(UUID())", directoryHint: .isDirectory)
+        let directory = URL.temporaryDirectory.appending(
+            path: "Versioned translation cache \(UUID())", directoryHint: .isDirectory)
         defer { try? FileManager.default.removeItem(at: directory) }
         let oldKey = LyricsTranslationCacheKey(songID: "song", targetLanguage: "en", version: 1)
         let key = LyricsTranslationCacheKey(songID: "song", targetLanguage: "en")
@@ -502,7 +530,8 @@ struct LyricsTranslationTests {
     }
 
     @Test func repeatedTranslationsSurviveReopeningCache() async throws {
-        let directory = URL.temporaryDirectory.appending(path: "Repeated translation cache \(UUID())", directoryHint: .isDirectory)
+        let directory = URL.temporaryDirectory.appending(
+            path: "Repeated translation cache \(UUID())", directoryHint: .isDirectory)
         defer { try? FileManager.default.removeItem(at: directory) }
         let key = LyricsTranslationCacheKey(songID: "song", targetLanguage: "en")
         let lines = ["평온한 오후", "별빛이 우리를 기다려", "평온한 오후"]

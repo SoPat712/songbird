@@ -1,7 +1,7 @@
-import SongbirdModels
 import Foundation
 import Persistence
 import ServerKit
+import SongbirdModels
 import Testing
 
 struct ResponseCacheTests {
@@ -74,7 +74,9 @@ struct ResponseCacheTests {
         let reopened = ResponseCache(directory: directory)
         #expect(await reopened.load(ResponseCacheSnapshot.self, accountID: removedID, key: "home") == nil)
         #expect(await reopened.load(ResponseCacheSnapshot.self, accountID: remainingID, key: "home") == kept)
-        #expect(!FileManager.default.fileExists(atPath: responseCacheAccountFolder(directory, removedID).path(percentEncoded: false)))
+        #expect(
+            !FileManager.default.fileExists(
+                atPath: responseCacheAccountFolder(directory, removedID).path(percentEncoded: false)))
     }
 
     @Test func retainingAccountsRemovesOldSnapshotsAndPermitsCurrentAccounts() async throws {
@@ -96,7 +98,9 @@ struct ResponseCacheTests {
         #expect(await reopened.load(ResponseCacheSnapshot.self, accountID: removedID, key: "home") == nil)
         #expect(await reopened.load(ResponseCacheSnapshot.self, accountID: remainingID, key: "home") == kept)
         #expect(await reopened.load(ResponseCacheSnapshot.self, accountID: newID, key: "home") == added)
-        #expect(!FileManager.default.fileExists(atPath: responseCacheAccountFolder(directory, removedID).path(percentEncoded: false)))
+        #expect(
+            !FileManager.default.fileExists(
+                atPath: responseCacheAccountFolder(directory, removedID).path(percentEncoded: false)))
 
         try await reopened.clear(accountID: remainingID)
         try await reopened.retainAccounts([remainingID, newID])
@@ -131,8 +135,10 @@ struct ResponseCacheTests {
         let directory = responseCacheDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
         let accountID = UUID()
-        let old = responseCacheValue(revision: 1, titles: Array(repeating: String(repeating: "a", count: 128), count: 512))
-        let new = responseCacheValue(revision: 2, titles: Array(repeating: String(repeating: "b", count: 192), count: 512))
+        let old = responseCacheValue(
+            revision: 1, titles: Array(repeating: String(repeating: "a", count: 128), count: 512))
+        let new = responseCacheValue(
+            revision: 2, titles: Array(repeating: String(repeating: "b", count: 192), count: 512))
         // Separate actors allow disk reads to overlap writes to the same snapshot.
         let firstWriter = ResponseCache(directory: directory)
         let secondWriter = ResponseCache(directory: directory)
@@ -172,7 +178,8 @@ struct ResponseCacheTests {
         let server = ServerTestSession { request in
             switch request.url?.path(percentEncoded: false) {
             case "/System/Info/Public":
-                return try responseCacheHTTPResponse(request, status: 200, body: #"{"Id":"server","ServerName":"Home"}"#)
+                return try responseCacheHTTPResponse(
+                    request, status: 200, body: #"{"Id":"server","ServerName":"Home"}"#)
             case "/allstarr/v1/session":
                 return try responseCacheHTTPResponse(request, status: 404)
             default:
@@ -182,12 +189,15 @@ struct ResponseCacheTests {
         }
         defer { withExtendedLifetime(server) {} }
         let database = try AppDatabase.makeInMemory()
-        let kept = try database.save(Account(
-            serverId: "server", serverName: "Home", userId: "first", userName: "First", addresses: [server.address]
-        ))
-        let removed = try database.save(Account(
-            serverId: "server", serverName: "Home", userId: "second", userName: "Second", addresses: [server.address]
-        ))
+        let kept = try database.save(
+            Account(
+                serverId: "server", serverName: "Home", userId: "first", userName: "First", addresses: [server.address]
+            ))
+        let removed = try database.save(
+            Account(
+                serverId: "server", serverName: "Home", userId: "second", userName: "Second",
+                addresses: [server.address]
+            ))
         try database.setCurrentAccountId(kept.id)
         let tokens = InMemoryTokenStore()
         try tokens.setToken("first-token", for: kept.id)
@@ -264,12 +274,18 @@ private actor ResponseCacheGate {
 }
 
 private struct ResponseCacheAuth: ServerAuthenticating {
-    func publicUsers(at address: URL) async throws -> [PublicUser] { throw ResponseCacheTestError.unexpectedAuthentication }
+    func publicUsers(at address: URL) async throws -> [PublicUser] {
+        throw ResponseCacheTestError.unexpectedAuthentication
+    }
     func signIn(at address: URL, username: String, password: String) async throws -> SignInResult {
         throw ResponseCacheTestError.unexpectedAuthentication
     }
-    func isQuickConnectEnabled(at address: URL) async throws -> Bool { throw ResponseCacheTestError.unexpectedAuthentication }
-    func startQuickConnect(at address: URL) async throws -> QuickConnectSession { throw ResponseCacheTestError.unexpectedAuthentication }
+    func isQuickConnectEnabled(at address: URL) async throws -> Bool {
+        throw ResponseCacheTestError.unexpectedAuthentication
+    }
+    func startQuickConnect(at address: URL) async throws -> QuickConnectSession {
+        throw ResponseCacheTestError.unexpectedAuthentication
+    }
     func isQuickConnectApproved(at address: URL, secret: String) async throws -> Bool {
         throw ResponseCacheTestError.unexpectedAuthentication
     }
@@ -282,10 +298,13 @@ private enum ResponseCacheTestError: Error {
     case unexpectedAuthentication
 }
 
-private func responseCacheHTTPResponse(_ request: URLRequest, status: Int, body: String = "") throws -> (HTTPURLResponse, Data) {
+private func responseCacheHTTPResponse(
+    _ request: URLRequest, status: Int, body: String = ""
+) throws -> (HTTPURLResponse, Data) {
     let url = try #require(request.url)
-    let response = try #require(HTTPURLResponse(
-        url: url, statusCode: status, httpVersion: "HTTP/1.1", headerFields: ["Content-Type": "application/json"]
-    ))
+    let response = try #require(
+        HTTPURLResponse(
+            url: url, statusCode: status, httpVersion: "HTTP/1.1", headerFields: ["Content-Type": "application/json"]
+        ))
     return (response, Data(body.utf8))
 }

@@ -42,7 +42,9 @@ final class WatchConnection: NSObject, WCSessionDelegate, @unchecked Sendable {
 
     // MARK: WCSessionDelegate
 
-    func session(_ session: WCSession, activationDidCompleteWith activationState: WCSessionActivationState, error: (any Error)?) {
+    func session(
+        _ session: WCSession, activationDidCompleteWith activationState: WCSessionActivationState, error: (any Error)?
+    ) {
         Task { @MainActor in WatchBridge.current?.watchChanged(resetsDelivery: true) }
     }
 
@@ -61,7 +63,8 @@ final class WatchConnection: NSObject, WCSessionDelegate, @unchecked Sendable {
         Task { @MainActor in WatchBridge.current?.watchChanged(resetsDelivery: false) }
     }
 
-    func session(_ session: WCSession, didReceiveMessageData messageData: Data, replyHandler: @escaping (Data) -> Void) {
+    func session(_ session: WCSession, didReceiveMessageData messageData: Data, replyHandler: @escaping (Data) -> Void)
+    {
         let reply = WatchReplyHandler(handler: replyHandler)
         let request = try? WatchWire.decode(WatchRequest.self, from: messageData)
         Task { @MainActor in

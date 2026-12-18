@@ -153,7 +153,7 @@ public struct WatchPhoneState: Codable, Hashable, Sendable {
         guard account == other.account, upNext == other.upNext, upNextCount == other.upNextCount else { return false }
         switch (nowPlaying, other.nowPlaying) {
         case (nil, nil): return true
-        case let (mine?, theirs?): return mine.isEquivalent(to: theirs)
+        case (let mine?, let theirs?): return mine.isEquivalent(to: theirs)
         default: return false
         }
     }

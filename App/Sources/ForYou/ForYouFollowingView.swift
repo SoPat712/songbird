@@ -1,6 +1,6 @@
-import SongbirdModels
 import DesignSystem
 import ServerKit
+import SongbirdModels
 import SwiftUI
 
 struct ForYouFollowingView: View {
@@ -47,10 +47,13 @@ private struct ForYouFollowingList: View {
             guard isCurrentSource() else { return }
             await model.refresh()
         }
-        .alert("Couldn't update following", isPresented: Binding(
-            get: { isCurrentSource() && model.unfollowError != nil },
-            set: { if !$0 { model.unfollowError = nil } }
-        )) {
+        .alert(
+            "Couldn't update following",
+            isPresented: Binding(
+                get: { isCurrentSource() && model.unfollowError != nil },
+                set: { if !$0 { model.unfollowError = nil } }
+            )
+        ) {
             Button("OK", role: .cancel) { model.unfollowError = nil }
         } message: {
             Text(model.unfollowError ?? "")
@@ -99,7 +102,8 @@ private struct ForYouFollowingList: View {
             }
             if model.releasesFailed {
                 ForYouSectionMessage(
-                    title: String(localized: "Couldn't load following"), detail: String(localized: "Check your connection and try again."),
+                    title: String(localized: "Couldn't load following"),
+                    detail: String(localized: "Check your connection and try again."),
                     retry: {
                         guard isCurrentSource() else { return }
                         await model.refresh()
@@ -159,9 +163,11 @@ private struct ForYouFollowedArtistRow: View {
 
     var body: some View {
         let request = ForYouArtistImageRequest(source: source, artist: artist)
-        let shownURL = artist.imageURL
+        let shownURL =
+            artist.imageURL
             ?? (imageRequest == request ? imageURL : ForYouArtistImages.cached(request) ?? nil)
-        let layout = dynamicTypeSize.isAccessibilitySize
+        let layout =
+            dynamicTypeSize.isAccessibilitySize
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
             : AnyLayout(HStackLayout(spacing: 12))
         layout {
@@ -205,8 +211,9 @@ private struct ForYouFollowedArtistRow: View {
             imageURL = nil
             imageRequest = nil
             guard source.supportsReleases, let connection, connection.isAllstarr,
-                  let id = artist.artistId, !id.isEmpty,
-                  let url = await ForYouArtistImages.load(request, id: id, connection: connection) else { return }
+                let id = artist.artistId, !id.isEmpty,
+                let url = await ForYouArtistImages.load(request, id: id, connection: connection)
+            else { return }
             guard !Task.isCancelled, isCurrentSource() else { return }
             imageURL = url
             imageRequest = request

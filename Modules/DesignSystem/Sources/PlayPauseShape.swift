@@ -134,10 +134,10 @@ private struct PlayPauseGlyphPreview: View {
     PlayPauseGlyphPreview()
 }
 
-public extension View {
+extension View {
     /// While a song waits for its audio, a thin arc circles the play/pause glyph, which stays solid (fading it
     /// to an outline looked broken). It shows after half a second, so a quick start never flashes it.
-    func waitingRing(_ isWaiting: Bool) -> some View {
+    public func waitingRing(_ isWaiting: Bool) -> some View {
         modifier(WaitingRing(isWaiting: isWaiting))
     }
 }

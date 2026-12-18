@@ -141,9 +141,9 @@ public struct Account: Identifiable, Hashable, Codable, Sendable {
     }
 }
 
-public extension URL {
+extension URL {
     /// True for private, loopback and link-local IP addresses, `.local` names and single-label hosts.
-    var isPrivateNetworkAddress: Bool {
+    public var isPrivateNetworkAddress: Bool {
         guard var host = host(percentEncoded: false)?.lowercased(), !host.isEmpty else { return false }
         if host.hasPrefix("[") && host.hasSuffix("]") {
             host = String(host.dropFirst().dropLast())
@@ -151,11 +151,14 @@ public extension URL {
         }
         if host.contains(":") {
             let scopedParts = host.split(separator: "%", omittingEmptySubsequences: false)
-            guard scopedParts.count == 1 || (scopedParts.count == 2 && !scopedParts[1].isEmpty
-                && scopedParts[1].utf8.allSatisfy {
-                    (48...57).contains($0) || (97...122).contains($0)
-                        || $0 == 45 || $0 == 46 || $0 == 95 || $0 == 126
-                }) else { return false }
+            guard
+                scopedParts.count == 1
+                    || (scopedParts.count == 2 && !scopedParts[1].isEmpty
+                        && scopedParts[1].utf8.allSatisfy {
+                            (48...57).contains($0) || (97...122).contains($0)
+                                || $0 == 45 || $0 == 46 || $0 == 95 || $0 == 126
+                        })
+            else { return false }
             let literal = String(scopedParts[0])
             var address = in6_addr()
             guard literal.withCString({ inet_pton(AF_INET6, $0, &address) }) == 1 else { return false }
@@ -185,16 +188,22 @@ public extension URL {
         }
 
         // Alternative numeric IPv4 forms must not become single-label host approvals.
-        if host.hasPrefix("0x"), host.dropFirst(2).utf8.allSatisfy({
-            (48...57).contains($0) || (97...102).contains($0)
-        }) { return false }
+        if host.hasPrefix("0x"),
+            host.dropFirst(2).utf8.allSatisfy({
+                (48...57).contains($0) || (97...102).contains($0)
+            })
+        {
+            return false
+        }
         let labels = host.split(separator: ".", omittingEmptySubsequences: false)
-        guard host.utf8.count <= 253, labels.allSatisfy({ label in
-            !label.isEmpty && label.utf8.count <= 63 && label.first != "-" && label.last != "-"
-                && label.utf8.allSatisfy {
-                    (48...57).contains($0) || (97...122).contains($0) || $0 == 45
-                }
-        }) else { return false }
+        guard host.utf8.count <= 253,
+            labels.allSatisfy({ label in
+                !label.isEmpty && label.utf8.count <= 63 && label.first != "-" && label.last != "-"
+                    && label.utf8.allSatisfy {
+                        (48...57).contains($0) || (97...122).contains($0) || $0 == 45
+                    }
+            })
+        else { return false }
         return labels.count == 1 || labels.last == "local"
     }
 

@@ -1,10 +1,11 @@
-import SongbirdModels
 import AVFAudio
 import Foundation
 import Persistence
+import SongbirdModels
+import Testing
+
 @testable import PlaybackEngine
 @testable import Player
-import Testing
 
 @MainActor
 struct PlayerRegressionFixture {
@@ -49,7 +50,8 @@ struct PlayerRegressionFixture {
         let sourceFactory = sources ?? playerTestSources(specifications)
         audio = AudioPlayer(
             resolver: resolver, settings: playback,
-            sources: usesPreparedResolver ? resolver.sourceFactory(using: sourceFactory) : sourceFactory.trackingPlayerFailures,
+            sources: usesPreparedResolver
+                ? resolver.sourceFactory(using: sourceFactory) : sourceFactory.trackingPlayerFailures,
             rendering: .offline(sampleRate: 44_100)
         )
         reporter = PlayerTestReporter()

@@ -14,14 +14,17 @@ struct WelcomeView: View {
                     PhoneLandscapeHeader {
                         CoverCollage()
                             .clipped()
-                            .mask(LinearGradient(colors: [.black, .black, .clear], startPoint: .top, endPoint: .bottom))
+                            .mask(
+                                LinearGradient(colors: [.black, .black, .clear], startPoint: .top, endPoint: .bottom))
                     } information: {
                         introduction
                     }
                 } else {
                     WelcomeLayout(availableHeight: geometry.size.height) {
                         CoverCollage()
-                            .mask(LinearGradient(colors: [.black, .black, .clear], startPoint: .top, endPoint: .bottom))
+                            .mask(
+                                LinearGradient(colors: [.black, .black, .clear], startPoint: .top, endPoint: .bottom)
+                            )
                             .accessibilityHidden(true)
                         introduction
                     }
@@ -63,7 +66,8 @@ struct WelcomeView: View {
                 .padding(.top, 6)
 
             VStack(alignment: .leading, spacing: SongbirdSpacing.m) {
-                FeatureRow(symbol: "quote.bubble", text: String(localized: "Word-by-word lyrics for every song that has them"))
+                FeatureRow(
+                    symbol: "quote.bubble", text: String(localized: "Word-by-word lyrics for every song that has them"))
                 FeatureRow(symbol: "server.rack", text: String(localized: "Plays straight from your music server"))
                 FeatureRow(symbol: "arrow.down.circle", text: String(localized: "Downloads for when you're offline"))
             }
@@ -96,17 +100,21 @@ private struct WelcomeLayout: Layout {
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         let width = proposal.width ?? 390
         let content = subviews[1].sizeThatFits(ProposedViewSize(width: width, height: nil))
-        return CGSize(width: width, height: max(availableHeight, collageHeight(content.height) + content.height + SongbirdSpacing.l))
+        return CGSize(
+            width: width,
+            height: max(availableHeight, collageHeight(content.height) + content.height + SongbirdSpacing.l))
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
         let contentProposal = ProposedViewSize(width: bounds.width, height: nil)
         let content = subviews[1].sizeThatFits(contentProposal)
         let height = collageHeight(content.height)
-        subviews[0].place(at: bounds.origin, anchor: .topLeading,
-                          proposal: ProposedViewSize(width: bounds.width, height: height))
-        subviews[1].place(at: CGPoint(x: bounds.minX, y: bounds.minY + height), anchor: .topLeading,
-                          proposal: contentProposal)
+        subviews[0].place(
+            at: bounds.origin, anchor: .topLeading,
+            proposal: ProposedViewSize(width: bounds.width, height: height))
+        subviews[1].place(
+            at: CGPoint(x: bounds.minX, y: bounds.minY + height), anchor: .topLeading,
+            proposal: contentProposal)
     }
 
     private func collageHeight(_ contentHeight: CGFloat) -> CGFloat {
@@ -127,12 +135,20 @@ struct AllstarrIntroView: View {
                 AllstarrChip()
                 Text("Even better with allstarr")
                     .font(.largeTitle.bold())
-                Text("Mixes, extra lyric sources, service icons and karaoke model downloads need an allstarr server. Songbird finds its features automatically.")
-                    .foregroundStyle(.secondary)
+                Text(
+                    "Mixes, extra lyric sources, service icons and karaoke model downloads need an allstarr server. Songbird finds its features automatically."
+                )
+                .foregroundStyle(.secondary)
 
                 Group {
                     if isPhoneLandscape {
-                        LazyVGrid(columns: [GridItem(.adaptive(minimum: dynamicTypeSize.isAccessibilitySize ? 600 : 280), spacing: SongbirdSpacing.m)], spacing: SongbirdSpacing.m) {
+                        LazyVGrid(
+                            columns: [
+                                GridItem(
+                                    .adaptive(minimum: dynamicTypeSize.isAccessibilitySize ? 600 : 280),
+                                    spacing: SongbirdSpacing.m)
+                            ], spacing: SongbirdSpacing.m
+                        ) {
                             introCards
                         }
                     } else {
@@ -183,10 +199,18 @@ struct AllstarrIntroView: View {
 
     @ViewBuilder
     private var introCards: some View {
-        IntroCard(symbol: "square.grid.2x2.fill", title: String(localized: "Mixes made for you"), detail: String(localized: "Fresh every morning, from what you actually play."))
-        IntroCard(symbol: "dot.radiowaves.left.and.right", title: String(localized: "Your services, one library"), detail: String(localized: "Search and play from the streaming services you've connected."))
-        IntroCard(symbol: "star.fill", title: String(localized: "Favorites keep a copy"), detail: String(localized: "Songs you favorite are saved on your server, even if a service drops them."))
-        IntroCard(symbol: "wand.and.stars", title: String(localized: "Fix it yourself"), detail: String(localized: "Wrong song or wrong lyrics? Pick the right one in two taps."))
+        IntroCard(
+            symbol: "square.grid.2x2.fill", title: String(localized: "Mixes made for you"),
+            detail: String(localized: "Fresh every morning, from what you actually play."))
+        IntroCard(
+            symbol: "dot.radiowaves.left.and.right", title: String(localized: "Your services, one library"),
+            detail: String(localized: "Search and play from the streaming services you've connected."))
+        IntroCard(
+            symbol: "star.fill", title: String(localized: "Favorites keep a copy"),
+            detail: String(localized: "Songs you favorite are saved on your server, even if a service drops them."))
+        IntroCard(
+            symbol: "wand.and.stars", title: String(localized: "Fix it yourself"),
+            detail: String(localized: "Wrong song or wrong lyrics? Pick the right one in two taps."))
     }
 }
 

@@ -1,7 +1,8 @@
 import Foundation
-@testable import PlaybackEngine
 import Synchronization
 import Testing
+
+@testable import PlaybackEngine
 
 @Suite(.patientLimit)
 struct StreamCacheTests {
@@ -9,7 +10,8 @@ struct StreamCacheTests {
         let body = Data((0..<(512 * 1024)).map { UInt8(truncatingIfNeeded: ($0 * 31) ^ ($0 >> 8)) })
         let path = "/initial-full-\(UUID().uuidString)"
         let url = InitialFullResponseServer.register(body, path: path)
-        let cache = try StreamCache(url: url, configuration: InitialFullResponseServer.configuration, jumpDistance: 4096)
+        let cache = try StreamCache(
+            url: url, configuration: InitialFullResponseServer.configuration, jumpDistance: 4096)
         defer { cache.cancel() }
         cache.start()
         try #require(await waitFor { cache.downloadedCount == 1024 })
@@ -37,8 +39,7 @@ struct StreamCacheTests {
     private func waitFor(_ predicate: () -> Bool) async -> Bool {
         let deadline = ContinuousClock.now + .seconds(2)
         while !predicate(), ContinuousClock.now < deadline {
-            do { try await Task.sleep(for: .milliseconds(5)) }
-            catch { return false }
+            do { try await Task.sleep(for: .milliseconds(5)) } catch { return false }
         }
         return predicate()
     }
@@ -76,7 +77,8 @@ private final class InitialFullResponseServer: URLProtocol, @unchecked Sendable 
 
     override func startLoading() {
         guard let url = request.url, let client else { return }
-        let start = request.value(forHTTPHeaderField: "Range")?
+        let start =
+            request.value(forHTTPHeaderField: "Range")?
             .split(separator: "=").last?.split(separator: "-").first.flatMap { Int($0) } ?? 0
         let file = Self.registry.withLock { registry -> File? in
             registry[url.path()]?.offsets.append(start)

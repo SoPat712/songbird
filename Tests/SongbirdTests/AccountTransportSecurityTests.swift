@@ -1,8 +1,9 @@
-import SongbirdModels
 import Foundation
 import GRDB
-@testable import Persistence
+import SongbirdModels
 import Testing
+
+@testable import Persistence
 
 struct AccountTransportSecurityTests {
     @Test(arguments: [
@@ -122,20 +123,21 @@ struct AccountTransportSecurityTests {
         let writer = try DatabaseQueue()
         var legacyMigrator = DatabaseMigrator()
         legacyMigrator.registerMigration("v1-accounts") { db in
-            try db.execute(sql: """
-                CREATE TABLE account (
-                    id TEXT PRIMARY KEY,
-                    serverId TEXT NOT NULL,
-                    serverName TEXT NOT NULL,
-                    userId TEXT NOT NULL,
-                    userName TEXT NOT NULL,
-                    addresses TEXT NOT NULL,
-                    isAllstarr BOOLEAN NOT NULL DEFAULT 0,
-                    createdAt DATETIME NOT NULL,
-                    UNIQUE (serverId, userId)
-                );
-                CREATE TABLE setting (key TEXT PRIMARY KEY, value TEXT NOT NULL);
-                """)
+            try db.execute(
+                sql: """
+                    CREATE TABLE account (
+                        id TEXT PRIMARY KEY,
+                        serverId TEXT NOT NULL,
+                        serverName TEXT NOT NULL,
+                        userId TEXT NOT NULL,
+                        userName TEXT NOT NULL,
+                        addresses TEXT NOT NULL,
+                        isAllstarr BOOLEAN NOT NULL DEFAULT 0,
+                        createdAt DATETIME NOT NULL,
+                        UNIQUE (serverId, userId)
+                    );
+                    CREATE TABLE setting (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+                    """)
         }
         try legacyMigrator.migrate(writer)
         let id = UUID()

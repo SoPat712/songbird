@@ -1,6 +1,6 @@
-import SongbirdModels
 import DesignSystem
 import ServerKit
+import SongbirdModels
 import SwiftUI
 
 struct ArtistContent: View {
@@ -78,7 +78,8 @@ struct ArtistContent: View {
 
                 DetailServicesRow(
                     itemID: artist.id, kind: .artist,
-                    tiedLibraryArtistID: tiedLibraryArtist?.page == artist.id ? tiedLibraryArtist?.libraryArtistID : nil,
+                    tiedLibraryArtistID: tiedLibraryArtist?.page == artist.id
+                        ? tiedLibraryArtist?.libraryArtistID : nil,
                     linksRevision: linksRevision
                 )
                 .foregroundStyle(.secondary)
@@ -171,9 +172,12 @@ struct ArtistContent: View {
         } action: { _, isUnder in
             photoIsUnderStatusBar = isUnder
         }
-        .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.top } action: { inset in
+        .onGeometryChange(for: CGFloat.self) {
+            $0.safeAreaInsets.top
+        } action: { inset in
             topInset = inset
-            let window = UIApplication.shared.connectedScenes.lazy.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first
+            let window = UIApplication.shared.connectedScenes.lazy.compactMap { ($0 as? UIWindowScene)?.keyWindow }
+                .first
             islandInset = min(inset, window?.safeAreaInsets.top ?? inset)
         }
         .task(id: artist.artworkURL) {
@@ -190,7 +194,9 @@ struct ArtistContent: View {
         .background(Color(.systemBackground))
         .navigationTitle(MediaTitleFormatting.artist(artist.name))
         .hiddenNavigationTitle()
-        .toolbarColorScheme(isPhoneLandscape ? nil : headerPalette.map { $0.isDark ? .dark : .light }, for: .navigationBar)
+        .toolbarColorScheme(
+            isPhoneLandscape ? nil : headerPalette.map { $0.isDark ? .dark : .light }, for: .navigationBar
+        )
         .task(id: contrast == .increased ? nil : artist.artworkURL) {
             palette = nil
             guard contrast != .increased else { return }
@@ -244,8 +250,10 @@ struct ArtistContent: View {
                         .frame(width: geometry.size.width, height: geometry.size.height)
                         .mask {
                             VStack(spacing: 0) {
-                                LinearGradient(colors: [slide > 0 ? .clear : .black, .black], startPoint: .top, endPoint: .bottom)
-                                    .frame(height: 40)
+                                LinearGradient(
+                                    colors: [slide > 0 ? .clear : .black, .black], startPoint: .top, endPoint: .bottom
+                                )
+                                .frame(height: 40)
                                 Color.black
                             }
                         }
@@ -295,11 +303,13 @@ struct ArtistContent: View {
     }
 
     private var actions: some View {
-        let layout = dynamicTypeSize.isAccessibilitySize
+        let layout =
+            dynamicTypeSize.isAccessibilitySize
             ? AnyLayout(VStackLayout(spacing: 10))
             : AnyLayout(HStackLayout(spacing: 10))
         // With songs to play; offline, only when one of the artist's songs is on the phone.
-        let canPlay = !((detail?.topSongs.isEmpty ?? true) && (detail?.albums.isEmpty ?? true))
+        let canPlay =
+            !((detail?.topSongs.isEmpty ?? true) && (detail?.albums.isEmpty ?? true))
             && !(onPhone.map { !$0.holds(artist: artist) } ?? false)
         return VStack(spacing: 10) {
             // The pair every page about one thing has (it was a Play capsule alone, with no Shuffle, until 2026-11-30).
@@ -337,9 +347,10 @@ struct ArtistContent: View {
 
     private func latestRelease(_ release: AlbumSummary) -> some View {
         let releaseDetail = latestReleaseDetail?.id == release.id ? latestReleaseDetail : nil
-        let metadata = releaseDetail.map {
-            String(AttributedString(localized: "Album · ^[\($0.songCount) song](inflect: true)").characters)
-        } ?? String(localized: "Album")
+        let metadata =
+            releaseDetail.map {
+                String(AttributedString(localized: "Album · ^[\($0.songCount) song](inflect: true)").characters)
+            } ?? String(localized: "Album")
         return NavigationLink(value: AnyHashable(release)) {
             HStack(spacing: 12) {
                 ArtworkImage(url: release.artworkURL, cornerRadius: SongbirdRadius.coverRow, placeholder: .album)
@@ -367,7 +378,9 @@ struct ArtistContent: View {
         .buttonStyle(.plain)
         .hoverEffect(.highlight, isEnabled: usesTabletLayout)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(ArtistFormatting.releaseHeading(release, detail: releaseDetail, locale: locale)), \(MediaTitleFormatting.album(release.title)), \(metadata)")
+        .accessibilityLabel(
+            "\(ArtistFormatting.releaseHeading(release, detail: releaseDetail, locale: locale)), \(MediaTitleFormatting.album(release.title)), \(metadata)"
+        )
         .accessibilityHint("Open album")
         .prefetchExternalAlbum(id: release.id)
         .offlineDimmed(onPhone.map { !$0.holds(album: release) } ?? false, opening: AnyHashable(release))
@@ -446,7 +459,13 @@ struct ArtistContent: View {
 
             if usesTabletLayout {
                 LazyVGrid(
-                    columns: [GridItem(.adaptive(minimum: dynamicTypeSize.isAccessibilitySize ? 280 : 168, maximum: dynamicTypeSize.isAccessibilitySize ? 400 : 200), spacing: AlbumGrid.columnSpacing, alignment: .top)],
+                    columns: [
+                        GridItem(
+                            .adaptive(
+                                minimum: dynamicTypeSize.isAccessibilitySize ? 280 : 168,
+                                maximum: dynamicTypeSize.isAccessibilitySize ? 400 : 200),
+                            spacing: AlbumGrid.columnSpacing, alignment: .top)
+                    ],
                     alignment: .leading,
                     spacing: AlbumGrid.rowSpacing
                 ) {
@@ -454,9 +473,12 @@ struct ArtistContent: View {
                         NavigationLink(value: AnyHashable(album)) { AlbumTile(album: album) }
                             .buttonStyle(.plain)
                             .albumContextMenu(album)
-                            .accessibilityLabel("\(MediaTitleFormatting.album(album.title)), \(AlbumFormatting.artistAndYear(album))")
+                            .accessibilityLabel(
+                                "\(MediaTitleFormatting.album(album.title)), \(AlbumFormatting.artistAndYear(album))"
+                            )
                             .prefetchExternalAlbum(id: album.id)
-                            .offlineDimmed(onPhone.map { !$0.holds(album: album) } ?? false, opening: AnyHashable(album))
+                            .offlineDimmed(
+                                onPhone.map { !$0.holds(album: album) } ?? false, opening: AnyHashable(album))
                     }
                 }
                 .padding(.horizontal, SongbirdSpacing.page)
@@ -470,14 +492,19 @@ struct ArtistContent: View {
                                     title: MediaTitleFormatting.album(album.title),
                                     caption: album.year.map { String($0) } ?? ""
                                 ) {
-                                    ArtworkImage(url: album.artworkURL, item: album.id, cornerRadius: SongbirdRadius.cover, placeholder: .album)
+                                    ArtworkImage(
+                                        url: album.artworkURL, item: album.id, cornerRadius: SongbirdRadius.cover,
+                                        placeholder: .album)
                                 }
                             }
                             .buttonStyle(.plain)
                             .albumContextMenu(album)
-                            .accessibilityLabel("\(MediaTitleFormatting.album(album.title)), \(AlbumFormatting.artistAndYear(album))")
+                            .accessibilityLabel(
+                                "\(MediaTitleFormatting.album(album.title)), \(AlbumFormatting.artistAndYear(album))"
+                            )
                             .prefetchExternalAlbum(id: album.id)
-                            .offlineDimmed(onPhone.map { !$0.holds(album: album) } ?? false, opening: AnyHashable(album))
+                            .offlineDimmed(
+                                onPhone.map { !$0.holds(album: album) } ?? false, opening: AnyHashable(album))
                         }
                     }
                     .padding(.horizontal, SongbirdSpacing.page)
@@ -519,8 +546,14 @@ private struct ArtistSongRow: View {
         .hoverEffect(.highlight, isEnabled: usesTabletLayout)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(
-            [String(localized: "Top song \(number.formatted(.number.grouping(.never)))", comment: "Position in the artist’s top songs."), MediaTitleFormatting.song(song.track.title), song.isExplicit == true ? String(localized: "Explicit") : nil, albumLine, AlbumFormatting.trackDuration(song.track.duration)]
-                .compactMap { $0 }.joined(separator: ", ")
+            [
+                String(
+                    localized: "Top song \(number.formatted(.number.grouping(.never)))",
+                    comment: "Position in the artist’s top songs."), MediaTitleFormatting.song(song.track.title),
+                song.isExplicit == true ? String(localized: "Explicit") : nil, albumLine,
+                AlbumFormatting.trackDuration(song.track.duration),
+            ]
+            .compactMap { $0 }.joined(separator: ", ")
         )
         .accessibilityHint("Play this song from the artist's top songs")
     }

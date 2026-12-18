@@ -32,10 +32,12 @@ struct SongTintedTheme: ViewModifier {
     }
 
     func body(content: Content) -> some View {
-        let themed = content
+        let themed =
+            content
             .environment(\.allstarrSheetPalette, palette)
             .foregroundStyle(
-                palette.primaryText, palette.primaryText.opacity(secondaryOpacity), palette.primaryText.opacity(tertiaryOpacity)
+                palette.primaryText, palette.primaryText.opacity(secondaryOpacity),
+                palette.primaryText.opacity(tertiaryOpacity)
             )
             .tint(controlTint ?? palette.primaryText)
         Group {
@@ -122,9 +124,12 @@ extension View {
     }
 
     func allstarrSheetPreview() -> some View {
-        modifier(SongTintedTheme(artworkURL: nil, previewPalette: ArtworkPalette(
-            background: Color(red: 0.29, green: 0.06, blue: 0.14),
-            primaryText: .white, secondaryText: .white.opacity(0.65), isDark: true
-        ).nowPlaying))
+        modifier(
+            SongTintedTheme(
+                artworkURL: nil,
+                previewPalette: ArtworkPalette(
+                    background: Color(red: 0.29, green: 0.06, blue: 0.14),
+                    primaryText: .white, secondaryText: .white.opacity(0.65), isDark: true
+                ).nowPlaying))
     }
 }

@@ -1,5 +1,5 @@
-import SongbirdModels
 import Foundation
+import SongbirdModels
 
 /// The field used to order the occurrences in a playlist.
 public enum PlaylistSortOption: String, CaseIterable, Codable, Hashable, Sendable {
@@ -107,7 +107,7 @@ public struct PlaylistSortPreference: Codable, Equatable, Sendable {
         case (nil, nil): .orderedSame
         case (nil, _): .orderedAscending
         case (_, nil): .orderedDescending
-        case let (left?, right?): compare(left, right)
+        case (let left?, let right?): compare(left, right)
         }
     }
 }
@@ -142,7 +142,8 @@ public struct PlaylistEntryCollection: Sendable {
                 self.entries.append(entry)
             }
             if self.dateAddedByEntryID[entry.id] == nil,
-               let date = dateAddedByEntryID[entry.id] {
+                let date = dateAddedByEntryID[entry.id]
+            {
                 self.dateAddedByEntryID[entry.id] = date
             }
         }

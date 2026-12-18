@@ -1,10 +1,11 @@
-import SongbirdModels
 import Foundation
 import HTTPTypes
 import JellyfinAPI
 import OpenAPIRuntime
-@testable import ServerKit
+import SongbirdModels
 import Testing
+
+@testable import ServerKit
 
 @MainActor
 struct PinsTests {
@@ -20,7 +21,10 @@ struct PinsTests {
         #expect(preferences.viewType == "Grid")
         #expect(preferences.sortBy == "SortName")
         let requests = await transport.requests
-        #expect(requests.map(\.operationID) == ["GetDisplayPreferences", "GetDisplayPreferences", "UpdateDisplayPreferences"])
+        #expect(
+            requests.map(\.operationID) == [
+                "GetDisplayPreferences", "GetDisplayPreferences", "UpdateDisplayPreferences",
+            ])
         for request in requests {
             let path = try #require(request.request.path)
             let components = try #require(URLComponents(string: path))
@@ -168,7 +172,9 @@ struct PinsTests {
             deviceId: "test-device", userId: "listener", isAllstarr: false,
             hiddenPlaylistIds: change == "hidden" ? ["another-playlist"] : []
         )
-        store.use(accountID: change == "account" ? UUID() : account, library: JellyfinLibrary(connection: next, transport: transport))
+        store.use(
+            accountID: change == "account" ? UUID() : account,
+            library: JellyfinLibrary(connection: next, transport: transport))
         await store.refresh(force: false)
         #expect(await transport.requests.filter { $0.operationID == "GetDisplayPreferences" }.count == 2)
     }
@@ -239,7 +245,8 @@ struct PinsTests {
         defer { defaults.removePersistentDomain(forName: suite) }
         let account = UUID()
         let cacheKey = "playlists.pins.\(account.uuidString)"
-        defaults.set(Data(#"[{"id":"cached","name":"Playlist cached","songCount":18,"duration":4260}]"#.utf8), forKey: cacheKey)
+        defaults.set(
+            Data(#"[{"id":"cached","name":"Playlist cached","songCount":18,"duration":4260}]"#.utf8), forKey: cacheKey)
         let transport = PinsTransport(ids: "server", available: ["cached", "server"])
         let store = PlaylistPinStore(defaults: defaults)
         store.use(accountID: account, library: JellyfinLibrary(connection: connection(), transport: transport))
@@ -595,7 +602,9 @@ struct PinsTests {
     }
 
     private func connection() -> JellyfinConnection {
-        JellyfinConnection(baseURL: URL(string: "https://music.example")!, authorization: "test-authorization", deviceId: "test-device", userId: "listener", isAllstarr: false)
+        JellyfinConnection(
+            baseURL: URL(string: "https://music.example")!, authorization: "test-authorization",
+            deviceId: "test-device", userId: "listener", isAllstarr: false)
     }
 }
 
@@ -615,9 +624,11 @@ private actor PinsTransport: ClientTransport {
     private var readObserver: CheckedContinuation<Void, Never>?
 
     init(ids: String, available: [String], isOffline: Bool = false, holdsRead: Bool = false, failedWrites: Int = 0) {
-        preferences = .init(viewType: "Grid", sortBy: "SortName", customPrefs: .init(additionalProperties: [
-            "pinnedPlaylists": ids, "anotherSetting": "keep-me", "nullableSetting": nil
-        ]))
+        preferences = .init(
+            viewType: "Grid", sortBy: "SortName",
+            customPrefs: .init(additionalProperties: [
+                "pinnedPlaylists": ids, "anotherSetting": "keep-me", "nullableSetting": nil,
+            ]))
         self.available = available
         self.isOffline = isOffline
         self.holdsRead = holdsRead
@@ -639,7 +650,9 @@ private actor PinsTransport: ClientTransport {
         heldRead = nil
     }
 
-    func send(_ request: HTTPRequest, body: HTTPBody?, baseURL: URL, operationID: String) async throws -> (HTTPResponse, HTTPBody?) {
+    func send(
+        _ request: HTTPRequest, body: HTTPBody?, baseURL: URL, operationID: String
+    ) async throws -> (HTTPResponse, HTTPBody?) {
         requests.append(RecordedRequest(request: request, operationID: operationID))
         if isOffline { throw URLError(.notConnectedToInternet) }
         switch operationID {
@@ -662,7 +675,8 @@ private actor PinsTransport: ClientTransport {
             preferences = try JSONDecoder().decode(Components.Schemas.DisplayPreferencesDto.self, from: data)
             return (HTTPResponse(status: .noContent), nil)
         case "GetItems":
-            let items = available.map { "{\"Id\":\"\($0)\",\"Name\":\"Playlist \($0)\",\"ChildCount\":18}" }.joined(separator: ",")
+            let items = available.map { "{\"Id\":\"\($0)\",\"Name\":\"Playlist \($0)\",\"ChildCount\":18}" }.joined(
+                separator: ",")
             return json(Data("{\"Items\":[\(items)],\"TotalRecordCount\":\(available.count)}".utf8))
         case "MoveItem":
             return (HTTPResponse(status: .noContent), nil)

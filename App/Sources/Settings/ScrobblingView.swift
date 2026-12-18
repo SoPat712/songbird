@@ -23,8 +23,7 @@ struct ScrobblingView: View {
         )
         .task(id: accounts.currentAccountId) {
             guard let id = accounts.currentAccountId else { return }
-            do { try await scrobbling.load(accountID: id) }
-            catch { errorMessage = error.localizedDescription }
+            do { try await scrobbling.load(accountID: id) } catch { errorMessage = error.localizedDescription }
             #if DEBUG
             UITestRouteSession.shared.loaded("settings-scrobbling")
             #endif
@@ -40,10 +39,13 @@ struct ScrobblingView: View {
             showsListenBrainz = false
         }
         .onDisappear { authentication.cancel() }
-        .alert("Couldn't update scrobbling", isPresented: Binding(
-            get: { errorMessage != nil },
-            set: { if !$0 { errorMessage = nil } }
-        )) {
+        .alert(
+            "Couldn't update scrobbling",
+            isPresented: Binding(
+                get: { errorMessage != nil },
+                set: { if !$0 { errorMessage = nil } }
+            )
+        ) {
             Button("OK", role: .cancel) { errorMessage = nil }
         } message: {
             Text(errorMessage ?? String(localized: "Please try again."))
@@ -78,8 +80,9 @@ struct ScrobblingView: View {
         busy = true
         Task {
             defer { busy = false }
-            do { try await scrobbling.disconnect(service, accountID: accountID) }
-            catch { errorMessage = error.localizedDescription }
+            do { try await scrobbling.disconnect(service, accountID: accountID) } catch {
+                errorMessage = error.localizedDescription
+            }
         }
     }
 }
@@ -116,7 +119,8 @@ private struct ScrobblingContent: View {
     }
 
     private func serviceRow(_ service: ScrobblingService) -> some View {
-        let layout = dynamicTypeSize.isAccessibilitySize
+        let layout =
+            dynamicTypeSize.isAccessibilitySize
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
             : AnyLayout(HStackLayout(spacing: 12))
         return layout {
@@ -132,15 +136,16 @@ private struct ScrobblingContent: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             Button(connections[service] == nil ? String(localized: "Connect") : String(localized: "Disconnect")) {
-                if connections[service] == nil { connect(service) }
-                else { disconnect(service) }
+                if connections[service] == nil { connect(service) } else { disconnect(service) }
             }
             .font(.subheadline)
             .contentTransition(.opacity)
             .frame(minWidth: 44, minHeight: 44)
-            .accessibilityLabel(connections[service] == nil
-                ? String(localized: "Connect to \(service.name)")
-                : String(localized: "Disconnect from \(service.name)"))
+            .accessibilityLabel(
+                connections[service] == nil
+                    ? String(localized: "Connect to \(service.name)")
+                    : String(localized: "Disconnect from \(service.name)")
+            )
             .disabled(isBusy)
         }
         .padding(.horizontal, 14)
@@ -188,7 +193,8 @@ private struct ListenBrainzConnectionView: View {
                         Task {
                             defer { isConnecting = false }
                             do {
-                                try await ScrobblingManager.shared.connectListenBrainz(token: token, accountID: accountID)
+                                try await ScrobblingManager.shared.connectListenBrainz(
+                                    token: token, accountID: accountID)
                                 token = ""
                                 dismiss()
                             } catch {
@@ -217,8 +223,11 @@ private struct ListenBrainzConnectionView: View {
             .hiddenNavigationTitle()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { token = ""; dismiss() }
-                        .accessibilityLabel("Cancel ListenBrainz connection")
+                    Button("Cancel") {
+                        token = ""
+                        dismiss()
+                    }
+                    .accessibilityLabel("Cancel ListenBrainz connection")
                 }
             }
             .tint(SongbirdColor.accent)
@@ -236,10 +245,12 @@ private final class LastFMAuthentication: NSObject, ASWebAuthenticationPresentat
 
     func authorize(_ configuration: LastFMConfiguration) async throws -> String {
         cancel()
-        guard let window = UIApplication.shared.connectedScenes
-            .compactMap({ $0 as? UIWindowScene })
-            .filter({ $0.activationState == .foregroundActive })
-            .flatMap(\.windows).first(where: \.isKeyWindow) else {
+        guard
+            let window = UIApplication.shared.connectedScenes
+                .compactMap({ $0 as? UIWindowScene })
+                .filter({ $0.activationState == .foregroundActive })
+                .flatMap(\.windows).first(where: \.isKeyWindow)
+        else {
             throw URLError(.cannotLoadFromNetwork)
         }
         self.window = window
@@ -252,7 +263,8 @@ private final class LastFMAuthentication: NSObject, ASWebAuthenticationPresentat
         }
         return try await withCheckedThrowingContinuation { continuation in
             self.continuation = continuation
-            let session = ASWebAuthenticationSession(url: url, callbackURLScheme: "songbird") { [weak self] url, error in
+            let session = ASWebAuthenticationSession(url: url, callbackURLScheme: "songbird") {
+                [weak self] url, error in
                 Task { @MainActor [weak self] in
                     self?.complete(url: url, error: error, state: state)
                 }
@@ -283,9 +295,10 @@ private final class LastFMAuthentication: NSObject, ASWebAuthenticationPresentat
             return
         }
         guard let url, url.scheme == "songbird", url.host == "lastfm-auth",
-              let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems,
-              items.first(where: { $0.name == "state" })?.value == state,
-              let token = items.first(where: { $0.name == "token" })?.value, !token.isEmpty else {
+            let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems,
+            items.first(where: { $0.name == "state" })?.value == state,
+            let token = items.first(where: { $0.name == "token" })?.value, !token.isEmpty
+        else {
             finish(.failure(URLError(.userAuthenticationRequired)))
             return
         }

@@ -50,7 +50,8 @@ final class PhoneHitchTests: XCTestCase {
         measure(metrics: [XCTHitchMetric(application: app)], options: options()) {
             app.launch()
             Thread.sleep(forTimeInterval: settle)
-            let list = app.collectionViews.firstMatch.exists ? app.collectionViews.firstMatch : app.scrollViews.firstMatch
+            let list =
+                app.collectionViews.firstMatch.exists ? app.collectionViews.firstMatch : app.scrollViews.firstMatch
             // Something of the system's over the app takes the touch meant for it: nothing is touched unless the
             // app's own list can be.
             guard list.exists, list.isHittable else {

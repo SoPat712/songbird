@@ -187,8 +187,7 @@ public final class DemucsSpectrogram {
 
         func sample(_ input: UnsafeBufferPointer<Float>, at position: Int) -> Float {
             var index = position - reflectLeft
-            if index < 0 { index = -index }
-            else if index >= augmentedLength { index = 2 * augmentedLength - 2 - index }
+            if index < 0 { index = -index } else if index >= augmentedLength { index = 2 * augmentedLength - 2 - index }
             index -= extraLeft
             return (0..<length).contains(index) ? input[index] : 0
         }

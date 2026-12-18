@@ -42,17 +42,20 @@ struct QueueListOrder {
         var items: [Item] = []
         if !queue.history.isEmpty {
             items.append(Item(section: nil, entry: nil, index: 0))
-            items.append(contentsOf: queue.history.enumerated().map { Item(section: nil, entry: $0.element, index: $0.offset) })
+            items.append(
+                contentsOf: queue.history.enumerated().map { Item(section: nil, entry: $0.element, index: $0.offset) })
         }
         for (section, entries) in [
             (PlayQueue.Section.playingNext, queue.playingNext),
             (.continuePlaying, queue.continuePlaying),
-            (.autoplay, autoplayRows)
+            (.autoplay, autoplayRows),
         ] where section != .autoplay || showsAutoplay {
             items.append(Item(section: section, entry: nil, index: 0))
-            items.append(contentsOf: entries.enumerated().map { Item(section: section, entry: $0.element, index: $0.offset) })
+            items.append(
+                contentsOf: entries.enumerated().map { Item(section: section, entry: $0.element, index: $0.offset) })
             if section == .autoplay, queue.isAutoplayOn, isLoadingAutoplay {
-                items.append(Item(section: .autoplay, entry: nil, index: entries.count, presentationID: .autoplayLoading))
+                items.append(
+                    Item(section: .autoplay, entry: nil, index: entries.count, presentationID: .autoplayLoading))
             }
         }
         self.items = items
@@ -76,10 +79,11 @@ struct QueueListOrder {
             card.presentationID = .nextCard
             result.append(card)
         }
-        result.append(contentsOf: remaining.filter { item in
-            guard let section = item.section else { return false }
-            return item.entry != nil || populated.contains(section)
-        })
+        result.append(
+            contentsOf: remaining.filter { item in
+                guard let section = item.section else { return false }
+                return item.entry != nil || populated.contains(section)
+            })
         return result
     }
 
@@ -87,12 +91,14 @@ struct QueueListOrder {
     func moves(fromNextCardOrder finalOrder: [ID]) -> [Move] {
         let displayed = nextCardItems.map(\.id)
         guard finalOrder.count == displayed.count,
-              Set(finalOrder).count == finalOrder.count,
-              Set(finalOrder) == Set(displayed),
-              let label = displayed.firstIndex(of: .afterThat) else { return [] }
+            Set(finalOrder).count == finalOrder.count,
+            Set(finalOrder) == Set(displayed),
+            let label = displayed.firstIndex(of: .afterThat)
+        else { return [] }
         // A song dropped between the label and the card goes in front of the card's song: first in Playing Next.
         if let card = finalOrder.firstIndex(of: .nextCard), let dropLabel = finalOrder.firstIndex(of: .afterThat),
-           dropLabel < card {
+            dropLabel < card
+        {
             let lifted = finalOrder[(dropLabel + 1)..<card].compactMap { id -> UUID? in
                 if case .entry(let entryID) = id { return entryID }
                 return nil
@@ -135,13 +141,15 @@ struct QueueListOrder {
 
     /// Converts List's insertion offset to indices after removal, as required by `PlayQueue.move`.
     func moves(from source: IndexSet, to destination: Int) -> [Move] {
-        let source = IndexSet(source.filter { items.indices.contains($0) && items[$0].section != nil && items[$0].entry != nil })
+        let source = IndexSet(
+            source.filter { items.indices.contains($0) && items[$0].section != nil && items[$0].entry != nil })
         let moving = source.compactMap { items.indices.contains($0) ? items[$0].entry : nil }
         guard !moving.isEmpty else { return [] }
         let remaining = items.enumerated().filter { !source.contains($0.offset) }.map(\.element)
         let insertion = min(max(0, destination - source.filter { $0 < destination }.count), remaining.count)
         guard let section = remaining.prefix(insertion).last(where: { $0.entry == nil })?.section else { return [] }
-        let anchor = remaining.dropFirst(insertion).first(where: { $0.section == section && $0.entry != nil })?.entry?.id
+        let anchor = remaining.dropFirst(insertion).first(where: { $0.section == section && $0.entry != nil })?.entry?
+            .id
         var sections: [PlayQueue.Section: [UUID]] = [:]
         for item in items {
             if let section = item.section, let entry = item.entry { sections[section, default: []].append(entry.id) }
@@ -163,11 +171,12 @@ struct QueueListOrder {
     func moves(to finalOrder: [ID]) -> [Move] {
         let originalOrder = items.map(\.id)
         guard finalOrder.count == originalOrder.count,
-              Set(finalOrder).count == finalOrder.count,
-              Set(finalOrder) == Set(originalOrder),
-              let firstUpcoming = originalOrder.firstIndex(of: .header(.playingNext)),
-              finalOrder.prefix(firstUpcoming) == originalOrder.prefix(firstUpcoming),
-              finalOrder[firstUpcoming] == .header(.playingNext) else { return [] }
+            Set(finalOrder).count == finalOrder.count,
+            Set(finalOrder) == Set(originalOrder),
+            let firstUpcoming = originalOrder.firstIndex(of: .header(.playingNext)),
+            finalOrder.prefix(firstUpcoming) == originalOrder.prefix(firstUpcoming),
+            finalOrder[firstUpcoming] == .header(.playingNext)
+        else { return [] }
 
         let headers: ([ID]) -> [ID] = { order in
             order.filter {
@@ -231,7 +240,9 @@ struct QueueListOrder {
                 moves.append(Move(entryID: entryID, section: section, index: index))
             }
         }
-        guard sectionOrder.allSatisfy({ sections[$0, default: []] == finalSections[$0, default: []] }) else { return [] }
+        guard sectionOrder.allSatisfy({ sections[$0, default: []] == finalSections[$0, default: []] }) else {
+            return []
+        }
         return moves
     }
 }
@@ -315,8 +326,9 @@ enum QueueSnap {
     /// the last songs could never be scrolled into view. Nil leaves the scroll alone.
     static func rest(target: CGFloat, speed: CGFloat, stops: [CGFloat], limit: CGFloat, reach: CGFloat) -> CGFloat? {
         guard abs(speed) < freeSpeed,
-              let nearest = stops.filter({ $0 <= limit + 0.5 }).min(by: { abs($0 - target) < abs($1 - target) }),
-              abs(nearest - target) <= reach, abs(nearest - target) < abs(limit - target) else { return nil }
+            let nearest = stops.filter({ $0 <= limit + 0.5 }).min(by: { abs($0 - target) < abs($1 - target) }),
+            abs(nearest - target) <= reach, abs(nearest - target) < abs(limit - target)
+        else { return nil }
         return nearest
     }
 }

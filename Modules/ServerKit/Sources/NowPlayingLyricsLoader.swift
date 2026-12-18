@@ -1,7 +1,7 @@
-import SongbirdModels
 import Foundation
 import LyricsKit
 import Observation
+import SongbirdModels
 
 /// The song, effective selection and cache revisions displayed by Now Playing.
 public struct NowPlayingLyricsRequest: Hashable {
@@ -68,7 +68,8 @@ public final class NowPlayingLyricsLoader {
     /// The request the server lookup on its way was started for.
     @ObservationIgnored private var lookup: NowPlayingLyricsRequest?
     private let cached: @MainActor (NowPlayingLyricsRequest, LyricsPrefetcher?) -> LyricsCacheEntry?
-    private let loader: @MainActor (NowPlayingLyricsRequest, JellyfinConnection, LyricsPrefetcher?) async throws -> Lyrics?
+    private let loader:
+        @MainActor (NowPlayingLyricsRequest, JellyfinConnection, LyricsPrefetcher?) async throws -> Lyrics?
     /// The lyrics last shown for the request's song, kept on disk so they show at once after a relaunch.
     private let stored: (@MainActor (NowPlayingLyricsRequest) async -> Lyrics?)?
     /// How long a lookup without a connection waits before its next try, by the number of tries so far.
@@ -84,7 +85,7 @@ public final class NowPlayingLyricsLoader {
 
     /// The lyrics currently available to readers, including during refreshes.
     public var lyrics: Lyrics? {
-        if case let .showing(lyrics, _) = state { return lyrics }
+        if case .showing(let lyrics, _) = state { return lyrics }
         return nil
     }
 
@@ -99,49 +100,61 @@ public final class NowPlayingLyricsLoader {
 
     /// Uses the shared prefetch cache, falling back to a direct server lookup.
     public convenience init() {
-        self.init(cached: { request, prefetcher in
-            guard let itemId = request.itemId else { return nil }
-            return prefetcher?.cachedLyrics(
-                itemId: itemId, allstarrRich: request.allstarrRich, selection: request.selection
-            )
-        }, loader: { request, connection, prefetcher in
-            guard let itemId = request.itemId else { return nil }
-            if let prefetcher {
-                return try await prefetcher.lyrics(
+        self.init(
+            cached: { request, prefetcher in
+                guard let itemId = request.itemId else { return nil }
+                return prefetcher?.cachedLyrics(
                     itemId: itemId, allstarrRich: request.allstarrRich, selection: request.selection
                 )
-            }
-            if request.allstarrRich,
-               let snapshot = await AllstarrNowPlayingLoader.shared.snapshot(for: itemId, connection: connection),
-               request.selection == nil || request.selection == snapshot.sources?.chosen {
-                if let lyrics = snapshot.lyrics { return lyrics }
-                if snapshot.hasLyrics {
-                    return try await connection.musicLibrary.lyrics(itemId: itemId, allstarrRich: false)
+            },
+            loader: { request, connection, prefetcher in
+                guard let itemId = request.itemId else { return nil }
+                if let prefetcher {
+                    return try await prefetcher.lyrics(
+                        itemId: itemId, allstarrRich: request.allstarrRich, selection: request.selection
+                    )
                 }
-            }
-            return try await connection.musicLibrary.lyrics(
-                itemId: itemId, allstarrRich: request.allstarrRich
-            )
-        }, stored: { request in
-            guard let accountId = request.source.accountId, let key = NowPlayingLyricsLoader.storedKey(request) else { return nil }
-            if let saved = await ResponseCache.shared.load(Lyrics.self, accountID: accountId, key: key) { return saved }
-            // Failing the copy saved for this very choice: the one kept with the song's download, which is there
-            // for a song that was never played while the server answered.
-            guard let itemId = request.itemId else { return nil }
-            return await DownloadedLyrics.lyrics(itemId: itemId, accountId: accountId)
-        }, store: { lyrics, request in
-            guard let accountId = request.source.accountId, let key = NowPlayingLyricsLoader.storedKey(request) else { return }
-            try? await ResponseCache.shared.save(lyrics, accountID: accountId, key: key)
-            // A downloaded song's lyrics are also kept where iOS doesn't clear them, the newest shown each time.
-            if request.isDownloaded, let itemId = request.itemId {
-                await DownloadedLyrics.keep(lyrics, itemId: itemId, accountId: accountId)
-            }
-        })
+                if request.allstarrRich,
+                    let snapshot = await AllstarrNowPlayingLoader.shared.snapshot(for: itemId, connection: connection),
+                    request.selection == nil || request.selection == snapshot.sources?.chosen
+                {
+                    if let lyrics = snapshot.lyrics { return lyrics }
+                    if snapshot.hasLyrics {
+                        return try await connection.musicLibrary.lyrics(itemId: itemId, allstarrRich: false)
+                    }
+                }
+                return try await connection.musicLibrary.lyrics(
+                    itemId: itemId, allstarrRich: request.allstarrRich
+                )
+            },
+            stored: { request in
+                guard let accountId = request.source.accountId, let key = NowPlayingLyricsLoader.storedKey(request)
+                else { return nil }
+                if let saved = await ResponseCache.shared.load(Lyrics.self, accountID: accountId, key: key) {
+                    return saved
+                }
+                // Failing the copy saved for this very choice: the one kept with the song's download, which is there
+                // for a song that was never played while the server answered.
+                guard let itemId = request.itemId else { return nil }
+                return await DownloadedLyrics.lyrics(itemId: itemId, accountId: accountId)
+            },
+            store: { lyrics, request in
+                guard let accountId = request.source.accountId, let key = NowPlayingLyricsLoader.storedKey(request)
+                else { return }
+                try? await ResponseCache.shared.save(lyrics, accountID: accountId, key: key)
+                // A downloaded song's lyrics are also kept where iOS doesn't clear them, the newest shown each time.
+                if request.isDownloaded, let itemId = request.itemId {
+                    await DownloadedLyrics.keep(lyrics, itemId: itemId, accountId: accountId)
+                }
+            })
     }
 
     init(
-        cached: @escaping @MainActor (NowPlayingLyricsRequest, LyricsPrefetcher?) -> LyricsCacheEntry? = { _, _ in nil },
-        loader: @escaping @MainActor (NowPlayingLyricsRequest, JellyfinConnection, LyricsPrefetcher?) async throws -> Lyrics?,
+        cached: @escaping @MainActor (NowPlayingLyricsRequest, LyricsPrefetcher?) -> LyricsCacheEntry? = { _, _ in nil
+        },
+        loader:
+            @escaping @MainActor (NowPlayingLyricsRequest, JellyfinConnection, LyricsPrefetcher?) async throws ->
+            Lyrics?,
         stored: (@MainActor (NowPlayingLyricsRequest) async -> Lyrics?)? = nil,
         store: @escaping @MainActor (Lyrics, NowPlayingLyricsRequest) async -> Void = { _, _ in },
         retryDelay: @escaping @Sendable (Int) -> Duration = NowPlayingLyricsLoader.retryDelay
@@ -177,11 +190,13 @@ public final class NowPlayingLyricsLoader {
         // A lookup on its way keeps going when only the choice it couldn't know yet arrives, or when the cache
         // moved on without dropping it: its answer is current, and cancelling it would send the same request again.
         if let lookup, loadTask != nil, lookup.continues(into: request),
-           prefetcher.map({ lookup.isLoading(in: $0) }) ?? true {
+            prefetcher.map({ lookup.isLoading(in: $0) }) ?? true
+        {
             self.request = request
             return
         }
-        let changesSong = self.request?.itemId != request.itemId
+        let changesSong =
+            self.request?.itemId != request.itemId
             || self.request?.source.accountId != request.source.accountId
             || self.request?.source.address != request.source.address
             || self.request?.source.userId != request.source.userId
@@ -219,7 +234,13 @@ public final class NowPlayingLyricsLoader {
                 let saved = await stored(request)
                 guard let self, self.loadId == id, !Task.isCancelled else { return }
                 self.loadTask = nil
-                if let saved { self.finish(saved) } else if request.isOffline { self.waitForConnection() } else { self.fail() }
+                if let saved {
+                    self.finish(saved)
+                } else if request.isOffline {
+                    self.waitForConnection()
+                } else {
+                    self.fail()
+                }
             }
             return
         }
@@ -311,17 +332,17 @@ public final class NowPlayingLyricsLoader {
     }
 }
 
-private extension NowPlayingLyricsRequest {
+extension NowPlayingLyricsRequest {
     /// Whether this request's lookup also answers `next`: the same song, source and route, where only the cache
     /// revision moved or the choice this lookup couldn't know yet arrived.
-    func continues(into next: NowPlayingLyricsRequest) -> Bool {
+    fileprivate func continues(into next: NowPlayingLyricsRequest) -> Bool {
         itemId == next.itemId && source == next.source && allstarrRich == next.allstarrRich
             && generation == next.generation && isOffline == next.isOffline && isDownloaded == next.isDownloaded
             && (selection == nil || selection == next.selection)
     }
 
     /// Whether the prefetcher still has this request's lookup on its way; an invalidation drops it.
-    @MainActor func isLoading(in prefetcher: LyricsPrefetcher) -> Bool {
+    @MainActor fileprivate func isLoading(in prefetcher: LyricsPrefetcher) -> Bool {
         guard let itemId else { return false }
         return prefetcher.isLoading(itemId: itemId, allstarrRich: allstarrRich, selection: selection)
     }

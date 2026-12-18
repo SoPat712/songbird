@@ -28,7 +28,8 @@ actor JellyfinReadCache {
             isAllstarr = connection.isAllstarr
             securityPolicy = connection.securityPolicy
             if let transport {
-                self.transport = type(of: transport) is AnyObject.Type
+                self.transport =
+                    type(of: transport) is AnyObject.Type
                     ? .object(TransportObject(value: transport)) : .instance(UUID())
             } else {
                 self.transport = .shared

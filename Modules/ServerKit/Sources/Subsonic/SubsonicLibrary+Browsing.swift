@@ -2,9 +2,9 @@ import Foundation
 import SongbirdModels
 import SubsonicAPI
 
-public extension SubsonicLibrary {
+extension SubsonicLibrary {
     /// Returns albums in the requested server order with a continuation estimate when totals are absent.
-    func albums(
+    public func albums(
         sort: AlbumSort = .recentlyAdded, startIndex: Int, limit: Int
     ) async throws -> (albums: [AlbumSummary], total: Int) {
         try validatePage(startIndex: startIndex, limit: limit)
@@ -29,7 +29,7 @@ public extension SubsonicLibrary {
     }
 
     /// Loads an album's songs, audio metadata and optional other releases by its artist.
-    func album(id: String, includesMoreFromArtist: Bool = true) async throws -> AlbumDetail {
+    public func album(id: String, includesMoreFromArtist: Bool = true) async throws -> AlbumDetail {
         try await prepare()
         let value = try await client.getAlbum(id: id)
         let songs = (value.song ?? []).sorted(by: Self.albumSongOrder)
@@ -49,14 +49,14 @@ public extension SubsonicLibrary {
     }
 
     /// Loads other albums by the album's artist, newest first.
-    func moreFromArtist(ofAlbum id: String) async throws -> [AlbumSummary] {
+    public func moreFromArtist(ofAlbum id: String) async throws -> [AlbumSummary] {
         try await prepare()
         let album = try await client.getAlbum(id: id)
         return try await otherAlbums(album)
     }
 
     /// Returns artists, sorting recently added artists by their newest library album when requested.
-    func artists(
+    public func artists(
         sort: ArtistSort = .name, startIndex: Int, limit: Int
     ) async throws -> (artists: [ArtistSummary], total: Int) {
         try validatePage(startIndex: startIndex, limit: limit)
@@ -80,13 +80,13 @@ public extension SubsonicLibrary {
     }
 
     /// Loads an artist's identity and cover art without fetching every album's songs.
-    func artistSummary(id: String) async throws -> ArtistSummary {
+    public func artistSummary(id: String) async throws -> ArtistSummary {
         try await prepare()
         return artistSummary(try await client.getArtist(id: id))
     }
 
     /// Loads an artist's releases and top songs, falling back to their library play counts.
-    func artist(id: String) async throws -> ArtistDetail {
+    public func artist(id: String) async throws -> ArtistDetail {
         try await prepare()
         let value = try await client.getArtist(id: id)
         var releases = sortedAlbums(value.album ?? [], sort: .year)
@@ -98,7 +98,7 @@ public extension SubsonicLibrary {
         if SubsonicConnection.apiVersion(connection.serverCapabilities?.apiVersion ?? "", atLeast: 1, 13) {
             do {
                 songs = try await client.getTopSongs(artist: value.name, count: 50)
-            } catch where Self.isUnavailable(error) {}
+            } catch  where Self.isUnavailable(error) {}
         }
         if !songs.isEmpty, !connection.musicFolderIds.isEmpty {
             let allowed = Set(try await allSongs().map(\.id))
@@ -120,7 +120,7 @@ public extension SubsonicLibrary {
     }
 
     /// Returns a sorted song page; catalog paging supplies exact totals despite Subsonic omitting them.
-    func songs(
+    public func songs(
         sort: SongSort = .title, startIndex: Int, limit: Int
     ) async throws -> (songs: [LibraryTrack], total: Int) {
         try validatePage(startIndex: startIndex, limit: limit)
@@ -130,7 +130,7 @@ public extension SubsonicLibrary {
     }
 
     /// Loads original audio properties, replay gain and contributor credits for one song.
-    func songDetail(id: String) async throws -> SongDetail {
+    public func songDetail(id: String) async throws -> SongDetail {
         try await prepare()
         let song = try await client.getSong(id: id)
         let mapped = libraryTrack(song)
@@ -142,14 +142,15 @@ public extension SubsonicLibrary {
             song: mapped, albumTitle: song.album, year: song.year, quality: audioQuality(song),
             lastPlayed: song.played, credits: credits, genres: Self.genres(song.genres, fallback: song.genre),
             tags: song.moods ?? [], trackNumber: song.track, discNumber: song.discNumber,
-            duration: mapped.track.duration, bitrate: mapped.track.bitrate, fileSize: song.size.flatMap { Int64(exactly: $0) },
+            duration: mapped.track.duration, bitrate: mapped.track.bitrate,
+            fileSize: song.size.flatMap { Int64(exactly: $0) },
             channels: song.channelCount, loudness: mapped.track.trackGain.map(SongDetail.Loudness.gain),
             dateAdded: song.created, isrc: song.isrc?.first
         )
     }
 
     /// Starts a shuffle's deterministic catalog continuation in the selected sort order.
-    func shuffleStart(
+    public func shuffleStart(
         sort: SongSort = .title, limit: Int = 200
     ) async throws -> (songs: [LibraryTrack], total: Int, nextStartIndex: Int) {
         let value = try await songs(sort: sort, startIndex: 0, limit: limit)
@@ -157,7 +158,8 @@ public extension SubsonicLibrary {
     }
 
     /// Returns an artist's songs in album, disc and track order, preserving the selected folder scope.
-    func artistSongs(id: String, startIndex: Int, limit: Int) async throws -> (songs: [LibraryTrack], total: Int) {
+    public func artistSongs(id: String, startIndex: Int, limit: Int) async throws -> (songs: [LibraryTrack], total: Int)
+    {
         try validatePage(startIndex: startIndex, limit: limit)
         try await prepare()
         let artist = try await client.getArtist(id: id)
@@ -166,10 +168,10 @@ public extension SubsonicLibrary {
     }
 
     /// Reports that Subsonic has no server-side title offset lookup.
-    func songOffset(before letter: String) async throws -> Int { throw SongOffsetError.unavailable }
+    public func songOffset(before letter: String) async throws -> Int { throw SongOffsetError.unavailable }
 
     /// Counts songs in title bounds within the selected music folders.
-    func musicLibrarySongCount(before: String?, atOrAfter: String?) async throws -> Int {
+    public func musicLibrarySongCount(before: String?, atOrAfter: String?) async throws -> Int {
         try await prepare()
         return try await allSongs().filter { song in
             let title = song.sortName ?? song.title
@@ -179,7 +181,7 @@ public extension SubsonicLibrary {
     }
 
     /// Returns matching genre names, restricting them to selected folders when necessary.
-    func musicGenres(matching term: String, limit: Int = 20) async throws -> [String] {
+    public func musicGenres(matching term: String, limit: Int = 20) async throws -> [String] {
         guard limit > 0 else { return [] }
         try await prepare()
         let names: [String]
@@ -193,7 +195,7 @@ public extension SubsonicLibrary {
     }
 
     /// Returns songs tagged with a genre, paging through each selected folder.
-    func genreSongs(named genre: String, limit: Int = 200) async throws -> [LibraryTrack] {
+    public func genreSongs(named genre: String, limit: Int = 200) async throws -> [LibraryTrack] {
         guard limit > 0 else { return [] }
         try await prepare()
         var values: [Song] = []
@@ -216,12 +218,14 @@ public extension SubsonicLibrary {
     }
 
     /// Returns a decade's albums, newest first.
-    func albums(in decade: Decade, startIndex: Int, limit: Int) async throws -> (albums: [AlbumSummary], total: Int) {
+    public func albums(
+        in decade: Decade, startIndex: Int, limit: Int
+    ) async throws -> (albums: [AlbumSummary], total: Int) {
         try await albums(in: decade, sort: .newest, startIndex: startIndex, limit: limit)
     }
 
     /// Returns a decade's albums in the selected year or title order.
-    func albums(
+    public func albums(
         in decade: Decade, sort: MusicDecadeAlbumSort, startIndex: Int, limit: Int
     ) async throws -> (albums: [AlbumSummary], total: Int) {
         try validatePage(startIndex: startIndex, limit: limit)
@@ -240,13 +244,13 @@ public extension SubsonicLibrary {
     }
 
     /// Lists the server's selectable music folders in server order.
-    func musicLibraries() async throws -> [MusicLibrary] {
+    public func musicLibraries() async throws -> [MusicLibrary] {
         try await prepare()
         return try await client.getMusicFolders().map { MusicLibrary(id: $0.id, name: $0.name ?? "") }
     }
 
     /// Loads overview sections independently so one unavailable endpoint does not hide other sections.
-    func libraryOverview() async -> LibraryOverviewSections {
+    public func libraryOverview() async -> LibraryOverviewSections {
         async let songs = try? allSongs().count
         async let albums = try? allAlbums().count
         async let artists = try? allArtists().count
@@ -254,23 +258,25 @@ public extension SubsonicLibrary {
         async let saved = try? favoriteSongs(startIndex: 0, limit: 1).total
         async let recent = try? self.albums(sort: .recentlyAdded, startIndex: 0, limit: 6).albums
         return await LibraryOverviewSections(
-            counts: LibraryCategoryCounts(songs: songs, albums: albums, playlists: lists, artists: artists, savedSongs: saved),
+            counts: LibraryCategoryCounts(
+                songs: songs, albums: albums, playlists: lists, artists: artists, savedSongs: saved),
             recentlyAdded: recent
         )
     }
 
     /// Loads landing counts and recent stars independently.
-    func libraryLanding(limit: Int = 2) async -> LibraryLandingSections {
+    public func libraryLanding(limit: Int = 2) async -> LibraryLandingSections {
         async let songs = try? allSongs().count
         async let albums = try? allAlbums().count
         async let lists = try? playlists().count
         async let saved = try? recentlySaved(limit: limit)
         let favorites = await saved
-        return await LibraryLandingSections(songs: songs, albums: albums, playlists: lists, saved: favorites, hasSavedError: favorites == nil)
+        return await LibraryLandingSections(
+            songs: songs, albums: albums, playlists: lists, saved: favorites, hasSavedError: favorites == nil)
     }
 
     /// Counts catalog records using paged ID3 lists because Subsonic supplies no count endpoint.
-    func libraryCounts() async throws -> (songs: Int, albums: Int, playlists: Int) {
+    public func libraryCounts() async throws -> (songs: Int, albums: Int, playlists: Int) {
         try await prepare()
         async let songs = allSongs().count
         async let albums = allAlbums().count
@@ -290,9 +296,11 @@ extension SubsonicLibrary {
                     var seen: Set<String> = []
                     while true {
                         try Task.checkCancellation()
-                        let batch = try await client.search3(
-                            "", artistCount: 0, albumCount: 0, songCount: 500, songOffset: offset, musicFolderId: folder
-                        ).song ?? []
+                        let batch =
+                            try await client.search3(
+                                "", artistCount: 0, albumCount: 0, songCount: 500, songOffset: offset,
+                                musicFolderId: folder
+                            ).song ?? []
                         let previous = seen.count
                         seen.formUnion(batch.map(\.id))
                         guard batch.isEmpty || seen.count > previous else { throw URLError(.cannotParseResponse) }
@@ -302,7 +310,7 @@ extension SubsonicLibrary {
                     }
                 }
                 return values.filter { $0.isDir != true && $0.isVideo != true }
-            } catch where Self.emptySearchUnavailable(error) {
+            } catch  where Self.emptySearchUnavailable(error) {
                 var values: [Song] = []
                 for album in try await allAlbums() {
                     try Task.checkCancellation()
@@ -369,8 +377,7 @@ extension SubsonicLibrary {
         guard let artistID = album.artistId else { return [] }
         let values = try await client.getArtist(id: artistID).album ?? []
         let selected: Set<String>?
-        if connection.musicFolderIds.isEmpty { selected = nil }
-        else { selected = Set(try await allAlbums().map(\.id)) }
+        if connection.musicFolderIds.isEmpty { selected = nil } else { selected = Set(try await allAlbums().map(\.id)) }
         return sortedAlbums(values, sort: .year).filter { $0.id != album.id && (selected?.contains($0.id) ?? true) }
             .prefix(10).map(albumSummary)
     }
@@ -381,7 +388,8 @@ extension SubsonicLibrary {
             case .recentlyAdded:
                 if $0.created != $1.created { return ($0.created ?? .distantPast) > ($1.created ?? .distantPast) }
             case .artist:
-                let order = ($0.displayArtist ?? $0.artist ?? "").localizedStandardCompare($1.displayArtist ?? $1.artist ?? "")
+                let order = ($0.displayArtist ?? $0.artist ?? "").localizedStandardCompare(
+                    $1.displayArtist ?? $1.artist ?? "")
                 if order != .orderedSame { return order == .orderedAscending }
             case .year:
                 let left = $0.year ?? $0.releaseDate?.year ?? 0
@@ -415,7 +423,8 @@ extension SubsonicLibrary {
     static func songOrder(_ lhs: Song, _ rhs: Song, sort: SongSort) -> Bool {
         switch sort {
         case .artist:
-            let order = (lhs.displayArtist ?? lhs.artist ?? "").localizedStandardCompare(rhs.displayArtist ?? rhs.artist ?? "")
+            let order = (lhs.displayArtist ?? lhs.artist ?? "").localizedStandardCompare(
+                rhs.displayArtist ?? rhs.artist ?? "")
             if order != .orderedSame { return order == .orderedAscending }
         case .album:
             let order = (lhs.album ?? "").localizedStandardCompare(rhs.album ?? "")

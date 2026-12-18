@@ -1,8 +1,9 @@
-import SongbirdModels
 import Foundation
+import SongbirdModels
+import Testing
+
 @testable import PlaybackEngine
 @testable import Player
-import Testing
 
 @Suite(.patientLimit)
 @MainActor

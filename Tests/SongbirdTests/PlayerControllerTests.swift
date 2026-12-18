@@ -1,11 +1,12 @@
-import SongbirdModels
 import AVFAudio
 import Foundation
 import Persistence
+import ServerKit
+import SongbirdModels
+import Testing
+
 @testable import PlaybackEngine
 @testable import Player
-import ServerKit
-import Testing
 
 @Suite(.serialized, .patientLimit)
 @MainActor
@@ -15,7 +16,9 @@ struct PlayerControllerTests {
     }
 
     private func specifications(_ tracks: [PlayableTrack]) -> [String: PlayerTestSourceSpec] {
-        Dictionary(tracks.map { ($0.id, PlayerTestSourceSpec(seconds: $0.duration ?? 20)) }, uniquingKeysWith: { first, _ in first })
+        Dictionary(
+            tracks.map { ($0.id, PlayerTestSourceSpec(seconds: $0.duration ?? 20)) },
+            uniquingKeysWith: { first, _ in first })
     }
 
     @Test func startsAtTheSelectedAlbumSongAndAdvancesBothQueues() async throws {
@@ -45,7 +48,8 @@ struct PlayerControllerTests {
         let tracks = [track("first"), track("second"), track("third"), track("queued"), track("searched")]
         let harness = PlayerTestHarness(specifications: specifications(tracks), database: try .makeInMemory())
         defer { harness.audio.stop() }
-        harness.controller.play(Array(tracks.prefix(3)), context: QueueContext(kind: .album, id: "album", title: "Album"))
+        harness.controller.play(
+            Array(tracks.prefix(3)), context: QueueContext(kind: .album, id: "album", title: "Album"))
         try await harness.audio.prepareForRendering()
         harness.controller.playNext([tracks[3]])
 
@@ -66,7 +70,8 @@ struct PlayerControllerTests {
         let tracks = [track("first"), track("second"), track("searched")]
         let harness = PlayerTestHarness(specifications: specifications(tracks), database: try .makeInMemory())
         defer { harness.audio.stop() }
-        harness.controller.play(Array(tracks.prefix(2)), context: QueueContext(kind: .album, id: "album", title: "Album"))
+        harness.controller.play(
+            Array(tracks.prefix(2)), context: QueueContext(kind: .album, id: "album", title: "Album"))
         try await harness.audio.prepareForRendering()
         harness.controller.pause()
         #expect(!harness.controller.isPlaying)
@@ -238,13 +243,17 @@ struct PlayerControllerTests {
         #expect(first.audio.settings == playback)
         await first.controller.flushPersistence()
         #expect(try database.setting(PlaybackSettings.self, forKey: "playback.\(accountId.uuidString)") == playback)
-        #expect(try database.setting(StreamingQualitySettings.self, forKey: "streamingQuality.\(accountId.uuidString)") == quality)
+        #expect(
+            try database.setting(StreamingQualitySettings.self, forKey: "streamingQuality.\(accountId.uuidString)")
+                == quality)
         let second = PlayerTestHarness(specifications: [:], database: database, accountId: accountId)
         #expect(second.controller.playbackSettings == playback)
         #expect(second.audio.settings == playback)
         #expect(second.controller.qualitySettings == quality)
         try database.setSetting(nil as StreamingQualitySettings?, forKey: "streamingQuality.\(accountId.uuidString)")
-        #expect(try database.setting(StreamingQualitySettings.self, forKey: "streamingQuality.\(accountId.uuidString)") == nil)
+        #expect(
+            try database.setting(StreamingQualitySettings.self, forKey: "streamingQuality.\(accountId.uuidString)")
+                == nil)
     }
 
     @Test func restoresTheSameQueueAndPositionPausedWithoutOpeningAudio() async throws {
@@ -254,7 +263,8 @@ struct PlayerControllerTests {
         var savedEntryId: UUID?
         weak var original: PlayerController?
         do {
-            let first = PlayerTestHarness(specifications: specifications(tracks), database: database, accountId: accountId)
+            let first = PlayerTestHarness(
+                specifications: specifications(tracks), database: database, accountId: accountId)
             original = first.controller
             first.controller.play(tracks, startingAt: 1)
             try await first.audio.prepareForRendering()
@@ -310,7 +320,8 @@ struct PlayerControllerTests {
     }
 
     @Test(arguments: [PlayQueue.Section.playingNext, .continuePlaying, .autoplay])
-    func movingAnUnderfilledAutoplayRetriesWithoutDuplicatingTheMovedSong(_ destination: PlayQueue.Section) async throws {
+    func movingAnUnderfilledAutoplayRetriesWithoutDuplicatingTheMovedSong(_ destination: PlayQueue.Section) async throws
+    {
         let song = track("current")
         let recommendations = [track("similar-1"), track("similar-2")]
         let similar = PlayerTestSimilarTracks(result: recommendations)
@@ -618,20 +629,23 @@ struct PlayerControllerTests {
             at address: URL = address, authorization: String = "test-authorization", generation: UUID? = nil,
             libraries: [String] = [], hidden: Set<String> = [], lyrics: Bool = false
         ) -> MusicAccountConnection {
-            MusicAccountConnection(JellyfinConnection(
-                baseURL: address, authorization: authorization, deviceId: "test-device", userId: "test-user",
-                isAllstarr: true, credentialGeneration: generation, musicLibraryIds: libraries,
-                hiddenPlaylistIds: hidden, allstarrTrackLyrics: lyrics
-            ))
+            MusicAccountConnection(
+                JellyfinConnection(
+                    baseURL: address, authorization: authorization, deviceId: "test-device", userId: "test-user",
+                    isAllstarr: true, credentialGeneration: generation, musicLibraryIds: libraries,
+                    hiddenPlaylistIds: hidden, allstarrTrackLyrics: lyrics
+                ))
         }
         let streams = PlayerController.StreamAccount(id: id, connection: connection())
         // What every check of the server writes again, and what changes no stream.
         #expect(streams == .init(id: id, connection: connection()))
-        #expect(streams == .init(id: id, connection: connection(libraries: ["music"], hidden: ["playlist"], lyrics: true)))
+        #expect(
+            streams == .init(id: id, connection: connection(libraries: ["music"], hidden: ["playlist"], lyrics: true)))
         // What makes a prepared stream the wrong one.
         #expect(streams != .init(id: UUID(), connection: connection()))
         #expect(streams != .init(id: id, connection: nil))
-        #expect(streams != .init(id: id, connection: connection(at: try #require(URL(string: "http://192.168.1.2:8096")))))
+        #expect(
+            streams != .init(id: id, connection: connection(at: try #require(URL(string: "http://192.168.1.2:8096")))))
         #expect(streams != .init(id: id, connection: connection(authorization: "another-sign-in")))
         #expect(streams != .init(id: id, connection: connection(generation: UUID())))
     }

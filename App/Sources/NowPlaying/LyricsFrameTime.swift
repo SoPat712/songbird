@@ -38,7 +38,8 @@ enum LyricsSweepTuning {
     /// Set in Settings › Playback in test builds.
     static var edge = UserDefaults.standard.object(forKey: edgeKey) as? Double ?? LyricsStyle.softSweepEdge
     static let smoothingKey = "debug.lyricsWordSmoothingMilliseconds"
-    static var smoothing: TimeInterval = (UserDefaults.standard.object(forKey: smoothingKey) as? Double)
+    static var smoothing: TimeInterval =
+        (UserDefaults.standard.object(forKey: smoothingKey) as? Double)
         .map { $0 / 1000 } ?? LyricsStyle.softSweepSmoothing
     #else
     static let edge = LyricsStyle.softSweepEdge

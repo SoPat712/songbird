@@ -1,8 +1,9 @@
-import AudioToolbox
 import AVFAudio
+import AudioToolbox
 import Foundation
-@testable import PlaybackEngine
 import Testing
+
+@testable import PlaybackEngine
 
 @Suite(.patientLimit)
 struct FLACSeekRegressionTests {
@@ -31,9 +32,10 @@ struct FLACSeekRegressionTests {
                 #expect(buffer.frameLength == 512)
                 let channels = try #require(buffer.floatChannelData)
                 for channel in 0..<2 {
-                    let worst = (0..<Int(buffer.frameLength)).map {
-                        abs(channels[channel][$0] - Self.sample(frame: Int(target) + $0, channel: channel))
-                    }.max() ?? 1
+                    let worst =
+                        (0..<Int(buffer.frameLength)).map {
+                            abs(channels[channel][$0] - Self.sample(frame: Int(target) + $0, channel: channel))
+                        }.max() ?? 1
                     #expect(worst < 1e-6, "channel \(channel) differs by \(worst) at frame \(target)")
                 }
                 #expect(source.position == target + Int64(buffer.frameLength))
@@ -43,9 +45,10 @@ struct FLACSeekRegressionTests {
 
     @Test func frameSearchPreservesByteSourceFailures() throws {
         let data = try StreamDecoderTests.encodedTone(.flac)
-        let index = try #require(try FLACSeekIndex.parse(
-            source: MemoryBytes(data), fileLength: Int64(data.count)
-        ))
+        let index = try #require(
+            try FLACSeekIndex.parse(
+                source: MemoryBytes(data), fileLength: Int64(data.count)
+            ))
         for failure in [StreamCache.Failure.cancelled, .network("interrupted read")] {
             #expect(throws: failure) {
                 try index.jump(to: index.totalSamples / 2, source: FailingBytes(failure: failure))

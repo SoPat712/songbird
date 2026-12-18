@@ -1,6 +1,6 @@
+import Foundation
 import PlaybackEngine
 import SongbirdModels
-import Foundation
 
 /// Resolves server audio without exposing a backend's authentication or seek parameters.
 public protocol MusicStreamResolving: StreamResolving {
@@ -9,9 +9,9 @@ public protocol MusicStreamResolving: StreamResolving {
     func source(for track: PlayableTrack, startOffset: TimeInterval) async throws -> StreamSource
 }
 
-public extension MusicStreamResolving {
+extension MusicStreamResolving {
     /// Resolves audio from the beginning using the engine's shared stream contract.
-    func source(for track: PlayableTrack) async throws -> StreamSource {
+    public func source(for track: PlayableTrack) async throws -> StreamSource {
         try await source(for: track, startOffset: 0)
     }
 }

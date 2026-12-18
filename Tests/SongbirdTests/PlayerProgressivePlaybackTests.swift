@@ -1,9 +1,10 @@
-import SongbirdModels
 import Foundation
 import Persistence
+import SongbirdModels
+import Testing
+
 @testable import PlaybackEngine
 @testable import Player
-import Testing
 
 @Suite(.serialized, .patientLimit)
 @MainActor

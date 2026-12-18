@@ -1,8 +1,8 @@
+import DesignSystem
 import LyricsKit
 import Observation
 import PlaybackEngine
 import Player
-import DesignSystem
 import SwiftUI
 
 /// The first visual text line, or the opening interlude, in the lyric scroll view.
@@ -88,11 +88,13 @@ struct LyricsLoadingTextRenderer<Renderer: TextRenderer>: TextRenderer {
         let sweep = bounds.minX - feather + (bounds.width + feather) * progress
         var masked = context
         masked.clipToLayer { mask in
-            mask.fill(Path(bounds.insetBy(dx: -32, dy: -36)), with: .linearGradient(
-                Gradient(colors: [.white, .clear]),
-                startPoint: CGPoint(x: sweep, y: bounds.midY),
-                endPoint: CGPoint(x: sweep + feather, y: bounds.midY)
-            ))
+            mask.fill(
+                Path(bounds.insetBy(dx: -32, dy: -36)),
+                with: .linearGradient(
+                    Gradient(colors: [.white, .clear]),
+                    startPoint: CGPoint(x: sweep, y: bounds.midY),
+                    endPoint: CGPoint(x: sweep + feather, y: bounds.midY)
+                ))
         }
         renderer.draw(layout: layout, in: &masked)
     }
@@ -116,24 +118,30 @@ struct LyricsLoadingDots: View {
     @ScaledMetric(relativeTo: .largeTitle) private var lineHeight: CGFloat = 39
 
     var body: some View {
-        FrameTimeline(paused: (reduceMotion && handoff == nil) || frozenAt != nil || !stageIsVisible
-            || scenePhase != .active || (handoff != nil && playbackClock.anchor.rate == 0 && motion.state.isSettled)) { frameDate in
+        FrameTimeline(
+            paused: (reduceMotion && handoff == nil) || frozenAt != nil || !stageIsVisible
+                || scenePhase != .active || (handoff != nil && playbackClock.anchor.rate == 0 && motion.state.isSettled)
+        ) { frameDate in
             let date = frozenAt ?? frameDate
             let position = playbackClock.position(at: LyricsFrameTime.hostTime)
-            let elapsed = max(0, handoff.map {
-                $0.handedOffAt.timeIntervalSince(startedAt) + position - $0.position
-            } ?? date.timeIntervalSince(startedAt))
+            let elapsed = max(
+                0,
+                handoff.map {
+                    $0.handedOffAt.timeIntervalSince(startedAt) + position - $0.position
+                } ?? date.timeIntervalSince(startedAt))
             let breath = 1 + 0.12 * sin(elapsed * 2 * .pi / 1.5)
             let blend = handoff.map { min(1, max(0, date.timeIntervalSince($0.handedOffAt) / 0.25)) } ?? 0
             let contrast = LyricsContrastStyle(isIncreased: colorSchemeContrast == .increased)
             let targets = (0..<3).map { index in
                 let phase = max(0, elapsed - Double(index) * 0.2) * 2 * .pi / 1.5
                 let loadingProgress = (1 - cos(phase)) / 2
-                let interludeProgress = interlude.map { gap in
-                    let duration = (gap.end - gap.start) / 3
-                    let start = gap.start + Double(index) * duration
-                    return LyricsMotion.wordProgress(start: start, end: start + duration, at: position, reduceMotion: reduceMotion)
-                } ?? loadingProgress
+                let interludeProgress =
+                    interlude.map { gap in
+                        let duration = (gap.end - gap.start) / 3
+                        let start = gap.start + Double(index) * duration
+                        return LyricsMotion.wordProgress(
+                            start: start, end: start + duration, at: position, reduceMotion: reduceMotion)
+                    } ?? loadingProgress
                 let progress = loadingProgress + (interludeProgress - loadingProgress) * blend
                 return LyricsMotionTargets.dot(progress: progress, breathingScale: breath)
             }
@@ -145,7 +153,9 @@ struct LyricsLoadingDots: View {
                     Circle()
                         .fill(.white)
                         .frame(width: dotSize, height: dotSize)
-                        .opacity(contrast.lineOpacity(reduceMotion && handoff == nil ? 0.7 : 0.3 + 0.7 * value.progress))
+                        .opacity(
+                            contrast.lineOpacity(reduceMotion && handoff == nil ? 0.7 : 0.3 + 0.7 * value.progress)
+                        )
                         .shadow(color: .white.opacity(0.35 * glow), radius: 4 + 2 * glow)
                         .scaleEffect(reduceMotion ? 1 : value.scale)
                         .offset(
@@ -198,17 +208,23 @@ struct LyricsLoadingIndicator: View {
             let height = isTabletLayout ? tabletLineHeight : lineHeight
             // Phones start timed lyrics 12 pt from the top, so the cue waits where the first line will appear;
             // elsewhere its center sits 0.17 row heights below the 0.33 scroll anchor.
-            let centerY = dynamicTypeSize.isAccessibilitySize ? 56 + height / 2
-                : !isPadDevice && !isTabletLayout ? 12 + height / 2
-                : geometry.size.height * 0.33 + height * 0.17
+            let centerY =
+                dynamicTypeSize.isAccessibilitySize
+                ? 56 + height / 2
+                : !isPadDevice && !isTabletLayout
+                    ? 12 + height / 2
+                    : geometry.size.height * 0.33 + height * 0.17
             let shortWidth = dotSize * 2.8
-            let target = firstRow?.bounds ?? CGRect(x: leading, y: centerY - height / 2, width: shortWidth, height: height)
+            let target =
+                firstRow?.bounds ?? CGRect(x: leading, y: centerY - height / 2, width: shortWidth, height: height)
             ZStack(alignment: .topLeading) {
                 LyricsLoadingDots(
                     startedAt: startedAt,
-                    playbackClock: player?.lyricsClock ?? LyricsClock(
-                        anchor: PlaybackTimingAnchor(position: position, timelineID: fallbackTimelineID), perceptualLead: 0
-                    ), motion: motion,
+                    playbackClock: player?.lyricsClock
+                        ?? LyricsClock(
+                            anchor: PlaybackTimingAnchor(position: position, timelineID: fallbackTimelineID),
+                            perceptualLead: 0
+                        ), motion: motion,
                     frozenAt: frozenAt, handoff: handoff, interlude: firstRow?.interlude, merge: merge,
                     stageIsVisible: stageIsVisible && merge < 0.999
                 )

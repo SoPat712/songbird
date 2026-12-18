@@ -7,13 +7,17 @@ import SwiftUI
 
 struct NowPlayingPaletteTests {
     @Test func autoplayPlaceholderHasSubtleCalculatedContrast() {
-        for background in [Color.black, Color(red: 0.5, green: 0.1, blue: 0.08), Color(red: 0.07, green: 0.08, blue: 0.1)] {
+        for background in [
+            Color.black, Color(red: 0.5, green: 0.1, blue: 0.08), Color(red: 0.07, green: 0.08, blue: 0.1),
+        ] {
             let base = Metrics(background)
             let tint = Metrics(ArtworkPalette.nowPlayingPlaceholder(on: background))
-            let mixed = Metrics(Color(.sRGB,
-                red: base.red * (1 - tint.opacity) + tint.red * tint.opacity,
-                green: base.green * (1 - tint.opacity) + tint.green * tint.opacity,
-                blue: base.blue * (1 - tint.opacity) + tint.blue * tint.opacity))
+            let mixed = Metrics(
+                Color(
+                    .sRGB,
+                    red: base.red * (1 - tint.opacity) + tint.red * tint.opacity,
+                    green: base.green * (1 - tint.opacity) + tint.green * tint.opacity,
+                    blue: base.blue * (1 - tint.opacity) + tint.blue * tint.opacity))
             let ratio = (mixed.luminance + 0.05) / (base.luminance + 0.05)
             #expect(abs(ratio - 1.22) < 0.001)
             #expect(tint.opacity > 0 && tint.opacity < 0.2)
@@ -53,7 +57,9 @@ struct NowPlayingPaletteTests {
         let isCharcoal = !sample.colorful && original.luminance > 0.10
         #expect(background.luminance >= min(isCharcoal ? 0.029 : 0.03, original.luminance) - 0.000001)
         if isCharcoal {
-            #expect(abs(background.red - 0.18) < 0.001 && abs(background.green - 0.19) < 0.001 && abs(background.blue - 0.20) < 0.001)
+            #expect(
+                abs(background.red - 0.18) < 0.001 && abs(background.green - 0.19) < 0.001
+                    && abs(background.blue - 0.20) < 0.001)
         }
         #expect(background.luminance <= 0.10)
         #expect(1.05 / (background.luminance + 0.05) >= 7)

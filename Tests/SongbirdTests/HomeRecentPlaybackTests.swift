@@ -1,11 +1,12 @@
-import SongbirdModels
 import Foundation
 import HTTPTypes
 import OpenAPIRuntime
+import ServerKit
+import SongbirdModels
+import Testing
+
 @testable import PlaybackEngine
 @testable import Player
-import ServerKit
-import Testing
 
 @Suite(.patientLimit)
 @MainActor
@@ -98,7 +99,8 @@ private struct HomeRecentPlaybackTransport: ClientTransport {
         _ request: HTTPRequest, body: HTTPBody?, baseURL: URL, operationID: String
     ) async throws -> (HTTPResponse, HTTPBody?) {
         #expect(operationID == "GetItems")
-        let json = #"{"Items":[{"Id":"\#(itemID)","Type":"Audio","Name":"Recent song","Artists":["Artist"],"RunTimeTicks":200000000,"UserData":{"LastPlayedDate":"2026-11-03T12:00:00Z","PlayCount":1}}]}"#
+        let json =
+            #"{"Items":[{"Id":"\#(itemID)","Type":"Audio","Name":"Recent song","Artists":["Artist"],"RunTimeTicks":200000000,"UserData":{"LastPlayedDate":"2026-11-03T12:00:00Z","PlayCount":1}}]}"#
         var response = HTTPResponse(status: .ok)
         response.headerFields[.contentType] = "application/json"
         return (response, HTTPBody(Data(json.utf8)))

@@ -1,6 +1,6 @@
-import SongbirdModels
 import Foundation
 import Persistence
+import SongbirdModels
 import Testing
 
 struct AppDatabaseTests {
@@ -59,7 +59,8 @@ struct AppDatabaseTests {
 
 struct AllstarrCapabilitiesTests {
     @Test func decodesCapabilitiesAndTreatsUnknownFeaturesAsOff() throws {
-        let json = #"{"serverVersion":"1.9.0","apiVersion":1,"features":{"titleMarkers":true,"mixes":false,"somethingNew":true}}"#
+        let json =
+            #"{"serverVersion":"1.9.0","apiVersion":1,"features":{"titleMarkers":true,"mixes":false,"somethingNew":true}}"#
         let caps = try JSONDecoder().decode(AllstarrCapabilities.self, from: Data(json.utf8))
         #expect(caps.supports(.titleMarkers))
         #expect(!caps.supports(.mixes))

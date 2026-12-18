@@ -1,6 +1,6 @@
-import SongbirdModels
 import DesignSystem
 import ServerKit
+import SongbirdModels
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -164,7 +164,8 @@ struct SearchStartContent: View {
         if pasteboard.hasURLs {
             clipboardHasLink = true
         } else if pasteboard.hasStrings,
-                  let found = try? await pasteboard.detectedPatterns(for: [\UIPasteboard.DetectedValues.probableWebURL]) {
+            let found = try? await pasteboard.detectedPatterns(for: [\UIPasteboard.DetectedValues.probableWebURL])
+        {
             clipboardHasLink = !found.isEmpty
         } else {
             clipboardHasLink = false
@@ -382,7 +383,6 @@ private struct SearchStartTitle: ViewModifier {
     let isVisible: Bool
 
     @ViewBuilder func body(content: Content) -> some View {
-        if isVisible { content.modifier(RootTabTitle(title: "Search")) }
-        else { content }
+        if isVisible { content.modifier(RootTabTitle(title: "Search")) } else { content }
     }
 }

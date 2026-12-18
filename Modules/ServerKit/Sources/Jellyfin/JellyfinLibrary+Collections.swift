@@ -1,6 +1,6 @@
-import SongbirdModels
 import Foundation
 import JellyfinAPI
+import SongbirdModels
 
 /// The ordering of album artists in the library.
 public enum ArtistSort: String, CaseIterable, Codable, Sendable {
@@ -24,9 +24,11 @@ public struct Decade: Hashable, Sendable, Identifiable {
     }
 }
 
-public extension JellyfinLibrary {
+extension JellyfinLibrary {
     /// Album artists, A–Z (or newest first), with album and song counts.
-    func artists(sort: ArtistSort = .name, startIndex: Int, limit: Int) async throws -> (artists: [ArtistSummary], total: Int) {
+    public func artists(
+        sort: ArtistSort = .name, startIndex: Int, limit: Int
+    ) async throws -> (artists: [ArtistSummary], total: Int) {
         let (start, count) = try collectionPage(startIndex: startIndex, limit: limit)
         var query = Operations.GetAlbumArtists.Input.Query()
         query.userId = connection.userId
@@ -49,13 +51,13 @@ public extension JellyfinLibrary {
     }
 
     /// Loads an artist's header and avatar without requesting songs or albums.
-    func artistSummary(id: String) async throws -> ArtistSummary {
+    public func artistSummary(id: String) async throws -> ArtistSummary {
         let response = try await client.getItem(.init(path: .init(itemId: id), query: .init(userId: connection.userId)))
         return try collectionArtistSummary(from: response.ok.body.json)
     }
 
     /// Loads an artist's releases, favorite state and the listener's most played songs.
-    func artist(id: String) async throws -> ArtistDetail {
+    public func artist(id: String) async throws -> ArtistDetail {
         var albumQuery = collectionQuery(type: .musicAlbum)
         albumQuery.albumArtistIds = [id]
         albumQuery.fields = [.genres, .dateCreated]
@@ -112,7 +114,7 @@ public extension JellyfinLibrary {
 
     /// The listener's playlists as every playlist list shows them, most recently created first: the music library
     /// filter applied and those hidden on this device left out. See `libraryPlaylists(progress:)`.
-    func playlists(
+    public func playlists(
         progress: (@Sendable ([PlaylistSummary]) async -> Void)? = nil
     ) async throws -> [PlaylistSummary] {
         let report: (@Sendable (LibraryPlaylists) async -> Void)? = progress.map { progress in
@@ -123,7 +125,7 @@ public extension JellyfinLibrary {
 
     /// Loads playlist entries in server order; an entry limit returns only the first page.
     /// Editing requires the server's CanDelete flag, and never applies to allstarr's read-only playlists.
-    func playlist(id: String, entryLimit: Int? = nil) async throws -> PlaylistDetail {
+    public func playlist(id: String, entryLimit: Int? = nil) async throws -> PlaylistDetail {
         if let entryLimit { _ = try collectionPage(startIndex: 0, limit: entryLimit) }
         async let itemResponse = client.getItem(.init(path: .init(itemId: id), query: .init(userId: connection.userId)))
         async let entryResponse = collectionPlaylistItems(id: id, limit: entryLimit)
@@ -146,7 +148,9 @@ public extension JellyfinLibrary {
     }
 
     /// Returns one page of songs with listener metadata and the requested ordering.
-    func songs(sort: SongSort = .title, startIndex: Int, limit: Int) async throws -> (songs: [LibraryTrack], total: Int) {
+    public func songs(
+        sort: SongSort = .title, startIndex: Int, limit: Int
+    ) async throws -> (songs: [LibraryTrack], total: Int) {
         let (start, count) = try collectionPage(startIndex: startIndex, limit: limit)
         var query = songsQuery(sort: sort)
         query.startIndex = start
@@ -160,7 +164,9 @@ public extension JellyfinLibrary {
     /// With several music libraries they're a random sample from each in proportion to its songs, so the
     /// first songs come from all of them, and the rest load from the start, skipping the sample.
     /// Otherwise they're the first page, as before.
-    func shuffleStart(sort: SongSort = .title, limit: Int = 200) async throws -> (songs: [LibraryTrack], total: Int, nextStartIndex: Int) {
+    public func shuffleStart(
+        sort: SongSort = .title, limit: Int = 200
+    ) async throws -> (songs: [LibraryTrack], total: Int, nextStartIndex: Int) {
         guard case .several(let ids) = musicLibraryScope(parentId: nil, isPlaylists: false) else {
             let page = try await songs(sort: sort, startIndex: 0, limit: limit)
             return (page.songs, page.total, page.songs.count)
@@ -176,7 +182,9 @@ public extension JellyfinLibrary {
     }
 
     /// Albums released in a decade, newest first.
-    func albums(in decade: Decade, startIndex: Int, limit: Int) async throws -> (albums: [AlbumSummary], total: Int) {
+    public func albums(
+        in decade: Decade, startIndex: Int, limit: Int
+    ) async throws -> (albums: [AlbumSummary], total: Int) {
         let (start, count) = try collectionPage(startIndex: startIndex, limit: limit)
         guard let firstYear = Int32(exactly: decade.startYear), firstYear <= Int32.max - 9 else {
             throw JellyfinCollectionsError.invalidPage
@@ -194,18 +202,20 @@ public extension JellyfinLibrary {
     }
 
     /// Saves (true) or unsaves a song, album, artist or playlist (Jellyfin favorites).
-    func setFavorite(_ isFavorite: Bool, itemId: String) async throws {
+    public func setFavorite(_ isFavorite: Bool, itemId: String) async throws {
         invalidateReads()
         defer { invalidateReads() }
         if isFavorite {
-            let response = try await client.markFavoriteItem(.init(
-                path: .init(itemId: itemId), query: .init(userId: connection.userId)
-            ))
+            let response = try await client.markFavoriteItem(
+                .init(
+                    path: .init(itemId: itemId), query: .init(userId: connection.userId)
+                ))
             _ = try response.ok
         } else {
-            let response = try await client.unmarkFavoriteItem(.init(
-                path: .init(itemId: itemId), query: .init(userId: connection.userId)
-            ))
+            let response = try await client.unmarkFavoriteItem(
+                .init(
+                    path: .init(itemId: itemId), query: .init(userId: connection.userId)
+                ))
             _ = try response.ok
         }
         // A song that is playing loses this change when it stops; its stop report sends it again.
@@ -215,35 +225,42 @@ public extension JellyfinLibrary {
     }
 
     /// Appends songs to the playlist for the current listener.
-    func add(_ itemIds: [String], toPlaylist playlistId: String) async throws {
+    public func add(_ itemIds: [String], toPlaylist playlistId: String) async throws {
         invalidateReads()
         defer { invalidateReads() }
-        let response = try await client.addItemToPlaylist(.init(
-            path: .init(playlistId: playlistId), query: .init(ids: itemIds, userId: connection.userId)
-        ))
+        let response = try await client.addItemToPlaylist(
+            .init(
+                path: .init(playlistId: playlistId), query: .init(ids: itemIds, userId: connection.userId)
+            ))
         _ = try response.noContent
     }
 
     /// Creates a playlist containing `itemIds` and returns it.
-    func createPlaylist(named name: String, itemIds: [String]) async throws -> PlaylistSummary {
+    public func createPlaylist(named name: String, itemIds: [String]) async throws -> PlaylistSummary {
         invalidateReads()
         defer { invalidateReads() }
-        let response = try await client.createPlaylist(.init(body: .json(.init(value1: .init(
-            name: name, ids: itemIds, userId: connection.userId, mediaType: .init(value1: .audio)
-        )))))
+        let response = try await client.createPlaylist(
+            .init(
+                body: .json(
+                    .init(
+                        value1: .init(
+                            name: name, ids: itemIds, userId: connection.userId, mediaType: .init(value1: .audio)
+                        )))))
         let result = try response.ok.body.json
         guard let id = result.id, !id.isEmpty else { throw JellyfinCollectionsError.missingItemId }
-        let itemResponse = try await client.getItem(.init(path: .init(itemId: id), query: .init(userId: connection.userId)))
+        let itemResponse = try await client.getItem(
+            .init(path: .init(itemId: id), query: .init(userId: connection.userId)))
         return try collectionPlaylistSummary(from: itemResponse.ok.body.json)
     }
 
     /// Removes playlist entries by entry id, preserving any other copies of their songs.
-    func remove(entryIds: [String], fromPlaylist playlistId: String) async throws {
+    public func remove(entryIds: [String], fromPlaylist playlistId: String) async throws {
         invalidateReads()
         defer { invalidateReads() }
-        let response = try await client.removeItemFromPlaylist(.init(
-            path: .init(playlistId: playlistId), query: .init(entryIds: entryIds)
-        ))
+        let response = try await client.removeItemFromPlaylist(
+            .init(
+                path: .init(playlistId: playlistId), query: .init(entryIds: entryIds)
+            ))
         _ = try response.noContent
     }
 }
@@ -251,7 +268,8 @@ public extension JellyfinLibrary {
 extension JellyfinLibrary {
     func collectionPage(startIndex: Int, limit: Int) throws -> (Int32, Int32) {
         guard startIndex >= 0, limit > 0,
-              let start = Int32(exactly: startIndex), let count = Int32(exactly: limit) else {
+            let start = Int32(exactly: startIndex), let count = Int32(exactly: limit)
+        else {
             throw JellyfinCollectionsError.invalidPage
         }
         return (start, count)
@@ -310,7 +328,9 @@ extension JellyfinLibrary {
         return query
     }
 
-    private func collectionItems(query: Operations.GetItems.Input.Query) async throws -> [Components.Schemas.BaseItemDto] {
+    private func collectionItems(
+        query: Operations.GetItems.Input.Query
+    ) async throws -> [Components.Schemas.BaseItemDto] {
         var query = query
         query.limit = 200
         var items: [Components.Schemas.BaseItemDto] = []
@@ -330,7 +350,9 @@ extension JellyfinLibrary {
         return items
     }
 
-    private func collectionPlaylistItems(id: String, limit: Int?) async throws -> (items: [Components.Schemas.BaseItemDto], total: Int) {
+    private func collectionPlaylistItems(
+        id: String, limit: Int?
+    ) async throws -> (items: [Components.Schemas.BaseItemDto], total: Int) {
         if let limit { return try await playlistEntryItems(id: id, startIndex: 0, limit: limit) }
         var query = Operations.GetPlaylistItems.Input.Query()
         query.userId = connection.userId
@@ -402,7 +424,9 @@ extension JellyfinLibrary {
             name: item.name ?? "",
             songCount: item.childCount.map(Int.init) ?? 0,
             // Either field can be present and 0 while the other has the length.
-            duration: [item.runTimeTicks, item.cumulativeRunTimeTicks].compactMap { $0 }.max().map { Double($0) / 10_000_000 } ?? 0,
+            duration: [item.runTimeTicks, item.cumulativeRunTimeTicks].compactMap { $0 }.max().map {
+                Double($0) / 10_000_000
+            } ?? 0,
             artworkURL: artworkURL(itemId: id, tag: item.imageTags?.additionalProperties["Primary"]),
             dateCreated: item.dateCreated,
             source: PlaylistSource(allstarrKind: item.allstarrPlaylistKind)

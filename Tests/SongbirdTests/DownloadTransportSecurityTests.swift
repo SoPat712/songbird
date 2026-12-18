@@ -1,7 +1,8 @@
 import Foundation
-@testable import Player
 import ServerKit
 import Testing
+
+@testable import Player
 
 @Suite(.patientLimit)
 struct DownloadTransportSecurityTests {
@@ -47,7 +48,8 @@ struct DownloadTransportSecurityTests {
         let session = URLSession(configuration: .ephemeral)
         defer { session.invalidateAndCancel() }
         let original = try #require(URL(string: "https://music.example.com/audio"))
-        let response = try #require(HTTPURLResponse(url: original, statusCode: 307, httpVersion: nil, headerFields: nil))
+        let response = try #require(
+            HTTPURLResponse(url: original, statusCode: 307, httpVersion: nil, headerFields: nil))
         let approved = URLRequest(url: try #require(URL(string: "http://music.example.com:8096/redirect")))
         let unapproved = URLRequest(url: try #require(URL(string: "http://other.example.com/redirect")))
         let local = URLRequest(url: try #require(URL(string: "http://nas.local/audio")))
@@ -56,12 +58,16 @@ struct DownloadTransportSecurityTests {
         for request in [approved, local, secure] {
             let task = session.downloadTask(with: original)
             task.taskDescription = DownloadTaskID(accountId: approvedAccount, itemId: UUID().uuidString).description
-            #expect(await fixture.transport.urlSession(session, task: task, willPerformHTTPRedirection: response, newRequest: request) == request)
+            #expect(
+                await fixture.transport.urlSession(
+                    session, task: task, willPerformHTTPRedirection: response, newRequest: request) == request)
         }
         for (account, request) in [(approvedAccount, unapproved), (otherAccount, approved)] {
             let task = session.downloadTask(with: original)
             task.taskDescription = DownloadTaskID(accountId: account, itemId: UUID().uuidString).description
-            #expect(await fixture.transport.urlSession(session, task: task, willPerformHTTPRedirection: response, newRequest: request) == nil)
+            #expect(
+                await fixture.transport.urlSession(
+                    session, task: task, willPerformHTTPRedirection: response, newRequest: request) == nil)
         }
     }
 
@@ -76,12 +82,15 @@ struct DownloadTransportSecurityTests {
         let original = try #require(URL(string: "https://music.example.com/audio"))
         let task = session.downloadTask(with: original)
         task.taskDescription = id.description
-        let response = try #require(HTTPURLResponse(url: original, statusCode: 307, httpVersion: nil, headerFields: nil))
+        let response = try #require(
+            HTTPURLResponse(url: original, statusCode: 307, httpVersion: nil, headerFields: nil))
         let redirected = URLRequest(url: try #require(URL(string: "http://music.example.com/audio")))
         let temporary = fixture.directory.appending(path: "temporary-audio")
         try Data([1, 2, 3]).write(to: temporary)
 
-        #expect(await fixture.transport.urlSession(session, task: task, willPerformHTTPRedirection: response, newRequest: redirected) == nil)
+        #expect(
+            await fixture.transport.urlSession(
+                session, task: task, willPerformHTTPRedirection: response, newRequest: redirected) == nil)
         fixture.transport.urlSession(session, downloadTask: task, didFinishDownloadingTo: temporary)
         fixture.transport.urlSession(session, task: task, didCompleteWithError: URLError(.cancelled))
         fixture.transport.urlSessionDidFinishEvents(forBackgroundURLSession: session)
@@ -92,7 +101,10 @@ struct DownloadTransportSecurityTests {
             return
         }
         #expect(FileManager.default.fileExists(atPath: temporary.path(percentEncoded: false)))
-        #expect(try FileManager.default.contentsOfDirectory(atPath: fixture.directory.appending(path: ".incoming").path(percentEncoded: false)).isEmpty)
+        #expect(
+            try FileManager.default.contentsOfDirectory(
+                atPath: fixture.directory.appending(path: ".incoming").path(percentEncoded: false)
+            ).isEmpty)
     }
 
     @Test func missingFinalResponseURLFailsBeforeStaging() async throws {
@@ -144,7 +156,8 @@ private struct DownloadSecurityFixture {
     private let continuation: AsyncStream<DownloadTransportEvent>.Continuation
 
     init() throws {
-        directory = FileManager.default.temporaryDirectory.appending(path: "download security \(UUID().uuidString)", directoryHint: .isDirectory)
+        directory = FileManager.default.temporaryDirectory.appending(
+            path: "download security \(UUID().uuidString)", directoryHint: .isDirectory)
         transport = try BackgroundDownloadTransport(directory: directory, configuration: { .ephemeral })
         let stream = AsyncStream.makeStream(of: DownloadTransportEvent.self)
         events = stream.stream

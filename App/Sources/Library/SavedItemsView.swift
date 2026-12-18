@@ -1,8 +1,8 @@
-import SongbirdModels
 import DesignSystem
 import PlaybackEngine
 import Player
 import ServerKit
+import SongbirdModels
 import SwiftUI
 
 struct SavedItemsView: View {
@@ -49,10 +49,11 @@ struct SavedItemsView: View {
     }
     private var hasError: Bool { failedOperation != nil }
     private var unfavoritedHitIDs: Set<String> {
-        Set(items.compactMap { hit in
-            guard case .song(let song) = hit, factsStore?.isFavorite(for: song.id) == false else { return nil }
-            return hit.id
-        })
+        Set(
+            items.compactMap { hit in
+                guard case .song(let song) = hit, factsStore?.isFavorite(for: song.id) == false else { return nil }
+                return hit.id
+            })
     }
 
     var body: some View {
@@ -128,7 +129,8 @@ struct SavedItemsView: View {
                     let choices = FavoritesSort.choices(for: items, song: Self.song)
                     let shown = sort.resolved(among: choices)
                     LibrarySortMenu("Sort favorites", currentChoice: shown.title) {
-                        Picker("Sort favorites", selection: Binding(get: { shown.rawValue }, set: { sortChoice = $0 })) {
+                        Picker("Sort favorites", selection: Binding(get: { shown.rawValue }, set: { sortChoice = $0 }))
+                        {
                             ForEach(choices, id: \.self) { choice in
                                 Text(choice.title).tag(choice.rawValue)
                             }
@@ -140,15 +142,20 @@ struct SavedItemsView: View {
                         Image(systemName: "shuffle")
                             .accessibilityHidden(true)
                     }
-                    .disabled((connection == nil && !isOffline) || !isCurrent || visibleItems.isEmpty || isPreparingShuffle)
+                    .disabled(
+                        (connection == nil && !isOffline) || !isCurrent || visibleItems.isEmpty || isPreparingShuffle
+                    )
                     .accessibilityLabel("Shuffle favorites")
                 }
             }
         }
         .environment(\.onPhoneIndex, isOffline ? OnPhoneLibrary.shared.index(accountID: source.accountID) : nil)
-        .songSelectionHost(selection, songs: visibleItems.compactMap { hit in
-            if case .song(let song) = hit { song } else { nil }
-        })
+        .songSelectionHost(
+            selection,
+            songs: visibleItems.compactMap { hit in
+                if case .song(let song) = hit { song } else { nil }
+            }
+        )
         .onChange(of: source) { cancelShuffle() }
         .onChange(of: sortChoice) { items = ordered(items) }
         .onDisappear { cancelShuffle() }
@@ -184,11 +191,14 @@ struct SavedItemsView: View {
             if case .song(let song) = hit {
                 // The artist and the album, as the Songs page says them: sorted by album, the artist alone left
                 // nothing on the page to say why the order was what it was.
-                LibrarySongRow(song: song, subtitle: [
-                    MediaTitleFormatting.artist(song.track.artist), MediaTitleFormatting.album(song.track.album),
-                ].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · "), play: {
-                    player.play([song.track])
-                }, isLibraryList: true)
+                LibrarySongRow(
+                    song: song,
+                    subtitle: [
+                        MediaTitleFormatting.artist(song.track.artist), MediaTitleFormatting.album(song.track.album),
+                    ].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · "),
+                    play: {
+                        player.play([song.track])
+                    }, isLibraryList: true)
             } else {
                 savedCollectionRow(hit)
             }
@@ -202,7 +212,8 @@ struct SavedItemsView: View {
     private func savedCollectionRow(_ hit: SearchHit) -> some View {
         SavedItemLink(hit: hit) {
             OpeningRowLabel(
-                title: hit.displaySearchTitle, subtitle: hit.savedSubtitle, isRound: hit.searchIsArtist, showsDivider: true,
+                title: hit.displaySearchTitle, subtitle: hit.savedSubtitle, isRound: hit.searchIsArtist,
+                showsDivider: true,
                 picture: {
                     ArtworkImage(
                         url: hit.searchArtworkURL, cornerRadius: hit.searchIsArtist ? 24 : SongbirdRadius.coverRow,
@@ -223,7 +234,8 @@ struct SavedItemsView: View {
 
     private func load(connection: MusicAccountConnection?, source: LibrarySourceID) async {
         guard !Task.isCancelled,
-              source == accounts.currentLibrarySource else { return }
+            source == accounts.currentLibrarySource
+        else { return }
         let request = UUID()
         generation = request
         if loadedSource?.accountID != source.accountID {
@@ -238,7 +250,9 @@ struct SavedItemsView: View {
         isLoading = true
         failedOperation = nil
         defer { if generation == request { isLoading = false } }
-        if items.isEmpty, let cached = await ScreenResponseCache.loadPage(SearchHit.self, accountID: source.accountID, key: cacheKey) {
+        if items.isEmpty,
+            let cached = await ScreenResponseCache.loadPage(SearchHit.self, accountID: source.accountID, key: cacheKey)
+        {
             guard generation == request, !Task.isCancelled else { return }
             items = ordered(cached.items)
             hasSnapshot = true
@@ -252,7 +266,8 @@ struct SavedItemsView: View {
             // The list as it was last saved, with the server asked nothing: the copy in Application Support, which
             // iOS doesn't purge and which holds every row that was ever loaded, where it has more than the page does.
             if let saved = await SavedPages.list(SearchHit.self, accountID: source.accountID, key: savedKey).value,
-               saved.items.count > items.count {
+                saved.items.count > items.count
+            {
                 guard generation == request, !Task.isCancelled else { return }
                 items = ordered(saved.items)
                 hasSnapshot = true
@@ -307,8 +322,9 @@ struct SavedItemsView: View {
             // The quick copy for the next opening is the top of the list as shown, so it doesn't reshuffle when
             // the whole list arrives.
             let quick = songsOnly ? Array(refreshed.prefix(200)) : firstItems
-            await ScreenResponseCache.savePage(quick, total: first.total, nextStartIndex: first.nextStartIndex,
-                                               accountID: source.accountID, key: cacheKey)
+            await ScreenResponseCache.savePage(
+                quick, total: first.total, nextStartIndex: first.nextStartIndex,
+                accountID: source.accountID, key: cacheKey)
             await SavedPages.saveList(refreshed, total: refreshedTotal, accountID: source.accountID, key: savedKey)
         } catch {
             guard generation == request, !Task.isCancelled else { return }
@@ -335,7 +351,8 @@ struct SavedItemsView: View {
         if OfflinePages.isOffline(accounts: accounts, downloads: downloads) {
             let tracks = OnPhoneLibrary.shared.index(accountID: source.accountID).playable(loaded)
             guard !tracks.isEmpty else { return }
-            player.play(tracks, context: QueueContext(kind: .songs, title: String(localized: "Favorites")), shuffle: true)
+            player.play(
+                tracks, context: QueueContext(kind: .songs, title: String(localized: "Favorites")), shuffle: true)
             return
         }
         guard let connection else { return }
@@ -401,7 +418,9 @@ struct SavedItemsView: View {
         }
     }
 
-    private func savedPage(in library: any MusicLibraryClient, startIndex: Int) async throws -> (items: [SearchHit], total: Int, nextStartIndex: Int) {
+    private func savedPage(
+        in library: any MusicLibraryClient, startIndex: Int
+    ) async throws -> (items: [SearchHit], total: Int, nextStartIndex: Int) {
         guard songsOnly else { return try await library.savedItemsPage(startIndex: startIndex, limit: 200) }
         let page = try await library.favoriteSongs(startIndex: startIndex, limit: 200)
         return (page.songs.map { .song($0) }, page.total, startIndex + page.songs.count)
@@ -449,14 +468,19 @@ private struct SavedSongButton<Content: View>: View {
     @Environment(PlayerController.self) private var player
 
     var body: some View {
-        Button { player.play([song.track]) } label: { content }
-            .songContextMenu(song)
-            .accessibilityLabel("\(MediaTitleFormatting.song(song.track.title)), \(MediaTitleFormatting.artist(song.track.artist))")
+        Button {
+            player.play([song.track])
+        } label: {
+            content
+        }
+        .songContextMenu(song)
+        .accessibilityLabel(
+            "\(MediaTitleFormatting.song(song.track.title)), \(MediaTitleFormatting.artist(song.track.artist))")
     }
 }
 
-private extension SearchHit {
-    var savedSubtitle: String {
+extension SearchHit {
+    fileprivate var savedSubtitle: String {
         switch self {
         case .song(let song): String(localized: "Song · \(MediaTitleFormatting.artist(song.track.artist))")
         case .album(let album): String(localized: "Album · \(MediaTitleFormatting.artist(album.artist))")

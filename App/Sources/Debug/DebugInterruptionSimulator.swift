@@ -16,7 +16,8 @@ enum DebugInterruptionSimulator {
             var shouldResume = true
             while !Task.isCancelled {
                 guard let player = SongbirdIntentRuntime.shared.player,
-                      player.status == .playing, player.remoteDeviceName == nil else {
+                    player.status == .playing, player.remoteDeviceName == nil
+                else {
                     try? await Task.sleep(for: .milliseconds(100))
                     continue
                 }
@@ -56,7 +57,8 @@ enum DebugInterruptionSimulator {
             object: AVAudioSession.sharedInstance(),
             userInfo: [
                 AVAudioSessionInterruptionTypeKey: type.rawValue,
-                AVAudioSessionInterruptionOptionKey: shouldResume ? AVAudioSession.InterruptionOptions.shouldResume.rawValue : 0,
+                AVAudioSessionInterruptionOptionKey: shouldResume
+                    ? AVAudioSession.InterruptionOptions.shouldResume.rawValue : 0,
             ]
         )
     }

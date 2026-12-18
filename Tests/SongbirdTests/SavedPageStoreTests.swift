@@ -14,7 +14,8 @@ struct SavedPageStoreTests {
         try await first.save(expected, accountID: accountID, key: "home.recent")
         #expect(await first.page(SavedPageSnapshot.self, accountID: accountID, key: "home.recent") == .saved(expected))
         let reopened = SavedPageStore(directory: directory)
-        #expect(await reopened.page(SavedPageSnapshot.self, accountID: accountID, key: "home.recent") == .saved(expected))
+        #expect(
+            await reopened.page(SavedPageSnapshot.self, accountID: accountID, key: "home.recent") == .saved(expected))
         #expect(await reopened.page(SavedPageSnapshot.self, accountID: accountID, key: "home.recent").value == expected)
     }
 
@@ -40,9 +41,12 @@ struct SavedPageStoreTests {
         try await store.save(savedPageValue(revision: 3), accountID: firstID, key: "albums:title")
 
         let reopened = SavedPageStore(directory: directory)
-        #expect(await reopened.page(SavedPageSnapshot.self, accountID: firstID, key: "home.recent").value?.revision == 1)
-        #expect(await reopened.page(SavedPageSnapshot.self, accountID: secondID, key: "home.recent").value?.revision == 2)
-        #expect(await reopened.page(SavedPageSnapshot.self, accountID: firstID, key: "albums:title").value?.revision == 3)
+        #expect(
+            await reopened.page(SavedPageSnapshot.self, accountID: firstID, key: "home.recent").value?.revision == 1)
+        #expect(
+            await reopened.page(SavedPageSnapshot.self, accountID: secondID, key: "home.recent").value?.revision == 2)
+        #expect(
+            await reopened.page(SavedPageSnapshot.self, accountID: firstID, key: "albums:title").value?.revision == 3)
         // The second account never saved its albums: it gets placeholders, not the first account's list.
         #expect(await reopened.page(SavedPageSnapshot.self, accountID: secondID, key: "albums:title") == .placeholder)
     }
@@ -104,7 +108,8 @@ struct SavedPagesTests {
         let albums = savedAlbums(0..<3)
 
         await SavedPages.saveList(albums, total: 3, accountID: accountID, key: "albums:title", store: store)
-        let saved = await SavedPages.list(AlbumSummary.self, accountID: accountID, key: "albums:title", store: store).value
+        let saved = await SavedPages.list(AlbumSummary.self, accountID: accountID, key: "albums:title", store: store)
+            .value
 
         #expect(saved?.items == albums)
         #expect(saved?.total == 3)
@@ -119,7 +124,8 @@ struct SavedPagesTests {
         #expect(page.value == nil)
         // No account, nothing to read or save under.
         await SavedPages.saveList(savedAlbums(0..<2), total: 2, accountID: nil, key: "albums:title", store: store)
-        #expect(await SavedPages.list(AlbumSummary.self, accountID: nil, key: "albums:title", store: store).value == nil)
+        #expect(
+            await SavedPages.list(AlbumSummary.self, accountID: nil, key: "albums:title", store: store).value == nil)
     }
 
     @Test func aShorterLoadKeepsTheRowsSavedPastIt() async {
@@ -128,14 +134,18 @@ struct SavedPagesTests {
         let store = SavedPageStore(directory: directory)
         let accountID = UUID()
         // The list was once scrolled to its end.
-        await SavedPages.saveList(savedAlbums(0..<6), total: 6, accountID: accountID, key: "albums:recentlyAdded", store: store)
+        await SavedPages.saveList(
+            savedAlbums(0..<6), total: 6, accountID: accountID, key: "albums:recentlyAdded", store: store)
 
         // The next visit loads only the first rows, with an album added since at the top.
         let fresh = savedAlbums(100..<101) + savedAlbums(0..<2)
         await SavedPages.saveList(fresh, total: 7, accountID: accountID, key: "albums:recentlyAdded", store: store)
 
-        let saved = await SavedPages.list(AlbumSummary.self, accountID: accountID, key: "albums:recentlyAdded", store: store).value
-        #expect(saved?.items.map(\.id) == ["album-100", "album-0", "album-1", "album-2", "album-3", "album-4", "album-5"])
+        let saved = await SavedPages.list(
+            AlbumSummary.self, accountID: accountID, key: "albums:recentlyAdded", store: store
+        ).value
+        #expect(
+            saved?.items.map(\.id) == ["album-100", "album-0", "album-1", "album-2", "album-3", "album-4", "album-5"])
         #expect(saved?.total == 7)
     }
 
@@ -148,13 +158,17 @@ struct SavedPagesTests {
 
         // Every row loaded: rows that are gone from the server are gone from the saved list.
         await SavedPages.saveList(savedAlbums(0..<3), total: 3, accountID: accountID, key: "artists:name", store: store)
-        #expect(await SavedPages.list(AlbumSummary.self, accountID: accountID, key: "artists:name", store: store).value?.items.count == 3)
+        #expect(
+            await SavedPages.list(AlbumSummary.self, accountID: accountID, key: "artists:name", store: store).value?
+                .items.count == 3)
 
         // A first page of a list that shrank keeps no more rows than the list has.
         await SavedPages.saveList(savedAlbums(0..<6), total: 6, accountID: accountID, key: "albums:title", store: store)
         await SavedPages.saveList(savedAlbums(0..<2), total: 4, accountID: accountID, key: "albums:title", store: store)
-        #expect(await SavedPages.list(AlbumSummary.self, accountID: accountID, key: "albums:title", store: store).value?.items.map(\.id)
-            == ["album-0", "album-1", "album-2", "album-3"])
+        #expect(
+            await SavedPages.list(AlbumSummary.self, accountID: accountID, key: "albums:title", store: store).value?
+                .items.map(\.id)
+                == ["album-0", "album-1", "album-2", "album-3"])
     }
 
     @Test func aHomeSectionRoundTripsThroughItsSnapshot() async {
@@ -166,22 +180,29 @@ struct SavedPagesTests {
         let recent = [
             RecentPlay(
                 song: LibraryTrack(
-                    track: PlayableTrack(id: "song", title: "Two Moons Over Ohio", artist: "Juno Reyes", albumId: "album"),
+                    track: PlayableTrack(
+                        id: "song", title: "Two Moons Over Ohio", artist: "Juno Reyes", albumId: "album"),
                     playCount: 4, isFavorite: true
                 ),
                 playedAt: played
-            ),
+            )
         ]
         let jump: [JumpBackInItem] = [
             .album(AlbumSummary(id: "album", title: "Paper Moons", artist: "Juno Reyes"), playedAt: played),
-            .playlist(PlaylistSummary(id: "night-drives", name: "Night Drives", songCount: 32, duration: 7_200), playedAt: played),
+            .playlist(
+                PlaylistSummary(id: "night-drives", name: "Night Drives", songCount: 32, duration: 7_200),
+                playedAt: played),
         ]
 
         await SavedPages.save(recent, accountID: accountID, key: "home.recent", store: store)
         await SavedPages.save(jump, accountID: accountID, key: "home.jump", store: store)
 
-        #expect(await SavedPages.page([RecentPlay].self, accountID: accountID, key: "home.recent", store: store).value == recent)
-        #expect(await SavedPages.page([JumpBackInItem].self, accountID: accountID, key: "home.jump", store: store).value == jump)
+        #expect(
+            await SavedPages.page([RecentPlay].self, accountID: accountID, key: "home.recent", store: store).value
+                == recent)
+        #expect(
+            await SavedPages.page([JumpBackInItem].self, accountID: accountID, key: "home.jump", store: store).value
+                == jump)
         // A section that was never saved is the placeholder state, apart from one saved empty.
         #expect(await SavedPages.page([Mix].self, accountID: accountID, key: "home.mixes", store: store).value == nil)
         await SavedPages.save([Mix](), accountID: accountID, key: "home.mixes", store: store)
@@ -191,8 +212,11 @@ struct SavedPagesTests {
     @Test func aPagesKeyFollowsTheChosenMusicLibraries() {
         #expect(SavedPages.key("albums:title", libraries: nil) == "albums:title")
         #expect(SavedPages.key("albums:title", libraries: []) == "albums:title")
-        #expect(SavedPages.key("albums:title", libraries: ["b", "a"]) == SavedPages.key("albums:title", libraries: ["a", "b"]))
-        #expect(SavedPages.key("albums:title", libraries: ["a"]) != SavedPages.key("albums:title", libraries: ["a", "b"]))
+        #expect(
+            SavedPages.key("albums:title", libraries: ["b", "a"])
+                == SavedPages.key("albums:title", libraries: ["a", "b"]))
+        #expect(
+            SavedPages.key("albums:title", libraries: ["a"]) != SavedPages.key("albums:title", libraries: ["a", "b"]))
         #expect(SavedPages.key("albums:title", libraries: ["a"]) != "albums:title")
     }
 }
@@ -207,7 +231,9 @@ private func savedPageValue(revision: Int) -> SavedPageSnapshot {
 }
 
 private func savedAlbums(_ range: Range<Int>) -> [AlbumSummary] {
-    range.map { AlbumSummary(id: "album-\($0)", title: "Album \($0)", artist: "Artist", year: 2_000 + $0 % 20, songCount: 10) }
+    range.map {
+        AlbumSummary(id: "album-\($0)", title: "Album \($0)", artist: "Artist", year: 2_000 + $0 % 20, songCount: 10)
+    }
 }
 
 private func savedPagesDirectory() -> URL {

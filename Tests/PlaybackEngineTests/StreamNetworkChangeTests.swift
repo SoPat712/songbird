@@ -1,7 +1,8 @@
 import Foundation
-@testable import PlaybackEngine
 import Synchronization
 import Testing
+
+@testable import PlaybackEngine
 
 @Suite(.patientLimit)
 struct StreamNetworkChangeTests {
@@ -328,9 +329,11 @@ struct StreamNetworkChangeTests {
 
     private func expectUnchanged(_ predicate: () -> Bool) async {
         for _ in 0..<100 {
-            guard predicate() else { Issue.record("A network change unexpectedly replaced the request"); return }
-            do { try await Task.sleep(for: .milliseconds(1)) }
-            catch { return }
+            guard predicate() else {
+                Issue.record("A network change unexpectedly replaced the request")
+                return
+            }
+            do { try await Task.sleep(for: .milliseconds(1)) } catch { return }
         }
         #expect(predicate())
     }
@@ -363,7 +366,8 @@ private struct NetworkCacheFixture: Sendable {
 }
 
 private func networkDirectory() throws -> URL {
-    let directory = FileManager.default.temporaryDirectory.appending(path: "Stream network changes \(UUID().uuidString)")
+    let directory = FileManager.default.temporaryDirectory.appending(
+        path: "Stream network changes \(UUID().uuidString)")
     try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
     return directory
 }

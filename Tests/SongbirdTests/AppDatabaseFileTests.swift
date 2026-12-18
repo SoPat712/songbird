@@ -1,6 +1,7 @@
 import Foundation
-@testable import Persistence
 import Testing
+
+@testable import Persistence
 
 struct AppDatabaseFileTests {
     /// iOS keeps the database under "Application Support"; the space must not end up percent-encoded

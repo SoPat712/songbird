@@ -1,13 +1,14 @@
-import SongbirdModels
 import Foundation
 import JellyfinAPI
+import SongbirdModels
 
-public extension JellyfinLibrary {
+extension JellyfinLibrary {
     /// Returns one page of the listener's favorite songs, in the order that pages exactly (below). Each song
     /// carries the file's library date, and the day it was favorited where allstarr says it.
-    func favoriteSongs(startIndex: Int, limit: Int) async throws -> (songs: [LibraryTrack], total: Int) {
+    public func favoriteSongs(startIndex: Int, limit: Int) async throws -> (songs: [LibraryTrack], total: Int) {
         guard startIndex >= 0, limit > 0,
-              let start = Int32(exactly: startIndex), let count = Int32(exactly: limit) else {
+            let start = Int32(exactly: startIndex), let count = Int32(exactly: limit)
+        else {
             throw JellyfinFavoritesError.invalidPage
         }
         var query = Operations.GetItems.Input.Query()

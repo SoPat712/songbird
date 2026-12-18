@@ -1,6 +1,6 @@
-import SongbirdModels
 import DesignSystem
 import ServerKit
+import SongbirdModels
 import SwiftUI
 
 /// A titled row of tiles under an album's songs, scrolling sideways.
@@ -42,7 +42,8 @@ struct AlbumShelfAlbumTile: View {
         let mark = isFromLibrary ? accounts?.currentCapabilities?.library?.provider : provider
         NavigationLink(value: AnyHashable(album)) {
             AlbumShelfTile(title: MediaTitleFormatting.album(album.title), caption: caption, provider: mark) {
-                ArtworkImage(url: album.artworkURL, item: album.id, cornerRadius: SongbirdRadius.cover, placeholder: .album)
+                ArtworkImage(
+                    url: album.artworkURL, item: album.id, cornerRadius: SongbirdRadius.cover, placeholder: .album)
             }
         }
         .buttonStyle(.plain)
@@ -51,10 +52,11 @@ struct AlbumShelfAlbumTile: View {
         .accessibilityLabel(
             [
                 MediaTitleFormatting.album(album.title), MediaTitleFormatting.artist(album.artist), caption,
-                provider.map { String(localized: "from \($0.name)", comment: "The music service an album comes from.") } ?? "",
+                provider.map { String(localized: "from \($0.name)", comment: "The music service an album comes from.") }
+                    ?? "",
             ]
-                .filter { !$0.isEmpty }
-                .joined(separator: ", ")
+            .filter { !$0.isEmpty }
+            .joined(separator: ", ")
         )
     }
 }
@@ -105,7 +107,9 @@ struct AlbumShelfMixTile: View {
         .buttonStyle(.plain)
         .disabled(isOpening)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel([appearance.title, appearance.subtitle ?? "", caption].filter { !$0.isEmpty }.joined(separator: ", "))
+        .accessibilityLabel(
+            [appearance.title, appearance.subtitle ?? "", caption].filter { !$0.isEmpty }.joined(separator: ", ")
+        )
         .accessibilityValue(isOpening ? String(localized: "Opening") : "")
         .accessibilityAddTraits(.isButton)
     }
@@ -130,7 +134,8 @@ struct AlbumShelfTile<Artwork: View>: View {
             Text(title)
                 .font(.footnote.weight(.semibold))
                 .foregroundStyle(.primary)
-                .lineLimit(dynamicTypeSize.isAccessibilitySize ? 99 : 2, reservesSpace: !dynamicTypeSize.isAccessibilitySize)
+                .lineLimit(
+                    dynamicTypeSize.isAccessibilitySize ? 99 : 2, reservesSpace: !dynamicTypeSize.isAccessibilitySize)
             if !caption.isEmpty || badge != nil {
                 HStack(alignment: .center, spacing: 4) {
                     if let badge {

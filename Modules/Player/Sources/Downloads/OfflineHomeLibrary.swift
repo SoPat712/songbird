@@ -1,5 +1,5 @@
-import SongbirdModels
 import Foundation
+import SongbirdModels
 
 /// Cached album ordering and completed-song membership for offline Home.
 public struct OfflineHomeLibrary: Sendable {
@@ -13,10 +13,14 @@ public struct OfflineHomeLibrary: Sendable {
         let tracks = items.map(\.track)
         downloadedIds = Set(tracks.map(\.id))
         albums = Dictionary(grouping: tracks) { $0.albumId ?? "\($0.album ?? "")|\($0.artist)" }
-            .values.map { $0.sorted {
-                if ($0.discNumber ?? 1) != ($1.discNumber ?? 1) { return ($0.discNumber ?? 1) < ($1.discNumber ?? 1) }
-                return ($0.trackNumber ?? 0) < ($1.trackNumber ?? 0)
-            } }
+            .values.map {
+                $0.sorted {
+                    if ($0.discNumber ?? 1) != ($1.discNumber ?? 1) {
+                        return ($0.discNumber ?? 1) < ($1.discNumber ?? 1)
+                    }
+                    return ($0.trackNumber ?? 0) < ($1.trackNumber ?? 0)
+                }
+            }
             .sorted { ($0.first?.album ?? "").localizedStandardCompare($1.first?.album ?? "") == .orderedAscending }
     }
 

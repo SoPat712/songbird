@@ -36,8 +36,10 @@ final class DebugFrameRecorder: NSObject {
             return Double(arguments[flag + 1])
         }
         guard shared == nil, let rate = value("-SongbirdDebugRecordFrames"), rate > 0,
-              let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first else { return }
-        let step = player == nil && LyricsDebug.fixturePlays
+            let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first
+        else { return }
+        let step =
+            player == nil && LyricsDebug.fixturePlays
             ? value("-SongbirdDebugFrameStep").flatMap { $0 > 0 ? $0 / 1_000 : nil } : nil
         let folder = caches.appending(path: "DebugFrames")
         try? FileManager.default.removeItem(at: folder)
@@ -69,13 +71,17 @@ final class DebugFrameRecorder: NSObject {
             Self.steppedHostTime = hostTime + step
         } else if let player, player.isPlaying {
             // The lyrics draw from this same clock, so a frame's name is the moment its sweep shows.
-            save(position: player.lyricsClock.position(at: PlaybackTimingAnchor.currentHostTime), afterScreenUpdates: false)
+            save(
+                position: player.lyricsClock.position(at: PlaybackTimingAnchor.currentHostTime),
+                afterScreenUpdates: false)
         }
     }
 
     private func save(position seconds: TimeInterval, afterScreenUpdates: Bool) {
-        guard let window = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene })
-            .flatMap(\.windows).first(where: \.isKeyWindow) else { return }
+        guard
+            let window = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene })
+                .flatMap(\.windows).first(where: \.isKeyWindow)
+        else { return }
         let position = Int((seconds * 1_000).rounded())
         guard position != lastPosition else { return }
         lastPosition = position

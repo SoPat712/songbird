@@ -1,5 +1,5 @@
-import SongbirdModels
 import Foundation
+import SongbirdModels
 import Testing
 
 struct ForYouMixTileTests {
@@ -10,7 +10,9 @@ struct ForYouMixTileTests {
             id: "nightshift", title: "Nightshift", kind: "album", date: "2026-11-01",
             artist: .init(artistId: "marlowe", name: "Marlowe Kane"), albumId: "album-nightshift", coverURL: nil
         )
-        #expect(release.album == AlbumSummary(id: "album-nightshift", title: "Nightshift", artist: "Marlowe Kane", year: 2026))
+        #expect(
+            release.album
+                == AlbumSummary(id: "album-nightshift", title: "Nightshift", artist: "Marlowe Kane", year: 2026))
     }
 
     @Test func fixedScheduleMixesShowTheirRefreshDay() {
@@ -22,7 +24,8 @@ struct ForYouMixTileTests {
     @Test func aRefreshDayInTheDescriptionIsKept() {
         #expect(subtitle(kind: "chill", "Music for chill, updated Monday") == "Monday")
         #expect(subtitle(kind: "focus", "Updated every Thursday.") == "Thursday")
-        #expect(subtitle(kind: "focus", "Music for focus, updated Monday", locale: Locale(identifier: "fr_FR")) == "Lundi")
+        #expect(
+            subtitle(kind: "focus", "Music for focus, updated Monday", locale: Locale(identifier: "fr_FR")) == "Lundi")
     }
 
     @Test func linkedPlaylistsShowTheirSource() {
@@ -40,7 +43,9 @@ struct ForYouMixTileTests {
     }
 
     @Test func otherDescriptionsStayAsWrittenOnOneLine() {
-        #expect(subtitle(kind: "rewind", "Songs you loved and haven't played lately") == "Songs you loved and haven't played lately")
+        #expect(
+            subtitle(kind: "rewind", "Songs you loved and haven't played lately")
+                == "Songs you loved and haven't played lately")
         #expect(subtitle(kind: "rewind", "Not played since you moved") == "Not played since you moved")
         #expect(subtitle(kind: "rewind", " Back in\nrotation ") == "Back in rotation")
     }
@@ -63,10 +68,11 @@ struct ForYouMixTileTests {
             ("radar", .ready), ("empty", .empty), ("repeat", .ready), ("loved", .ready), ("party", .ready),
         ]
         let pages = ForYouFormatting.pages(states, size: 6) { $0.1 == .ready }
-        #expect(pages.map { $0.map(\.0) } == [
-            ["discover", "chill", "radar", "repeat", "loved", "party"],
-            ["rewind", "focus", "empty"],
-        ])
+        #expect(
+            pages.map { $0.map(\.0) } == [
+                ["discover", "chill", "radar", "repeat", "loved", "party"],
+                ["rewind", "focus", "empty"],
+            ])
         #expect(ForYouFormatting.pages([Int](), size: 6) { _ in true }.isEmpty)
         #expect(ForYouFormatting.pages([1, 2, 3], size: 0) { _ in true }.isEmpty)
     }
@@ -119,7 +125,9 @@ struct ForYouMixTileTests {
         #expect(ForYouFormatting.serviceName(id) == name)
     }
 
-    @Test(arguments: [("spotify", "Spotify"), ("apple-music", "Apple Music"), ("lastfm", "Last.fm"), ("listenbrainz", "ListenBrainz")])
+    @Test(arguments: [
+        ("spotify", "Spotify"), ("apple-music", "Apple Music"), ("lastfm", "Last.fm"), ("listenbrainz", "ListenBrainz"),
+    ])
     func serviceLineNamesTheProviderWithoutEmptySongFacts(source: String, name: String) throws {
         var summary = storedMix("feed", kind: "external", section: "yourServices").summary
         summary.source = source
@@ -140,19 +148,21 @@ struct ForYouMixTileTests {
     }
 
     private func storedMix(_ id: String, kind: String, name: String? = nil, section: String? = nil) -> ForYouStoredMix {
-        ForYouStoredMix(summary: AllstarrMix(
-            id: id, kind: kind, name: name ?? id, description: "", state: .ready,
-            itemCount: 0, duration: 0, updatedAt: nil, coverURL: nil, inApps: false, playlistId: nil,
-            section: section, source: "spotify"
-        ), coverURL: nil)
+        ForYouStoredMix(
+            summary: AllstarrMix(
+                id: id, kind: kind, name: name ?? id, description: "", state: .ready,
+                itemCount: 0, duration: 0, updatedAt: nil, coverURL: nil, inApps: false, playlistId: nil,
+                section: section, source: "spotify"
+            ), coverURL: nil)
     }
 
     private func subtitle(
         kind: String, _ description: String, state: AllstarrMix.State = .ready, count: Int = 25, locale: Locale? = nil
     ) -> String {
-        ForYouFormatting.tileSubtitle(AllstarrMix(
-            id: kind, kind: kind, name: kind.capitalized, description: description, state: state,
-            itemCount: count, duration: 0, updatedAt: nil, coverURL: nil, inApps: true, playlistId: nil
-        ), locale: locale ?? english)
+        ForYouFormatting.tileSubtitle(
+            AllstarrMix(
+                id: kind, kind: kind, name: kind.capitalized, description: description, state: state,
+                itemCount: count, duration: 0, updatedAt: nil, coverURL: nil, inApps: true, playlistId: nil
+            ), locale: locale ?? english)
     }
 }

@@ -39,7 +39,9 @@ enum LetterIndexNavigation {
     static func holdsSection(
         _ letter: String, titles: [String], windowStart: Int, knownStart: Int? = nil
     ) -> Bool {
-        guard let rank = letters.firstIndex(of: letter), rank < 26 else { return titles.contains { self.letter(of: $0) == "#" } }
+        guard let rank = letters.firstIndex(of: letter), rank < 26 else {
+            return titles.contains { self.letter(of: $0) == "#" }
+        }
         var isFirstLetter = true
         for title in titles {
             let other = letters.firstIndex(of: self.letter(of: title)) ?? 26

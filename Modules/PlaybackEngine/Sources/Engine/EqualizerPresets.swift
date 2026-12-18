@@ -1,8 +1,8 @@
 import Foundation
 
-public extension EqualizerSettings {
+extension EqualizerSettings {
     /// Gains for a built-in preset; Custom starts with the flat curve.
-    static func preset(_ preset: Preset) -> EqualizerSettings {
+    public static func preset(_ preset: Preset) -> EqualizerSettings {
         let bands: [Float]
         let preamp: Float
         switch preset {

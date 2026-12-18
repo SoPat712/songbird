@@ -14,10 +14,12 @@ struct PlayPauseShapeTests {
     }
 
     @Test func midpointInterpolatesEveryVertexAndTheOpticalOffset() {
-        expectPolygons(progress: 0.5, expected: [
-            [CGPoint(x: 8, y: 0), CGPoint(x: 43, y: 12.5), CGPoint(x: 43, y: 87.5), CGPoint(x: 8, y: 100)],
-            [CGPoint(x: 63, y: 12.5), CGPoint(x: 98, y: 25), CGPoint(x: 98, y: 75), CGPoint(x: 63, y: 87.5)],
-        ])
+        expectPolygons(
+            progress: 0.5,
+            expected: [
+                [CGPoint(x: 8, y: 0), CGPoint(x: 43, y: 12.5), CGPoint(x: 43, y: 87.5), CGPoint(x: 8, y: 100)],
+                [CGPoint(x: 63, y: 12.5), CGPoint(x: 98, y: 25), CGPoint(x: 98, y: 75), CGPoint(x: 63, y: 87.5)],
+            ])
     }
 
     @Test(arguments: [CGFloat(-2), -0.1])
@@ -31,10 +33,12 @@ struct PlayPauseShapeTests {
     }
 
     @Test func scalesIntoANonsquareRectangleWithANonzeroOrigin() {
-        expectPolygons(progress: 0.5, rect: CGRect(x: 13, y: -17, width: 200, height: 80), expected: [
-            [CGPoint(x: 29, y: -17), CGPoint(x: 99, y: -7), CGPoint(x: 99, y: 53), CGPoint(x: 29, y: 63)],
-            [CGPoint(x: 139, y: -7), CGPoint(x: 209, y: 3), CGPoint(x: 209, y: 43), CGPoint(x: 139, y: 53)],
-        ])
+        expectPolygons(
+            progress: 0.5, rect: CGRect(x: 13, y: -17, width: 200, height: 80),
+            expected: [
+                [CGPoint(x: 29, y: -17), CGPoint(x: 99, y: -7), CGPoint(x: 99, y: 53), CGPoint(x: 29, y: 63)],
+                [CGPoint(x: 139, y: -7), CGPoint(x: 209, y: 3), CGPoint(x: 209, y: 43), CGPoint(x: 139, y: 53)],
+            ])
     }
 
     @Test func animatableDataReadsAndWritesProgress() {
@@ -71,7 +75,9 @@ struct PlayPauseShapeTests {
             }
         }
 
-        #expect(commands == ["move", "line", "line", "line", "close", "move", "line", "line", "line", "close"], sourceLocation: sourceLocation)
+        #expect(
+            commands == ["move", "line", "line", "line", "close", "move", "line", "line", "line", "close"],
+            sourceLocation: sourceLocation)
         #expect(polygons.count == expected.count, sourceLocation: sourceLocation)
         for (actualVertices, expectedVertices) in zip(polygons, expected) {
             #expect(actualVertices.count == expectedVertices.count, sourceLocation: sourceLocation)

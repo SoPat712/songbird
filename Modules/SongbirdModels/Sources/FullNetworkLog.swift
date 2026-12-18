@@ -48,7 +48,8 @@ public enum FullNetworkLog {
     private static let screen: String? = {
         let arguments = ProcessInfo.processInfo.arguments
         guard let index = arguments.firstIndex(of: "-SongbirdDebugRoute"),
-              arguments.indices.contains(index + 1), !arguments[index + 1].isEmpty else { return nil }
+            arguments.indices.contains(index + 1), !arguments[index + 1].isEmpty
+        else { return nil }
         return arguments[index + 1]
     }()
     private static let launchDate: Date = {
@@ -58,7 +59,8 @@ public enum FullNetworkLog {
         var name: [Int32] = [CTL_KERN, KERN_PROC, KERN_PROC_PID, getpid()]
         let count = UInt32(name.count)
         guard sysctl(&name, count, &info, &size, nil, 0) == 0,
-              info.kp_proc.p_un.__p_starttime.tv_sec > 0 else { return .now }
+            info.kp_proc.p_un.__p_starttime.tv_sec > 0
+        else { return .now }
         let start = info.kp_proc.p_un.__p_starttime
         return Date(timeIntervalSince1970: Double(start.tv_sec) + Double(start.tv_usec) / 1_000_000)
     }()
@@ -75,17 +77,19 @@ public enum FullNetworkLog {
         guard isEnabled else { return false }
         for metric in metrics.transactionMetrics {
             let response = metric.response as? HTTPURLResponse
-            emit(Transaction(
-                request: metric.request, status: response?.statusCode,
-                bytes: metric.countOfResponseBodyBytesReceived,
-                start: metric.fetchStartDate ?? metrics.taskInterval.start,
-                firstByte: metric.responseStartDate,
-                end: metric.responseEndDate ?? metrics.taskInterval.end,
-                reused: metric.isReusedConnection,
-                serverTiming: response?.value(forHTTPHeaderField: "Server-Timing"),
-                source: source, cached: metric.resourceFetchType == .localCache,
-                requestStart: metric.requestStartDate, connectStart: metric.connectStartDate, connectEnd: metric.connectEndDate
-            ))
+            emit(
+                Transaction(
+                    request: metric.request, status: response?.statusCode,
+                    bytes: metric.countOfResponseBodyBytesReceived,
+                    start: metric.fetchStartDate ?? metrics.taskInterval.start,
+                    firstByte: metric.responseStartDate,
+                    end: metric.responseEndDate ?? metrics.taskInterval.end,
+                    reused: metric.isReusedConnection,
+                    serverTiming: response?.value(forHTTPHeaderField: "Server-Timing"),
+                    source: source, cached: metric.resourceFetchType == .localCache,
+                    requestStart: metric.requestStartDate, connectStart: metric.connectStartDate,
+                    connectEnd: metric.connectEndDate
+                ))
         }
         return !metrics.transactionMetrics.isEmpty
     }
@@ -94,10 +98,11 @@ public enum FullNetworkLog {
     public static func recordCacheHit(url: URL, source: Source) {
         guard isEnabled else { return }
         let now = Date.now
-        emit(Transaction(
-            request: URLRequest(url: url), status: nil, bytes: 0, start: now,
-            firstByte: now, end: now, reused: false, serverTiming: nil, source: source, cached: true
-        ))
+        emit(
+            Transaction(
+                request: URLRequest(url: url), status: nil, bytes: 0, start: now,
+                firstByte: now, end: now, reused: false, serverTiming: nil, source: source, cached: true
+            ))
     }
 
     /// Covers a completed download when its session supplies no transaction metrics.
@@ -107,18 +112,21 @@ public enum FullNetworkLog {
         let elapsed = startedAt?.duration(to: .now).components
         let duration = elapsed.map { Double($0.seconds) + Double($0.attoseconds) / 1e18 }
         let response = task.response as? HTTPURLResponse
-        emit(Transaction(
-            request: request, status: response?.statusCode, bytes: task.countOfBytesReceived,
-            start: duration.map { end.addingTimeInterval(-$0) } ?? end,
-            firstByte: nil, end: startedAt == nil ? nil : end, reused: false,
-            serverTiming: response?.value(forHTTPHeaderField: "Server-Timing"), source: source, cached: false
-        ))
+        emit(
+            Transaction(
+                request: request, status: response?.statusCode, bytes: task.countOfBytesReceived,
+                start: duration.map { end.addingTimeInterval(-$0) } ?? end,
+                firstByte: nil, end: startedAt == nil ? nil : end, reused: false,
+                serverTiming: response?.value(forHTTPHeaderField: "Server-Timing"), source: source, cached: false
+            ))
     }
 
     private static func emit(_ transaction: Transaction) {
         output.async {
             let knownServers = servers.withLock { $0 }
-            guard let line = makeLine(transaction, servers: knownServers, launchDate: launchDate, screen: screen) else { return }
+            guard let line = makeLine(transaction, servers: knownServers, launchDate: launchDate, screen: screen) else {
+                return
+            }
             print(line)
             fflush(stdout)
         }
@@ -128,7 +136,9 @@ public enum FullNetworkLog {
         makeLine(transaction, servers: Set(serverURLs.compactMap(Server.init)), launchDate: launchDate, screen: screen)
     }
 
-    private static func makeLine(_ transaction: Transaction, servers: Set<Server>, launchDate: Date, screen: String?) -> String? {
+    private static func makeLine(
+        _ transaction: Transaction, servers: Set<Server>, launchDate: Date, screen: String?
+    ) -> String? {
         let url = transaction.request.url
         let path = url.map(requestPath) ?? "/"
         let host: String
@@ -144,7 +154,8 @@ public enum FullNetworkLog {
         if transaction.source == .api, segments.contains("lyrics") {
             source = .lyrics
         } else if transaction.source == .api, let path = url?.path(percentEncoded: false),
-                  path.hasSuffix("/allstarr/v1/events") || path.hasSuffix("/allstarr/v2/events") {
+            path.hasSuffix("/allstarr/v1/events") || path.hasSuffix("/allstarr/v2/events")
+        {
             source = .events
         } else {
             source = transaction.source
@@ -171,8 +182,11 @@ public enum FullNetworkLog {
             "source": source.rawValue, "cached": transaction.cached,
             "screen": screen.map { $0 as Any } ?? null,
         ]
-        guard let data = try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys, .withoutEscapingSlashes]),
-              let json = String(data: data, encoding: .utf8) else { return nil }
+        guard
+            let data = try? JSONSerialization.data(
+                withJSONObject: object, options: [.sortedKeys, .withoutEscapingSlashes]),
+            let json = String(data: data, encoding: .utf8)
+        else { return nil }
         return "NETFULL " + json
     }
 

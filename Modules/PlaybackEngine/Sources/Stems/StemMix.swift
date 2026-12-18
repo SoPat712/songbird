@@ -21,13 +21,25 @@ public struct StemMix: Sendable {
     public var sources: [StereoStem]
 
     /// Percussion source, model source index zero.
-    public var drums: StereoStem { get { sources[0] } set { sources[0] = newValue } }
+    public var drums: StereoStem {
+        get { sources[0] }
+        set { sources[0] = newValue }
+    }
     /// Bass source, model source index one.
-    public var bass: StereoStem { get { sources[1] } set { sources[1] = newValue } }
+    public var bass: StereoStem {
+        get { sources[1] }
+        set { sources[1] = newValue }
+    }
     /// Remaining instruments, model source index two.
-    public var other: StereoStem { get { sources[2] } set { sources[2] = newValue } }
+    public var other: StereoStem {
+        get { sources[2] }
+        set { sources[2] = newValue }
+    }
     /// Vocal source, model source index three.
-    public var vocals: StereoStem { get { sources[3] } set { sources[3] = newValue } }
+    public var vocals: StereoStem {
+        get { sources[3] }
+        set { sources[3] = newValue }
+    }
     /// Guitar, model source index four, from a six-source model only.
     public var guitar: StereoStem? { sources.count > 4 ? sources[4] : nil }
     /// Piano, model source index five, from a six-source model only.
@@ -45,11 +57,11 @@ public struct StemMix: Sendable {
     }
 }
 
-public extension StemMix {
+extension StemMix {
     /// Takes the vocals from a vocals-only model (htdemucs_ft's vocals specialist) and gives the difference to
     /// "other", so the four sources still add up to this mix; drums and bass stay this model's. The specialist's own
     /// drums, bass and other are untrained and unused.
-    func withVocals(from specialist: StemMix) -> StemMix {
+    public func withVocals(from specialist: StemMix) -> StemMix {
         func shifted(_ other: [Float], _ vocals: [Float], _ replacement: [Float]) -> [Float] {
             let count = min(other.count, vocals.count, replacement.count)
             return (0..<count).map { other[$0] + vocals[$0] - replacement[$0] }
@@ -93,10 +105,10 @@ public enum StemSeparationError: Error, LocalizedError, Sendable {
         switch self {
         case .channelLengthMismatch: "The stereo channels must have the same sample count."
         case .invalidLength: "The sample count must not be negative."
-        case let .invalidSpectrum(expected, actual): "Expected \(expected) spectrum values, received \(actual)."
+        case .invalidSpectrum(let expected, let actual): "Expected \(expected) spectrum values, received \(actual)."
         case .invalidSegmentLength: "A single Demucs segment must contain 343980 samples per channel."
         case .transformSetupFailed: "Could not prepare the Demucs Fourier transform."
-        case let .invalidModelFeature(name): "The Demucs model has an invalid \(name) feature."
+        case .invalidModelFeature(let name): "The Demucs model has an invalid \(name) feature."
         }
     }
 }

@@ -10,7 +10,10 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
     private let mediaAffinity = SiriMediaAffinityHandler()
     private let addMedia = SiriAddMediaHandler()
 
-    func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
+    func application(
+        _ application: UIApplication,
+        didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil
+    ) -> Bool {
         OfflineGate.install()
         SongbirdIntentRuntime.shared.startLoadingSession()
         #if DEBUG
@@ -26,9 +29,15 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         return true
     }
 
-    func application(_ application: UIApplication, handleEventsForBackgroundURLSession identifier: String, completionHandler: @escaping () -> Void) {
+    func application(
+        _ application: UIApplication, handleEventsForBackgroundURLSession identifier: String,
+        completionHandler: @escaping () -> Void
+    ) {
         let completion = DownloadBackgroundCompletion(completionHandler)
-        if KaraokeModelStores.shared.handleBackgroundEvents(identifier: identifier, completion: { completion.finish() }) { return }
+        if KaraokeModelStores.shared.handleBackgroundEvents(identifier: identifier, completion: { completion.finish() })
+        {
+            return
+        }
         DownloadManager.shared.handleBackgroundEvents(identifier: identifier) { completion.finish() }
     }
 

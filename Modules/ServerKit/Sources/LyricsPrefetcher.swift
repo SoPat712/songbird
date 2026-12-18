@@ -1,9 +1,9 @@
-import SongbirdModels
 import Foundation
 import LyricsKit
 import Network
 import Observation
 import PlaybackEngine
+import SongbirdModels
 
 /// The next automatic queue occurrence, including a planned context repeat.
 public struct LyricsPrefetchTarget: Hashable, Sendable {
@@ -175,9 +175,10 @@ public final class LyricsPrefetcher {
 
     /// Starts monitoring connectivity; prefetching waits three seconds after audio starts.
     public convenience init() {
-        self.init(loader: { connection, itemId, rich in
-            try await connection.musicLibrary.lyrics(itemId: itemId, allstarrRich: rich)
-        }, delay: .seconds(3), observesNetwork: true)
+        self.init(
+            loader: { connection, itemId, rich in
+                try await connection.musicLibrary.lyrics(itemId: itemId, allstarrRich: rich)
+            }, delay: .seconds(3), observesNetwork: true)
     }
 
     init(
@@ -250,7 +251,8 @@ public final class LyricsPrefetcher {
         instances.removeAll { $0.value == nil }
         for reference in instances {
             guard let prefetcher = reference.value,
-                  prefetcher.matches(accountId: accountId, connection: connection) else { continue }
+                prefetcher.matches(accountId: accountId, connection: connection)
+            else { continue }
             prefetcher.receive(event)
         }
     }
@@ -261,7 +263,8 @@ public final class LyricsPrefetcher {
         instances.removeAll { $0.value == nil }
         for reference in instances {
             guard let prefetcher = reference.value,
-                  prefetcher.matches(accountId: accountId, connection: connection) else { continue }
+                prefetcher.matches(accountId: accountId, connection: connection)
+            else { continue }
             for itemId in itemIds { prefetcher.invalidate(itemId: itemId) }
         }
     }
@@ -272,7 +275,8 @@ public final class LyricsPrefetcher {
         instances.removeAll { $0.value == nil }
         for reference in instances {
             guard let prefetcher = reference.value,
-                  prefetcher.matches(accountId: accountId, connection: connection) else { continue }
+                prefetcher.matches(accountId: accountId, connection: connection)
+            else { continue }
             for (itemId, snapshot) in snapshots {
                 guard let lyrics = snapshot.lyrics else { continue }
                 prefetcher.remember(lyrics, itemId: itemId, allstarrRich: true, selection: nil)
@@ -317,8 +321,9 @@ public final class LyricsPrefetcher {
         } else {
             let task = Task { [loader] () async throws -> Lyrics? in
                 if allstarrRich,
-                   let snapshot = await AllstarrNowPlayingLoader.shared.snapshot(for: itemId, connection: connection),
-                   selection == nil || selection == snapshot.sources?.chosen {
+                    let snapshot = await AllstarrNowPlayingLoader.shared.snapshot(for: itemId, connection: connection),
+                    selection == nil || selection == snapshot.sources?.chosen
+                {
                     if let lyrics = snapshot.lyrics { return lyrics }
                     if snapshot.hasLyrics { return try await loader(connection, itemId, false) }
                 }
@@ -367,13 +372,15 @@ public final class LyricsPrefetcher {
         let id = UUID()
         prefetchId = id
         guard networkAllowsPrefetch, !DataSaver.isOn, let request, request.isPlaying, !request.isOffline,
-              request.source.accountId != nil, connection != nil,
-              let target = request.target else { return }
+            request.source.accountId != nil, connection != nil,
+            let target = request.target
+        else { return }
         let rich = request.source.capabilities?.supports(.lyricsRich) == true
         // The next song, then the one after it, so a second quick skip finds its words too.
         var songs = [(track: target.track, downloaded: request.nextIsDownloaded, selection: request.selection)]
         if let following = target.following, following.id != target.track.id {
-            songs.append((track: following, downloaded: request.followingIsDownloaded, selection: request.followingSelection))
+            songs.append(
+                (track: following, downloaded: request.followingIsDownloaded, selection: request.followingSelection))
         }
         let wanted = songs.compactMap { song -> Attempt? in
             let key = LyricsCacheKey(itemId: song.track.id, allstarrRich: rich, selection: song.selection)
@@ -390,7 +397,8 @@ public final class LyricsPrefetcher {
             for attempt in wanted {
                 guard let self, self.prefetchId == id, !Task.isCancelled else { return }
                 do {
-                    _ = try await self.lyrics(itemId: attempt.key.itemId, allstarrRich: rich, selection: attempt.key.selection)
+                    _ = try await self.lyrics(
+                        itemId: attempt.key.itemId, allstarrRich: rich, selection: attempt.key.selection)
                     guard !Task.isCancelled, self.prefetchId == id else { return }
                     self.attempted.append(attempt)
                     if self.attempted.count > 24 { self.attempted.removeFirst() }

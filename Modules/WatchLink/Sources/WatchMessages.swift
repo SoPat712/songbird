@@ -31,10 +31,10 @@ public enum WatchCommand: Codable, Hashable, Sendable {
     case play(WatchCollection, index: Int?, songID: String?, shuffle: Bool)
 }
 
-public extension WatchCommand {
+extension WatchCommand {
     /// The song a `play` starts from: the Watch's row when it still holds that song (the list may have changed
     /// since the Watch loaded it), otherwise wherever that song is now; nil when there's no row to start from.
-    static func startIndex(_ index: Int?, songID: String?, in ids: [String]) -> Int? {
+    public static func startIndex(_ index: Int?, songID: String?, in ids: [String]) -> Int? {
         if let index, ids.indices.contains(index), songID == nil || ids[index] == songID { return index }
         return songID.flatMap { ids.firstIndex(of: $0) }
     }

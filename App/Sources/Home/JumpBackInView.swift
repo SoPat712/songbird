@@ -1,7 +1,7 @@
-import SongbirdModels
 import DesignSystem
 import Player
 import ServerKit
+import SongbirdModels
 import SwiftUI
 
 struct JumpBackInDestination: Hashable, Sendable {
@@ -26,7 +26,8 @@ struct JumpBackInView: View {
         let isOffline = OfflinePages.isOffline(accounts: accounts, downloads: downloads)
         TimelineView(.periodic(from: .now, by: 60)) { context in
             JumpBackInContent(items: items, now: context.date, hasError: hasError, retry: { await load() })
-                .environment(\.onPhoneIndex, isOffline ? OnPhoneLibrary.shared.index(accountID: accounts.currentAccountId) : nil)
+                .environment(
+                    \.onPhoneIndex, isOffline ? OnPhoneLibrary.shared.index(accountID: accounts.currentAccountId) : nil)
         }
         .task(id: JumpBackInLoad(source: destination.source, isOffline: isOffline)) { await load() }
         .refreshesItself { await load() }
@@ -46,7 +47,8 @@ struct JumpBackInView: View {
         hasError = false
         defer { isRefreshing = false }
         if items == nil {
-            let cached = await ScreenResponseCache.load([JumpBackInItem].self, accountID: source.accountID, key: "home.jump")
+            let cached = await ScreenResponseCache.load(
+                [JumpBackInItem].self, accountID: source.accountID, key: "home.jump")
             guard source == currentSource, !Task.isCancelled else { return }
             items = cached
         }
@@ -61,10 +63,15 @@ struct JumpBackInView: View {
         }
         do {
             let library = connection.musicLibrary
-            let history = connection.jellyfin.flatMap { AllstarrHistory(connection: $0, capabilities: accounts.currentCapabilities) }
+            let history = connection.jellyfin.flatMap {
+                AllstarrHistory(connection: $0, capabilities: accounts.currentCapabilities)
+            }
             let plays = try? await history?.recentPlays().plays
-            let service = plays?.contains(where: { $0.context?.kind == .mix }) == true
-                ? connection.jellyfin.map { AllstarrService(connection: $0, capabilities: accounts.currentCapabilities) } : nil
+            let service =
+                plays?.contains(where: { $0.context?.kind == .mix }) == true
+                ? connection.jellyfin.map {
+                    AllstarrService(connection: $0, capabilities: accounts.currentCapabilities)
+                } : nil
             let mixes = (try? await service?.mixes()) ?? []
             let loaded = try await library.homeJumpBackIn(history: plays, mixes: mixes)
             guard source == currentSource, !Task.isCancelled else { return }
@@ -147,24 +154,35 @@ private struct JumpBackInContent: View {
 
     /// Three covers across a phone, two at the largest text sizes, and as many as fit a wide screen.
     private var columns: [GridItem] {
-        let minimum: CGFloat = dynamicTypeSize.isAccessibilitySize ? 150 : usesWideContent || usesTabletLayout ? 140 : 104
+        let minimum: CGFloat =
+            dynamicTypeSize.isAccessibilitySize ? 150 : usesWideContent || usesTabletLayout ? 140 : 104
         return [GridItem(.adaptive(minimum: minimum), spacing: 12, alignment: .top)]
     }
 
     private static let placeholderItems: [JumpBackInItem] = (0..<6).map { index in
-        .album(AlbumSummary(id: "loading-album-\(index)", title: "Album title", artist: "Artist name"), playedAt: .distantPast)
+        .album(
+            AlbumSummary(id: "loading-album-\(index)", title: "Album title", artist: "Artist name"),
+            playedAt: .distantPast)
     }
 }
 
 private enum JumpBackInPreviewData {
     static let now = Date(timeIntervalSince1970: 1_793_635_200)
-    static let items: [JumpBackInItem] = [
-        .album(AlbumSummary(id: "halcyon-days", title: "Halcyon Days", artist: "Marlowe Kane"), playedAt: now.addingTimeInterval(-7_200)),
-        .playlist(PlaylistSummary(id: "night-drives", name: "Night Drives", songCount: 32, duration: 7_200), playedAt: now.addingTimeInterval(-10_800)),
-        .artist(ArtistSummary(id: "static-bloom", name: "Static Bloom"), playedAt: now.addingTimeInterval(-14_400)),
-    ] + (0..<12).map { index in
-        .album(AlbumSummary(id: "album-\(index)", title: "Another favorite album", artist: "Artist name"), playedAt: now.addingTimeInterval(-Double(index + 1) * 86_400))
-    }
+    static let items: [JumpBackInItem] =
+        [
+            .album(
+                AlbumSummary(id: "halcyon-days", title: "Halcyon Days", artist: "Marlowe Kane"),
+                playedAt: now.addingTimeInterval(-7_200)),
+            .playlist(
+                PlaylistSummary(id: "night-drives", name: "Night Drives", songCount: 32, duration: 7_200),
+                playedAt: now.addingTimeInterval(-10_800)),
+            .artist(ArtistSummary(id: "static-bloom", name: "Static Bloom"), playedAt: now.addingTimeInterval(-14_400)),
+        ]
+        + (0..<12).map { index in
+            .album(
+                AlbumSummary(id: "album-\(index)", title: "Another favorite album", artist: "Artist name"),
+                playedAt: now.addingTimeInterval(-Double(index + 1) * 86_400))
+        }
 }
 
 #Preview("Jump back in") {

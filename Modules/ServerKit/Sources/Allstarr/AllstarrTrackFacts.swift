@@ -10,10 +10,11 @@ import SongbirdModels
 enum AllstarrTrackFacts {
     /// `whole` reads the songs as whole tracks instead (`GET /allstarr/v1/tracks`), for comparing the two.
     static func request(for ids: [String], whole: Bool = false, connection: JellyfinConnection) throws -> URLRequest {
-        var request = URLRequest(url: try connection.url(
-            path: ["allstarr", "v1", "tracks"] + (whole ? [] : ["facts"]),
-            query: [URLQueryItem(name: "ids", value: ids.joined(separator: ","))]
-        ))
+        var request = URLRequest(
+            url: try connection.url(
+                path: ["allstarr", "v1", "tracks"] + (whole ? [] : ["facts"]),
+                query: [URLQueryItem(name: "ids", value: ids.joined(separator: ","))]
+            ))
         for (name, value) in connection.headers { request.setValue(value, forHTTPHeaderField: name) }
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         return request
@@ -21,7 +22,9 @@ enum AllstarrTrackFacts {
 
     /// Facts keyed by the ids that were asked. An id the server doesn't know, or whose track this build can't read,
     /// is left out.
-    static func values(from data: Data, asked ids: [String], connection: JellyfinConnection) throws -> [String: ItemFacts] {
+    static func values(
+        from data: Data, asked ids: [String], connection: JellyfinConnection
+    ) throws -> [String: ItemFacts] {
         let decoder = JSONDecoder()
         // allstarr's tracks carry ISO-8601 dates, as in the Now Playing batch.
         decoder.dateDecodingStrategy = .custom { decoder in
@@ -92,7 +95,8 @@ enum AllstarrTrackFacts {
                 // says less.
                 audio: format.map {
                     AllstarrAudioFacts(
-                        codec: $0.codec ?? $0.container, bitDepth: $0.bitDepth, sampleRate: $0.sampleRate, bitrate: $0.bitrate
+                        codec: $0.codec ?? $0.container, bitDepth: $0.bitDepth, sampleRate: $0.sampleRate,
+                        bitrate: $0.bitrate
                     )
                 }, explicit: explicit, saved: saved,
                 keep: .init(state: AllstarrKeepState(rawValue: keep.state) ?? .none, progress: keep.progress),
@@ -121,7 +125,8 @@ extension AllstarrService {
     }
 
     #if DEBUG
-    private static let readsFactsFromWholeTracks = ProcessInfo.processInfo.arguments.contains("-SongbirdDebugFactsWholeTracks")
+    private static let readsFactsFromWholeTracks = ProcessInfo.processInfo.arguments.contains(
+        "-SongbirdDebugFactsWholeTracks")
     #else
     private static let readsFactsFromWholeTracks = false
     #endif

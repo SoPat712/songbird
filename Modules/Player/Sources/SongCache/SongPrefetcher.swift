@@ -1,8 +1,8 @@
-import SongbirdModels
 import AVFAudio
 import Foundation
 import PlaybackEngine
 import ServerKit
+import SongbirdModels
 
 /// Downloads the song after the playing one into the song cache, one song at a time, so a dead
 /// zone between songs doesn't stop the music.
@@ -65,7 +65,9 @@ final class SongPrefetcher {
             // Downloaded songs, songs already cached and songs without a server path are skipped.
             guard let request = try? await plan(track), !Task.isCancelled else { return }
             let isCached = await cache.contains(request.key)
-            guard !isCached, !Task.isCancelled, (try? request.policy.validate(request.source.url)) != nil else { return }
+            guard !isCached, !Task.isCancelled, (try? request.policy.validate(request.source.url)) != nil else {
+                return
+            }
             for attempt in 0...delays.count {
                 do {
                     let file = try await fetch(request)
@@ -73,7 +75,8 @@ final class SongPrefetcher {
                         try? FileManager.default.removeItem(at: file)
                         return
                     }
-                    await cache.insert(file, for: request.key, container: request.container, prefetched: true, track: track)
+                    await cache.insert(
+                        file, for: request.key, container: request.container, prefetched: true, track: track)
                     return
                 } catch {
                     guard !Task.isCancelled, attempt < delays.count else { return }

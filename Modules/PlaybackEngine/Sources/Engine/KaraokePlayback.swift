@@ -76,7 +76,8 @@ final class KaraokePlayback {
     @ObservationIgnored private(set) var unitsTask: Task<Void, Never>?
     @ObservationIgnored private var unitsRevision = UUID()
     // Offline tests supply separator loads without opening a compiled model.
-    @ObservationIgnored var loadSeparation: @Sendable (URL, URL?, MLComputeUnits) async throws -> StemSeparation = { url, vocalsURL, units in
+    @ObservationIgnored var loadSeparation: @Sendable (URL, URL?, MLComputeUnits) async throws -> StemSeparation = {
+        url, vocalsURL, units in
         let model = try await StemSeparator(compiledModelURL: url, computeUnits: units)
         var vocals: StemSeparator?
         if let vocalsURL { vocals = try? await StemSeparator(compiledModelURL: vocalsURL, computeUnits: units) }
@@ -207,7 +208,8 @@ final class KaraokePlayback {
 
     private func loadSeparatorIfNeeded() {
         guard enabled, state == .ready, computeUnits != .cpuOnly,
-              separator != nil, unitsTask == nil, let url else { return }
+            separator != nil, unitsTask == nil, let url
+        else { return }
         if isInBackground, !splitsOnCPU {
             loadSeparator(url: url, vocalsURL: nil, units: .cpuOnly, onCPU: true)
         } else if !isInBackground, splitsOnCPU {
@@ -228,8 +230,10 @@ final class KaraokePlayback {
                 _ = try await model.separateSegment(left: silence, right: silence)
                 // A vocals model that won't load leaves karaoke on the main model alone.
                 var vocals: StemSeparator?
-                if let vocalsURL, let loaded = try? await StemSeparator(compiledModelURL: vocalsURL, computeUnits: units),
-                   (try? await loaded.separateSegment(left: silence, right: silence)) != nil {
+                if let vocalsURL,
+                    let loaded = try? await StemSeparator(compiledModelURL: vocalsURL, computeUnits: units),
+                    (try? await loaded.separateSegment(left: silence, right: silence)) != nil
+                {
                     vocals = loaded
                 }
                 try Task.checkCancellation()
@@ -317,8 +321,9 @@ final class KaraokePlayback {
         guard enabled, state == .ready, !waitsForForeground, let separator else { return }
         let identity = ObjectIdentifier(song)
         let session: KaraokeSongStream
-        if let existing = sessions[identity] { session = existing }
-        else {
+        if let existing = sessions[identity] {
+            session = existing
+        } else {
             let origin = Int(song.played(at: frame))
             let through = max(origin, reservedThrough[identity] ?? origin)
             let continuing = through > origin
@@ -336,7 +341,8 @@ final class KaraokePlayback {
                 continuingThrough: continuing ? reservedThrough[identity] : nil, separate: separator
             ) { [weak self, weak song, weak graph] result in
                 guard let self, let song, let graph, let active = self.sessions[identity],
-                      active.id == result.sessionID, !active.schedule.token.isCancelled else { return }
+                    active.id == result.sessionID, !active.schedule.token.isCancelled
+                else { return }
                 if result.failed {
                     self.splitFailed()
                     return
@@ -349,7 +355,9 @@ final class KaraokePlayback {
                 self.schedule(song, graph: graph, at: graph.frame)
                 if let timing = result.timing {
                     self.updateAhead(self.currentSong, graph: graph, at: graph.frame)
-                    self.onSegment?(KaraokeSegmentStatus(state: self.state, ahead: self.ahead, milliseconds: timing.seconds * 1_000))
+                    self.onSegment?(
+                        KaraokeSegmentStatus(state: self.state, ahead: self.ahead, milliseconds: timing.seconds * 1_000)
+                    )
                 }
             }
             if let cached {
@@ -397,12 +405,17 @@ final class KaraokePlayback {
         session.pending.removeAll { $0.offset < horizon }
         for stems in pending {
             reservedThrough[identity] = max(reservedThrough[identity] ?? 0, stems.end)
-            graph.scheduleStems(stems, on: song.deck, songStart: start, notBefore: earliest, schedule: session.schedule, coverage: coverage) { [weak self, weak graph] range in
+            graph.scheduleStems(
+                stems, on: song.deck, songStart: start, notBefore: earliest, schedule: session.schedule,
+                coverage: coverage
+            ) { [weak self, weak graph] range in
                 guard let self, let graph, self.scheduledStems[identity] === coverage else { return }
                 // Cancelled sessions still own any buffers that reached the players before cancellation.
                 self.reservedThrough[identity] = max(self.reservedThrough[identity] ?? 0, Int(range.upperBound - start))
                 #if DEBUG
-                KaraokeTrace.log("scheduled \(range) stems=\(stems.offset)..<\(stems.end) earliest=\(earliest) graphFrame=\(graph.frame) playing=\(graph.playing)")
+                KaraokeTrace.log(
+                    "scheduled \(range) stems=\(stems.offset)..<\(stems.end) earliest=\(earliest) graphFrame=\(graph.frame) playing=\(graph.playing)"
+                )
                 #endif
                 self.scheduledRanges.append(range)
                 if self.scheduledRanges.count > 16 { self.scheduledRanges.removeFirst() }
@@ -436,7 +449,9 @@ final class KaraokePlayback {
             if covered, joiningSong === song { joiningSong = nil }
             #if DEBUG
             if holds != isHolding || !holds {
-                KaraokeTrace.log("hold=\(holds) frame=\(frame) played=\(played) confirmed=\(confirmedThrough ?? played) playing=\(graph.playing) ranges=\(scheduledRanges.suffix(3))")
+                KaraokeTrace.log(
+                    "hold=\(holds) frame=\(frame) played=\(played) confirmed=\(confirmedThrough ?? played) playing=\(graph.playing) ranges=\(scheduledRanges.suffix(3))"
+                )
             }
             #endif
         }
@@ -449,9 +464,12 @@ final class KaraokePlayback {
 
     func updateAhead(_ song: EngineSong?, graph: AudioGraph, at frame: AVAudioFramePosition) {
         currentSong = song
-        let value = song.flatMap { song in
-            sessions[ObjectIdentifier(song)].map { max(0, Double($0.separatedThrough - Int(song.played(at: frame))) / graph.format.sampleRate) }
-        } ?? 0
+        let value =
+            song.flatMap { song in
+                sessions[ObjectIdentifier(song)].map {
+                    max(0, Double($0.separatedThrough - Int(song.played(at: frame))) / graph.format.sampleRate)
+                }
+            } ?? 0
         if abs(ahead - value) >= 0.05 || value == 0 { ahead = value }
     }
 
@@ -472,7 +490,9 @@ final class KaraokeScheduledStems: Sendable {
         ranges.withLock {
             if let last = $0.last, range.lowerBound <= last.upperBound {
                 $0[$0.count - 1] = last.lowerBound..<max(last.upperBound, range.upperBound)
-            } else { $0.append(range) }
+            } else {
+                $0.append(range)
+            }
         }
     }
 }
@@ -534,27 +554,40 @@ private final class KaraokeSongStream {
         let id = id
         let token = schedule.token
         worker = Task.detached(priority: .utility) {
-            guard let format = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: sampleRate, channels: 2, interleaved: false) else {
+            guard
+                let format = AVAudioFormat(
+                    commonFormat: .pcmFormatFloat32, sampleRate: sampleRate, channels: 2, interleaved: false)
+            else {
                 await receive(KaraokeWorkerResult(sessionID: id, failed: true))
                 return
             }
             let stream = StemStream(sampleRate: sampleRate, origin: origin, separate: separate)
             for await request in channel.stream {
-                if let barrier = request.barrier { barrier.resume(); continue }
+                if let barrier = request.barrier {
+                    barrier.resume()
+                    continue
+                }
                 guard !Task.isCancelled, !token.isCancelled else { continue }
                 do {
                     let samples: StereoStem
                     if let buffer = request.buffer, let channels = buffer.floatChannelData {
                         let length = Int(buffer.frameLength) - request.discard
                         samples = StereoStem(
-                            left: Array(UnsafeBufferPointer(start: channels[0].advanced(by: request.discard), count: length)),
-                            right: Array(UnsafeBufferPointer(start: channels[1].advanced(by: request.discard), count: length))
+                            left: Array(
+                                UnsafeBufferPointer(start: channels[0].advanced(by: request.discard), count: length)),
+                            right: Array(
+                                UnsafeBufferPointer(start: channels[1].advanced(by: request.discard), count: length))
                         )
-                    } else { samples = StereoStem(left: [], right: []) }
-                    let outputs = try await stream.append(samples, at: request.offset, endOfInput: request.buffer == nil)
+                    } else {
+                        samples = StereoStem(left: [], right: [])
+                    }
+                    let outputs = try await stream.append(
+                        samples, at: request.offset, endOfInput: request.buffer == nil)
                     for output in outputs {
                         try Task.checkCancellation()
-                        let buffers = output.mix.vocals.left.isEmpty ? nil : try KaraokeStemBuffers(output: output, format: format)
+                        let buffers =
+                            output.mix.vocals.left.isEmpty
+                            ? nil : try KaraokeStemBuffers(output: output, format: format)
                         await receive(KaraokeWorkerResult(sessionID: id, stems: buffers, timing: output.timing))
                     }
                 } catch is CancellationError {
@@ -608,7 +641,8 @@ private final class KaraokeSongStream {
             let reached = await withCheckedContinuation { (continuation: CheckedContinuation<Bool, Never>) in
                 let barrier = KaraokePCMBarrier { continuation.resume(returning: $0) }
                 barriers[identity] = barrier
-                let result = input.yield(KaraokePCMInput(buffer: nil, offset: submittedThrough, discard: 0, barrier: barrier))
+                let result = input.yield(
+                    KaraokePCMInput(buffer: nil, offset: submittedThrough, discard: 0, barrier: barrier))
                 switch result {
                 case .enqueued: return
                 case .dropped: barrier.resume(false)

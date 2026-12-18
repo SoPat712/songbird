@@ -1,6 +1,6 @@
 import DesignSystem
-import SongbirdModels
 import ServerKit
+import SongbirdModels
 import SwiftUI
 
 /// What allstarr adds to an artist's page beyond the media server: singles and EPs, what the artist appears on,
@@ -11,7 +11,9 @@ final class ArtistExtrasModel {
     private(set) var page: AllstarrArtistPage?
     private var loadedKey: ArtistExtrasRequest?
 
-    func load(_ request: ArtistExtrasRequest, connection: JellyfinConnection?, capabilities: AllstarrCapabilities?) async {
+    func load(
+        _ request: ArtistExtrasRequest, connection: JellyfinConnection?, capabilities: AllstarrCapabilities?
+    ) async {
         if loadedKey?.artistID != request.artistID || loadedKey?.source != request.source {
             page = nil
         }
@@ -74,9 +76,12 @@ struct ArtistPageShelves: View {
                             ForEach(page.similar) { artist in
                                 NavigationLink(value: AnyHashable(artist)) {
                                     VStack(spacing: 6) {
-                                        ArtworkImage(url: artist.artworkURL, item: artist.id, cornerRadius: 0, placeholder: .person)
-                                            .frame(width: 104, height: 104)
-                                            .clipShape(.circle)
+                                        ArtworkImage(
+                                            url: artist.artworkURL, item: artist.id, cornerRadius: 0,
+                                            placeholder: .person
+                                        )
+                                        .frame(width: 104, height: 104)
+                                        .clipShape(.circle)
                                         Text(MediaTitleFormatting.artist(artist.name))
                                             .font(.footnote.weight(.medium))
                                             .lineLimit(2)
@@ -106,7 +111,8 @@ struct ArtistPageShelves: View {
                     }
                     .font(.subheadline.weight(.semibold))
                     .frame(minHeight: 44)
-                    .accessibilityLabel(showsWholeBio ? Text("Show less of the biography") : Text("Show the whole biography"))
+                    .accessibilityLabel(
+                        showsWholeBio ? Text("Show less of the biography") : Text("Show the whole biography"))
                 }
                 .padding(.horizontal, SongbirdSpacing.page)
             }
@@ -124,12 +130,16 @@ struct ArtistPageShelves: View {
                     ForEach(albums) { album in
                         NavigationLink(value: AnyHashable(album)) {
                             AlbumShelfTile(title: MediaTitleFormatting.album(album.title), caption: caption(album)) {
-                                ArtworkImage(url: album.artworkURL, item: album.id, cornerRadius: SongbirdRadius.cover, placeholder: .album)
+                                ArtworkImage(
+                                    url: album.artworkURL, item: album.id, cornerRadius: SongbirdRadius.cover,
+                                    placeholder: .album)
                             }
                         }
                         .buttonStyle(.plain)
                         .albumContextMenu(album)
-                        .accessibilityLabel("\(MediaTitleFormatting.album(album.title)), \(AlbumFormatting.artistAndYear(album))")
+                        .accessibilityLabel(
+                            "\(MediaTitleFormatting.album(album.title)), \(AlbumFormatting.artistAndYear(album))"
+                        )
                         .prefetchExternalAlbum(id: album.id)
                         .offlineDimmed(onPhone.map { !$0.holds(album: album) } ?? false, opening: AnyHashable(album))
                     }

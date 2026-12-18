@@ -66,7 +66,9 @@ public struct AllstarrCapabilities: Hashable, Codable, Sendable {
         /// start (Allstarr 0a274d27).
         public var setupNeeded: String?
 
-        public init(canAddDirectly: Bool, requiresApproval: Bool, defaultUnit: String = "song", setupNeeded: String? = nil) {
+        public init(
+            canAddDirectly: Bool, requiresApproval: Bool, defaultUnit: String = "song", setupNeeded: String? = nil
+        ) {
             self.canAddDirectly = canAddDirectly
             self.requiresApproval = requiresApproval
             self.defaultUnit = defaultUnit

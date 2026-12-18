@@ -1,6 +1,6 @@
-import SongbirdModels
 import Foundation
 import PlaybackEngine
+import SongbirdModels
 
 /// A bounded view of the local queue for an external playback device.
 public struct RemotePlaybackQueue: Sendable {
@@ -20,7 +20,8 @@ public struct RemotePlaybackQueue: Sendable {
     /// Creates a queue snapshot without replacing occurrence identities.
     public init(revision: UUID, queue: PlayQueue, position: TimeInterval, isPlaying: Bool) {
         self.revision = revision
-        entries = (queue.current.map { [$0] } ?? [])
+        entries =
+            (queue.current.map { [$0] } ?? [])
             + Array((queue.playingNext + queue.continuePlaying + queue.autoplay).prefix(50))
         self.position = position
         self.isPlaying = isPlaying

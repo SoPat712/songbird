@@ -1,5 +1,5 @@
-import Accelerate
 import AVFAudio
+import Accelerate
 import Foundation
 import Synchronization
 
@@ -84,7 +84,8 @@ public final class AudioLevelMeter: Sendable {
     static func tap(feeding meter: AudioLevelMeter) -> AVAudioNodeTapBlock {
         { buffer, when in
             let rate = max(1, buffer.format.sampleRate)
-            let start = when.isHostTimeValid
+            let start =
+                when.isHostTimeValid
                 ? AVAudioTime.seconds(forHostTime: when.hostTime)
                 : PlaybackTimingAnchor.currentHostTime - Double(buffer.frameLength) / rate
             meter.receive(buffer, renderedAt: start)
@@ -155,7 +156,9 @@ struct AudioLevelHistory: Sendable {
 
     /// The levels at a moment inside what was measured (or up to half a second past it, held), else nil.
     func levels(at time: TimeInterval) -> AudioLevels? {
-        guard let first = hops.first, let last = hops.last, time >= first.time, time <= last.time + 0.5 else { return nil }
+        guard let first = hops.first, let last = hops.last, time >= first.time, time <= last.time + 0.5 else {
+            return nil
+        }
         // The last hop that started at or before `time`.
         var low = 0
         var high = hops.count - 1
@@ -246,7 +249,8 @@ final class AudioLevelAnalyzer: @unchecked Sendable {
         let channelCount = Int(buffer.format.channelCount)
         let rate = buffer.format.sampleRate
         guard frames > 0, channelCount > 0, rate > 0, let channels = buffer.floatChannelData,
-              !buffer.format.isInterleaved || channelCount == 1 else { return }
+            !buffer.format.isInterleaved || channelCount == 1
+        else { return }
         if rate != sampleRate { configure(sampleRate: rate) }
         guard let filter else { return }
         if history != nil, hostTime < measurement.measuredThrough - 0.001 {
@@ -306,10 +310,13 @@ final class AudioLevelAnalyzer: @unchecked Sendable {
         bassFactor = factor(0.12)
         if let filter { vDSP_biquad_DestroySetup(filter) }
         // A 40 Hz high-pass and two 150 Hz low-passes keep kicks and bass, not vocals or rumble.
-        let coefficients = Self.biquad(highPass: true, frequency: 40, rate: rate)
+        let coefficients =
+            Self.biquad(highPass: true, frequency: 40, rate: rate)
             + Self.biquad(highPass: false, frequency: 150, rate: rate)
             + Self.biquad(highPass: false, frequency: 150, rate: rate)
-        filter = coefficients.withUnsafeBufferPointer { vDSP_biquad_CreateSetup($0.baseAddress!, vDSP_Length(Self.sections)) }
+        filter = coefficients.withUnsafeBufferPointer {
+            vDSP_biquad_CreateSetup($0.baseAddress!, vDSP_Length(Self.sections))
+        }
         restart()
     }
 

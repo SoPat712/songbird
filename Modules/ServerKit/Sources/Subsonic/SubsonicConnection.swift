@@ -73,7 +73,8 @@ public struct SubsonicConnection: Sendable {
         let secured = SubsonicPolicyTransport(underlying: underlying, securityPolicy: securityPolicy)
         self.transport = secured
         if let transport {
-            transportIdentity = type(of: transport) is AnyObject.Type
+            transportIdentity =
+                type(of: transport) is AnyObject.Type
                 ? .object(SubsonicTransportObject(value: transport)) : .instance(UUID())
         } else {
             transportIdentity = .shared
@@ -124,10 +125,11 @@ public struct SubsonicConnection: Sendable {
     }
 
     var scope: MusicLibraryScope {
-        MusicLibraryScope(SubsonicConnectionScope(
-            baseURL: baseURL, username: username, credentials: credentials, securityPolicy: securityPolicy,
-            transport: transportIdentity, musicFolderIds: musicFolderIds, hiddenPlaylistIds: hiddenPlaylistIds
-        ))
+        MusicLibraryScope(
+            SubsonicConnectionScope(
+                baseURL: baseURL, username: username, credentials: credentials, securityPolicy: securityPolicy,
+                transport: transportIdentity, musicFolderIds: musicFolderIds, hiddenPlaylistIds: hiddenPlaylistIds
+            ))
     }
 
     var folderScopes: [String?] { musicFolderIds.isEmpty ? [nil] : musicFolderIds.map(Optional.some) }
@@ -149,14 +151,16 @@ public struct SubsonicConnection: Sendable {
         }
         // Reuse the client's signing without exposing its password or duplicating its token algorithm.
         guard let signed = client.streamURL(id: ""),
-              var components = URLComponents(url: signed, resolvingAgainstBaseURL: false) else {
+            var components = URLComponents(url: signed, resolvingAgainstBaseURL: false)
+        else {
             throw URLError(.badURL)
         }
         // deletingLastPathComponent leaves a trailing slash ("/music/rest/"); a doubled slash broke servers.
         var prefix = signed.deletingLastPathComponent().path(percentEncoded: false)
         while prefix.hasSuffix("/") { prefix.removeLast() }
         components.path = prefix + "/" + endpoint + ".view"
-        components.queryItems = (components.queryItems ?? []).filter { $0.name != "id" }
+        components.queryItems =
+            (components.queryItems ?? []).filter { $0.name != "id" }
             + parameters.sorted { $0.key < $1.key }.map { URLQueryItem(name: $0.key, value: $0.value) }
         // Some servers decode query values as form data; '+' must survive that decoding.
         components.percentEncodedQuery = components.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")
@@ -298,8 +302,9 @@ struct SubsonicPolicyTransport: HTTPTransport {
 
     private static func mergingExtensions(_ data: Data) -> Data {
         guard var root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              var response = root["subsonic-response"] as? [String: Any],
-              let extensions = response["openSubsonicExtensions"] as? [[String: Any]] else { return data }
+            var response = root["subsonic-response"] as? [String: Any],
+            let extensions = response["openSubsonicExtensions"] as? [[String: Any]]
+        else { return data }
         var merged: [String: Set<Int>] = [:]
         for entry in extensions {
             guard let name = entry["name"] as? String, let versions = entry["versions"] as? [Int] else { return data }
@@ -324,7 +329,8 @@ struct SubsonicSessionTransport: HTTPTransport {
         let delegate = SubsonicRedirectDelegate(origin: url, securityPolicy: securityPolicy)
         let (data, response) = try await session.data(for: request, delegate: delegate)
         guard !delegate.wasRejected, let response = response as? HTTPURLResponse,
-              let finalURL = response.url, SubsonicRedirectDelegate.sameOrigin(url, finalURL) else {
+            let finalURL = response.url, SubsonicRedirectDelegate.sameOrigin(url, finalURL)
+        else {
             throw URLError(.badServerResponse)
         }
         try securityPolicy.validate(finalURL)

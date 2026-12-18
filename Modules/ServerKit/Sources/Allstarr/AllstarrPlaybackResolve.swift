@@ -80,8 +80,10 @@ public struct AllstarrResolvedPlayback: Decodable, Equatable, Sendable {
     public init(from decoder: any Decoder) throws {
         let fields = try decoder.container(keyedBy: CodingKeys.self)
         let address = try fields.decode(String.self, forKey: .url)
-        guard let url = URL(string: address), let scheme = url.scheme?.lowercased(), ["https", "http"].contains(scheme),
-              url.host() != nil else {
+        guard let url = URL(string: address), let scheme = url.scheme?.lowercased(),
+            ["https", "http"].contains(scheme),
+            url.host() != nil
+        else {
             throw DecodingError.dataCorruptedError(
                 forKey: .url, in: fields, debugDescription: "Expected an absolute link to the audio."
             )

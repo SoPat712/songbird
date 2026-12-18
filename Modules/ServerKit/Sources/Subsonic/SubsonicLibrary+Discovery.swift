@@ -3,9 +3,9 @@ import LyricsKit
 import SongbirdModels
 import SubsonicAPI
 
-public extension SubsonicLibrary {
+extension SubsonicLibrary {
     /// Searches native ID3 artists, albums and songs, merging their separate result groups.
-    func search(
+    public func search(
         _ term: String, limit: Int = 40, libraryOnly: Bool, session: URLSession
     ) async throws -> SearchResults {
         guard limit > 0, let query = Self.nonempty(term) else { return SearchResults(top: nil, merged: []) }
@@ -30,7 +30,7 @@ public extension SubsonicLibrary {
     }
 
     /// Returns a page of starred songs with their exact total.
-    func favoriteSongs(startIndex: Int, limit: Int) async throws -> (songs: [LibraryTrack], total: Int) {
+    public func favoriteSongs(startIndex: Int, limit: Int) async throws -> (songs: [LibraryTrack], total: Int) {
         try validatePage(startIndex: startIndex, limit: limit)
         let saved = try await starredItems().compactMap { value -> LibraryTrack? in
             guard case .song(var song) = value.hit else { return nil }
@@ -41,7 +41,7 @@ public extension SubsonicLibrary {
     }
 
     /// Returns stars across songs, albums and artists, ordered by the date they were saved.
-    func savedItemsPage(
+    public func savedItemsPage(
         startIndex: Int, limit: Int
     ) async throws -> (items: [SearchHit], total: Int, nextStartIndex: Int) {
         try validatePage(startIndex: startIndex, limit: limit)
@@ -51,13 +51,13 @@ public extension SubsonicLibrary {
     }
 
     /// Returns the most recently starred native records.
-    func recentlySaved(limit: Int = .max) async throws -> [SearchHit] {
+    public func recentlySaved(limit: Int = .max) async throws -> [SearchHit] {
         guard limit > 0 else { return [] }
         return try await starredItems().prefix(limit).map(\.hit)
     }
 
     /// Maps favorites to the correct song, album or artist star parameters.
-    func setFavorite(_ isFavorite: Bool, itemId: String, kind: MusicItemKind) async throws {
+    public func setFavorite(_ isFavorite: Bool, itemId: String, kind: MusicItemKind) async throws {
         guard kind != .playlist else { throw SubsonicLibraryError.unsupportedOperation }
         try await prepare()
         invalidateReads()
@@ -73,7 +73,7 @@ public extension SubsonicLibrary {
     }
 
     /// Returns recommendations for a song's artist; the Subsonic endpoint takes an artist ID.
-    func similarTracks(to itemId: String, limit: Int = 20) async throws -> [PlayableTrack] {
+    public func similarTracks(to itemId: String, limit: Int = 20) async throws -> [PlayableTrack] {
         guard limit > 0 else { return [] }
         try await prepare()
         guard capabilities.similarTracks else { return [] }
@@ -81,19 +81,20 @@ public extension SubsonicLibrary {
         state.remember(song)
         guard let artistID = song.artistId ?? song.artists?.first?.id else { return [] }
         do {
-            var songs = try await client.getSimilarSongs2(id: artistID, count: min(500, limit + (limit < Int.max ? 1 : 0)))
+            var songs = try await client.getSimilarSongs2(
+                id: artistID, count: min(500, limit + (limit < Int.max ? 1 : 0)))
             if !connection.musicFolderIds.isEmpty {
                 let allowed = Set(try await allSongs().map(\.id))
                 songs = songs.filter { allowed.contains($0.id) }
             }
             return Self.unique(songs).filter { $0.id != itemId }.prefix(limit).map { libraryTrack($0).track }
-        } catch where Self.isUnavailable(error) {
+        } catch  where Self.isUnavailable(error) {
             return []
         }
     }
 
     /// Returns recently played albums when the server also supplies their actual playback dates.
-    func homeJumpBackIn() async throws -> [JumpBackInItem] {
+    public func homeJumpBackIn() async throws -> [JumpBackInItem] {
         try await prepare()
         guard capabilities.jumpBackIn else { return [] }
         do {
@@ -106,13 +107,13 @@ public extension SubsonicLibrary {
                 guard let played = album.played else { return nil }
                 return .album(albumSummary(album), playedAt: played)
             }.sorted { $0.playedAt > $1.playedAt }.prefix(12).map { $0 }
-        } catch where Self.isUnavailable(error) {
+        } catch  where Self.isUnavailable(error) {
             return []
         }
     }
 
     /// Discovers features before loading supported Home shelves independently.
-    func homeSections(now: Date) async -> HomeSectionResults {
+    public func homeSections(now: Date) async -> HomeSectionResults {
         guard (try? await connection.loadCapabilities()) != nil else {
             return HomeSectionResults(madeForYou: nil, jumpBackIn: nil, recentlyPlayed: nil)
         }
@@ -121,57 +122,61 @@ public extension SubsonicLibrary {
     }
 
     /// Loads the available Home shelves after feature discovery.
-    func home(now: Date) async throws -> HomeFeed {
+    public func home(now: Date) async throws -> HomeFeed {
         try await prepare()
         let jump = capabilities.jumpBackIn ? try await homeJumpBackIn() : []
         return HomeFeed(madeForYou: [], jumpBackIn: jump, recentlyPlayed: [])
     }
 
     /// Loads recently played albums for widget snapshots, leaving the unsupported song shelf empty.
-    func widgetRecentSections() async throws -> (jumpBackIn: [JumpBackInItem], recentlyPlayed: [RecentPlay]) {
+    public func widgetRecentSections() async throws -> (jumpBackIn: [JumpBackInItem], recentlyPlayed: [RecentPlay]) {
         try await prepare()
         let jump = capabilities.jumpBackIn ? try await homeJumpBackIn() : []
         return (jump, [])
     }
 
     /// Returns no generated mixes because random and frequent album lists are not listening mixes.
-    func homeMixes(now: Date) async throws -> [Mix] { [] }
+    public func homeMixes(now: Date) async throws -> [Mix] { [] }
 
     /// Returns no song-history shelf because Subsonic has no ordered song playback-history endpoint.
-    func homeRecentPlays() async throws -> [RecentPlay] { [] }
+    public func homeRecentPlays() async throws -> [RecentPlay] { [] }
 
     /// Loads structured lyrics first, then falls back to the legacy artist/title lookup.
-    func lyrics(itemId: String, allstarrRich: Bool) async throws -> LyricsKit.Lyrics? {
+    public func lyrics(itemId: String, allstarrRich: Bool) async throws -> LyricsKit.Lyrics? {
         try await prepare()
         if SubsonicConnection.supports("songLyrics", in: connection.serverCapabilities) {
             do {
                 let sets = try await client.getLyricsBySongId(id: itemId).structuredLyrics
                 let populated = sets.filter { $0.line.contains { Self.nonempty($0.value) != nil } }
-                if let lyrics = populated.first(where: { $0.synced && $0.line.contains { $0.start != nil } }) ?? populated.first {
+                if let lyrics = populated.first(where: { $0.synced && $0.line.contains { $0.start != nil } })
+                    ?? populated.first
+                {
                     return Self.structuredLyrics(lyrics)
                 }
-            } catch where Self.isUnavailable(error) {}
+            } catch  where Self.isUnavailable(error) {}
         }
         try Task.checkCancellation()
         let song: Song
-        if let known = state.song(id: itemId) { song = known }
-        else {
+        if let known = state.song(id: itemId) {
+            song = known
+        } else {
             song = try await client.getSong(id: itemId)
             state.remember(song)
         }
         do {
             guard let text = try await client.getLyrics(artist: song.artist, title: song.title)?.value,
-                  Self.nonempty(text) != nil else { return nil }
+                Self.nonempty(text) != nil
+            else { return nil }
             let lyrics = LyricsParser.lrc(text, sourceName: "your server")
             return lyrics.lines.contains { Self.nonempty($0.text) != nil } ? lyrics : nil
-        } catch where Self.isUnavailable(error) {
+        } catch  where Self.isUnavailable(error) {
             return nil
         }
     }
 }
 
-private extension SubsonicLibrary {
-    func starredItems() async throws -> [(hit: SearchHit, date: Date?)] {
+extension SubsonicLibrary {
+    fileprivate func starredItems() async throws -> [(hit: SearchHit, date: Date?)] {
         try await prepare()
         var values: [(hit: SearchHit, date: Date?)] = []
         for folder in connection.folderScopes {
@@ -192,7 +197,7 @@ private extension SubsonicLibrary {
         }
     }
 
-    static func searchRank(_ hit: SearchHit, query: String) -> Int {
+    fileprivate static func searchRank(_ hit: SearchHit, query: String) -> Int {
         let title: String
         switch hit {
         case .song(let song): title = song.track.title
@@ -200,12 +205,14 @@ private extension SubsonicLibrary {
         case .artist(let artist): title = artist.name
         case .playlist(let playlist): title = playlist.name
         }
-        if title.localizedCompare(query) == .orderedSame || title.caseInsensitiveCompare(query) == .orderedSame { return 0 }
+        if title.localizedCompare(query) == .orderedSame || title.caseInsensitiveCompare(query) == .orderedSame {
+            return 0
+        }
         if title.lowercased().hasPrefix(query.lowercased()) { return 1 }
         return 2
     }
 
-    static func structuredLyrics(_ value: StructuredLyrics) -> LyricsKit.Lyrics {
+    fileprivate static func structuredLyrics(_ value: StructuredLyrics) -> LyricsKit.Lyrics {
         let timed = value.synced && value.line.contains { $0.start != nil }
         var lines = value.line.enumerated().map { index, line in
             LyricLine(

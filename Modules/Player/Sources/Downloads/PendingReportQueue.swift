@@ -1,7 +1,7 @@
-import SongbirdModels
 import Foundation
 import Persistence
 import ServerKit
+import SongbirdModels
 
 protocol PendingReportTransport: Sendable {
     func send(_ report: PendingReportRecord, connection: JellyfinConnection) async throws
@@ -105,13 +105,14 @@ enum EarlierPlays {
             let position = last.position.isFinite ? max(0, last.position) : 0
             // Its start, when the phone still has it; else counted back from where it stopped.
             let began = start?.createdAt ?? last.createdAt.addingTimeInterval(-position)
-            plays.append(Play(
-                play: DatedPlay(
-                    trackId: last.itemId, startedAt: began, playedSeconds: position,
-                    durationSeconds: duration, playSessionId: last.sessionId
-                ),
-                reports: session.map(\.id)
-            ))
+            plays.append(
+                Play(
+                    play: DatedPlay(
+                        trackId: last.itemId, startedAt: began, playedSeconds: position,
+                        durationSeconds: duration, playSessionId: last.sessionId
+                    ),
+                    reports: session.map(\.id)
+                ))
             notLive.formUnion(session.map(\.id))
         }
         return (plays, reports.filter { !notLive.contains($0.id) }.map { lateStarts[$0.id] ?? $0 }, standsFor)
@@ -163,18 +164,23 @@ struct URLSessionReportTransport: PendingReportTransport {
         let playMethod: String?
 
         enum CodingKeys: String, CodingKey {
-            case itemId = "ItemId", playSessionId = "PlaySessionId", positionTicks = "PositionTicks"
-            case isPaused = "IsPaused", canSeek = "CanSeek", playMethod = "PlayMethod"
+            case itemId = "ItemId"
+            case playSessionId = "PlaySessionId"
+            case positionTicks = "PositionTicks"
+            case isPaused = "IsPaused"
+            case canSeek = "CanSeek"
+            case playMethod = "PlayMethod"
         }
     }
 
     func send(_ report: PendingReportRecord, connection: JellyfinConnection) async throws {
-        let suffix: String = switch report.kind {
-        case "started": "Sessions/Playing"
-        case "progress": "Sessions/Playing/Progress"
-        case "stopped": "Sessions/Playing/Stopped"
-        default: throw URLError(.cannotParseResponse)
-        }
+        let suffix: String =
+            switch report.kind {
+            case "started": "Sessions/Playing"
+            case "progress": "Sessions/Playing/Progress"
+            case "stopped": "Sessions/Playing/Stopped"
+            default: throw URLError(.cannotParseResponse)
+            }
         var request = URLRequest(url: connection.baseURL.appending(path: suffix))
         request.httpMethod = "POST"
         request.allHTTPHeaderFields = connection.headers
@@ -183,10 +189,12 @@ struct URLSessionReportTransport: PendingReportTransport {
         let seconds = report.position.isFinite ? max(0, report.position) : 0
         let ticks = min(seconds * 10_000_000, Double(Int64.max).nextDown)
         let stopped = report.kind == "stopped"
-        request.httpBody = try JSONEncoder().encode(Payload(
-            itemId: report.itemId, playSessionId: report.sessionId, positionTicks: Int64(ticks),
-            isPaused: stopped ? nil : report.isPaused, canSeek: stopped ? nil : true, playMethod: stopped ? nil : report.method
-        ))
+        request.httpBody = try JSONEncoder().encode(
+            Payload(
+                itemId: report.itemId, playSessionId: report.sessionId, positionTicks: Int64(ticks),
+                isPaused: stopped ? nil : report.isPaused, canSeek: stopped ? nil : true,
+                playMethod: stopped ? nil : report.method
+            ))
         let (_, response) = try await connection.securityPolicy.data(for: request, session: session)
         guard let response = response as? HTTPURLResponse, (200..<300).contains(response.statusCode) else {
             throw URLError(.badServerResponse)
@@ -215,7 +223,8 @@ private actor NativeReportDelivery {
         }
         if let subsonic = connection.subsonic { try await subsonic.loadCapabilities() }
         if reporters[report.accountId]?.scope != connection.scope {
-            reporters[report.accountId] = AccountReporter(scope: connection.scope, reporter: connection.musicPlaybackReporter())
+            reporters[report.accountId] = AccountReporter(
+                scope: connection.scope, reporter: connection.musicPlaybackReporter())
         }
         guard var account = reporters[report.accountId] else { return }
         let reporter = account.reporter
@@ -223,8 +232,10 @@ private actor NativeReportDelivery {
         // A play heard earlier reaches the server as one play dated when it was heard, at its stop: announcing it as
         // playing now would be untrue, and dating it now put offline listening at the moment of reconnecting.
         if !account.sessions.contains(report.sessionId),
-           Date.now.timeIntervalSince(report.createdAt) > Self.liveWindow {
-            let began = account.earlierStarts[report.sessionId]
+            Date.now.timeIntervalSince(report.createdAt) > Self.liveWindow
+        {
+            let began =
+                account.earlierStarts[report.sessionId]
                 ?? report.createdAt.addingTimeInterval(report.kind == "started" ? 0 : -max(0, report.position))
             if report.kind == "stopped" {
                 account.earlierStarts[report.sessionId] = nil
@@ -280,7 +291,10 @@ actor PendingReportQueue {
         let itemId: String
     }
 
-    init(database: @escaping @Sendable () throws -> AppDatabase, transport: any PendingReportTransport = URLSessionReportTransport()) {
+    init(
+        database: @escaping @Sendable () throws -> AppDatabase,
+        transport: any PendingReportTransport = URLSessionReportTransport()
+    ) {
         makeDatabase = database
         self.transport = transport
     }
@@ -335,7 +349,8 @@ actor PendingReportQueue {
                 guard !pending.isEmpty else { return }
                 let generation = pendingGeneration
                 var standsFor: [UUID: [UUID]] = [:]
-                if let server = connection.jellyfin, datesEarlierPlays(server, accountId: accountId, database: database) {
+                if let server = connection.jellyfin, datesEarlierPlays(server, accountId: accountId, database: database)
+                {
                     let split = EarlierPlays.split(pending)
                     var start = 0
                     while start < split.plays.count {
@@ -422,27 +437,44 @@ public actor DownloadPlaybackReporter: PlaybackReporting {
     }
 
     /// Records the start of a play, including when the server is unavailable.
-    public func started(track: PlayableTrack, playSessionId: String, positionSeconds: TimeInterval, isPaused: Bool, method: MusicPlaybackMethod) async {
-        await record("started", track: track, sessionId: playSessionId, position: positionSeconds, paused: isPaused, method: method)
+    public func started(
+        track: PlayableTrack, playSessionId: String, positionSeconds: TimeInterval, isPaused: Bool,
+        method: MusicPlaybackMethod
+    ) async {
+        await record(
+            "started", track: track, sessionId: playSessionId, position: positionSeconds, paused: isPaused,
+            method: method)
     }
 
     /// Persists the latest position and pause state for delivery in session order.
-    public func progress(track: PlayableTrack, playSessionId: String, positionSeconds: TimeInterval, isPaused: Bool, method: MusicPlaybackMethod) async {
-        await record("progress", track: track, sessionId: playSessionId, position: positionSeconds, paused: isPaused, method: method)
+    public func progress(
+        track: PlayableTrack, playSessionId: String, positionSeconds: TimeInterval, isPaused: Bool,
+        method: MusicPlaybackMethod
+    ) async {
+        await record(
+            "progress", track: track, sessionId: playSessionId, position: positionSeconds, paused: isPaused,
+            method: method)
     }
 
     /// Records a completed or interrupted play for delivery when online.
     public func stopped(track: PlayableTrack, playSessionId: String, positionSeconds: TimeInterval) async {
-        await record("stopped", track: track, sessionId: playSessionId, position: positionSeconds, paused: true, method: .directPlay)
+        await record(
+            "stopped", track: track, sessionId: playSessionId, position: positionSeconds, paused: true,
+            method: .directPlay)
     }
 
-    private func record(_ kind: String, track: PlayableTrack, sessionId: String, position: TimeInterval, paused: Bool, method: MusicPlaybackMethod) async {
-        let playMethod: String = switch method {
-        case .directPlay: "DirectPlay"
-        case .transcode: "Transcode"
-        }
+    private func record(
+        _ kind: String, track: PlayableTrack, sessionId: String, position: TimeInterval, paused: Bool,
+        method: MusicPlaybackMethod
+    ) async {
+        let playMethod: String =
+            switch method {
+            case .directPlay: "DirectPlay"
+            case .transcode: "Transcode"
+            }
         let record = PendingReportRecord(
-            accountId: accountId, sessionId: sessionId, itemId: track.id, kind: kind, position: position.isFinite ? max(0, position) : 0,
+            accountId: accountId, sessionId: sessionId, itemId: track.id, kind: kind,
+            position: position.isFinite ? max(0, position) : 0,
             isPaused: paused, method: playMethod, duration: track.duration
         )
         if let connection {

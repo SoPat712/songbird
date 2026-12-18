@@ -85,7 +85,8 @@ public struct AmbientWindow: View {
         let size = field.size
         // At the field's own rate: at twelve pictures a second the piece moved in steps beside the page's field
         // (on a phone, the card's own gradient stuttered).
-        TimelineView(.animation(minimumInterval: 1 / AmbientFieldMotion.framesPerSecond, paused: scenePhase != .active)) { _ in
+        TimelineView(.animation(minimumInterval: 1 / AmbientFieldMotion.framesPerSecond, paused: scenePhase != .active))
+        { _ in
             let now = ProcessInfo.processInfo.systemUptime
             let phase = (AmbientMemo.motion?.phase(at: now) ?? 6) + AmbientMemo.beat.phaseOffset
             Canvas(opaque: false, colorMode: .extendedLinear, rendersAsynchronously: true) { @Sendable context, _ in
@@ -110,8 +111,10 @@ public struct AmbientWindow: View {
             url: artworkURL, revision: ArtworkPipeline.shared.decodedImageRevision(for: artworkURL)
         )
         if AmbientMemo.texture(for: source) != nil { return true }
-        guard let artworkURL, let image = try? await ArtworkPipeline.shared.decodedImage(for: artworkURL, pixelSize: 128),
-              let prepared = try? await AmbientTextureProcessor.shared.prepare(image) else { return false }
+        guard let artworkURL,
+            let image = try? await ArtworkPipeline.shared.decodedImage(for: artworkURL, pixelSize: 128),
+            let prepared = try? await AmbientTextureProcessor.shared.prepare(image)
+        else { return false }
         AmbientMemo.store(prepared, for: source)
         return true
     }
@@ -133,11 +136,15 @@ public struct AmbientWindow: View {
             loadedSource = source
             AmbientMemo.store(prepared, for: source)
             #if DEBUG
-            if AmbientSpreadTrace.isOn { AmbientSpreadTrace.log("SPREADTRACE card made its field for \(url.lastPathComponent)") }
+            if AmbientSpreadTrace.isOn {
+                AmbientSpreadTrace.log("SPREADTRACE card made its field for \(url.lastPathComponent)")
+            }
             #endif
         } catch {
             #if DEBUG
-            if AmbientSpreadTrace.isOn { AmbientSpreadTrace.log("SPREADTRACE card has no field for \(url.lastPathComponent): \(error)") }
+            if AmbientSpreadTrace.isOn {
+                AmbientSpreadTrace.log("SPREADTRACE card has no field for \(url.lastPathComponent): \(error)")
+            }
             #endif
         }
     }

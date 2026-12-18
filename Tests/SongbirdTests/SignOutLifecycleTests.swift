@@ -1,8 +1,8 @@
-import SongbirdModels
 import Foundation
 import GRDB
 import Persistence
 import ServerKit
+import SongbirdModels
 import Testing
 
 @MainActor
@@ -181,7 +181,8 @@ private func signOutLifecycleAccount(userID: String) -> Account {
 @MainActor
 private func signOutLifecycleManager(database: AppDatabase, tokens: any TokenStore) -> AccountManager {
     let identity = ClientIdentity(version: "test", deviceName: "Tests", deviceId: "device")
-    return AccountManager(database: database, tokens: tokens, identity: identity, auth: JellyfinAuthClient(identity: identity))
+    return AccountManager(
+        database: database, tokens: tokens, identity: identity, auth: JellyfinAuthClient(identity: identity))
 }
 
 @MainActor

@@ -1,24 +1,31 @@
-import SongbirdModels
 import Foundation
 import OpenAPIRuntime
 import OpenAPIURLSession
 import Persistence
-@testable import Player
-@testable import ServerKit
+import SongbirdModels
 import Synchronization
 import Testing
 
+@testable import Player
+@testable import ServerKit
+
 struct RequestPathSecurityTests {
     @Test(arguments: RequestSecurityScenario.allCases, AuthenticationRequest.allCases)
-    func authenticationChecksEveryPublicRoute(scenario: RequestSecurityScenario, route: AuthenticationRequest) async throws {
+    func authenticationChecksEveryPublicRoute(
+        scenario: RequestSecurityScenario, route: AuthenticationRequest
+    ) async throws {
         let server = RequestSecuritySession(scenario: scenario) { request in
             let path = request.url?.path(percentEncoded: false) ?? ""
             let body: String
-            if path.hasSuffix("Users/Public") { body = "[]" }
-            else if path.hasSuffix("QuickConnect/Enabled") { body = "true" }
-            else if path.hasSuffix("QuickConnect/Initiate") || path.hasSuffix("QuickConnect/Connect") {
+            if path.hasSuffix("Users/Public") {
+                body = "[]"
+            } else if path.hasSuffix("QuickConnect/Enabled") {
+                body = "true"
+            } else if path.hasSuffix("QuickConnect/Initiate") || path.hasSuffix("QuickConnect/Connect") {
                 body = #"{"Code":"123456","Secret":"secret","Authenticated":true}"#
-            } else { body = #"{"User":{"Id":"user","Name":"Listener"},"AccessToken":"token"}"# }
+            } else {
+                body = #"{"User":{"Id":"user","Name":"Listener"},"AccessToken":"token"}"#
+            }
             return .json(body)
         }
         defer { server.close() }
@@ -44,7 +51,9 @@ struct RequestPathSecurityTests {
             let path = request.url?.path(percentEncoded: false) ?? ""
             if path.hasSuffix("Users/Public") { return .json("[]") }
             if path.hasSuffix("mixes") { return .json(#"{"mixes":[]}"#) }
-            if path.contains("providers") { return .init(status: 200, data: Data([1, 2, 3]), contentType: "image/png") }
+            if path.contains("providers") {
+                return .init(status: 200, data: Data([1, 2, 3]), contentType: "image/png")
+            }
             return .init(status: 404, data: Data(), contentType: "application/json")
         }
         defer { server.close() }
@@ -84,7 +93,9 @@ struct RequestPathSecurityTests {
 
     @Test(arguments: RequestSecurityScenario.allCases)
     func detectionUsesTheAccountPolicy(scenario: RequestSecurityScenario) async throws {
-        let server = RequestSecuritySession(scenario: scenario) { _ in .init(status: 404, data: Data(), contentType: "application/json") }
+        let server = RequestSecuritySession(scenario: scenario) { _ in
+            .init(status: 404, data: Data(), contentType: "application/json")
+        }
         defer { server.close() }
         try await check(scenario, server: server) {
             _ = try await AllstarrDetector(session: server.session).capabilities(
@@ -100,9 +111,10 @@ struct RequestPathSecurityTests {
         }
         defer { server.close() }
         try await check(scenario, server: server) {
-            let (bytes, _) = try await server.policy.bytes(for: URLRequest(url: server.address), session: server.session)
+            let (bytes, _) = try await server.policy.bytes(
+                for: URLRequest(url: server.address), session: server.session)
             defer { bytes.task.cancel() }
-            for try await _ in bytes { }
+            for try await _ in bytes {}
         }
     }
 
@@ -121,7 +133,9 @@ struct RequestPathSecurityTests {
 
     @Test func anUnownedResponseCannotHideAnInsecureFinalURL() async throws {
         let server = RequestSecuritySession(scenario: .https) { _ in
-            .init(status: 200, data: Data("[]".utf8), contentType: "application/json", finalURL: URL(string: "http://unapproved.example.com/Users/Public")!)
+            .init(
+                status: 200, data: Data("[]".utf8), contentType: "application/json",
+                finalURL: URL(string: "http://unapproved.example.com/Users/Public")!)
         }
         defer { server.close() }
         await #expect(throws: TransportSecurityError.insecureHTTP(host: "unapproved.example.com")) {
@@ -137,7 +151,9 @@ struct RequestPathSecurityTests {
         let response = try #require(HTTPURLResponse(url: url, statusCode: 307, httpVersion: nil, headerFields: nil))
         let delegate = TransportSecurityRedirectDelegate(policy: TransportSecurityPolicy())
         let target = URLRequest(url: try #require(URL(string: "http://music.example.com/stream")))
-        #expect(await delegate.urlSession(session, task: task, willPerformHTTPRedirection: response, newRequest: target) == nil)
+        #expect(
+            await delegate.urlSession(session, task: task, willPerformHTTPRedirection: response, newRequest: target)
+                == nil)
         #expect(throws: TransportSecurityError.insecureHTTP(host: "music.example.com")) {
             try delegate.validateRedirects()
         }
@@ -178,7 +194,9 @@ private final class RequestSecuritySession: Sendable {
         var data: Data
         var contentType: String
         var finalURL: URL? = nil
-        static func json(_ text: String) -> Self { .init(status: 200, data: Data(text.utf8), contentType: "application/json") }
+        static func json(_ text: String) -> Self {
+            .init(status: 200, data: Data(text.utf8), contentType: "application/json")
+        }
     }
 
     let address: URL
@@ -189,13 +207,17 @@ private final class RequestSecuritySession: Sendable {
 
     var requestCount: Int { requests.value.withLock { $0 } }
     var connection: JellyfinConnection {
-        JellyfinConnection(baseURL: address, authorization: "authorization", deviceId: "device", userId: "user", isAllstarr: true, securityPolicy: policy)
+        JellyfinConnection(
+            baseURL: address, authorization: "authorization", deviceId: "device", userId: "user", isAllstarr: true,
+            securityPolicy: policy)
     }
 
     init(scenario: RequestSecurityScenario, reply: @escaping @Sendable (URLRequest) throws -> Reply) {
         let host = UUID().uuidString.lowercased() + (scenario == .local ? ".local" : ".test")
         address = URL(string: "\(scenario == .https ? "https" : "http")://\(host)/mount")!
-        policy = TransportSecurityPolicy(approvedInsecureHTTPHosts: scenario == .approved ? [host] : scenario == .wrongHost ? ["other.example.com"] : [])
+        policy = TransportSecurityPolicy(
+            approvedInsecureHTTPHosts: scenario == .approved
+                ? [host] : scenario == .wrongHost ? ["other.example.com"] : [])
         let requests = RequestSecurityCounter()
         self.requests = requests
         RequestSecurityProtocol.handlers.withLock { handlers in
@@ -228,13 +250,18 @@ private final class RequestSecurityProtocol: URLProtocol, @unchecked Sendable {
     override func startLoading() {
         do {
             guard let url = request.url, let host = url.host(percentEncoded: false),
-                  let handler = Self.handlers.withLock({ $0[host] }) else { throw URLError(.badURL) }
+                let handler = Self.handlers.withLock({ $0[host] })
+            else { throw URLError(.badURL) }
             let reply = try handler(request)
-            guard let response = HTTPURLResponse(url: reply.finalURL ?? url, statusCode: reply.status, httpVersion: nil, headerFields: ["Content-Type": reply.contentType]) else { throw URLError(.badServerResponse) }
+            guard
+                let response = HTTPURLResponse(
+                    url: reply.finalURL ?? url, statusCode: reply.status, httpVersion: nil,
+                    headerFields: ["Content-Type": reply.contentType])
+            else { throw URLError(.badServerResponse) }
             client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
             client?.urlProtocol(self, didLoad: reply.data)
             client?.urlProtocolDidFinishLoading(self)
         } catch { client?.urlProtocol(self, didFailWithError: error) }
     }
-    override func stopLoading() { }
+    override func stopLoading() {}
 }

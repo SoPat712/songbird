@@ -1,11 +1,12 @@
-import SongbirdModels
 import Foundation
 import GRDB
 import Observation
+import SongbirdModels
 import Synchronization
+import Testing
+
 @testable import Persistence
 @testable import ServerKit
-import Testing
 
 @MainActor
 struct ItemFactsPlaybackProviderTests {
@@ -65,7 +66,8 @@ struct ItemFactsPlaybackProviderTests {
 
         let playback = try #require(store.playback(for: "song"))
         #expect(playback.itemId == "song" && playback.provider == provider("serving"))
-        #expect(playback.delivered == AllstarrAudioFacts(codec: "mp3", bitDepth: nil, sampleRate: 44_100, bitrate: 128_000))
+        #expect(
+            playback.delivered == AllstarrAudioFacts(codec: "mp3", bitDepth: nil, sampleRate: 44_100, bitrate: 128_000))
         #expect(transport.paths.contains("/allstarr/v1/playback/streamsong"))
 
         store.streamRequestID = { _ in nil }
@@ -111,29 +113,33 @@ struct ItemFactsPlaybackProviderTests {
 
     /// A playback is read by the 32 hex characters the stream's answer carried; the hyphenated form gets a 400.
     @Test func thePlaybackIsAskedForByTheIdAsTheStreamGaveIt() {
-        #expect(AllstarrService.playbackStatusPath(requestId: "01a1f433-283f-7267-a952-d0750b97e390")
-            == ["allstarr", "v1", "playback", "01a1f433283f7267a952d0750b97e390"])
-        #expect(AllstarrService.playbackStatusPath(requestId: "01A1F433283F7267A952D0750B97E390").last
-            == "01a1f433283f7267a952d0750b97e390")
+        #expect(
+            AllstarrService.playbackStatusPath(requestId: "01a1f433-283f-7267-a952-d0750b97e390")
+                == ["allstarr", "v1", "playback", "01a1f433283f7267a952d0750b97e390"])
+        #expect(
+            AllstarrService.playbackStatusPath(requestId: "01A1F433283F7267A952D0750B97E390").last
+                == "01a1f433283f7267a952d0750b97e390")
     }
 
     @Test func aPlaybackReadByItsRequestIdCarriesWhatWasDelivered() throws {
         let body = #"""
-        {"playbackId":"0f8fad5bd9cb469fa16570867728950e",
-         "delivered":{"container":"mp3","codec":"mp3","bitrate":128000,"sampleRate":44100,"bitDepth":null,"isLossless":false},
-         "serving":null,
-         "provider":{"id":"spotiflac-deezer","name":"Deezer","iconUrl":"/providers/deezer/icon","glyphUrl":null},
-         "cached":true,"routeReason":"playback-start","trackId":"trk_1","startedAt":"2026-11-17T13:46:00Z"}
-        """#
+            {"playbackId":"0f8fad5bd9cb469fa16570867728950e",
+             "delivered":{"container":"mp3","codec":"mp3","bitrate":128000,"sampleRate":44100,"bitDepth":null,"isLossless":false},
+             "serving":null,
+             "provider":{"id":"spotiflac-deezer","name":"Deezer","iconUrl":"/providers/deezer/icon","glyphUrl":null},
+             "cached":true,"routeReason":"playback-start","trackId":"trk_1","startedAt":"2026-11-17T13:46:00Z"}
+            """#
         let connection = JellyfinConnection(
             baseURL: URL(string: "https://music.example")!, authorization: "test-token",
             deviceId: "facts-device", userId: "listener", isAllstarr: true
         )
         let facts = try PlaybackFacts(status: Data(body.utf8), connection: connection)
-        #expect(facts.delivered == AllstarrAudioFacts(codec: "mp3", bitDepth: nil, sampleRate: 44_100, bitrate: 128_000))
+        #expect(
+            facts.delivered == AllstarrAudioFacts(codec: "mp3", bitDepth: nil, sampleRate: 44_100, bitrate: 128_000))
         #expect(facts.provider?.name == "Deezer" && facts.cached && facts.itemId == "trk_1")
         // A playback the server holds no format for still decodes.
-        let bare = try PlaybackFacts(status: Data(#"{"playbackId":"x","delivered":null,"provider":null}"#.utf8), connection: connection)
+        let bare = try PlaybackFacts(
+            status: Data(#"{"playbackId":"x","delivered":null,"provider":null}"#.utf8), connection: connection)
         #expect(bare.delivered == nil && bare.provider == nil && !bare.cached)
     }
 
@@ -480,9 +486,9 @@ private func service(_ transport: PlaybackProviderTransport) -> AllstarrService 
 /// The request id a song's stream answered with, as the player hands it on.
 private func streamRequest(for itemId: String) -> String { "stream-\(itemId)" }
 
-private extension ItemFactsStore {
+extension ItemFactsStore {
     /// Every song's stream has answered, and its playback is read from `transport`.
-    func plays(through transport: PlaybackProviderTransport) {
+    fileprivate func plays(through transport: PlaybackProviderTransport) {
         playbackSession = transport.server.session
         streamRequestID = { streamRequest(for: $0) }
     }
@@ -520,24 +526,25 @@ private func detailsResponse(_ ids: [String], provider: String?, explicit: Bool 
     let tracks = try ids.enumerated().map { index, id in
         let encoded = String(decoding: try JSONEncoder().encode(id), as: UTF8.self)
         return #"""
-        {"id":"trk_\#(index)","aliases":[\#(encoded)],"isExternal":true,"canonicalRecordingId":"recording",
-         "externalIds":{"isrc":"USABC2600001"},"provider":\#(providerResponse(provider)),
-         "format":{"container":"flac","codec":"flac","bitDepth":24,"sampleRate":96000,"bitrate":2304000},
-         "explicit":\#(explicit),"saved":true,"keep":{"state":"kept","progress":1},
-         "match":{"state":"matched","confidence":0.99,"authority":"personal"},
-         "lyrics":{"available":true,"format":"word","source":"server"}}
-        """#
+            {"id":"trk_\#(index)","aliases":[\#(encoded)],"isExternal":true,"canonicalRecordingId":"recording",
+             "externalIds":{"isrc":"USABC2600001"},"provider":\#(providerResponse(provider)),
+             "format":{"container":"flac","codec":"flac","bitDepth":24,"sampleRate":96000,"bitrate":2304000},
+             "explicit":\#(explicit),"saved":true,"keep":{"state":"kept","progress":1},
+             "match":{"state":"matched","confidence":0.99,"authority":"personal"},
+             "lyrics":{"available":true,"format":"word","source":"server"}}
+            """#
     }
     return #"{"tracks":[\#(tracks.joined(separator: ","))],"missing":[]}"#
 }
 
 /// A playback as allstarr answers for a stream's request id; `itemId` is the server's own name for the song.
 private func playbackResponse(itemId: String, provider: String?, delivered: Bool = false) -> String {
-    let audio = delivered ? #"{"container":"mp3","codec":"mp3","bitDepth":null,"sampleRate":44100,"bitrate":128000}"# : "null"
+    let audio =
+        delivered ? #"{"container":"mp3","codec":"mp3","bitDepth":null,"sampleRate":44100,"bitrate":128000}"# : "null"
     return #"""
-    {"playbackId":"0f8fad5bd9cb469fa16570867728950e","provider":\#(providerResponse(provider)),"cached":false,
-     "delivered":\#(audio),"routeReason":null,"trackId":"\#(itemId)","startedAt":"2026-11-02T23:40:00Z"}
-    """#
+        {"playbackId":"0f8fad5bd9cb469fa16570867728950e","provider":\#(providerResponse(provider)),"cached":false,
+         "delivered":\#(audio),"routeReason":null,"trackId":"\#(itemId)","startedAt":"2026-11-02T23:40:00Z"}
+        """#
 }
 
 /// allstarr's own reads for these tests: songs' facts ("facts") and a playback by its stream's request ("playback"),
@@ -577,9 +584,11 @@ private actor PlaybackProviderTransport {
             guard let transport = owner.transport else { throw URLError(.cancelled) }
             let body = try await transport.answer(request)
             let url = try #require(request.url)
-            let response = try #require(HTTPURLResponse(
-                url: url, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: ["Content-Type": "application/json"]
-            ))
+            let response = try #require(
+                HTTPURLResponse(
+                    url: url, statusCode: 200, httpVersion: "HTTP/1.1",
+                    headerFields: ["Content-Type": "application/json"]
+                ))
             return (response, Data(body.utf8))
         }
         owner.transport = self
@@ -609,8 +618,11 @@ private actor PlaybackProviderTransport {
         let pending = waiters
         waiters = []
         for (event, count, continuation) in pending {
-            if value(for: event) >= count { continuation.resume() }
-            else { waiters.append((event, count, continuation)) }
+            if value(for: event) >= count {
+                continuation.resume()
+            } else {
+                waiters.append((event, count, continuation))
+            }
         }
     }
 
@@ -622,7 +634,8 @@ private actor PlaybackProviderTransport {
         #expect(isFacts || path.contains("/allstarr/v1/playback/"))
         let recorded: Request
         if isFacts {
-            let ids = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?
+            let ids =
+                URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?
                 .first { $0.name == "ids" }?.value?.split(separator: ",").map(String.init) ?? []
             detailsCount += 1
             recorded = Request(operationID: "facts", number: detailsCount, ids: ids)

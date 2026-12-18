@@ -1,5 +1,5 @@
-import SongbirdModels
 import Foundation
+import SongbirdModels
 
 struct PlayerScrobbleListeningState {
     private(set) var listen: ScrobblingListen?
@@ -110,10 +110,11 @@ struct PlayerScrobbleListeningState {
         fade: TimeInterval, insideAlbums: Bool
     ) -> TimeInterval? {
         guard wasPlaying, let listen, let previousDuration, previousDuration.isFinite,
-              let duration, duration.isFinite, fade.isFinite, fade > 0,
-              previousDuration >= 2 * fade, duration >= 2 * fade,
-              insideAlbums || listen.track.albumId == nil || listen.track.albumId != track.albumId,
-              position >= 0, position < fade else { return nil }
+            let duration, duration.isFinite, fade.isFinite, fade > 0,
+            previousDuration >= 2 * fade, duration >= 2 * fade,
+            insideAlbums || listen.track.albumId == nil || listen.track.albumId != track.albumId,
+            position >= 0, position < fade
+        else { return nil }
         // The incoming position also measures how much of the outgoing fade has played.
         let advance = previousDuration - fade + position - previousPosition
         return advance >= 0 && advance <= elapsed + 1.5 ? advance : nil

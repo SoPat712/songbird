@@ -47,8 +47,9 @@ final class SearchStartShelves {
 
     private func loadGenres(from library: any MusicLibraryBrowsing, request: UUID) async {
         guard !loaded.contains(.genres),
-              let names = try? await library.musicGenres(matching: "", limit: 80),
-              generation == request else { return }
+            let names = try? await library.musicGenres(matching: "", limit: 80),
+            generation == request
+        else { return }
         var generator = SystemRandomNumberGenerator()
         genres = SearchStartSampling.pick(names, count: SearchStartSampling.count, using: &generator)
         loaded.insert(.genres)

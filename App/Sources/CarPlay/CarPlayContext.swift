@@ -1,10 +1,10 @@
-import SongbirdModels
 import CarPlay
 import CarPlayContent
 import Observation
 import PlaybackEngine
 import Player
 import ServerKit
+import SongbirdModels
 import UIKit
 
 /// What every car tab and page shares: the headless session, navigation, playback and artwork.
@@ -53,7 +53,8 @@ final class CarPlayContext: NSObject, CPInterfaceControllerDelegate {
     var isOffline: Bool {
         let downloads = DownloadManager.shared
         if let accountID = accounts.currentAccountId, OfflineModeMemory.shared.isOn(for: accountID),
-           !(downloads.accountId == accountID && OfflineModeMemory.shared.isConfirmed(for: accountID)) {
+            !(downloads.accountId == accountID && OfflineModeMemory.shared.isConfirmed(for: accountID))
+        {
             return true
         }
         return CarPlayLayout.isOffline(
@@ -99,11 +100,13 @@ final class CarPlayContext: NSObject, CPInterfaceControllerDelegate {
     }
 
     func showAlert(_ title: String) {
-        let alert = CPAlertTemplate(titleVariants: [title], actions: [
-            CPAlertAction(title: String(localized: "OK"), style: .cancel) { [weak self] _ in
-                self?.interface.dismissTemplate(animated: true) { _, _ in }
-            },
-        ])
+        let alert = CPAlertTemplate(
+            titleVariants: [title],
+            actions: [
+                CPAlertAction(title: String(localized: "OK"), style: .cancel) { [weak self] _ in
+                    self?.interface.dismissTemplate(animated: true) { _, _ in }
+                }
+            ])
         interface.presentTemplate(alert, animated: true) { _, _ in }
     }
 
@@ -134,7 +137,9 @@ final class CarPlayContext: NSObject, CPInterfaceControllerDelegate {
 
     /// Offline, only the songs on this iPhone play, the tapped one keeping its place, as on the phone
     /// (`OfflinePages.onPhone`); nil after saying so when the tapped one isn't here.
-    private func playableOffline(_ tracks: [PlayableTrack], startingAt index: Int?) -> (tracks: [PlayableTrack], start: Int)? {
+    private func playableOffline(
+        _ tracks: [PlayableTrack], startingAt index: Int?
+    ) -> (tracks: [PlayableTrack], start: Int)? {
         guard isOffline else { return (tracks, index ?? 0) }
         guard let here = OfflinePages.onPhone(tracks, startingAt: index, accountID: accounts.currentAccountId) else {
             showAlert(String(localized: "This song isn't downloaded"))
@@ -146,7 +151,8 @@ final class CarPlayContext: NSObject, CPInterfaceControllerDelegate {
     /// Plays a list's songs for the account it was built for, then shows Now Playing.
     func play(_ tracks: [PlayableTrack], startingAt index: Int, context: QueueContext, source: LibrarySourceID) {
         guard isCurrentAccount(source), tracks.indices.contains(index),
-              let playable = playableOffline(tracks, startingAt: index) else { return }
+            let playable = playableOffline(tracks, startingAt: index)
+        else { return }
         player.play(playable.tracks, startingAt: playable.start, context: context)
         showNowPlaying()
     }
@@ -344,7 +350,8 @@ extension CarPlayContext {
 
     /// The last row of a list cut off by the car's limit or still paging.
     func moreRow(action: @escaping @MainActor (_ done: @escaping () -> Void) -> Void) -> CarPlayRow {
-        row(String(localized: "More…", comment: "Last row of a long CarPlay list; shows the next songs or albums."),
+        row(
+            String(localized: "More…", comment: "Last row of a long CarPlay list; shows the next songs or albums."),
             opens: true, action: action)
     }
 }
@@ -382,9 +389,10 @@ final class CarPlayList {
         }
         self.version = version
         template.showsSpinnerWhileEmpty = false
-        template.updateSections(visible.map {
-            CPListSection(items: $0.rows.map(\.item), header: $0.header, sectionIndexTitle: nil)
-        })
+        template.updateSections(
+            visible.map {
+                CPListSection(items: $0.rows.map(\.item), header: $0.header, sectionIndexTitle: nil)
+            })
         context?.playingRows.register(visible.map(\.rows), for: template)
         context?.artwork.load(visible.flatMap(\.rows))
     }

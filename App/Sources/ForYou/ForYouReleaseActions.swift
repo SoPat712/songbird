@@ -1,9 +1,9 @@
-import SongbirdModels
 import DesignSystem
 import Observation
 import PlaybackEngine
 import Player
 import ServerKit
+import SongbirdModels
 import SwiftUI
 
 enum ForYouReleaseIntent: Equatable {
@@ -32,7 +32,8 @@ final class ForYouReleaseActions {
         router: BrowseRouter, player: PlayerController,
         isCurrentSource: @escaping @MainActor () -> Bool
     ) async {
-        guard !Task.isCancelled, source.supportsReleases, isCurrentSource(), let connection, connection.isAllstarr else { return }
+        guard !Task.isCancelled, source.supportsReleases, isCurrentSource(), let connection, connection.isAllstarr
+        else { return }
         if intent == .open {
             // The album page loads its own songs and shows its own errors, so it opens at once.
             cancel()
@@ -84,10 +85,12 @@ final class ForYouReleaseActions {
             }
         } catch {
             guard !Task.isCancelled, isCurrentSource(), requestID == request,
-                  !(error is CancellationError) else { return }
+                !(error is CancellationError)
+            else { return }
             information = ForYouReleaseInformation(
                 release: release, source: source, intent: intent,
-                message: String(localized: "This release is from an artist you follow. We couldn't open it in your library.")
+                message: String(
+                    localized: "This release is from an artist you follow. We couldn't open it in your library.")
             )
         }
     }
@@ -112,18 +115,22 @@ struct ForYouReleaseInformationView: View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 16) {
-                    ArtworkImage(url: information.release.coverURL, cornerRadius: SongbirdRadius.coverHero, placeholder: .album)
-                        .frame(width: 220, height: 220)
+                    ArtworkImage(
+                        url: information.release.coverURL, cornerRadius: SongbirdRadius.coverHero, placeholder: .album
+                    )
+                    .frame(width: 220, height: 220)
                     VStack(spacing: 5) {
                         Text(MediaTitleFormatting.album(information.release.title))
                             .font(.title2.bold())
                         Text(MediaTitleFormatting.artist(information.release.artist.name))
                             .font(.body)
                             .foregroundStyle(.secondary)
-                        Text([
-                            ForYouFormatting.kind(information.release),
-                            ForYouFormatting.date(information.release, locale: locale, timeZone: timeZone)
-                        ].compactMap { $0 }.joined(separator: " · "))
+                        Text(
+                            [
+                                ForYouFormatting.kind(information.release),
+                                ForYouFormatting.date(information.release, locale: locale, timeZone: timeZone),
+                            ].compactMap { $0 }.joined(separator: " · ")
+                        )
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                     }
@@ -134,7 +141,8 @@ struct ForYouReleaseInformationView: View {
                         Text("Try Again")
                             .frame(minWidth: 44, minHeight: 44)
                     }
-                    .accessibilityLabel("Check your library for \(MediaTitleFormatting.album(information.release.title)) again")
+                    .accessibilityLabel(
+                        "Check your library for \(MediaTitleFormatting.album(information.release.title)) again")
                 }
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)

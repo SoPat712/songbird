@@ -41,7 +41,9 @@ struct NowPlayingPanelPolicyTests {
         #expect(NowPlayingTitleSwipe.step(translation: CGSize(width: -80, height: 10), predicted: .zero) == 1)
         #expect(NowPlayingTitleSwipe.step(translation: CGSize(width: 80, height: -12), predicted: .zero) == -1)
         // A quick flick counts before it has travelled far.
-        #expect(NowPlayingTitleSwipe.step(translation: CGSize(width: -30, height: 4), predicted: CGSize(width: -200, height: 0)) == 1)
+        #expect(
+            NowPlayingTitleSwipe.step(
+                translation: CGSize(width: -30, height: 4), predicted: CGSize(width: -200, height: 0)) == 1)
         // Short, diagonal and downward drags are not song changes; down still closes the player.
         #expect(NowPlayingTitleSwipe.step(translation: CGSize(width: -30, height: 4), predicted: .zero) == nil)
         #expect(NowPlayingTitleSwipe.step(translation: CGSize(width: -60, height: 50), predicted: .zero) == nil)

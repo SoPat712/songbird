@@ -9,7 +9,8 @@ enum SettingsFormatting {
         case .high: String(localized: "High", comment: "Streaming audio quality setting.")
         case .normal: String(localized: "Normal", comment: "Streaming audio quality setting.")
         case .low: String(localized: "Low", comment: "Streaming audio quality setting.")
-        case .smallest: String(localized: "Smallest", comment: "The quality a song is asked at on a line too slow for more.")
+        case .smallest:
+            String(localized: "Smallest", comment: "The quality a song is asked at on a line too slow for more.")
         }
     }
 
@@ -25,7 +26,9 @@ enum SettingsFormatting {
 
     static func crossfade(_ seconds: Double) -> String {
         let seconds = seconds.isFinite ? Int(min(12, max(0, seconds)).rounded()) : 0
-        return seconds == 0 ? String(localized: "Off", comment: "Crossfade disabled.") : String(localized: "\(seconds.formatted()) s", comment: "Crossfade duration in seconds.")
+        return seconds == 0
+            ? String(localized: "Off", comment: "Crossfade disabled.")
+            : String(localized: "\(seconds.formatted()) s", comment: "Crossfade duration in seconds.")
     }
 
     static func decibels(_ gain: Float) -> String {
@@ -35,14 +38,21 @@ enum SettingsFormatting {
 
     static func accessibleDecibels(_ gain: Float) -> String {
         let gain = gain.isFinite ? gain : 0
-        if gain < 0 { return abs(gain) == 1 ? String(localized: "minus 1 decibel") : String(localized: "minus \(magnitude(gain)) decibels") }
-        if gain > 0 { return abs(gain) == 1 ? String(localized: "plus 1 decibel") : String(localized: "plus \(magnitude(gain)) decibels") }
+        if gain < 0 {
+            return abs(gain) == 1
+                ? String(localized: "minus 1 decibel") : String(localized: "minus \(magnitude(gain)) decibels")
+        }
+        if gain > 0 {
+            return abs(gain) == 1
+                ? String(localized: "plus 1 decibel") : String(localized: "plus \(magnitude(gain)) decibels")
+        }
         return String(localized: "0 decibels")
     }
 
     static func frequency(_ hertz: Float) -> String {
         hertz >= 1_000
-            ? String(localized: "\(Int(hertz / 1_000).formatted())k", comment: "Compact equalizer frequency in kilohertz.")
+            ? String(
+                localized: "\(Int(hertz / 1_000).formatted())k", comment: "Compact equalizer frequency in kilohertz.")
             : Int(hertz).formatted()
     }
 
@@ -67,7 +77,8 @@ enum SettingsFormatting {
         case .lateNight: description = String(localized: "softer highs, a little warmth, gentle on headphones.")
         case .custom: description = String(localized: "your own curve.")
         }
-        return String(localized: "\(presetName(preset)): \(description)", comment: "Equalizer preset name and description.")
+        return String(
+            localized: "\(presetName(preset)): \(description)", comment: "Equalizer preset name and description.")
     }
 
     private static func magnitude(_ gain: Float) -> String {

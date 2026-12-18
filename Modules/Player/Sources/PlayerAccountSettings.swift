@@ -20,16 +20,19 @@ public struct PlayerEqualizerState: Codable, Equatable, Sendable {
 
     init(defaults: UserDefaults, playback: PlaybackSettings) {
         isEnabled = defaults.object(forKey: "eq.isEnabled") as? Bool ?? true
-        curve = isEnabled ? playback.equalizer : (Self.decodeCurve(defaults.string(forKey: "eq.enabledCurve")) ?? playback.equalizer)
+        curve =
+            isEnabled
+            ? playback.equalizer : (Self.decodeCurve(defaults.string(forKey: "eq.enabledCurve")) ?? playback.equalizer)
         customCurve = Self.decodeCurve(defaults.string(forKey: "eq.custom"))
     }
 
     private static func decodeCurve(_ json: String?) -> EqualizerSettings? {
         guard let json, let data = json.data(using: .utf8),
-              let value = try? JSONDecoder().decode(EqualizerSettings.self, from: data),
-              value.bands.count == EqualizerSettings.frequencies.count,
-              value.bands.allSatisfy({ $0.isFinite && EqualizerSettings.gainRange.contains($0) }),
-              value.preamp.isFinite, EqualizerSettings.gainRange.contains(value.preamp) else { return nil }
+            let value = try? JSONDecoder().decode(EqualizerSettings.self, from: data),
+            value.bands.count == EqualizerSettings.frequencies.count,
+            value.bands.allSatisfy({ $0.isFinite && EqualizerSettings.gainRange.contains($0) }),
+            value.preamp.isFinite, EqualizerSettings.gainRange.contains(value.preamp)
+        else { return nil }
         return value
     }
 }
@@ -48,7 +51,8 @@ struct PlayerPlaybackPreferences: Codable, Sendable {
 
     init(playback: PlaybackSettings, lastCrossfadeLength: Double? = nil) {
         self.playback = playback
-        self.lastCrossfadeLength = lastCrossfadeLength ?? (playback.crossfadeSeconds > 0 ? playback.crossfadeSeconds : 4)
+        self.lastCrossfadeLength =
+            lastCrossfadeLength ?? (playback.crossfadeSeconds > 0 ? playback.crossfadeSeconds : 4)
     }
 
     private enum CodingKeys: String, CodingKey {

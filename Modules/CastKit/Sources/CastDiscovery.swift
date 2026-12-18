@@ -51,7 +51,8 @@ public struct CastDevice: Sendable, Equatable, Identifiable {
 
     init?(txt: [String: String], host: String, port: UInt16) {
         guard let id = txt["id"], !id.isEmpty, let name = txt["fn"], !name.isEmpty,
-              port != 0 else { return nil }
+            port != 0
+        else { return nil }
         let capabilities = UInt64(txt["ca"] ?? "") ?? 0
         self.init(
             id: id, name: name, model: txt["md"] ?? "", host: host, port: port,
@@ -158,7 +159,8 @@ public actor CastDiscovery {
         }
         for result in updated {
             guard case .service(_, let type, _, _) = result.endpoint,
-                  type == "_googlecast._tcp" || type == "_googlecast._tcp." else { continue }
+                type == "_googlecast._tcp" || type == "_googlecast._tcp."
+            else { continue }
             guard results[result.endpoint] != result else { continue }
             results[result.endpoint] = result
             resolutions.removeValue(forKey: result.endpoint)?.cancel()
@@ -191,10 +193,12 @@ public actor CastDiscovery {
 
     private func resolved(_ result: NWBrowser.Result, state: NWConnection.State, generation token: UUID) {
         guard token == generation, results[result.endpoint] == result,
-              let connection = resolutions[result.endpoint] else { return }
+            let connection = resolutions[result.endpoint]
+        else { return }
         if case .ready = state,
-           case .hostPort(let host, let port)? = connection.currentPath?.remoteEndpoint,
-           case .bonjour(let txt) = result.metadata {
+            case .hostPort(let host, let port)? = connection.currentPath?.remoteEndpoint,
+            case .bonjour(let txt) = result.metadata
+        {
             records[result.endpoint] = CastDevice(txt: txt.dictionary, host: "\(host)", port: port.rawValue)
             publish()
         }

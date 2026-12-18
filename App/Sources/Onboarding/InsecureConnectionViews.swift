@@ -3,26 +3,30 @@ import SwiftUI
 import UIKit
 
 enum InsecureConnectionStyle {
-    static let red = Color(uiColor: UIColor { traits in
-        traits.userInterfaceStyle == .dark
-            ? UIColor(red: 1, green: 0.41, blue: 0.38, alpha: 1)
-            : UIColor(red: 0xD7 / 255, green: 0, blue: 0x15 / 255, alpha: 1)
-    })
-    static let background = Color(uiColor: UIColor { traits in
-        traits.userInterfaceStyle == .dark
-            ? UIColor.systemRed.withAlphaComponent(0.12)
-            : UIColor(red: 1, green: 0xF1 / 255, blue: 0xF0 / 255, alpha: 1)
-    })
-    static let border = Color(uiColor: UIColor { traits in
-        traits.userInterfaceStyle == .dark
-            ? UIColor.systemRed.withAlphaComponent(0.3)
-            : UIColor(red: 1, green: 0xD0 / 255, blue: 0xCB / 255, alpha: 1)
-    })
-    static let badgeBackground = Color(uiColor: UIColor { traits in
-        traits.userInterfaceStyle == .dark
-            ? UIColor.systemRed.withAlphaComponent(0.18)
-            : UIColor(red: 1, green: 0xE4 / 255, blue: 0xE1 / 255, alpha: 1)
-    })
+    static let red = Color(
+        uiColor: UIColor { traits in
+            traits.userInterfaceStyle == .dark
+                ? UIColor(red: 1, green: 0.41, blue: 0.38, alpha: 1)
+                : UIColor(red: 0xD7 / 255, green: 0, blue: 0x15 / 255, alpha: 1)
+        })
+    static let background = Color(
+        uiColor: UIColor { traits in
+            traits.userInterfaceStyle == .dark
+                ? UIColor.systemRed.withAlphaComponent(0.12)
+                : UIColor(red: 1, green: 0xF1 / 255, blue: 0xF0 / 255, alpha: 1)
+        })
+    static let border = Color(
+        uiColor: UIColor { traits in
+            traits.userInterfaceStyle == .dark
+                ? UIColor.systemRed.withAlphaComponent(0.3)
+                : UIColor(red: 1, green: 0xD0 / 255, blue: 0xCB / 255, alpha: 1)
+        })
+    static let badgeBackground = Color(
+        uiColor: UIColor { traits in
+            traits.userInterfaceStyle == .dark
+                ? UIColor.systemRed.withAlphaComponent(0.18)
+                : UIColor(red: 1, green: 0xE4 / 255, blue: 0xE1 / 255, alpha: 1)
+        })
 }
 
 struct InsecureAccountBadge: View {
@@ -59,9 +63,11 @@ struct InsecureAddressWarning: View {
                     .font(.system(size: headingSize, weight: .bold))
             }
             .foregroundStyle(InsecureConnectionStyle.red)
-            Text("This address uses HTTP, not HTTPS. Your password and everything you play would travel unencrypted, so anyone between you and your server could read them.")
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
+            Text(
+                "This address uses HTTP, not HTTPS. Your password and everything you play would travel unencrypted, so anyone between you and your server could read them."
+            )
+            .font(.subheadline)
+            .foregroundStyle(.secondary)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(14)
@@ -130,12 +136,18 @@ struct InsecureConnectionConfirmation: View {
                         .foregroundStyle(.secondary)
                         .padding(.top, 6)
                     VStack(alignment: .leading, spacing: 16) {
-                        risk(String(localized: "Your password can be read"), symbol: "key.horizontal",
-                             detail: String(localized: "Anyone on the same Wi-Fi, or between you and your server, can see it when you sign in."))
-                        risk(String(localized: "So can what you play"), symbol: "eye",
-                             detail: String(localized: "Songs, searches and lyrics travel as plain text."))
-                        risk(String(localized: "Replies can be changed"), symbol: "shield.slash",
-                             detail: String(localized: "Someone in the middle could alter what Songbird receives."))
+                        risk(
+                            String(localized: "Your password can be read"), symbol: "key.horizontal",
+                            detail: String(
+                                localized:
+                                    "Anyone on the same Wi-Fi, or between you and your server, can see it when you sign in."
+                            ))
+                        risk(
+                            String(localized: "So can what you play"), symbol: "eye",
+                            detail: String(localized: "Songs, searches and lyrics travel as plain text."))
+                        risk(
+                            String(localized: "Replies can be changed"), symbol: "shield.slash",
+                            detail: String(localized: "Someone in the middle could alter what Songbird receives."))
                     }
                     .padding(.top, 18)
                     Button {
@@ -157,7 +169,9 @@ struct InsecureConnectionConfirmation: View {
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel(acknowledgement)
-                    .accessibilityValue(understandsRisks ? String(localized: "Checked") : String(localized: "Unchecked"))
+                    .accessibilityValue(
+                        understandsRisks ? String(localized: "Checked") : String(localized: "Unchecked")
+                    )
                     .accessibilityAddTraits(understandsRisks ? .isSelected : [])
                     .padding(.top, 22)
                     Spacer(minLength: 24)
@@ -173,10 +187,10 @@ struct InsecureConnectionConfirmation: View {
                                 .overlay { Capsule().strokeBorder(InsecureConnectionStyle.red, lineWidth: 1.5) }
                                 .contentShape(.capsule)
                         }
-                            .buttonStyle(.plain)
-                            .opacity(understandsRisks ? 1 : 0.4)
-                            .disabled(!understandsRisks)
-                            .accessibilityLabel("Connect Anyway")
+                        .buttonStyle(.plain)
+                        .opacity(understandsRisks ? 1 : 0.4)
+                        .disabled(!understandsRisks)
+                        .accessibilityLabel("Connect Anyway")
                     }
                 }
                 .frame(minHeight: max(0, geometry.size.height - 38), alignment: .topLeading)

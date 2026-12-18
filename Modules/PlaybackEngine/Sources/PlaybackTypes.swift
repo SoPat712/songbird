@@ -1,6 +1,6 @@
-import SongbirdModels
 import AVFAudio
 import Foundation
+import SongbirdModels
 
 // Shared contract between the engine, the queue, the server layer and the app.
 // Server-neutral: Jellyfin (and later OpenSubsonic) map their items into these types.
@@ -67,7 +67,9 @@ public struct LoadedAudio: Sendable, Equatable {
     /// The ranges with the decoded, queued stretch after the playhead counted as loaded, so the scrubber
     /// doesn't show a gap just ahead of what's playing.
     public func ranges(fromPlayheadAt position: TimeInterval) -> [ClosedRange<TimeInterval>] {
-        guard startsAtDecoder, position.isFinite, let first = ranges.first, position < first.lowerBound else { return ranges }
+        guard startsAtDecoder, position.isFinite, let first = ranges.first, position < first.lowerBound else {
+            return ranges
+        }
         return [position...first.upperBound] + ranges.dropFirst()
     }
 }
@@ -108,7 +110,9 @@ public struct KaraokeSettings: Sendable, Hashable {
     public static let sourceCount = 6
 
     /// Creates simple vocal control by leaving all instruments at their original levels.
-    public init(vocals: Float = 1, drums: Float = 1, bass: Float = 1, other: Float = 1, guitar: Float = 1, piano: Float = 1) {
+    public init(
+        vocals: Float = 1, drums: Float = 1, bass: Float = 1, other: Float = 1, guitar: Float = 1, piano: Float = 1
+    ) {
         self.vocals = vocals
         self.drums = drums
         self.bass = bass

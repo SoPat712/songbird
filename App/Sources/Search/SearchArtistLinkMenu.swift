@@ -1,5 +1,5 @@
-import SongbirdModels
 import ServerKit
+import SongbirdModels
 import SwiftUI
 
 extension EnvironmentValues {
@@ -62,8 +62,10 @@ struct SearchArtistLinkMenu: ViewModifier {
                             change(library: namesake.id, service: artistID, same: true)
                         } label: {
                             Label(
-                                String(localized: "Same Artist as Your “\(namesake.name)”",
-                                       comment: "Joins a streaming artist to the listener's library artist of the same name."),
+                                String(
+                                    localized: "Same Artist as Your “\(namesake.name)”",
+                                    comment:
+                                        "Joins a streaming artist to the listener's library artist of the same name."),
                                 systemImage: "link"
                             )
                         }
@@ -74,8 +76,11 @@ struct SearchArtistLinkMenu: ViewModifier {
                             change(library: artistID, service: link.id, same: false)
                         } label: {
                             Label(
-                                String(localized: "Not the Same as the \(link.name) Artist",
-                                       comment: "Splits a wrongly joined streaming artist, such as Not the Same as the Deezer Artist."),
+                                String(
+                                    localized: "Not the Same as the \(link.name) Artist",
+                                    comment:
+                                        "Splits a wrongly joined streaming artist, such as Not the Same as the Deezer Artist."
+                                ),
                                 systemImage: "personalhotspot.slash"
                             )
                         }

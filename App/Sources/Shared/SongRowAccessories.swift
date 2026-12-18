@@ -1,8 +1,8 @@
-import SongbirdModels
 import DesignSystem
 import ImageIO
 import Player
 import ServerKit
+import SongbirdModels
 import SwiftUI
 import UIKit
 import WebKit
@@ -40,7 +40,8 @@ struct SongRowAccessories: View {
         // The library server's mark for one of the listener's own: by the facts, or by the id before they arrive
         // (`ItemFactsSource`; a recording's id can be either and waits). Nil on a server without allstarr, where
         // every song is the listener's own and no row needs to say so.
-        let ownMark = marksOwnSongs && !isStreamed
+        let ownMark =
+            marksOwnSongs && !isStreamed
             ? factsStore?.source(for: facts, itemId: itemId).provider : nil
         HStack(spacing: 6) {
             // The kept-copy mark comes first, so the streamed mark stays where it is on every other row and the
@@ -56,9 +57,12 @@ struct SongRowAccessories: View {
             }
         }
         .fixedSize(horizontal: true, vertical: false)
-        .task(id: SongFactsRequest(
-            itemId: itemId, generation: factsStore?.generation, isPlaceholder: redactionReasons.contains(.placeholder)
-        )) {
+        .task(
+            id: SongFactsRequest(
+                itemId: itemId, generation: factsStore?.generation,
+                isPlaceholder: redactionReasons.contains(.placeholder)
+            )
+        ) {
             // A loading screen's stand-in rows ("loading-0" and so on) name no song: asked anyway, each came back
             // unknown and was asked again every ten seconds while the stand-ins showed.
             guard !redactionReasons.contains(.placeholder) else { return }
@@ -104,7 +108,8 @@ struct SongStreamedMark: View {
             .background(reduceTransparency ? Color(.secondarySystemBackground) : ink.opacity(0.1), in: shape)
             .overlay {
                 shape.strokeBorder(
-                    reduceTransparency ? ink : (colorScheme == .dark ? .white.opacity(0.22) : .black.opacity(0.1)), lineWidth: 0.5
+                    reduceTransparency ? ink : (colorScheme == .dark ? .white.opacity(0.22) : .black.opacity(0.1)),
+                    lineWidth: 0.5
                 )
             }
             .accessibilityHidden(true)
@@ -127,7 +132,8 @@ struct SongRowFactsAccessibility: ViewModifier {
             if facts?.keep.state == .kept { parts.append(String(localized: "Copy kept on your server")) }
             if facts?.keep.state == .inProgress { parts.append(String(localized: "Keeping a copy on your server")) }
         }
-        if let accountId = accounts?.currentAccountId, downloads.accountId == accountId, downloads.isDownloaded(song.id) {
+        if let accountId = accounts?.currentAccountId, downloads.accountId == accountId, downloads.isDownloaded(song.id)
+        {
             parts.append(String(localized: "Downloaded"))
         }
         if facts?.explicit == true, song.isExplicit != true { parts.append(String(localized: "Explicit")) }
@@ -200,7 +206,9 @@ struct SongKeepGlyph: View {
         }
         .foregroundStyle(.secondary)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(keep.state == .kept ? String(localized: "Copy kept on your server") : String(localized: "Keeping a copy on your server"))
+        .accessibilityLabel(
+            keep.state == .kept
+                ? String(localized: "Copy kept on your server") : String(localized: "Keeping a copy on your server"))
     }
 }
 
@@ -355,7 +363,9 @@ struct SongProviderIcon: View {
                                 .padding(0.5)
                                 .mask {
                                     LinearGradient(
-                                        stops: [.init(color: .white, location: 0), .init(color: .clear, location: 0.5)],
+                                        stops: [
+                                            .init(color: .white, location: 0), .init(color: .clear, location: 0.5),
+                                        ],
                                         startPoint: .top, endPoint: .bottom
                                     )
                                 }
@@ -390,7 +400,10 @@ struct SongProviderIcon: View {
                     // A hairline keeps a colored icon's edge readable on art of the same color.
                     if !isGlyph { shape.strokeBorder(borderColor.opacity(0.6), lineWidth: 0.5) }
                 }
-                .shadow(color: !isGlyph && isNowPlaying && !reduceTransparency ? .black.opacity(0.25) : .clear, radius: 2, y: 1)
+                .shadow(
+                    color: !isGlyph && isNowPlaying && !reduceTransparency ? .black.opacity(0.25) : .clear, radius: 2,
+                    y: 1
+                )
                 .id(icon.id)
                 .transition(.opacity)
             }
@@ -404,18 +417,23 @@ struct SongProviderIcon: View {
         .task(id: request) {
             guard let provider, let factsStore else { return }
             if provider.glyphURL != nil, let key = request.glyphKey,
-               let image = await SongProviderIconCache.shared.image(for: key, glyph: true, pixelSize: request.pixelSize, load: {
-                   await factsStore.providerIcon(provider, glyph: true, pixelSize: request.pixelSize)
-               }) {
+                let image = await SongProviderIconCache.shared.image(
+                    for: key, glyph: true, pixelSize: request.pixelSize,
+                    load: {
+                        await factsStore.providerIcon(provider, glyph: true, pixelSize: request.pixelSize)
+                    })
+            {
                 guard !Task.isCancelled, request.generation == factsStore.generation else { return }
                 loadedIcon = LoadedIcon(request: request, image: image, isGlyph: true)
                 return
             }
             guard !Task.isCancelled, request.generation == factsStore.generation else { return }
             guard let key = request.iconKey else { return }
-            let image = await SongProviderIconCache.shared.image(for: key, pixelSize: request.pixelSize, load: {
-                await factsStore.providerIcon(provider)
-            })
+            let image = await SongProviderIconCache.shared.image(
+                for: key, pixelSize: request.pixelSize,
+                load: {
+                    await factsStore.providerIcon(provider)
+                })
             guard !Task.isCancelled, request.generation == factsStore.generation, let image else { return }
             loadedIcon = LoadedIcon(request: request, image: image, isGlyph: false)
         }
@@ -437,7 +455,8 @@ struct SongProviderIcon: View {
             return ResolvedIcon(image: image, isGlyph: false, id: key)
         }
         guard let loadedIcon, loadedIcon.request.provider == request.provider,
-              loadedIcon.request.generation == request.generation else { return nil }
+            loadedIcon.request.generation == request.generation
+        else { return nil }
         let id = (loadedIcon.isGlyph ? loadedIcon.request.glyphKey : loadedIcon.request.iconKey) ?? ""
         return ResolvedIcon(image: loadedIcon.image, isGlyph: loadedIcon.isGlyph, id: id)
     }
@@ -488,10 +507,12 @@ private final class SongProviderIconCache {
         let side = 16
         var pixels = [UInt8](repeating: 0, count: side * side * 4)
         let drawn = pixels.withUnsafeMutableBytes { buffer -> Bool in
-            guard let context = CGContext(
-                data: buffer.baseAddress, width: side, height: side, bitsPerComponent: 8, bytesPerRow: side * 4,
-                space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
-            ) else { return false }
+            guard
+                let context = CGContext(
+                    data: buffer.baseAddress, width: side, height: side, bitsPerComponent: 8, bytesPerRow: side * 4,
+                    space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+                )
+            else { return false }
             context.draw(cgImage, in: CGRect(x: 0, y: 0, width: side, height: side))
             return true
         }
@@ -508,7 +529,10 @@ private final class SongProviderIconCache {
         if let task = pending[key] { return await task.value }
         let task = Task<UIImage?, Never> {
             if let png = await SongProviderPNGCache.shared.data(for: key),
-               let image = await Self.decode(png, pixelSize: pixelSize) { return image }
+                let image = await Self.decode(png, pixelSize: pixelSize)
+            {
+                return image
+            }
             guard let data = await load() else { return nil }
             let decoded = await Self.decode(data, pixelSize: pixelSize)
             // Older servers only expose SVG; PNG glyphs never need a web view.
@@ -536,11 +560,14 @@ private final class SongProviderIconCache {
     private nonisolated static func decode(_ data: Data, pixelSize: Int) async -> UIImage? {
         await Task<UIImage?, Never>.detached(priority: .userInitiated) {
             guard let source = CGImageSourceCreateWithData(data as CFData, nil),
-                  let image = CGImageSourceCreateThumbnailAtIndex(source, 0, [
-                    kCGImageSourceCreateThumbnailFromImageAlways: true,
-                    kCGImageSourceThumbnailMaxPixelSize: pixelSize,
-                    kCGImageSourceShouldCacheImmediately: true
-                  ] as CFDictionary) else { return nil }
+                let image = CGImageSourceCreateThumbnailAtIndex(
+                    source, 0,
+                    [
+                        kCGImageSourceCreateThumbnailFromImageAlways: true,
+                        kCGImageSourceThumbnailMaxPixelSize: pixelSize,
+                        kCGImageSourceShouldCacheImmediately: true,
+                    ] as CFDictionary)
+            else { return nil }
             return UIImage(cgImage: image)
         }.value
     }
@@ -587,7 +614,8 @@ private final class SongProviderSVGRenderer: NSObject, WKNavigationDelegate {
                 do { try await Task.sleep(for: .seconds(5)) } catch { return }
                 self?.finish(nil)
             }
-            view.loadHTMLString("""
+            view.loadHTMLString(
+                """
                 <html><head><meta name="viewport" content="width=80,initial-scale=1">
                 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:">
                 <style>html,body{margin:0;width:80px;height:80px;overflow:hidden;background:transparent}svg{width:100%;height:100%}</style>
@@ -604,7 +632,9 @@ private final class SongProviderSVGRenderer: NSObject, WKNavigationDelegate {
 
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: any Error) { finish(nil) }
 
-    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: any Error) { finish(nil) }
+    func webView(
+        _ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: any Error
+    ) { finish(nil) }
 
     private func finish(_ image: UIImage?) {
         timeout?.cancel()

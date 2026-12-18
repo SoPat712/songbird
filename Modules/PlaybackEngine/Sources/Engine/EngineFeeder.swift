@@ -18,7 +18,7 @@ enum AudioEngineFailure: Error, LocalizedError {
         switch self {
         case .invalidFormat: "The audio format is not supported."
         case .allocation: "An audio buffer could not be allocated."
-        case let .conversion(message): "Audio conversion failed: \(message)"
+        case .conversion(let message): "Audio conversion failed: \(message)"
         case .offlineOnly: "Rendering is available only in offline mode."
         case .sourceNotReady: "The stream is still being resolved."
         case .render: "The audio engine could not render the requested frames."
@@ -67,7 +67,8 @@ final class EngineFeeder: @unchecked Sendable {
     // Guarded by `condition`, so the main thread can ask the open source how much has downloaded.
     private var loading: (any LoadingReporting)?
 
-    init(stream: StreamSource, startTime: TimeInterval, format: AVAudioFormat, factory: PCMSourceFactory, offline: Bool) {
+    init(stream: StreamSource, startTime: TimeInterval, format: AVAudioFormat, factory: PCMSourceFactory, offline: Bool)
+    {
         self.stream = stream
         self.startTime = startTime
         self.format = format
@@ -114,7 +115,10 @@ final class EngineFeeder: @unchecked Sendable {
 
     func seek(to seconds: TimeInterval) {
         condition.lock()
-        guard !cancelled else { condition.unlock(); return }
+        guard !cancelled else {
+            condition.unlock()
+            return
+        }
         let superseded: EngineCancellation?
         if operating {
             superseded = cancellation
@@ -241,7 +245,8 @@ final class EngineFeeder: @unchecked Sendable {
     private func decodeOne(generation: Int) throws {
         guard let reader else { return }
         condition.lock()
-        let active = !cancelled && generation == decodeGeneration && pendingSeek == nil
+        let active =
+            !cancelled && generation == decodeGeneration && pendingSeek == nil
             && !state.ended && state.failure == nil && state.generated < target
         operating = active
         condition.unlock()
@@ -285,7 +290,7 @@ private final class EnginePCMReader {
         self.format = format
         let input = source.processingFormat
         guard input.sampleRate.isFinite, input.sampleRate > 0, input.channelCount > 0,
-              let converter = AVAudioConverter(from: input, to: format)
+            let converter = AVAudioConverter(from: input, to: format)
         else { throw AudioEngineFailure.invalidFormat }
         self.converter = converter
         converter.primeMethod = .normal
@@ -333,7 +338,9 @@ private final class EnginePCMReader {
                     return nil
                 }
                 do {
-                    guard let buffer = try source.read(maxFrames: min(16_384, max(1, requested))), buffer.frameLength > 0 else {
+                    guard let buffer = try source.read(maxFrames: min(16_384, max(1, requested))),
+                        buffer.frameLength > 0
+                    else {
                         inputEnded = true
                         status.pointee = .endOfStream
                         return nil
@@ -350,7 +357,8 @@ private final class EnginePCMReader {
             if let conversionFailure { throw conversionFailure }
             if result == .error { throw AudioEngineFailure.conversion("The converter rejected the source.") }
             if let expectedFrames {
-                output.frameLength = min(output.frameLength, AVAudioFrameCount(min(8_192, max(0, expectedFrames - generated))))
+                output.frameLength = min(
+                    output.frameLength, AVAudioFrameCount(min(8_192, max(0, expectedFrames - generated))))
             }
             if output.frameLength > 0 {
                 if let channels = output.floatChannelData {
@@ -367,10 +375,12 @@ private final class EnginePCMReader {
     }
 }
 
-func engineBufferSlice(_ buffer: AVAudioPCMBuffer, offset: AVAudioFrameCount, count: AVAudioFrameCount) throws -> AVAudioPCMBuffer {
+func engineBufferSlice(
+    _ buffer: AVAudioPCMBuffer, offset: AVAudioFrameCount, count: AVAudioFrameCount
+) throws -> AVAudioPCMBuffer {
     if offset == 0, count == buffer.frameLength { return buffer }
     guard let slice = AVAudioPCMBuffer(pcmFormat: buffer.format, frameCapacity: count),
-          let destination = slice.floatChannelData, let source = buffer.floatChannelData
+        let destination = slice.floatChannelData, let source = buffer.floatChannelData
     else { throw AudioEngineFailure.allocation }
     slice.frameLength = count
     for channel in 0..<Int(buffer.format.channelCount) {

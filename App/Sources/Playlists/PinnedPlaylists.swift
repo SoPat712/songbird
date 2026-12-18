@@ -1,9 +1,9 @@
-import SongbirdModels
 import DesignSystem
 import Observation
 import PlaybackEngine
 import Player
 import ServerKit
+import SongbirdModels
 import SwiftUI
 
 /// The listener's pinned playlists, in their order. Synced through
@@ -125,9 +125,16 @@ struct PinnedGridContent: View {
 
     private var columns: [GridItem] {
         if usesWideContent {
-            return [GridItem(.adaptive(minimum: dynamicTypeSize.isAccessibilitySize ? 200 : 130, maximum: dynamicTypeSize.isAccessibilitySize ? 280 : 170), spacing: 14, alignment: .top)]
+            return [
+                GridItem(
+                    .adaptive(
+                        minimum: dynamicTypeSize.isAccessibilitySize ? 200 : 130,
+                        maximum: dynamicTypeSize.isAccessibilitySize ? 280 : 170), spacing: 14, alignment: .top)
+            ]
         }
-        return Array(repeating: GridItem(.flexible(), spacing: 14, alignment: .top), count: dynamicTypeSize.isAccessibilitySize ? 2 : 3)
+        return Array(
+            repeating: GridItem(.flexible(), spacing: 14, alignment: .top),
+            count: dynamicTypeSize.isAccessibilitySize ? 2 : 3)
     }
 
     var body: some View {
@@ -237,13 +244,18 @@ struct PinnedPlaylistsEditor: View {
                                 .font(.title3)
                                 .foregroundStyle(SongbirdColor.accent)
                                 .frame(width: 48, height: 48)
-                                .background(Color(.secondarySystemBackground), in: .rect(cornerRadius: SongbirdRadius.cover))
+                                .background(
+                                    Color(.secondarySystemBackground), in: .rect(cornerRadius: SongbirdRadius.cover)
+                                )
                                 .accessibilityHidden(true)
                             Text("Favorites")
                         }
                     case .playlist(let playlist):
-                        PlaylistSummaryRow(summary: playlist, subtitle: PlaylistFormatting.songs(playlist.songCount), showsChevron: false)
-                            .accessibilityLabel("\(playlist.name), \(PlaylistFormatting.songs(playlist.songCount))")
+                        PlaylistSummaryRow(
+                            summary: playlist, subtitle: PlaylistFormatting.songs(playlist.songCount),
+                            showsChevron: false
+                        )
+                        .accessibilityLabel("\(playlist.name), \(PlaylistFormatting.songs(playlist.songCount))")
                     }
                 }
                 .onMove(perform: pins.move)

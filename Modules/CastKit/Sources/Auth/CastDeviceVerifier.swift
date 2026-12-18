@@ -24,12 +24,14 @@ public struct CastDeviceVerifier: CastDeviceAuthenticating {
         guard !Thread.isMainThread else { throw CastAuthError.requiresBackgroundVerification }
         guard context.now.timeIntervalSince1970.isFinite else { throw CastAuthError.invalidVerificationTime }
         guard response.intermediateCertificates.count <= 16, trustedRoots.count <= 16,
-              response.signature.count <= 16_384 else { throw CastAuthError.inputTooLarge }
+            response.signature.count <= 16_384
+        else { throw CastAuthError.inputTooLarge }
 
         // The TLS certificate is only a signed binding: its issuer, key usage and name are irrelevant.
         let tlsDates: (Date, Date)
-        do { tlsDates = try Self.tlsValidity(context.tlsCertificate) }
-        catch { throw CastAuthError.malformedTLSCertificate }
+        do { tlsDates = try Self.tlsValidity(context.tlsCertificate) } catch {
+            throw CastAuthError.malformedTLSCertificate
+        }
         guard tlsDates.0 <= context.now else { throw CastAuthError.tlsCertificateNotYetValid }
         guard context.now <= tlsDates.1 else { throw CastAuthError.tlsCertificateExpired }
         guard tlsDates.1 <= context.now.addingTimeInterval(4 * 86_400) else {
@@ -47,7 +49,8 @@ public struct CastDeviceVerifier: CastDeviceAuthenticating {
         let date = Self.validationDate(leaf: leaf, intermediates: intermediates, anchors: anchors, now: context.now)
         let path: [CastCertificate]
         do {
-            path = try CastPathValidator(roots: anchors).build(leaf: leaf, intermediates: intermediates, date: date, device: true)
+            path = try CastPathValidator(roots: anchors).build(
+                leaf: leaf, intermediates: intermediates, date: date, device: true)
         } catch is CastDERError { throw CastAuthError.malformedCertificateExtension }
 
         let revocationRoot = try Self.parse(crlRoot, failure: .malformedTrustedRoot)
@@ -66,14 +69,17 @@ public struct CastDeviceVerifier: CastDeviceAuthenticating {
         for crl in usable { try crl.check(path, now: context.now) }
 
         guard !response.signature.isEmpty else { throw CastAuthError.emptySignature }
-        let algorithm: SecKeyAlgorithm = switch response.hashAlgorithm {
-        case .sha1: .rsaSignatureMessagePKCS1v15SHA1
-        case .sha256: .rsaSignatureMessagePKCS1v15SHA256
-        }
+        let algorithm: SecKeyAlgorithm =
+            switch response.hashAlgorithm {
+            case .sha1: .rsaSignatureMessagePKCS1v15SHA1
+            case .sha256: .rsaSignatureMessagePKCS1v15SHA256
+            }
         // Like Chromium, the wire signature_algorithm does not select a different signature scheme.
-        guard SecKeyVerifySignature(
-            leaf.publicKey, algorithm, (nonce + context.tlsCertificate) as CFData, response.signature as CFData, nil
-        ) else { throw CastAuthError.invalidSignature }
+        guard
+            SecKeyVerifySignature(
+                leaf.publicKey, algorithm, (nonce + context.tlsCertificate) as CFData, response.signature as CFData, nil
+            )
+        else { throw CastAuthError.invalidSignature }
 
         let isAudioOnly = try path.contains { try $0.policies()?.contains("1.3.6.1.4.1.11129.2.5.2") == true }
         guard !isAudioOnly || !context.advertisesVideoOutput else { throw CastAuthError.audioOnlyDeviceAdvertisesVideo }
@@ -85,16 +91,14 @@ public struct CastDeviceVerifier: CastDeviceAuthenticating {
     }
 
     private static func parse(_ der: Data, failure: CastAuthError) throws -> CastCertificate {
-        do { return try CastCertificate(der) }
-        catch let error as CastAuthError { throw error }
-        catch { throw failure }
+        do { return try CastCertificate(der) } catch let error as CastAuthError { throw error } catch { throw failure }
     }
 
     private static func crlResult(_ bytes: Data?, root: CastCertificate, now: Date) -> Result<CastCRL, CastAuthError> {
         guard let bytes else { return .failure(.missingCRL) }
-        do { return .success(try CastCRL.verify(bytes, root: root, now: now)) }
-        catch let error as CastAuthError { return .failure(error) }
-        catch { return .failure(.malformedCRL) }
+        do { return .success(try CastCRL.verify(bytes, root: root, now: now)) } catch let error as CastAuthError {
+            return .failure(error)
+        } catch { return .failure(.malformedCRL) }
     }
 
     private static func validationDate(
@@ -102,9 +106,10 @@ public struct CastDeviceVerifier: CastDeviceAuthenticating {
     ) -> Date {
         let sent = ([leaf] + intermediates).filter { certificate in !anchors.contains { $0.der == certificate.der } }
         guard let earliest = sent.map(\.notAfter).min(),
-              let shortest = sent.map({ $0.notAfter.timeIntervalSince($0.notBefore) }).min(),
-              earliest <= now, now <= leaf.notAfter.addingTimeInterval(15 * 365 * 86_400),
-              shortest > 5 * 365 * 86_400 else { return now }
+            let shortest = sent.map({ $0.notAfter.timeIntervalSince($0.notBefore) }).min(),
+            earliest <= now, now <= leaf.notAfter.addingTimeInterval(15 * 365 * 86_400),
+            shortest > 5 * 365 * 86_400
+        else { return now }
         return earliest.addingTimeInterval(-7 * 86_400)
     }
 
@@ -117,7 +122,8 @@ public struct CastDeviceVerifier: CastDeviceAuthenticating {
         guard body.children.count > index else { throw CastDERError.malformed }
         let validity = body.children[index]
         try validity.require(0x30, count: 2)
-        let before = try validity.children[0].date, after = try validity.children[1].date
+        let before = try validity.children[0].date
+        let after = try validity.children[1].date
         guard before <= after else { throw CastDERError.malformed }
         return (before, after)
     }

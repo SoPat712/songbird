@@ -170,12 +170,14 @@ struct LyricsClockSource {
         var clock = fixed ?? player?.lyricsClock ?? LyricsClock()
         let state = scrubPreview?.state ?? NowPlayingScrubState()
         let scrub = state.selection(
-            playingPosition: clock.anchor.position, timelineID: clock.anchor.timelineID, entryID: player?.queue.current?.id
+            playingPosition: clock.anchor.position, timelineID: clock.anchor.timelineID,
+            entryID: player?.queue.current?.id
         )
         if scrub.isPreviewing, let position = state.position {
             let offset = clock.offset
             clock = LyricsClock(
-                anchor: PlaybackTimingAnchor(position: position, timelineID: state.timelineID ?? clock.anchor.timelineID),
+                anchor: PlaybackTimingAnchor(
+                    position: position, timelineID: state.timelineID ?? clock.anchor.timelineID),
                 perceptualLead: fixed == nil ? LyricsClock.perceptualLead : 0
             )
             clock.offset = offset
@@ -297,7 +299,8 @@ struct LyricsView: View {
     /// which the vertical scroll view then snapped back: the whole block flicked left and back.
     private var readingAnchor: UnitPoint {
         let padding = leadingPadding + trailingPadding
-        let visibleFraction = (startsLyricsAtTop || isPhoneLandscape) && viewportHeight > 0
+        let visibleFraction =
+            (startsLyricsAtTop || isPhoneLandscape) && viewportHeight > 0
             ? max(44, viewportHeight - controlsOverlayHeight) / viewportHeight : 1
         let readingFraction: CGFloat = startsLyricsAtTop ? 0.30 : 0.33
         return UnitPoint(x: padding > 0 ? leadingPadding / padding : 0.5, y: readingFraction * min(1, visibleFraction))
@@ -329,9 +332,10 @@ struct LyricsView: View {
         #if DEBUG
         // Fixture screens ignore the app's idle player and play from their own position to show motion.
         if LyricsDebug.fixturePlays {
-            return LyricsClock(anchor: PlaybackTimingAnchor(
-                position: position ?? 0, hostTime: LyricsDebug.fixtureStart, rate: 1, timelineID: fallbackTimelineID
-            ), perceptualLead: 0)
+            return LyricsClock(
+                anchor: PlaybackTimingAnchor(
+                    position: position ?? 0, hostTime: LyricsDebug.fixtureStart, rate: 1, timelineID: fallbackTimelineID
+                ), perceptualLead: 0)
         }
         #endif
         guard player == nil else { return nil }
@@ -366,7 +370,8 @@ struct LyricsView: View {
                 leadingPadding: leadingPadding,
                 trailingPadding: trailingPadding
             )
-            let readingHeight = isPhoneLandscape
+            let readingHeight =
+                isPhoneLandscape
                 ? max(44, geometry.size.height - controlsOverlayHeight) : geometry.size.height
             ScrollViewReader { proxy in
                 let currentIndex = presentation?.currentLineIndex(at: selectionPosition)
@@ -382,35 +387,55 @@ struct LyricsView: View {
                                 Group {
                                     switch entry {
                                     case .group(let group):
-                                        lyricGroup(group, columnWidth: columnWidth, currentIndex: currentIndex, upcomingIndex: upcomingIndex, using: proxy)
+                                        lyricGroup(
+                                            group, columnWidth: columnWidth, currentIndex: currentIndex,
+                                            upcomingIndex: upcomingIndex, using: proxy)
                                     case .interlude(let interlude):
                                         LyricsInterludeRow(
                                             interlude: interlude,
                                             clockSource: clockSource,
-                                            stageIsVisible: isVisible && isOnStage && reveal.isShown && scenePhase == .active,
+                                            stageIsVisible: isVisible && isOnStage && reveal.isShown
+                                                && scenePhase == .active,
                                             isTabletLayout: isTabletLayout,
-                                            loadingHandoff: entry.id == presentation.entries.first?.id ? loadingReveal?.handoff : nil
+                                            loadingHandoff: entry.id == presentation.entries.first?.id
+                                                ? loadingReveal?.handoff : nil
                                         )
                                         // Like the lyric rows, only while the loading cue hands over to the first row.
-                                        .modifier(LyricsFirstRowReporter(
-                                            isFirstRow: entry.id == presentation.entries.first?.id, value: .bounds
-                                        ) { anchor in
-                                            loadingIsActive ? LyricsFirstRowAnchor(bounds: anchor, interlude: interlude) : nil
-                                        })
-                                        .opacity(entry.id == presentation.entries.first?.id ? Double(loadingReveal?.firstRowProgress ?? 1) : 1)
-                                        .modifier(revealEffect(fadesOnly: true, isFirstRow: entry.id == presentation.entries.first?.id))
+                                        .modifier(
+                                            LyricsFirstRowReporter(
+                                                isFirstRow: entry.id == presentation.entries.first?.id, value: .bounds
+                                            ) { anchor in
+                                                loadingIsActive
+                                                    ? LyricsFirstRowAnchor(bounds: anchor, interlude: interlude) : nil
+                                            }
+                                        )
+                                        .opacity(
+                                            entry.id == presentation.entries.first?.id
+                                                ? Double(loadingReveal?.firstRowProgress ?? 1) : 1
+                                        )
+                                        .modifier(
+                                            revealEffect(
+                                                fadesOnly: true, isFirstRow: entry.id == presentation.entries.first?.id)
+                                        )
                                         .modifier(rippleEffect(for: interlude.followingLineIndex, isInterlude: true))
                                         .modifier(LyricsArrivalFade(arrivesMidWave: waveIsMoving))
                                         .onScrollVisibilityChange(threshold: 0.01) {
-                                            updateRippleVisibility($0, order: presentation.interludeRowOrder(for: interlude.followingLineIndex))
+                                            updateRippleVisibility(
+                                                $0,
+                                                order: presentation.interludeRowOrder(for: interlude.followingLineIndex)
+                                            )
                                         }
                                         .onDisappear {
-                                            updateRippleVisibility(false, order: presentation.interludeRowOrder(for: interlude.followingLineIndex))
+                                            updateRippleVisibility(
+                                                false,
+                                                order: presentation.interludeRowOrder(for: interlude.followingLineIndex)
+                                            )
                                         }
                                     }
                                 }
                                 .id(entry.id)
-                                .transformAnchorPreference(key: LyricsViewportBoundsPreference.self, value: .bounds) { bounds, anchor in
+                                .transformAnchorPreference(key: LyricsViewportBoundsPreference.self, value: .bounds) {
+                                    bounds, anchor in
                                     bounds.entries[entry.id] = anchor
                                 }
                             }
@@ -436,7 +461,9 @@ struct LyricsView: View {
                     .frame(width: geometry.size.width, alignment: .leading)
                     .padding(.top, lyrics.timing == .plain || startsLyricsAtTop ? 12 : readingHeight * 0.33)
                     // Unsynced lyrics scroll their last line up clear of the buttons' column above the controls.
-                    .padding(.bottom, lyrics.timing == .plain ? Self.plainButtonsRoom + 24 : geometry.size.height * 0.65)
+                    .padding(
+                        .bottom, lyrics.timing == .plain ? Self.plainButtonsRoom + 24 : geometry.size.height * 0.65
+                    )
                     .background {
                         Color.clear
                             .contentShape(.rect)
@@ -444,7 +471,9 @@ struct LyricsView: View {
                     }
                 }
                 // Accessibility rows still align near the top, below the edge mask.
-                .contentMargins(.top, lyrics.timing != .plain && dynamicTypeSize.isAccessibilitySize ? 56 : 0, for: .scrollContent)
+                .contentMargins(
+                    .top, lyrics.timing != .plain && dynamicTypeSize.isAccessibilitySize ? 56 : 0, for: .scrollContent
+                )
                 .scrollIndicators(.hidden)
                 .scrollPosition($viewportScrollPosition)
                 .scrollClipDisabled()
@@ -487,7 +516,9 @@ struct LyricsView: View {
                         rippleOffset += offset - previousOffset
                     }
                 }
-                .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y } action: { _, offset in
+                .onScrollGeometryChange(for: CGFloat.self) {
+                    $0.contentOffset.y
+                } action: { _, offset in
                     translationViewport.scrollOffset = offset
                     guard isVisible, viewportSnapshot?.playbackID == presentedPlaybackID else { return }
                     viewportSnapshot?.scrollOffset = offset
@@ -504,7 +535,8 @@ struct LyricsView: View {
                         let clock = frame.clock
                         let clockPosition = clock.position(at: LyricsFrameTime.hostTime)
                         let value = presentation?.selectionPosition(at: clockPosition) ?? clockPosition
-                        let selection = presentation?.selection(at: value, timelineID: clock.anchor.timelineID, scrub: frame.scrub)
+                        let selection = presentation?.selection(
+                            at: value, timelineID: clock.anchor.timelineID, scrub: frame.scrub)
                         Color.clear
                             .onChange(of: selection, initial: true) { old, selection in
                                 guard let selection else { return }
@@ -517,8 +549,10 @@ struct LyricsView: View {
                                 let followsScrub = selection.scrub.isPreviewing || finishesScrub
                                 let resetsFollowing = resets && !finishesScrub
                                 let cancelsScrub = old?.scrub.isPreviewing == true && selection.scrub.phase == .inactive
-                                let keepsScrubScroll = landsScrub || (old?.scrub.isPreviewing == true
-                                    && selection.scrub.isPreviewing && targetID == previousID)
+                                let keepsScrubScroll =
+                                    landsScrub
+                                    || (old?.scrub.isPreviewing == true
+                                        && selection.scrub.isPreviewing && targetID == previousID)
                                 if startsScrub {
                                     resumeTask?.cancel()
                                     skimTask?.cancel()
@@ -545,7 +579,8 @@ struct LyricsView: View {
                                     if let index = selection.currentIndex { DebugHitchProbe.mark("line \(index)") }
                                     #endif
                                     let hostTime = PlaybackTimingAnchor.currentHostTime
-                                    rippleResponse = LyricsLineTransition.springResponse(after: lastLineChangeTime.map { hostTime - $0 })
+                                    rippleResponse = LyricsLineTransition.springResponse(
+                                        after: lastLineChangeTime.map { hostTime - $0 })
                                     lastLineChangeTime = hostTime
                                 }
                                 if !landsTap && !keepsScrubScroll { rippleIsPending = false }
@@ -554,26 +589,41 @@ struct LyricsView: View {
                                 // they stopped on; that wave ran during the reveal and moved the current line extra.
                                 let catchesUp = selectionIsStale
                                 if catchesUp { selectionIsStale = false }
-                                let ripples = !catchesUp && !resetsFollowing && !cancelsScrub && !landsScrub && !reduceMotion && !isBrowsing && scrollIsIdle
+                                let ripples =
+                                    !catchesUp && !resetsFollowing && !cancelsScrub && !landsScrub && !reduceMotion
+                                    && !isBrowsing && scrollIsIdle
                                     && (clock.anchor.rate > 0 || followsScrub)
                                     && (value > selectionPosition || followsScrub) && targetID != previousID
                                     && settledScrollOffset != nil && debugAllowsRipple
                                 if ripples {
-                                    let current = selection.interludeID.flatMap { presentation?.interludeRowOrder(for: $0) }
-                                        ?? (selection.currentIndex ?? selection.upcomingIndex).flatMap { presentation?.rowOrder(for: $0) }
+                                    let current =
+                                        selection.interludeID.flatMap { presentation?.interludeRowOrder(for: $0) }
+                                        ?? (selection.currentIndex ?? selection.upcomingIndex).flatMap {
+                                            presentation?.rowOrder(for: $0)
+                                        }
                                     rippleRows = joiningRippleRows(through: current)
                                     rippleCurrentRow = current
                                     rippleIsPending = true
                                 }
                                 // The scrub already put the line in place; only cancellation glides back.
-                                let glides = !catchesUp && !finishesScrub && !landsTap && !reduceMotion
+                                let glides =
+                                    !catchesUp && !finishesScrub && !landsTap && !reduceMotion
                                     && (cancelsScrub || (resets && old != nil))
-                                let followsWithoutMotion = reduceMotion && (selection.scrub.isPreviewing || old?.scrub.isPreviewing == true)
-                                withAnimation(catchesUp || followsWithoutMotion ? nil : glides ? LyricsLineTransition.jump : (resetsFollowing ? nil : lineAnimation)) {
+                                let followsWithoutMotion =
+                                    reduceMotion && (selection.scrub.isPreviewing || old?.scrub.isPreviewing == true)
+                                withAnimation(
+                                    catchesUp || followsWithoutMotion
+                                        ? nil
+                                        : glides ? LyricsLineTransition.jump : (resetsFollowing ? nil : lineAnimation)
+                                ) {
                                     selectionPosition = value
                                     if !isBrowsing, !landsScrub,
-                                       catchesUp || startsScrub || cancelsScrub || (resets && !landsTap) || targetID != previousID {
-                                        scroll(to: value, using: proxy, animated: !catchesUp && (glides || (!resetsFollowing && !ripples)))
+                                        catchesUp || startsScrub || cancelsScrub || (resets && !landsTap)
+                                            || targetID != previousID
+                                    {
+                                        scroll(
+                                            to: value, using: proxy,
+                                            animated: !catchesUp && (glides || (!resetsFollowing && !ripples)))
                                     }
                                 }
                                 announce(selection.currentIndex)
@@ -649,20 +699,24 @@ struct LyricsView: View {
                 .overlayPreferenceValue(LyricsViewportBoundsPreference.self) { bounds in
                     GeometryReader { viewport in
                         let translationAnchorID = presentation?.followID(at: selectionPosition)
-                        let translationFrame = currentIndex.flatMap { bounds.rows[$0] }.map { viewport[$0] }
+                        let translationFrame =
+                            currentIndex.flatMap { bounds.rows[$0] }.map { viewport[$0] }
                             ?? translationAnchorID.flatMap { bounds.entries[$0] }.map { viewport[$0] }
                         let showsFollowButton = lyrics.timing != .plain && isBrowsing
-                        let showsTranslationButton = (translationsAreAvailable || translationPhase == .translating)
+                        let showsTranslationButton =
+                            (translationsAreAvailable || translationPhase == .translating)
                             && !loadingIsActive && reveal.isShown
                         VStack {
                             Spacer(minLength: 0)
                             HStack(alignment: .bottom) {
                                 LyricsFollowTranslationPill(
                                     showsFollowButton: showsFollowButton,
-                                    currentLineSymbol: showsFollowButton ? currentLineSymbol(bounds: bounds, in: viewport) : "arrow.down.to.line",
+                                    currentLineSymbol: showsFollowButton
+                                        ? currentLineSymbol(bounds: bounds, in: viewport) : "arrow.down.to.line",
                                     showsTranslationButton: showsTranslationButton,
                                     isOn: showsTranslations, phase: translationPhase,
-                                    toggleFeedback: translationToggleFeedback, failureFeedback: translationFailureFeedback,
+                                    toggleFeedback: translationToggleFeedback,
+                                    failureFeedback: translationFailureFeedback,
                                     foreground: artworkPalette?.primaryText ?? .white,
                                     onFollow: {
                                         resumeTask?.cancel()
@@ -681,8 +735,15 @@ struct LyricsView: View {
                         .padding(.horizontal, 16)
                         .padding(.bottom, controlsOverlayHeight + 16)
                         .animation(LyricsFollowTranslationPill.animation(reduceMotion: reduceMotion), value: isBrowsing)
-                        .animation(LyricsFollowTranslationPill.animation(reduceMotion: reduceMotion), value: showsTranslationButton)
-                        .onChange(of: LyricsTranslationViewport.Frame(id: translationAnchorID, bounds: translationFrame, lineIndex: currentIndex), initial: true) { _, frame in
+                        .animation(
+                            LyricsFollowTranslationPill.animation(reduceMotion: reduceMotion),
+                            value: showsTranslationButton
+                        )
+                        .onChange(
+                            of: LyricsTranslationViewport.Frame(
+                                id: translationAnchorID, bounds: translationFrame, lineIndex: currentIndex),
+                            initial: true
+                        ) { _, frame in
                             restoreTranslationAnchor(frame)
                         }
                     }
@@ -691,7 +752,8 @@ struct LyricsView: View {
                 .sensoryFeedback(.error, trigger: translationFailureFeedback)
                 .background {
                     LyricsTranslationHost(
-                        lyrics: lyrics, songID: player?.currentTrack?.id ?? "lyrics-preview", accountID: player?.accountId,
+                        lyrics: lyrics, songID: player?.currentTrack?.id ?? "lyrics-preview",
+                        accountID: player?.accountId,
                         isEnabled: isVisible && isOnStage && reveal.isShown && !loadingIsActive,
                         showsTranslations: showsTranslations, usesFakeTranslator: fakeTranslationsAreRequested,
                         onAvailabilityChange: { translationsAreAvailable = $0 },
@@ -709,12 +771,16 @@ struct LyricsView: View {
             .onChange(of: isBrowsing) {
                 if viewportSnapshot?.playbackID == presentedPlaybackID { viewportSnapshot?.following = following }
             }
-            .onReceive(NotificationCenter.default.publisher(for: UIAccessibility.switchControlStatusDidChangeNotification)) { _ in
+            .onReceive(
+                NotificationCenter.default.publisher(for: UIAccessibility.switchControlStatusDidChangeNotification)
+            ) { _ in
                 switchControlIsRunning = UIAccessibility.isSwitchControlRunning
                 if switchControlIsRunning { resumeTask?.cancel() }
             }
             .onReceive(NotificationCenter.default.publisher(for: UIAccessibility.elementFocusedNotification)) { _ in
-                guard accessibilityInteractionIsActive, isVisible, reveal.isShown, lyrics.timing != .plain else { return }
+                guard accessibilityInteractionIsActive, isVisible, reveal.isShown, lyrics.timing != .plain else {
+                    return
+                }
                 resumeTask?.cancel()
                 withAnimation(lineAnimation) { beginBrowsing() }
             }
@@ -791,10 +857,13 @@ struct LyricsView: View {
             guard presentation?.translations != translationViewport.requestedTranslations else { return }
             // Keep the old heights until every translation has finished fading out.
             await LyricsTranslationViewport.animate(LyricsLineTransition.fade) { translationsAreShown = false }
-            guard !Task.isCancelled, translationViewport.revision == revision, presentation?.lyrics == lyrics else { return }
+            guard !Task.isCancelled, translationViewport.revision == revision, presentation?.lyrics == lyrics else {
+                return
+            }
             let translations = translationViewport.requestedTranslations
             if !isBrowsing, scrollIsIdle,
-               let anchorID = translationViewport.currentFrame.id, let frame = translationViewport.currentFrame.bounds {
+                let anchorID = translationViewport.currentFrame.id, let frame = translationViewport.currentFrame.bounds
+            {
                 translationViewport.anchor = LyricsTranslationViewport.Anchor(
                     id: anchorID, frame: frame, lineIndex: translationViewport.currentFrame.lineIndex
                 )
@@ -806,9 +875,13 @@ struct LyricsView: View {
             await LyricsTranslationViewport.animate(reduceMotion ? nil : lineAnimation) {
                 presentation?.translations = translations
             }
-            guard await LyricsReveal.waitForLayout(), !Task.isCancelled, translationViewport.revision == revision else { return }
+            guard await LyricsReveal.waitForLayout(), !Task.isCancelled, translationViewport.revision == revision else {
+                return
+            }
             await translationViewport.anchorMovement?.value
-            guard !Task.isCancelled, translationViewport.revision == revision, presentation?.lyrics == lyrics else { return }
+            guard !Task.isCancelled, translationViewport.revision == revision, presentation?.lyrics == lyrics else {
+                return
+            }
             translationViewport.anchor = nil
             guard translations == translationViewport.requestedTranslations else { continue }
             await LyricsTranslationViewport.animate(LyricsLineTransition.fade) {
@@ -838,7 +911,8 @@ struct LyricsView: View {
         guard let anchor = translationViewport.anchor else { return }
         translationViewport.anchor = nil
         guard !isBrowsing, scrollIsIdle, anchor.id == frame.id, anchor.lineIndex == frame.lineIndex,
-              let bounds = frame.bounds else { return }
+            let bounds = frame.bounds
+        else { return }
         let displacement = bounds.minY - anchor.frame.minY
         guard abs(displacement) > 0.5 else { return }
         let offset = translationViewport.scrollOffset + displacement
@@ -864,16 +938,19 @@ struct LyricsView: View {
         let fadeScale = min(1, height / (56 + bottomFadeHeight))
         let topFadeEnd = 56 * fadeScale / height
         let bottomFadeStart = max(topFadeEnd, 1 - bottomFadeHeight * fadeScale / height)
-        return LinearGradient(stops: [
-            .init(color: .black.opacity(fadesTopOnScroll ? 1 - Double(topFadeProgress) : 0), location: 0),
-            .init(color: .black, location: topFadeEnd),
-            .init(color: .black, location: bottomFadeStart),
-            .init(color: .clear, location: 1),
-        ], startPoint: .top, endPoint: .bottom)
+        return LinearGradient(
+            stops: [
+                .init(color: .black.opacity(fadesTopOnScroll ? 1 - Double(topFadeProgress) : 0), location: 0),
+                .init(color: .black, location: topFadeEnd),
+                .init(color: .black, location: bottomFadeStart),
+                .init(color: .clear, location: 1),
+            ], startPoint: .top, endPoint: .bottom)
     }
 
     private func currentLineSymbol(bounds: LyricsViewportBounds, in viewport: GeometryProxy) -> String {
-        guard let presentation, let id = presentation.followID(at: selectionPosition) else { return "arrow.down.to.line" }
+        guard let presentation, let id = presentation.followID(at: selectionPosition) else {
+            return "arrow.down.to.line"
+        }
         let frames = bounds.entries.mapValues { viewport[$0] }
         let currentLine = presentation.currentLineIndex(at: selectionPosition).flatMap { bounds.rows[$0] }
         let visibleHeight = max(0, viewport.size.height - controlsOverlayHeight)
@@ -884,13 +961,17 @@ struct LyricsView: View {
         }
         // Lazy rows outside the viewport may have no bounds; their order still locates the current line.
         guard let current = presentation.entries.firstIndex(where: { $0.id == id }),
-              let firstVisible = presentation.entries.firstIndex(where: { (frames[$0.id]?.maxY ?? -.infinity) > 0 }) else {
+            let firstVisible = presentation.entries.firstIndex(where: { (frames[$0.id]?.maxY ?? -.infinity) > 0 })
+        else {
             return "arrow.up.to.line"
         }
         return current < firstVisible ? "arrow.up.to.line" : "arrow.down.to.line"
     }
 
-    private func lyricGroup(_ group: LyricsGroup, columnWidth: CGFloat, currentIndex: Int?, upcomingIndex: Int?, using proxy: ScrollViewProxy) -> some View {
+    private func lyricGroup(
+        _ group: LyricsGroup, columnWidth: CGFloat, currentIndex: Int?, upcomingIndex: Int?,
+        using proxy: ScrollViewProxy
+    ) -> some View {
         let blurRadius = blur(for: group, currentIndex: currentIndex ?? upcomingIndex)
         return VStack(alignment: group.isTrailing ? .trailing : .leading, spacing: 6 * lyricScale) {
             lyricRow(
@@ -957,7 +1038,8 @@ struct LyricsView: View {
             isActive: isSinging,
             opacity: opacity,
             blurRadius: blurRadius,
-            color: isCurrent || (LyricsStyle.current == .soft && !contrast.isIncreased) ? .white : (artworkPalette?.primaryText ?? .white),
+            color: isCurrent || (LyricsStyle.current == .soft && !contrast.isIncreased)
+                ? .white : (artworkPalette?.primaryText ?? .white),
             clockSource: clockSource,
             stageIsVisible: isVisible && isOnStage && reveal.isShown && scenePhase == .active,
             isTimed: lyrics.timing != .plain,
@@ -965,7 +1047,8 @@ struct LyricsView: View {
             isTabletLayout: isTabletLayout,
             lyricScale: lyricScale,
             reportsFirstRow: loadingIsActive && presentation?.entries.first?.id == .group(row.index),
-            loadingProgress: presentation?.entries.first?.id == .group(row.index) ? loadingReveal?.firstRowProgress : nil,
+            loadingProgress: presentation?.entries.first?.id == .group(row.index)
+                ? loadingReveal?.firstRowProgress : nil,
             onWordSeek: lyrics.timing == .word ? wordSeek : nil
         )
 
@@ -990,10 +1073,12 @@ struct LyricsView: View {
                     .accessibilityLabel(row.accessibilityLabel(translation: translation))
             }
         }
-        .modifier(revealEffect(
-            for: row.index, fadesOnly: lyrics.timing == .plain,
-            isFirstRow: presentation?.entries.first?.id == .group(row.index)
-        ))
+        .modifier(
+            revealEffect(
+                for: row.index, fadesOnly: lyrics.timing == .plain,
+                isFirstRow: presentation?.entries.first?.id == .group(row.index)
+            )
+        )
         .modifier(rippleEffect(for: row.index))
         .modifier(LyricsArrivalFade(arrivesMidWave: waveIsMoving))
         .anchorPreference(key: LyricsViewportBoundsPreference.self, value: .bounds) {
@@ -1041,9 +1126,10 @@ struct LyricsView: View {
             let indices = visibleRowIndices.sorted().filter {
                 !loadingIsActive || presentation?.entries.first?.id != .group($0)
             }
-            entranceOrder = Dictionary(uniqueKeysWithValues: indices.enumerated().map {
-                ($0.element, $0.offset)
-            })
+            entranceOrder = Dictionary(
+                uniqueKeysWithValues: indices.enumerated().map {
+                    ($0.element, $0.offset)
+                })
             entranceHasStarted = false
         }
         // Lay out the hidden rows at their starting offset before revealing them.
@@ -1052,9 +1138,10 @@ struct LyricsView: View {
     }
 
     private func rippleEffect(for index: Int? = nil, isInterlude: Bool = false) -> LyricsRippleEffect {
-        let order = index.flatMap {
-            isInterlude ? presentation?.interludeRowOrder(for: $0) : presentation?.rowOrder(for: $0)
-        } ?? (index == nil ? presentation?.creditsRowOrder : nil)
+        let order =
+            index.flatMap {
+                isInterlude ? presentation?.interludeRowOrder(for: $0) : presentation?.rowOrder(for: $0)
+            } ?? (index == nil ? presentation?.creditsRowOrder : nil)
         let participates = !reduceMotion && rippleCurrentRow != nil && order.map { rippleRows.contains($0) } == true
         let delay: TimeInterval
         if let order, let current = rippleCurrentRow, let first = rippleRows.min() {
@@ -1069,7 +1156,9 @@ struct LyricsView: View {
     /// the wave's rows by where they'll be after the move. Left out, an entering row landed in place while the
     /// rows above were still sliding up, and they overlapped.
     private func joiningRippleRows(through current: Int?) -> Set<Int> {
-        guard let first = visibleRippleRows.min(), let last = presentation?.creditsRowOrder else { return visibleRippleRows }
+        guard let first = visibleRippleRows.min(), let last = presentation?.creditsRowOrder else {
+            return visibleRippleRows
+        }
         return Set(first...max(first, last))
     }
 
@@ -1151,7 +1240,9 @@ struct LyricsView: View {
         }
     }
 
-    private func revealEffect(for index: Int? = nil, fadesOnly: Bool = false, isFirstRow: Bool = false) -> LyricsRevealEffect {
+    private func revealEffect(
+        for index: Int? = nil, fadesOnly: Bool = false, isFirstRow: Bool = false
+    ) -> LyricsRevealEffect {
         if isFirstRow, loadingIsActive {
             return LyricsRevealEffect(isShown: reveal.isShown, opacityAnimation: SongbirdMotion.quickOut)
         }
@@ -1183,9 +1274,10 @@ struct LyricsView: View {
 
     private func blur(for group: LyricsGroup, currentIndex: Int?) -> CGFloat {
         guard contrast.allowsBlur, !isBrowsing, !reduceMotion, !dynamicTypeSize.isAccessibilitySize,
-              lyrics.timing != .plain,
-              let currentIndex,
-              let distance = presentation?.distance(from: group, to: currentIndex) else { return 0 }
+            lyrics.timing != .plain,
+            let currentIndex,
+            let distance = presentation?.distance(from: group, to: currentIndex)
+        else { return 0 }
         #if DEBUG
         guard LyricsDebug.blursLines else { return 0 }
         #endif
@@ -1199,7 +1291,8 @@ struct LyricsView: View {
         if LyricsStyle.current == .soft {
             return contrast.lineOpacity(isActive ? LyricsStyle.softActiveOpacity : LyricsStyle.softInactiveOpacity)
         }
-        return contrast.lineOpacity(isActive ? (isBackground ? 0.8 : 1) : (isBackground ? 0.3 : LyricsStyle.inactiveOpacity))
+        return contrast.lineOpacity(
+            isActive ? (isBackground ? 0.8 : 1) : (isBackground ? 0.3 : LyricsStyle.inactiveOpacity))
     }
 
     /// A background vocal lights while it is sung and then stays lit, like its lead line, until another group
@@ -1229,7 +1322,8 @@ struct LyricsView: View {
         guard LyricsDebug.scrolls else { return }
         #endif
         guard lyrics.timing != .plain,
-              let id = presentation?.followID(at: position) else { return }
+            let id = presentation?.followID(at: position)
+        else { return }
         if animated && !reduceMotion {
             proxy.scrollTo(id, anchor: dynamicTypeSize.isAccessibilitySize ? .top : readingAnchor)
         } else {
@@ -1262,7 +1356,8 @@ struct LyricsView: View {
         if !wasBrowsing { onBrowsingChange(true) }
     }
 
-    private func resumeFollowing(at targetPosition: TimeInterval? = nil, using proxy: ScrollViewProxy, explicitly: Bool) {
+    private func resumeFollowing(at targetPosition: TimeInterval? = nil, using proxy: ScrollViewProxy, explicitly: Bool)
+    {
         cancelRipple()
         let wasBrowsing = isBrowsing
         let clockPosition = targetPosition ?? playbackClock.position(at: LyricsFrameTime.hostTime)
@@ -1273,13 +1368,16 @@ struct LyricsView: View {
         if isTap { tapTarget = targetID }
         // A tap glides every line together to its line instead of waving: a wave over several lines left rows
         // behind, pushed down, until they caught up.
-        let animation: Animation? = isTap ? (reduceMotion ? LyricsLineTransition.fade : LyricsLineTransition.jump)
+        let animation: Animation? =
+            isTap
+            ? (reduceMotion ? LyricsLineTransition.fade : LyricsLineTransition.jump)
             : (reduceMotion ? NowPlayingTransition.fade : NowPlayingTransition.panel)
         withAnimation(animation) {
             if explicitly {
                 following.followPlayback()
             } else {
-                guard following.resumeAutomatically(accessibilityInteractionIsActive: accessibilityInteractionIsActive) else { return }
+                guard following.resumeAutomatically(accessibilityInteractionIsActive: accessibilityInteractionIsActive)
+                else { return }
             }
             if wasBrowsing { onBrowsingChange(false) }
             selectionPosition = position
@@ -1289,12 +1387,16 @@ struct LyricsView: View {
     }
 
     private func announce(_ index: Int?) {
-        guard !announcementsAreSuppressed, let index, let presentation, presentation.lyrics.lines.indices.contains(index),
-              following.shouldAnnounce(index, voiceOverIsRunning: voiceOverIsRunning,
-                                       isVisible: isVisible && isOnStage && reveal.isShown && scenePhase == .active) else { return }
+        guard !announcementsAreSuppressed, let index, let presentation,
+            presentation.lyrics.lines.indices.contains(index),
+            following.shouldAnnounce(
+                index, voiceOverIsRunning: voiceOverIsRunning,
+                isVisible: isVisible && isOnStage && reveal.isShown && scenePhase == .active)
+        else { return }
         let line = presentation.lyrics.lines[index]
         let original = LyricsRow.singerLabel(for: line.singer).map { "\($0), \(line.text)" } ?? line.text
-        let label = presentation.translations[index].map { String(localized: "\(original), translation: \($0)") } ?? original
+        let label =
+            presentation.translations[index].map { String(localized: "\(original), translation: \($0)") } ?? original
         UIAccessibility.post(notification: .announcement, argument: label)
     }
 }
@@ -1419,7 +1521,9 @@ private struct LyricsTranslationButton: View {
     /// shape, and as two fused beads the pair looks odd.
     private var isBrightGlass: Bool { isOn && !isJoined }
 
-    private var glass: Glass { isBrightGlass ? .regular.tint(.white.opacity(0.5)).interactive() : .regular.interactive() }
+    private var glass: Glass {
+        isBrightGlass ? .regular.tint(.white.opacity(0.5)).interactive() : .regular.interactive()
+    }
 
     var body: some View {
         Button(action: onToggle) {
@@ -1454,7 +1558,9 @@ private struct LyricsTranslationButton: View {
         .glassEffectUnion(id: isBrightGlass ? "translate" : "lyrics", namespace: glassNamespace)
         .glassEffectID("translate", in: glassNamespace)
         .glassEffectTransition(reduceMotion ? .identity : .matchedGeometry)
-        .accessibilityLabel(phase == .translating ? "Translating lyrics" : isOn ? "Hide translations" : "Show translations")
+        .accessibilityLabel(
+            phase == .translating ? "Translating lyrics" : isOn ? "Hide translations" : "Show translations"
+        )
         .accessibilityAddTraits(isOn ? .isSelected : [])
         .task(id: phase) {
             showsProgress = false
@@ -1536,10 +1642,11 @@ struct LyricsRevealPlan: Equatable {
         static func entrance(delay: TimeInterval) -> Timing { Timing(curve: .entrance, duration: 0.5, delay: delay) }
 
         var animation: Animation {
-            let animation: Animation = switch curve {
-            case .easeOut: .easeOut(duration: duration)
-            case .entrance: .timingCurve(0.2, 0.8, 0.2, 1, duration: duration)
-            }
+            let animation: Animation =
+                switch curve {
+                case .easeOut: .easeOut(duration: duration)
+                case .entrance: .timingCurve(0.2, 0.8, 0.2, 1, duration: duration)
+                }
             return delay > 0 ? animation.delay(delay) : animation
         }
 
@@ -1557,7 +1664,9 @@ struct LyricsRevealPlan: Equatable {
             func sample(_ t: Double, _ a: Double, _ b: Double) -> Double {
                 3 * (1 - t) * (1 - t) * t * a + 3 * (1 - t) * t * t * b + t * t * t
             }
-            var low = 0.0, high = 1.0, t = x
+            var low = 0.0
+            var high = 1.0
+            var t = x
             for _ in 0..<24 {
                 let value = sample(t, x1, x2)
                 if abs(value - x) < 1e-5 { break }
@@ -1575,7 +1684,8 @@ struct LyricsRevealPlan: Equatable {
 
     var effect: LyricsRevealEffect {
         LyricsRevealEffect(
-            isShown: isShown, offset: offset, opacityAnimation: opacity?.animation, movementAnimation: movement?.animation
+            isShown: isShown, offset: offset, opacityAnimation: opacity?.animation,
+            movementAnimation: movement?.animation
         )
     }
 }
@@ -1602,10 +1712,13 @@ private struct LyricsRippleEffect: ViewModifier {
     let animates: Bool
 
     func body(content: Content) -> some View {
-        content.animation(animates ? .spring(
-            response: response,
-            dampingFraction: LyricsLineTransition.dampingFraction
-        ).delay(delay) : nil) { row in
+        content.animation(
+            animates
+                ? .spring(
+                    response: response,
+                    dampingFraction: LyricsLineTransition.dampingFraction
+                ).delay(delay) : nil
+        ) { row in
             row.modifier(LyricsRippleOffset(scrollOffset: offset, followedOffset: offset))
         }
     }
@@ -1694,10 +1807,11 @@ struct LyricsInterludeRow: View {
             let contrast = LyricsContrastStyle(isIncreased: colorSchemeContrast == .increased)
             // After the loading dots these start as those looked (bright, at rest size) and ease into the intro's
             // own brightness and breathing; nothing else is drawn in their place meanwhile.
-            let handoffProgress = loadingHandoff.map { handoff -> Double in
-                let linear = min(1, max(0, date.timeIntervalSince(handoff.handedOffAt) / Self.handoffDuration))
-                return linear * linear * (3 - 2 * linear)
-            } ?? 1
+            let handoffProgress =
+                loadingHandoff.map { handoff -> Double in
+                    let linear = min(1, max(0, date.timeIntervalSince(handoff.handedOffAt) / Self.handoffDuration))
+                    return linear * linear * (3 - 2 * linear)
+                } ?? 1
             // Outside its gap the row rests as three still dots, dimmed like the other lines, so the space
             // between lines reads as music instead of a hole; inside, they brighten and breathe.
             let activity = interlude.displayOpacity(at: position)
@@ -1710,11 +1824,13 @@ struct LyricsInterludeRow: View {
                         Circle()
                             .fill(.white)
                             .frame(width: dotSize, height: dotSize)
-                            .opacity(1 + (contrast.lineOpacity(interlude.dotOpacity(index, at: position)) - 1) * activity)
+                            .opacity(
+                                1 + (contrast.lineOpacity(interlude.dotOpacity(index, at: position)) - 1) * activity)
                     }
                 }
                 .scaleEffect(
-                    1 + (interlude.displayScale(at: position, reduceMotion: reduceMotion) - 1) * activity * handoffProgress,
+                    1 + (interlude.displayScale(at: position, reduceMotion: reduceMotion) - 1) * activity
+                        * handoffProgress,
                     anchor: .leading
                 )
                 .opacity(0.9 + (resting + (1 - resting) * activity - 0.9) * handoffProgress)
@@ -1736,7 +1852,12 @@ struct LyricsCredits: View {
     var writerCredit: String? {
         let names = writtenBy.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
         guard let lastName = names.last else { return nil }
-        let joined = names.count == 1 ? lastName : String(localized: "\(names.dropLast().joined(separator: ", ")) & \(lastName)", comment: "List of songwriters, joining the final name.")
+        let joined =
+            names.count == 1
+            ? lastName
+            : String(
+                localized: "\(names.dropLast().joined(separator: ", ")) & \(lastName)",
+                comment: "List of songwriters, joining the final name.")
         return String(localized: "Written by \(joined)")
     }
 
@@ -1879,7 +2000,9 @@ struct LyricsLineContent: View {
     }
 
     private var minimumLineHeight: CGFloat {
-        if isTabletLayout { return isBackground ? tabletBackgroundLineHeight : (isTimed ? tabletCurrentLineHeight : tabletLineHeight) }
+        if isTabletLayout {
+            return isBackground ? tabletBackgroundLineHeight : (isTimed ? tabletCurrentLineHeight : tabletLineHeight)
+        }
         return (isBackground ? backgroundLineHeight : (isTimed ? currentLineHeight : lineHeight)) * lyricScale
     }
 
@@ -1906,9 +2029,10 @@ struct LyricsLineContent: View {
                     // blurred copies doubled every edge for a moment at each line change, which read as the
                     // whole lyrics block jumping a point left and back.
                     lineContent(
-                        animatesWords: blurRadius == 0 || row.hasTimedWords, scale: textScale, reportsFirstRow: reportsFirstRow
+                        animatesWords: blurRadius == 0 || row.hasTimedWords, scale: textScale,
+                        reportsFirstRow: reportsFirstRow
                     )
-                        .modifier(LyricsAnimatedBlur(radius: blurRadius))
+                    .modifier(LyricsAnimatedBlur(radius: blurRadius))
                 }
             }
             if let translation {
@@ -1971,17 +2095,19 @@ struct LyricsLineContent: View {
         let contrast = LyricsContrastStyle(isIncreased: colorSchemeContrast == .increased)
         let text = contrast.isIncreased && isActive && !drawsTimedWords ? row.text.underline() : row.text
         // The cached text owns layout; display-frame updates live entirely in its overlay.
-        let content = text
+        let content =
+            text
             .hidden()
             // Give the renderer the wrapping proposal, rather than the hidden text's snug width.
             .frame(maxWidth: .infinity, alignment: isTrailing ? .trailing : .leading)
             #if DEBUG
-            .border(LyricsDebug.showsBounds ? Color.green : .clear, width: 1)
+        .border(LyricsDebug.showsBounds ? Color.green : .clear, width: 1)
             #endif
             .overlay(alignment: isTrailing ? .trailing : .leading) {
                 LyricsLineText(
                     text: text,
-                    wrappingWidth: LyricsLayoutMetrics.wrappingWidth(columnWidth: columnWidth, maximumScale: max(1, restingTextScale)),
+                    wrappingWidth: LyricsLayoutMetrics.wrappingWidth(
+                        columnWidth: columnWidth, maximumScale: max(1, restingTextScale)),
                     isTrailing: isTrailing,
                     clockSource: clockSource,
                     isActive: isActive,
@@ -2000,7 +2126,9 @@ struct LyricsLineContent: View {
                     loadingProgress: loadingProgress
                 )
             }
-            .blendMode(LyricsStyle.current == .soft && isTimed && !isActive && !contrast.isIncreased ? .plusLighter : .normal)
+            .blendMode(
+                LyricsStyle.current == .soft && isTimed && !isActive && !contrast.isIncreased ? .plusLighter : .normal
+            )
             .opacity(opacity)
             .animation(opacityAnimation, value: opacity)
 
@@ -2008,10 +2136,12 @@ struct LyricsLineContent: View {
             content
                 .contentShape(.rect)
                 // Consume the text tap before the surrounding button's line-start action.
-                .highPriorityGesture(SpatialTapGesture(coordinateSpace: .local).onEnded { tap in
-                    let time = LyricsWordHit.start(at: tap.location, frames: wordFrames.frames, lineStart: lineStart)
-                    onWordSeek(time)
-                })
+                .highPriorityGesture(
+                    SpatialTapGesture(coordinateSpace: .local).onEnded { tap in
+                        let time = LyricsWordHit.start(
+                            at: tap.location, frames: wordFrames.frames, lineStart: lineStart)
+                        onWordSeek(time)
+                    })
         } else {
             content
         }
@@ -2049,9 +2179,12 @@ private struct LyricsTextScaleEffect: ViewModifier {
         } else if LyricsStyle.current == .soft {
             content
                 .scaleEffect(scale, anchor: isTrailing ? .trailing : .leading)
-                .animation(reduceMotion || !Self.springs ? nil : .spring(
-                    response: LyricsStyle.softSizeResponse, dampingFraction: LyricsStyle.softSizeDamping
-                ), value: scale)
+                .animation(
+                    reduceMotion || !Self.springs
+                        ? nil
+                        : .spring(
+                            response: LyricsStyle.softSizeResponse, dampingFraction: LyricsStyle.softSizeDamping
+                        ), value: scale)
         } else {
             content.scaleEffect(scale, anchor: isTrailing ? .trailing : .leading)
         }
@@ -2091,7 +2224,8 @@ private struct LyricsLineText: View {
     /// Reads the clock only for a line that can follow it, so lines that never sweep aren't rebuilt each time the
     /// player republishes it.
     private var timelineIsPaused: Bool {
-        guard !sweepsInLayers, isTimed, animatesWords, isVisible, isActive || (hasBeenActive && wordInterval != nil) else { return true }
+        guard !sweepsInLayers, isTimed, animatesWords, isVisible, isActive || (hasBeenActive && wordInterval != nil)
+        else { return true }
         let playbackClock = clockSource.clock
         return !followsWordClock(playbackClock)
             || (playbackClock.anchor.rate == 0 && playbackClock.skim == nil && motion.isSettled)
@@ -2120,52 +2254,54 @@ private struct LyricsLineText: View {
         // every frame. Feeding the moving clock to the text's own renderer made SwiftUI lay the text out again on
         // every frame of every line that moved (about 28% of a lyric jump's main-thread time, seen as jitter).
         text
-        .textRenderer(LyricsLineSizing(wrappingWidth: wrappingWidth))
-        .fixedSize(horizontal: false, vertical: true)
-        .overlayPreferenceValue(Text.LayoutKey.self) { layouts in
-            if let anchored = layouts.first {
-                GeometryReader { geometry in
-                    let origin = geometry[anchored.origin]
-                    // Built from small helpers: one long expression here made the compiler give up.
-                    LyricsSweepTimeline(driver: frameDriver, paused: timelineIsPaused) { date in
-                        sweepContent(at: date, layout: anchored.layout, origin: origin)
-                    }
-                    wordFrameMeasurement(anchored.layout, origin: origin)
-                    if let layerSweep {
-                        layerSweepPublisher(
-                            layerSweep, layout: anchored.layout, origin: origin,
-                            frame: geometry.frame(in: .named(LyricsLayerSweepSink.space))
-                        )
+            .textRenderer(LyricsLineSizing(wrappingWidth: wrappingWidth))
+            .fixedSize(horizontal: false, vertical: true)
+            .overlayPreferenceValue(Text.LayoutKey.self) { layouts in
+                if let anchored = layouts.first {
+                    GeometryReader { geometry in
+                        let origin = geometry[anchored.origin]
+                        // Built from small helpers: one long expression here made the compiler give up.
+                        LyricsSweepTimeline(driver: frameDriver, paused: timelineIsPaused) { date in
+                            sweepContent(at: date, layout: anchored.layout, origin: origin)
+                        }
+                        wordFrameMeasurement(anchored.layout, origin: origin)
+                        if let layerSweep {
+                            layerSweepPublisher(
+                                layerSweep, layout: anchored.layout, origin: origin,
+                                frame: geometry.frame(in: .named(LyricsLayerSweepSink.space))
+                            )
+                        }
                     }
                 }
             }
-        }
-        .opacity(reduceMotion ? Double(loadingProgress ?? 1) : 1)
-        .modifier(LyricsFirstRowReporter(isFirstRow: reportsFirstRow, value: .rect(firstLineBounds)) { anchor in
-            firstRowAnchor(anchor)
-        })
-        .onChange(of: isActive, initial: true) {
-            if isActive {
-                hasBeenActive = true
-                motion.reset()
-            } else {
-                motion.pause()
+            .opacity(reduceMotion ? Double(loadingProgress ?? 1) : 1)
+            .modifier(
+                LyricsFirstRowReporter(isFirstRow: reportsFirstRow, value: .rect(firstLineBounds)) { anchor in
+                    firstRowAnchor(anchor)
+                }
+            )
+            .onChange(of: isActive, initial: true) {
+                if isActive {
+                    hasBeenActive = true
+                    motion.reset()
+                } else {
+                    motion.pause()
+                }
+                updateMotion()
             }
-            updateMotion()
-        }
-        .onChange(of: isVisible && animatesWords) {
-            motion.pause()
-            updateMotion()
-        }
-        .onChange(of: reduceMotion) {
-            motion.reset()
-            updateMotion()
-        }
-        .onChange(of: timings) {
-            hasBeenActive = isActive
-            motion.reset()
-            updateMotion()
-        }
+            .onChange(of: isVisible && animatesWords) {
+                motion.pause()
+                updateMotion()
+            }
+            .onChange(of: reduceMotion) {
+                motion.reset()
+                updateMotion()
+            }
+            .onChange(of: timings) {
+                hasBeenActive = isActive
+                motion.reset()
+                updateMotion()
+            }
     }
 
     @ViewBuilder
@@ -2174,14 +2310,21 @@ private struct LyricsLineText: View {
         let playbackClock = frame.clock
         let follows = followsWordClock(playbackClock)
         let framePosition = renderedPosition(playbackClock.position(at: LyricsFrameTime.hostTime), follows: follows)
-        return LyricsSweepLayer(renderer: loadingRenderer(
-            position: framePosition, followsWordClock: follows, previewsPosition: frame.scrub.isPreviewing
-        ), layout: layout, origin: origin)
-            // Under the Core Animation sweep this row stands still, so its activation needs no per-frame redraw.
-            .animation(reduceMotion || sweepsInLayers ? nil : .easeInOut(duration: LyricsStyle.current == .soft
-                ? (isActive ? LyricsStyle.softFadeIn : LyricsStyle.softFadeOut) : 0.25), value: isActive)
-            .onChange(of: date, initial: true) { updateMotion() }
-            .onChange(of: playbackClock) { updateMotion() }
+        return LyricsSweepLayer(
+            renderer: loadingRenderer(
+                position: framePosition, followsWordClock: follows, previewsPosition: frame.scrub.isPreviewing
+            ), layout: layout, origin: origin
+        )
+        // Under the Core Animation sweep this row stands still, so its activation needs no per-frame redraw.
+        .animation(
+            reduceMotion || sweepsInLayers
+                ? nil
+                : .easeInOut(
+                    duration: LyricsStyle.current == .soft
+                        ? (isActive ? LyricsStyle.softFadeIn : LyricsStyle.softFadeOut) : 0.25), value: isActive
+        )
+        .onChange(of: date, initial: true) { updateMotion() }
+        .onChange(of: playbackClock) { updateMotion() }
     }
 
     /// Well away from its words a line that isn't following the clock draws the same at any position, so there it
@@ -2223,7 +2366,8 @@ private struct LyricsLineText: View {
         let wordRenderer = LyricsWordRenderer(
             wrappingWidth: wrappingWidth,
             position: stillPosition ?? position,
-            values: stillPosition != nil ? timings.map { _ in .unsung }
+            values: stillPosition != nil
+                ? timings.map { _ in .unsung }
                 : previewsPosition ? timings.map { $0.target(at: position) } : motion.values,
             timings: timings,
             activation: (LyricsStyle.current == .soft ? isActive : followsWordClock) ? 1 : 0,
@@ -2283,11 +2427,13 @@ private struct LyricsLineText: View {
             for run in line {
                 let rect = run.typographicBounds.rect
                 let timing = renderer.motionIndex(for: run).flatMap { timings.indices.contains($0) ? timings[$0] : nil }
-                runs.append(LyricsLayerSweepModel.Run(
-                    rect: rect.offsetBy(dx: alignment, dy: 0), lineSpan: lineRect.minY...lineRect.maxY,
-                    advance: advance, timing: timing,
-                    segment: LyricsSoftMotion.sourceSegment(at: Double(advance), segments: sweep.segments), lineIndex: lineIndex
-                ))
+                runs.append(
+                    LyricsLayerSweepModel.Run(
+                        rect: rect.offsetBy(dx: alignment, dy: 0), lineSpan: lineRect.minY...lineRect.maxY,
+                        advance: advance, timing: timing,
+                        segment: LyricsSoftMotion.sourceSegment(at: Double(advance), segments: sweep.segments),
+                        lineIndex: lineIndex
+                    ))
                 advance += rect.width
             }
         }
@@ -2297,7 +2443,9 @@ private struct LyricsLineText: View {
             width: frame.width + padding.leading + padding.trailing, height: frame.height + padding.top + padding.bottom
         )
         var hasher = Hasher()
-        for value in [canvas.minX, canvas.minY, canvas.width, canvas.height, fontSize, wrappingWidth, displayScale, advance] {
+        for value in [
+            canvas.minX, canvas.minY, canvas.width, canvas.height, fontSize, wrappingWidth, displayScale, advance,
+        ] {
             hasher.combine(value)
         }
         hasher.combine(runs.count)
@@ -2311,8 +2459,11 @@ private struct LyricsLineText: View {
             segments: sweep.segments, width: sweep.width, fontSize: fontSize,
             edge: fontSize * LyricsSweepTuning.edge, smoothing: LyricsSweepTuning.smoothing, timings: timings,
             isActive: isActive, clockSource: clockSource, poseKey: hasher.finalize(), lineSeparation: separation,
-            renderPose: { [poseUnsung = poseRenderer(sung: false, lineSeparation: separation),
-                           poseSung = poseRenderer(sung: true, lineSeparation: separation)] sung in
+            renderPose: {
+                [
+                    poseUnsung = poseRenderer(sung: false, lineSeparation: separation),
+                    poseSung = poseRenderer(sung: true, lineSeparation: separation)
+                ] sung in
                 let pose = sung ? poseSung : poseUnsung
                 let content = Canvas { context, _ in
                     context.translateBy(x: origin.x + padding.leading, y: origin.y + padding.top)
@@ -2450,7 +2601,8 @@ private struct LyricsLineLayout: Layout {
         subviews.first?.place(
             at: CGPoint(x: isTrailing ? bounds.minX + width : bounds.minX, y: bounds.midY),
             anchor: isTrailing ? .trailing : .leading,
-            proposal: ProposedViewSize(width: LyricsLayoutMetrics.wrappingWidth(columnWidth: width, maximumScale: maximumScale), height: nil)
+            proposal: ProposedViewSize(
+                width: LyricsLayoutMetrics.wrappingWidth(columnWidth: width, maximumScale: maximumScale), height: nil)
         )
     }
 
@@ -2524,7 +2676,8 @@ private struct LyricsEdgeMask: ViewModifier {
     private func masked(_ content: Content) -> some View {
         let sideRoom = max(LyricsDrawingRoom.leading, LyricsDrawingRoom.trailing)
         // Preserve the vertical viewport fade without trimming shadows at an unpadded tablet column's sides.
-        return content
+        return
+            content
             .padding(.horizontal, sideRoom)
             .mask { mask }
             .padding(.horizontal, -sideRoom)
@@ -2569,10 +2722,11 @@ private struct LyricsWordRenderer: TextRenderer {
     var lineSeparation: CGFloat = 0
 
     /// White to clear along a smoothstep, so the feather has no visible start or end.
-    private static let feather = Gradient(stops: (0...6).map { step in
-        let x = Double(step) / 6
-        return Gradient.Stop(color: .white.opacity(1 - x * x * (3 - 2 * x)), location: x)
-    })
+    private static let feather = Gradient(
+        stops: (0...6).map { step in
+            let x = Double(step) / 6
+            return Gradient.Stop(color: .white.opacity(1 - x * x * (3 - 2 * x)), location: x)
+        })
 
     var animatableData: Double {
         get { activation }
@@ -2586,7 +2740,9 @@ private struct LyricsWordRenderer: TextRenderer {
     )
 
     // Horizontal text-renderer padding changes wrapping; only the Canvas gets the side room.
-    var displayPadding: EdgeInsets { EdgeInsets(top: Self.drawingRoom.top, leading: 0, bottom: Self.drawingRoom.bottom, trailing: 0) }
+    var displayPadding: EdgeInsets {
+        EdgeInsets(top: Self.drawingRoom.top, leading: 0, bottom: Self.drawingRoom.bottom, trailing: 0)
+    }
 
     func sizeThatFits(proposal: ProposedViewSize, text: TextProxy) -> CGSize {
         Self.lineSize(proposal: proposal, text: text, wrappingWidth: wrappingWidth)
@@ -2626,7 +2782,8 @@ private struct LyricsWordRenderer: TextRenderer {
                 lineContext.translateBy(x: alignmentOffset(for: line), y: 0)
                 lineContext.stroke(Path(line.typographicBounds.rect), with: .color(.red), lineWidth: 1)
             }
-            context.stroke(Path(CGRect(x: 0, y: -3, width: wrappingWidth, height: 3)), with: .color(.blue), lineWidth: 3)
+            context.stroke(
+                Path(CGRect(x: 0, y: -3, width: wrappingWidth, height: 3)), with: .color(.blue), lineWidth: 3)
         }
         #endif
         if LyricsStyle.current == .soft {
@@ -2666,7 +2823,8 @@ private struct LyricsWordRenderer: TextRenderer {
                 let value = values.indices.contains(index) ? values[index] : .unsung
                 // The sweep is drawn straight from the playback clock: a spring here trails the song
                 // (~80 ms behind, more at each word's start). Springs only soften the lift and glow.
-                let progress = reduceMotion
+                let progress =
+                    reduceMotion
                     ? LyricsMotion.wordProgress(start: timing.start, end: timing.end, at: position, reduceMotion: true)
                     : timing.target(at: position).progress
                 let offset = offsets[index, default: 0]
@@ -2682,15 +2840,20 @@ private struct LyricsWordRenderer: TextRenderer {
                     let isLetter = timing.letterIndex != nil
                     var glowing = transformed
                     // Composite the sweep first, then cast its shadow separately into the full Canvas.
-                    glowing.addFilter(.shadow(
-                        color: .white.opacity((isLetter ? 1 : 0.35) * glow), radius: 4 + (isLetter ? 6 : 2) * glow,
-                        options: [.shadowOnly, .disablesGroup]
-                    ))
+                    glowing.addFilter(
+                        .shadow(
+                            color: .white.opacity((isLetter ? 1 : 0.35) * glow), radius: 4 + (isLetter ? 6 : 2) * glow,
+                            options: [.shadowOnly, .disablesGroup]
+                        ))
                     glowing.drawLayer { source in
-                        draw(run, progress: progress, width: widths[index] ?? rect.width, offset: offset, unsungOpacity: unsungOpacity, in: &source)
+                        draw(
+                            run, progress: progress, width: widths[index] ?? rect.width, offset: offset,
+                            unsungOpacity: unsungOpacity, in: &source)
                     }
                 }
-                draw(run, progress: progress, width: widths[index] ?? rect.width, offset: offset, unsungOpacity: unsungOpacity, in: &transformed)
+                draw(
+                    run, progress: progress, width: widths[index] ?? rect.width, offset: offset,
+                    unsungOpacity: unsungOpacity, in: &transformed)
             }
         }
     }
@@ -2705,7 +2868,8 @@ private struct LyricsWordRenderer: TextRenderer {
             return
         }
         let contrast = LyricsContrastStyle(isIncreased: increasedContrast)
-        let unsungOpacity = increasedContrast ? contrast.unsungWordOpacity(fullOpacity: fullOpacity) : LyricsStyle.softUnsungOpacity
+        let unsungOpacity =
+            increasedContrast ? contrast.unsungWordOpacity(fullOpacity: fullOpacity) : LyricsStyle.softUnsungOpacity
         let sweep = measuredSweep(layout: layout)
         let edge = fontSize * sweepEdge
         // Each run's place, lift and glow, worked out once and drawn twice: a dim pass and a lit pass.
@@ -2725,9 +2889,13 @@ private struct LyricsWordRenderer: TextRenderer {
         var placed: [Placed] = []
         var advance: CGFloat = 0
         // One edge for the whole line, as the layer renderer moves it.
-        let lineMask = sweep.segments.isEmpty ? nil : LyricsSoftMotion.lineMask(
-            at: position, segments: sweep.segments, lineWidth: sweep.width, edgeWidth: Double(edge), smoothing: sweepSmoothing
-        )
+        let lineMask =
+            sweep.segments.isEmpty
+            ? nil
+            : LyricsSoftMotion.lineMask(
+                at: position, segments: sweep.segments, lineWidth: sweep.width, edgeWidth: Double(edge),
+                smoothing: sweepSmoothing
+            )
         for (lineIndex, line) in layout.enumerated() {
             let alignment = alignmentOffset(for: line)
             let lineRect = line.typographicBounds.rect
@@ -2741,18 +2909,21 @@ private struct LyricsWordRenderer: TextRenderer {
                 if let timing, !reduceMotion, !isPose {
                     let isLetter = timing.letterIndex != nil
                     let value = values.indices.contains(timing.motionIndex) ? values[timing.motionIndex] : .unsung
-                    let height = isLetter ? value.height : LyricsSoftMotion.wordHeight(start: timing.start, end: timing.end, at: position)
+                    let height =
+                        isLetter
+                        ? value.height : LyricsSoftMotion.wordHeight(start: timing.start, end: timing.end, at: position)
                     lift = height * fontSize * activation
                     if isLetter, !increasedContrast { glow = value.glow }
                 }
                 let mask = lineMask
-                placed.append(Placed(
-                    run: run, rect: rect, lineSpan: lineRect.minY...lineRect.maxY,
-                    offset: CGSize(width: alignment, height: lift + separation),
-                    advance: advance, timing: timing, glow: glow,
-                    lit: rect.minX + CGFloat(mask?.lowerBound ?? -Double(edge)) - advance,
-                    feather: CGFloat(mask.map { $0.upperBound - $0.lowerBound } ?? Double(edge))
-                ))
+                placed.append(
+                    Placed(
+                        run: run, rect: rect, lineSpan: lineRect.minY...lineRect.maxY,
+                        offset: CGSize(width: alignment, height: lift + separation),
+                        advance: advance, timing: timing, glow: glow,
+                        lit: rect.minX + CGFloat(mask?.lowerBound ?? -Double(edge)) - advance,
+                        feather: CGFloat(mask.map { $0.upperBound - $0.lowerBound } ?? Double(edge))
+                    ))
                 advance += rect.width
             }
         }
@@ -2774,10 +2945,11 @@ private struct LyricsWordRenderer: TextRenderer {
         for item in placed where item.glow > 0 {
             var glowing = context
             glowing.translateBy(x: item.offset.width, y: item.offset.height)
-            glowing.addFilter(.shadow(
-                color: .white.opacity(item.glow * activation), radius: 4 + 6 * item.glow,
-                options: [.shadowOnly, .disablesGroup]
-            ))
+            glowing.addFilter(
+                .shadow(
+                    color: .white.opacity(item.glow * activation), radius: 4 + 6 * item.glow,
+                    options: [.shadowOnly, .disablesGroup]
+                ))
             glowing.draw(item.run, options: .disablesSubpixelQuantization)
         }
         context.drawLayer { layer in
@@ -2795,11 +2967,13 @@ private struct LyricsWordRenderer: TextRenderer {
                             width: item.rect.width,
                             height: item.lineSpan.upperBound - item.lineSpan.lowerBound + fontSize * 0.15 + below
                         ).offsetBy(dx: item.offset.width, dy: item.offset.height)
-                        mask.fill(Path(span), with: .linearGradient(
-                            Self.feather,
-                            startPoint: CGPoint(x: lit + item.offset.width, y: span.midY),
-                            endPoint: CGPoint(x: lit + item.feather + item.offset.width, y: span.midY)
-                        ))
+                        mask.fill(
+                            Path(span),
+                            with: .linearGradient(
+                                Self.feather,
+                                startPoint: CGPoint(x: lit + item.offset.width, y: span.midY),
+                                endPoint: CGPoint(x: lit + item.feather + item.offset.width, y: span.midY)
+                            ))
                     }
                 }
             }
@@ -2813,7 +2987,8 @@ private struct LyricsWordRenderer: TextRenderer {
                 if increasedContrast && drawsTimedWords {
                     moved.opacity *= activation
                     let rect = item.rect
-                    moved.fill(Path(CGRect(x: rect.minX, y: rect.maxY, width: rect.width, height: 1.5)), with: .color(color))
+                    moved.fill(
+                        Path(CGRect(x: rect.minX, y: rect.maxY, width: rect.width, height: 1.5)), with: .color(color))
                 }
             }
         }
@@ -2831,13 +3006,15 @@ private struct LyricsWordRenderer: TextRenderer {
                 guard timing.start.isFinite, timing.end.isFinite, timing.end >= timing.start else { continue }
                 if let last = segments.last, last.start == timing.start, last.end == timing.end {
                     segments[segments.count - 1] = LyricsSweepSegment(
-                        start: last.start, end: last.end, lowerBound: last.lowerBound, upperBound: advance + width, isHeld: last.isHeld
+                        start: last.start, end: last.end, lowerBound: last.lowerBound, upperBound: advance + width,
+                        isHeld: last.isHeld
                     )
                 } else {
-                    segments.append(LyricsSweepSegment(
-                        start: timing.start, end: timing.end, lowerBound: advance, upperBound: advance + width,
-                        isHeld: timing.letterIndex != nil
-                    ))
+                    segments.append(
+                        LyricsSweepSegment(
+                            start: timing.start, end: timing.end, lowerBound: advance, upperBound: advance + width,
+                            isHeld: timing.letterIndex != nil
+                        ))
                 }
             }
         }
@@ -2873,11 +3050,13 @@ private struct LyricsWordRenderer: TextRenderer {
             let sweep = rect.minX - offset + width * LyricsMotionTargets.sweepLeadingEdge(progress: progress)
             let padding = max(feather, 32)
             filled.clipToLayer { mask in
-                mask.fill(Path(rect.insetBy(dx: -padding, dy: -padding)), with: .linearGradient(
-                    Gradient(colors: [.white, .clear]),
-                    startPoint: CGPoint(x: sweep, y: rect.midY),
-                    endPoint: CGPoint(x: sweep + feather, y: rect.midY)
-                ))
+                mask.fill(
+                    Path(rect.insetBy(dx: -padding, dy: -padding)),
+                    with: .linearGradient(
+                        Gradient(colors: [.white, .clear]),
+                        startPoint: CGPoint(x: sweep, y: rect.midY),
+                        endPoint: CGPoint(x: sweep + feather, y: rect.midY)
+                    ))
             }
         }
         filled.draw(run, options: .disablesSubpixelQuantization)
@@ -2917,7 +3096,8 @@ struct LyricsRow: Identifiable {
         var cursor = line.text.startIndex
         var hasTimedWords = false
         var timings: [LyricsWordTiming] = []
-        for (word, sung) in zip(LyricsSoftMotion.presentationWords(in: line, end: end), line.words) where !word.text.isEmpty {
+        for (word, sung) in zip(LyricsSoftMotion.presentationWords(in: line, end: end), line.words)
+        where !word.text.isEmpty {
             guard let range = line.text.range(of: word.text, range: cursor..<line.text.endIndex) else { continue }
             if cursor < range.lowerBound {
                 text = text + Text(String(line.text[cursor..<range.lowerBound]))
@@ -2927,22 +3107,27 @@ struct LyricsRow: Identifiable {
             if letterCount > 0 {
                 let firstIndex = timings.count
                 for letterIndex in 0..<letterCount {
-                    timings.append(LyricsWordTiming(
-                        start: word.start, end: word.end, motionIndex: timings.count,
-                        letterIndex: letterIndex, letterCount: letterCount
-                    ))
+                    timings.append(
+                        LyricsWordTiming(
+                            start: word.start, end: word.end, motionIndex: timings.count,
+                            letterIndex: letterIndex, letterCount: letterCount
+                        ))
                 }
                 var letterIndex = 0
                 for character in line.text[range] {
                     let index = character.isLetter ? letterIndex : max(0, letterIndex - 1)
-                    text = text + Text(String(character))
+                    text =
+                        text
+                        + Text(String(character))
                         .customAttribute(timings[firstIndex + index])
                     if character.isLetter { letterIndex += 1 }
                 }
             } else {
                 let timing = LyricsWordTiming(start: word.start, end: word.end, motionIndex: timings.count)
                 timings.append(timing)
-                text = text + Text(String(line.text[range]))
+                text =
+                    text
+                    + Text(String(line.text[range]))
                     .customAttribute(timing)
             }
             cursor = range.upperBound
@@ -2955,7 +3140,8 @@ struct LyricsRow: Identifiable {
         self.hasTimedWords = hasTimedWords
         self.timings = timings
         if let start = timings.lazy.map(\.start).min(), let end = timings.lazy.map(\.end).max(),
-           start.isFinite, end.isFinite, end > start {
+            start.isFinite, end.isFinite, end > start
+        {
             wordInterval = start..<end
         } else {
             wordInterval = nil
@@ -2964,7 +3150,8 @@ struct LyricsRow: Identifiable {
 
     static func singerLabel(for singer: String?) -> String? {
         guard let singer = singer?.trimmingCharacters(in: .whitespacesAndNewlines), singer.count > 2,
-              singer.range(of: #"^(v|voice|singer)?\s*\d+$"#, options: [.regularExpression, .caseInsensitive]) == nil else {
+            singer.range(of: #"^(v|voice|singer)?\s*\d+$"#, options: [.regularExpression, .caseInsensitive]) == nil
+        else {
             return nil
         }
         return singer
@@ -3046,7 +3233,8 @@ struct LyricsPresentation {
             guard !line.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { continue }
             let timedLine = timedLyrics.lines[index]
             let nextLines = timedLyrics.lines.filter { ($0.start ?? -.infinity) > (line.start ?? .infinity) }
-            let end = timedLine.end ?? nextLines.filter { $0.part == line.part }.compactMap(\.start).min()
+            let end =
+                timedLine.end ?? nextLines.filter { $0.part == line.part }.compactMap(\.start).min()
                 ?? (line.part == .background ? nextLines.compactMap(\.start).min() : nil)
             let row = LyricsRow(index: index, line: line, end: end)
             if line.part == .background, interludesByLine[index] == nil, let lastIndex = groups.indices.last {
@@ -3121,7 +3309,8 @@ struct LyricsPresentation {
     func scrollID(at position: TimeInterval) -> LyricsScrollID? {
         if let interlude = interlude(at: position) { return .interlude(interlude.id) }
         guard let index = currentLineIndex(at: position) ?? firstUpcomingLead(at: position),
-              let groupID = groupID(for: index) else { return nil }
+            let groupID = groupID(for: index)
+        else { return nil }
         return .group(groupID)
     }
 
@@ -3136,8 +3325,9 @@ struct LyricsPresentation {
 
     func distance(from group: LyricsGroup, to index: Int) -> Int? {
         guard let groupID = groupIDs[index],
-              let currentGroupIndex = groupIndices[groupID],
-              let groupIndex = groupIndices[group.id] else { return nil }
+            let currentGroupIndex = groupIndices[groupID],
+            let groupIndex = groupIndices[group.id]
+        else { return nil }
         return abs(currentGroupIndex - groupIndex)
     }
 
@@ -3173,52 +3363,64 @@ private enum LyricsPreview {
         isDark: true
     )
 
-    static let duet = Lyrics(timing: .word, lines: [
-        LyricLine(id: 0, start: 88, end: 94, text: "Drove all night with the windows down", singer: "V1"),
-        LyricLine(id: 1, start: 94, end: 101, text: "Two moons over Ohio", singer: "V1", words: [
-            LyricWord(start: 94, end: 95, text: "Two"),
-            LyricWord(start: 95, end: 96, text: "moons"),
-            LyricWord(start: 96, end: 97.2, text: "over"),
-            LyricWord(start: 97.2, end: 101, text: "Ohio"),
-        ]),
-        LyricLine(id: 2, start: 94, end: 101, text: "(one for you, one for me)", part: .background, words: [
-            LyricWord(start: 94, end: 95, text: "(one"),
-            LyricWord(start: 95, end: 95.5, text: "for"),
-            LyricWord(start: 95.5, end: 96, text: "you,"),
-            LyricWord(start: 96, end: 97, text: "one"),
-            LyricWord(start: 97, end: 98, text: "for"),
-            LyricWord(start: 98, end: 101, text: "me)"),
-        ]),
-        LyricLine(id: 3, start: 101, end: 106, text: "I never learned the names of stars", singer: "Voice 2"),
-        LyricLine(id: 4, start: 106, end: 111, text: "but I learned yours", singer: "Voice 2"),
-    ], sourceName: "Library")
+    static let duet = Lyrics(
+        timing: .word,
+        lines: [
+            LyricLine(id: 0, start: 88, end: 94, text: "Drove all night with the windows down", singer: "V1"),
+            LyricLine(
+                id: 1, start: 94, end: 101, text: "Two moons over Ohio", singer: "V1",
+                words: [
+                    LyricWord(start: 94, end: 95, text: "Two"),
+                    LyricWord(start: 95, end: 96, text: "moons"),
+                    LyricWord(start: 96, end: 97.2, text: "over"),
+                    LyricWord(start: 97.2, end: 101, text: "Ohio"),
+                ]),
+            LyricLine(
+                id: 2, start: 94, end: 101, text: "(one for you, one for me)", part: .background,
+                words: [
+                    LyricWord(start: 94, end: 95, text: "(one"),
+                    LyricWord(start: 95, end: 95.5, text: "for"),
+                    LyricWord(start: 95.5, end: 96, text: "you,"),
+                    LyricWord(start: 96, end: 97, text: "one"),
+                    LyricWord(start: 97, end: 98, text: "for"),
+                    LyricWord(start: 98, end: 101, text: "me)"),
+                ]),
+            LyricLine(id: 3, start: 101, end: 106, text: "I never learned the names of stars", singer: "Voice 2"),
+            LyricLine(id: 4, start: 106, end: 111, text: "but I learned yours", singer: "Voice 2"),
+        ], sourceName: "Library")
 }
 
 #Preview("Lyrics · duet") {
     @Previewable @State var position: TimeInterval = 96.7
-    LyricsView(lyrics: LyricsPreview.duet, position: position, onSeek: { position = $0 }, writtenBy: LyricsPreview.writtenBy)
-        .environment(\.lyricsArtworkPalette, LyricsPreview.palette)
-        .padding(.top, 30)
-        .background(LyricsPreview.palette.background.gradient)
+    LyricsView(
+        lyrics: LyricsPreview.duet, position: position, onSeek: { position = $0 }, writtenBy: LyricsPreview.writtenBy
+    )
+    .environment(\.lyricsArtworkPalette, LyricsPreview.palette)
+    .padding(.top, 30)
+    .background(LyricsPreview.palette.background.gradient)
 }
 
 #Preview("Lyrics · accessible") {
     @Previewable @State var position: TimeInterval = 96.7
-    LyricsView(lyrics: LyricsPreview.duet, position: position, onSeek: { position = $0 }, writtenBy: LyricsPreview.writtenBy)
-        .environment(\.lyricsArtworkPalette, LyricsPreview.palette)
-        .environment(\.dynamicTypeSize, .accessibility5)
-        .padding(.top, 30)
-        .background(LyricsPreview.palette.background.gradient)
+    LyricsView(
+        lyrics: LyricsPreview.duet, position: position, onSeek: { position = $0 }, writtenBy: LyricsPreview.writtenBy
+    )
+    .environment(\.lyricsArtworkPalette, LyricsPreview.palette)
+    .environment(\.dynamicTypeSize, .accessibility5)
+    .padding(.top, 30)
+    .background(LyricsPreview.palette.background.gradient)
 }
 
 #Preview("Lyrics · iPad") {
     @Previewable @State var position: TimeInterval = 96.7
-    LyricsView(lyrics: LyricsPreview.duet, position: position, onSeek: { position = $0 }, writtenBy: LyricsPreview.writtenBy)
-        .environment(\.lyricsArtworkPalette, LyricsPreview.palette)
-        .environment(\.usesTabletLayout, true)
-        .frame(width: 554, height: 574)
-        .padding(.top, 30)
-        .background(LyricsPreview.palette.background.gradient)
+    LyricsView(
+        lyrics: LyricsPreview.duet, position: position, onSeek: { position = $0 }, writtenBy: LyricsPreview.writtenBy
+    )
+    .environment(\.lyricsArtworkPalette, LyricsPreview.palette)
+    .environment(\.usesTabletLayout, true)
+    .frame(width: 554, height: 574)
+    .padding(.top, 30)
+    .background(LyricsPreview.palette.background.gradient)
 }
 
 #Preview("Lyrics · plain") {

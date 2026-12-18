@@ -68,7 +68,8 @@ public actor SubsonicPlaybackReporter: MusicPlaybackReporting {
             guard (try? await connection.loadCapabilities()) != nil else { return }
             if SubsonicConnection.supports("playbackReport", in: connection.serverCapabilities) {
                 try? await connection.writingClient.reportPlayback(
-                    mediaId: track.id, positionMs: Self.milliseconds(positionSeconds), state: .stopped, ignoreScrobble: true
+                    mediaId: track.id, positionMs: Self.milliseconds(positionSeconds), state: .stopped,
+                    ignoreScrobble: true
                 )
             }
             if Self.counts(positionSeconds, of: track.duration) {

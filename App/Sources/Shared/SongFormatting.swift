@@ -1,5 +1,5 @@
-import SongbirdModels
 import Foundation
+import SongbirdModels
 
 enum SongFormatting {
     static func artistAndDuration(_ track: PlayableTrack) -> String {
@@ -23,9 +23,9 @@ enum SongFormatting {
         let rate = audio?.sampleRate.flatMap { $0 > 0 ? kilohertz($0) : nil }
         let resolution: String?
         switch (depth, rate) {
-        case let (depth?, rate?): resolution = "\(depth)/\(rate)"
-        case let (depth?, nil): resolution = String(localized: "\(depth)-bit")
-        case let (nil, rate?): resolution = String(localized: "\(rate) kHz")
+        case (let depth?, let rate?): resolution = "\(depth)/\(rate)"
+        case (let depth?, nil): resolution = String(localized: "\(depth)-bit")
+        case (nil, let rate?): resolution = String(localized: "\(rate) kHz")
         case (nil, nil): resolution = nil
         }
         let quality = [format, resolution].compactMap { $0 }.joined(separator: " ")
@@ -78,21 +78,37 @@ enum SongFormatting {
         let chosen = sources?.chosen.flatMap { chosen in
             sources?.sources.first { $0.id == chosen.sourceId }
         }
-        let available = facts?.lyrics.available == true
+        let available =
+            facts?.lyrics.available == true
             || nonempty(chosen?.preview) != nil
         guard available else { return nil }
         let title: String
         switch facts?.lyrics.format ?? chosen?.format {
-        case .word: title = compact ? String(localized: "Word-timed", comment: "Lyrics timing format.") : String(localized: "Word-timed lyrics")
-        case .line: title = compact ? String(localized: "Line-timed", comment: "Lyrics timing format.") : String(localized: "Line-timed lyrics")
-        case .plain: title = compact ? String(localized: "Plain", comment: "Lyrics timing format.") : String(localized: "Plain lyrics")
+        case .word:
+            title =
+                compact
+                ? String(localized: "Word-timed", comment: "Lyrics timing format.")
+                : String(localized: "Word-timed lyrics")
+        case .line:
+            title =
+                compact
+                ? String(localized: "Line-timed", comment: "Lyrics timing format.")
+                : String(localized: "Line-timed lyrics")
+        case .plain:
+            title =
+                compact
+                ? String(localized: "Plain", comment: "Lyrics timing format.") : String(localized: "Plain lyrics")
         case nil: title = String(localized: "Lyrics")
         }
         let source = nonempty(facts?.lyrics.source) ?? chosen.flatMap { nonempty($0.id) }
-        return (title, source.map {
-            let name = ["server", "local", "embedded"].contains($0.lowercased()) ? String(localized: "your server") : $0
-            return String(localized: "from \(name)")
-        })
+        return (
+            title,
+            source.map {
+                let name =
+                    ["server", "local", "embedded"].contains($0.lowercased()) ? String(localized: "your server") : $0
+                return String(localized: "from \(name)")
+            }
+        )
     }
 
     static func format(song: LibraryTrack, quality: AudioQuality?, audio: AllstarrAudioFacts? = nil) -> String? {

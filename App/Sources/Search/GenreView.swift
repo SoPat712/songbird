@@ -1,9 +1,9 @@
-import SongbirdModels
 import DesignSystem
 import Observation
 import PlaybackEngine
 import Player
 import ServerKit
+import SongbirdModels
 import SwiftUI
 
 /// One of the library's genres, as Search's Genres chips open it.
@@ -181,10 +181,21 @@ private final class GenreModel {
 
 private struct GenrePreview: View {
     var songs = [
-        LibraryTrack(track: PlayableTrack(id: "cartographer", title: "Cartographer", artist: "Juno Reyes", album: "Paper Moons", duration: 224)),
-        LibraryTrack(track: PlayableTrack(id: "fieldwork", title: "Fieldwork", artist: "Low Hum", album: "Fields", duration: 200), isFavorite: true),
-        LibraryTrack(track: PlayableTrack(id: "kindling", title: "Kindling", artist: "The Lantern Choir", album: "Ember Season", duration: 238), isExplicit: true),
-        LibraryTrack(track: PlayableTrack(id: "slow-weather", title: "Slow Weather", artist: "Marlowe Kane", album: "Halcyon Days", duration: 281)),
+        LibraryTrack(
+            track: PlayableTrack(
+                id: "cartographer", title: "Cartographer", artist: "Juno Reyes", album: "Paper Moons", duration: 224)),
+        LibraryTrack(
+            track: PlayableTrack(
+                id: "fieldwork", title: "Fieldwork", artist: "Low Hum", album: "Fields", duration: 200),
+            isFavorite: true),
+        LibraryTrack(
+            track: PlayableTrack(
+                id: "kindling", title: "Kindling", artist: "The Lantern Choir", album: "Ember Season", duration: 238),
+            isExplicit: true),
+        LibraryTrack(
+            track: PlayableTrack(
+                id: "slow-weather", title: "Slow Weather", artist: "Marlowe Kane", album: "Halcyon Days", duration: 281)
+        ),
     ]
     var isLoading = false
     var hasError = false

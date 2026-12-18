@@ -1,8 +1,9 @@
-import SongbirdModels
 import Foundation
 import GRDB
-@testable import Persistence
+import SongbirdModels
 import Testing
+
+@testable import Persistence
 
 struct ItemFactsPersistenceTests {
     @Test func projectedFieldsRoundTripWithSafeDefaults() async throws {

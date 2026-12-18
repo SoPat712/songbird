@@ -1,8 +1,8 @@
-import SongbirdModels
 import DesignSystem
 import LyricsKit
 import Player
 import ServerKit
+import SongbirdModels
 import SwiftUI
 
 struct LyricSearchResults: View {
@@ -90,7 +90,8 @@ struct LyricSearchResults: View {
         let services = shownServices(beside: listing)
         // While the first answer is still on its way the page's placeholder stands for everything: the services'
         // own heading and placeholder rows drew on top of it.
-        let showsServices = !hasError && !(isLoading && hits.isEmpty)
+        let showsServices =
+            !hasError && !(isLoading && hits.isEmpty)
             && (services.isShown || !listing.stored.isEmpty || listing.card?.isExternal == true)
         let showsLibrary = listing.cardIsLibrary || !listing.library.isEmpty || listing.hidden > 0
 
@@ -100,7 +101,9 @@ struct LyricSearchResults: View {
             if showsLibrary { libraryGroup(listing, showsHeader: true) }
         } else {
             // With two groups on screen each one says where its songs come from.
-            if showsLibrary { libraryGroup(listing, showsHeader: showsServices && (listing.cardIsLibrary || !listing.library.isEmpty)) }
+            if showsLibrary {
+                libraryGroup(listing, showsHeader: showsServices && (listing.cardIsLibrary || !listing.library.isEmpty))
+            }
             if showsServices { servicesGroup(listing, services: services) }
         }
 
@@ -113,9 +116,15 @@ struct LyricSearchResults: View {
             .transition(.opacity)
         } else if !isLoading && hits.isEmpty && !self.services.isShown {
             ContentUnavailableView {
-                Label(query.count < 2 ? String(localized: "Search by lyrics") : String(localized: "No lyric matches for “\(query)”"), systemImage: "text.bubble")
+                Label(
+                    query.count < 2
+                        ? String(localized: "Search by lyrics") : String(localized: "No lyric matches for “\(query)”"),
+                    systemImage: "text.bubble")
             } description: {
-                Text(query.count < 2 ? String(localized: "Type at least two characters from a line you remember.") : String(localized: "Try another line from the song."))
+                Text(
+                    query.count < 2
+                        ? String(localized: "Type at least two characters from a line you remember.")
+                        : String(localized: "Try another line from the song."))
             }
             .revealSlot(0)
             .transition(.opacity)
@@ -169,7 +178,9 @@ struct LyricSearchResults: View {
         if let best = listing.card, !best.isExternal { card(best) }
         rows(listing.library)
         if listing.hidden > 0 {
-            Button { showsAllLibraryHits = true } label: {
+            Button {
+                showsAllLibraryHits = true
+            } label: {
                 Text(
                     listing.hiddenLibrary > 0
                         ? String(localized: "Show all \(listing.libraryTotal) from your library")
@@ -323,9 +334,10 @@ struct LyricSearchResults: View {
                     if let prefetcher {
                         prefetcher.use(accountId: accountID, connection: connection)
                         if isOffline {
-                            lyrics = prefetcher.cachedLyrics(
-                                itemId: hit.itemId, allstarrRich: rich, selection: selection
-                            )?.lyrics
+                            lyrics =
+                                prefetcher.cachedLyrics(
+                                    itemId: hit.itemId, allstarrRich: rich, selection: selection
+                                )?.lyrics
                         } else {
                             lyrics = try await prefetcher.lyrics(
                                 itemId: hit.itemId, allstarrRich: rich, selection: selection
@@ -357,7 +369,8 @@ extension LyricSearchResults {
     /// and where the same words stand in the lyrics Songbird shows for that song.
     fileprivate func traceHits() async {
         guard ProcessInfo.processInfo.arguments.contains("-SongbirdDebugLyricHitTrace"),
-              let accounts, let connection = accounts.currentConnection else { return }
+            let accounts, let connection = accounts.currentConnection
+        else { return }
         let rich = accounts.currentCapabilities?.supports(.lyricsRich) == true
         for hit in hits.prefix(6) {
             let lyrics = try? await connection.musicLibrary.lyrics(itemId: hit.itemId, allstarrRich: rich)
@@ -365,13 +378,16 @@ extension LyricSearchResults {
             unplaced.startMs = nil
             unplaced.synced = nil
             let placed = LyricSearchLine.startMs(for: unplaced, in: lyrics)
-            let near = lyrics?.lines.filter { line in
-                guard let start = line.start, let placed else { return false }
-                return abs(start * 1_000 - Double(placed)) < 9_000
-            }.map { "\(Int(($0.start ?? 0) * 1_000)):\($0.text.prefix(34))" }.joined(separator: " | ") ?? ""
-            FileHandle.standardError.write(Data(
-                "LYRICHIT \(hit.title) / \(hit.artist) id=\(hit.itemId.prefix(24)) external=\(hit.isExternal) score=\(hit.score) server=\(hit.startMs.map(String.init) ?? "nil") placed=\(placed.map(String.init) ?? "nil") timing=\(lyrics.map { "\($0.timing)" } ?? "none") source=\(hit.source.id) text=\(hit.text.prefix(60)) near=[\(near)]\n".utf8
-            ))
+            let near =
+                lyrics?.lines.filter { line in
+                    guard let start = line.start, let placed else { return false }
+                    return abs(start * 1_000 - Double(placed)) < 9_000
+                }.map { "\(Int(($0.start ?? 0) * 1_000)):\($0.text.prefix(34))" }.joined(separator: " | ") ?? ""
+            FileHandle.standardError.write(
+                Data(
+                    "LYRICHIT \(hit.title) / \(hit.artist) id=\(hit.itemId.prefix(24)) external=\(hit.isExternal) score=\(hit.score) server=\(hit.startMs.map(String.init) ?? "nil") placed=\(placed.map(String.init) ?? "nil") timing=\(lyrics.map { "\($0.timing)" } ?? "none") source=\(hit.source.id) text=\(hit.text.prefix(60)) near=[\(near)]\n"
+                        .utf8
+                ))
         }
     }
 }
@@ -397,16 +413,20 @@ struct LyricSearchBestMatch: View {
         SearchArtworkCard(artworkURL: artworkURL, previewPalette: previewPalette) { foreground in
             VStack(alignment: .leading, spacing: 12) {
                 // The card itself plays from the line that was searched for, as its first button does.
-                Button { play(hit.startMs != nil) } label: {
+                Button {
+                    play(hit.startMs != nil)
+                } label: {
                     VStack(alignment: .leading, spacing: 10) {
                         Text("BEST LYRIC MATCH")
                             .font(.caption2.weight(.heavy))
                             .tracking(0.8)
                             .foregroundStyle(foreground.opacity(0.8))
                             .accessibilityAddTraits(.isHeader)
-                        Text(LyricSearchFormatting.quote(
-                            hit, font: .system(size: quoteSize, weight: .heavy), highlightForeground: foreground
-                        ))
+                        Text(
+                            LyricSearchFormatting.quote(
+                                hit, font: .system(size: quoteSize, weight: .heavy), highlightForeground: foreground
+                            )
+                        )
                         .font(.system(size: quoteSize, weight: .heavy))
                         .foregroundStyle(foreground.opacity(0.6))
                         .fixedSize(horizontal: false, vertical: true)
@@ -429,9 +449,13 @@ struct LyricSearchBestMatch: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityElement(children: .ignore)
-                .accessibilityLabel("Best lyric match, \(MediaTitleFormatting.song(hit.title)), \(LyricSearchFormatting.metadata(hit)), \(hit.text)")
+                .accessibilityLabel(
+                    "Best lyric match, \(MediaTitleFormatting.song(hit.title)), \(LyricSearchFormatting.metadata(hit)), \(hit.text)"
+                )
                 .accessibilityValue(isPreparingPlayback ? String(localized: "Loading song") : "")
-                .accessibilityHint(hit.startMs != nil ? String(localized: "Plays from this line") : String(localized: "Play from the start"))
+                .accessibilityHint(
+                    hit.startMs != nil
+                        ? String(localized: "Plays from this line") : String(localized: "Play from the start"))
                 ViewThatFits(in: .horizontal) {
                     HStack(spacing: 8) { choices(foreground) }
                     VStack(alignment: .leading, spacing: 8) { choices(foreground) }
@@ -444,11 +468,16 @@ struct LyricSearchBestMatch: View {
 
     @ViewBuilder private func choices(_ foreground: Color) -> some View {
         if hit.startMs != nil {
-            choice(String(localized: "From This Line"), systemImage: "text.bubble", isMain: true, foreground: foreground) { play(true) }
-                .accessibilityLabel("Play \(MediaTitleFormatting.song(hit.title)) from this line")
+            choice(
+                String(localized: "From This Line"), systemImage: "text.bubble", isMain: true, foreground: foreground
+            ) { play(true) }
+            .accessibilityLabel("Play \(MediaTitleFormatting.song(hit.title)) from this line")
         }
-        choice(String(localized: "From the Start"), systemImage: "play.fill", isMain: hit.startMs == nil, foreground: foreground) { play(false) }
-            .accessibilityLabel("Play \(MediaTitleFormatting.song(hit.title)) from the start")
+        choice(
+            String(localized: "From the Start"), systemImage: "play.fill", isMain: hit.startMs == nil,
+            foreground: foreground
+        ) { play(false) }
+        .accessibilityLabel("Play \(MediaTitleFormatting.song(hit.title)) from the start")
     }
 
     private func choice(
@@ -489,10 +518,16 @@ struct LyricSearchRow: View {
 
     var body: some View {
         HStack(spacing: 0) {
-            Button { play(playsFromLine) } label: { rowLabel }
+            Button {
+                play(playsFromLine)
+            } label: {
+                rowLabel
+            }
             if playsFromLine {
                 // The other way to play, where the row's menu used to open (the menu morphed out of the row).
-                Button { play(false) } label: {
+                Button {
+                    play(false)
+                } label: {
                     Image(systemName: "backward.end.fill")
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(.secondary)
@@ -503,8 +538,12 @@ struct LyricSearchRow: View {
         }
         .buttonStyle(.plain)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(MediaTitleFormatting.song(hit.title)), \(MediaTitleFormatting.artist(hit.artist)), \(hit.text)")
-        .accessibilityHint(playsFromLine ? String(localized: "Plays from this line") : String(localized: "Play from the start"))
+        .accessibilityLabel(
+            "\(MediaTitleFormatting.song(hit.title)), \(MediaTitleFormatting.artist(hit.artist)), \(hit.text)"
+        )
+        .accessibilityHint(
+            playsFromLine ? String(localized: "Plays from this line") : String(localized: "Play from the start")
+        )
         .accessibilityAddTraits(.isButton)
         .accessibilityAction { play(playsFromLine) }
         .accessibilityActions {
@@ -513,10 +552,14 @@ struct LyricSearchRow: View {
             }
             Button("From the Start") { play(false) }
         }
-        .modifier(LovedSongMark(song: LibraryTrack(track: PlayableTrack(
-            id: hit.itemId, title: hit.title, artist: hit.artist, album: hit.album,
-            albumId: hit.albumId, artworkURL: artworkURL
-        )), gutterWidth: 18))
+        .modifier(
+            LovedSongMark(
+                song: LibraryTrack(
+                    track: PlayableTrack(
+                        id: hit.itemId, title: hit.title, artist: hit.artist, album: hit.album,
+                        albumId: hit.albumId, artworkURL: artworkURL
+                    )), gutterWidth: 18)
+        )
         .overlay(alignment: .bottom) {
             Rectangle()
                 .fill(Color(.separator))
@@ -618,10 +661,12 @@ enum LyricSearchFormatting {
         let lineLength = hit.text.utf16.count
         for highlight in hit.highlights {
             guard highlight.location >= 0, highlight.length > 0,
-                  highlight.location <= lineLength, highlight.length <= lineLength - highlight.location,
-                  let range = Range(NSRange(location: prefix.utf16.count + highlight.location, length: highlight.length), in: text),
-                  let lower = AttributedString.Index(range.lowerBound, within: result),
-                  let upper = AttributedString.Index(range.upperBound, within: result) else { continue }
+                highlight.location <= lineLength, highlight.length <= lineLength - highlight.location,
+                let range = Range(
+                    NSRange(location: prefix.utf16.count + highlight.location, length: highlight.length), in: text),
+                let lower = AttributedString.Index(range.lowerBound, within: result),
+                let upper = AttributedString.Index(range.upperBound, within: result)
+            else { continue }
             result[lower..<upper].font = font
             result[lower..<upper].foregroundColor = highlightForeground
         }

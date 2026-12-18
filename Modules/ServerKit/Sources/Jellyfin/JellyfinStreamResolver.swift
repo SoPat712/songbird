@@ -1,6 +1,6 @@
-import SongbirdModels
 import Foundation
 import PlaybackEngine
+import SongbirdModels
 
 /// The requested quality for one network type.
 public enum StreamingQuality: String, CaseIterable, Codable, Sendable {
@@ -93,20 +93,23 @@ public struct JellyfinStreamResolver: MusicStreamResolving {
         // The player passes no codec, so an M4A of known low bitrate counts as AAC: lossless ALAC in stereo runs far
         // above 400 kbps, and transcoding an AAC 256 file to MP3 on cellular only lost quality.
         let isLowBitrateM4A = codec == nil && (track.bitrate ?? 0) > 0 && (track.bitrate ?? 0) <= 400_000
-        let isEfficientFile = container == "mp3" || container == "aac"
+        let isEfficientFile =
+            container == "mp3" || container == "aac"
             || (container == "m4a" && (codec == "aac" || isLowBitrateM4A))
-        let fitsTarget = quality.bitrate.map { target in
-            guard isEfficientFile else { return false }
-            if let bitrate = track.bitrate, bitrate > 0, bitrate <= target { return true }
-            guard !track.id.hasPrefix("ext-") else { return false }
-            // Jellyfin passes these files through, so StartTimeTicks cannot seek them.
-            if container == "mp3", target >= 320_000 { return true }
-            return track.bitrate == nil || track.bitrate == 0
-        } ?? false
+        let fitsTarget =
+            quality.bitrate.map { target in
+                guard isEfficientFile else { return false }
+                if let bitrate = track.bitrate, bitrate > 0, bitrate <= target { return true }
+                guard !track.id.hasPrefix("ext-") else { return false }
+                // Jellyfin passes these files through, so StartTimeTicks cannot seek them.
+                if container == "mp3", target >= 320_000 { return true }
+                return track.bitrate == nil || track.bitrate == 0
+            } ?? false
         let hasNativeExternalContainer = ["aac", "m4a", "mp3", "flac"].contains(container ?? "")
         let hasNativeExternalCodec = ["aac", "mp3", "flac"].contains(codec ?? "")
-        let supportsExternalOriginal = (hasNativeExternalContainer
-            && (codec == nil || hasNativeExternalCodec || (container == "m4a" && codec == "alac")))
+        let supportsExternalOriginal =
+            (hasNativeExternalContainer
+                && (codec == nil || hasNativeExternalCodec || (container == "m4a" && codec == "alac")))
             || (hasNativeExternalCodec && (container == nil || container == "mp4"))
         let preferOriginal = network == .cellular ? settings.preferOriginalOnCellular : settings.preferOriginalOnWiFi
         let prefersExternalOriginal = track.id.hasPrefix("ext-") && supportsExternalOriginal && preferOriginal

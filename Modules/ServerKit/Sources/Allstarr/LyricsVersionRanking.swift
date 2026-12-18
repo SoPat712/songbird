@@ -1,5 +1,5 @@
-import SongbirdModels
 import Foundation
+import SongbirdModels
 
 /// Orders lyrics versions while preserving their server-assigned provider labels.
 public enum LyricsVersionRanking {
@@ -50,7 +50,8 @@ public enum LyricsVersionRanking {
         let songDuration = validDuration(songDuration)
         let ranked = versions.enumerated().map { index, version in
             let source = candidate(version)
-            let advertisesLyrics = source.format != nil
+            let advertisesLyrics =
+                source.format != nil
                 || source.preview?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false
             let textTier: Int
             switch source.hasText {
@@ -99,13 +100,13 @@ public enum LyricsVersionRanking {
             if lhs.textTier != rhs.textTier { return lhs.textTier < rhs.textTier }
             if lhs.timing != rhs.timing { return lhs.timing < rhs.timing }
             switch (lhs.serverRank, rhs.serverRank) {
-            case let (left?, right?) where left != right: return left < right
+            case (let left?, let right?) where left != right: return left < right
             case (_?, nil): return true
             case (nil, _?): return false
             default: break
             }
             switch (lhs.score, rhs.score) {
-            case let (left?, right?) where left != right: return left > right
+            case (let left?, let right?) where left != right: return left > right
             case (_?, nil): return true
             case (nil, _?): return false
             default: break

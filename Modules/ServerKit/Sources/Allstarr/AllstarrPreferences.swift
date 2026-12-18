@@ -1,5 +1,5 @@
-import SongbirdModels
 import Foundation
+import SongbirdModels
 
 /// What hearting a song that only streams does for this listener.
 public enum AllstarrHeartAction: String, Codable, CaseIterable, Sendable {

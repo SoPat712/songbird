@@ -48,7 +48,8 @@ public struct CustomHeaders: Sendable, Codable, Hashable, CustomStringConvertibl
             let name = entry.name.trimmingCharacters(in: .whitespacesAndNewlines)
             let value = entry.value.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !value.isEmpty, Self.problem(withName: name) == nil, Self.isOneLine(value),
-                  seen.insert(name.lowercased()).inserted else { return nil }
+                seen.insert(name.lowercased()).inserted
+            else { return nil }
             return CustomHeader(name: name, value: value)
         }
     }
@@ -101,7 +102,8 @@ public struct CustomHeaders: Sendable, Codable, Hashable, CustomStringConvertibl
     public var debugDescription: String { description }
 
     /// The characters HTTP allows in a header name.
-    private static let tokenBytes = Set("!#$%&'*+-.^_`|~0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ".utf8)
+    private static let tokenBytes = Set(
+        "!#$%&'*+-.^_`|~0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ".utf8)
 
     /// A value with a line break in it would start another header.
     private static func isOneLine(_ value: String) -> Bool {

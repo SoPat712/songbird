@@ -1,6 +1,6 @@
-import SongbirdModels
 import DesignSystem
 import ServerKit
+import SongbirdModels
 import SwiftUI
 
 /// "Your taste": what the listener has played lately next to what they usually play, then how the songs
@@ -124,7 +124,8 @@ struct ListeningTasteContent: View {
             if taste.isEmpty {
                 ListeningMessage(
                     title: String(localized: "Your taste is still taking shape"),
-                    detail: String(localized: "Keep listening and allstarr will learn what you like."), symbol: "sparkles"
+                    detail: String(localized: "Keep listening and allstarr will learn what you like."),
+                    symbol: "sparkles"
                 )
                 .revealSlot(1)
             } else {
@@ -141,13 +142,15 @@ struct ListeningTasteContent: View {
                     .padding(.top, 6)
                     .revealSlot(1)
                 if shown.isEmpty {
-                    Text(layer == .lately
-                        ? String(localized: "Nothing stands out from your recent listening yet.")
-                        : String(localized: "Nothing stands out from your listening over time yet."))
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                        .padding(.horizontal, SongbirdSpacing.page)
-                        .padding(.top, 20)
+                    Text(
+                        layer == .lately
+                            ? String(localized: "Nothing stands out from your recent listening yet.")
+                            : String(localized: "Nothing stands out from your listening over time yet.")
+                    )
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, SongbirdSpacing.page)
+                    .padding(.top, 20)
                 }
                 if !shown.tags.isEmpty {
                     tags(shown.tags, other: other.tags)
@@ -189,7 +192,8 @@ struct ListeningTasteContent: View {
         case .lately:
             let lead = String(localized: "What you've been playing recently.")
             guard let weight = taste.latelyWeight else { return lead }
-            return lead + " " + String(localized: "Lately counts for \(ListeningFormatting.percent(weight)) of your taste.")
+            return lead + " "
+                + String(localized: "Lately counts for \(ListeningFormatting.percent(weight)) of your taste.")
         case .usually:
             return String(localized: "What you play over the long run.")
         }
@@ -266,7 +270,8 @@ struct ListeningTasteContent: View {
                             ListeningMeterRow(
                                 name: MediaTitleFormatting.artist(artist.name), fraction: artist.strength / 100,
                                 value: Int(artist.strength.rounded()).formatted(),
-                                accessibilityValue: String(localized: "Strength \(Int(artist.strength.rounded())) out of 100"),
+                                accessibilityValue: String(
+                                    localized: "Strength \(Int(artist.strength.rounded())) out of 100"),
                                 badge: badge(for: artist, otherNames: otherNames)
                             )
                         }
@@ -291,7 +296,8 @@ struct ListeningTasteContent: View {
     private func nudges(_ nudges: [ListeningTaste.Nudge]) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             ListeningSectionTitle(
-                title: String(localized: "Your nudges"), detail: String(localized: "Steers you've given allstarr by hand")
+                title: String(localized: "Your nudges"),
+                detail: String(localized: "Steers you've given allstarr by hand")
             )
             VStack(alignment: .leading, spacing: 0) {
                 ForEach(Array(nudges.enumerated()), id: \.offset) { index, nudge in
@@ -401,25 +407,32 @@ struct ListeningTasteContent: View {
     private func tempoTiles(_ sound: ListeningSound) -> [ListeningTile] {
         var tiles: [ListeningTile] = []
         if let bpm = sound.tempo {
-            tiles.append(ListeningTile(
-                id: "tempo", title: String(localized: "Your tempo"), value: ListeningFormatting.tempo(bpm),
-                detail: ListeningFormatting.tempoComparison(bpm, library: sound.libraryTempo), symbol: "metronome.fill"
-            ))
+            tiles.append(
+                ListeningTile(
+                    id: "tempo", title: String(localized: "Your tempo"), value: ListeningFormatting.tempo(bpm),
+                    detail: ListeningFormatting.tempoComparison(bpm, library: sound.libraryTempo),
+                    symbol: "metronome.fill"
+                ))
         }
         if let library = sound.libraryTempo {
-            tiles.append(ListeningTile(
-                id: "library-tempo", title: String(localized: "Your library"), value: ListeningFormatting.tempo(library),
-                symbol: "books.vertical.fill"
-            ))
+            tiles.append(
+                ListeningTile(
+                    id: "library-tempo", title: String(localized: "Your library"),
+                    value: ListeningFormatting.tempo(library),
+                    symbol: "books.vertical.fill"
+                ))
         }
         return tiles
     }
 
     private func basis(_ sound: ListeningSound) -> String? {
         switch (sound.songCount, sound.librarySongCount) {
-        case let (songs?, library?):
-            String(localized: "Based on \(ListeningFormatting.songs(songs)) you finished, against \(ListeningFormatting.songs(library)) in your library.")
-        case let (songs?, nil):
+        case (let songs?, let library?):
+            String(
+                localized:
+                    "Based on \(ListeningFormatting.songs(songs)) you finished, against \(ListeningFormatting.songs(library)) in your library."
+            )
+        case (let songs?, nil):
             String(localized: "Based on \(ListeningFormatting.songs(songs)) you finished.")
         default:
             nil
@@ -434,9 +447,11 @@ struct ListeningTasteContent: View {
                 .accessibilityHidden(true)
             Text("Keep listening")
                 .font(.headline)
-            Text("Your sound shows up once you've finished \(sound.requiredSongCount) songs. Play them to the end and allstarr will compare them with your library.")
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
+            Text(
+                "Your sound shows up once you've finished \(sound.requiredSongCount) songs. Play them to the end and allstarr will compare them with your library."
+            )
+            .font(.subheadline)
+            .foregroundStyle(.secondary)
             if let count = sound.songCount {
                 ProgressView(value: Double(min(count, sound.requiredSongCount)), total: Double(sound.requiredSongCount))
                     .tint(SongbirdColor.accent)

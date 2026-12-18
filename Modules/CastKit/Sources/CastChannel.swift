@@ -24,7 +24,8 @@ public actor CastChannel {
     private var closed = false
 
     /// Uses the real TLS transport unless an in-memory byte stream is supplied.
-    public init(device: CastDevice, authenticator: any CastDeviceAuthenticating, transport: (any CastTransport)? = nil) {
+    public init(device: CastDevice, authenticator: any CastDeviceAuthenticating, transport: (any CastTransport)? = nil)
+    {
         self.device = device
         self.authenticator = authenticator
         self.transport = transport ?? CastNetworkTransport(device: device)
@@ -70,7 +71,10 @@ public actor CastChannel {
             reader = Task { [weak self, transport] in
                 do {
                     while !Task.isCancelled, let bytes = try await transport.read() {
-                        guard let self else { await transport.close(); return }
+                        guard let self else {
+                            await transport.close()
+                            return
+                        }
                         try await self.received(bytes)
                     }
                     await self?.finish(error: CastError.connectionClosed)
@@ -88,8 +92,7 @@ public actor CastChannel {
     /// Writes an application message only after authentication has passed.
     public func send(_ message: CastMessage) async throws {
         guard authenticated, !closed else { throw CastError.invalidState }
-        do { try await transport.write(CastFramer.frame(message)) }
-        catch {
+        do { try await transport.write(CastFramer.frame(message)) } catch {
             await finish(error: error)
             throw error
         }
@@ -115,14 +118,17 @@ public actor CastChannel {
                 let messages = try framer.append(bytes)
                 guard let message = messages.first else { continue }
                 guard message.sourceID == "receiver-0",
-                      message.destinationID == "sender-0" || message.destinationID == "*",
-                      message.namespace == CastNamespace.authentication, message.payloadType == .binary,
-                      let payload = message.payloadBinary else { throw CastError.authenticationFailed }
+                    message.destinationID == "sender-0" || message.destinationID == "*",
+                    message.namespace == CastNamespace.authentication, message.payloadType == .binary,
+                    let payload = message.payloadBinary
+                else { throw CastError.authenticationFailed }
                 let response = try CastDeviceAuthWire.response(from: payload)
-                let identity = try authenticator.verify(response, context: CastAuthContext(
-                    sentNonce: nonce, tlsCertificate: certificate,
-                    advertisesVideoOutput: device.advertisesVideoOutput
-                ))
+                let identity = try authenticator.verify(
+                    response,
+                    context: CastAuthContext(
+                        sentNonce: nonce, tlsCertificate: certificate,
+                        advertisesVideoOutput: device.advertisesVideoOutput
+                    ))
                 for buffered in messages.dropFirst() { continuation.yield(buffered) }
                 return identity
             }

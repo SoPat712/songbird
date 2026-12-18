@@ -1,5 +1,5 @@
-import SongbirdModels
 import Foundation
+import SongbirdModels
 
 /// The listener's allstarr history, including library, streaming and imported plays.
 public struct AllstarrHistory: Sendable {
@@ -16,13 +16,16 @@ public struct AllstarrHistory: Sendable {
     }
 
     /// Reads newest listens first, with an opaque cursor for the next page. Limits must be within 1...200.
-    public func recentPlays(limit: Int = 50, before: String? = nil) async throws -> (plays: [AllstarrPlay], next: String?) {
+    public func recentPlays(
+        limit: Int = 50, before: String? = nil
+    ) async throws -> (plays: [AllstarrPlay], next: String?) {
         guard (1...200).contains(limit) else {
             throw AllstarrServiceError.invalidRequest("History limit must be within 1...200")
         }
         var query = [URLQueryItem(name: "limit", value: String(limit))]
         if let before { query.append(URLQueryItem(name: "before", value: before)) }
-        let answer = try await client.get("allstarr/v1/me/history/rows", query: query, as: AllstarrHistoryRowsAnswer.self)
+        let answer = try await client.get(
+            "allstarr/v1/me/history/rows", query: query, as: AllstarrHistoryRowsAnswer.self)
         return (answer.plays.map { $0.play(connection: connection) }, answer.next)
     }
 }
@@ -48,7 +51,8 @@ struct AllstarrHistoryRowsAnswer: Decodable, Sendable {
         let provider: String?
 
         private enum CodingKeys: String, CodingKey {
-            case trackId, aliases, libraryItemId, title, artists, album, durationMs, artwork, playedAt, isExternal, provider
+            case trackId, aliases, libraryItemId, title, artists, album, durationMs, artwork, playedAt, isExternal,
+                provider
         }
 
         init(from decoder: any Decoder) throws {

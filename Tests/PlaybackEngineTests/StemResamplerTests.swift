@@ -1,6 +1,7 @@
 import Foundation
-@testable import PlaybackEngine
 import Testing
+
+@testable import PlaybackEngine
 
 struct StemResamplerTests {
     @Test func identityPreservesSampleBits() {
@@ -60,7 +61,8 @@ struct StemResamplerTests {
         for (lower, upper) in zip(boundaries, boundaries.dropFirst()) {
             let range = lower..<upper
             let origin = max(0, Int(floor(Double(lower) * inputRate / outputRate)) - resampler.inputRadius)
-            let end = min(input.left.count, Int(ceil(Double(upper - 1) * inputRate / outputRate)) + resampler.inputRadius + 1)
+            let end = min(
+                input.left.count, Int(ceil(Double(upper - 1) * inputRate / outputRate)) + resampler.inputRadius + 1)
             let window = StereoStem(left: Array(input.left[origin..<end]), right: Array(input.right[origin..<end]))
             let output = resampler.resample(window, inputOrigin: origin, outputRange: range)
             #expect(zip(output.left, whole.left[range]).allSatisfy { abs($0 - $1) < 1e-6 })
@@ -75,7 +77,8 @@ struct StemResamplerTests {
         let upsample = StemResampler(inputRate: 44_100, outputRate: sampleRate)
         let downsampled = downsample.resample(input, outputRange: 0..<44_100)
         let restored = upsample.resample(downsampled, outputRange: 0..<input.left.count)
-        let padding = 4 * max(downsample.inputRadius, Int((Double(upsample.inputRadius) * sampleRate / 44_100).rounded(.up)))
+        let padding =
+            4 * max(downsample.inputRadius, Int((Double(upsample.inputRadius) * sampleRate / 44_100).rounded(.up)))
         let interior = padding..<(input.left.count - padding)
 
         for (reference, result) in [(input.left, restored.left), (input.right, restored.right)] {

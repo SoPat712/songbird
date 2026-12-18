@@ -61,32 +61,40 @@ struct AdditionNoticeOverlay: ViewModifier {
             }
             .sheet(item: $details) { SongDetailsSheet(song: $0) }
             #if DEBUG
-            .task {
-                // `-SongbirdDebugAdditionNotice`: a made-up add walks through its steps and a second one is held,
-                // to look at the pill with no server.
-                guard ProcessInfo.processInfo.arguments.contains("-SongbirdDebugAdditionNotice") else { return }
-                func word(
-                    _ state: AllstarrLibraryState.State, _ step: AllstarrAdditionSteps.Step?, _ done: Int,
-                    id: String = "debug-1", title: String = "Paper Moons", libraryItemId: String? = nil, reason: String? = nil
-                ) -> AllstarrAdditionUpdate {
-                    AllstarrAdditionUpdate(
-                        id: id, itemId: "ext-debug", state: state, libraryItemId: libraryItemId, reason: reason,
-                        steps: AllstarrAdditionSteps(title: title, artist: "The Tin Lanterns", step: step, stepsDone: done, stepsTotal: 8, unit: .song)
-                    )
-                }
-                let script: [(Double, AllstarrAdditionUpdate)] = [
-                    (3, word(.adding, .fetching, 0)), (3, word(.adding, .checking, 1)), (3, word(.adding, .tagging, 4)),
-                    (3, word(.added, .scanning, 7)), (6, word(.added, nil, 8, libraryItemId: "debug-library")),
-                    (60, word(.needsLook, nil, 1, id: "debug-2", title: "Glass Harbor", reason: "The audio looks upsampled from a smaller file, so nothing was added.")),
-                ]
-                try? await Task.sleep(for: .seconds(4))
-                // With the player's own notice beside the add's, to see the two together.
-                playbackShown = PlayerController.PlaybackNotice(kind: .playingOnFromThePhone)
-                for (stay, update) in script {
-                    show(update)
-                    do { try await Task.sleep(for: .seconds(stay)) } catch { return }
-                }
+        .task {
+            // `-SongbirdDebugAdditionNotice`: a made-up add walks through its steps and a second one is held,
+            // to look at the pill with no server.
+            guard ProcessInfo.processInfo.arguments.contains("-SongbirdDebugAdditionNotice") else { return }
+            func word(
+                _ state: AllstarrLibraryState.State, _ step: AllstarrAdditionSteps.Step?, _ done: Int,
+                id: String = "debug-1", title: String = "Paper Moons", libraryItemId: String? = nil,
+                reason: String? = nil
+            ) -> AllstarrAdditionUpdate {
+                AllstarrAdditionUpdate(
+                    id: id, itemId: "ext-debug", state: state, libraryItemId: libraryItemId, reason: reason,
+                    steps: AllstarrAdditionSteps(
+                        title: title, artist: "The Tin Lanterns", step: step, stepsDone: done, stepsTotal: 8,
+                        unit: .song)
+                )
             }
+            let script: [(Double, AllstarrAdditionUpdate)] = [
+                (3, word(.adding, .fetching, 0)), (3, word(.adding, .checking, 1)), (3, word(.adding, .tagging, 4)),
+                (3, word(.added, .scanning, 7)), (6, word(.added, nil, 8, libraryItemId: "debug-library")),
+                (
+                    60,
+                    word(
+                        .needsLook, nil, 1, id: "debug-2", title: "Glass Harbor",
+                        reason: "The audio looks upsampled from a smaller file, so nothing was added.")
+                ),
+            ]
+            try? await Task.sleep(for: .seconds(4))
+            // With the player's own notice beside the add's, to see the two together.
+            playbackShown = PlayerController.PlaybackNotice(kind: .playingOnFromThePhone)
+            for (stay, update) in script {
+                show(update)
+                do { try await Task.sleep(for: .seconds(stay)) } catch { return }
+            }
+        }
             #endif
     }
 
@@ -95,7 +103,8 @@ struct AdditionNoticeOverlay: ViewModifier {
         case .playingOnFromThePhone:
             AdditionNotice(
                 kind: .note(symbol: "wifi.slash"), title: String(localized: "No connection"),
-                detail: isPadDevice ? String(localized: "Playing what's on this iPad")
+                detail: isPadDevice
+                    ? String(localized: "Playing what's on this iPad")
                     : String(localized: "Playing what's on this iPhone")
             )
         case .smallerOnAWeakLine:
@@ -196,7 +205,9 @@ private struct AdditionNoticePill: View {
 
 extension View {
     /// Shows the notice of a library add at the top of the screen.
-    func additionNotice(_ update: AllstarrAdditionUpdate?, playback: PlayerController.PlaybackNotice? = nil) -> some View {
+    func additionNotice(
+        _ update: AllstarrAdditionUpdate?, playback: PlayerController.PlaybackNotice? = nil
+    ) -> some View {
         modifier(AdditionNoticeOverlay(update: update, playback: playback))
     }
 }

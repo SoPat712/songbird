@@ -1,23 +1,24 @@
-import SongbirdModels
 import Foundation
 import HTTPTypes
 import OpenAPIRuntime
 import ServerKit
+import SongbirdModels
 import Testing
 
 struct JellyfinDiscoverTests {
     @Test(arguments: [7, 8])
     func heavyRotationUsesThirtyDayWindowPlayCountsAndMinimum(count: Int) async throws {
-        let songs = try (0..<count).map { index in
-            try discoverSong(
-                id: "recent-\(index)",
-                playedAt: index == 0 ? "2026-10-03T12:00:00Z" : "2026-10-20T12:00:00Z",
-                playCount: index + 1
-            )
-        } + [
-            discoverSong(id: "outside-window", playedAt: "2026-10-03T11:59:59Z", playCount: 999),
-            discoverSong(id: "missing-date", playedAt: nil, playCount: 1_000),
-        ]
+        let songs =
+            try (0..<count).map { index in
+                try discoverSong(
+                    id: "recent-\(index)",
+                    playedAt: index == 0 ? "2026-10-03T12:00:00Z" : "2026-10-20T12:00:00Z",
+                    playCount: index + 1
+                )
+            } + [
+                discoverSong(id: "outside-window", playedAt: "2026-10-03T11:59:59Z", playCount: 999),
+                discoverSong(id: "missing-date", playedAt: nil, playCount: 1_000),
+            ]
         let transport = discoverHomeTransport(played: discoverPage(songs))
         let feed = try await library(transport).home(now: discoverDate("2026-11-02T12:00:00Z"))
         if count == 8 {
@@ -48,17 +49,18 @@ struct JellyfinDiscoverTests {
 
     @Test(arguments: [2026, 2027])
     func longLostUsesLatestMonthAndAddsAnEarlierYear(year: Int) async throws {
-        let songs = try (0..<8).map { index in
-            try discoverSong(
-                id: "lost-\(index)",
-                playedAt: index == 0 ? "2026-05-10T12:00:00Z" : "2026-04-01T12:00:00Z",
-                playCount: index + 3
-            )
-        } + [
-            discoverSong(id: "not-familiar", playedAt: "2025-01-01T12:00:00Z", playCount: 2),
-            discoverSong(id: "exactly-120-days", playedAt: "\(year)-07-05T12:00:00Z", playCount: 999),
-            discoverSong(id: "no-date", playedAt: nil, playCount: 999),
-        ]
+        let songs =
+            try (0..<8).map { index in
+                try discoverSong(
+                    id: "lost-\(index)",
+                    playedAt: index == 0 ? "2026-05-10T12:00:00Z" : "2026-04-01T12:00:00Z",
+                    playCount: index + 3
+                )
+            } + [
+                discoverSong(id: "not-familiar", playedAt: "2025-01-01T12:00:00Z", playCount: 2),
+                discoverSong(id: "exactly-120-days", playedAt: "\(year)-07-05T12:00:00Z", playCount: 999),
+                discoverSong(id: "no-date", playedAt: nil, playCount: 999),
+            ]
         let feed = try await library(discoverHomeTransport(played: discoverPage(songs)))
             .home(now: discoverDate("\(year)-11-02T12:00:00Z"))
         let mix = try #require(feed.madeForYou.first)
@@ -101,16 +103,19 @@ struct JellyfinDiscoverTests {
             #"{"Id":"a","Type":"MusicAlbum","Name":"Album A","AlbumArtist":"Artist","ProductionYear":2026,"ImageTags":{"Primary":"album-cover"}}"#,
             #"{"Id":"dominant","Type":"MusicArtist","Name":"Juno Reyes","AlbumCount":4,"SongCount":42,"ImageTags":{"Primary":"artist-cover"}}"#,
         ])
-        let transport = discoverHomeTransport(recent: discoverPage(recent), history: discoverPage(history), summaries: summaries)
+        let transport = discoverHomeTransport(
+            recent: discoverPage(recent), history: discoverPage(history), summaries: summaries)
         let feed = try await library(transport).home(now: discoverDate("2026-11-02T12:00:00Z"))
         #expect(feed.recentlyPlayed.map(\.id) == (0..<10).map { "recent-\($0)" })
         #expect(feed.recentlyPlayed.first?.playedAt == (try discoverDate("2026-11-02T11:45:00Z")))
-        #expect(feed.jumpBackIn.map(\.id) == ["album-c", "album-a", "artist-dominant", "album-e", "album-f", "album-d"])
+        #expect(
+            feed.jumpBackIn.map(\.id) == ["album-c", "album-a", "artist-dominant", "album-e", "album-f", "album-d"])
         #expect(feed.jumpBackIn.map(\.playedAt) == feed.jumpBackIn.map(\.playedAt).sorted(by: >))
         let albumTile = try #require(feed.jumpBackIn.first { $0.id == "album-a" })
         let artistTile = try #require(feed.jumpBackIn.first { $0.id == "artist-dominant" })
-        guard case let .album(album, playedAt) = albumTile,
-              case let .artist(artist, _) = artistTile else {
+        guard case .album(let album, let playedAt) = albumTile,
+            case .artist(let artist, _) = artistTile
+        else {
             Issue.record("Expected album and artist tiles")
             return
         }
@@ -151,17 +156,20 @@ struct JellyfinDiscoverTests {
                 albumId: index == 0 ? "second" : "first", artistId: "artist"
             )
         }
-        let transport = discoverHomeTransport(history: discoverPage(songs), summaries: discoverPage([
-            #"{"Id":"first","Type":"MusicAlbum","Name":"First"}"#,
-            #"{"Id":"second","Type":"MusicAlbum","Name":"Second"}"#,
-        ]))
+        let transport = discoverHomeTransport(
+            history: discoverPage(songs),
+            summaries: discoverPage([
+                #"{"Id":"first","Type":"MusicAlbum","Name":"First"}"#,
+                #"{"Id":"second","Type":"MusicAlbum","Name":"Second"}"#,
+            ]))
         let feed = try await library(transport).home(now: discoverDate("2026-11-02T12:00:00Z"))
         #expect(feed.jumpBackIn.contains { $0.id == "artist-artist" } == (count == 5))
     }
 
     @Test func dominantArtistDoesNotUseOneAlbumOrSongsOutsideTheLastThirty() async throws {
         let oneAlbum = try (0..<5).map { index in
-            try discoverSong(id: "one-\(index)", playedAt: "2026-11-01T12:00:00Z", albumId: "one", artistId: "one-artist")
+            try discoverSong(
+                id: "one-\(index)", playedAt: "2026-11-01T12:00:00Z", albumId: "one", artistId: "one-artist")
         }
         let newer = try (0..<30).map { index in
             try discoverSong(id: "new-\(index)", playedAt: "2026-11-01T12:00:00Z", albumId: "new")
@@ -175,10 +183,11 @@ struct JellyfinDiscoverTests {
         for history in [oneAlbum, newer + older] {
             let feed = try await library(discoverHomeTransport(history: discoverPage(history)))
                 .home(now: discoverDate("2026-11-02T12:00:00Z"))
-            #expect(!feed.jumpBackIn.contains {
-                if case .artist = $0 { return true }
-                return false
-            })
+            #expect(
+                !feed.jumpBackIn.contains {
+                    if case .artist = $0 { return true }
+                    return false
+                })
         }
     }
 
@@ -199,14 +208,16 @@ struct JellyfinDiscoverTests {
         ])
         let transport = JellyfinDiscoverTransport { _, _ in response }
         let results = try await library(transport).search("  eChO\n", limit: 25)
-        #expect(results.merged.map(\.id) == [
-            "artist-exact-artist-high", "artist-exact-artist-low", "album-exact-album", "song-exact-song", "playlist-exact-playlist",
-            "artist-prefix-artist", "album-prefix-album", "song-prefix-song", "playlist-prefix-playlist",
-            "artist-contains-artist", "song-contains-song", "song-unrelated",
-        ])
+        #expect(
+            results.merged.map(\.id) == [
+                "artist-exact-artist-high", "artist-exact-artist-low", "album-exact-album", "song-exact-song",
+                "playlist-exact-playlist",
+                "artist-prefix-artist", "album-prefix-album", "song-prefix-song", "playlist-prefix-playlist",
+                "artist-contains-artist", "song-contains-song", "song-unrelated",
+            ])
         #expect(results.top == results.merged.first)
         let playlistHit = try #require(results.merged.first { $0.id == "playlist-exact-playlist" })
-        guard case let .playlist(playlist) = playlistHit else {
+        guard case .playlist(let playlist) = playlistHit else {
             Issue.record("Expected a playlist search hit")
             return
         }
@@ -276,14 +287,15 @@ struct JellyfinDiscoverTests {
         #expect(detail.lastPlayed == (try discoverDate("2026-11-02T11:46:00Z")))
         #expect(detail.genres == ["Indie Folk"])
         #expect(detail.tags == ["Acoustic", "Road trip"])
-        #expect(detail.credits == [
-            Credit(role: "Written by", names: ["Juno Reyes", "Ada Mirren"]),
-            Credit(role: "Lyrics by", names: ["Juno Reyes", "Lee"]),
-            Credit(role: "Produced by", names: ["Ada Mirren", "Robin"]),
-            Credit(role: "Engineer", names: ["Sam", "Pat"]),
-            Credit(role: "Conductor", names: ["Alex"]),
-            Credit(role: "Mastering", names: ["Jo"]),
-        ])
+        #expect(
+            detail.credits == [
+                Credit(role: "Written by", names: ["Juno Reyes", "Ada Mirren"]),
+                Credit(role: "Lyrics by", names: ["Juno Reyes", "Lee"]),
+                Credit(role: "Produced by", names: ["Ada Mirren", "Robin"]),
+                Credit(role: "Engineer", names: ["Sam", "Pat"]),
+                Credit(role: "Conductor", names: ["Alex"]),
+                Credit(role: "Mastering", names: ["Jo"]),
+            ])
         let requests = await transport.requests
         #expect(requests.count == 1)
         let request = try #require(requests.first)
@@ -293,10 +305,11 @@ struct JellyfinDiscoverTests {
     }
 
     private func library(_ transport: JellyfinDiscoverTransport) -> JellyfinLibrary {
-        JellyfinLibrary(connection: JellyfinConnection(
-            baseURL: URL(string: "https://music.example/jellyfin")!,
-            authorization: "test-authorization", deviceId: "device", userId: "user-1", isAllstarr: false
-        ), transport: transport)
+        JellyfinLibrary(
+            connection: JellyfinConnection(
+                baseURL: URL(string: "https://music.example/jellyfin")!,
+                authorization: "test-authorization", deviceId: "device", userId: "user-1", isAllstarr: false
+            ), transport: transport)
     }
 }
 
@@ -360,7 +373,9 @@ private actor JellyfinDiscoverTransport: ClientTransport {
         self.reply = reply
     }
 
-    func send(_ request: HTTPRequest, body: HTTPBody?, baseURL: URL, operationID: String) async throws -> (HTTPResponse, HTTPBody?) {
+    func send(
+        _ request: HTTPRequest, body: HTTPBody?, baseURL: URL, operationID: String
+    ) async throws -> (HTTPResponse, HTTPBody?) {
         requests.append(RecordedRequest(request: request, operationID: operationID))
         let json = try reply(request, operationID)
         var response = HTTPResponse(status: .ok)

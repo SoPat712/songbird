@@ -17,15 +17,18 @@ actor AllstarrIconCache {
     private let scope: String
 
     init(connection: JellyfinConnection, directory: URL?) {
-        self.directory = directory ?? FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)
+        self.directory =
+            directory
+            ?? FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)
             .first?.appendingPathComponent("AllstarrIcons", isDirectory: true)
         scope = connection.baseURL.absoluteString + "\n" + connection.userId
     }
 
     func entry(for path: String) -> Entry? {
         guard let url = fileURL(path), let data = try? Data(contentsOf: url),
-              let entry = try? PropertyListDecoder().decode(Entry.self, from: data),
-              entry.data.count <= Self.maximumBytes else { return nil }
+            let entry = try? PropertyListDecoder().decode(Entry.self, from: data),
+            entry.data.count <= Self.maximumBytes
+        else { return nil }
         return entry
     }
 
@@ -76,7 +79,8 @@ struct AllstarrIconMiddleware: ClientMiddleware {
         let data = try await Data(collecting: responseBody, upTo: AllstarrIconCache.maximumBytes)
         let contentType = response.headerFields[.contentType] ?? "application/octet-stream"
         if contentType.hasPrefix("image/") {
-            await cache.store(.init(data: data, etag: response.headerFields[.eTag], contentType: contentType), for: path)
+            await cache.store(
+                .init(data: data, etag: response.headerFields[.eTag], contentType: contentType), for: path)
         }
         return (response, HTTPBody(data))
     }

@@ -1,11 +1,12 @@
-import SongbirdModels
 import Foundation
 import HTTPTypes
 import OpenAPIRuntime
 import OpenAPIURLSession
-@testable import ServerKit
+import SongbirdModels
 import Synchronization
 import Testing
+
+@testable import ServerKit
 
 struct NetworkRetryPolicyTests {
     @Test func pausesGrowFromFourTenthsOfASecondAndStopAfterThreeTries() throws {
@@ -46,13 +47,18 @@ struct NetworkRetryPolicyTests {
     }
 
     @Test func passingNetworkTroubleIsRetriedAndEverythingElseIsNot() {
-        for code: URLError.Code in [.timedOut, .networkConnectionLost, .cannotConnectToHost, .cannotFindHost, .dnsLookupFailed] {
+        for code: URLError.Code in [
+            .timedOut, .networkConnectionLost, .cannotConnectToHost, .cannotFindHost, .dnsLookupFailed,
+        ] {
             #expect(NetworkRetryPolicy.isTransient(URLError(code)))
         }
-        for code: URLError.Code in [.cancelled, .notConnectedToInternet, .badServerResponse, .userAuthenticationRequired, .badURL] {
+        for code: URLError.Code in [
+            .cancelled, .notConnectedToInternet, .badServerResponse, .userAuthenticationRequired, .badURL,
+        ] {
             #expect(!NetworkRetryPolicy.isTransient(URLError(code)))
         }
-        #expect(NetworkRetryPolicy.isTransient(NSError(domain: NSURLErrorDomain, code: NSURLErrorNetworkConnectionLost)))
+        #expect(
+            NetworkRetryPolicy.isTransient(NSError(domain: NSURLErrorDomain, code: NSURLErrorNetworkConnectionLost)))
         #expect(!NetworkRetryPolicy.isTransient(CancellationError()))
         #expect(!NetworkRetryPolicy.isTransient(TransportSecurityError.insecureHTTP(host: "music.example.com")))
         for status in [429, 502, 503, 504] { #expect(NetworkRetryPolicy.isTransient(status: status)) }
@@ -73,7 +79,8 @@ struct NetworkRetryPolicyTests {
 
     @Test func aDroppedConnectionIsTriedAgainUntilItAnswers() async throws {
         let log = RetryTestLog()
-        let value = try await NetworkRetryPolicy.standard.run(sleep: { log.pause($0) }, random: { 0.5 }) { attempt -> NetworkAttemptResult<Int> in
+        let value = try await NetworkRetryPolicy.standard.run(sleep: { log.pause($0) }, random: { 0.5 }) {
+            attempt -> NetworkAttemptResult<Int> in
             log.attempt()
             if attempt < 3 { throw URLError(.networkConnectionLost) }
             return .answer(attempt)
@@ -88,7 +95,8 @@ struct NetworkRetryPolicyTests {
     @Test func aRequestsOwnFailureIsThrownAtOnce() async {
         let log = RetryTestLog()
         await #expect(throws: URLError(.userAuthenticationRequired)) {
-            try await NetworkRetryPolicy.standard.run(sleep: { log.pause($0) }, random: { 0.5 }) { _ -> NetworkAttemptResult<Int> in
+            try await NetworkRetryPolicy.standard.run(sleep: { log.pause($0) }, random: { 0.5 }) {
+                _ -> NetworkAttemptResult<Int> in
                 log.attempt()
                 throw URLError(.userAuthenticationRequired)
             }
@@ -99,7 +107,8 @@ struct NetworkRetryPolicyTests {
 
     @Test func aServerThatStaysBusyHasItsLastAnswerPassedOn() async throws {
         let log = RetryTestLog()
-        let value = try await NetworkRetryPolicy.standard.run(sleep: { log.pause($0) }, random: { 0.5 }) { attempt -> NetworkAttemptResult<Int> in
+        let value = try await NetworkRetryPolicy.standard.run(sleep: { log.pause($0) }, random: { 0.5 }) {
+            attempt -> NetworkAttemptResult<Int> in
             log.attempt()
             return .busy(attempt, retryAfter: nil)
         }
@@ -109,7 +118,8 @@ struct NetworkRetryPolicyTests {
 
     @Test func aLongRetryAfterIsPassedOnWithoutWaiting() async throws {
         let log = RetryTestLog()
-        let value = try await NetworkRetryPolicy.standard.run(sleep: { log.pause($0) }, random: { 0.5 }) { attempt -> NetworkAttemptResult<Int> in
+        let value = try await NetworkRetryPolicy.standard.run(sleep: { log.pause($0) }, random: { 0.5 }) {
+            attempt -> NetworkAttemptResult<Int> in
             log.attempt()
             return .busy(attempt, retryAfter: 60)
         }
@@ -121,7 +131,8 @@ struct NetworkRetryPolicyTests {
     @Test func aCancelledCallerIsNeverTriedAgain() async {
         let log = RetryTestLog()
         let task = Task {
-            try await NetworkRetryPolicy.standard.run(sleep: { log.pause($0) }, random: { 0.5 }) { _ -> NetworkAttemptResult<Int> in
+            try await NetworkRetryPolicy.standard.run(sleep: { log.pause($0) }, random: { 0.5 }) {
+                _ -> NetworkAttemptResult<Int> in
                 log.attempt()
                 withUnsafeCurrentTask { task in
                     if let task { task.cancel() }
@@ -142,7 +153,9 @@ struct TransportRetryTests {
     @Test func theAppsSessionRetriesReadsAndATestTransportSeesEachRequestOnce() {
         let policy = TransportSecurityPolicy()
         #expect(TransportSecurityClientTransport(policy: policy, transport: URLSessionTransport()).retries == .standard)
-        #expect(TransportSecurityClientTransport(policy: policy, transport: RetryTestTransport(failures: [])).retries == .never)
+        #expect(
+            TransportSecurityClientTransport(policy: policy, transport: RetryTestTransport(failures: [])).retries
+                == .never)
     }
 
     @Test func aReadIsTriedAgainAfterABusyServerAndAFailedConnection() async throws {
@@ -151,14 +164,21 @@ struct TransportRetryTests {
             let attempt = log.attempt()
             let url = try #require(request.url)
             if attempt == 1 {
-                return (try #require(HTTPURLResponse(url: url, statusCode: 503, httpVersion: nil, headerFields: ["Retry-After": "0"])), Data())
+                return (
+                    try #require(
+                        HTTPURLResponse(url: url, statusCode: 503, httpVersion: nil, headerFields: ["Retry-After": "0"])
+                    ), Data()
+                )
             }
             if attempt == 2 { throw URLError(.cannotConnectToHost) }
-            let ok = try #require(HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: ["Content-Type": "application/json"]))
+            let ok = try #require(
+                HTTPURLResponse(
+                    url: url, statusCode: 200, httpVersion: nil, headerFields: ["Content-Type": "application/json"]))
             return (ok, Data("[]".utf8))
         }
         let transport = TransportSecurityClientTransport(
-            policy: TransportSecurityPolicy(), transport: URLSessionTransport(configuration: .init(session: server.session)),
+            policy: TransportSecurityPolicy(),
+            transport: URLSessionTransport(configuration: .init(session: server.session)),
             retries: Self.immediate
         )
         let (response, body) = try await transport.send(
@@ -176,10 +196,13 @@ struct TransportRetryTests {
         let server = ServerTestSession { request in
             log.attempt()
             let url = try #require(request.url)
-            return (try #require(HTTPURLResponse(url: url, statusCode: 503, httpVersion: nil, headerFields: nil)), Data())
+            return (
+                try #require(HTTPURLResponse(url: url, statusCode: 503, httpVersion: nil, headerFields: nil)), Data()
+            )
         }
         let transport = TransportSecurityClientTransport(
-            policy: TransportSecurityPolicy(), transport: URLSessionTransport(configuration: .init(session: server.session)),
+            policy: TransportSecurityPolicy(),
+            transport: URLSessionTransport(configuration: .init(session: server.session)),
             retries: Self.immediate
         )
         let (response, _) = try await transport.send(
@@ -196,10 +219,13 @@ struct TransportRetryTests {
         let server = ServerTestSession { request in
             log.attempt()
             let url = try #require(request.url)
-            return (try #require(HTTPURLResponse(url: url, statusCode: status, httpVersion: nil, headerFields: nil)), Data())
+            return (
+                try #require(HTTPURLResponse(url: url, statusCode: status, httpVersion: nil, headerFields: nil)), Data()
+            )
         }
         let transport = TransportSecurityClientTransport(
-            policy: TransportSecurityPolicy(), transport: URLSessionTransport(configuration: .init(session: server.session)),
+            policy: TransportSecurityPolicy(),
+            transport: URLSessionTransport(configuration: .init(session: server.session)),
             retries: Self.immediate
         )
         let (response, _) = try await transport.send(
@@ -230,13 +256,19 @@ struct TransportRetryTests {
             let attempt = log.attempt()
             let url = try #require(request.url)
             if request.httpMethod == "POST" || attempt == 1 {
-                return (try #require(HTTPURLResponse(url: url, statusCode: 502, httpVersion: nil, headerFields: nil)), Data())
+                return (
+                    try #require(HTTPURLResponse(url: url, statusCode: 502, httpVersion: nil, headerFields: nil)),
+                    Data()
+                )
             }
-            let ok = try #require(HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: ["Content-Type": "application/json"]))
+            let ok = try #require(
+                HTTPURLResponse(
+                    url: url, statusCode: 200, httpVersion: nil, headerFields: ["Content-Type": "application/json"]))
             return (ok, Data(#"{"plays":7}"#.utf8))
         }
         let connection = JellyfinConnection(
-            baseURL: server.address, authorization: "authorization", deviceId: "device", userId: "user", isAllstarr: true
+            baseURL: server.address, authorization: "authorization", deviceId: "device", userId: "user",
+            isAllstarr: true
         )
         let client = AllstarrJSONClient(connection: connection, session: server.session)
         let stats = try await client.get("allstarr/v1/me/stats", as: Stats.self)

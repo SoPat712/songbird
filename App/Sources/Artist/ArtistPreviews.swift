@@ -1,5 +1,5 @@
-import SongbirdModels
 import ServerKit
+import SongbirdModels
 import SwiftUI
 
 private enum ArtistPreviewData {

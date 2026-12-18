@@ -16,7 +16,8 @@ struct NowPlayingCoverTransitionTests {
         // the simulator harness covers committed presentation-layer motion in the real UIKit host.
         defer { CATransaction.commit() }
         CATransaction.setDisableActions(true)
-        motion.update(layer: layer, geometry: geometry, isCompact: false, transition: NowPlayingCoverTransition(isCompact: false))
+        motion.update(
+            layer: layer, geometry: geometry, isCompact: false, transition: NowPlayingCoverTransition(isCompact: false))
 
         let group = try #require(layer.animation(forKey: "cover") as? CAAnimationGroup)
         let growth = try #require(group.animations?.last as? CABasicAnimation)
@@ -34,10 +35,13 @@ struct NowPlayingCoverTransitionTests {
         let geometry = NowPlayingCoverGeometry(width: 393, stageHeight: 650, compactHeight: 56, expandedHeight: 96)
         let layer = CALayer()
         var motion = NowPlayingCoverMotion()
-        motion.update(layer: layer, geometry: geometry, isCompact: false, transition: NowPlayingCoverTransition(isCompact: false))
+        motion.update(
+            layer: layer, geometry: geometry, isCompact: false, transition: NowPlayingCoverTransition(isCompact: false))
         #expect(layer.animation(forKey: "cover") == nil)
         for compact in [true, false, true, false] {
-            motion.update(layer: layer, geometry: geometry, isCompact: compact, transition: NowPlayingCoverTransition(isCompact: compact))
+            motion.update(
+                layer: layer, geometry: geometry, isCompact: compact,
+                transition: NowPlayingCoverTransition(isCompact: compact))
             let group = try #require(layer.animation(forKey: "cover") as? CAAnimationGroup)
             #expect(group.duration == (compact ? 0.38 : 0.35))
             #expect(layer.position == (compact ? geometry.compactCover : geometry.expandedCover))

@@ -75,7 +75,9 @@ public final class KeptLibraryWrites {
     }
 
     /// Keeps a write for later, in place of any older one for the same thing.
-    public func keep(_ kind: KeptLibraryWrite.Kind, itemId: String, isOn: Bool, accountId: UUID, at date: Date = .now) async {
+    public func keep(
+        _ kind: KeptLibraryWrite.Kind, itemId: String, isOn: Bool, accountId: UUID, at date: Date = .now
+    ) async {
         var writes = await writes(for: accountId)
         writes.removeAll { $0.kind == kind && $0.itemId == itemId }
         writes.append(KeptLibraryWrite(kind: kind, itemId: itemId, isOn: isOn, madeAt: date))

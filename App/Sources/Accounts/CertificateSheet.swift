@@ -93,11 +93,17 @@ struct CertificateSheet: View {
     private var explanation: String {
         switch purpose {
         case .untrusted:
-            String(localized: "Songbird can't confirm this is really \(host). If this is your own server and it uses a self-signed certificate, compare the fingerprint below with your server's before you trust it.")
+            String(
+                localized:
+                    "Songbird can't confirm this is really \(host). If this is your own server and it uses a self-signed certificate, compare the fingerprint below with your server's before you trust it."
+            )
         case .trusted:
             String(localized: "You chose to trust this certificate for \(host).")
         case .changed:
-            String(localized: "The certificate of \(host) is different from the one you trusted. If you changed it on your server, compare the fingerprint below with your server's before you trust the new one.")
+            String(
+                localized:
+                    "The certificate of \(host) is different from the one you trusted. If you changed it on your server, compare the fingerprint below with your server's before you trust the new one."
+            )
         }
     }
 

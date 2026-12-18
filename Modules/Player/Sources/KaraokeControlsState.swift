@@ -234,7 +234,10 @@ public final class KaraokeControlsState {
     /// Reacts to a loading or separation failure without altering transport state, and opens the sliders a tap
     /// asked for once the model is ready.
     public func modelStateDidChange() {
-        if isOn && modelState == .failed { fail(); return }
+        if isOn && modelState == .failed {
+            fail()
+            return
+        }
         if isOn, modelState == .ready, let expanded = opensWhenReady {
             opensWhenReady = nil
             showsSliders = true
@@ -244,8 +247,14 @@ public final class KaraokeControlsState {
     }
 
     private func activate(expanded: Bool) {
-        guard modelState != .failed else { fail(); return }
-        guard isOn || !needsConnection else { fail(needsConnection: true); return }
+        guard modelState != .failed else {
+            fail()
+            return
+        }
+        guard isOn || !needsConnection else {
+            fail(needsConnection: true)
+            return
+        }
         showsFailure = false
         failureNeedsConnection = false
         failureTask?.cancel()

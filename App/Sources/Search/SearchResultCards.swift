@@ -1,6 +1,6 @@
-import SongbirdModels
 import DesignSystem
 import ServerKit
+import SongbirdModels
 import SwiftUI
 
 struct SearchSongRow: View {
@@ -19,10 +19,12 @@ struct SearchSongRow: View {
             }
             .buttonStyle(.plain)
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel([
-                MediaTitleFormatting.song(song.track.title),
-                song.isExplicit == true ? String(localized: "Explicit") : nil, subtitle,
-            ].compactMap { $0 }.joined(separator: ", "))
+            .accessibilityLabel(
+                [
+                    MediaTitleFormatting.song(song.track.title),
+                    song.isExplicit == true ? String(localized: "Explicit") : nil, subtitle,
+                ].compactMap { $0 }.joined(separator: ", ")
+            )
             .accessibilityHint("Play song")
             .modifier(LovedSongMark(song: song, gutterWidth: 18))
             .songContextMenu(song, swipes: [])
@@ -163,7 +165,8 @@ struct SearchTopResult: View {
 
     var body: some View {
         SearchArtworkCard(artworkURL: hit.searchArtworkURL, previewPalette: previewPalette) { foreground in
-            let layout = dynamicTypeSize.isAccessibilitySize
+            let layout =
+                dynamicTypeSize.isAccessibilitySize
                 ? AnyLayout(VStackLayout(alignment: .leading, spacing: 14))
                 : AnyLayout(HStackLayout(spacing: 14))
             layout {
@@ -196,8 +199,11 @@ struct SearchTopResult: View {
                 .buttonStyle(.plain)
                 Button(action: play) {
                     Group {
-                        if isLoading { LoadingDots(size: .small, color: .black) }
-                        else { Image(systemName: "play.fill").font(.body) }
+                        if isLoading {
+                            LoadingDots(size: .small, color: .black)
+                        } else {
+                            Image(systemName: "play.fill").font(.body)
+                        }
                     }
                     .foregroundStyle(.black)
                     .frame(width: 44, height: 44)
@@ -230,8 +236,14 @@ private struct SearchOriginLine: View {
 
     var body: some View {
         ViewThatFits(in: .horizontal) {
-            HStack(spacing: 5) { source; linked }.fixedSize()
-            VStack(alignment: .leading, spacing: 5) { source; linked }
+            HStack(spacing: 5) {
+                source
+                linked
+            }.fixedSize()
+            VStack(alignment: .leading, spacing: 5) {
+                source
+                linked
+            }
         }
         .font(.footnote)
         .foregroundStyle(foreground.opacity(0.7))
@@ -240,8 +252,11 @@ private struct SearchOriginLine: View {
     private var source: some View {
         HStack(spacing: 5) {
             if let origin { SongProviderIcon(provider: origin.provider, size: 14) }
-            Text(hit.searchIsLibrary ? String(localized: "Your library") : origin?.provider.name ?? hit.displaySearchSubtitle)
-                .fixedSize(horizontal: false, vertical: true)
+            Text(
+                hit.searchIsLibrary
+                    ? String(localized: "Your library") : origin?.provider.name ?? hit.displaySearchSubtitle
+            )
+            .fixedSize(horizontal: false, vertical: true)
         }
     }
 
@@ -356,7 +371,8 @@ extension SearchHit {
 
     func searchSourceLabel(_ origin: SearchResultOrigin?) -> String {
         guard let origin else { return "" }
-        let source = searchIsLibrary ? String(localized: "Your library") : String(localized: "From \(origin.provider.name)")
+        let source =
+            searchIsLibrary ? String(localized: "Your library") : String(localized: "From \(origin.provider.name)")
         guard !origin.alsoOn.isEmpty else { return source }
         let linked = ListFormatter.localizedString(byJoining: origin.alsoOn.map(\.name))
         return String(localized: "\(source), also on \(linked)")

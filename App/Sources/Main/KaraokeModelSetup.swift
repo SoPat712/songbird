@@ -1,7 +1,7 @@
+import CoreML
 import Foundation
 import Player
 import ServerKit
-import CoreML
 
 enum KaraokeModelSetup {
     struct Configuration: Sendable {
@@ -56,9 +56,11 @@ enum KaraokeModelSetup {
     #if DEBUG
     private static func handLoaded() -> HandLoaded? {
         let files = FileManager.default
-        guard let documents = try? files.url(
-            for: .documentDirectory, in: .userDomainMask, appropriateFor: nil, create: false
-        ) else { return nil }
+        guard
+            let documents = try? files.url(
+                for: .documentDirectory, in: .userDomainMask, appropriateFor: nil, create: false
+            )
+        else { return nil }
         let source = debugSource(in: documents).url
         guard files.fileExists(atPath: source.path(percentEncoded: false)) else { return nil }
         let vocals = documents.appending(path: "StemsVocals/HTDemucsCore.mlpackage", directoryHint: .isDirectory)
@@ -67,7 +69,9 @@ enum KaraokeModelSetup {
             let keys: [URLResourceKey] = [.isRegularFileKey, .fileSizeKey]
             guard let enumerator = files.enumerator(at: package, includingPropertiesForKeys: keys) else { continue }
             for case let file as URL in enumerator {
-                guard let values = try? file.resourceValues(forKeys: Set(keys)), values.isRegularFile == true else { continue }
+                guard let values = try? file.resourceValues(forKeys: Set(keys)), values.isRegularFile == true else {
+                    continue
+                }
                 bytes += Int64(values.fileSize ?? 0)
             }
         }
@@ -83,24 +87,31 @@ enum KaraokeModelSetup {
         let sixSources = documents.appending(path: "Stems6/HTDemucsCore.mlpackage", directoryHint: .isDirectory)
         let neuralEngine = documents.appending(path: "StemsANE/HTDemucsCore.mlpackage", directoryHint: .isDirectory)
         let chooses = !ProcessInfo.processInfo.arguments.contains("-SongbirdDebugStemsFolder")
-        let usesSixSources = chooses && ProcessInfo.processInfo.arguments.contains("-SongbirdDebugSixStems")
+        let usesSixSources =
+            chooses && ProcessInfo.processInfo.arguments.contains("-SongbirdDebugSixStems")
             && files.fileExists(atPath: sixSources.path(percentEncoded: false))
-        let url = usesSixSources ? sixSources
-            : chooses && files.fileExists(atPath: neuralEngine.path(percentEncoded: false)) ? neuralEngine
-            : DebugStemsModel.sourceURL(in: documents)
+        let url =
+            usesSixSources
+            ? sixSources
+            : chooses && files.fileExists(atPath: neuralEngine.path(percentEncoded: false))
+                ? neuralEngine
+                : DebugStemsModel.sourceURL(in: documents)
         return (url, usesSixSources)
     }
 
     private static func prepareDebugModel() -> Configuration {
         let files = FileManager.default
-        guard let documents = try? files.url(
-            for: .documentDirectory, in: .userDomainMask, appropriateFor: nil, create: false
-        ) else { return .unavailable }
+        guard
+            let documents = try? files.url(
+                for: .documentDirectory, in: .userDomainMask, appropriateFor: nil, create: false
+            )
+        else { return .unavailable }
         let (sourceURL, usesSixSources) = debugSource(in: documents)
         guard files.fileExists(atPath: sourceURL.path(percentEncoded: false)) else { return .unavailable }
         // `Documents/StemsVocals` holds htdemucs_ft's vocals specialist; karaoke takes its vocals.
         let vocals = documents.appending(path: "StemsVocals/HTDemucsCore.mlpackage", directoryHint: .isDirectory)
-        let vocalsURL = files.fileExists(atPath: vocals.path(percentEncoded: false)) ? try? compiledURL(from: vocals) : nil
+        let vocalsURL =
+            files.fileExists(atPath: vocals.path(percentEncoded: false)) ? try? compiledURL(from: vocals) : nil
         do {
             let compiled = try compiledURL(from: sourceURL)
             removeUnusedCompiledModels(keeping: [compiled, vocalsURL].compactMap { $0 })
@@ -118,9 +129,11 @@ enum KaraokeModelSetup {
     /// Compiled copies of models no longer in Documents, or from earlier installs, are about 100 MB each.
     private static func removeUnusedCompiledModels(keeping used: [URL]) {
         let files = FileManager.default
-        guard let support = try? files.url(
-            for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: false
-        ) else { return }
+        guard
+            let support = try? files.url(
+                for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: false
+            )
+        else { return }
         let root = support.appending(path: "KaraokeModels", directoryHint: .isDirectory)
         let keep = Set(used.map { $0.deletingLastPathComponent().standardizedFileURL.lastPathComponent })
         for folder in (try? files.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)) ?? []
@@ -137,10 +150,12 @@ enum KaraokeModelSetup {
         // Named after the model's Documents folder ("StemsANE", "StemsVocals"): the full path changes with every
         // install, so a key from it compiled the model again each time and left the old copy behind.
         let directory = support.appending(
-            path: "KaraokeModels/\(sourceURL.deletingLastPathComponent().lastPathComponent)", directoryHint: .isDirectory
+            path: "KaraokeModels/\(sourceURL.deletingLastPathComponent().lastPathComponent)",
+            directoryHint: .isDirectory
         )
         let specification = sourceURL.appending(path: "Data/com.apple.CoreML/model.mlmodel")
-        let modified = try files.attributesOfItem(atPath: specification.path(percentEncoded: false))[.modificationDate]
+        let modified =
+            try files.attributesOfItem(atPath: specification.path(percentEncoded: false))[.modificationDate]
             as? Date ?? .distantPast
         let destination = directory.appending(
             path: "HTDemucsCore-\(modified.timeIntervalSince1970).mlmodelc", directoryHint: .isDirectory

@@ -1,6 +1,6 @@
-import SongbirdModels
 import Foundation
 import PlaybackEngine
+import SongbirdModels
 
 /// A song kept on this iPhone from listening, which On this iPhone lists beside downloads.
 public struct SongCacheItem: Sendable, Equatable {
@@ -133,7 +133,8 @@ public actor SongCache {
     /// Drops songs whose files the system removed while the app was away (it empties Caches when space runs low).
     public func pruneMissing() async {
         await prepare()
-        for (key, entry) in entries where !FileManager.default.fileExists(atPath: entry.file.path(percentEncoded: false)) {
+        for (key, entry) in entries
+        where !FileManager.default.fileExists(atPath: entry.file.path(percentEncoded: false)) {
             remove(key)
         }
     }
@@ -154,9 +155,11 @@ public actor SongCache {
         let staged = directory.appending(path: ".incoming", directoryHint: .isDirectory)
             .appending(path: UUID().uuidString)
         do {
-            try FileManager.default.createDirectory(at: staged.deletingLastPathComponent(), withIntermediateDirectories: true)
-            do { try FileManager.default.linkItem(at: file, to: staged) }
-            catch { try FileManager.default.copyItem(at: file, to: staged) }
+            try FileManager.default.createDirectory(
+                at: staged.deletingLastPathComponent(), withIntermediateDirectories: true)
+            do { try FileManager.default.linkItem(at: file, to: staged) } catch {
+                try FileManager.default.copyItem(at: file, to: staged)
+            }
             return staged
         } catch {
             try? FileManager.default.removeItem(at: staged)
@@ -178,11 +181,11 @@ public actor SongCache {
         }
         let destination = key.file(in: directory, container: container)
         do {
-            try FileManager.default.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try FileManager.default.createDirectory(
+                at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
             if let previous = entries[key]?.file { try? FileManager.default.removeItem(at: previous) }
             try? FileManager.default.removeItem(at: destination)
-            do { try FileManager.default.moveItem(at: file, to: destination) }
-            catch {
+            do { try FileManager.default.moveItem(at: file, to: destination) } catch {
                 try FileManager.default.copyItem(at: file, to: destination)
                 try? FileManager.default.removeItem(at: file)
             }
@@ -245,12 +248,14 @@ public actor SongCache {
         await prepare()
         retainedAccounts = accountIds
         for key in entries.keys where !accountIds.contains(key.accountId) { remove(key) }
-        let folders = (try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)) ?? []
+        let folders =
+            (try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)) ?? []
         for folder in folders {
             guard let id = UUID(uuidString: folder.lastPathComponent), !accountIds.contains(id) else { continue }
             try? FileManager.default.removeItem(at: folder)
         }
-        let trackFolders = (try? FileManager.default.contentsOfDirectory(at: tracksDirectory, includingPropertiesForKeys: nil)) ?? []
+        let trackFolders =
+            (try? FileManager.default.contentsOfDirectory(at: tracksDirectory, includingPropertiesForKeys: nil)) ?? []
         for folder in trackFolders {
             guard let id = UUID(uuidString: folder.lastPathComponent), !accountIds.contains(id) else { continue }
             try? FileManager.default.removeItem(at: folder)
@@ -294,7 +299,9 @@ public actor SongCache {
         let limit = limit()
         guard limit != .off else { return }
         let playing = Set(entries.keys.filter { $0.itemId == playingItem })
-        let candidates = entries.map { CacheEviction.Entry(id: $0.key, bytes: $0.value.bytes, lastUsed: $0.value.lastPlayed) }
+        let candidates = entries.map {
+            CacheEviction.Entry(id: $0.key, bytes: $0.value.bytes, lastUsed: $0.value.lastPlayed)
+        }
         for key in CacheEviction.victims(candidates, fittingIn: limit.bytes, keeping: playing) { remove(key) }
     }
 
@@ -303,7 +310,9 @@ public actor SongCache {
         try? FileManager.default.removeItem(at: entry.file)
         announceChange()
         // The details go with the song's last variant.
-        guard !entries.keys.contains(where: { $0.accountId == key.accountId && $0.itemId == key.itemId }) else { return }
+        guard !entries.keys.contains(where: { $0.accountId == key.accountId && $0.itemId == key.itemId }) else {
+            return
+        }
         trackRecords[TrackRecordKey(accountId: key.accountId, itemId: key.itemId)] = nil
         try? FileManager.default.removeItem(at: trackFile(accountId: key.accountId, itemId: key.itemId))
     }
@@ -314,7 +323,8 @@ public actor SongCache {
     private var tracksDirectory: URL { directory.appending(path: ".tracks", directoryHint: .isDirectory) }
 
     private func trackFile(accountId: UUID, itemId: String) -> URL {
-        SongCacheKey(accountId: accountId, itemId: itemId, variant: .original).file(in: tracksDirectory, container: "json")
+        SongCacheKey(accountId: accountId, itemId: itemId, variant: .original).file(
+            in: tracksDirectory, container: "json")
     }
 
     private func saveTrack(_ track: PlayableTrack, accountId: UUID) {
@@ -322,7 +332,8 @@ public actor SongCache {
         guard trackRecords[record] != track else { return }
         let file = trackFile(accountId: accountId, itemId: track.id)
         do {
-            try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try FileManager.default.createDirectory(
+                at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
             try JSONEncoder().encode(track).write(to: file, options: .atomic)
             trackRecords[record] = track
         } catch {
@@ -334,7 +345,8 @@ public actor SongCache {
         let record = TrackRecordKey(accountId: accountId, itemId: itemId)
         if let known = trackRecords[record] { return known }
         guard let data = try? Data(contentsOf: trackFile(accountId: accountId, itemId: itemId)),
-              let track = try? JSONDecoder().decode(PlayableTrack.self, from: data), track.id == itemId else { return nil }
+            let track = try? JSONDecoder().decode(PlayableTrack.self, from: data), track.id == itemId
+        else { return nil }
         trackRecords[record] = track
         return track
     }
@@ -349,7 +361,9 @@ public actor SongCache {
         for folder in folders where UUID(uuidString: folder.lastPathComponent) != nil {
             let files = (try? manager.contentsOfDirectory(at: folder, includingPropertiesForKeys: Array(keys))) ?? []
             for file in files {
-                guard let values = try? file.resourceValues(forKeys: keys), values.isRegularFile == true else { continue }
+                guard let values = try? file.resourceValues(forKeys: keys), values.isRegularFile == true else {
+                    continue
+                }
                 guard let key = SongCacheKey(file: file), entries[key] == nil else {
                     try? manager.removeItem(at: file)
                     continue

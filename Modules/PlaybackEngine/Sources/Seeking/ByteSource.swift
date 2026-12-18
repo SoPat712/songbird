@@ -57,9 +57,10 @@ final class SeekingByteSlice: ByteSource {
         }
         guard copied < wanted else { return copied }
         let suffixOffset = start + offset + Int64(copied) - headerCount
-        return copied + (try source.read(
-            into: buffer.advanced(by: copied), offset: suffixOffset, count: wanted - copied
-        ))
+        return copied
+            + (try source.read(
+                into: buffer.advanced(by: copied), offset: suffixOffset, count: wanted - copied
+            ))
     }
 }
 

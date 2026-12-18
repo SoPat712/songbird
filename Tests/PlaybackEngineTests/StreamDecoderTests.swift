@@ -1,8 +1,9 @@
-import AudioToolbox
 import AVFAudio
+import AudioToolbox
 import Foundation
-@testable import PlaybackEngine
 import Testing
+
+@testable import PlaybackEngine
 
 /// Encodes a known tone, streams it through `StreamCache` and decodes it with `StreamDecoder`.
 /// Exact frame counts are the gapless requirement: no encoder delay or padding may survive.
@@ -46,9 +47,11 @@ struct StreamDecoderTests {
     }
 
     static func encodedTone(_ codec: Codec) throws -> Data {
-        let url = FileManager.default.temporaryDirectory.appending(path: "tone-\(UUID().uuidString).\(codec.fileExtension)")
+        let url = FileManager.default.temporaryDirectory.appending(
+            path: "tone-\(UUID().uuidString).\(codec.fileExtension)")
         defer { try? FileManager.default.removeItem(at: url) }
-        let file = try AVAudioFile(forWriting: url, settings: codec.settings, commonFormat: .pcmFormatFloat32, interleaved: false)
+        let file = try AVAudioFile(
+            forWriting: url, settings: codec.settings, commonFormat: .pcmFormatFloat32, interleaved: false)
         let format = file.processingFormat
         let buffer = try #require(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: frameCount))
         buffer.frameLength = frameCount
@@ -67,18 +70,21 @@ struct StreamDecoderTests {
     /// real rips do. Apple's FLAC encoder writes none, and without one Core Audio seeks by
     /// scanning from the start, which needs every byte before the seek point.
     static func referenceFLAC() throws -> Data {
-        let fixture = URL(filePath: #filePath).deletingLastPathComponent().appending(path: "Fixtures/tone-seektable.flac")
+        let fixture = URL(filePath: #filePath).deletingLastPathComponent().appending(
+            path: "Fixtures/tone-seektable.flac")
         return try Data(contentsOf: fixture)
     }
 
-    private func decoder(for codec: Codec, stallAfter: Int? = nil) throws -> (StreamDecoder, StreamCache, Data, String) {
+    private func decoder(for codec: Codec, stallAfter: Int? = nil) throws -> (StreamDecoder, StreamCache, Data, String)
+    {
         let data = codec == .flac && stallAfter != nil ? try Self.referenceFLAC() : try Self.encodedTone(codec)
         let path = "/Audio/\(codec.rawValue)-\(UUID().uuidString)/stream"
         // A gap a seek skips stays empty, so the test sees what the seek itself fetched.
         let url = RangeServer.register(data, path: path, stallAfter: stallAfter, holdsFills: stallAfter != nil)
         let cache = try StreamCache(url: url, configuration: RangeServer.configuration, jumpDistance: 16 * 1024)
         cache.start()
-        let decoder = try StreamDecoder(cache: cache, typeHint: StreamDecoder.typeHint(forContainer: codec.fileExtension))
+        let decoder = try StreamDecoder(
+            cache: cache, typeHint: StreamDecoder.typeHint(forContainer: codec.fileExtension))
         return (decoder, cache, data, path)
     }
 
@@ -122,7 +128,8 @@ struct StreamDecoderTests {
         #expect(worst < 1e-3, "samples after the seek differ by \(worst)")
 
         #expect(RangeServer.requestedOffsets(path).count >= 2, "seeking should start a range request")
-        #expect(cache.downloadedCount < Int64(data.count), "the bytes between 48 KB and the seek point stay undownloaded")
+        #expect(
+            cache.downloadedCount < Int64(data.count), "the bytes between 48 KB and the seek point stay undownloaded")
     }
 
     @Test func byteRangesMergeAndMeasure() {

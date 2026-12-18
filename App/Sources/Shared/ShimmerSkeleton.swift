@@ -35,7 +35,9 @@ struct ShimmerSkeleton: View {
             }
             if layout == .grid {
                 LazyVGrid(
-                    columns: Array(repeating: GridItem(.flexible(), spacing: AlbumGrid.columnSpacing), count: dynamicTypeSize.isAccessibilitySize ? 1 : 2),
+                    columns: Array(
+                        repeating: GridItem(.flexible(), spacing: AlbumGrid.columnSpacing),
+                        count: dynamicTypeSize.isAccessibilitySize ? 1 : 2),
                     alignment: .leading, spacing: AlbumGrid.rowSpacing
                 ) {
                     ForEach(0..<count, id: \.self) { index in
@@ -156,11 +158,13 @@ private struct ShimmerModifier: ViewModifier {
                         // past the edges, so each sweep fades in from nothing and the loop restarts unseen; a
                         // tall list's tilted band used to start already over the rows and pop in.
                         let reach = (band * cos(tilt.radians) + length * sin(tilt.radians)) / 2
-                        LinearGradient(stops: Self.softBand(peak: colorScheme == .dark ? 0.16 : 0.5),
-                                       startPoint: .leading, endPoint: .trailing)
-                            .frame(width: band, height: length)
-                            .rotationEffect(tilt)
-                            .position(x: animating ? size.width + reach : -reach, y: size.height / 2)
+                        LinearGradient(
+                            stops: Self.softBand(peak: colorScheme == .dark ? 0.16 : 0.5),
+                            startPoint: .leading, endPoint: .trailing
+                        )
+                        .frame(width: band, height: length)
+                        .rotationEffect(tilt)
+                        .position(x: animating ? size.width + reach : -reach, y: size.height / 2)
                     }
                     .mask(content)
                     .allowsHitTesting(false)

@@ -1,9 +1,10 @@
-import SongbirdModels
 import Foundation
 import LyricsKit
 import PlaybackEngine
-@testable import ServerKit
+import SongbirdModels
 import Testing
+
+@testable import ServerKit
 
 struct LyricsPrefetchTargetTests {
     @Test func followsListenerContextAndAutoplayPriority() throws {
@@ -111,7 +112,8 @@ struct LyricsPrefetcherTests {
         let prefetcher = makePrefetcher(probe)
         prefetcher.networkChanged(online: true, cellular: false, constrained: false)
         for policy in [(playing: false, offline: false), (playing: true, offline: true)] {
-            prefetcher.update(request(queue(), playing: policy.playing, offline: policy.offline), connection: connection)
+            prefetcher.update(
+                request(queue(), playing: policy.playing, offline: policy.offline), connection: connection)
             #expect(prefetcher.prefetchTask == nil)
         }
         #expect(probe.calls.isEmpty)
@@ -257,10 +259,11 @@ struct LyricsPrefetcherTests {
         let revision = prefetcher.revision
         probe.value = LyricsParser.lrc("[00:01]Updated lyrics")
 
-        prefetcher.receive(.lyricsUpdated(
-            itemId: "song",
-            revision: AllstarrLyricsRevision(personal: .init(id: "same-source", revision: 2), household: nil)
-        ))
+        prefetcher.receive(
+            .lyricsUpdated(
+                itemId: "song",
+                revision: AllstarrLyricsRevision(personal: .init(id: "same-source", revision: 2), household: nil)
+            ))
         let invalidated = prefetcher.cachedLyrics(itemId: "song", allstarrRich: true, selection: selection)
         #expect(invalidated == nil)
         #expect(prefetcher.revision != revision)
@@ -272,14 +275,14 @@ struct LyricsPrefetcherTests {
 
     @Test(arguments: [
         AllstarrEvent.lyricsUpdated(itemId: "song", revision: .init(personal: nil, household: nil)),
-        .matchUpdated(itemId: "song", state: "matched")
+        .matchUpdated(itemId: "song", state: "matched"),
     ])
     func itemUpdatesEvictEveryRouteAndSelectionWhilePreservingOtherItems(event: AllstarrEvent) async throws {
         let probe = LyricsPrefetchProbe()
         let prefetcher = makePrefetcher(probe)
         prefetcher.use(accountId: accountId, connection: connection)
         let selections: [AllstarrLyricsChosen?] = [
-            nil, .init(sourceId: "first", layer: "personal"), .init(sourceId: "second", layer: "household")
+            nil, .init(sourceId: "first", layer: "personal"), .init(sourceId: "second", layer: "household"),
         ]
         for rich in [false, true] {
             for selection in selections {
@@ -308,7 +311,7 @@ struct LyricsPrefetcherTests {
         let revision = prefetcher.revision
         let unrelated: [AllstarrEvent] = [
             .keepUpdated(itemId: "song", state: .kept, progress: nil),
-            .mixUpdated(mixId: "mix"), .releasesUpdated(count: 1), .playbackUpdated(itemId: "song")
+            .mixUpdated(mixId: "mix"), .releasesUpdated(count: 1), .playbackUpdated(itemId: "song"),
         ]
         for event in unrelated { prefetcher.receive(event) }
 
@@ -336,7 +339,7 @@ struct LyricsPrefetcherTests {
 
     @Test(arguments: [
         AllstarrEvent.lyricsUpdated(itemId: "next", revision: .init(personal: nil, household: nil)),
-        .matchUpdated(itemId: "next", state: "matched"), .resync
+        .matchUpdated(itemId: "next", state: "matched"), .resync,
     ])
     func invalidationWarmsTheSameUpcomingOccurrenceAgain(event: AllstarrEvent) async throws {
         let probe = LyricsPrefetchProbe()
@@ -377,7 +380,7 @@ struct LyricsPrefetcherTests {
 
     @Test(arguments: [
         AllstarrEvent.lyricsUpdated(itemId: "song", revision: .init(personal: nil, household: nil)),
-        .matchUpdated(itemId: "song", state: "matched")
+        .matchUpdated(itemId: "song", state: "matched"),
     ])
     func invalidationRejectsLateResultsWithoutReplacingANewerLoad(event: AllstarrEvent) async throws {
         let started = LyricsPrefetchGate()
@@ -456,14 +459,16 @@ struct LyricsPrefetcherTests {
 
     private let accountId = UUID()
     private var connection: JellyfinConnection {
-        JellyfinConnection(baseURL: URL(string: "https://music.example.test")!, authorization: "test-token",
-                           deviceId: "device", userId: "user", isAllstarr: true)
+        JellyfinConnection(
+            baseURL: URL(string: "https://music.example.test")!, authorization: "test-token",
+            deviceId: "device", userId: "user", isAllstarr: true)
     }
 
     private func makePrefetcher(_ probe: LyricsPrefetchProbe) -> LyricsPrefetcher {
-        LyricsPrefetcher(loader: { connection, itemId, rich in
-            try await probe.load(connection: connection, itemId: itemId, rich: rich)
-        }, delay: .zero)
+        LyricsPrefetcher(
+            loader: { connection, itemId, rich in
+                try await probe.load(connection: connection, itemId: itemId, rich: rich)
+            }, delay: .zero)
     }
 
     private func request(
@@ -515,9 +520,11 @@ private final class LyricsPrefetchProbe {
     private let honorsCancellation: Bool
     private let blocksFirstLoadOnly: Bool
 
-    init(started: LyricsPrefetchGate? = nil, release: LyricsPrefetchGate? = nil,
-         cancelled: LyricsPrefetchGate? = nil, honorsCancellation: Bool = true,
-         blocksFirstLoadOnly: Bool = false) {
+    init(
+        started: LyricsPrefetchGate? = nil, release: LyricsPrefetchGate? = nil,
+        cancelled: LyricsPrefetchGate? = nil, honorsCancellation: Bool = true,
+        blocksFirstLoadOnly: Bool = false
+    ) {
         self.started = started
         self.release = release
         self.cancelled = cancelled

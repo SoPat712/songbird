@@ -1,8 +1,8 @@
-import SongbirdModels
 import DesignSystem
 import Observation
 import Player
 import ServerKit
+import SongbirdModels
 import SwiftUI
 
 /// The Library categories, pinned playlists and newest albums on the server.
@@ -149,7 +149,8 @@ struct LibraryLandingContent: View {
                 NavigationLink {
                     GenresView()
                 } label: {
-                    LibraryCategoryRow(title: String(localized: "Genres"), symbol: "guitars", count: nil, isLoading: false)
+                    LibraryCategoryRow(
+                        title: String(localized: "Genres"), symbol: "guitars", count: nil, isLoading: false)
                 }
                 .accessibilityLabel("Genres")
             }
@@ -164,7 +165,10 @@ struct LibraryLandingContent: View {
             .accessibilityLabel(categoryLabel(String(localized: "Favorites"), count: counts.savedSongs))
             .contextMenu {
                 if canPin {
-                    Button(isFavoritesPinned ? String(localized: "Unpin") : String(localized: "Pin to Top"), systemImage: isFavoritesPinned ? "pin.slash" : "pin") {
+                    Button(
+                        isFavoritesPinned ? String(localized: "Unpin") : String(localized: "Pin to Top"),
+                        systemImage: isFavoritesPinned ? "pin.slash" : "pin"
+                    ) {
                         pinFavorites(!isFavoritesPinned)
                     }
                 }
@@ -218,8 +222,12 @@ struct LibraryLandingContent: View {
                                 }
                                 .buttonStyle(.plain)
                                 .albumContextMenu(album)
-                                .accessibilityLabel("\(MediaTitleFormatting.album(album.title)), \(MediaTitleFormatting.artist(album.artist))")
-                                .offlineDimmed(onPhone.map { !$0.holds(album: album) } ?? false, opening: AnyHashable(album))
+                                .accessibilityLabel(
+                                    "\(MediaTitleFormatting.album(album.title)), \(MediaTitleFormatting.artist(album.artist))"
+                                )
+                                .offlineDimmed(
+                                    onPhone.map { !$0.holds(album: album) } ?? false, opening: AnyHashable(album)
+                                )
                                 .revealSlot(slots[album.id])
                             }
                         }
@@ -305,7 +313,8 @@ private struct LibraryCategoryRow: View {
     @ScaledMetric(relativeTo: .body) private var chevronSize = 14
 
     var body: some View {
-        let layout = dynamicTypeSize.isAccessibilitySize
+        let layout =
+            dynamicTypeSize.isAccessibilitySize
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6))
             : AnyLayout(HStackLayout(spacing: 14))
 
@@ -443,7 +452,9 @@ final class LibraryLandingModel {
         guard preparedSource != source else { return }
         let preparation = generation
         if !hasPresentedContent, let accountID = source.accountID,
-           let snapshot = await ResponseCache.shared.load(LibraryOverviewSnapshot.self, accountID: accountID, key: "library") {
+            let snapshot = await ResponseCache.shared.load(
+                LibraryOverviewSnapshot.self, accountID: accountID, key: "library")
+        {
             guard generation == preparation, self.source == source, !Task.isCancelled else { return }
             if !hasPresentedContent {
                 cached = snapshot
@@ -519,10 +530,11 @@ final class LibraryLandingModel {
         fetchTask = nil
         requestID = nil
         if !hasCachedSnapshot,
-           let saved = await SavedPages.snapshot(
-               LibraryOverviewSnapshot.self, accountID: source.accountID,
-               key: SavedPages.key("library", libraries: source.musicLibraryIDs)
-           ).value {
+            let saved = await SavedPages.snapshot(
+                LibraryOverviewSnapshot.self, accountID: source.accountID,
+                key: SavedPages.key("library", libraries: source.musicLibraryIDs)
+            ).value
+        {
             guard self.source == source, !Task.isCancelled else { return }
             cached = saved
             applySnapshot()
@@ -565,7 +577,8 @@ private struct LibraryLandingPreview: View {
     var body: some View {
         NavigationStack {
             LibraryLandingContent(
-                counts: LibraryCategoryCounts(songs: 7_209, albums: 1_111, playlists: 78, artists: 312, savedSongs: 240),
+                counts: LibraryCategoryCounts(
+                    songs: 7_209, albums: 1_111, playlists: 78, artists: 312, savedSongs: 240),
                 downloadedSongs: 56,
                 pins: [
                     .favorites,

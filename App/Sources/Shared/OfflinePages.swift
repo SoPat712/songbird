@@ -28,7 +28,8 @@ enum OfflinePages {
     /// loads by itself once it answers. In Offline mode nothing is asked.
     static func lookForServer(accounts: AccountManager, downloads: DownloadManager = .shared) async {
         guard let accountID = accounts.currentAccountId, downloads.accountId == accountID,
-              !downloads.settings.offlineMode, !OfflineModeMemory.shared.isOn(for: accountID) else { return }
+            !downloads.settings.offlineMode, !OfflineModeMemory.shared.isOn(for: accountID)
+        else { return }
         await downloads.refresh()
     }
 
@@ -80,7 +81,9 @@ final class OnPhoneLibrary {
     /// nothing was saved for it, as for an album downloaded from a list without ever being opened.
     func album(id: String, accountID: UUID?) -> AlbumDetail? {
         let songs = tracks(accountID: accountID).filter { $0.albumId == id }.sorted {
-            ($0.discNumber ?? 1, $0.trackNumber ?? .max, $0.title) < ($1.discNumber ?? 1, $1.trackNumber ?? .max, $1.title)
+            ($0.discNumber ?? 1, $0.trackNumber ?? .max, $0.title) < (
+                $1.discNumber ?? 1, $1.trackNumber ?? .max, $1.title
+            )
         }
         guard let first = songs.first else { return nil }
         let summary = AlbumSummary(
@@ -176,15 +179,18 @@ final class OnPhoneLibrary {
         id: String, summary: PlaylistSummary?, accountID: UUID?, downloads: DownloadManager = .shared
     ) -> PlaylistDetail? {
         guard let accountID, downloads.accountId == accountID,
-              let collection = downloads.collections.first(where: { $0.kind == .playlist && $0.itemId == id }) else {
+            let collection = downloads.collections.first(where: { $0.kind == .playlist && $0.itemId == id })
+        else {
             return nil
         }
         let songs = collection.tracks
         guard !songs.isEmpty else { return nil }
-        let summary = summary ?? PlaylistSummary(
-            id: id, name: collection.title, songCount: songs.count,
-            duration: songs.reduce(0) { $0 + ($1.duration ?? 0) }, artworkURL: collection.artworkURL
-        )
+        let summary =
+            summary
+            ?? PlaylistSummary(
+                id: id, name: collection.title, songCount: songs.count,
+                duration: songs.reduce(0) { $0 + ($1.duration ?? 0) }, artworkURL: collection.artworkURL
+            )
         // A download doesn't keep each entry's own id. The song's place stands in for it: nothing is moved or
         // removed offline, and the same song may be in a playlist twice.
         let entries = songs.enumerated().map {
@@ -214,7 +220,8 @@ final class OnPhoneLibrary {
         let whole = collections.compactMap { collection -> OnPhoneCollection? in
             switch collection.kind {
             case .album: return OnPhoneCollection(kind: .album, id: collection.itemId, songIDs: collection.itemIds)
-            case .playlist: return OnPhoneCollection(kind: .playlist, id: collection.itemId, songIDs: collection.itemIds)
+            case .playlist:
+                return OnPhoneCollection(kind: .playlist, id: collection.itemId, songIDs: collection.itemIds)
             // Loose songs and favorites are counted song by song.
             default: return nil
             }
@@ -288,7 +295,9 @@ private struct OfflineDimming: ViewModifier {
             .overlay {
                 // Over the tile, which is off: the tap opens the page and nothing else of the tile answers.
                 if isUnavailable, let opens {
-                    Button { opens() } label: {
+                    Button {
+                        opens()
+                    } label: {
                         Color.clear.contentShape(.rect)
                     }
                     .buttonStyle(.plain)

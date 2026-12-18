@@ -70,7 +70,9 @@ struct LowDataSettingsRows: View {
         if model.isOn {
             SettingsDivider()
             Menu {
-                Picker("Quality in low data mode", selection: Binding(get: { model.quality }, set: { model.quality = $0 })) {
+                Picker(
+                    "Quality in low data mode", selection: Binding(get: { model.quality }, set: { model.quality = $0 })
+                ) {
                     ForEach(LowDataModel.qualities, id: \.self) { quality in
                         Text(SettingsFormatting.qualityDescription(quality)).tag(quality)
                     }

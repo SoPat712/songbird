@@ -1,7 +1,7 @@
-import SongbirdModels
 import CarPlay
 import DesignSystem
 import ServerKit
+import SongbirdModels
 import UIKit
 
 struct CarPlayMixArtwork {
@@ -60,9 +60,11 @@ final class CarPlayArtwork {
         guard !isStopped else { return }
         var batch: [CoverKey] = []
         for row in rows where !row.artwork.isEmpty || row.mixArtwork != nil {
-            let key = row.mixArtwork.map { CoverKey.mix($0.request) }
+            let key =
+                row.mixArtwork.map { CoverKey.mix($0.request) }
                 ?? .artwork(MixPresentation.mosaicCovers(row.artwork))
-            let cached = row.mixArtwork.flatMap { cachedImage(for: $0.request) }
+            let cached =
+                row.mixArtwork.flatMap { cachedImage(for: $0.request) }
                 ?? cachedImage(for: row.artwork)
             if let image = cached {
                 row.item.setImage(image)
@@ -146,7 +148,9 @@ final class CarPlayArtwork {
         }
         let tiles = await withTaskGroup(of: (Int, CGImage?).self) { group in
             for (index, url) in covers.enumerated() {
-                group.addTask { (index, try? await ArtworkPipeline.shared.decodedImage(for: url, pixelSize: pixelSize / 2)) }
+                group.addTask {
+                    (index, try? await ArtworkPipeline.shared.decodedImage(for: url, pixelSize: pixelSize / 2))
+                }
             }
             var tiles = [CGImage?](repeating: nil, count: covers.count)
             for await (index, tile) in group { tiles[index] = tile }
@@ -157,17 +161,19 @@ final class CarPlayArtwork {
 
     private nonisolated static func mosaic(_ tiles: [CGImage?], pixelSize: Int) -> CGImage? {
         guard tiles.contains(where: { $0 != nil }), let space = CGColorSpace(name: CGColorSpace.sRGB),
-              let context = CGContext(
+            let context = CGContext(
                 data: nil, width: pixelSize, height: pixelSize, bitsPerComponent: 8, bytesPerRow: 0,
                 space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
-              ) else { return nil }
+            )
+        else { return nil }
         context.interpolationQuality = .high
         let half = CGFloat(pixelSize) / 2
         for (index, tile) in tiles.enumerated() {
             guard let tile else { continue }
             // Core Graphics counts up from the bottom, so the first cover lands top left.
             let cell = CGRect(x: CGFloat(index % 2) * half, y: index < 2 ? half : 0, width: half, height: half)
-            let width = CGFloat(tile.width), height = CGFloat(tile.height)
+            let width = CGFloat(tile.width)
+            let height = CGFloat(tile.height)
             let fill = max(cell.width / max(1, width), cell.height / max(1, height))
             let drawn = CGRect(
                 x: cell.midX - width * fill / 2, y: cell.midY - height * fill / 2,
@@ -191,7 +197,8 @@ final class CarPlayArtwork {
             UIBezierPath(roundedRect: CGRect(origin: .zero, size: size), cornerRadius: side * 0.12).fill()
             let configuration = UIImage.SymbolConfiguration(pointSize: side * 0.36, weight: .medium)
             if let note = UIImage(systemName: "music.note", withConfiguration: configuration)?
-                .withTintColor(.systemGray, renderingMode: .alwaysOriginal) {
+                .withTintColor(.systemGray, renderingMode: .alwaysOriginal)
+            {
                 note.draw(at: CGPoint(x: (size.width - note.size.width) / 2, y: (size.height - note.size.height) / 2))
             }
         }

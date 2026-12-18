@@ -1,6 +1,7 @@
 import Foundation
-@testable import PlaybackEngine
 import Testing
+
+@testable import PlaybackEngine
 
 struct StreamDecoderFailureTests {
     @Test func aDroppedDownloadSurfacesAsItselfRatherThanACoreAudioStatus() {

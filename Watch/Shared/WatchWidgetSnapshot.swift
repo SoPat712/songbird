@@ -23,6 +23,7 @@ struct WatchWidgetSnapshot: Codable, Equatable, Sendable {
     }
 
     private static var fileURL: URL? {
-        FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroup)?.appendingPathComponent(fileName)
+        FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroup)?.appendingPathComponent(
+            fileName)
     }
 }

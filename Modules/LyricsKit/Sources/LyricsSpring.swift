@@ -38,8 +38,9 @@ public struct LyricsSpring: Sendable {
     /// Moves toward a fixed target for the elapsed frame time, preserving velocity when the target changes.
     public mutating func advance(toward target: Double, elapsed: TimeInterval, feel: Feel) {
         guard target.isFinite, elapsed.isFinite, elapsed > 0,
-              feel.response.isFinite, feel.response > 0,
-              feel.dampingRatio.isFinite, feel.dampingRatio >= 0 else { return }
+            feel.response.isFinite, feel.response > 0,
+            feel.dampingRatio.isFinite, feel.dampingRatio >= 0
+        else { return }
         let frequency = 2 * Double.pi / feel.response
         let damping = feel.dampingRatio
         let displacement = value - target
@@ -54,9 +55,9 @@ public struct LyricsSpring: Sendable {
             let sineCoefficient = (velocity + decay * displacement) / oscillation
             let wave = displacement * cos(phase) + sineCoefficient * sin(phase)
             nextDisplacement = envelope * wave
-            nextVelocity = envelope * (
-                -decay * wave - displacement * oscillation * sin(phase) + sineCoefficient * oscillation * cos(phase)
-            )
+            nextVelocity =
+                envelope
+                * (-decay * wave - displacement * oscillation * sin(phase) + sineCoefficient * oscillation * cos(phase))
         } else if damping == 1 {
             let coefficient = velocity + frequency * displacement
             let envelope = exp(-frequency * elapsed)
@@ -116,7 +117,8 @@ public struct LyricsMotionState: Sendable {
         mutating func advance(toward target: LyricsMotionValues, elapsed: TimeInterval) {
             let previousHeight = height.value
             let heightTarget = min(previousHeight, target.height)
-            self.target = LyricsMotionValues(progress: target.progress, scale: target.scale, height: heightTarget, glow: target.glow)
+            self.target = LyricsMotionValues(
+                progress: target.progress, scale: target.scale, height: heightTarget, glow: target.glow)
             progress.advance(toward: target.progress, elapsed: elapsed, feel: .sweep)
             scale.advance(toward: target.scale, elapsed: elapsed, feel: .size)
             height.advance(toward: heightTarget, elapsed: elapsed, feel: .height)

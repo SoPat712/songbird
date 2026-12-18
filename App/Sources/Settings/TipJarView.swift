@@ -27,8 +27,9 @@ final class TipTransactions {
     }
 
     private func finish(_ verification: VerificationResult<StoreKit.Transaction>) async {
-        guard case let .verified(transaction) = verification,
-              TipJar.productIDs.contains(transaction.productID) else { return }
+        guard case .verified(let transaction) = verification,
+            TipJar.productIDs.contains(transaction.productID)
+        else { return }
         await transaction.finish()
         lastFinishedID = transaction.id
     }
@@ -40,7 +41,9 @@ final class TipTransactions {
 @Observable
 final class TipJar {
     /// Smallest to largest. Create these consumables in App Store Connect with the same ids.
-    static let productIDs = ["me.joshpatra.songbird.tip.small", "me.joshpatra.songbird.tip.medium", "me.joshpatra.songbird.tip.large"]
+    static let productIDs = [
+        "me.joshpatra.songbird.tip.small", "me.joshpatra.songbird.tip.medium", "me.joshpatra.songbird.tip.large",
+    ]
 
     enum Phase: Equatable {
         case loading
@@ -73,8 +76,8 @@ final class TipJar {
         phase = .purchasing(product.id)
         do {
             switch try await product.purchase() {
-            case let .success(verification):
-                if case let .verified(transaction) = verification {
+            case .success(let verification):
+                if case .verified(let transaction) = verification {
                     await transaction.finish()
                     phase = .thanked
                 } else {
@@ -108,10 +111,12 @@ struct TipJarView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 BrowseContentTitle(title: String(localized: "Tip jar"))
-                Text("Songbird is free, with every feature for everyone. If it's become your music app, a tip helps keep it going.")
-                    .font(.body)
-                    .foregroundStyle(.white.opacity(0.8))
-                    .fixedSize(horizontal: false, vertical: true)
+                Text(
+                    "Songbird is free, with every feature for everyone. If it's become your music app, a tip helps keep it going."
+                )
+                .font(.body)
+                .foregroundStyle(.white.opacity(0.8))
+                .fixedSize(horizontal: false, vertical: true)
                 content
             }
             .padding(.horizontal, 16)
@@ -167,7 +172,7 @@ struct TipJarView: View {
                     tipRow(product)
                 }
             }
-            if case let .failed(message) = jar.phase {
+            if case .failed(let message) = jar.phase {
                 Text(message)
                     .font(.footnote)
                     .foregroundStyle(.red)

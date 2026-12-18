@@ -11,7 +11,9 @@ import WidgetKit
 struct LyricsLiveActivity: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: LyricsActivityAttributes.self) { context in
-            LyricsActivityLockScreenView(display: context.display, cover: LyricsActivityArtwork.image(context.state.coverFile))
+            LyricsActivityLockScreenView(
+                display: context.display, cover: LyricsActivityArtwork.image(context.state.coverFile)
+            )
             .activityBackgroundTint(Color.black.opacity(0.45))
             .activitySystemActionForegroundColor(.white)
             .widgetURL(WidgetSharedData.nowPlayingURL)
@@ -49,8 +51,8 @@ struct LyricsLiveActivity: Widget {
     }
 }
 
-private extension ActivityViewContext<LyricsActivityAttributes> {
-    var display: LyricsActivityDisplay {
+extension ActivityViewContext<LyricsActivityAttributes> {
+    fileprivate var display: LyricsActivityDisplay {
         LyricsActivityDisplay(
             title: state.title, artist: state.artist, line: state.line, next: state.next, isBreak: state.isBreak,
             isPlaying: state.isPlaying, isStale: isStale
@@ -67,10 +69,15 @@ enum LyricsActivityArtwork {
     static func image(_ name: String?) -> CGImage? {
         guard let name else { return nil }
         guard let url = LyricsActivityFiles.cover(named: name),
-              let image = UIImage(contentsOfFile: url.path(percentEncoded: false))?.cgImage else {
+            let image = UIImage(contentsOfFile: url.path(percentEncoded: false))?.cgImage
+        else {
             if reported.insert(name).inserted {
-                let exists = LyricsActivityFiles.cover(named: name).map { FileManager.default.fileExists(atPath: $0.path(percentEncoded: false)) }
-                LyricsActivityFiles.log("event=cover-unreadable name=\(name) exists=\(exists.map(String.init) ?? "no folder")", from: "widget")
+                let exists = LyricsActivityFiles.cover(named: name).map {
+                    FileManager.default.fileExists(atPath: $0.path(percentEncoded: false))
+                }
+                LyricsActivityFiles.log(
+                    "event=cover-unreadable name=\(name) exists=\(exists.map(String.init) ?? "no folder")",
+                    from: "widget")
             }
             return nil
         }

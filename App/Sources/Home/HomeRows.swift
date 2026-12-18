@@ -1,5 +1,5 @@
-import SongbirdModels
 import DesignSystem
+import SongbirdModels
 import SwiftUI
 
 struct HomeJumpBackInTile: View {
@@ -80,7 +80,10 @@ struct HomeJumpBackInTile: View {
                 .frame(width: artworkSize, height: artworkSize)
             VStack(alignment: .leading, spacing: 0) {
                 Text(title)
-                    .font(usesTabletLayout ? .system(size: tabletTitleSize, weight: .semibold) : .footnote.weight(.semibold))
+                    .font(
+                        usesTabletLayout
+                            ? .system(size: tabletTitleSize, weight: .semibold) : .footnote.weight(.semibold)
+                    )
                     .foregroundStyle(.primary)
                     .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
                 subtitleLine
@@ -141,7 +144,8 @@ struct HomeJumpBackInTile: View {
     private var detail: String? {
         switch item {
         case .album:
-            HomeFormatting.relativeTime(item.playedAt, now: now, compact: true, locale: locale, calendar: calendar, timeZone: timeZone)
+            HomeFormatting.relativeTime(
+                item.playedAt, now: now, compact: true, locale: locale, calendar: calendar, timeZone: timeZone)
         case .playlist(let playlist, _):
             HomeFormatting.songCount(playlist.songCount, locale: locale)
         case .artist:
@@ -152,7 +156,10 @@ struct HomeJumpBackInTile: View {
     private var subtitle: String {
         switch item {
         case .album:
-            String(localized: "Album · \(HomeFormatting.relativeTime(item.playedAt, now: now, compact: true, locale: locale, calendar: calendar, timeZone: timeZone))")
+            String(
+                localized:
+                    "Album · \(HomeFormatting.relativeTime(item.playedAt, now: now, compact: true, locale: locale, calendar: calendar, timeZone: timeZone))"
+            )
         case .playlist(let playlist, _):
             String(localized: "Playlist · \(HomeFormatting.songCount(playlist.songCount, locale: locale))")
         case .artist:
@@ -198,13 +205,16 @@ struct HomeRecentSongRow: View {
     private var playButton: some View {
         Button(action: play) {
             SongRowLabel(
-                song: recent.song, subtitle: MediaTitleFormatting.artist(recent.song.track.artist), dimsWhenUnavailable: true
+                song: recent.song, subtitle: MediaTitleFormatting.artist(recent.song.track.artist),
+                dimsWhenUnavailable: true
             )
         }
         .buttonStyle(.plain)
         .hoverEffect(.highlight, isEnabled: usesTabletLayout)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(MediaTitleFormatting.song(recent.song.track.title)), \(recent.song.isExplicit == true ? String(localized: "Explicit, ", comment: "Explicit-content prefix before the artist in an accessibility description.") : "")\(SongRowFormatting.subtitle(MediaTitleFormatting.artist(recent.song.track.artist), duration: recent.song.track.duration)), \(relativeTime)")
+        .accessibilityLabel(
+            "\(MediaTitleFormatting.song(recent.song.track.title)), \(recent.song.isExplicit == true ? String(localized: "Explicit, ", comment: "Explicit-content prefix before the artist in an accessibility description.") : "")\(SongRowFormatting.subtitle(MediaTitleFormatting.artist(recent.song.track.artist), duration: recent.song.track.duration)), \(relativeTime)"
+        )
         .accessibilityHint("Play song. Touch and hold for song actions.")
     }
 

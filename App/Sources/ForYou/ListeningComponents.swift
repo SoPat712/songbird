@@ -1,5 +1,5 @@
-import SongbirdModels
 import DesignSystem
+import SongbirdModels
 import SwiftUI
 
 /// Where a listening page is shown: on a browsing stack, where rows open albums and artists and the page
@@ -201,7 +201,8 @@ struct ListeningSongRow: View {
             rank.map { String(localized: "Number \($0), \(MediaTitleFormatting.song(track.title))") }
                 ?? MediaTitleFormatting.song(track.title)
         )
-        .accessibilityValue([MediaTitleFormatting.artist(track.artist), trailing].filter { !$0.isEmpty }.joined(separator: ", "))
+        .accessibilityValue(
+            [MediaTitleFormatting.artist(track.artist), trailing].filter { !$0.isEmpty }.joined(separator: ", "))
     }
 }
 
@@ -227,7 +228,8 @@ struct ListeningRankRow: View {
                     .frame(minWidth: rankWidth, alignment: .trailing)
             }
             ListeningArtwork(name: title, url: artworkURL, isArtist: isArtist, size: 48)
-            let layout = dynamicTypeSize.isAccessibilitySize
+            let layout =
+                dynamicTypeSize.isAccessibilitySize
                 ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2))
                 : AnyLayout(HStackLayout(spacing: 12))
             layout {
@@ -255,7 +257,8 @@ struct ListeningRankRow: View {
         .contentShape(.rect)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(rank.map { String(localized: "Number \($0), \(title)") } ?? title)
-        .accessibilityValue([subtitle, detail ?? ListeningFormatting.plays(playCount)].compactMap { $0 }.joined(separator: ", "))
+        .accessibilityValue(
+            [subtitle, detail ?? ListeningFormatting.plays(playCount)].compactMap { $0 }.joined(separator: ", "))
     }
 }
 
@@ -289,7 +292,8 @@ struct ListeningCoverCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 5) {
-            ListeningArtwork(name: title, url: artworkURL, isArtist: isArtist, size: size, cornerRadius: SongbirdRadius.cover)
+            ListeningArtwork(
+                name: title, url: artworkURL, isArtist: isArtist, size: size, cornerRadius: SongbirdRadius.cover)
             Text(title)
                 .font(.footnote.weight(.semibold))
                 .foregroundStyle(.primary)
@@ -334,7 +338,9 @@ struct ListeningRankedArtistCard: View {
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(.primary)
                     // Two lines kept for every name, so the cards in a row line up.
-                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? 6 : 2, reservesSpace: !dynamicTypeSize.isAccessibilitySize)
+                    .lineLimit(
+                        dynamicTypeSize.isAccessibilitySize ? 6 : 2, reservesSpace: !dynamicTypeSize.isAccessibilitySize
+                    )
                 Text(ListeningFormatting.plays(playCount))
                     .font(.caption)
                     .foregroundStyle(.secondary)
@@ -343,7 +349,10 @@ struct ListeningRankedArtistCard: View {
         }
         .padding(14)
         .frame(width: photoSize + 28, alignment: .leading)
-        .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: SongbirdRadius.card, style: .continuous))
+        .background(
+            Color(.secondarySystemBackground),
+            in: RoundedRectangle(cornerRadius: SongbirdRadius.card, style: .continuous)
+        )
         .contentShape(RoundedRectangle(cornerRadius: SongbirdRadius.card, style: .continuous))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(String(localized: "Number \(rank), \(name)"))
@@ -355,9 +364,10 @@ struct ListeningRankedArtistCard: View {
 enum ListeningLinks {
     static func album(_ album: ListeningStats.Album) -> AnyHashable? {
         guard let id = album.id else { return nil }
-        return AnyHashable(AlbumSummary(
-            id: id, title: album.title, artist: album.artist ?? "", year: album.year, artworkURL: album.artworkURL
-        ))
+        return AnyHashable(
+            AlbumSummary(
+                id: id, title: album.title, artist: album.artist ?? "", year: album.year, artworkURL: album.artworkURL
+            ))
     }
 
     static func artist(_ artist: ListeningStats.Artist) -> AnyHashable? {
@@ -373,9 +383,10 @@ enum ListeningLinks {
     /// A song opens its album, or else its artist; there's no page for a song on its own.
     static func song(_ song: ListeningStats.Song) -> AnyHashable? {
         if let albumId = song.albumId {
-            return AnyHashable(AlbumSummary(
-                id: albumId, title: song.album ?? song.title, artist: song.artist ?? "", artworkURL: song.artworkURL
-            ))
+            return AnyHashable(
+                AlbumSummary(
+                    id: albumId, title: song.album ?? song.title, artist: song.artist ?? "", artworkURL: song.artworkURL
+                ))
         }
         if let artistId = song.artistId {
             return AnyHashable(ArtistSummary(id: artistId, name: song.artist ?? ""))
@@ -412,13 +423,20 @@ struct ListeningPageLink<Label: View>: View {
     var body: some View {
         switch context {
         case .browse:
-            NavigationLink(value: AnyHashable(ListeningDestination(
-                source: source ?? HomeSourceID(accountID: nil, connection: nil), page: page
-            ))) { label }
-                .buttonStyle(.plain)
+            NavigationLink(
+                value: AnyHashable(
+                    ListeningDestination(
+                        source: source ?? HomeSourceID(accountID: nil, connection: nil), page: page
+                    ))
+            ) { label }
+            .buttonStyle(.plain)
         case .settings:
-            NavigationLink { ListeningPageView(page: page, context: .settings) } label: { label }
-                .buttonStyle(.plain)
+            NavigationLink {
+                ListeningPageView(page: page, context: .settings)
+            } label: {
+                label
+            }
+            .buttonStyle(.plain)
         }
     }
 }

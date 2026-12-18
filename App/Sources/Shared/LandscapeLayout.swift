@@ -39,7 +39,8 @@ struct PhoneLandscapeHeader<Artwork: View, Information: View>: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
-        let layout = dynamicTypeSize.isAccessibilitySize
+        let layout =
+            dynamicTypeSize.isAccessibilitySize
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 20))
             : AnyLayout(HStackLayout(alignment: .center, spacing: 24))
         layout {

@@ -1,8 +1,8 @@
-import SongbirdModels
 import DesignSystem
 import PlaybackEngine
 import Player
 import ServerKit
+import SongbirdModels
 import SwiftUI
 import UIKit
 
@@ -22,7 +22,8 @@ struct HomeView: View {
     var body: some View {
         let connection = accounts.currentMusicConnection
         let source = currentSource
-        let isCurrentSource = model.source == source || (model.source != nil && model.source?.accountID == source.accountID)
+        let isCurrentSource =
+            model.source == source || (model.source != nil && model.source?.accountID == source.accountID)
         // Offline mode, or a server that doesn't answer: Home stays this page, drawn from what it last saved, and
         // only what is on the phone is in full color and plays.
         let isOffline = OfflinePages.isOffline(accounts: accounts, downloads: downloads)
@@ -83,7 +84,8 @@ struct HomeView: View {
                             if let result = try await model.openMix(mix), source == currentSource {
                                 let tracks = onPhone?.playable(result.tracks) ?? result.tracks
                                 guard !tracks.isEmpty else { return }
-                                player.play(tracks, context: QueueContext(kind: .mix, id: result.id, title: result.title))
+                                player.play(
+                                    tracks, context: QueueContext(kind: .mix, id: result.id, title: result.title))
                             }
                         } catch {
                             guard source == currentSource, !(error is CancellationError) else { return }
@@ -119,8 +121,11 @@ struct HomeView: View {
         .onChange(of: itemFacts?.libraryRevision) {
             Task {
                 guard model.source == currentSource else { return }
-                if itemFacts?.libraryRevisionIsAfterGap == true { await model.refreshAfterMissedEvents() }
-                else { await model.refreshAfterCurrentRequest() }
+                if itemFacts?.libraryRevisionIsAfterGap == true {
+                    await model.refreshAfterMissedEvents()
+                } else {
+                    await model.refreshAfterCurrentRequest()
+                }
             }
         }
         // A picture changed on the server, or an album that had none got one: Home's tiles for it were loaded with
@@ -138,10 +143,13 @@ struct HomeView: View {
             guard player.currentTrack?.id == track.id, model.source == currentSource else { return }
             withAnimation(SongbirdMotion.list) { model.notePlayed(track) }
         }
-        .alert(actionError?.title ?? String(localized: "Couldn't open mix"), isPresented: Binding(
-            get: { actionError != nil },
-            set: { if !$0 { actionError = nil } }
-        )) {
+        .alert(
+            actionError?.title ?? String(localized: "Couldn't open mix"),
+            isPresented: Binding(
+                get: { actionError != nil },
+                set: { if !$0 { actionError = nil } }
+            )
+        ) {
             Button("OK", role: .cancel) { actionError = nil }
                 .accessibilityLabel(actionError?.dismissLabel ?? String(localized: "Dismiss message"))
         } message: {
@@ -230,12 +238,16 @@ struct HomeContent: View {
         // While New releases is still loading it counts as showing: a Just Dropped card that left when the
         // releases arrived would move the row under the listener's thumb.
         let showsNewReleases = !visibleReleases.isEmpty || visibleLoadingSections.contains(.releases)
-        let visibleStoredMixes = visibleSections?.contains(.mixes) == false ? nil : storedMixes.map { mixes in
-            MixPresentation.madeForYou(
-                mixes.filter { HomeFormatting.showsStoredMix($0.summary) }, showsNewReleases: showsNewReleases
-            ) { $0.summary }
-        }
-        let hasContent = !(visibleStoredMixes?.isEmpty ?? visibleFeed.madeForYou.isEmpty)
+        let visibleStoredMixes =
+            visibleSections?.contains(.mixes) == false
+            ? nil
+            : storedMixes.map { mixes in
+                MixPresentation.madeForYou(
+                    mixes.filter { HomeFormatting.showsStoredMix($0.summary) }, showsNewReleases: showsNewReleases
+                ) { $0.summary }
+            }
+        let hasContent =
+            !(visibleStoredMixes?.isEmpty ?? visibleFeed.madeForYou.isEmpty)
             || !visibleFeed.jumpBackIn.isEmpty || !visibleFeed.recentlyPlayed.isEmpty || !visibleReleases.isEmpty
         GeometryReader { geometry in
             ScrollView {
@@ -343,11 +355,11 @@ struct HomeContent: View {
 
     /// Home's own background, which the offline notice above it shares.
     static var pageBackground: Color {
-        Color(uiColor: UIColor { traits in
-            traits.userInterfaceStyle == .dark
-                ? UIColor(red: 11 / 255, green: 11 / 255, blue: 13 / 255, alpha: 1)
-                : .systemBackground
-        })
+        Color(
+            uiColor: UIColor { traits in
+                traits.userInterfaceStyle == .dark
+                    ? UIColor(red: 11 / 255, green: 11 / 255, blue: 13 / 255, alpha: 1)
+                    : .systemBackground
+            })
     }
 }
-

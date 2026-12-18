@@ -1,8 +1,8 @@
-import SongbirdModels
 import Foundation
 import JellyfinAPI
 import OpenAPIRuntime
 import OpenAPIURLSession
+import SongbirdModels
 import os
 
 /// Reads Jellyfin albums and maps server metadata into library models.
@@ -33,7 +33,8 @@ public struct JellyfinLibrary: Sendable {
     /// Reads item metadata once for screens appearing together, retaining successful results for three seconds.
     func jellyfinItem(id: String) async throws -> Components.Schemas.BaseItemDto {
         try await reads.value(scope: readScope, operation: "item", arguments: [id]) { [self] in
-            try await client.getItem(.init(path: .init(itemId: id), query: .init(userId: connection.userId))).ok.body.json
+            try await client.getItem(.init(path: .init(itemId: id), query: .init(userId: connection.userId))).ok.body
+                .json
         }
     }
 
@@ -43,9 +44,12 @@ public struct JellyfinLibrary: Sendable {
     }
 
     /// Returns one page of albums and the server's total matching record count.
-    public func albums(sort: AlbumSort = .recentlyAdded, startIndex: Int, limit: Int) async throws -> (albums: [AlbumSummary], total: Int) {
+    public func albums(
+        sort: AlbumSort = .recentlyAdded, startIndex: Int, limit: Int
+    ) async throws -> (albums: [AlbumSummary], total: Int) {
         guard startIndex >= 0, limit > 0,
-              let start = Int32(exactly: startIndex), let count = Int32(exactly: limit) else {
+            let start = Int32(exactly: startIndex), let count = Int32(exactly: limit)
+        else {
             throw LibraryError.invalidPage
         }
         var query = albumQuery()
@@ -123,11 +127,13 @@ public struct JellyfinLibrary: Sendable {
             if tag?.isEmpty != false { CoverVersions.shared.noteMissing(itemId: itemId) }
             return nil
         }
-        let url = try? connection.url(path: ["Items", itemId, "Images", "Primary"], query: [
-            URLQueryItem(name: "fillWidth", value: String(width)),
-            URLQueryItem(name: "quality", value: "90"),
-            URLQueryItem(name: "tag", value: tag),
-        ])
+        let url = try? connection.url(
+            path: ["Items", itemId, "Images", "Primary"],
+            query: [
+                URLQueryItem(name: "fillWidth", value: String(width)),
+                URLQueryItem(name: "quality", value: "90"),
+                URLQueryItem(name: "tag", value: tag),
+            ])
         #if DEBUG
         if let url, DebugLateCovers.holds(itemId: itemId, tag: tag, url: url) { return nil }
         #endif
@@ -137,7 +143,9 @@ public struct JellyfinLibrary: Sendable {
     }
 
     /// Maps a song into the shared playback contract, using its album's normalization gain.
-    public func playableTrack(from item: Components.Schemas.BaseItemDto, albumGain: Float? = nil) throws -> PlayableTrack {
+    public func playableTrack(
+        from item: Components.Schemas.BaseItemDto, albumGain: Float? = nil
+    ) throws -> PlayableTrack {
         guard let id = item.id, !id.isEmpty else { throw LibraryError.missingItemId }
         let source = item.mediaSources?.first
         let ownCover = { self.artworkURL(itemId: id, tag: item.imageTags?.additionalProperties["Primary"]) }
@@ -180,11 +188,14 @@ public struct JellyfinLibrary: Sendable {
     public func audioQuality(from item: Components.Schemas.BaseItemDto) -> AudioQuality {
         let source = item.mediaSources?.first
         let streams = source?.mediaStreams ?? item.mediaStreams ?? []
-        let stream = streams.first { $0._type?.value1 == .audio }
+        let stream =
+            streams.first { $0._type?.value1 == .audio }
             ?? streams.first { $0._type == nil && $0.codec != nil }
         let codec = stream?.codec ?? source?.container ?? item.container
         let normalized = codec?.lowercased() ?? ""
-        let lossless = ["flac", "alac", "wav", "aiff", "aif", "ape", "wavpack", "wv", "tta", "dsd", "dsf", "dff"].contains(normalized)
+        let lossless =
+            ["flac", "alac", "wav", "aiff", "aif", "ape", "wavpack", "wv", "tta", "dsd", "dsf", "dff"].contains(
+                normalized)
             || normalized.hasPrefix("pcm_") || normalized.hasPrefix("dsd_")
         return AudioQuality(
             codec: codec,
@@ -211,10 +222,11 @@ public struct JellyfinLibrary: Sendable {
     /// Albums from the library like this one, from the server's Similar Items.
     public func similarAlbums(to albumId: String, limit: Int = 12) async throws -> [AlbumSummary] {
         guard limit > 0, let count = Int32(exactly: limit) else { return [] }
-        let response = try await client.getSimilarItems(.init(
-            path: .init(itemId: albumId),
-            query: .init(userId: connection.userId, limit: count, fields: [.childCount, .dateCreated])
-        ))
+        let response = try await client.getSimilarItems(
+            .init(
+                path: .init(itemId: albumId),
+                query: .init(userId: connection.userId, limit: count, fields: [.childCount, .dateCreated])
+            ))
         return (try response.ok.body.json.items ?? []).compactMap { item in
             guard item._type?.value1 == .musicAlbum, item.id != albumId else { return nil }
             return try? albumSummary(from: item)
@@ -225,12 +237,14 @@ public struct JellyfinLibrary: Sendable {
     /// comes from and its service's mark, so one request fills You may also like.
     public func similarAlbumPicks(to albumId: String, limit: Int = 12) async throws -> [AllstarrSimilarAlbum] {
         guard limit > 0, let count = Int32(exactly: limit) else { return [] }
-        let response = try await client.getSimilarItems(.init(
-            path: .init(itemId: albumId),
-            query: .init(userId: connection.userId, limit: count, fields: [.childCount, .dateCreated])
-        ))
+        let response = try await client.getSimilarItems(
+            .init(
+                path: .init(itemId: albumId),
+                query: .init(userId: connection.userId, limit: count, fields: [.childCount, .dateCreated])
+            ))
         return (try response.ok.body.json.items ?? []).compactMap { item in
-            guard item._type?.value1 == .musicAlbum, item.id != albumId, let album = try? albumSummary(from: item) else { return nil }
+            guard item._type?.value1 == .musicAlbum, item.id != albumId, let album = try? albumSummary(from: item)
+            else { return nil }
             let source = item.allstarrSource ?? "library"
             return AllstarrSimilarAlbum(
                 album: album,
@@ -288,8 +302,11 @@ public struct JellyfinLibrary: Sendable {
         return items
     }
 
-    private func featuringArtists(from song: Components.Schemas.BaseItemDto, album: Components.Schemas.BaseItemDto) -> [String] {
-        let names = (album.albumArtists ?? []).compactMap(\.name)
+    private func featuringArtists(
+        from song: Components.Schemas.BaseItemDto, album: Components.Schemas.BaseItemDto
+    ) -> [String] {
+        let names =
+            (album.albumArtists ?? []).compactMap(\.name)
             + [album.albumArtist, song.albumArtist, album.artists?.first].compactMap { $0 }
         let albumArtists = Set(names.map { $0.lowercased() })
         var seen = albumArtists
@@ -317,7 +334,8 @@ public struct JellyfinLibrary: Sendable {
         return try items.filter { item in
             guard item.id != album.id else { return false }
             guard artistId == nil, let artistName else { return true }
-            let names = (item.albumArtists ?? []).compactMap(\.name)
+            let names =
+                (item.albumArtists ?? []).compactMap(\.name)
                 + [item.albumArtist, item.artists?.first].compactMap { $0 }
             return names.contains { $0.caseInsensitiveCompare(artistName) == .orderedSame }
         }.prefix(10).map { try albumSummary(from: $0) }
@@ -345,7 +363,9 @@ private actor JellyfinAlbumGainCache {
         tasks[albumId] = Task { gain }
     }
 
-    func gain(for albumId: String, cachedOnly: Bool, load: @escaping @Sendable () async throws -> Float?) async throws -> Float? {
+    func gain(
+        for albumId: String, cachedOnly: Bool, load: @escaping @Sendable () async throws -> Float?
+    ) async throws -> Float? {
         if let task = tasks[albumId] { return try await task.value }
         guard !cachedOnly else { return nil }
         let task = Task { try await load() }

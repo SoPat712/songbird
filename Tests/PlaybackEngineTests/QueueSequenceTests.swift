@@ -1,7 +1,8 @@
-import SongbirdModels
 import Foundation
-@testable import PlaybackEngine
+import SongbirdModels
 import Testing
+
+@testable import PlaybackEngine
 
 struct QueueSequenceTests {
     @Test(arguments: [0, 63, 64, 65, 60_000])
@@ -98,7 +99,9 @@ struct QueueSequenceTests {
         #expect(sequence.elements == snapshot.elements + [10_200])
     }
 
-    private func merging(_ additions: [Int], into existing: [Int], using generator: inout QueueSequenceGenerator) -> [Int] {
+    private func merging(
+        _ additions: [Int], into existing: [Int], using generator: inout QueueSequenceGenerator
+    ) -> [Int] {
         var positions: Set<Int> = []
         for upper in existing.count..<(existing.count + additions.count) {
             let position = Int.random(in: 0...upper, using: &generator)
@@ -134,10 +137,10 @@ private struct QueueSequenceGenerator: RandomNumberGenerator {
     init(seed: UInt64) { state = seed }
 
     mutating func next() -> UInt64 {
-        state &+= 0x9E3779B97F4A7C15
+        state &+= 0x9E37_79B9_7F4A_7C15
         var value = state
-        value = (value ^ (value >> 30)) &* 0xBF58476D1CE4E5B9
-        value = (value ^ (value >> 27)) &* 0x94D049BB133111EB
+        value = (value ^ (value >> 30)) &* 0xBF58_476D_1CE4_E5B9
+        value = (value ^ (value >> 27)) &* 0x94D0_49BB_1331_11EB
         return value ^ (value >> 31)
     }
 }

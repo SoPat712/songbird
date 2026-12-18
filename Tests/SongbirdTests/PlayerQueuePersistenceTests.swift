@@ -1,11 +1,12 @@
-import SongbirdModels
 import AVFAudio
 import Foundation
+import SongbirdModels
+import Synchronization
+import Testing
+
 @testable import Persistence
 @testable import PlaybackEngine
 @testable import Player
-import Synchronization
-import Testing
 
 @Suite(.patientLimit)
 @MainActor
@@ -14,7 +15,9 @@ struct PlayerQueuePersistenceTests {
         PlayableTrack(id: id, title: id, artist: "Test artist", duration: 120, container: "flac")
     }
 
-    private func savedQueue(_ tracks: [PlayableTrack], position: TimeInterval = 0, hasEnded: Bool = false) -> PlayerSavedQueue {
+    private func savedQueue(
+        _ tracks: [PlayableTrack], position: TimeInterval = 0, hasEnded: Bool = false
+    ) -> PlayerSavedQueue {
         var queue = PlayQueue()
         queue.start(tracks)
         queue.setAutoplay(false)
@@ -29,12 +32,15 @@ struct PlayerQueuePersistenceTests {
         var settings = PlaybackSettings()
         settings.crossfadeSeconds = 0
         settings.normalization = .off
-        let specifications = Dictionary(uniqueKeysWithValues: tracks.map { ($0.id, PlayerTestSourceSpec(seconds: 120)) })
-        let audio = AudioPlayer(resolver: resolver, settings: settings, sources: playerTestSources(specifications),
-                                rendering: .offline(sampleRate: 44_100))
-        let controller = PlayerController(audio: audio, reporter: PlayerTestReporter(), similarTracks: { _, _ in [] },
-                                          database: database, accountId: accountId, progressInterval: progressInterval,
-                                          queueLoader: loader)
+        let specifications = Dictionary(
+            uniqueKeysWithValues: tracks.map { ($0.id, PlayerTestSourceSpec(seconds: 120)) })
+        let audio = AudioPlayer(
+            resolver: resolver, settings: settings, sources: playerTestSources(specifications),
+            rendering: .offline(sampleRate: 44_100))
+        let controller = PlayerController(
+            audio: audio, reporter: PlayerTestReporter(), similarTracks: { _, _ in [] },
+            database: database, accountId: accountId, progressInterval: progressInterval,
+            queueLoader: loader)
         return (controller, audio)
     }
 
@@ -88,7 +94,8 @@ struct PlayerQueuePersistenceTests {
         #expect(fixture.controller.accountId == secondId)
         #expect(fixture.controller.queue == second.queue)
         #expect(fixture.controller.position == 23)
-        #expect(try database.setting(PlayerSavedQueue.self, forKey: "queue.\(firstId.uuidString)")?.queue == first.queue)
+        #expect(
+            try database.setting(PlayerSavedQueue.self, forKey: "queue.\(firstId.uuidString)")?.queue == first.queue)
     }
 
     @Test func startingANewQueueDropsAnInFlightRestoration() async throws {
@@ -123,7 +130,8 @@ struct PlayerQueuePersistenceTests {
         let gate = QueueRestoreGate(database: database, blockedAccountId: accountId)
         let replacement = track("replacement")
         let queued = ["last-1", "last-2", "next-1", "next-2", "last-3"].map { track($0) }
-        let fixture = player(database: database, accountId: accountId, tracks: [replacement] + queued, loader: { gate.load($0) })
+        let fixture = player(
+            database: database, accountId: accountId, tracks: [replacement] + queued, loader: { gate.load($0) })
         defer {
             gate.release()
             fixture.audio.stop()
@@ -142,7 +150,8 @@ struct PlayerQueuePersistenceTests {
         try await startPlayback.value
         #expect(fixture.controller.currentTrack == replacement)
         #expect(fixture.controller.queue.history.isEmpty)
-        #expect(fixture.controller.queue.playingNext.map(\.track.id) == ["next-1", "next-2", "last-1", "last-2", "last-3"])
+        #expect(
+            fixture.controller.queue.playingNext.map(\.track.id) == ["next-1", "next-2", "last-1", "last-2", "last-3"])
         #expect(fixture.controller.queue.playingNext.allSatisfy { $0.origin == .user })
         #expect(fixture.controller.isPlaying)
     }
@@ -192,7 +201,10 @@ struct PlayerQueuePersistenceTests {
         #expect(restored.controller.queue.continuePlaying.map(\.track.id) == ["lib-b"])
         #expect(restored.controller.queue.continuePlaying.map(\.id) == saved.queue.continuePlaying.map(\.id))
         #expect(restored.controller.position == 9)
-        #expect(PlayerQueueStorage(database: database).restore(accountId: accountId)?.contextTracks.map(\.id) == ["lib-a", "lib-b"])
+        #expect(
+            PlayerQueueStorage(database: database).restore(accountId: accountId)?.contextTracks.map(\.id) == [
+                "lib-a", "lib-b",
+            ])
         #expect(restored.audio.currentTrack == nil)
     }
 
@@ -203,7 +215,8 @@ struct PlayerQueuePersistenceTests {
         let saved = savedQueue([track("ext-a"), track("ext-b")], position: 9)
         try await storeQueue(saved, database: database, accountId: accountId)
         let gate = QueueRestoreGate(database: database, blockedAccountId: accountId)
-        let fixture = player(database: database, accountId: duringAccountSwitch ? UUID() : accountId, loader: { gate.load($0) })
+        let fixture = player(
+            database: database, accountId: duringAccountSwitch ? UUID() : accountId, loader: { gate.load($0) })
         defer {
             gate.release()
             fixture.audio.stop()
@@ -237,7 +250,8 @@ struct PlayerQueuePersistenceTests {
         let accountId = UUID()
         let tracks = [track("ext-a"), track("ext-b")]
         let gate = QueueRestoreGate(database: database, blockedAccountId: accountId)
-        let fixture = player(database: database, accountId: accountId, tracks: tracks + [track("lib-b")], loader: { gate.load($0) })
+        let fixture = player(
+            database: database, accountId: accountId, tracks: tracks + [track("lib-b")], loader: { gate.load($0) })
         defer {
             gate.release()
             fixture.audio.stop()
@@ -257,7 +271,10 @@ struct PlayerQueuePersistenceTests {
         #expect(fixture.controller.queue.current?.track.id == "ext-a")
         #expect(fixture.controller.queue.continuePlaying.map(\.track.id) == ["lib-b"])
         await fixture.controller.flushPersistence()
-        #expect(PlayerQueueStorage(database: database).restore(accountId: accountId)?.contextTracks.map(\.id) == ["lib-a", "lib-b"])
+        #expect(
+            PlayerQueueStorage(database: database).restore(accountId: accountId)?.contextTracks.map(\.id) == [
+                "lib-a", "lib-b",
+            ])
     }
 
     @Test func libraryIDReplacementsStayWithTheirAccount() async throws {
@@ -290,7 +307,8 @@ struct PlayerQueuePersistenceTests {
         let accountId = UUID()
         try observeQueueWrites(database, accountId: accountId)
         let tracks = (0..<2_000).map { track("song-\($0)") }
-        let fixture = player(database: database, accountId: accountId, tracks: tracks, progressInterval: .milliseconds(30))
+        let fixture = player(
+            database: database, accountId: accountId, tracks: tracks, progressInterval: .milliseconds(30))
         defer { fixture.audio.stop() }
         fixture.controller.setAutoplay(false)
         fixture.controller.play(tracks)
@@ -306,10 +324,12 @@ struct PlayerQueuePersistenceTests {
         fixture.controller.pause()
         await fixture.controller.flushPersistence()
         #expect(try database.setting(Int.self, forKey: "test.queueStructureWrites") == structureWrites)
-        let checkpoint = try #require(try database.setting(PlayerQueueCheckpoint.self, forKey: "queuePosition.\(accountId.uuidString)"))
+        let checkpoint = try #require(
+            try database.setting(PlayerQueueCheckpoint.self, forKey: "queuePosition.\(accountId.uuidString)"))
         #expect(checkpoint.entryId == fixture.controller.queue.current?.id)
         #expect(checkpoint.position == 1)
-        let stored = try #require(try database.setting(QueueStructureFields.self, forKey: "queue.\(accountId.uuidString)"))
+        let stored = try #require(
+            try database.setting(QueueStructureFields.self, forKey: "queue.\(accountId.uuidString)"))
         #expect(stored.position == nil)
         #expect(stored.hasEnded == nil)
 
@@ -338,8 +358,9 @@ struct PlayerQueuePersistenceTests {
         let saved = PlayerSavedQueue(queue: queue, position: 23, contextTracks: tracks, hasEnded: false)
         let writer = PlayerQueueWriter(database: database)
 
-        await writer.save(structure: saved,
-                          checkpoint: .init(entryId: suggestion.id, position: 23, hasEnded: false), accountId: accountId)
+        await writer.save(
+            structure: saved,
+            checkpoint: .init(entryId: suggestion.id, position: 23, hasEnded: false), accountId: accountId)
 
         let restored = try #require(PlayerQueueStorage(database: database).restore(accountId: accountId))
         #expect(restored.queue == saved.queue)
@@ -377,8 +398,9 @@ struct PlayerQueuePersistenceTests {
         fields["queue"] = queueFields
         let json = String(decoding: try JSONSerialization.data(withJSONObject: fields), as: UTF8.self)
         try await database.writer.write { db in
-            try db.execute(sql: "INSERT INTO setting (key, value) VALUES (?, ?)",
-                           arguments: ["queue.\(accountId.uuidString)", json])
+            try db.execute(
+                sql: "INSERT INTO setting (key, value) VALUES (?, ?)",
+                arguments: ["queue.\(accountId.uuidString)", json])
         }
 
         let restored = try #require(PlayerQueueStorage(database: database).restore(accountId: accountId))
@@ -407,13 +429,15 @@ struct PlayerQueuePersistenceTests {
         #expect(storage.restore(accountId: accountId)?.position == 12)
         #expect(storage.restore(accountId: accountId)?.hasEnded == true)
 
-        try storage.saveCheckpoint(.init(entryId: saved.queue.continuePlaying[0].id, position: 42, hasEnded: false), accountId: accountId)
+        try storage.saveCheckpoint(
+            .init(entryId: saved.queue.continuePlaying[0].id, position: 42, hasEnded: false), accountId: accountId)
         #expect(storage.restore(accountId: accountId)?.position == 12)
         #expect(storage.restore(accountId: accountId)?.hasEnded == true)
         try storage.saveStructure(saved, accountId: accountId)
         #expect(storage.restore(accountId: accountId)?.position == 0)
         #expect(storage.restore(accountId: accountId)?.hasEnded == false)
-        try storage.saveCheckpoint(.init(entryId: saved.queue.current?.id, position: 31, hasEnded: true), accountId: accountId)
+        try storage.saveCheckpoint(
+            .init(entryId: saved.queue.current?.id, position: 31, hasEnded: true), accountId: accountId)
         #expect(storage.restore(accountId: accountId)?.position == 31)
         #expect(storage.restore(accountId: accountId)?.hasEnded == true)
     }
@@ -424,20 +448,26 @@ struct PlayerQueuePersistenceTests {
         let saved = savedQueue([track("song")])
         try database.setSetting(true, forKey: "test.failQueueWrite")
         try await database.writer.write { db in
-            try db.execute(sql: """
-                CREATE TRIGGER fail_queue_write BEFORE INSERT ON setting
-                WHEN NEW.key = 'queue.\(accountId.uuidString)'
-                    AND (SELECT value FROM setting WHERE key = 'test.failQueueWrite') = 'true'
-                BEGIN
-                    SELECT RAISE(ABORT, 'Queue write failed');
-                END
-                """)
+            try db.execute(
+                sql: """
+                    CREATE TRIGGER fail_queue_write BEFORE INSERT ON setting
+                    WHEN NEW.key = 'queue.\(accountId.uuidString)'
+                        AND (SELECT value FROM setting WHERE key = 'test.failQueueWrite') = 'true'
+                    BEGIN
+                        SELECT RAISE(ABORT, 'Queue write failed');
+                    END
+                    """)
         }
         let writer = PlayerQueueWriter(database: database)
-        await writer.save(structure: saved, checkpoint: .init(entryId: saved.queue.current?.id, position: 4, hasEnded: false), accountId: accountId)
-        #expect(try database.setting(PlayerQueueCheckpoint.self, forKey: "queuePosition.\(accountId.uuidString)") == nil)
+        await writer.save(
+            structure: saved, checkpoint: .init(entryId: saved.queue.current?.id, position: 4, hasEnded: false),
+            accountId: accountId)
+        #expect(
+            try database.setting(PlayerQueueCheckpoint.self, forKey: "queuePosition.\(accountId.uuidString)") == nil)
         try database.setSetting(false, forKey: "test.failQueueWrite")
-        await writer.save(structure: nil, checkpoint: .init(entryId: saved.queue.current?.id, position: 9, hasEnded: false), accountId: accountId)
+        await writer.save(
+            structure: nil, checkpoint: .init(entryId: saved.queue.current?.id, position: 9, hasEnded: false),
+            accountId: accountId)
         let restored = PlayerQueueStorage(database: database).restore(accountId: accountId)
         #expect(restored?.queue == saved.queue)
         #expect(restored?.position == 9)
@@ -464,7 +494,9 @@ struct PlayerQueuePersistenceTests {
     private func storeQueue(_ saved: PlayerSavedQueue, database: AppDatabase, accountId: UUID) async throws {
         let json = String(decoding: try JSONEncoder().encode(saved), as: UTF8.self)
         try await database.writer.write { db in
-            try db.execute(sql: "INSERT INTO setting (key, value) VALUES (?, ?)", arguments: ["queue.\(accountId.uuidString)", json])
+            try db.execute(
+                sql: "INSERT INTO setting (key, value) VALUES (?, ?)",
+                arguments: ["queue.\(accountId.uuidString)", json])
         }
     }
 
@@ -477,14 +509,15 @@ struct PlayerQueuePersistenceTests {
                 ("checkpoint", "queuePosition.\(accountId.uuidString)", "test.queueCheckpointWrites"),
             ] {
                 for event in ["INSERT", "UPDATE"] {
-                    try db.execute(sql: """
-                        CREATE TRIGGER count_queue_\(name)_\(event) AFTER \(event) ON setting
-                        WHEN NEW.key = '\(key)'
-                        BEGIN
-                            UPDATE setting SET value = CAST(CAST(value AS INTEGER) + 1 AS TEXT)
-                            WHERE key = '\(counter)';
-                        END
-                        """)
+                    try db.execute(
+                        sql: """
+                            CREATE TRIGGER count_queue_\(name)_\(event) AFTER \(event) ON setting
+                            WHEN NEW.key = '\(key)'
+                            BEGIN
+                                UPDATE setting SET value = CAST(CAST(value AS INTEGER) + 1 AS TEXT)
+                                WHERE key = '\(counter)';
+                            END
+                            """)
                 }
             }
         }

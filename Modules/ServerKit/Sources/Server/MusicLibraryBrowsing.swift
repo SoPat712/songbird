@@ -1,5 +1,5 @@
-import SongbirdModels
 import Foundation
+import SongbirdModels
 
 /// Server ordering for a decade's album pages.
 public enum MusicDecadeAlbumSort: String, CaseIterable, Sendable {
@@ -34,7 +34,9 @@ public protocol MusicLibraryBrowsing: Sendable {
     /// Loads song metadata, including any available audio properties and credits.
     func songDetail(id: String) async throws -> SongDetail
     /// Returns songs to start a library shuffle and the cursor for its continuation.
-    func shuffleStart(sort: SongSort, limit: Int) async throws -> (songs: [LibraryTrack], total: Int, nextStartIndex: Int)
+    func shuffleStart(
+        sort: SongSort, limit: Int
+    ) async throws -> (songs: [LibraryTrack], total: Int, nextStartIndex: Int)
     /// Returns an artist's songs in album, disc and track order.
     func artistSongs(id: String, startIndex: Int, limit: Int) async throws -> (songs: [LibraryTrack], total: Int)
     /// Counts title-sorted songs before a letter, or throws `SongOffsetError.unavailable` if unsupported.
@@ -48,7 +50,9 @@ public protocol MusicLibraryBrowsing: Sendable {
     /// Returns a decade's albums, newest first.
     func albums(in decade: Decade, startIndex: Int, limit: Int) async throws -> (albums: [AlbumSummary], total: Int)
     /// Returns a decade's albums with the ordering selected in its browser.
-    func albums(in decade: Decade, sort: MusicDecadeAlbumSort, startIndex: Int, limit: Int) async throws -> (albums: [AlbumSummary], total: Int)
+    func albums(
+        in decade: Decade, sort: MusicDecadeAlbumSort, startIndex: Int, limit: Int
+    ) async throws -> (albums: [AlbumSummary], total: Int)
     /// Returns selectable music libraries, or music folders on Subsonic, in server order.
     func musicLibraries() async throws -> [MusicLibrary]
     /// Loads overview sections independently; unavailable values remain nil.
@@ -70,78 +74,84 @@ public protocol MusicLibraryBrowsing: Sendable {
     func similarTracks(to itemId: String, limit: Int) async throws -> [PlayableTrack]
     /// Autoplay's songs, drawing also on `seeds` (the listener's last few songs) and never returning `exclude`, where
     /// the server can; others answer as `similarTracks(to:limit:)` and the caller blends and filters itself.
-    func autoplayTracks(to itemId: String, limit: Int, seeds: [String], exclude: [String]) async throws -> [PlayableTrack]
+    func autoplayTracks(
+        to itemId: String, limit: Int, seeds: [String], exclude: [String]
+    ) async throws -> [PlayableTrack]
     /// Returns similar library albums, or an empty list when unsupported.
     func similarAlbums(to albumId: String, limit: Int) async throws -> [AlbumSummary]
 }
 
-public extension MusicLibraryBrowsing {
+extension MusicLibraryBrowsing {
     /// Returns albums in the default, recently added order.
-    func albums(startIndex: Int, limit: Int) async throws -> (albums: [AlbumSummary], total: Int) {
+    public func albums(startIndex: Int, limit: Int) async throws -> (albums: [AlbumSummary], total: Int) {
         try await albums(sort: .recentlyAdded, startIndex: startIndex, limit: limit)
     }
 
     /// Loads an album including its artist's other albums.
-    func album(id: String) async throws -> AlbumDetail {
+    public func album(id: String) async throws -> AlbumDetail {
         try await album(id: id, includesMoreFromArtist: true)
     }
 
     /// Returns artists in name order.
-    func artists(startIndex: Int, limit: Int) async throws -> (artists: [ArtistSummary], total: Int) {
+    public func artists(startIndex: Int, limit: Int) async throws -> (artists: [ArtistSummary], total: Int) {
         try await artists(sort: .name, startIndex: startIndex, limit: limit)
     }
 
     /// Returns songs in title order.
-    func songs(startIndex: Int, limit: Int) async throws -> (songs: [LibraryTrack], total: Int) {
+    public func songs(startIndex: Int, limit: Int) async throws -> (songs: [LibraryTrack], total: Int) {
         try await songs(sort: .title, startIndex: startIndex, limit: limit)
     }
 
     /// Starts a library shuffle using the default page size.
-    func shuffleStart(sort: SongSort = .title) async throws -> (songs: [LibraryTrack], total: Int, nextStartIndex: Int) {
+    public func shuffleStart(
+        sort: SongSort = .title
+    ) async throws -> (songs: [LibraryTrack], total: Int, nextStartIndex: Int) {
         try await shuffleStart(sort: sort, limit: 200)
     }
 
     /// Starts a title-ordered library shuffle with a specified page size.
-    func shuffleStart(limit: Int) async throws -> (songs: [LibraryTrack], total: Int, nextStartIndex: Int) {
+    public func shuffleStart(limit: Int) async throws -> (songs: [LibraryTrack], total: Int, nextStartIndex: Int) {
         try await shuffleStart(sort: .title, limit: limit)
     }
 
     /// Returns up to twenty matching genre names.
-    func musicGenres(matching term: String) async throws -> [String] {
+    public func musicGenres(matching term: String) async throws -> [String] {
         try await musicGenres(matching: term, limit: 20)
     }
 
     /// Returns up to two hundred songs in a genre.
-    func genreSongs(named genre: String) async throws -> [LibraryTrack] {
+    public func genreSongs(named genre: String) async throws -> [LibraryTrack] {
         try await genreSongs(named: genre, limit: 200)
     }
 
     /// Loads landing counts and the two newest favorites.
-    func libraryLanding() async -> LibraryLandingSections {
+    public func libraryLanding() async -> LibraryLandingSections {
         await libraryLanding(limit: 2)
     }
 
     /// Builds artwork at the standard display width.
-    func artworkURL(itemId: String, tag: String?) -> URL? {
+    public func artworkURL(itemId: String, tag: String?) -> URL? {
         artworkURL(itemId: itemId, tag: tag, width: 600)
     }
 
     /// Resolves album gain, allowing a request for missing metadata.
-    func albumGain(for track: PlayableTrack) async throws -> Float? {
+    public func albumGain(for track: PlayableTrack) async throws -> Float? {
         try await albumGain(for: track, cachedOnly: false)
     }
 
-    func autoplayTracks(to itemId: String, limit: Int, seeds: [String], exclude: [String]) async throws -> [PlayableTrack] {
+    public func autoplayTracks(
+        to itemId: String, limit: Int, seeds: [String], exclude: [String]
+    ) async throws -> [PlayableTrack] {
         try await similarTracks(to: itemId, limit: limit)
     }
 
     /// Returns up to twenty similar songs.
-    func similarTracks(to itemId: String) async throws -> [PlayableTrack] {
+    public func similarTracks(to itemId: String) async throws -> [PlayableTrack] {
         try await similarTracks(to: itemId, limit: 20)
     }
 
     /// Returns up to twelve similar albums.
-    func similarAlbums(to albumId: String) async throws -> [AlbumSummary] {
+    public func similarAlbums(to albumId: String) async throws -> [AlbumSummary] {
         try await similarAlbums(to: albumId, limit: 12)
     }
 }

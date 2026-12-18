@@ -25,11 +25,13 @@ final class LyricsStageRowState {
     func update(current: Int?, currentGroupID: Int?, intro: Int?, position: TimeInterval, timeline: LyricsTimeline) {
         guard let index else { return }
         let currentRow = index == current
-        let active = currentRow || LyricsStageModel.backgroundIsLit(
-            isBackground: isBackground, hasCurrentLine: current != nil,
-            timelineIsActive: timeline.isLineActive(lineIndex: index, at: position),
-            start: start, position: position, sharesCurrentGroup: groupID == currentGroupID
-        )
+        let active =
+            currentRow
+            || LyricsStageModel.backgroundIsLit(
+                isBackground: isBackground, hasCurrentLine: current != nil,
+                timelineIsActive: timeline.isLineActive(lineIndex: index, at: position),
+                start: start, position: position, sharesCurrentGroup: groupID == currentGroupID
+            )
         let emphasized = active || index == intro
         if isCurrent != currentRow { isCurrent = currentRow }
         if isActive != active { isActive = active }
@@ -124,8 +126,10 @@ final class LyricsStageModel {
         @discardableResult
         mutating func retarget(_ target: Double, feel: LyricsSpring.Feel) -> Bool {
             guard target.isFinite else { return false }
-            guard self.target != target || self.feel.response != feel.response
-                    || self.feel.dampingRatio != feel.dampingRatio else { return false }
+            guard
+                self.target != target || self.feel.response != feel.response
+                    || self.feel.dampingRatio != feel.dampingRatio
+            else { return false }
             let value = self.value
             let velocity = self.velocity
             self.target = target
@@ -160,7 +164,8 @@ final class LyricsStageModel {
                     let phase = oscillation * velocityElapsed
                     let envelope = exp(-decay * velocityElapsed)
                     velocityOffset = initialVelocity * envelope * sin(phase) / oscillation
-                    offsetVelocity = initialVelocity * envelope
+                    offsetVelocity =
+                        initialVelocity * envelope
                         * (cos(phase) - decay * sin(phase) / oscillation)
                 } else if damping == 1 {
                     let envelope = exp(-frequency * velocityElapsed)
@@ -200,7 +205,10 @@ final class LyricsStageModel {
 
         mutating func retarget(_ target: Double, duration: TimeInterval, at time: TimeInterval) {
             guard self.target != target else { return }
-            guard value != target else { reset(to: target); return }
+            guard value != target else {
+                reset(to: target)
+                return
+            }
             origin = value
             self.target = target
             startTime = time
@@ -217,7 +225,10 @@ final class LyricsStageModel {
 
         mutating func advance(to time: TimeInterval) {
             guard !isSettled else { return }
-            guard time < startTime + duration else { reset(to: target); return }
+            guard time < startTime + duration else {
+                reset(to: target)
+                return
+            }
             let progress = max(0, (time - startTime) / duration)
             value = origin + (target - origin) * UnitCurve.easeInOut.value(at: progress)
         }
@@ -305,7 +316,8 @@ final class LyricsStageModel {
         if interaction != .idle { return true }
         for index in rows.indices {
             if (!isBrowsing && (rows[index].pendingY != nil || !rows[index].y.isSettled)) || !rows[index].blur.isSettled
-                || !rows[index].opacity.isSettled || !rows[index].scale.isSettled || !rows[index].shift.isSettled {
+                || !rows[index].opacity.isSettled || !rows[index].scale.isSettled || !rows[index].shift.isSettled
+            {
                 return true
             }
         }
@@ -339,7 +351,8 @@ final class LyricsStageModel {
     @discardableResult
     func setHeight(_ height: CGFloat, at index: Int) -> Bool {
         guard rows.indices.contains(index), height.isFinite, height >= 0,
-              rows[index].height != height else { return false }
+            rows[index].height != height
+        else { return false }
         rows[index].height = height
         layoutIsDirty = true
         return true
@@ -365,9 +378,11 @@ final class LyricsStageModel {
         let bottom = finiteNonnegative(bottomPadding)
         let fraction = readingFraction.isFinite ? min(1, max(0, readingFraction)) : 0.3
         let inset = accessibilityTopInset.flatMap { $0.isFinite ? max(0, $0) : nil }
-        guard viewportSize != size || self.leadingPadding != leading || self.columnWidth != width
-            || self.topPadding != top || self.bottomPadding != bottom || self.readingFraction != fraction
-            || self.accessibilityTopInset != inset else { return }
+        guard
+            viewportSize != size || self.leadingPadding != leading || self.columnWidth != width
+                || self.topPadding != top || self.bottomPadding != bottom || self.readingFraction != fraction
+                || self.accessibilityTopInset != inset
+        else { return }
         advance(to: time)
         viewportSize = size
         self.leadingPadding = leading
@@ -559,7 +574,8 @@ final class LyricsStageModel {
 
     func hitTest(_ point: CGPoint) -> Int? {
         guard point.x.isFinite, point.y.isFinite, columnWidth > 0,
-              point.x >= leadingPadding, point.x <= leadingPadding + columnWidth else { return nil }
+            point.x >= leadingPadding, point.x <= leadingPadding + columnWidth
+        else { return nil }
         var actualRow: Int?
         var nearbyRow: Int?
         var actualDistance = CGFloat.infinity
@@ -657,7 +673,8 @@ final class LyricsStageModel {
     /// Keeps a translated line at its captured screen position until the next following action.
     func preserveAnchor(row index: Int, screenY: CGFloat, at time: TimeInterval, animated: Bool) {
         guard time.isFinite, screenY.isFinite, !isBrowsing, rows.indices.contains(index),
-              let followedRows else { return }
+            let followedRows
+        else { return }
         advance(to: time)
         let desiredOffset = clampedOffset(rows[index].top - screenY)
         followOffsetAdjustment += desiredOffset - followOffset(first: followedRows.first, last: followedRows.last)
@@ -694,7 +711,8 @@ final class LyricsStageModel {
         case .soft:
             opacity = contrast.lineOpacity(isActive ? LyricsStyle.softActiveOpacity : LyricsStyle.softInactiveOpacity)
         case .standard:
-            opacity = contrast.lineOpacity(isActive ? (isBackground ? 0.8 : 1) : (isBackground ? 0.3 : LyricsStyle.inactiveOpacity))
+            opacity = contrast.lineOpacity(
+                isActive ? (isBackground ? 0.8 : 1) : (isBackground ? 0.3 : LyricsStyle.inactiveOpacity))
         }
         return Appearance(blur: blur, opacity: opacity, scale: 1)
     }
@@ -746,12 +764,13 @@ final class LyricsStageModel {
                 rows[index].y.reset(to: target)
                 rows[index].yStartTime = time
                 continue
-            case let .wave(currentRow, firstVisibleRow, response):
+            case .wave(let currentRow, let firstVisibleRow, let response):
                 feel = LyricsSpring.Feel(
                     response: response.isFinite && response > 0 ? response : LyricsLineTransition.response,
                     dampingRatio: LyricsLineTransition.dampingFraction
                 )
-                delay = LyricsLineTransition.delay(forRow: index, currentRow: currentRow, firstVisibleRow: firstVisibleRow)
+                delay = LyricsLineTransition.delay(
+                    forRow: index, currentRow: currentRow, firstVisibleRow: firstVisibleRow)
             case .jump:
                 feel = Self.jumpFeel
                 delay = 0

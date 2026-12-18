@@ -1,8 +1,9 @@
-import SongbirdModels
 import Foundation
+import SongbirdModels
+import Testing
+
 @testable import PlaybackEngine
 @testable import Player
-import Testing
 
 @Suite(.serialized, .patientLimit)
 @MainActor
@@ -24,14 +25,17 @@ struct AutoplayPicksTests {
         var picks = AutoplayPicks()
         picks.noteRemoval(of: track("removed"), id: "removed")
         let suggestions = ["removed", "played", "new-1", "new-2"].map { track($0) }
-        #expect(picks.choose(suggestions, played: ["played"], renewing: false, minimum: 2).map(\.id)
-            == ["new-1", "new-2", "removed"])
+        #expect(
+            picks.choose(suggestions, played: ["played"], renewing: false, minimum: 2).map(\.id)
+                == ["new-1", "new-2", "removed"])
         // Too few new songs: one played long enough ago may return, one of the last 30 played may not.
         let older = (0..<30).map { "recent-\($0)" }
-        #expect(picks.choose(suggestions, played: ["played"] + older, renewing: false, minimum: 4).map(\.id)
-            == ["new-1", "new-2", "played", "removed"])
-        #expect(picks.choose(suggestions, played: older + ["played"], renewing: false, minimum: 4).map(\.id)
-            == ["new-1", "new-2", "removed"])
+        #expect(
+            picks.choose(suggestions, played: ["played"] + older, renewing: false, minimum: 4).map(\.id)
+                == ["new-1", "new-2", "played", "removed"])
+        #expect(
+            picks.choose(suggestions, played: older + ["played"], renewing: false, minimum: 4).map(\.id)
+                == ["new-1", "new-2", "removed"])
     }
 
     @Test func aFreshListPutsAnArtistTakenOutTwiceLast() {
@@ -57,10 +61,14 @@ struct AutoplayPicksTests {
         let removed = try #require(fixture.controller.queue.autoplay.first { $0.track.id == "similar-3" })
         fixture.controller.remove([removed.id])
         // Removing doesn't rebuild the list.
-        #expect(fixture.controller.queue.autoplay.map(\.track.id) == recommendations.prefix(20).map(\.id).filter { $0 != "similar-3" })
+        #expect(
+            fixture.controller.queue.autoplay.map(\.track.id)
+                == recommendations.prefix(20).map(\.id).filter { $0 != "similar-3" })
 
         fixture.controller.renewAutoplay()
-        try await playerEventually { fixture.controller.queue.autoplay.map(\.track.id) == recommendations.suffix(20).map(\.id) }
+        try await playerEventually {
+            fixture.controller.queue.autoplay.map(\.track.id) == recommendations.suffix(20).map(\.id)
+        }
     }
 
     @Test func holdingAutoplayKeepsTheListUntilTheNewOneArrives() async throws {
@@ -81,7 +89,9 @@ struct AutoplayPicksTests {
         try await playerEventually { fixture.controller.isLoadingAutoplay }
         #expect(fixture.controller.queue.autoplay.map(\.track.id) == before)
         await similar.release()
-        try await playerEventually { fixture.controller.queue.autoplay.map(\.track.id) == recommendations.suffix(20).map(\.id) }
+        try await playerEventually {
+            fixture.controller.queue.autoplay.map(\.track.id) == recommendations.suffix(20).map(\.id)
+        }
     }
 
     @Test func holdingAutoplayWhileTheServerIsDownKeepsTheList() async throws {

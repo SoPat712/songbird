@@ -1,5 +1,5 @@
-import SongbirdModels
 import Foundation
+import SongbirdModels
 
 /// Optional listening shelves. A Subsonic backend returns empty arrays for unsupported shelves and
 /// advertises them as unavailable in its capabilities; unavailable sections in aggregate results are nil.
@@ -20,14 +20,14 @@ public protocol MusicLibraryHome: Sendable {
     func widgetRecentSections() async throws -> (jumpBackIn: [JumpBackInItem], recentlyPlayed: [RecentPlay])
 }
 
-public extension MusicLibraryHome {
+extension MusicLibraryHome {
     /// Loads Home shelves for the current time.
-    func homeSections() async -> HomeSectionResults {
+    public func homeSections() async -> HomeSectionResults {
         await homeSections(now: .now)
     }
 
     /// Loads supported shelves independently and omits unsupported ones.
-    func homeSections(now: Date) async -> HomeSectionResults {
+    public func homeSections(now: Date) async -> HomeSectionResults {
         async let mixes: [Mix]? = capabilities.mixes ? try? await homeMixes(now: now) : nil
         async let jump: [JumpBackInItem]? = capabilities.jumpBackIn ? try? await homeJumpBackIn() : nil
         async let recent: [RecentPlay]? = capabilities.recentPlays ? try? await homeRecentPlays() : nil
@@ -35,12 +35,12 @@ public extension MusicLibraryHome {
     }
 
     /// Loads Home for the current time.
-    func home() async throws -> HomeFeed {
+    public func home() async throws -> HomeFeed {
         try await home(now: .now)
     }
 
     /// Loads supported shelves, leaving unsupported ones empty.
-    func home(now: Date) async throws -> HomeFeed {
+    public func home(now: Date) async throws -> HomeFeed {
         async let mixes: [Mix] = capabilities.mixes ? try await homeMixes(now: now) : []
         async let jump: [JumpBackInItem] = capabilities.jumpBackIn ? try await homeJumpBackIn() : []
         async let recent: [RecentPlay] = capabilities.recentPlays ? try await homeRecentPlays() : []
@@ -48,21 +48,21 @@ public extension MusicLibraryHome {
     }
 
     /// Loads mixes for the current time.
-    func homeMixes() async throws -> [Mix] {
+    public func homeMixes() async throws -> [Mix] {
         try await homeMixes(now: .now)
     }
 
     /// An unsupported mixes shelf has no items.
-    func homeMixes(now: Date) async throws -> [Mix] { [] }
+    public func homeMixes(now: Date) async throws -> [Mix] { [] }
 
     /// An unsupported collection-history shelf has no items.
-    func homeJumpBackIn() async throws -> [JumpBackInItem] { [] }
+    public func homeJumpBackIn() async throws -> [JumpBackInItem] { [] }
 
     /// An unsupported recent-songs shelf has no items.
-    func homeRecentPlays() async throws -> [RecentPlay] { [] }
+    public func homeRecentPlays() async throws -> [RecentPlay] { [] }
 
     /// Loads supported widget shelves without requiring every server to offer both.
-    func widgetRecentSections() async throws -> (jumpBackIn: [JumpBackInItem], recentlyPlayed: [RecentPlay]) {
+    public func widgetRecentSections() async throws -> (jumpBackIn: [JumpBackInItem], recentlyPlayed: [RecentPlay]) {
         async let jump: [JumpBackInItem] = capabilities.jumpBackIn ? try await homeJumpBackIn() : []
         async let recent: [RecentPlay] = capabilities.recentPlays ? try await homeRecentPlays() : []
         return try await (jump, recent)

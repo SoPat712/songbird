@@ -34,7 +34,8 @@ struct HomeOfflineTests {
             makeLibrary: { JellyfinLibrary(connection: $0, transport: transport) }, firstLoad: HomeFirstLoad(),
             savedPages: store, offlineMode: memory
         )
-        await offline.load(musicConnection: MusicAccountConnection(connection), source: source, isOffline: true, now: now)
+        await offline.load(
+            musicConnection: MusicAccountConnection(connection), source: source, isOffline: true, now: now)
         await offline.refresh(now: now)
 
         #expect(await transport.requestCount == asked)
@@ -136,7 +137,9 @@ private func homeOfflineMemory() throws -> (OfflineModeMemory, @MainActor () -> 
 private actor HomeOfflineTransport: ClientTransport {
     private(set) var requestCount = 0
 
-    func send(_ request: HTTPRequest, body: HTTPBody?, baseURL: URL, operationID: String) async throws -> (HTTPResponse, HTTPBody?) {
+    func send(
+        _ request: HTTPRequest, body: HTTPBody?, baseURL: URL, operationID: String
+    ) async throws -> (HTTPResponse, HTTPBody?) {
         requestCount += 1
         let json: String
         if request.path?.lowercased().contains("ids=") == true {

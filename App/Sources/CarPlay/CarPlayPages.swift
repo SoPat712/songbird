@@ -1,9 +1,9 @@
-import SongbirdModels
 import CarPlay
 import CarPlayContent
 import PlaybackEngine
 import Player
 import ServerKit
+import SongbirdModels
 
 /// The songs a page plays from, shared by the page and any list it continues into.
 @MainActor
@@ -16,7 +16,8 @@ final class CarPlayTracks {
 // MARK: Rows
 
 extension CarPlayContext {
-    func songRow(_ track: PlayableTrack, showsArtwork: Bool = true, play: @escaping @MainActor () -> Void) -> CarPlayRow {
+    func songRow(_ track: PlayableTrack, showsArtwork: Bool = true, play: @escaping @MainActor () -> Void) -> CarPlayRow
+    {
         row(
             MediaTitleFormatting.song(track.title), detail: MediaTitleFormatting.artist(track.artist),
             image: showsArtwork ? .artwork([track.artworkURL].compactMap { $0 }) : .none, key: .song(track.id)
@@ -49,7 +50,8 @@ extension CarPlayContext {
     func playlistRow(_ playlist: PlaylistSummary) -> CarPlayRow {
         row(
             playlist.name, detail: PlaylistFormatting.songs(playlist.songCount),
-            image: .artwork([playlist.artworkURL].compactMap { $0 }), key: .collection(.playlist, playlist.id), opens: true
+            image: .artwork([playlist.artworkURL].compactMap { $0 }), key: .collection(.playlist, playlist.id),
+            opens: true
         ) { [weak self] done in
             guard let self else { return done() }
             self.openPlaylist(playlist, then: done)
@@ -68,7 +70,9 @@ extension CarPlayContext {
     }
 
     static func mixDetail(songs: Int) -> String {
-        String(localized: "Mix · \(HomeFormatting.songCount(songs))", comment: "A CarPlay mix row's subtitle, such as Mix · 50 songs.")
+        String(
+            localized: "Mix · \(HomeFormatting.songCount(songs))",
+            comment: "A CarPlay mix row's subtitle, such as Mix · 50 songs.")
     }
 }
 
@@ -127,9 +131,11 @@ extension CarPlayContext {
     func openPlaylist(_ summary: PlaylistSummary, then done: @escaping () -> Void) {
         let source = self.source
         if isOffline {
-            guard let collection = DownloadManager.shared.collections.first(where: {
-                $0.kind == .playlist && $0.itemId == summary.id
-            }) else {
+            guard
+                let collection = DownloadManager.shared.collections.first(where: {
+                    $0.kind == .playlist && $0.itemId == summary.id
+                })
+            else {
                 done()
                 return showAlert(String(localized: "This playlist isn't on this iPhone."))
             }
@@ -275,7 +281,8 @@ extension CarPlayContext {
         let library = await downloadedLibrary()
         let playlists = downloadedPlaylists(in: library).map { collection in
             row(
-                collection.title, detail: collection.subtitle, image: .artwork([collection.artworkURL].compactMap { $0 }),
+                collection.title, detail: collection.subtitle,
+                image: .artwork([collection.artworkURL].compactMap { $0 }),
                 key: .collection(.playlist, collection.itemId), opens: true
             ) { [weak self] done in
                 guard let self else { return done() }
@@ -285,7 +292,8 @@ extension CarPlayContext {
         let albums = library.albums.compactMap { tracks -> CarPlayRow? in
             guard let first = tracks.first else { return nil }
             return row(
-                MediaTitleFormatting.album(first.album ?? first.title), detail: MediaTitleFormatting.artist(first.artist),
+                MediaTitleFormatting.album(first.album ?? first.title),
+                detail: MediaTitleFormatting.artist(first.artist),
                 image: .artwork([first.artworkURL].compactMap { $0 }),
                 key: .collection(.album, first.albumId ?? first.id), opens: true
             ) { [weak self] done in
@@ -294,12 +302,16 @@ extension CarPlayContext {
             }
         }
         let counts = CarPlayPaging.fit(
-            [playlists.count, albums.count], maximumItemCount: maximumItemCount, maximumSectionCount: maximumSectionCount
+            [playlists.count, albums.count], maximumItemCount: maximumItemCount,
+            maximumSectionCount: maximumSectionCount
         )
         return [
             // Every downloaded playlist is here, mixes saved as playlists among them.
-            CarPlayListSection(header: String(localized: "Downloaded playlists").carPlayHeader, rows: Array(playlists.prefix(counts[0]))),
-            CarPlayListSection(header: String(localized: "On this iPhone").carPlayHeader, rows: Array(albums.prefix(counts[1]))),
+            CarPlayListSection(
+                header: String(localized: "Downloaded playlists").carPlayHeader,
+                rows: Array(playlists.prefix(counts[0]))),
+            CarPlayListSection(
+                header: String(localized: "On this iPhone").carPlayHeader, rows: Array(albums.prefix(counts[1]))),
         ]
     }
 }

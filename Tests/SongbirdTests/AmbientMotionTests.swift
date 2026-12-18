@@ -26,10 +26,11 @@ struct AmbientMotionTests {
     func positionsStayBoundedAndFramesStaySmooth(size: CGSize) {
         let interval = 1 / AmbientFieldMotion.framesPerSecond
         for layer in AmbientFieldMotion.layers {
-            let bound = hypot(
-                size.width * (abs(layer.center.x - 0.5) + layer.drift.width),
-                size.height * (abs(layer.center.y - 0.5) + layer.drift.height)
-            ) + layer.orbitRadius
+            let bound =
+                hypot(
+                    size.width * (abs(layer.center.x - 0.5) + layer.drift.width),
+                    size.height * (abs(layer.center.y - 0.5) + layer.drift.height)
+                ) + layer.orbitRadius
             for frame in stride(from: 0, through: 5_400, by: 7) {
                 let phase = Double(frame) * interval
                 let position = AmbientFieldMotion.position(of: layer, size: size, phase: phase)
@@ -69,8 +70,10 @@ struct AmbientMotionTests {
     func theBaseCropCoversEveryCornerThroughoutTheWiderOrbit(size: CGSize) {
         let layer = AmbientFieldMotion.layers[0]
         let halfSide = AmbientFieldMotion.baseSide(size: size) / 2
-        let corners = [CGPoint.zero, CGPoint(x: size.width, y: 0),
-                       CGPoint(x: 0, y: size.height), CGPoint(x: size.width, y: size.height)]
+        let corners = [
+            CGPoint.zero, CGPoint(x: size.width, y: 0),
+            CGPoint(x: 0, y: size.height), CGPoint(x: size.width, y: size.height),
+        ]
         for phase in stride(from: 0.0, through: 180, by: 0.3) {
             let center = AmbientFieldMotion.position(of: layer, size: size, phase: phase)
             let angle = phase * 2 * .pi / layer.period + layer.angle + AmbientFieldMotion.rotation(at: phase)

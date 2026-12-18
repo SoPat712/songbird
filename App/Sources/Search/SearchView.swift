@@ -1,9 +1,9 @@
-import SongbirdModels
 import DesignSystem
 import Observation
 import PlaybackEngine
 import Player
 import ServerKit
+import SongbirdModels
 import SwiftUI
 
 /// The Search tab's start page and merged library results.
@@ -52,7 +52,8 @@ private struct SearchAccountView: View {
         if let route = UITestSupport.route, route.name == "search-results" || route.name == "search-lyrics" {
             _query = State(initialValue: route.query)
             // `-SongbirdDebugSearchFilter Songs` (or Albums, Artists) opens that tab for screenshots.
-            let requested = UserDefaults.standard.string(forKey: "SongbirdDebugSearchFilter").flatMap(SearchFilter.init(rawValue:))
+            let requested = UserDefaults.standard.string(forKey: "SongbirdDebugSearchFilter").flatMap(
+                SearchFilter.init(rawValue:))
             _filter = State(initialValue: route.name == "search-lyrics" ? .lyrics : requested ?? .all)
         }
         #endif
@@ -63,7 +64,8 @@ private struct SearchAccountView: View {
     /// Lyrics are searched on the server, so offline the chip and the prompt's "lyrics" go: offline a search looks
     /// through the songs on this iPhone, and the Lyrics chip only ended in an error.
     private var supportsLyricsSearch: Bool {
-        MusicFeatureVisibility(music: connection?.capabilities ?? MusicServerCapabilities(), allstarr: capabilities).showsLyricSearch
+        MusicFeatureVisibility(music: connection?.capabilities ?? MusicServerCapabilities(), allstarr: capabilities)
+            .showsLyricSearch
             && !OfflinePages.isOffline(accounts: accounts)
     }
     private var isLyrics: Bool { supportsLyricsSearch && filter == .lyrics }
@@ -105,7 +107,8 @@ private struct SearchAccountView: View {
                 SearchResultsContent(
                     query: term,
                     results: results,
-                    isLoading: model.isLoading || model.source != source || model.query != term || model.isLyrics != isLyrics,
+                    isLoading: model.isLoading || model.source != source || model.query != term
+                        || model.isLyrics != isLyrics,
                     hasError: model.source == source && model.query == term && model.hasError,
                     supportsLyricsSearch: supportsLyricsSearch,
                     filter: $filter,
@@ -119,14 +122,16 @@ private struct SearchAccountView: View {
                     lyricArtworkURLs: model.source == source ? model.lyricArtworkURLs : [:],
                     allLyrics: model.source == source && !model.isLyrics ? model.allLyricHits : [],
                     allLyricArtworkURLs: model.source == source ? model.allLyricArtworkURLs : [:],
-                    awaitsAllLyrics: model.source == source && model.query == term && !model.isLyrics && model.awaitsAllLyrics,
+                    awaitsAllLyrics: model.source == source && model.query == term && !model.isLyrics
+                        && model.awaitsAllLyrics,
                     lyricPlayingID: lyricAction?.hit.id,
                     playLyric: beginLyricPlayback,
                     serviceLyrics: ServiceLyricGroup(
                         hits: model.source == source && model.isLyrics ? model.serviceLyricHits : [],
                         isSearching: model.source == source && model.query == term && model.isLyrics
                             && model.isSearchingLyricServices,
-                        unavailable: model.source == source && model.query == term ? model.lyricServicesUnavailable : [],
+                        unavailable: model.source == source && model.query == term
+                            ? model.lyricServicesUnavailable : [],
                         play: playServiceLyric, find: findServiceLyric
                     ),
                     isSearchingServices: model.source == source && model.query == term && model.isSearchingServices,
@@ -145,7 +150,8 @@ private struct SearchAccountView: View {
             text: $query,
             isPresented: $isSearchPresented,
             placement: .navigationBarDrawer(displayMode: .always),
-            prompt: supportsLyricsSearch ? String(localized: "Songs, artists, albums, lyrics") : String(localized: "Songs, artists, albums")
+            prompt: supportsLyricsSearch
+                ? String(localized: "Songs, artists, albums, lyrics") : String(localized: "Songs, artists, albums")
         )
         .onSubmit(of: .search) {
             guard !term.isEmpty else { return }
@@ -156,7 +162,9 @@ private struct SearchAccountView: View {
             // `-SongbirdDebugRetype "<text>"`: types the text over the route's own some seconds in, a few letters at
             // a time like a finger, to look at how results change from one search to the next.
             guard let text = UserDefaults.standard.string(forKey: "SongbirdDebugRetype"), !text.isEmpty else { return }
-            try? await Task.sleep(for: .seconds(UserDefaults.standard.integer(forKey: "SongbirdDebugRetypeAfter").clamped(to: 1...60, or: 9)))
+            try? await Task.sleep(
+                for: .seconds(
+                    UserDefaults.standard.integer(forKey: "SongbirdDebugRetypeAfter").clamped(to: 1...60, or: 9)))
             for end in stride(from: 3, through: text.count, by: 3) + [text.count] {
                 query = String(text.prefix(end))
                 try? await Task.sleep(for: .milliseconds(140))
@@ -168,11 +176,16 @@ private struct SearchAccountView: View {
             guard let connection, source == currentSource else { return }
             await shelves.load(library: connection.musicLibrary, scopeKey: source)
         }
-        .task(id: SearchRequest(source: source, query: term, isLyrics: isLyrics, capabilities: capabilities, retryID: retryID)) {
-            await model.search(query: term, source: source, connection: connection, isLyrics: isLyrics, capabilities: capabilities)
+        .task(
+            id: SearchRequest(
+                source: source, query: term, isLyrics: isLyrics, capabilities: capabilities, retryID: retryID)
+        ) {
+            await model.search(
+                query: term, source: source, connection: connection, isLyrics: isLyrics, capabilities: capabilities)
             #if DEBUG
             if !Task.isCancelled, let route = UITestSupport.route,
-               route.name == "search" || route.name == "search-results" || route.name == "search-lyrics" {
+                route.name == "search" || route.name == "search-results" || route.name == "search-lyrics"
+            {
                 UITestRouteSession.shared.loaded(route.name)
             }
             #endif
@@ -306,7 +319,8 @@ private struct SearchAccountView: View {
 
     private func beginLyricPlayback(_ hit: LyricSearchHit, fromLine: Bool) {
         // From the Lyrics tab's own matches, or from the All tab's Lyrics section.
-        let isListed = model.isLyrics
+        let isListed =
+            model.isLyrics
             ? model.resultsQuery == term && model.lyricHits.contains(where: { $0.id == hit.id })
             : model.allLyricHits.contains(where: { $0.id == hit.id })
         guard source == currentSource, model.source == source, isListed else { return }
@@ -323,7 +337,8 @@ private struct SearchAccountView: View {
     /// found in the song's lyrics.
     private func playServiceLyric(_ hit: ServiceLyricHit, fromLineAt startMs: Int64?) {
         guard source == currentSource, model.source == source, model.isLyrics, let track = hit.track,
-              model.serviceLyricHits.contains(where: { $0.id == hit.id }) else { return }
+            model.serviceLyricHits.contains(where: { $0.id == hit.id })
+        else { return }
         dismissKeyboard()
         pendingAction = nil
         lyricAction = nil
@@ -344,7 +359,8 @@ private struct SearchAccountView: View {
             let asked = startMs.map { String(format: "%.1f s", Double($0) / 1_000) } ?? "the start"
             Task {
                 try? await Task.sleep(for: .seconds(8))
-                let line = "SERVICELINE playing \(player.currentTrack?.title ?? "-") at "
+                let line =
+                    "SERVICELINE playing \(player.currentTrack?.title ?? "-") at "
                     + String(format: "%.1f s", player.position) + ", asked \(asked)\n"
                 FileHandle.standardError.write(Data(line.utf8))
             }
@@ -411,7 +427,8 @@ private struct SearchAccountView: View {
             }
             try Task.checkCancellation()
             guard source.accountID == accounts.currentAccountId,
-                  pendingAction == action, actionRetryID == requestID else { return }
+                pendingAction == action, actionRetryID == requestID
+            else { return }
             guard let first = tracks.first else { throw URLError(.resourceUnavailable) }
             if action.kind == .song {
                 player.playNow(first, context: context)
@@ -420,7 +437,8 @@ private struct SearchAccountView: View {
             }
         } catch {
             guard !Task.isCancelled, source.accountID == accounts.currentAccountId,
-                  pendingAction == action, actionRetryID == requestID else { return }
+                pendingAction == action, actionRetryID == requestID
+            else { return }
             failedAction = action
             showsActionError = true
         }
@@ -461,7 +479,10 @@ private final class LyricPlaybackSeek {
     private enum Step { case wait, seek, cancel }
     private var request: Request?
 
-    func start(player: PlayerController, accounts: AccountManager, source: LibrarySourceID, entryID: UUID, seconds: TimeInterval) {
+    func start(
+        player: PlayerController, accounts: AccountManager, source: LibrarySourceID, entryID: UUID,
+        seconds: TimeInterval
+    ) {
         let request = Request(player: player, accounts: accounts, source: source, entryID: entryID, seconds: seconds)
         self.request = request
         observe(id: request.id)
@@ -475,7 +496,9 @@ private final class LyricPlaybackSeek {
             let source = LibrarySourceID(
                 accountID: request.accounts.currentAccountId, musicConnection: request.accounts.currentMusicConnection
             )
-            guard request.source == source, request.player.queue.current?.id == request.entryID else { return Step.cancel }
+            guard request.source == source, request.player.queue.current?.id == request.entryID else {
+                return Step.cancel
+            }
             switch request.player.status {
             case .playing: return Step.seek
             case .failed, .idle: return Step.cancel
@@ -502,8 +525,8 @@ private struct SearchActionRequest: Hashable {
 }
 
 #if DEBUG
-private extension Int {
-    func clamped(to range: ClosedRange<Int>, or fallback: Int) -> Int {
+extension Int {
+    fileprivate func clamped(to range: ClosedRange<Int>, or fallback: Int) -> Int {
         self == 0 ? fallback : Swift.min(Swift.max(self, range.lowerBound), range.upperBound)
     }
 }

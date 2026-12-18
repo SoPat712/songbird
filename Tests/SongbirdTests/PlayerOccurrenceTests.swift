@@ -1,10 +1,11 @@
-import SongbirdModels
 import AVFAudio
 import Foundation
-@testable import PlaybackEngine
-@testable import Player
+import SongbirdModels
 import Synchronization
 import Testing
+
+@testable import PlaybackEngine
+@testable import Player
 
 @Suite(.patientLimit)
 @MainActor
@@ -55,9 +56,12 @@ struct PlayerOccurrenceTests {
         let firstPlaybackId = fixture.controller.playbackID
         var listening = PlayerScrobbleListeningState()
         let start = ContinuousClock.now
-        _ = listening.sample(track: track, entryId: entryId, playbackId: firstPlaybackId, position: 0, isPlaying: true, instant: start)
+        _ = listening.sample(
+            track: track, entryId: entryId, playbackId: firstPlaybackId, position: 0, isPlaying: true, instant: start)
         _ = try fixture.audio.render(frames: 30 * 44_100)
-        _ = listening.sample(track: track, entryId: entryId, playbackId: fixture.controller.playbackID, position: fixture.audio.position, isPlaying: true, instant: start.advanced(by: .seconds(30)))
+        _ = listening.sample(
+            track: track, entryId: entryId, playbackId: fixture.controller.playbackID, position: fixture.audio.position,
+            isPlaying: true, instant: start.advanced(by: .seconds(30)))
         let firstListen = try #require(listening.pendingListen(duration: 60))
         listening.submitted = true
         #expect(listening.pendingListen(duration: 60) == nil)
@@ -66,9 +70,13 @@ struct PlayerOccurrenceTests {
         #expect(fixture.controller.queue.current?.id == entryId)
         #expect(fixture.controller.playbackID != firstPlaybackId)
         #expect(fixture.audio.position < 1)
-        _ = listening.sample(track: track, entryId: entryId, playbackId: fixture.controller.playbackID, position: fixture.audio.position, isPlaying: true, instant: start.advanced(by: .seconds(54)))
+        _ = listening.sample(
+            track: track, entryId: entryId, playbackId: fixture.controller.playbackID, position: fixture.audio.position,
+            isPlaying: true, instant: start.advanced(by: .seconds(54)))
         _ = try fixture.audio.render(frames: 30 * 44_100)
-        _ = listening.sample(track: track, entryId: entryId, playbackId: fixture.controller.playbackID, position: fixture.audio.position, isPlaying: true, instant: start.advanced(by: .seconds(84)))
+        _ = listening.sample(
+            track: track, entryId: entryId, playbackId: fixture.controller.playbackID, position: fixture.audio.position,
+            isPlaying: true, instant: start.advanced(by: .seconds(84)))
         let secondListen = try #require(listening.pendingListen(duration: 60))
         #expect(secondListen.id != firstListen.id)
         #expect(secondListen.track == firstListen.track)

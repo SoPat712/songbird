@@ -1,6 +1,6 @@
-import SongbirdModels
 import Foundation
 import Observation
+import SongbirdModels
 
 /// The playlists each account hid from Library by hand, kept on this device like pinned playlists and
 /// never sent to the server. Every playlist list leaves them out through the account's connection.
@@ -54,7 +54,8 @@ public final class HiddenPlaylists {
 
     private func stored(_ accountID: UUID) -> [PlaylistSummary] {
         if let playlists = loaded[accountID] { return playlists }
-        let playlists = defaults.data(forKey: key(accountID))
+        let playlists =
+            defaults.data(forKey: key(accountID))
             .flatMap { try? JSONDecoder().decode([StoredPlaylist].self, from: $0) }?
             .map(\.summary) ?? []
         loaded[accountID] = playlists
@@ -92,6 +93,8 @@ private struct StoredPlaylist: Codable {
     }
 
     var summary: PlaylistSummary {
-        PlaylistSummary(id: id, name: name, songCount: songCount, duration: duration, artworkURL: artworkURL, dateCreated: dateCreated)
+        PlaylistSummary(
+            id: id, name: name, songCount: songCount, duration: duration, artworkURL: artworkURL,
+            dateCreated: dateCreated)
     }
 }

@@ -1,5 +1,5 @@
-import SongbirdModels
 import Foundation
+import SongbirdModels
 import Testing
 
 struct YouSheetLayoutTests {
@@ -52,9 +52,13 @@ struct YouSheetLayoutTests {
     }
 
     @Test func libraryRequestsNeedLibraryAdditionsFromAllstarr() {
-        #expect(YouSheetSections(isAllstarr: true, supportsReleases: false, supportsLibraryAdditions: true).showsLibraryRequests)
+        #expect(
+            YouSheetSections(isAllstarr: true, supportsReleases: false, supportsLibraryAdditions: true)
+                .showsLibraryRequests)
         #expect(!YouSheetSections(isAllstarr: true, supportsReleases: true).showsLibraryRequests)
-        #expect(!YouSheetSections(isAllstarr: false, supportsReleases: false, supportsLibraryAdditions: true).showsLibraryRequests)
+        #expect(
+            !YouSheetSections(isAllstarr: false, supportsReleases: false, supportsLibraryAdditions: true)
+                .showsLibraryRequests)
     }
 
     @Test func listeningRowsNeedAllstarrAndTheirFeature() {
@@ -65,7 +69,8 @@ struct YouSheetLayoutTests {
         #expect(statsOnly.showsListening)
         #expect(!statsOnly.showsTaste)
         #expect(!YouSheetSections(isAllstarr: true, supportsReleases: true).showsListening)
-        let plain = YouSheetSections(isAllstarr: false, supportsReleases: false, supportsStats: true, supportsTaste: true)
+        let plain = YouSheetSections(
+            isAllstarr: false, supportsReleases: false, supportsStats: true, supportsTaste: true)
         #expect(!plain.showsListening)
         #expect(!plain.showsTaste)
     }

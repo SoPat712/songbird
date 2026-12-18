@@ -1,10 +1,11 @@
-import SongbirdModels
 import Foundation
 import HTTPTypes
 import OpenAPIRuntime
-@testable import ServerKit
+import SongbirdModels
 import Synchronization
 import Testing
+
+@testable import ServerKit
 
 /// allstarr measured Songbird sending bursts of requests it cancelled and sent again, and details for the same rows
 /// over and over. These count what reaches the server.
@@ -86,7 +87,9 @@ struct RequestHygieneTests {
         let stream = HygieneEventServer { number in
             number == 1
                 ? .init(frames: "event: ready\ndata: {}\n\n", waitsForOpen: false, closes: true)
-                : .init(frames: "event: ready\ndata: {}\n\nevent: playback.updated\ndata: {\"itemId\":\"marker\"}\n\n", waitsForOpen: false)
+                : .init(
+                    frames: "event: ready\ndata: {}\n\nevent: playback.updated\ndata: {\"itemId\":\"marker\"}\n\n",
+                    waitsForOpen: false)
         }
         let events = AllstarrEvents(
             service: hygieneService(HygieneTransport(), connection: stream.connection), session: stream.session
@@ -258,7 +261,9 @@ struct RequestHygieneTests {
         let stream = HygieneEventServer { number in
             number == 1
                 ? .init(frames: "event: ready\ndata: {}\n\n", waitsForOpen: false, closes: true)
-                : .init(frames: "event: ready\ndata: {}\n\nevent: playback.updated\ndata: {\"itemId\":\"marker\"}\n\n", waitsForOpen: false)
+                : .init(
+                    frames: "event: ready\ndata: {}\n\nevent: playback.updated\ndata: {\"itemId\":\"marker\"}\n\n",
+                    waitsForOpen: false)
         }
         let events = AllstarrEvents(
             service: hygieneService(HygieneTransport(), connection: stream.connection), session: stream.session
@@ -309,9 +314,10 @@ private func hygieneConnection(at address: URL) -> JellyfinConnection {
 /// stream, alive while it retries against a host that isn't there (LibraryAdditionsTests cover that load).
 private let hygieneCapabilities = AllstarrCapabilities(
     serverVersion: "2", apiVersion: 2,
-    features: Dictionary(uniqueKeysWithValues: AllstarrCapabilities.Feature.allCases
-        .filter { ![.playback, .playbackRequestStatus, .libraryAdditions].contains($0) }
-        .map { ($0.rawValue, true) })
+    features: Dictionary(
+        uniqueKeysWithValues: AllstarrCapabilities.Feature.allCases
+            .filter { ![.playback, .playbackRequestStatus, .libraryAdditions].contains($0) }
+            .map { ($0.rawValue, true) })
 )
 
 /// A service whose generated-client calls reach `transport`, and whose own reads reach it through `session`
@@ -380,9 +386,11 @@ private actor HygieneTransport: ClientTransport {
             guard let transport = owner.transport else { throw URLError(.cancelled) }
             let (status, body) = try await transport.answer(request)
             let url = try #require(request.url)
-            let response = try #require(HTTPURLResponse(
-                url: url, statusCode: status, httpVersion: "HTTP/1.1", headerFields: ["Content-Type": "application/json"]
-            ))
+            let response = try #require(
+                HTTPURLResponse(
+                    url: url, statusCode: status, httpVersion: "HTTP/1.1",
+                    headerFields: ["Content-Type": "application/json"]
+                ))
             return (response, Data(body.utf8))
         }
         owner.transport = self
@@ -394,13 +402,14 @@ private actor HygieneTransport: ClientTransport {
         let path = url.path(percentEncoded: false)
         let query = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
         let ids = query.first { $0.name == "ids" }?.value?.split(separator: ",").map(String.init) ?? []
-        let operationID = switch path {
-        case _ where path.hasSuffix("/allstarr/v1/tracks/facts"): "tracksFacts"
-        case _ where path.hasSuffix("/allstarr/v1/mixes"): "mixes"
-        case _ where path.hasSuffix("/allstarr/v1/releases"): "releases"
-        case _ where path.hasSuffix("/appearances"): "appearances"
-        default: path
-        }
+        let operationID =
+            switch path {
+            case _ where path.hasSuffix("/allstarr/v1/tracks/facts"): "tracksFacts"
+            case _ where path.hasSuffix("/allstarr/v1/mixes"): "mixes"
+            case _ where path.hasSuffix("/allstarr/v1/releases"): "releases"
+            case _ where path.hasSuffix("/appearances"): "appearances"
+            default: path
+            }
         let status = try await record(Request(operationID: operationID, path: path, ids: ids))
         guard status == .ok else { return (Int(status.code), #"{"code":"not_found","error":"Unknown item."}"#) }
         return (200, Self.body(for: operationID, ids: ids))
@@ -482,16 +491,21 @@ private actor HygieneTransport: ClientTransport {
     private static func body(for operationID: String, ids: [String]) -> String {
         switch operationID {
         case "tracksFacts":
-            return AllstarrTestServer.Reply.tracks(ids.map { id in
-                AllstarrTestServer.track(id, [
-                    "isExternal": true, "explicit": false, "provider": ["id": "orbit", "name": "Orbit"],
-                    "lyrics": ["available": true, "format": "line", "source": "server"],
-                ])
-            }).body
+            return AllstarrTestServer.Reply.tracks(
+                ids.map { id in
+                    AllstarrTestServer.track(
+                        id,
+                        [
+                            "isExternal": true, "explicit": false, "provider": ["id": "orbit", "name": "Orbit"],
+                            "lyrics": ["available": true, "format": "line", "source": "server"],
+                        ])
+                }
+            ).body
         case "getLyricsSources":
             return #"{"sources":[],"chosen":null,"revision":{"personal":null,"household":null}}"#
         case "getItemMatch":
-            return #"{"state":"matched","confidence":0.98,"authority":"personal","current":null,"candidates":[],"revision":"match-1"}"#
+            return
+                #"{"state":"matched","confidence":0.98,"authority":"personal","current":null,"candidates":[],"revision":"match-1"}"#
         case "mixes":
             return #"{"mixes":[]}"#
         case "releases":
@@ -508,7 +522,8 @@ private actor HygieneTransport: ClientTransport {
 /// server, then sends the ready frame and a keep event for "marker", and stays open until Songbird closes it.
 private final class HygieneEventServer: Sendable {
     struct Reply: Sendable {
-        var frames = "event: ready\ndata: {}\n\nevent: keep.updated\ndata: {\"itemId\":\"marker\",\"state\":\"none\"}\n\n"
+        var frames =
+            "event: ready\ndata: {}\n\nevent: keep.updated\ndata: {\"itemId\":\"marker\",\"state\":\"none\"}\n\n"
         var waitsForOpen = true
         var closes = false
     }
@@ -633,7 +648,8 @@ private final class HygieneStreamProtocol: URLProtocol, @unchecked Sendable {
                     let transport = try #require(box.transport)
                     let (status, body) = try await transport.answer(request)
                     let response = HTTPURLResponse(
-                        url: url, statusCode: status, httpVersion: "HTTP/1.1", headerFields: ["Content-Type": "application/json"]
+                        url: url, statusCode: status, httpVersion: "HTTP/1.1",
+                        headerFields: ["Content-Type": "application/json"]
                     )!
                     client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
                     client?.urlProtocol(self, didLoad: Data(body.utf8))
@@ -687,9 +703,13 @@ private actor HygieneGate {
         let id = UUID()
         try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { continuation in
-                if isOpen { continuation.resume() }
-                else if Task.isCancelled { continuation.resume(throwing: CancellationError()) }
-                else { waiters[id] = continuation }
+                if isOpen {
+                    continuation.resume()
+                } else if Task.isCancelled {
+                    continuation.resume(throwing: CancellationError())
+                } else {
+                    waiters[id] = continuation
+                }
             }
         } onCancel: {
             Task { await self.cancel(id) }

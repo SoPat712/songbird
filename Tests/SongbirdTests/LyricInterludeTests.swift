@@ -3,23 +3,29 @@ import Testing
 
 struct LyricInterludeTests {
     @Test func openingAndInternalGapsUseTheThreeSecondThreshold() {
-        let gaps = LyricInterlude.gaps(in: Lyrics(timing: .line, lines: [
-            LyricLine(id: 99, start: 3, end: 5, text: "One"),
-            LyricLine(id: 42, start: 8, end: 10, text: "Two"),
-            LyricLine(id: 12, start: 12.99, end: 14, text: "Three"),
-        ]))
+        let gaps = LyricInterlude.gaps(
+            in: Lyrics(
+                timing: .line,
+                lines: [
+                    LyricLine(id: 99, start: 3, end: 5, text: "One"),
+                    LyricLine(id: 42, start: 8, end: 10, text: "Two"),
+                    LyricLine(id: 12, start: 12.99, end: 14, text: "Three"),
+                ]))
         #expect(gaps.map(\.followingLineIndex) == [0, 1])
         #expect(gaps.map(\.start) == [0, 5])
         #expect(gaps.map(\.end) == [3, 8])
     }
 
     @Test func overlappingVocalsDoNotCreateFalseSilence() {
-        let gaps = LyricInterlude.gaps(in: Lyrics(timing: .line, lines: [
-            LyricLine(id: 0, start: 0, end: 6, text: "Lead"),
-            LyricLine(id: 1, start: 4, end: 10, text: "Echo", part: .background),
-            LyricLine(id: 2, start: 8, end: 9, text: "Short lead"),
-            LyricLine(id: 3, start: 13, end: 14, text: "Next"),
-        ]))
+        let gaps = LyricInterlude.gaps(
+            in: Lyrics(
+                timing: .line,
+                lines: [
+                    LyricLine(id: 0, start: 0, end: 6, text: "Lead"),
+                    LyricLine(id: 1, start: 4, end: 10, text: "Echo", part: .background),
+                    LyricLine(id: 2, start: 8, end: 9, text: "Short lead"),
+                    LyricLine(id: 3, start: 13, end: 14, text: "Next"),
+                ]))
         #expect(gaps.count == 1)
         #expect(gaps.first?.start == 10)
         #expect(gaps.first?.end == 13)
@@ -27,20 +33,27 @@ struct LyricInterludeTests {
     }
 
     @Test func wordEndsRevealSilenceWithinAnInferredLineEnd() {
-        let gaps = LyricInterlude.gaps(in: Lyrics(timing: .word, lines: [
-            LyricLine(id: 0, start: 0, end: 10, text: "Stay", words: [LyricWord(start: 0, end: 2, text: "Stay")]),
-            LyricLine(id: 1, start: 10, end: 11, text: "Here"),
-        ]))
+        let gaps = LyricInterlude.gaps(
+            in: Lyrics(
+                timing: .word,
+                lines: [
+                    LyricLine(
+                        id: 0, start: 0, end: 10, text: "Stay", words: [LyricWord(start: 0, end: 2, text: "Stay")]),
+                    LyricLine(id: 1, start: 10, end: 11, text: "Here"),
+                ]))
         #expect(gaps.count == 1)
         #expect(gaps.first?.start == 2)
         #expect(gaps.first?.end == 10)
     }
 
     @Test func detectionSortsTimeButPreservesOriginalArrayIndices() {
-        let gaps = LyricInterlude.gaps(in: Lyrics(timing: .line, lines: [
-            LyricLine(id: 90, start: 10, end: 11, text: "Later"),
-            LyricLine(id: 80, start: 1, end: 4, text: "Earlier"),
-        ]))
+        let gaps = LyricInterlude.gaps(
+            in: Lyrics(
+                timing: .line,
+                lines: [
+                    LyricLine(id: 90, start: 10, end: 11, text: "Later"),
+                    LyricLine(id: 80, start: 1, end: 4, text: "Earlier"),
+                ]))
         #expect(gaps.count == 1)
         #expect(gaps.first?.followingLineIndex == 0)
         #expect(gaps.first?.start == 4)
@@ -58,20 +71,24 @@ struct LyricInterludeTests {
     }
 
     @Test func emptyAndInvalidLinesDoNotCoverVocals() {
-        let gaps = LyricInterlude.gaps(in: Lyrics(timing: .line, lines: [
-            LyricLine(id: 0, start: 0, end: 30, text: " \n "),
-            LyricLine(id: 1, start: .nan, end: 30, text: "Invalid"),
-            LyricLine(id: 2, start: -2, end: 30, text: "Invalid"),
-            LyricLine(id: 3, start: 5, end: 6, text: "One"),
-            LyricLine(id: 4, start: 9, end: 10, text: "Two"),
-        ]))
+        let gaps = LyricInterlude.gaps(
+            in: Lyrics(
+                timing: .line,
+                lines: [
+                    LyricLine(id: 0, start: 0, end: 30, text: " \n "),
+                    LyricLine(id: 1, start: .nan, end: 30, text: "Invalid"),
+                    LyricLine(id: 2, start: -2, end: 30, text: "Invalid"),
+                    LyricLine(id: 3, start: 5, end: 6, text: "One"),
+                    LyricLine(id: 4, start: 9, end: 10, text: "Two"),
+                ]))
         #expect(gaps.map(\.followingLineIndex) == [3, 4])
         #expect(gaps.map(\.start) == [0, 6])
         #expect(gaps.map(\.end) == [5, 9])
     }
 
     @Test func dotsFillSequentiallyAndTheNextLineOwnsTheEnd() throws {
-        let gaps = LyricInterlude.gaps(in: Lyrics(timing: .line, lines: [LyricLine(id: 0, start: 6, end: 8, text: "Begin")]))
+        let gaps = LyricInterlude.gaps(
+            in: Lyrics(timing: .line, lines: [LyricLine(id: 0, start: 6, end: 8, text: "Begin")]))
         let gap = try #require(gaps.first)
         #expect(gap.contains(0))
         #expect(gap.contains(5.999))
@@ -99,7 +116,9 @@ struct LyricInterludeTests {
         #expect(gap.displayOpacity(at: 10.5) == 0)
         let fadeMidpoint = gap.start + LyricInterlude.appearanceDelay + LyricInterlude.appearanceFadeDuration / 2
         #expect(abs(gap.displayOpacity(at: fadeMidpoint) - 0.5) < 1e-9)
-        #expect(gap.displayOpacity(at: gap.start + LyricInterlude.appearanceDelay + LyricInterlude.appearanceFadeDuration) == 1)
+        #expect(
+            gap.displayOpacity(at: gap.start + LyricInterlude.appearanceDelay + LyricInterlude.appearanceFadeDuration)
+                == 1)
         #expect(gap.displayOpacity(at: gap.end) == 0)
     }
 
@@ -163,7 +182,8 @@ struct LyricInterludeTests {
         #expect(gap.displayOpacity(at: gap.end + 1) == 0)
         #expect(!gap.contains(gap.end))
         for boundary in [exitStart, swellEnd] {
-            #expect(abs(gap.displayScale(at: boundary - 0.000001) - gap.displayScale(at: boundary + 0.000001)) < 0.00001)
+            #expect(
+                abs(gap.displayScale(at: boundary - 0.000001) - gap.displayScale(at: boundary + 0.000001)) < 0.00001)
         }
     }
 

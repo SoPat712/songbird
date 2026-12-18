@@ -135,7 +135,8 @@ struct QueueSequence<Element: Codable & Equatable & Sendable>: Sequence, Codable
         guard let left else { return right }
         guard let right else { return left }
         if case .leaf(let leftValues) = left, case .leaf(let rightValues) = right,
-           leftValues.count + rightValues.count <= leafCapacity {
+            leftValues.count + rightValues.count <= leafCapacity
+        {
             return .leaf(leftValues + rightValues)
         }
         if left.height > right.height + 1, case .branch(let outer, let inner, _, _) = left {

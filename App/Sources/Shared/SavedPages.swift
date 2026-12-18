@@ -46,7 +46,8 @@ enum SavedPages {
         _ type: Value.Type, accountID: UUID?, key: String, store: SavedPageStore = .shared
     ) async -> SavedPage<Value> {
         guard let accountID,
-              let snapshot = await store.page(Value.Snapshot.self, accountID: accountID, key: key).value else {
+            let snapshot = await store.page(Value.Snapshot.self, accountID: accountID, key: key).value
+        else {
             return .placeholder
         }
         return .saved(Value(snapshot: snapshot))
@@ -62,7 +63,8 @@ enum SavedPages {
         guard let accountID, !Task.isCancelled else { return }
         var rows = items
         if items.count < min(total, longestListSaved),
-           let earlier = await list(Item.self, accountID: accountID, key: key, store: store).value {
+            let earlier = await list(Item.self, accountID: accountID, key: key, store: store).value
+        {
             let fresh = Set(items.map(\.id))
             rows.append(contentsOf: earlier.items.filter { !fresh.contains($0.id) })
         }
@@ -75,9 +77,10 @@ enum SavedPages {
         _ type: Item.Type, accountID: UUID?, key: String, store: SavedPageStore = .shared
     ) async -> SavedPage<SavedList<Item>> {
         guard let accountID,
-              let snapshot = await store.page(
+            let snapshot = await store.page(
                 SavedListSnapshot<Item.Snapshot>.self, accountID: accountID, key: key
-              ).value else {
+            ).value
+        else {
             return .placeholder
         }
         return .saved(SavedList(items: snapshot.items.map { Item(snapshot: $0) }, total: snapshot.total))

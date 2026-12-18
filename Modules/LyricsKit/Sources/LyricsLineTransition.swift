@@ -44,28 +44,36 @@ public struct LyricsLineTransition: Sendable {
         }
         let leads = timed.filter { $0.part == .lead }
         let lines = (leads.isEmpty ? timed : leads).sorted { ($0.start ?? 0) < ($1.start ?? 0) }
-        handoffs = lyrics.timing == .plain ? [] : lines.enumerated().compactMap { index, line in
-            guard let start = line.start else { return nil }
-            let previousEnd: TimeInterval
-            var previousStart = start
-            if index > 0 {
-                let previous = lines[index - 1]
-                previousStart = min(start, previous.start ?? start)
-                let wordEnd = previous.words.filter { !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+        handoffs =
+            lyrics.timing == .plain
+            ? []
+            : lines.enumerated().compactMap { index, line in
+                guard let start = line.start else { return nil }
+                let previousEnd: TimeInterval
+                var previousStart = start
+                if index > 0 {
+                    let previous = lines[index - 1]
+                    previousStart = min(start, previous.start ?? start)
+                    let wordEnd = previous.words.filter {
+                        !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                    }
                     .map(\.end).filter { $0.isFinite && $0 >= (previous.start ?? 0) }.max()
-                previousEnd = previous.end.flatMap { $0.isFinite && $0 >= (previous.start ?? 0) ? $0 : nil } ?? wordEnd ?? start
-            } else {
-                previousEnd = 0
+                    previousEnd =
+                        previous.end.flatMap { $0.isFinite && $0 >= (previous.start ?? 0) ? $0 : nil } ?? wordEnd
+                        ?? start
+                } else {
+                    previousEnd = 0
+                }
+                let gap = max(0, start - previousEnd)
+                // After an interlude the dots own the gap; otherwise the next line is big soon after the last word.
+                let followsInterlude = interludes.contains { $0.end == start }
+                // Overlapping leads (a duet) keep their real start; a line stays current for at least half its length.
+                let early = previousEnd <= start ? min(Self.backToBackLead, (start - previousStart) / 2) : 0
+                let advance =
+                    followsInterlude
+                    ? min(Self.lead, gap) : max(early, min(Self.lead, gap), gap - Self.handoffHold)
+                return Handoff(start: start, advance: advance)
             }
-            let gap = max(0, start - previousEnd)
-            // After an interlude the dots own the gap; otherwise the next line is big soon after the last word.
-            let followsInterlude = interludes.contains { $0.end == start }
-            // Overlapping leads (a duet) keep their real start; a line stays current for at least half its length.
-            let early = previousEnd <= start ? min(Self.backToBackLead, (start - previousStart) / 2) : 0
-            let advance = followsInterlude
-                ? min(Self.lead, gap) : max(early, min(Self.lead, gap), gap - Self.handoffHold)
-            return Handoff(start: start, advance: advance)
-        }
         handoffTimesByStart = Dictionary(handoffs.map { ($0.start, $0.start - $0.advance) }) { first, _ in first }
     }
 
@@ -79,7 +87,9 @@ public struct LyricsLineTransition: Sendable {
 
     /// Advances only the upcoming lead, preserving the real beginning of every interlude.
     public func selectionPosition(at position: TimeInterval) -> TimeInterval {
-        guard position.isFinite, let nextIndex = handoffs.firstIndex(where: { $0.start > position }) else { return position }
+        guard position.isFinite, let nextIndex = handoffs.firstIndex(where: { $0.start > position }) else {
+            return position
+        }
         let next = handoffs[nextIndex]
         var ledPosition = position + next.advance
         // Never past the line after the upcoming one. A short line after a gap ("Hey", 380 ms, taking over a second

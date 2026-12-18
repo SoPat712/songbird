@@ -20,7 +20,8 @@ struct StorageBarCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            let layout = dynamicTypeSize.isAccessibilitySize
+            let layout =
+                dynamicTypeSize.isAccessibilitySize
                 ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
                 : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 8))
             layout {

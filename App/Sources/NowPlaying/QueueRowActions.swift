@@ -26,7 +26,8 @@ struct QueueRowActions: Equatable, Sendable {
             self = .empty
             return
         }
-        addToQueue = playingNext.contains(entryID)
+        addToQueue =
+            playingNext.contains(entryID)
             ? nil : QueueListOrder.Move(entryID: entryID, section: .playingNext, index: playingNext.count)
         canRemove = true
     }

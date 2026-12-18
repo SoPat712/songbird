@@ -1,8 +1,8 @@
-import SongbirdModels
 import CryptoKit
 import Foundation
 import Intents
 import ServerKit
+import SongbirdModels
 
 /// Tells Siri the current account's playlist names and library size, off the main actor and only
 /// when they change, so "play Gym on Songbird" is heard as a playlist and Siri knows Songbird has music.
@@ -42,7 +42,8 @@ actor SiriVocabulary {
 
     private func use(playlistNames: [String], accountID: UUID) {
         var seen: Set<String> = []
-        let titles = playlistNames
+        let titles =
+            playlistNames
             .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
             .filter { !$0.isEmpty && seen.insert($0).inserted }
         let signature = ([accountID.uuidString] + titles).joined(separator: "\n")

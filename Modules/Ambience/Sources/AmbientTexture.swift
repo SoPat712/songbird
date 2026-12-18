@@ -49,19 +49,23 @@ actor AmbientTextureProcessor {
                 }
             }
             guard let provider = CGDataProvider(data: Data(bytes) as CFData),
-                  let patch = CGImage(
+                let patch = CGImage(
                     width: crop.side, height: crop.side, bitsPerComponent: 8, bitsPerPixel: 32,
                     bytesPerRow: crop.side * 4, space: colorSpace,
                     bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue)
                         .union(.byteOrder32Big),
                     provider: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent
-                  ) else { throw URLError(.cannotDecodeContentData) }
+                )
+            else { throw URLError(.cannotDecodeContentData) }
             let source = CIImage(cgImage: patch)
             // Soften adjacent grid cells, never average the entire cover into one color.
             let softened = source.clampedToExtent()
                 .applyingFilter("CIGaussianBlur", parameters: [kCIInputRadiusKey: 0.85])
                 .cropped(to: source.extent)
-            guard let output = context.createCGImage(softened, from: source.extent, format: .RGBA8, colorSpace: colorSpace) else {
+            guard
+                let output = context.createCGImage(
+                    softened, from: source.extent, format: .RGBA8, colorSpace: colorSpace)
+            else {
                 throw URLError(.cannotDecodeContentData)
             }
             patches.append(output)
@@ -106,11 +110,13 @@ actor AmbientTextureProcessor {
         var bytes = [UInt8](repeating: 0, count: side * side * 4)
         guard let colorSpace = CGColorSpace(name: CGColorSpace.sRGB) else { throw URLError(.cannotDecodeContentData) }
         let drawn = bytes.withUnsafeMutableBytes { buffer -> Bool in
-            guard let context = CGContext(
-                data: buffer.baseAddress, width: side, height: side,
-                bitsPerComponent: 8, bytesPerRow: side * 4, space: colorSpace,
-                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue | CGBitmapInfo.byteOrder32Big.rawValue
-            ) else { return false }
+            guard
+                let context = CGContext(
+                    data: buffer.baseAddress, width: side, height: side,
+                    bitsPerComponent: 8, bytesPerRow: side * 4, space: colorSpace,
+                    bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue | CGBitmapInfo.byteOrder32Big.rawValue
+                )
+            else { return false }
             let bounds = CGRect(x: 0, y: 0, width: side, height: side)
             context.setFillColor(CGColor(gray: 0.04, alpha: 1))
             context.fill(bounds)
@@ -143,7 +149,11 @@ actor AmbientTextureProcessor {
         var candidates: [Crop] = []
         for y in origins {
             for x in origins {
-                var red = 0.0, green = 0.0, blue = 0.0, weight = 0.0, luminance = 0.0
+                var red = 0.0
+                var green = 0.0
+                var blue = 0.0
+                var weight = 0.0
+                var luminance = 0.0
                 for row in y..<(y + cropSide) {
                     for column in x..<(x + cropSide) {
                         let color = pixels[row * side + column]
@@ -157,19 +167,22 @@ actor AmbientTextureProcessor {
                     }
                 }
                 let area = Double(cropSide * cropSide)
-                candidates.append(Crop(
-                    x: x, y: y, side: cropSide,
-                    color: .init(red: red / weight, green: green / weight, blue: blue / weight),
-                    vividness: weight / area, luminance: luminance / area
-                ))
+                candidates.append(
+                    Crop(
+                        x: x, y: y, side: cropSide,
+                        color: .init(red: red / weight, green: green / weight, blue: blue / weight),
+                        vividness: weight / area, luminance: luminance / area
+                    ))
             }
         }
         var selected: [Crop] = []
         for _ in 0..<3 {
-            guard let index = candidates.indices.max(by: {
-                cropScore(candidates[$0], apartFrom: selected, side: side)
-                    < cropScore(candidates[$1], apartFrom: selected, side: side)
-            }) else { break }
+            guard
+                let index = candidates.indices.max(by: {
+                    cropScore(candidates[$0], apartFrom: selected, side: side)
+                        < cropScore(candidates[$1], apartFrom: selected, side: side)
+                })
+            else { break }
             selected.append(candidates.remove(at: index))
         }
         if let shadow = candidates.min(by: { $0.luminance < $1.luminance }) { selected.append(shadow) }
@@ -183,7 +196,8 @@ actor AmbientTextureProcessor {
             // Normalize by brightness so a small gold patch wins over another bright green.
             let first = max(0.001, max(crop.color.red, crop.color.green, crop.color.blue))
             let second = max(0.001, max(other.color.red, other.color.green, other.color.blue))
-            let colorDistance = abs(crop.color.red / first - other.color.red / second)
+            let colorDistance =
+                abs(crop.color.red / first - other.color.red / second)
                 + abs(crop.color.green / first - other.color.green / second)
                 + abs(crop.color.blue / first - other.color.blue / second)
             let distance = hypot(Double(crop.x - other.x), Double(crop.y - other.y)) / Double(side)

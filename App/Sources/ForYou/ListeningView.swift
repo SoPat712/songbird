@@ -1,7 +1,7 @@
-import SongbirdModels
 import DesignSystem
 import Player
 import ServerKit
+import SongbirdModels
 import SwiftUI
 
 /// "Your listening": what the listener played over a period, as allstarr counted it.
@@ -25,7 +25,8 @@ struct ListeningStatsPage: View {
         let stats = isCurrent ? model.stats[request] : nil
         let isLoading = !isCurrent || model.loadingStats.contains(request)
         // A period that hasn't loaded before keeps the last one up, dimmed, rather than flashing the skeleton.
-        let held = stats == nil && isLoading && isCurrent
+        let held =
+            stats == nil && isLoading && isCurrent
             ? previousPeriod.flatMap { model.stats[ListeningStatsRequest(period: $0)] }
             : nil
         ListeningStatsContent(
@@ -74,7 +75,8 @@ struct ListeningStatsPage: View {
         let loadID = UUID()
         historyLoadID = loadID
         guard let connection, connection.isAllstarr,
-              let history = AllstarrHistory(connection: connection, capabilities: source.capabilities) else {
+            let history = AllstarrHistory(connection: connection, capabilities: source.capabilities)
+        else {
             recentPlays = nil
             historySource = source
             historyFailed = false
@@ -123,71 +125,78 @@ struct ListeningStatsContent: View {
 
     var body: some View {
         ScrollViewReader { proxy in
-        ScrollView {
-            VStack(alignment: .leading, spacing: 0) {
-                header
-                    .padding(.horizontal, SongbirdSpacing.page)
-                if isUnavailable {
-                    ListeningMessage(
-                        title: String(localized: "Listening stats aren't available"),
-                        detail: String(localized: "Your server doesn't share listening stats yet.")
-                    )
-                } else {
-                    ListeningChips(options: ListeningPeriod.allCases, selection: $period, title: ListeningFormatting.title)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    header
+                        .padding(.horizontal, SongbirdSpacing.page)
+                    if isUnavailable {
+                        ListeningMessage(
+                            title: String(localized: "Listening stats aren't available"),
+                            detail: String(localized: "Your server doesn't share listening stats yet.")
+                        )
+                    } else {
+                        ListeningChips(
+                            options: ListeningPeriod.allCases, selection: $period, title: ListeningFormatting.title
+                        )
                         .padding(.top, 14)
-                    PlaceholderReveal(isPlaceholder: stats == nil && isLoading, alignment: .leading) {
-                        if let stats {
-                            if stats.isEmpty {
-                                ListeningMessage(title: emptyTitle, detail: String(localized: "Play some music and it'll show up here."))
+                        PlaceholderReveal(isPlaceholder: stats == nil && isLoading, alignment: .leading) {
+                            if let stats {
+                                if stats.isEmpty {
+                                    ListeningMessage(
+                                        title: emptyTitle,
+                                        detail: String(localized: "Play some music and it'll show up here.")
+                                    )
                                     .revealSlot(0)
-                            } else {
-                                sections(stats)
-                            }
-                            if hasError, !isStale {
+                                } else {
+                                    sections(stats)
+                                }
+                                if hasError, !isStale {
+                                    ForYouSectionMessage(
+                                        title: String(localized: "Couldn't update your listening"),
+                                        detail: String(localized: "Check your connection and try again."),
+                                        retry: refresh
+                                    )
+                                    .padding(.horizontal, SongbirdSpacing.page)
+                                    .padding(.top, 20)
+                                }
+                            } else if hasError {
                                 ForYouSectionMessage(
-                                    title: String(localized: "Couldn't update your listening"),
+                                    title: String(localized: "Couldn't load your listening"),
                                     detail: String(localized: "Check your connection and try again."), retry: refresh
                                 )
                                 .padding(.horizontal, SongbirdSpacing.page)
-                                .padding(.top, 20)
+                                .padding(.top, 18)
+                                .revealSlot(0)
                             }
-                        } else if hasError {
-                            ForYouSectionMessage(
-                                title: String(localized: "Couldn't load your listening"),
-                                detail: String(localized: "Check your connection and try again."), retry: refresh
-                            )
-                            .padding(.horizontal, SongbirdSpacing.page)
-                            .padding(.top, 18)
-                            .revealSlot(0)
+                        } placeholder: {
+                            ListeningSkeleton()
+                                .padding(.horizontal, SongbirdSpacing.page)
+                                .padding(.top, 18)
                         }
-                    } placeholder: {
-                        ListeningSkeleton()
-                            .padding(.horizontal, SongbirdSpacing.page)
-                            .padding(.top, 18)
+                        .opacity(isStale ? 0.45 : 1)
+                        .allowsHitTesting(!isStale)
+                        .accessibilityHidden(isStale)
+                        .animation(reduceMotion ? nil : SongbirdMotion.quick, value: isStale)
                     }
-                    .opacity(isStale ? 0.45 : 1)
-                    .allowsHitTesting(!isStale)
-                    .accessibilityHidden(isStale)
-                    .animation(reduceMotion ? nil : SongbirdMotion.quick, value: isStale)
+                    if showsHistory, isUnavailable || stats == nil || stats?.isEmpty == true {
+                        recentSection
+                            .padding(.top, 28)
+                    }
                 }
-                if showsHistory, isUnavailable || stats == nil || stats?.isEmpty == true {
-                    recentSection
-                        .padding(.top, 28)
-                }
+                .padding(.top, 2)
+                .padding(.bottom, 24)
+                .phoneLandscapeReadingWidth()
             }
-            .padding(.top, 2)
-            .padding(.bottom, 24)
-            .phoneLandscapeReadingWidth()
-        }
-        #if DEBUG
-        // `-SongbirdDebugListeningIDs` also scrolls to Top artists once they're in, for a screenshot of them.
-        .task(id: stats?.topArtists.count ?? 0) {
-            guard ProcessInfo.processInfo.arguments.contains("-SongbirdDebugListeningIDs"),
-                  stats?.topArtists.isEmpty == false else { return }
-            try? await Task.sleep(for: .milliseconds(600))
-            proxy.scrollTo(Self.topArtistsID, anchor: .top)
-        }
-        #endif
+            #if DEBUG
+            // `-SongbirdDebugListeningIDs` also scrolls to Top artists once they're in, for a screenshot of them.
+            .task(id: stats?.topArtists.count ?? 0) {
+                guard ProcessInfo.processInfo.arguments.contains("-SongbirdDebugListeningIDs"),
+                    stats?.topArtists.isEmpty == false
+                else { return }
+                try? await Task.sleep(for: .milliseconds(600))
+                proxy.scrollTo(Self.topArtistsID, anchor: .top)
+            }
+            #endif
         }
         .refreshesItself { await refresh() }
         .listeningPageBackground()
@@ -213,7 +222,8 @@ struct ListeningStatsContent: View {
 
     private var subtitle: String {
         if period == .all, let first = stats?.firstPlayAt {
-            return String(localized: "Since \(ListeningFormatting.date(first))", comment: "All-time listening stats start date.")
+            return String(
+                localized: "Since \(ListeningFormatting.date(first))", comment: "All-time listening stats start date.")
         }
         return ListeningFormatting.phrase(period)
     }
@@ -288,7 +298,9 @@ struct ListeningStatsContent: View {
         if let peak = stats.peakHour {
             chartCard(
                 title: String(localized: "When you listen"),
-                detail: String(localized: "Most often \(ListeningFormatting.partOfDay(peak)), around \(ListeningFormatting.hour(peak))")
+                detail: String(
+                    localized:
+                        "Most often \(ListeningFormatting.partOfDay(peak)), around \(ListeningFormatting.hour(peak))")
             ) {
                 ListeningHourChart(hours: stats.byHour)
             }
@@ -304,7 +316,10 @@ struct ListeningStatsContent: View {
         if !stats.newArtists.isEmpty {
             artistShelf(
                 String(localized: "New artists"),
-                detail: String(localized: "\(ListeningFormatting.artists(stats.newArtistCount ?? stats.newArtists.count)) you hadn't played before"),
+                detail: String(
+                    localized:
+                        "\(ListeningFormatting.artists(stats.newArtistCount ?? stats.newArtists.count)) you hadn't played before"
+                ),
                 artists: stats.newArtists, ranked: false
             )
             .padding(.top, 28)
@@ -355,7 +370,8 @@ struct ListeningStatsContent: View {
                         ListeningSongRow(
                             rank: index + 1,
                             track: PlayableTrack(
-                                id: song.id ?? "", title: song.title, artist: song.artist ?? "", artistId: song.artistId,
+                                id: song.id ?? "", title: song.title, artist: song.artist ?? "",
+                                artistId: song.artistId,
                                 album: song.album, albumId: song.albumId, artworkURL: song.artworkURL
                             ),
                             trailing: ListeningFormatting.plays(song.playCount)
@@ -376,11 +392,14 @@ struct ListeningStatsContent: View {
                     VStack(spacing: 0) {
                         ForEach(Array(recentPlays.prefix(20).enumerated()), id: \.offset) { _, listen in
                             if let track = listen.playableTrack {
-                                Button { play(track) } label: {
+                                Button {
+                                    play(track)
+                                } label: {
                                     recentRow(listen, now: timeline.date)
                                 }
                                 .buttonStyle(.plain)
-                                .accessibilityLabel(String(localized: "Play \(MediaTitleFormatting.song(listen.title))"))
+                                .accessibilityLabel(
+                                    String(localized: "Play \(MediaTitleFormatting.song(listen.title))"))
                             } else {
                                 recentRow(listen, now: timeline.date)
                                     .opacity(0.6)
@@ -411,10 +430,11 @@ struct ListeningStatsContent: View {
     private func recentRow(_ listen: AllstarrPlay, now: Date) -> some View {
         ListeningSongRow(
             rank: nil,
-            track: listen.playableTrack ?? PlayableTrack(
-                id: listen.itemId ?? "", title: listen.title, artist: listen.artist, artistId: listen.artistId,
-                album: listen.album, albumId: listen.albumId, artworkURL: listen.artworkURL
-            ),
+            track: listen.playableTrack
+                ?? PlayableTrack(
+                    id: listen.itemId ?? "", title: listen.title, artist: listen.artist, artistId: listen.artistId,
+                    album: listen.album, albumId: listen.albumId, artworkURL: listen.artworkURL
+                ),
             trailing: Self.relativeTime.localizedString(for: listen.playedAt, relativeTo: now)
         )
     }
@@ -453,8 +473,11 @@ struct ListeningStatsContent: View {
                 ListeningItemLink(value: ListeningLinks.album(album)) {
                     ListeningCoverCard(
                         title: MediaTitleFormatting.album(album.title),
-                        subtitle: [album.artist.map { MediaTitleFormatting.artist($0) }, ListeningFormatting.plays(album.playCount)]
-                            .compactMap { $0 }.joined(separator: " · "),
+                        subtitle: [
+                            album.artist.map { MediaTitleFormatting.artist($0) },
+                            ListeningFormatting.plays(album.playCount),
+                        ]
+                        .compactMap { $0 }.joined(separator: " · "),
                         artworkURL: album.artworkURL, rank: index + 1
                     )
                 }
@@ -489,35 +512,46 @@ struct ListeningStatsContent: View {
     }
 
     static func tiles(_ stats: ListeningStats) -> [ListeningTile] {
-        var tiles = [ListeningTile(
-            id: "plays", title: String(localized: "Plays"), value: ListeningFormatting.count(stats.playCount), symbol: "play.fill"
-        )]
+        var tiles = [
+            ListeningTile(
+                id: "plays", title: String(localized: "Plays"), value: ListeningFormatting.count(stats.playCount),
+                symbol: "play.fill"
+            )
+        ]
         if let time = stats.estimatedTime, time > 0 {
-            tiles.append(ListeningTile(
-                id: "time", title: String(localized: "Listening time"), value: ListeningFormatting.time(time), symbol: "clock.fill"
-            ))
+            tiles.append(
+                ListeningTile(
+                    id: "time", title: String(localized: "Listening time"), value: ListeningFormatting.time(time),
+                    symbol: "clock.fill"
+                ))
         }
         if let days = stats.activeDays {
-            tiles.append(ListeningTile(
-                id: "days", title: String(localized: "Active days"), value: ListeningFormatting.count(days), symbol: "calendar"
-            ))
+            tiles.append(
+                ListeningTile(
+                    id: "days", title: String(localized: "Active days"), value: ListeningFormatting.count(days),
+                    symbol: "calendar"
+                ))
         }
         if let songs = stats.uniqueSongs {
-            tiles.append(ListeningTile(
-                id: "songs", title: String(localized: "Songs"), value: ListeningFormatting.count(songs), symbol: "music.note"
-            ))
+            tiles.append(
+                ListeningTile(
+                    id: "songs", title: String(localized: "Songs"), value: ListeningFormatting.count(songs),
+                    symbol: "music.note"
+                ))
         }
         if let artists = stats.uniqueArtists {
-            tiles.append(ListeningTile(
-                id: "artists", title: String(localized: "Artists"), value: ListeningFormatting.count(artists),
-                symbol: "music.microphone"
-            ))
+            tiles.append(
+                ListeningTile(
+                    id: "artists", title: String(localized: "Artists"), value: ListeningFormatting.count(artists),
+                    symbol: "music.microphone"
+                ))
         }
         if stats.period != .all, let new = stats.newArtistCount, new > 0 {
-            tiles.append(ListeningTile(
-                id: "new-artists", title: String(localized: "New artists"), value: ListeningFormatting.count(new),
-                symbol: "sparkles"
-            ))
+            tiles.append(
+                ListeningTile(
+                    id: "new-artists", title: String(localized: "New artists"), value: ListeningFormatting.count(new),
+                    symbol: "sparkles"
+                ))
         }
         return tiles
     }
@@ -525,18 +559,21 @@ struct ListeningStatsContent: View {
     static func highlightTiles(_ stats: ListeningStats) -> [ListeningTile] {
         var tiles: [ListeningTile] = []
         if let day = stats.biggestDay, day.playCount > 0 {
-            tiles.append(ListeningTile(
-                id: "biggest-day", title: String(localized: "Biggest day"), value: ListeningFormatting.plays(day.playCount),
-                detail: stats.period == .all || stats.period == .year
-                    ? ListeningFormatting.date(day.start) : ListeningFormatting.day(day.start),
-                symbol: "flame.fill"
-            ))
+            tiles.append(
+                ListeningTile(
+                    id: "biggest-day", title: String(localized: "Biggest day"),
+                    value: ListeningFormatting.plays(day.playCount),
+                    detail: stats.period == .all || stats.period == .year
+                        ? ListeningFormatting.date(day.start) : ListeningFormatting.day(day.start),
+                    symbol: "flame.fill"
+                ))
         }
         if let streak = stats.longestStreakDays, streak > 0 {
-            tiles.append(ListeningTile(
-                id: "streak", title: String(localized: "Longest streak"), value: ListeningFormatting.days(streak),
-                detail: String(localized: "Listening every day"), symbol: "bolt.fill"
-            ))
+            tiles.append(
+                ListeningTile(
+                    id: "streak", title: String(localized: "Longest streak"), value: ListeningFormatting.days(streak),
+                    detail: String(localized: "Listening every day"), symbol: "bolt.fill"
+                ))
         }
         return tiles
     }
@@ -551,7 +588,10 @@ struct ListeningStatsContent: View {
             lines.append(String(localized: "Includes \(ListeningFormatting.plays(imported)) from imported history."))
         }
         if let short = stats.shortPlayCount, short > 0 {
-            lines.append(String(localized: "Songs stopped before 30 seconds don't count: \(ListeningFormatting.plays(short)) left out."))
+            lines.append(
+                String(
+                    localized:
+                        "Songs stopped before 30 seconds don't count: \(ListeningFormatting.plays(short)) left out."))
         }
         return lines.isEmpty ? nil : lines.joined(separator: " ")
     }
@@ -605,7 +645,8 @@ struct ListeningGenreList: View {
                     }
                     .padding(.vertical, 6)
                     .accessibilityElement(children: .ignore)
-                    .accessibilityLabel(String(localized: "Number \(index + 1), \(ListeningFormatting.tagName(genre.name))"))
+                    .accessibilityLabel(
+                        String(localized: "Number \(index + 1), \(ListeningFormatting.tagName(genre.name))"))
                 }
             }
         }

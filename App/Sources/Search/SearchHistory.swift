@@ -1,6 +1,6 @@
 import DesignSystem
-import SongbirdModels
 import Foundation
+import SongbirdModels
 
 struct SearchRecent: Codable, Hashable, Identifiable {
     enum Kind: String, Codable {
@@ -46,8 +46,7 @@ struct SearchRecent: Codable, Hashable, Identifiable {
         case .album(let album): storedArtist = album.artist
         case .artist, .playlist: storedArtist = nil
         }
-        if case .playlist(let playlist) = hit { storedSongCount = playlist.songCount }
-        else { storedSongCount = nil }
+        if case .playlist(let playlist) = hit { storedSongCount = playlist.songCount } else { storedSongCount = nil }
         switch hit {
         case .song(let song):
             kind = .song
@@ -74,7 +73,8 @@ struct SearchRecent: Codable, Hashable, Identifiable {
         case .artist:
             .artist(ArtistSummary(id: id, name: title, artworkURL: artworkURL))
         case .playlist:
-            .playlist(PlaylistSummary(id: id, name: title, songCount: playlistSongCount, duration: 0, artworkURL: artworkURL))
+            .playlist(
+                PlaylistSummary(id: id, name: title, songCount: playlistSongCount, duration: 0, artworkURL: artworkURL))
         }
     }
 
@@ -95,7 +95,8 @@ struct SearchRecent: Codable, Hashable, Identifiable {
 
     static func decode(_ json: String) -> [SearchRecent] {
         guard let data = json.data(using: .utf8),
-              let decoded = try? JSONDecoder().decode([SearchRecent].self, from: data) else { return [] }
+            let decoded = try? JSONDecoder().decode([SearchRecent].self, from: data)
+        else { return [] }
         var seen: Set<String> = []
         return Array(decoded.filter { seen.insert($0.identity).inserted }.prefix(10))
     }
@@ -138,7 +139,8 @@ extension SearchHit {
         case .song(let song): String(localized: "Song · \(song.track.artist)")
         case .album(let album): String(localized: "Album · \(album.artist)")
         case .artist: String(localized: "Artist")
-        case .playlist(let playlist): String(AttributedString(localized: "Playlist · ^[\(playlist.songCount) song](inflect: true)").characters)
+        case .playlist(let playlist):
+            String(AttributedString(localized: "Playlist · ^[\(playlist.songCount) song](inflect: true)").characters)
         }
     }
 

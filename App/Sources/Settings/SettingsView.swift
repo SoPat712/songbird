@@ -1,9 +1,9 @@
-import SongbirdModels
 import DesignSystem
 import PlaybackEngine
 import Player
-import ServerKit
 import SafariServices
+import ServerKit
+import SongbirdModels
 import SwiftUI
 
 /// The avatar's full-height sheet: the account once, then Settings.
@@ -149,10 +149,11 @@ struct SettingsView: View {
             // `settings-playback:mini` opens the Mini player rows page, `:tuning` the test-build tuning.
             case "settings-playback":
                 PlaybackSettingsView(
-                    page: UITestSupport.route?.query == "mini" ? .miniPlayer
+                    page: UITestSupport.route?.query == "mini"
+                        ? .miniPlayer
                         : UITestSupport.route?.query == "tuning" ? .testTuning : .quality
                 )
-                    .debugRouteLoaded("settings-playback")
+                .debugRouteLoaded("settings-playback")
             case "settings-eq": EqualizerView().debugRouteLoaded("settings-eq")
             case "settings-swipes": SongSwipeSettingsView().debugRouteLoaded("settings-swipes")
             case "settings-downloads": DownloadsSettingsView()
@@ -163,7 +164,9 @@ struct SettingsView: View {
             }
         }
         .task {
-            guard let name = UITestSupport.route?.name, name == "accounts" || name.hasPrefix("settings-") else { return }
+            guard let name = UITestSupport.route?.name, name == "accounts" || name.hasPrefix("settings-") else {
+                return
+            }
             try? await Task.sleep(for: .milliseconds(400))
             guard !Task.isCancelled else { return }
             debugShowsDestination = true
@@ -175,15 +178,20 @@ struct SettingsView: View {
     /// the list hasn't loaded.
     private var libraryRequestsValue: String {
         let open = factsStore?.libraryAdditions?.filter(\.isOpen).count ?? 0
-        return open > 0 ? String(localized: "\(open) in progress", comment: "Library adds and requests still on their way.") : ""
+        return open > 0
+            ? String(localized: "\(open) in progress", comment: "Library adds and requests still on their way.") : ""
     }
 
     /// Lists the server's music libraries for the Library row, which shows only when there's a choice.
     private func loadMusicLibraries() async {
-        guard accounts.musicFeatures.showsMusicFolders else { musicLibraries = nil; return }
+        guard accounts.musicFeatures.showsMusicFolders else {
+            musicLibraries = nil
+            return
+        }
         guard let accountId = accounts.currentAccountId, let connection = accounts.currentMusicConnection,
-              let libraries = try? await connection.musicLibrary.musicLibraries(),
-              !Task.isCancelled, accounts.currentAccountId == accountId else { return }
+            let libraries = try? await connection.musicLibrary.musicLibraries(),
+            !Task.isCancelled, accounts.currentAccountId == accountId
+        else { return }
         // The Library row may join the card now, so it eases in rather than popping.
         withAnimation(reduceMotion ? nil : .smooth) { musicLibraries = libraries }
         _ = await accounts.reconcileMusicLibraries(with: libraries, for: accountId)
@@ -298,7 +306,8 @@ private struct SettingsContent: View {
                     NavigationLink {
                         TipJarView()
                     } label: {
-                        SettingsValueRow(title: String(localized: "Tip jar"), value: "", showsDisclosure: true, symbol: "heart")
+                        SettingsValueRow(
+                            title: String(localized: "Tip jar"), value: "", showsDisclosure: true, symbol: "heart")
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("Tip jar")
@@ -361,7 +370,8 @@ private struct SettingsContent: View {
     /// The choice shows only when the server shares more than one music library, or some are chosen. The page
     /// also lists hidden playlists, so it shows while there are some.
     private var showsMusicLibrary: Bool {
-        (supportsMusicFolders && ((musicLibraries?.count ?? 0) > 1 || account?.musicLibraries.isEmpty == false)) || hasHiddenPlaylists
+        (supportsMusicFolders && ((musicLibraries?.count ?? 0) > 1 || account?.musicLibraries.isEmpty == false))
+            || hasHiddenPlaylists
     }
 
     private func pageRow(
@@ -404,7 +414,9 @@ private struct SettingsContent: View {
 
     private var playback: some View {
         SettingsSection(title: String(localized: "Playback")) {
-            pageRow(String(localized: "Crossfade"), value: crossfadeValue, symbol: "arrow.left.arrow.right", page: .betweenSongs)
+            pageRow(
+                String(localized: "Crossfade"), value: crossfadeValue, symbol: "arrow.left.arrow.right",
+                page: .betweenSongs)
             SettingsDivider()
             NavigationLink {
                 SongSwipeSettingsView()
@@ -445,24 +457,38 @@ private struct SettingsContent: View {
     }
 
     private var nowPlaying: some View {
-        SettingsSection(title: supportsLyrics ? String(localized: "Now Playing & lyrics") : String(localized: "Now Playing")) {
+        SettingsSection(
+            title: supportsLyrics ? String(localized: "Now Playing & lyrics") : String(localized: "Now Playing")
+        ) {
             if supportsLyrics {
-                settingsToggle(String(localized: "Open Now Playing in lyrics"), symbol: "quote.bubble", isOn: $opensInLyrics)
+                settingsToggle(
+                    String(localized: "Open Now Playing in lyrics"), symbol: "quote.bubble", isOn: $opensInLyrics)
                 SettingsDivider()
                 // On every server with lyrics: lines are translated on the phone where the server has no translation,
                 // and the lyrics' Translate button, which changes the same setting, shows on every server.
                 settingsToggle(String(localized: "Translate lyrics"), symbol: "translate", isOn: $translatesLyrics)
-                    .accessibilityHint("Shows a translation under lyrics in another language. The translate button on the lyrics changes the same setting.")
+                    .accessibilityHint(
+                        "Shows a translation under lyrics in another language. The translate button on the lyrics changes the same setting."
+                    )
                 SettingsDivider()
             }
-            settingsToggle(String(localized: "Colors move with the music"), symbol: "sparkles", isOn: $colorsMoveWithMusic)
-                .accessibilityHint("The background's colors swell and move with the beat. They stay still while Reduce Motion is on.")
+            settingsToggle(
+                String(localized: "Colors move with the music"), symbol: "sparkles", isOn: $colorsMoveWithMusic
+            )
+            .accessibilityHint(
+                "The background's colors swell and move with the beat. They stay still while Reduce Motion is on.")
             SettingsDivider()
-            settingsToggle(String(localized: "Lyrics on the Lock Screen"), symbol: "lock.fill", isOn: $lyricsOnLockScreen)
-                .accessibilityHint("While music plays, the line being sung shows on the Lock Screen and in the Dynamic Island.")
-                .onChange(of: lyricsOnLockScreen) { LyricsActivityBridge.current?.settingChanged() }
+            settingsToggle(
+                String(localized: "Lyrics on the Lock Screen"), symbol: "lock.fill", isOn: $lyricsOnLockScreen
+            )
+            .accessibilityHint(
+                "While music plays, the line being sung shows on the Lock Screen and in the Dynamic Island."
+            )
+            .onChange(of: lyricsOnLockScreen) { LyricsActivityBridge.current?.settingChanged() }
             SettingsDivider()
-            pageRow(String(localized: "Mini player rows"), value: "", symbol: "rectangle.bottomthird.inset.filled", page: .miniPlayer)
+            pageRow(
+                String(localized: "Mini player rows"), value: "", symbol: "rectangle.bottomthird.inset.filled",
+                page: .miniPlayer)
             #if DEBUG
             SettingsDivider()
             pageRow(String(localized: "Test tuning"), value: "", symbol: "slider.horizontal.3", page: .testTuning)
@@ -569,11 +595,13 @@ private struct SettingsContent: View {
             AccountsView(close: close)
         } label: {
             HStack(spacing: 12) {
-                let layout = dynamicTypeSize.isAccessibilitySize
+                let layout =
+                    dynamicTypeSize.isAccessibilitySize
                     ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
                     : AnyLayout(HStackLayout(spacing: 12))
                 layout {
-                    InitialAvatar(name: account.userName, imageURL: accountImageURL, size: 52, color: .white.opacity(0.12))
+                    InitialAvatar(
+                        name: account.userName, imageURL: accountImageURL, size: 52, color: .white.opacity(0.12))
                     accountDetails(account, isInsecure: isInsecure)
                 }
                 Image(systemName: "chevron.right")
@@ -589,18 +617,21 @@ private struct SettingsContent: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(account.userName)
-        .accessibilityValue([
-            account.displayAddress,
-            isAllstarrConnected ? String(localized: "allstarr connected") : nil,
-            isInsecure ? String(localized: "Not secure") : nil,
-            status.title,
-        ].compactMap { $0 }.joined(separator: ", "))
+        .accessibilityValue(
+            [
+                account.displayAddress,
+                isAllstarrConnected ? String(localized: "allstarr connected") : nil,
+                isInsecure ? String(localized: "Not secure") : nil,
+                status.title,
+            ].compactMap { $0 }.joined(separator: ", ")
+        )
         .accessibilityHint("Switch, add or sign out of accounts")
     }
 
     private func accountDetails(_ account: Account, isInsecure: Bool) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            let nameLayout = dynamicTypeSize.isAccessibilitySize
+            let nameLayout =
+                dynamicTypeSize.isAccessibilitySize
                 ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
                 : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 8))
             nameLayout {
@@ -665,7 +696,8 @@ private struct AccountStatusLine: View {
             ),
             isAllstarrConnected: true,
             status: .online,
-            sections: YouSheetSections(isAllstarr: true, supportsReleases: true, supportsStats: true, supportsTaste: true),
+            sections: YouSheetSections(
+                isAllstarr: true, supportsReleases: true, supportsStats: true, supportsTaste: true),
             quality: .original,
             preset: .flat,
             downloadBytes: 12_400_000_000,
@@ -822,7 +854,9 @@ private struct HeartActionRow: View {
         Group {
             if action != nil {
                 Menu {
-                    Picker("When you favorite a streaming song", selection: Binding(get: { action ?? .keep }, set: save)) {
+                    Picker(
+                        "When you favorite a streaming song", selection: Binding(get: { action ?? .keep }, set: save)
+                    ) {
                         ForEach(AllstarrHeartAction.allCases, id: \.self) { choice in
                             Text(Self.title(choice)).tag(choice)
                         }

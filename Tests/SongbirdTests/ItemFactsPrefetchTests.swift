@@ -1,9 +1,10 @@
-import SongbirdModels
 import Foundation
 import Observation
 import Persistence
-@testable import ServerKit
+import SongbirdModels
 import Testing
+
+@testable import ServerKit
 
 @MainActor
 @Suite(.patientLimit)
@@ -242,15 +243,18 @@ private actor FactsPrefetchState {
             if condition(requests) { continuation.resume() } else { waiters.append((condition, continuation)) }
         }
         await gate?.wait()
-        return .tracks(ids.map { id in
-            AllstarrTestServer.track(id, [
-                "isExternal": true, "saved": true, "explicit": false,
-                "provider": [
-                    "id": "current", "name": "Current source", "iconUrl": "/providers/current/icon",
-                    "glyphUrl": "/providers/current/glyph",
-                ],
-            ])
-        })
+        return .tracks(
+            ids.map { id in
+                AllstarrTestServer.track(
+                    id,
+                    [
+                        "isExternal": true, "saved": true, "explicit": false,
+                        "provider": [
+                            "id": "current", "name": "Current source", "iconUrl": "/providers/current/icon",
+                            "glyphUrl": "/providers/current/glyph",
+                        ],
+                    ])
+            })
     }
 }
 

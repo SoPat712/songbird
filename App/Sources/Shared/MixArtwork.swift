@@ -1,6 +1,6 @@
-import SongbirdModels
 import DesignSystem
 import ServerKit
+import SongbirdModels
 import SwiftUI
 
 /// The rendered mix cover, falling back to song artwork when it cannot load.
@@ -23,7 +23,8 @@ struct MixArtwork: View {
             .task(id: request) {
                 palette?.wrappedValue = nil
                 guard let accounts, let connection = accounts.currentConnection,
-                      request.source.supportsMixes else {
+                    request.source.supportsMixes
+                else {
                     coverURLs = []
                     loadedRequest = request
                     return
@@ -93,7 +94,8 @@ final class MixArtworkCache {
         let task = Task {
             defer { pending[request] = nil }
             if let accountID = request.source.home.accountID, request.summary.updatedAt != nil,
-               let covers = await ResponseCache.shared.load([URL].self, accountID: accountID, key: request.responseKey) {
+                let covers = await ResponseCache.shared.load([URL].self, accountID: accountID, key: request.responseKey)
+            {
                 values[request] = covers
                 return covers
             }
@@ -125,11 +127,13 @@ final class MixArtworkCache {
 }
 
 #Preview("Mix artwork placeholder") {
-    MixArtwork(summary: AllstarrMix(
-        id: "heavy-rotation", kind: "on-repeat", name: "Heavy Rotation",
-        description: "Your most played, last 30 days", state: .ready,
-        itemCount: 50, duration: 11_520, updatedAt: nil, coverURL: nil, inApps: true, playlistId: nil
-    ))
-        .frame(width: 140, height: 140)
-        .clipShape(.rect(cornerRadius: SongbirdRadius.cover))
+    MixArtwork(
+        summary: AllstarrMix(
+            id: "heavy-rotation", kind: "on-repeat", name: "Heavy Rotation",
+            description: "Your most played, last 30 days", state: .ready,
+            itemCount: 50, duration: 11_520, updatedAt: nil, coverURL: nil, inApps: true, playlistId: nil
+        )
+    )
+    .frame(width: 140, height: 140)
+    .clipShape(.rect(cornerRadius: SongbirdRadius.cover))
 }

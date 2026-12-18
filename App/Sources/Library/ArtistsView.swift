@@ -1,8 +1,8 @@
-import SongbirdModels
 import DesignSystem
 import Observation
 import Player
 import ServerKit
+import SongbirdModels
 import SwiftUI
 
 struct ArtistsView: View {
@@ -88,12 +88,17 @@ struct ArtistsContent: View {
                         LibraryPageHeader(title: String(localized: "Artists"), count: total, spokenCount: spokenCount)
                             .onGeometryChange(for: CGFloat.self) { header in
                                 max(52, header.frame(in: .global).maxY - geometry.frame(in: .global).minY)
-                            } action: { indexInset.top = $0 }
+                            } action: {
+                                indexInset.top = $0
+                            }
 
                         PlaceholderReveal(isPlaceholder: artists.isEmpty && isLoading, spacing: 8) {
                             if artists.isEmpty {
                                 firstPageState
-                                    .frame(maxWidth: .infinity, minHeight: max(0, geometry.size.height - 60), alignment: .top)
+                                    .frame(
+                                        maxWidth: .infinity, minHeight: max(0, geometry.size.height - 60),
+                                        alignment: .top
+                                    )
                                     .revealSlot(0)
                             } else {
                                 artistRows
@@ -127,7 +132,9 @@ struct ArtistsContent: View {
                     .padding(.bottom, 20)
                 }
                 .phoneLandscapeReadingWidth()
-                .refreshesItself(automatically: artists.count <= QuietRefreshRule.longestListReloaded) { await refresh() }
+                .refreshesItself(automatically: artists.count <= QuietRefreshRule.longestListReloaded) {
+                    await refresh()
+                }
                 .toolbar {
                     ToolbarItem(placement: .topBarTrailing) { sortMenu(proxy: proxy) }
                 }
@@ -167,7 +174,12 @@ struct ArtistsContent: View {
     }
 
     private func sortMenu(proxy: ScrollViewProxy) -> some View {
-        LibrarySortMenu("Sort artists", currentChoice: sort == .name ? String(localized: "Name", comment: "Library sort order.") : String(localized: "Recently added", comment: "Library sort order.")) {
+        LibrarySortMenu(
+            "Sort artists",
+            currentChoice: sort == .name
+                ? String(localized: "Name", comment: "Library sort order.")
+                : String(localized: "Recently added", comment: "Library sort order.")
+        ) {
             Picker("Sort artists", selection: $sort) {
                 Text("Name", comment: "Library sort order.").tag(ArtistSort.name)
                 Text("Recently added").tag(ArtistSort.recentlyAdded)
@@ -219,9 +231,10 @@ struct ArtistsContent: View {
         let timing = PlaceholderRevealTiming.standard
         let visible = timing.lastStaggeredSlot + 1
         guard sort == .name else { return timing.slots(for: artists.prefix(visible).map(\.id)) }
-        return timing.slots(for: sections.lazy.flatMap { section in
-            [Self.headingSlotID(section.id)] + section.artists.prefix(visible).map(\.id)
-        })
+        return timing.slots(
+            for: sections.lazy.flatMap { section in
+                [Self.headingSlotID(section.id)] + section.artists.prefix(visible).map(\.id)
+            })
     }
 
     @ViewBuilder
@@ -254,9 +267,10 @@ struct ArtistsContent: View {
 
     private func jump(to letter: String, proxy: ScrollViewProxy, animated: Bool = true) {
         let order = ArtistLetterSection.index
-        let target = sections.first { section in
-            (order.firstIndex(of: section.id) ?? 26) >= (order.firstIndex(of: letter) ?? 26)
-        } ?? sections.last
+        let target =
+            sections.first { section in
+                (order.firstIndex(of: section.id) ?? 26) >= (order.firstIndex(of: letter) ?? 26)
+            } ?? sections.last
         guard let target else { return }
         indexedLetter = target.id
         withAnimation(animated && !reduceMotion ? .smooth(duration: 0.25) : nil) {
@@ -307,7 +321,9 @@ private struct ArtistLibraryRow: View {
         .buttonStyle(.plain)
         .padding(.leading, 16)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel([MediaTitleFormatting.artist(artist.name), counts].filter { !$0.isEmpty }.joined(separator: ", "))
+        .accessibilityLabel(
+            [MediaTitleFormatting.artist(artist.name), counts].filter { !$0.isEmpty }.joined(separator: ", ")
+        )
         .accessibilityHint("Open artist")
         .offlineDimmed(onPhone.map { !$0.holds(artist: artist) } ?? false, opening: AnyHashable(artist))
     }
@@ -358,9 +374,11 @@ private final class ArtistsModel {
         hasNothingSaved = false
         isRefreshing = total != nil
         isLoading = true
-        if artists.isEmpty, let cached = await ScreenResponseCache.loadPage(
-            ArtistSummary.self, accountID: source.accountID, key: "artists:\(sort.rawValue)"
-        ) {
+        if artists.isEmpty,
+            let cached = await ScreenResponseCache.loadPage(
+                ArtistSummary.self, accountID: source.accountID, key: "artists:\(sort.rawValue)"
+            )
+        {
             guard generation == request, !Task.isCancelled else { return }
             await present(cached.items, request: request)
             guard generation == request, !Task.isCancelled else { return }
@@ -378,7 +396,8 @@ private final class ArtistsModel {
         if artists.isEmpty {
             isLoading = true
             let key = SavedPages.key("artists:\(sort.rawValue)", libraries: source.musicLibraryIDs)
-            if case .saved(let saved) = await SavedPages.list(ArtistSummary.self, accountID: source.accountID, key: key) {
+            if case .saved(let saved) = await SavedPages.list(ArtistSummary.self, accountID: source.accountID, key: key)
+            {
                 guard generation == request, !Task.isCancelled else { return }
                 await present(saved.items, request: request)
                 guard generation == request, !Task.isCancelled else { return }
@@ -450,8 +469,9 @@ private final class ArtistsModel {
                 }
                 total = page.total
                 if nextStartIndex == 0 {
-                    await ScreenResponseCache.savePage(refreshed, total: page.total, nextStartIndex: page.artists.count,
-                                                       accountID: source?.accountID, key: "artists:\(requestedSort.rawValue)")
+                    await ScreenResponseCache.savePage(
+                        refreshed, total: page.total, nextStartIndex: page.artists.count,
+                        accountID: source?.accountID, key: "artists:\(requestedSort.rawValue)")
                     guard generation == request, !Task.isCancelled else { return }
                 }
                 nextStartIndex += page.artists.count

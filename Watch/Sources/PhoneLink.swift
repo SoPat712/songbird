@@ -34,22 +34,27 @@ final class PhoneLink: NSObject, WCSessionDelegate, WatchMusicSource, @unchecked
         let data = try WatchWire.encode(request)
         return try await withCheckedThrowingContinuation { continuation in
             let reply = ReplyOnce(continuation)
-            session.sendMessageData(data, replyHandler: { data in
-                do {
-                    reply.finish(.success(try WatchWire.decode(WatchReply.self, from: data)))
-                } catch {
-                    reply.finish(.failure(WatchFailure.invalid))
-                }
-            }, errorHandler: { _ in
-                reply.finish(.failure(WatchFailure.unavailable))
-            })
+            session.sendMessageData(
+                data,
+                replyHandler: { data in
+                    do {
+                        reply.finish(.success(try WatchWire.decode(WatchReply.self, from: data)))
+                    } catch {
+                        reply.finish(.failure(WatchFailure.invalid))
+                    }
+                },
+                errorHandler: { _ in
+                    reply.finish(.failure(WatchFailure.unavailable))
+                })
             reply.expire(after: Self.timeout)
         }
     }
 
     // MARK: WCSessionDelegate
 
-    func session(_ session: WCSession, activationDidCompleteWith activationState: WCSessionActivationState, error: (any Error)?) {
+    func session(
+        _ session: WCSession, activationDidCompleteWith activationState: WCSessionActivationState, error: (any Error)?
+    ) {
         if let data = session.receivedApplicationContext[WatchLink.stateKey] as? Data { publish(data) }
         continuation.yield(.reachable(activationState == .activated && session.isReachable))
     }

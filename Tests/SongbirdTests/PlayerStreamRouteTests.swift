@@ -1,11 +1,12 @@
-import SongbirdModels
 import AVFAudio
 import Foundation
-@testable import PlaybackEngine
-@testable import Player
 import ServerKit
+import SongbirdModels
 import Synchronization
 import Testing
+
+@testable import PlaybackEngine
+@testable import Player
 
 @Suite(.patientLimit)
 @MainActor
@@ -26,10 +27,11 @@ struct PlayerStreamRouteTests {
                 throw NSError(domain: "StreamRouteReset", code: 1)
             }
             let url = try #require(request.url)
-            let response = try #require(HTTPURLResponse(
-                url: url, statusCode: 200, httpVersion: nil,
-                headerFields: ["Content-Type": "audio/mpeg", "Content-Length": String(audio.count)]
-            ))
+            let response = try #require(
+                HTTPURLResponse(
+                    url: url, statusCode: 200, httpVersion: nil,
+                    headerFields: ["Content-Type": "audio/mpeg", "Content-Length": String(audio.count)]
+                ))
             return (response, audio)
         }
         let server = ServerTestSession(reply: reply)
@@ -54,28 +56,29 @@ struct PlayerStreamRouteTests {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
         let configuration = server.session.configuration
-        let factory = resolver.sourceFactory(using: PCMSourceFactory { source, startTime in
-            switch source {
-            case .transcode(let url, let headers, let container):
-                return try ProgressiveDecoder(
-                    url: url, headers: headers, container: container, startTime: startTime,
-                    configuration: configuration, timeout: 2,
-                    reconnectPolicy: StreamReconnectPolicy(delays: [0.01, 0.02, 0.04])
-                )
-            case .file(let url, let headers, let container):
-                let cache = try StreamCache(
-                    url: url, headers: headers, directory: directory, configuration: configuration,
-                    reconnectPolicy: StreamReconnectPolicy(delays: [0.01, 0.02, 0.04]), openingTimeout: 2
-                )
-                do {
-                    let decoder = try SeekableFileSource(cache: cache, container: container)
-                    return StreamRouteFileSource(source: decoder, cache: cache)
-                } catch {
-                    cache.cancel()
-                    throw error
+        let factory = resolver.sourceFactory(
+            using: PCMSourceFactory { source, startTime in
+                switch source {
+                case .transcode(let url, let headers, let container):
+                    return try ProgressiveDecoder(
+                        url: url, headers: headers, container: container, startTime: startTime,
+                        configuration: configuration, timeout: 2,
+                        reconnectPolicy: StreamReconnectPolicy(delays: [0.01, 0.02, 0.04])
+                    )
+                case .file(let url, let headers, let container):
+                    let cache = try StreamCache(
+                        url: url, headers: headers, directory: directory, configuration: configuration,
+                        reconnectPolicy: StreamReconnectPolicy(delays: [0.01, 0.02, 0.04]), openingTimeout: 2
+                    )
+                    do {
+                        let decoder = try SeekableFileSource(cache: cache, container: container)
+                        return StreamRouteFileSource(source: decoder, cache: cache)
+                    } catch {
+                        cache.cancel()
+                        throw error
+                    }
                 }
-            }
-        })
+            })
         let decoding = Task.detached {
             let decoder = try factory.open(source, 0)
             var frames = 0
@@ -135,7 +138,8 @@ struct PlayerStreamRouteTests {
         let network = Mutex(NetworkKind.wifi)
         let resolver = PlayerStreamResolver(networkKind: { network.withLock { $0 } })
         let initial = StreamingQualitySettings(onWiFi: .normal, preferOriginalOnWiFi: false)
-        resolver.configure(connection: connection(at: URL(string: "https://music.example/jellyfin")!), settings: initial)
+        resolver.configure(
+            connection: connection(at: URL(string: "https://music.example/jellyfin")!), settings: initial)
         let song = track("ext-current")
         let next = track("ext-next")
         resolver.prepare(song, next: next)
@@ -180,9 +184,10 @@ struct PlayerStreamRouteTests {
     }
 
     private func query(_ url: URL) -> [String: String] {
-        Dictionary((URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []).map {
-            ($0.name, $0.value ?? "")
-        }, uniquingKeysWith: { first, _ in first })
+        Dictionary(
+            (URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []).map {
+                ($0.name, $0.value ?? "")
+            }, uniquingKeysWith: { first, _ in first })
     }
 }
 

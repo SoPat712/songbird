@@ -1,5 +1,5 @@
-import SongbirdModels
 import Foundation
+import SongbirdModels
 
 /// The result of a successful sign-in.
 public struct SignInResult: Sendable, Hashable, CustomStringConvertible, CustomDebugStringConvertible {
@@ -51,31 +51,31 @@ public protocol ServerAuthenticating: Sendable {
     func finishQuickConnect(at address: URL, secret: String) async throws -> SignInResult
 }
 
-public extension ServerAuthenticating {
+extension ServerAuthenticating {
     /// Guards implementations that do not own an HTTP transport, such as previews.
-    func withTransportSecurityPolicy(_ policy: TransportSecurityPolicy) -> any ServerAuthenticating {
+    public func withTransportSecurityPolicy(_ policy: TransportSecurityPolicy) -> any ServerAuthenticating {
         TransportSecureAuthentication(auth: self, policy: policy)
     }
 
     /// Implementations that make no Jellyfin requests of their own, such as previews and Subsonic's, send none.
-    func withCustomHeaders(_ headers: CustomHeaders) -> any ServerAuthenticating { self }
+    public func withCustomHeaders(_ headers: CustomHeaders) -> any ServerAuthenticating { self }
 
     /// Servers without a public user directory do not offer user tiles.
-    func publicUsers(at address: URL) async throws -> [PublicUser] { [] }
+    public func publicUsers(at address: URL) async throws -> [PublicUser] { [] }
 
     /// Servers without Quick Connect use password sign-in.
-    func isQuickConnectEnabled(at address: URL) async throws -> Bool { false }
+    public func isQuickConnectEnabled(at address: URL) async throws -> Bool { false }
 
     /// Servers without Quick Connect cannot start an approval session.
-    func startQuickConnect(at address: URL) async throws -> QuickConnectSession {
+    public func startQuickConnect(at address: URL) async throws -> QuickConnectSession {
         throw ServerError.quickConnectDisabled
     }
 
     /// Servers without Quick Connect never approve a code.
-    func isQuickConnectApproved(at address: URL, secret: String) async throws -> Bool { false }
+    public func isQuickConnectApproved(at address: URL, secret: String) async throws -> Bool { false }
 
     /// Servers without Quick Connect cannot finish an approval session.
-    func finishQuickConnect(at address: URL, secret: String) async throws -> SignInResult {
+    public func finishQuickConnect(at address: URL, secret: String) async throws -> SignInResult {
         throw ServerError.quickConnectDisabled
     }
 }

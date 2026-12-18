@@ -105,11 +105,15 @@ private struct ServiceLyricRow: View {
 
     var body: some View {
         HStack(spacing: 0) {
-            Button { isPlayable || isMatching ? play(playsFromLine) : find() } label: {
+            Button {
+                isPlayable || isMatching ? play(playsFromLine) : find()
+            } label: {
                 rowLabel
             }
             if playsFromLine {
-                Button { play(false) } label: {
+                Button {
+                    play(false)
+                } label: {
                     Image(systemName: "backward.end.fill")
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(.secondary)
@@ -120,11 +124,16 @@ private struct ServiceLyricRow: View {
         }
         .buttonStyle(.plain)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(MediaTitleFormatting.song(hit.title)), \(MediaTitleFormatting.artist(hit.artist)), \(hit.text)")
+        .accessibilityLabel(
+            "\(MediaTitleFormatting.song(hit.title)), \(MediaTitleFormatting.artist(hit.artist)), \(hit.text)"
+        )
         .accessibilityHint(
-            playsFromLine ? String(localized: "Plays from this line")
-                : isMatching ? String(localized: "Plays once the song is found")
-                : isPlayable ? String(localized: "Play from the start") : String(localized: "Searches for this song")
+            playsFromLine
+                ? String(localized: "Plays from this line")
+                : isMatching
+                    ? String(localized: "Plays once the song is found")
+                    : isPlayable
+                        ? String(localized: "Play from the start") : String(localized: "Searches for this song")
         )
         .accessibilityAddTraits(.isButton)
         .accessibilityAction { isPlayable || isMatching ? play(playsFromLine) : find() }
@@ -203,11 +212,13 @@ extension LyricSearchFormatting {
         let text = prefix + hit.text + "”"
         var result = AttributedString(text)
         for highlight in hit.highlights {
-            guard let range = Range(
-                NSRange(location: prefix.utf16.count + highlight.location, length: highlight.length), in: text
-            ),
+            guard
+                let range = Range(
+                    NSRange(location: prefix.utf16.count + highlight.location, length: highlight.length), in: text
+                ),
                 let lower = AttributedString.Index(range.lowerBound, within: result),
-                let upper = AttributedString.Index(range.upperBound, within: result) else { continue }
+                let upper = AttributedString.Index(range.upperBound, within: result)
+            else { continue }
             result[lower..<upper].font = font
             result[lower..<upper].foregroundColor = highlightForeground
         }
@@ -219,20 +230,22 @@ extension LyricSearchFormatting {
     let line = "Something in the way that you walk"
     let provider = AllstarrProvider(id: "neteaselyrics", name: "NetEase", iconURL: nil)
     ScrollView {
-        LyricSearchServiceSection(group: ServiceLyricGroup(
-            hits: [
-                ServiceLyricHit(
-                    id: "1", title: "Harbor Lights", artist: "The Lanterns", text: line,
-                    highlights: [NSRange(location: 0, length: 9)], provider: provider,
-                    track: PlayableTrack(id: "harbor", title: "Harbor Lights", artist: "The Lanterns"), trackIDs: ["harbor"]
-                ),
-                ServiceLyricHit(
-                    id: "2", title: "Small Craft Warning", artist: "Mira Holt", text: line,
-                    highlights: [], provider: provider, track: nil, trackIDs: []
-                ),
-            ],
-            isSearching: true, unavailable: []
-        ))
+        LyricSearchServiceSection(
+            group: ServiceLyricGroup(
+                hits: [
+                    ServiceLyricHit(
+                        id: "1", title: "Harbor Lights", artist: "The Lanterns", text: line,
+                        highlights: [NSRange(location: 0, length: 9)], provider: provider,
+                        track: PlayableTrack(id: "harbor", title: "Harbor Lights", artist: "The Lanterns"),
+                        trackIDs: ["harbor"]
+                    ),
+                    ServiceLyricHit(
+                        id: "2", title: "Small Craft Warning", artist: "Mira Holt", text: line,
+                        highlights: [], provider: provider, track: nil, trackIDs: []
+                    ),
+                ],
+                isSearching: true, unavailable: []
+            ))
     }
 }
 

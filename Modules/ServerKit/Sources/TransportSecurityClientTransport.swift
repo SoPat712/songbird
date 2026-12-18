@@ -1,8 +1,8 @@
-import SongbirdModels
 import Foundation
 import HTTPTypes
 import OpenAPIRuntime
 import OpenAPIURLSession
+import SongbirdModels
 
 /// Checks generated requests at the transport boundary, including URLSession redirects, and tries reads again
 /// after a dropped connection or a busy server (`NetworkRetryPolicy`).
@@ -24,7 +24,8 @@ struct TransportSecurityClientTransport: ClientTransport {
     ) async throws -> (HTTPResponse, HTTPBody?) {
         try policy.validate(baseURL)
         guard var components = URLComponents(url: baseURL, resolvingAgainstBaseURL: false),
-              let path = URLComponents(string: request.path ?? "") else { throw URLError(.badURL) }
+            let path = URLComponents(string: request.path ?? "")
+        else { throw URLError(.badURL) }
         components.percentEncodedPath += path.percentEncodedPath
         components.percentEncodedQuery = path.percentEncodedQuery
         guard let url = components.url else { throw URLError(.badURL) }
@@ -68,8 +69,12 @@ struct TransportSecurityClientTransport: ClientTransport {
             bytes.task.cancel()
             throw URLError(.badServerResponse)
         }
-        let length: HTTPBody.Length = response.expectedContentLength >= 0 ? .known(response.expectedContentLength) : .unknown
-        return (Self.response(http), HTTPBody(TransportResponseBytes(bytes: bytes), length: length, iterationBehavior: .single))
+        let length: HTTPBody.Length =
+            response.expectedContentLength >= 0 ? .known(response.expectedContentLength) : .unknown
+        return (
+            Self.response(http),
+            HTTPBody(TransportResponseBytes(bytes: bytes), length: length, iterationBehavior: .single)
+        )
     }
 
     /// One try's answer, kept whole so a busy one can still be passed on when no tries are left.
@@ -87,7 +92,9 @@ struct TransportSecurityClientTransport: ClientTransport {
     private static func response(_ http: HTTPURLResponse) -> HTTPResponse {
         var result = HTTPResponse(status: .init(code: http.statusCode))
         for (key, value) in http.allHeaderFields {
-            guard let key = key as? String, let name = HTTPField.Name(key), let value = value as? String else { continue }
+            guard let key = key as? String, let name = HTTPField.Name(key), let value = value as? String else {
+                continue
+            }
             result.headerFields.append(HTTPField(name: name, value: value))
         }
         return result

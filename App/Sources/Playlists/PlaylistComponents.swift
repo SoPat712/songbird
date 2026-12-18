@@ -1,8 +1,8 @@
-import SongbirdModels
 import DesignSystem
 import PlaybackEngine
 import Player
 import ServerKit
+import SongbirdModels
 import SwiftUI
 import UIKit
 
@@ -41,17 +41,29 @@ struct PlaylistMosaic: View {
 
 enum PlaylistFormatting {
     static func songs(_ count: Int) -> String {
-        CachedFormatting.count(count, noun: "song") { String(AttributedString(localized: "^[\($0) song](inflect: true)").characters) }
+        CachedFormatting.count(count, noun: "song") {
+            String(AttributedString(localized: "^[\($0) song](inflect: true)").characters)
+        }
     }
     static func playlists(_ count: Int) -> String {
-        CachedFormatting.count(count, noun: "playlist") { String(AttributedString(localized: "^[\($0) playlist](inflect: true)").characters) }
+        CachedFormatting.count(count, noun: "playlist") {
+            String(AttributedString(localized: "^[\($0) playlist](inflect: true)").characters)
+        }
     }
 
     static func metadata(_ playlist: PlaylistSummary) -> String {
         let minutes = Int(max(0, playlist.duration.isFinite ? playlist.duration : 0)) / 60
         // Some servers report 0 for a playlist's length; show the song count alone then.
         guard minutes > 0 else { return songs(playlist.songCount) }
-        let duration = minutes >= 60 ? String(localized: "\((minutes / 60).formatted(.number.grouping(.never))) hr \((minutes % 60).formatted(.number.grouping(.never))) min", comment: "Playlist duration in hours and minutes.") : String(localized: "\(minutes.formatted(.number.grouping(.never))) min", comment: "Playlist duration in minutes.")
+        let duration =
+            minutes >= 60
+            ? String(
+                localized:
+                    "\((minutes / 60).formatted(.number.grouping(.never))) hr \((minutes % 60).formatted(.number.grouping(.never))) min",
+                comment: "Playlist duration in hours and minutes.")
+            : String(
+                localized: "\(minutes.formatted(.number.grouping(.never))) min",
+                comment: "Playlist duration in minutes.")
         return "\(songs(playlist.songCount)) · \(duration)"
     }
 
@@ -98,7 +110,10 @@ struct NewPlaylistRow: View {
             Image(systemName: "plus")
                 .font(.system(size: size == 56 ? 24 : 22, weight: .semibold))
                 .frame(width: size, height: size)
-                .background(Color(.secondarySystemBackground), in: .rect(cornerRadius: size == 56 ? SongbirdRadius.cover : SongbirdRadius.coverRow))
+                .background(
+                    Color(.secondarySystemBackground),
+                    in: .rect(cornerRadius: size == 56 ? SongbirdRadius.cover : SongbirdRadius.coverRow)
+                )
                 .accessibilityHidden(true)
             Text("New Playlist…")
                 .font(.system(size: titleSize, weight: .semibold))
@@ -154,7 +169,10 @@ private struct PlaylistContextMenu: ViewModifier {
         Button("Play Last", systemImage: "text.line.last.and.arrowtriangle.forward") { perform(.queue) }
             .disabled(isLoading)
         if accounts.musicFeatures.showsPlaylistPins {
-            Button(pins.isPinned(playlist.id) ? String(localized: "Unpin") : String(localized: "Pin to Top"), systemImage: pins.isPinned(playlist.id) ? "pin.slash" : "pin") {
+            Button(
+                pins.isPinned(playlist.id) ? String(localized: "Unpin") : String(localized: "Pin to Top"),
+                systemImage: pins.isPinned(playlist.id) ? "pin.slash" : "pin"
+            ) {
                 if pins.isPinned(playlist.id) { pins.unpin(playlist.id) } else { pins.pin(playlist) }
             }
             if pins.isPinned(playlist.id) {
@@ -171,15 +189,24 @@ private struct PlaylistContextMenu: ViewModifier {
         if OfflinePages.isOffline(accounts: accounts) {
             let accountID = accounts.currentAccountId
             let saved = OnPhoneLibrary.shared.playlist(id: playlist.id, summary: playlist, accountID: accountID)
-            guard let here = OfflinePages.onPhone(saved?.entries.map(\.song.track) ?? [], startingAt: nil, accountID: accountID) else {
+            guard
+                let here = OfflinePages.onPhone(
+                    saved?.entries.map(\.song.track) ?? [], startingAt: nil, accountID: accountID)
+            else {
                 showsNotOnPhone = true
                 return
             }
             switch action {
             case .play, .shuffle:
-                player.play(here.tracks, context: QueueContext(kind: .playlist, id: playlist.id, title: playlist.name), shuffle: action == .shuffle)
-            case .queue: player.playLast(here.tracks); QueueConfirmation.show(next: false)
-            case .next: player.playNext(here.tracks); QueueConfirmation.show(next: true)
+                player.play(
+                    here.tracks, context: QueueContext(kind: .playlist, id: playlist.id, title: playlist.name),
+                    shuffle: action == .shuffle)
+            case .queue:
+                player.playLast(here.tracks)
+                QueueConfirmation.show(next: false)
+            case .next:
+                player.playNext(here.tracks)
+                QueueConfirmation.show(next: true)
             }
             return
         }
@@ -195,9 +222,15 @@ private struct PlaylistContextMenu: ViewModifier {
                 guard !tracks.isEmpty else { return }
                 switch action {
                 case .play, .shuffle:
-                    player.play(tracks, context: QueueContext(kind: .playlist, id: playlist.id, title: playlist.name), shuffle: action == .shuffle)
-                case .queue: player.playLast(tracks); QueueConfirmation.show(next: false)
-                case .next: player.playNext(tracks); QueueConfirmation.show(next: true)
+                    player.play(
+                        tracks, context: QueueContext(kind: .playlist, id: playlist.id, title: playlist.name),
+                        shuffle: action == .shuffle)
+                case .queue:
+                    player.playLast(tracks)
+                    QueueConfirmation.show(next: false)
+                case .next:
+                    player.playNext(tracks)
+                    QueueConfirmation.show(next: true)
                 }
             } catch {
                 guard source == accounts.currentLibrarySource else { return }
@@ -218,7 +251,10 @@ struct PlaylistHideMenuItem: View {
 
     var body: some View {
         let isHidden = accounts.hiddenPlaylists.isHidden(playlist.id, for: accounts.currentAccountId)
-        Button(isHidden ? String(localized: "Show in Library") : String(localized: "Hide from Library"), systemImage: isHidden ? "eye" : "eye.slash") {
+        Button(
+            isHidden ? String(localized: "Show in Library") : String(localized: "Hide from Library"),
+            systemImage: isHidden ? "eye" : "eye.slash"
+        ) {
             guard let accountID = accounts.currentAccountId else { return }
             if isHidden {
                 accounts.hiddenPlaylists.unhide(playlist.id, for: accountID)
@@ -239,8 +275,11 @@ enum PlaylistHiding {
         if pins.isPinned(playlist.id) { pins.unpin(playlist.id) }
         accounts.hiddenPlaylists.hide(playlist, for: accountID)
         Task {
-            guard var saved = await ScreenResponseCache.load([PlaylistSummary].self, accountID: accountID, key: "playlists"),
-                  saved.contains(where: { $0.id == playlist.id }) else { return }
+            guard
+                var saved = await ScreenResponseCache.load(
+                    [PlaylistSummary].self, accountID: accountID, key: "playlists"),
+                saved.contains(where: { $0.id == playlist.id })
+            else { return }
             saved.removeAll { $0.id == playlist.id }
             await ScreenResponseCache.save(saved, accountID: accountID, key: "playlists")
         }
@@ -250,9 +289,11 @@ enum PlaylistHiding {
 @MainActor
 enum PlaylistConfirmation {
     static func show(_ message: String) {
-        guard let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene })
-            .first(where: { $0.activationState == .foregroundActive }),
-              let window = scene.windows.first(where: \.isKeyWindow) else { return }
+        guard
+            let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene })
+                .first(where: { $0.activationState == .foregroundActive }),
+            let window = scene.windows.first(where: \.isKeyWindow)
+        else { return }
         let toast = UIView()
         toast.backgroundColor = .secondarySystemBackground
         toast.layer.cornerRadius = SongbirdRadius.control
@@ -275,8 +316,10 @@ enum PlaylistConfirmation {
             label.trailingAnchor.constraint(equalTo: toast.trailingAnchor, constant: -16),
             toast.topAnchor.constraint(equalTo: window.safeAreaLayoutGuide.topAnchor, constant: 12),
             toast.centerXAnchor.constraint(equalTo: window.centerXAnchor),
-            toast.leadingAnchor.constraint(greaterThanOrEqualTo: window.safeAreaLayoutGuide.leadingAnchor, constant: 20),
-            toast.trailingAnchor.constraint(lessThanOrEqualTo: window.safeAreaLayoutGuide.trailingAnchor, constant: -20)
+            toast.leadingAnchor.constraint(
+                greaterThanOrEqualTo: window.safeAreaLayoutGuide.leadingAnchor, constant: 20),
+            toast.trailingAnchor.constraint(
+                lessThanOrEqualTo: window.safeAreaLayoutGuide.trailingAnchor, constant: -20),
         ])
         UIAccessibility.post(notification: .announcement, argument: message)
         Task { @MainActor in
@@ -300,9 +343,11 @@ enum QueueConfirmation {
     private static weak var shown: UIView?
 
     static func show(_ message: String, systemImage: String) {
-        guard let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene })
-            .first(where: { $0.activationState == .foregroundActive }),
-              let window = scene.windows.first(where: \.isKeyWindow) else { return }
+        guard
+            let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene })
+                .first(where: { $0.activationState == .foregroundActive }),
+            let window = scene.windows.first(where: \.isKeyWindow)
+        else { return }
         shown?.removeFromSuperview()
         let card = UIVisualEffectView(effect: UIBlurEffect(style: .systemThickMaterial))
         card.layer.cornerRadius = 18
@@ -355,7 +400,8 @@ enum QueueConfirmation {
 #Preview("Playlist rows") {
     VStack(spacing: 0) {
         NewPlaylistRow()
-        PlaylistSummaryRow(summary: PlaylistSummary(id: "night-drives", name: "Night Drives", songCount: 32, duration: 7_440))
+        PlaylistSummaryRow(
+            summary: PlaylistSummary(id: "night-drives", name: "Night Drives", songCount: 32, duration: 7_440))
     }
     .padding(.horizontal, SongbirdSpacing.page)
 }

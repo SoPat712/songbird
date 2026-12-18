@@ -1,9 +1,9 @@
-import SongbirdModels
 import DesignSystem
 import Observation
 import PlaybackEngine
 import Player
 import ServerKit
+import SongbirdModels
 import SwiftUI
 
 /// Albums released in a decade, with playback across its releases.
@@ -70,7 +70,9 @@ struct DecadeView: View {
 
     /// Plays every song of the decade's albums, in the page's order or shuffled.
     private func play(shuffled: Bool, connection: MusicAccountConnection?, source: LibrarySourceID) {
-        guard let connection, currentSource == source, model.source == source, !model.isLoading, !isShuffling else { return }
+        guard let connection, currentSource == source, model.source == source, !model.isLoading, !isShuffling else {
+            return
+        }
         let loadedAlbums = model.albums
         let loadedOffset = model.nextStartIndex
         let loadedTotal = model.total ?? loadedOffset
@@ -89,10 +91,12 @@ struct DecadeView: View {
                 var total = loadedTotal
                 var albumIds = Set(albums.map(\.id))
                 while offset < total {
-                    let page = try await requests.albums(in: decade, sort: requestedSort, startIndex: offset, limit: 200)
+                    let page = try await requests.albums(
+                        in: decade, sort: requestedSort, startIndex: offset, limit: 200)
                     try Task.checkCancellation()
                     guard currentSource == source, shuffleRequest == request,
-                          player.queue == previousQueue else { return }
+                        player.queue == previousQueue
+                    else { return }
                     albums.append(contentsOf: page.albums.filter { albumIds.insert($0.id).inserted })
                     offset += page.albums.count
                     total = page.total
@@ -105,13 +109,15 @@ struct DecadeView: View {
                     let detail = try await library.album(id: album.id)
                     try Task.checkCancellation()
                     guard currentSource == source, shuffleRequest == request,
-                          player.queue == previousQueue else { return }
+                        player.queue == previousQueue
+                    else { return }
                     let additions = detail.tracks.map(\.track).filter { seen.insert($0.id).inserted }
                     tracks += additions
                 }
                 try Task.checkCancellation()
                 guard !tracks.isEmpty, currentSource == source, shuffleRequest == request,
-                      player.queue == previousQueue else { return }
+                    player.queue == previousQueue
+                else { return }
                 player.play(tracks, context: QueueContext(kind: .songs, title: decade.title), shuffle: shuffled)
             } catch {
                 guard !Task.isCancelled, currentSource == source, shuffleRequest == request else { return }
@@ -150,14 +156,17 @@ private struct DecadeContent: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 BrowseContentTitle(title: decade.title)
-                Text("Albums from \(decade.startYear.formatted(.number.grouping(.never))) to \((decade.startYear + 9).formatted(.number.grouping(.never)))")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                Text(
+                    "Albums from \(decade.startYear.formatted(.number.grouping(.never))) to \((decade.startYear + 9).formatted(.number.grouping(.never)))"
+                )
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
 
                 // The pair every page about one thing has (a decade had "Shuffle the …" alone until 2026-11-30).
                 PlaylistPlaybackButtons(
-                    title: String(localized: "the \(decade.title)"), canPlay: !(isLoading || hasError || albums.isEmpty),
+                    title: String(localized: "the \(decade.title)"),
+                    canPlay: !(isLoading || hasError || albums.isEmpty),
                     isPreparing: isShuffling, play: { _, shuffled in play(shuffled) }
                 )
 
@@ -170,7 +179,9 @@ private struct DecadeContent: View {
                             NavigationLink(value: AnyHashable(album)) { AlbumTile(album: album) }
                                 .buttonStyle(.plain)
                                 .albumContextMenu(album)
-                                .accessibilityLabel("\(MediaTitleFormatting.album(album.title)), \(AlbumFormatting.artistAndYear(album))")
+                                .accessibilityLabel(
+                                    "\(MediaTitleFormatting.album(album.title)), \(AlbumFormatting.artistAndYear(album))"
+                                )
                                 .revealSlot(slots[album.id])
                                 .onAppear { Task { await loadMore(album.id) } }
                         }
@@ -217,9 +228,17 @@ private struct DecadeContent: View {
 
     private var columns: [GridItem] {
         if usesWideContent {
-            return [GridItem(.adaptive(minimum: dynamicTypeSize.isAccessibilitySize ? 280 : 168, maximum: dynamicTypeSize.isAccessibilitySize ? 400 : 200), spacing: AlbumGrid.columnSpacing, alignment: .top)]
+            return [
+                GridItem(
+                    .adaptive(
+                        minimum: dynamicTypeSize.isAccessibilitySize ? 280 : 168,
+                        maximum: dynamicTypeSize.isAccessibilitySize ? 400 : 200), spacing: AlbumGrid.columnSpacing,
+                    alignment: .top)
+            ]
         }
-        return Array(repeating: GridItem(.flexible(), spacing: AlbumGrid.columnSpacing, alignment: .top), count: dynamicTypeSize.isAccessibilitySize ? 1 : 2)
+        return Array(
+            repeating: GridItem(.flexible(), spacing: AlbumGrid.columnSpacing, alignment: .top),
+            count: dynamicTypeSize.isAccessibilitySize ? 1 : 2)
     }
 
     private var count: some View {
@@ -241,9 +260,9 @@ private struct DecadeContent: View {
     }
 }
 
-private extension DecadeSort {
+extension DecadeSort {
     /// The choice's name in the listener's language (its raw value is English and names the request).
-    var title: String {
+    fileprivate var title: String {
         switch self {
         case .newest: String(localized: "Newest first", comment: "Library sort order.")
         case .oldest: String(localized: "Oldest first", comment: "Library sort order.")
@@ -282,7 +301,8 @@ private final class DecadeModel {
             return
         }
         do {
-            let pager = DecadeAlbumPager(requests: LibraryBrowseRequests(library: connection.musicLibrary), decade: decade, sort: sort)
+            let pager = DecadeAlbumPager(
+                requests: LibraryBrowseRequests(library: connection.musicLibrary), decade: decade, sort: sort)
             self.pager = pager
             let page = try await pager.load()
             guard generation == request, !Task.isCancelled else { return }
@@ -295,7 +315,8 @@ private final class DecadeModel {
 
     func loadMore(near id: String) async {
         guard !isLoading, !hasError, let pager, albums.suffix(20).contains(where: { $0.id == id }),
-              nextStartIndex < (total ?? 0) else { return }
+            nextStartIndex < (total ?? 0)
+        else { return }
         let request = generation
         isLoading = true
         defer { if generation == request { isLoading = false } }

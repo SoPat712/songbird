@@ -1,5 +1,5 @@
-import SongbirdModels
 import Foundation
+import SongbirdModels
 
 /// Calls allstarr client API routes the generated client doesn't describe yet, with the connection's
 /// authorization and transport security. Errors map the way the generated client's do.
@@ -68,7 +68,8 @@ public struct AllstarrJSONClient: Sendable {
     private func send(_ request: URLRequest) async throws -> Data {
         try Task.checkCancellation()
         // Reads are tried again after a dropped connection or a busy server; a POST is sent once.
-        let retries = NetworkRetryPolicy.isIdempotent(request.httpMethod ?? "GET") ? NetworkRetryPolicy.standard : .never
+        let retries =
+            NetworkRetryPolicy.isIdempotent(request.httpMethod ?? "GET") ? NetworkRetryPolicy.standard : .never
         let policy = connection.securityPolicy
         let session = session
         let (data, response) = try await retries.run { _ -> NetworkAttemptResult<(Data, URLResponse)> in
@@ -77,7 +78,9 @@ public struct AllstarrJSONClient: Sendable {
         }
         try Task.checkCancellation()
         guard let http = response as? HTTPURLResponse else { throw AllstarrServiceError.unavailable }
-        guard (200..<300).contains(http.statusCode) else { throw AllstarrServiceError.response(status: http.statusCode, data: data) }
+        guard (200..<300).contains(http.statusCode) else {
+            throw AllstarrServiceError.response(status: http.statusCode, data: data)
+        }
         return data
     }
 

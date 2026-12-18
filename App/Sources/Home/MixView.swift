@@ -1,8 +1,8 @@
-import SongbirdModels
 import DesignSystem
 import PlaybackEngine
 import Player
 import ServerKit
+import SongbirdModels
 import SwiftUI
 
 /// A Made for you mix, with playback and saving as a playlist.
@@ -38,7 +38,9 @@ struct MixView: View {
                 var start = index
                 if isOffline {
                     // Offline only the mix's songs on this iPhone play.
-                    guard let here = OfflinePages.onPhone(tracks, startingAt: index, accountID: source.accountID) else { return }
+                    guard let here = OfflinePages.onPhone(tracks, startingAt: index, accountID: source.accountID) else {
+                        return
+                    }
                     tracks = here.tracks
                     start = here.start
                 }
@@ -47,7 +49,8 @@ struct MixView: View {
             save: { save(connection: connection, source: source) },
             addToQueue: { next in
                 guard openedSource == source, currentSource == source else { return }
-                let tracks = isOffline
+                let tracks =
+                    isOffline
                     ? OnPhoneLibrary.shared.index(accountID: source.accountID).playable(displayedMix.tracks)
                     : displayedMix.tracks
                 guard !tracks.isEmpty else { return }
@@ -102,7 +105,9 @@ struct MixView: View {
     private func loadSongs(connection: MusicAccountConnection?, source: LibrarySourceID) async {
         let request = UUID()
         metadataRequest = request
-        if let cached = await ScreenResponseCache.load([LibraryTrack].self, accountID: source.accountID, key: "mix-metadata:\(mix.id)") {
+        if let cached = await ScreenResponseCache.load(
+            [LibraryTrack].self, accountID: source.accountID, key: "mix-metadata:\(mix.id)")
+        {
             guard metadataRequest == request, currentSource == source, !Task.isCancelled else { return }
             songs = Dictionary(cached.map { ($0.id, $0) }, uniquingKeysWith: { _, latest in latest })
         }
@@ -115,11 +120,14 @@ struct MixView: View {
         let library = connection.musicLibrary
         async let recent = try? library.homeRecentPlays()
         if let jellyfin = connection.jellyfin, jellyfin.isAllstarr,
-           accounts.currentCapabilities?.supports(.mixes) == true {
+            accounts.currentCapabilities?.supports(.mixes) == true
+        {
             let service = AllstarrService(connection: jellyfin, capabilities: accounts.currentCapabilities)
             if let tracks = try? await service.mixItems(mixId: mix.id) {
                 guard metadataRequest == request, currentSource == source, !Task.isCancelled else { return }
-                let updated = Mix(id: mix.id, title: mix.title, reason: mix.reason, tracks: tracks, coverURLs: tracks.compactMap(\.artworkURL))
+                let updated = Mix(
+                    id: mix.id, title: mix.title, reason: mix.reason, tracks: tracks,
+                    coverURLs: tracks.compactMap(\.artworkURL))
                 if updated != displayedMix { refreshedMix = updated }
                 factsStore?.prefetch(tracks.map(\.id))
                 await ScreenResponseCache.save(updated, accountID: source.accountID, key: "mix:\(mix.id)")
@@ -136,13 +144,16 @@ struct MixView: View {
     }
 
     private func save(connection: MusicAccountConnection?, source: LibrarySourceID) {
-        guard let connection, openedSource == source, currentSource == source, saveRequest == nil, !displayedMix.tracks.isEmpty else { return }
+        guard let connection, openedSource == source, currentSource == source, saveRequest == nil,
+            !displayedMix.tracks.isEmpty
+        else { return }
         let request = UUID()
         saveRequest = request
         Task {
             defer { if saveRequest == request { saveRequest = nil } }
             do {
-                let playlist = try await connection.musicLibrary.createPlaylist(named: displayedMix.title, itemIds: displayedMix.tracks.map(\.id))
+                let playlist = try await connection.musicLibrary.createPlaylist(
+                    named: displayedMix.title, itemIds: displayedMix.tracks.map(\.id))
                 guard saveRequest == request, currentSource == source else { return }
                 router.show(playlist)
             } catch {
@@ -203,7 +214,8 @@ private struct MixContent: View {
 
     private var navigationColorScheme: ColorScheme? {
         guard !usesTabletLayout, !isPhoneLandscape, coverIsUnderStatusBar,
-              loadedArtworkRequest == artworkRequest, let palette else { return nil }
+            loadedArtworkRequest == artworkRequest, let palette
+        else { return nil }
         return palette.isDark ? .dark : .light
     }
 
@@ -241,8 +253,17 @@ private struct MixContent: View {
                     LazyVStack(spacing: 0) {
                         ForEach(Array(mix.tracks.enumerated()), id: \.offset) { index, track in
                             let metadata = songs[track.id]
-                            let subtitle = metadata.map { String(localized: "\(MediaTitleFormatting.artist(track.artist)) · played \($0.playCount.formatted())×") }
-                                ?? [MediaTitleFormatting.artist(track.artist), MediaTitleFormatting.knownAlbum(track.album)].compactMap { $0 }.joined(separator: " · ")
+                            let subtitle =
+                                metadata.map {
+                                    String(
+                                        localized:
+                                            "\(MediaTitleFormatting.artist(track.artist)) · played \($0.playCount.formatted())×"
+                                    )
+                                }
+                                ?? [
+                                    MediaTitleFormatting.artist(track.artist),
+                                    MediaTitleFormatting.knownAlbum(track.album),
+                                ].compactMap { $0 }.joined(separator: " · ")
                             LibrarySongRow(
                                 song: librarySong(track, metadata: metadata),
                                 subtitle: subtitle,
@@ -266,7 +287,8 @@ private struct MixContent: View {
             .onScrollGeometryChange(for: Bool.self) { scrollGeometry in
                 !usesTabletLayout && !isPhoneLandscape
                     && scrollGeometry.contentOffset.y + scrollGeometry.contentInsets.top
-                        < PlaylistCoverHeader.portraitCoverHeight(for: geometry.size.width) - geometry.safeAreaInsets.top
+                        < PlaylistCoverHeader.portraitCoverHeight(for: geometry.size.width)
+                        - geometry.safeAreaInsets.top
             } action: { _, isUnderStatusBar in
                 coverIsUnderStatusBar = isUnderStatusBar
             }
@@ -283,15 +305,19 @@ private struct MixContent: View {
     private func loadHeaderArtwork(_ request: MixHeaderArtworkRequest) async {
         palette = nil
         var covers = request.fallbackURLs
-        if let accounts, let connection = accounts.currentMusicConnection?.jellyfin, connection.isAllstarr, request.source.supportsMixes {
+        if let accounts, let connection = accounts.currentMusicConnection?.jellyfin, connection.isAllstarr,
+            request.source.supportsMixes
+        {
             await AccountResponseCache.shared.use(accounts)
             guard !Task.isCancelled, artworkRequest == request else { return }
             let cached = await ScreenResponseCache.load(
                 [HomeStoredMix].self, accountID: request.source.home.accountID, key: "home.stored-mixes"
             )?.first { AllstarrMixID.matches($0.id, request.mixID) }?.summary
             guard !Task.isCancelled, artworkRequest == request else { return }
-            let summaries = try? await AllstarrService(connection: connection, capabilities: request.source.capabilities)
-                .mixes(timeZoneId: TimeZone.current.identifier)
+            let summaries = try? await AllstarrService(
+                connection: connection, capabilities: request.source.capabilities
+            )
+            .mixes(timeZoneId: TimeZone.current.identifier)
             guard !Task.isCancelled, artworkRequest == request else { return }
             if let summary = summaries?.first(where: { AllstarrMixID.matches($0.id, request.mixID) }) ?? cached {
                 covers = await MixArtworkCache.shared.covers(
@@ -318,7 +344,9 @@ private struct MixContent: View {
                     .disabled(!canSave || isSaving || mix.tracks.isEmpty)
                     .accessibilityLabel("Save as Playlist")
                     .accessibilityValue(isSaving ? String(localized: "Saving") : "")
-            } label: { navigationIcon("ellipsis") }
+            } label: {
+                navigationIcon("ellipsis")
+            }
             .tint(nil)
             .disabled(!canPlay)
             .accessibilityLabel("More")
@@ -347,12 +375,18 @@ private struct MixHeaderArtworkRequest: Hashable, Sendable {
 
 private enum MixPreviewData {
     static let tracks = [
-        PlayableTrack(id: "two-moons", title: "Two Moons Over Ohio", artist: "Juno Reyes & Ada Mirren", album: "Paper Moons", duration: 252),
-        PlayableTrack(id: "kindling", title: "Kindling", artist: "The Lantern Choir", album: "Ember Season", duration: 238),
-        PlayableTrack(id: "slow-weather", title: "Slow Weather", artist: "Marlowe Kane", album: "Halcyon Days", duration: 281),
+        PlayableTrack(
+            id: "two-moons", title: "Two Moons Over Ohio", artist: "Juno Reyes & Ada Mirren", album: "Paper Moons",
+            duration: 252),
+        PlayableTrack(
+            id: "kindling", title: "Kindling", artist: "The Lantern Choir", album: "Ember Season", duration: 238),
+        PlayableTrack(
+            id: "slow-weather", title: "Slow Weather", artist: "Marlowe Kane", album: "Halcyon Days", duration: 281),
         PlayableTrack(id: "northern-lights", title: "Northern Lights", artist: "Ada Mirren", duration: 213),
     ]
-    static let mix = Mix(id: "heavy-rotation", title: "Heavy Rotation", reason: "Your most played, last 30 days", tracks: tracks, coverURLs: [])
+    static let mix = Mix(
+        id: "heavy-rotation", title: "Heavy Rotation", reason: "Your most played, last 30 days", tracks: tracks,
+        coverURLs: [])
 }
 
 private struct MixPreview: View {

@@ -10,8 +10,12 @@ struct UpNextScreen: View {
         List {
             if let upNext = state?.upNext, !upNext.isEmpty {
                 ForEach(upNext) { entry in
-                    Button { model.jump(to: entry) } label: { SongRow(song: entry.song) }
-                        .disabled(!model.isReachable)
+                    Button {
+                        model.jump(to: entry)
+                    } label: {
+                        SongRow(song: entry.song)
+                    }
+                    .disabled(!model.isReachable)
                 }
                 if let state, state.upNextCount > upNext.count {
                     Text("^[\(state.upNextCount - upNext.count) more song](inflect: true)")

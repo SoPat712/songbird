@@ -1,8 +1,8 @@
-import SongbirdModels
 import DesignSystem
 import LyricsKit
 import PlaybackEngine
 import Player
+import SongbirdModels
 import SwiftUI
 
 struct LyricsVersionCard: View {
@@ -111,7 +111,9 @@ struct LyricsVersionCard: View {
     private var staticNote: String? {
         if load == .failed { return Self.loadFailed }
         if load == .loaded, version.lyrics == nil {
-            return String(localized: "Only a preview is available", comment: "Under a lyrics version whose full lyrics the server didn't return.")
+            return String(
+                localized: "Only a preview is available",
+                comment: "Under a lyrics version whose full lyrics the server didn't return.")
         }
         if version.format == .plain || version.lyrics?.timing == .plain {
             return String(localized: "Plain lyrics don't follow along")
@@ -133,7 +135,9 @@ struct LyricsVersionCard: View {
     }
 
     private static var noLyrics: String {
-        String(localized: "No lyrics from this source", comment: "A lyrics version whose provider found no lyrics for the song.")
+        String(
+            localized: "No lyrics from this source",
+            comment: "A lyrics version whose provider found no lyrics for the song.")
     }
 
     private var format: AllstarrLyricsFormat? {
@@ -307,11 +311,12 @@ private struct LyricsVersionLiveLines: View {
     }
 }
 
-private extension LyricsVersionTimeline.Line {
+extension LyricsVersionTimeline.Line {
     /// Whether a word of this line is being sung, so an outgoing line keeps sweeping while it fades.
-    func isSung(at position: TimeInterval) -> Bool {
+    fileprivate func isSung(at position: TimeInterval) -> Bool {
         guard let first = segments.lazy.compactMap(\.word).first,
-              let last = segments.last(where: { $0.word != nil })?.word else { return false }
+            let last = segments.last(where: { $0.word != nil })?.word
+        else { return false }
         return position >= first.start && position < max(first.end, last.end)
     }
 }
@@ -345,14 +350,17 @@ private struct LyricsVersionLiveLine: View, Equatable {
             .scaleEffect(isActive || reduceMotion ? 1 : LyricsStyle.softInactiveScale, anchor: .leading)
             .animation(reduceMotion ? nil : .easeInOut(duration: LyricsVersionLook.resize), value: isActive)
             .opacity(isActive ? 1 : contrast.lineOpacity(LyricsVersionLook.inactiveOpacity))
-            .animation(.easeInOut(duration: isActive ? LyricsVersionLook.fadeIn : LyricsVersionLook.fadeOut), value: isActive)
+            .animation(
+                .easeInOut(duration: isActive ? LyricsVersionLook.fadeIn : LyricsVersionLook.fadeOut), value: isActive
+            )
             .accessibilityLabel(line.accessibilityLabel)
             .accessibilityAddTraits(isActive ? .isSelected : [])
     }
 
     @ViewBuilder
     private var styledText: some View {
-        let text = lineText
+        let text =
+            lineText
             .font(.system(size: fontSize, weight: line.isBackground ? .bold : .heavy))
             .kerning(line.isBackground ? 0 : -0.3)
             .foregroundStyle(color)
@@ -360,15 +368,19 @@ private struct LyricsVersionLiveLine: View, Equatable {
             text.underline(increasedContrast && isActive)
         } else {
             text
-                .textRenderer(LyricsVersionSweep(
-                    position: sweepPosition, activation: isActive ? 1 : 0, fontSize: fontSize, color: color,
-                    unsungOpacity: increasedContrast
-                        ? contrast.unsungWordOpacity(fullOpacity: 1) : LyricsStyle.softUnsungOpacity,
-                    underlinesSungText: increasedContrast, reduceMotion: reduceMotion,
-                    edge: sweepEdge, smoothing: sweepSmoothing
-                ))
+                .textRenderer(
+                    LyricsVersionSweep(
+                        position: sweepPosition, activation: isActive ? 1 : 0, fontSize: fontSize, color: color,
+                        unsungOpacity: increasedContrast
+                            ? contrast.unsungWordOpacity(fullOpacity: 1) : LyricsStyle.softUnsungOpacity,
+                        underlinesSungText: increasedContrast, reduceMotion: reduceMotion,
+                        edge: sweepEdge, smoothing: sweepSmoothing
+                    )
+                )
                 // Unsung words dim with the line's own fade, even under Reduce Motion.
-                .animation(.easeInOut(duration: isActive ? LyricsVersionLook.fadeIn : LyricsVersionLook.fadeOut), value: isActive)
+                .animation(
+                    .easeInOut(duration: isActive ? LyricsVersionLook.fadeIn : LyricsVersionLook.fadeOut),
+                    value: isActive)
         }
     }
 
@@ -402,10 +414,11 @@ private struct LyricsVersionSweep: TextRenderer {
     let smoothing: TimeInterval
 
     /// White to clear along a smoothstep, so the feather has no visible start or end.
-    private static let feather = Gradient(stops: (0...6).map { step in
-        let x = Double(step) / 6
-        return Gradient.Stop(color: .white.opacity(1 - x * x * (3 - 2 * x)), location: x)
-    })
+    private static let feather = Gradient(
+        stops: (0...6).map { step in
+            let x = Double(step) / 6
+            return Gradient.Stop(color: .white.opacity(1 - x * x * (3 - 2 * x)), location: x)
+        })
 
     var animatableData: Double {
         get { activation }
@@ -422,15 +435,17 @@ private struct LyricsVersionSweep: TextRenderer {
                     let width = Double(run.typographicBounds.rect.width)
                     defer { lineWidth += width }
                     guard let word = run[LyricsVersionWordTiming.self], word.start.isFinite, word.end.isFinite,
-                          word.end >= word.start else { continue }
+                        word.end >= word.start
+                    else { continue }
                     if let last = segments.last, last.start == word.start, last.end == word.end {
                         segments[segments.count - 1] = LyricsSweepSegment(
                             start: last.start, end: last.end, lowerBound: last.lowerBound, upperBound: lineWidth + width
                         )
                     } else {
-                        segments.append(LyricsSweepSegment(
-                            start: word.start, end: word.end, lowerBound: lineWidth, upperBound: lineWidth + width
-                        ))
+                        segments.append(
+                            LyricsSweepSegment(
+                                start: word.start, end: word.end, lowerBound: lineWidth, upperBound: lineWidth + width
+                            ))
                     }
                 }
             }
@@ -445,7 +460,8 @@ private struct LyricsVersionSweep: TextRenderer {
         let dimOpacity = 1 + (unsungOpacity - 1) * activation
         // One edge for the whole line, as the lyrics view moves it.
         let mask = LyricsSoftMotion.lineMask(
-            at: position, segments: segments, lineWidth: lineWidth, edgeWidth: Double(featherWidth), smoothing: smoothing
+            at: position, segments: segments, lineWidth: lineWidth, edgeWidth: Double(featherWidth),
+            smoothing: smoothing
         )
         var advance: CGFloat = 0
         for line in layout {
@@ -458,8 +474,11 @@ private struct LyricsVersionSweep: TextRenderer {
                 if reduceMotion {
                     // Words light whole as they start instead of sweeping.
                     let hasStarted = run[LyricsVersionWordTiming.self].map { position >= $0.start } ?? false
-                    if hasStarted { drawSung(run, clippedAt: nil, featherWidth: sourceFeather, in: context) }
-                    else { drawUnsung(run, opacity: dimOpacity, in: context) }
+                    if hasStarted {
+                        drawSung(run, clippedAt: nil, featherWidth: sourceFeather, in: context)
+                    } else {
+                        drawUnsung(run, opacity: dimOpacity, in: context)
+                    }
                 } else if rect.maxX <= lit {
                     drawSung(run, clippedAt: nil, featherWidth: sourceFeather, in: context)
                 } else if rect.minX >= lit + sourceFeather {
@@ -478,16 +497,20 @@ private struct LyricsVersionSweep: TextRenderer {
         dimmed.draw(run, options: .disablesSubpixelQuantization)
     }
 
-    private func drawSung(_ run: Text.Layout.Run, clippedAt lit: CGFloat?, featherWidth: CGFloat, in context: GraphicsContext) {
+    private func drawSung(
+        _ run: Text.Layout.Run, clippedAt lit: CGFloat?, featherWidth: CGFloat, in context: GraphicsContext
+    ) {
         let rect = run.typographicBounds.rect
         var filled = context
         if let lit {
             filled.clipToLayer { mask in
-                mask.fill(Path(rect.insetBy(dx: -featherWidth, dy: -fontSize)), with: .linearGradient(
-                    Self.feather,
-                    startPoint: CGPoint(x: lit, y: rect.midY),
-                    endPoint: CGPoint(x: lit + featherWidth, y: rect.midY)
-                ))
+                mask.fill(
+                    Path(rect.insetBy(dx: -featherWidth, dy: -fontSize)),
+                    with: .linearGradient(
+                        Self.feather,
+                        startPoint: CGPoint(x: lit, y: rect.midY),
+                        endPoint: CGPoint(x: lit + featherWidth, y: rect.midY)
+                    ))
             }
         }
         filled.draw(run, options: .disablesSubpixelQuantization)
@@ -503,12 +526,13 @@ private struct LyricsVersionFade: View {
     var body: some View {
         GeometryReader { geometry in
             let edge = min(0.5, 24 / max(1, geometry.size.height))
-            LinearGradient(stops: [
-                .init(color: .clear, location: 0),
-                .init(color: .black, location: edge),
-                .init(color: .black, location: 1 - edge),
-                .init(color: .clear, location: 1),
-            ], startPoint: .top, endPoint: .bottom)
+            LinearGradient(
+                stops: [
+                    .init(color: .clear, location: 0),
+                    .init(color: .black, location: edge),
+                    .init(color: .black, location: 1 - edge),
+                    .init(color: .clear, location: 1),
+                ], startPoint: .top, endPoint: .bottom)
         }
     }
 }
@@ -567,18 +591,24 @@ private struct LyricsComparisonPreview: View {
     }
 
     var body: some View {
-        let lyrics = Lyrics(timing: .word, lines: [
-            LyricLine(id: 0, start: 88, end: 94, text: "Drove all night with the windows down"),
-            LyricLine(id: 1, start: 94, end: 101, text: "Two moons over Ohio", words: [
-                LyricWord(start: 94, end: 95, text: "Two"), LyricWord(start: 95, end: 96, text: "moons"),
-                LyricWord(start: 96, end: 97.2, text: "over"), LyricWord(start: 97.2, end: 101, text: "Ohio"),
-            ]),
-            LyricLine(id: 2, start: 94, end: 101, text: "(one for you, one for me)", part: .background),
-            LyricLine(id: 3, start: 101, end: 106, text: "I never learned the names of stars"),
-            LyricLine(id: 4, start: 106, end: 111, text: "but I learned yours"),
-        ])
+        let lyrics = Lyrics(
+            timing: .word,
+            lines: [
+                LyricLine(id: 0, start: 88, end: 94, text: "Drove all night with the windows down"),
+                LyricLine(
+                    id: 1, start: 94, end: 101, text: "Two moons over Ohio",
+                    words: [
+                        LyricWord(start: 94, end: 95, text: "Two"), LyricWord(start: 95, end: 96, text: "moons"),
+                        LyricWord(start: 96, end: 97.2, text: "over"), LyricWord(start: 97.2, end: 101, text: "Ohio"),
+                    ]),
+                LyricLine(id: 2, start: 94, end: 101, text: "(one for you, one for me)", part: .background),
+                LyricLine(id: 3, start: 101, end: 106, text: "I never learned the names of stars"),
+                LyricLine(id: 4, start: 106, end: 111, text: "but I learned yours"),
+            ])
         let versions = [
-            LyricsVersion(id: "lrcred", sourceId: "lrcred", providerName: "lrc.red", detail: "Same length as your song · 4:12", format: .word, preview: nil, lyrics: lyrics),
+            LyricsVersion(
+                id: "lrcred", sourceId: "lrcred", providerName: "lrc.red", detail: "Same length as your song · 4:12",
+                format: .word, preview: nil, lyrics: lyrics),
             LyricsVersion(
                 id: "lrclib:23076259", sourceId: "lrclib:23076259", providerName: "LRCLIB",
                 detail: "Same length as your song · 4:12", format: .line, preview: nil,
@@ -587,23 +617,28 @@ private struct LyricsComparisonPreview: View {
             LyricsVersion(
                 id: "lrclib:23076260", sourceId: "lrclib:23076260", providerName: "LRCLIB",
                 detail: "Two Moons Over Ohio (Live) · 4:31", format: .line, preview: nil,
-                lyrics: Lyrics(timing: .line, lines: [
-                    LyricLine(id: 0, start: 88, end: 94, text: "Two moons over Ohio"),
-                    LyricLine(id: 1, start: 94, end: 101, text: "(one for you, one for me)"),
-                    LyricLine(id: 2, start: 101, end: 106, text: "I never learned the names of stars"),
-                    LyricLine(id: 3, start: 106, end: 111, text: "but I learned yours"),
-                ]), providerVersion: 2, providerCount: 3
+                lyrics: Lyrics(
+                    timing: .line,
+                    lines: [
+                        LyricLine(id: 0, start: 88, end: 94, text: "Two moons over Ohio"),
+                        LyricLine(id: 1, start: 94, end: 101, text: "(one for you, one for me)"),
+                        LyricLine(id: 2, start: 101, end: 106, text: "I never learned the names of stars"),
+                        LyricLine(id: 3, start: 106, end: 111, text: "but I learned yours"),
+                    ]), providerVersion: 2, providerCount: 3
             ),
             LyricsVersion(
                 id: "lrclib:23076261", sourceId: "lrclib:23076261", providerName: "LRCLIB",
                 detail: "Two Moons Over Ohio", format: .plain, preview: nil,
                 lyrics: Lyrics(timing: .plain, lines: lyrics.lines), providerVersion: 3, providerCount: 3
             ),
-            LyricsVersion(id: "backend", sourceId: "backend", providerName: "Your server", detail: "", format: .plain, preview: "Two moons over Ohio", lyrics: nil),
+            LyricsVersion(
+                id: "backend", sourceId: "backend", providerName: "Your server", detail: "", format: .plain,
+                preview: "Two moons over Ohio", lyrics: nil),
         ]
         WrongLyricsContent(
             track: PlayableTrack(id: "song", title: trackTitle, artist: "Juno Reyes", duration: 252),
-            snapshot: LyricsVersionsSnapshot(versions: versions, chosenId: "lrcred", revision: .init(personal: nil, household: nil)),
+            snapshot: LyricsVersionsSnapshot(
+                versions: versions, chosenId: "lrcred", revision: .init(personal: nil, household: nil)),
             selectedID: $selectedID, position: 96.7, duration: 252, isPlaying: true, canSeek: true,
             isLoading: false, isSaving: false, hasLoadError: false, canReport: true,
             cancel: {}, back: {}, togglePlayback: {}, use: {}, clear: {}, report: {}, retry: {}
@@ -613,9 +648,13 @@ private struct LyricsComparisonPreview: View {
 
 #Preview("Wrong lyrics · Compare live") { LyricsComparisonPreview().allstarrSheetPreview() }
 
-#Preview("Wrong lyrics · Another version") { LyricsComparisonPreview(selectedID: "lrclib:23076260").allstarrSheetPreview() }
+#Preview("Wrong lyrics · Another version") {
+    LyricsComparisonPreview(selectedID: "lrclib:23076260").allstarrSheetPreview()
+}
 
-#Preview("Wrong lyrics · Plain version") { LyricsComparisonPreview(selectedID: "lrclib:23076261").allstarrSheetPreview() }
+#Preview("Wrong lyrics · Plain version") {
+    LyricsComparisonPreview(selectedID: "lrclib:23076261").allstarrSheetPreview()
+}
 
 #Preview("Wrong lyrics · Long song title") {
     LyricsComparisonPreview(trackTitle: "Two Moons Over Ohio (Live at the Riverside Theater, Extended Version)")

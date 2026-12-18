@@ -1,4 +1,5 @@
 import SwiftUI
+
 #if canImport(UIKit)
 import UIKit
 #else
@@ -34,15 +35,17 @@ public enum SongbirdColor {
     /// phone; AppKit where the module's unit tests run, on the Mac.
     private static func adaptive(light: (CGFloat, CGFloat, CGFloat), dark: (CGFloat, CGFloat, CGFloat)) -> Color {
         #if canImport(UIKit)
-        Color(uiColor: UIColor { traits in
-            let value = traits.userInterfaceStyle == .dark ? dark : light
-            return UIColor(red: value.0 / 255, green: value.1 / 255, blue: value.2 / 255, alpha: 1)
-        })
+        Color(
+            uiColor: UIColor { traits in
+                let value = traits.userInterfaceStyle == .dark ? dark : light
+                return UIColor(red: value.0 / 255, green: value.1 / 255, blue: value.2 / 255, alpha: 1)
+            })
         #else
-        Color(nsColor: NSColor(name: nil) { appearance in
-            let value = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? dark : light
-            return NSColor(red: value.0 / 255, green: value.1 / 255, blue: value.2 / 255, alpha: 1)
-        })
+        Color(
+            nsColor: NSColor(name: nil) { appearance in
+                let value = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? dark : light
+                return NSColor(red: value.0 / 255, green: value.1 / 255, blue: value.2 / 255, alpha: 1)
+            })
         #endif
     }
 }

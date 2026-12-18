@@ -1,7 +1,8 @@
 import Foundation
 import Persistence
-@testable import Player
 import Testing
+
+@testable import Player
 
 @Suite(.patientLimit)
 struct DownloadAccountSettingsTests {
@@ -13,7 +14,8 @@ struct DownloadAccountSettingsTests {
         legacy.quality = .high
         legacy.allowsCellular = true
         try database.setSetting(legacy, forKey: "downloads")
-        let engine = DownloadEngine(directory: directory, database: { database }, transport: SettingsDownloadTransport())
+        let engine = DownloadEngine(
+            directory: directory, database: { database }, transport: SettingsDownloadTransport())
         let snapshots = SettingsDownloadSnapshots()
         await engine.observe { await snapshots.append($0) }
         let firstId = UUID()

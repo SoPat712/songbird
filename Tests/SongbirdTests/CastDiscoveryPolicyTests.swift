@@ -1,7 +1,8 @@
-@testable import Casting
 import CastKit
 import Foundation
 import Testing
+
+@testable import Casting
 
 @MainActor
 struct CastDiscoveryPolicyTests {

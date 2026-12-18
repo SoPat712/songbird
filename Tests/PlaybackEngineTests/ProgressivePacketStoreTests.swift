@@ -1,8 +1,9 @@
-import AudioToolbox
 import AVFAudio
+import AudioToolbox
 import Foundation
-@testable import PlaybackEngine
 import Testing
+
+@testable import PlaybackEngine
 
 struct ProgressivePacketStoreTests {
     @Test(arguments: [false, true])
@@ -20,7 +21,10 @@ struct ProgressivePacketStoreTests {
             reachedConverter = true
             Issue.record("An invalid run must fail before it can supply converter input")
         } catch let error as ProgressiveDecoder.Failure {
-            guard case .decode = error else { Issue.record("Expected a decoding failure, got \(error)"); return }
+            guard case .decode = error else {
+                Issue.record("Expected a decoding failure, got \(error)")
+                return
+            }
         }
         #expect(!reachedConverter)
         #expect(store.runs.isEmpty)
@@ -113,8 +117,10 @@ struct ProgressivePacketStoreTests {
     private func packets(format: AVAudioFormat) -> AVAudioCompressedBuffer {
         let buffer = AVAudioCompressedBuffer(format: format, packetCapacity: 2, maximumPacketSize: 4)
         buffer.data.initializeMemory(as: UInt8.self, repeating: 1, count: 8)
-        buffer.packetDescriptions![0] = AudioStreamPacketDescription(mStartOffset: 0, mVariableFramesInPacket: 0, mDataByteSize: 4)
-        buffer.packetDescriptions![1] = AudioStreamPacketDescription(mStartOffset: 4, mVariableFramesInPacket: 0, mDataByteSize: 4)
+        buffer.packetDescriptions![0] = AudioStreamPacketDescription(
+            mStartOffset: 0, mVariableFramesInPacket: 0, mDataByteSize: 4)
+        buffer.packetDescriptions![1] = AudioStreamPacketDescription(
+            mStartOffset: 4, mVariableFramesInPacket: 0, mDataByteSize: 4)
         buffer.byteLength = 8
         buffer.packetCount = 2
         return buffer

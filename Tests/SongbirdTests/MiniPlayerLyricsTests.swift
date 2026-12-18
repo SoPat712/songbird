@@ -3,11 +3,13 @@ import LyricsKit
 import Testing
 
 struct MiniPlayerLyricsTests {
-    private let lyrics = Lyrics(timing: .line, lines: [
-        LyricLine(id: 1, start: 5, end: 8, text: "First line"),
-        LyricLine(id: 2, start: 9, end: 12, text: "Second line"),
-        LyricLine(id: 3, start: 18, end: 21, text: "Last line"),
-    ])
+    private let lyrics = Lyrics(
+        timing: .line,
+        lines: [
+            LyricLine(id: 1, start: 5, end: 8, text: "First line"),
+            LyricLine(id: 2, start: 9, end: 12, text: "Second line"),
+            LyricLine(id: 3, start: 18, end: 21, text: "Last line"),
+        ])
 
     @Test func plainLyricsHaveNoMiniPlayerLines() {
         var plain = lyrics
@@ -70,13 +72,15 @@ struct MiniPlayerLyricsTests {
     }
 
     @Test func backgroundVocalsAreSkippedForCurrentAndNext() throws {
-        let lyrics = Lyrics(timing: .word, lines: [
-            LyricLine(id: 0, start: 1, end: 4, text: "Opening echo", part: .background),
-            LyricLine(id: 1, start: 5, end: 8, text: "Lead"),
-            LyricLine(id: 2, start: 6, end: 10, text: "Echo", part: .background),
-            LyricLine(id: 3, start: 10, end: 12, text: "Next lead"),
-            LyricLine(id: 4, start: 11, end: 15, text: "Last echo", part: .background),
-        ])
+        let lyrics = Lyrics(
+            timing: .word,
+            lines: [
+                LyricLine(id: 0, start: 1, end: 4, text: "Opening echo", part: .background),
+                LyricLine(id: 1, start: 5, end: 8, text: "Lead"),
+                LyricLine(id: 2, start: 6, end: 10, text: "Echo", part: .background),
+                LyricLine(id: 3, start: 10, end: 12, text: "Next lead"),
+                LyricLine(id: 4, start: 11, end: 15, text: "Last echo", part: .background),
+            ])
         let lines = try #require(miniPlayerLyricsLines(in: lyrics, at: 7))
 
         #expect(miniPlayerLyricsLines(in: lyrics, at: 2) == nil)
@@ -86,11 +90,13 @@ struct MiniPlayerLyricsTests {
     }
 
     @Test func emptyTextIsSkippedForNextLine() throws {
-        let lyrics = Lyrics(timing: .line, lines: [
-            LyricLine(id: 1, start: 5, end: 8, text: "Lead"),
-            LyricLine(id: 2, start: 8, end: 9, text: " \n"),
-            LyricLine(id: 3, start: 9, end: 12, text: "Next lead"),
-        ])
+        let lyrics = Lyrics(
+            timing: .line,
+            lines: [
+                LyricLine(id: 1, start: 5, end: 8, text: "Lead"),
+                LyricLine(id: 2, start: 8, end: 9, text: " \n"),
+                LyricLine(id: 3, start: 9, end: 12, text: "Next lead"),
+            ])
         let lines = try #require(miniPlayerLyricsLines(in: lyrics, at: 6))
 
         #expect(lines.current.id == 1)
@@ -98,12 +104,16 @@ struct MiniPlayerLyricsTests {
     }
 
     @Test func wordEndsRevealInterludesEvenWhenLineEndsAtNextStart() {
-        let lyrics = Lyrics(timing: .word, lines: [
-            LyricLine(id: 1, start: 5, end: 15, text: "Lead", words: [
-                LyricWord(start: 5, end: 8, text: "Lead"),
-            ]),
-            LyricLine(id: 2, start: 15, end: 18, text: "Next lead"),
-        ])
+        let lyrics = Lyrics(
+            timing: .word,
+            lines: [
+                LyricLine(
+                    id: 1, start: 5, end: 15, text: "Lead",
+                    words: [
+                        LyricWord(start: 5, end: 8, text: "Lead")
+                    ]),
+                LyricLine(id: 2, start: 15, end: 18, text: "Next lead"),
+            ])
 
         #expect(miniPlayerLyricsLines(in: lyrics, at: 10) == nil)
     }
@@ -116,11 +126,15 @@ struct MiniPlayerLyricsTests {
     }
 
     @Test func finalWordEndClosesAnOpenEndedLine() throws {
-        let lyrics = Lyrics(timing: .word, lines: [
-            LyricLine(id: 1, start: 5, end: nil, text: "Lead", words: [
-                LyricWord(start: 5, end: 8, text: "Lead"),
-            ]),
-        ])
+        let lyrics = Lyrics(
+            timing: .word,
+            lines: [
+                LyricLine(
+                    id: 1, start: 5, end: nil, text: "Lead",
+                    words: [
+                        LyricWord(start: 5, end: 8, text: "Lead")
+                    ])
+            ])
         let lines = try #require(miniPlayerLyricsLines(in: lyrics, at: 6))
 
         #expect(lines.current.id == 1)
@@ -129,13 +143,17 @@ struct MiniPlayerLyricsTests {
     }
 
     @Test func backToBackLineFinishesItsSweepWhenTheNextTakesOver() {
-        let lyrics = Lyrics(timing: .word, lines: [
-            LyricLine(id: 1, start: 5, end: 9, text: "First line", words: [
-                LyricWord(start: 5, end: 7, text: "First"),
-                LyricWord(start: 7, end: 9, text: "line"),
-            ]),
-            LyricLine(id: 2, start: 9, end: 12, text: "Second line"),
-        ])
+        let lyrics = Lyrics(
+            timing: .word,
+            lines: [
+                LyricLine(
+                    id: 1, start: 5, end: 9, text: "First line",
+                    words: [
+                        LyricWord(start: 5, end: 7, text: "First"),
+                        LyricWord(start: 7, end: 9, text: "line"),
+                    ]),
+                LyricLine(id: 2, start: 9, end: 12, text: "Second line"),
+            ])
         let timeline = MiniPlayerLyricsTimeline(lyrics: lyrics)
 
         // The next line takes over 0.2 s early, so the first line's sweep ends then.
@@ -182,16 +200,17 @@ struct MiniPlayerLyricsTests {
 }
 
 struct MiniPlayerRowsTests {
-    @Test(arguments: zip(
-        ["off", "current", "currentAndNext", nil, "retired"] as [String?],
-        [
-            MiniPlayerRows(top: .title, bottom: .artist),
-            MiniPlayerRows(top: .currentLyric, bottom: .titleAndArtist),
-            MiniPlayerRows(top: .currentLyric, bottom: .nextLyric),
-            MiniPlayerRows(top: .title, bottom: .artist),
-            MiniPlayerRows(top: .title, bottom: .artist),
-        ]
-    ))
+    @Test(
+        arguments: zip(
+            ["off", "current", "currentAndNext", nil, "retired"] as [String?],
+            [
+                MiniPlayerRows(top: .title, bottom: .artist),
+                MiniPlayerRows(top: .currentLyric, bottom: .titleAndArtist),
+                MiniPlayerRows(top: .currentLyric, bottom: .nextLyric),
+                MiniPlayerRows(top: .title, bottom: .artist),
+                MiniPlayerRows(top: .title, bottom: .artist),
+            ]
+        ))
     func oldLyricsSettingMapsToRows(legacy: String?, expected: MiniPlayerRows) {
         #expect(MiniPlayerRows(legacyValue: legacy) == expected)
     }
@@ -238,17 +257,21 @@ struct MiniPlayerRowsTests {
     }
 
     @Test func nextLyricWithoutTheCurrentLyricBecomesTitleAndArtist() {
-        #expect(MiniPlayerRows(top: .nextLyric, bottom: .title).resolved
-            == MiniPlayerRows(top: .titleAndArtist, bottom: .title))
-        #expect(MiniPlayerRows(top: .album, bottom: .nextLyric).resolved
-            == MiniPlayerRows(top: .album, bottom: .titleAndArtist))
-        #expect(MiniPlayerRows(top: .nextLyric, bottom: .nextLyric).resolved
-            == MiniPlayerRows(top: .titleAndArtist, bottom: .titleAndArtist))
+        #expect(
+            MiniPlayerRows(top: .nextLyric, bottom: .title).resolved
+                == MiniPlayerRows(top: .titleAndArtist, bottom: .title))
+        #expect(
+            MiniPlayerRows(top: .album, bottom: .nextLyric).resolved
+                == MiniPlayerRows(top: .album, bottom: .titleAndArtist))
+        #expect(
+            MiniPlayerRows(top: .nextLyric, bottom: .nextLyric).resolved
+                == MiniPlayerRows(top: .titleAndArtist, bottom: .titleAndArtist))
     }
 
     @Test func theSameLyricInBothRowsKeepsItOnTop() {
-        #expect(MiniPlayerRows(top: .currentLyric, bottom: .currentLyric).resolved
-            == MiniPlayerRows(top: .currentLyric, bottom: .titleAndArtist))
+        #expect(
+            MiniPlayerRows(top: .currentLyric, bottom: .currentLyric).resolved
+                == MiniPlayerRows(top: .currentLyric, bottom: .titleAndArtist))
     }
 
     @Test func validPairsResolveToThemselves() {
@@ -293,15 +316,19 @@ struct MiniPlayerRowsTests {
         let stacked = MiniPlayerRows(top: .currentLyric, bottom: .nextLyric)
 
         #expect(stacked.choosing(.title, for: .top) == MiniPlayerRows(top: .title, bottom: .titleAndArtist))
-        #expect(stacked.choosing(.currentLyric, for: .bottom)
-            == MiniPlayerRows(top: .titleAndArtist, bottom: .currentLyric))
+        #expect(
+            stacked.choosing(.currentLyric, for: .bottom)
+                == MiniPlayerRows(top: .titleAndArtist, bottom: .currentLyric))
         #expect(stacked.choosing(.currentLyric, for: .top) == stacked)
-        #expect(MiniPlayerRows(top: .title, bottom: .currentLyric).choosing(.currentLyric, for: .top)
-            == MiniPlayerRows(top: .currentLyric, bottom: .titleAndArtist))
-        #expect(MiniPlayerRows(top: .currentLyric, bottom: .titleAndArtist).choosing(.nextLyric, for: .bottom)
-            == stacked)
-        #expect(MiniPlayerRows(top: .titleAndArtist, bottom: .currentLyric).choosing(.nextLyric, for: .top)
-            == MiniPlayerRows(top: .nextLyric, bottom: .currentLyric))
+        #expect(
+            MiniPlayerRows(top: .title, bottom: .currentLyric).choosing(.currentLyric, for: .top)
+                == MiniPlayerRows(top: .currentLyric, bottom: .titleAndArtist))
+        #expect(
+            MiniPlayerRows(top: .currentLyric, bottom: .titleAndArtist).choosing(.nextLyric, for: .bottom)
+                == stacked)
+        #expect(
+            MiniPlayerRows(top: .titleAndArtist, bottom: .currentLyric).choosing(.nextLyric, for: .top)
+                == MiniPlayerRows(top: .nextLyric, bottom: .currentLyric))
         #expect(MiniPlayerRows.standard.choosing(.album, for: .bottom) == MiniPlayerRows(top: .title, bottom: .album))
     }
 }

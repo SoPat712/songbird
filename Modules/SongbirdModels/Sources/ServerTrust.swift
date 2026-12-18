@@ -296,7 +296,8 @@ public final class ServerTrust: Sendable {
             }
             guard let certificate else { return }
             if state.untrusted[key] == nil, state.untrusted.count >= Self.untrustedLimit,
-               let other = state.untrusted.keys.first {
+                let other = state.untrusted.keys.first
+            {
                 state.untrusted[other] = nil
             }
             state.untrusted[key] = certificate

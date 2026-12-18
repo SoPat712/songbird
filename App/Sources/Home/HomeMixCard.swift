@@ -1,5 +1,5 @@
-import SongbirdModels
 import DesignSystem
+import SongbirdModels
 import SwiftUI
 
 struct HomeMixCard: View {

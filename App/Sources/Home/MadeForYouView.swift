@@ -32,7 +32,9 @@ struct MadeForYouView: View {
             title: destination.title ?? String(localized: "Made for you"),
             savedMixSongs: isOffline ? savedMixSongs : [:]
         )
-        .environment(\.onPhoneIndex, isOffline ? OnPhoneLibrary.shared.index(accountID: destination.source.accountID) : nil)
+        .environment(
+            \.onPhoneIndex, isOffline ? OnPhoneLibrary.shared.index(accountID: destination.source.accountID) : nil
+        )
         .task(id: isOffline) {
             guard isOffline else { return }
             var songs: [String: [String]] = [:]
@@ -72,10 +74,12 @@ struct MadeForYouView: View {
                 if result == nil, OfflinePages.isOffline(accounts: accounts) {
                     // Offline nothing is asked: the page opens with the songs saved for the mix, or in its shape
                     // with none.
-                    result = await SavedMixes.mix(mix.id, accountID: source.accountID) ?? Mix(
-                        id: mix.id, title: mix.summary.name, reason: mix.summary.description, tracks: [],
-                        coverURLs: mix.coverURLs
-                    )
+                    result =
+                        await SavedMixes.mix(mix.id, accountID: source.accountID)
+                        ?? Mix(
+                            id: mix.id, title: mix.summary.name, reason: mix.summary.description, tracks: [],
+                            coverURLs: mix.coverURLs
+                        )
                 }
                 if result == nil {
                     guard let connection = accounts.currentConnection else { throw URLError(.notConnectedToInternet) }
@@ -115,7 +119,8 @@ struct MadeForYouContent: View {
     private var count: Int { storedMixes.count + mixes.count }
 
     var body: some View {
-        let slots = PlaceholderRevealTiming.standard.slots(for: (storedMixes.map(\.id) + mixes.map(\.id)).prefix(12).map { $0 })
+        let slots = PlaceholderRevealTiming.standard.slots(
+            for: (storedMixes.map(\.id) + mixes.map(\.id)).prefix(12).map { $0 })
         ScrollView {
             VStack(spacing: 0) {
                 LibraryPageHeader(
@@ -125,7 +130,9 @@ struct MadeForYouContent: View {
                 PlaceholderReveal(isPlaceholder: false, spacing: 0) {
                     LazyVStack(spacing: 0) {
                         ForEach(storedMixes) { mix in
-                            Button { open(mix) } label: {
+                            Button {
+                                open(mix)
+                            } label: {
                                 MadeForYouRow(
                                     title: mix.summary.name, subtitle: subtitle(mix), isLoading: loadingMixID == mix.id,
                                     opens: mix.isReady
@@ -143,7 +150,9 @@ struct MadeForYouContent: View {
                         }
                         ForEach(mixes) { mix in
                             NavigationLink(value: AnyHashable(mix)) {
-                                MadeForYouRow(title: mix.title, subtitle: HomeFormatting.mixMetadata(mix, locale: locale)) {
+                                MadeForYouRow(
+                                    title: mix.title, subtitle: HomeFormatting.mixMetadata(mix, locale: locale)
+                                ) {
                                     PlaylistMosaic(urls: covers(mix))
                                 }
                             }
@@ -182,7 +191,8 @@ struct MadeForYouContent: View {
     /// What Home's card says under the name: the mix's size, or why it can't be opened yet.
     private func subtitle(_ mix: HomeStoredMix) -> String {
         if let reason = mix.unavailableReason { return reason }
-        let size = "\(HomeFormatting.songCount(mix.summary.itemCount, locale: locale)) · \(HomeFormatting.duration(mix.summary.duration, locale: locale))"
+        let size =
+            "\(HomeFormatting.songCount(mix.summary.itemCount, locale: locale)) · \(HomeFormatting.duration(mix.summary.duration, locale: locale))"
         return loadingMixID == mix.id ? String(localized: "Loading…") : size
     }
 
@@ -234,7 +244,9 @@ private struct MadeForYouRow<Cover: View>: View {
         MadeForYouContent(
             storedMixes: [],
             mixes: (1...8).map { index in
-                Mix(id: "mix-\(index)", title: "Mix \(index)", reason: "Because you played it", tracks: [], coverURLs: [])
+                Mix(
+                    id: "mix-\(index)", title: "Mix \(index)", reason: "Because you played it", tracks: [],
+                    coverURLs: [])
             }
         )
     }

@@ -1,6 +1,6 @@
-import SongbirdModels
 import Foundation
 import ServerKit
+import SongbirdModels
 
 enum AllstarrPresentation {
     static func duration(_ duration: TimeInterval) -> String {
@@ -68,16 +68,25 @@ struct LyricsVersionPager: Equatable, Sendable {
         let total = providers.filter { $0 == provider }.count
         guard total > 1 else { return provider }
         let ordinal = providers.prefix(index + 1).filter { $0 == provider }.count
-        return String(localized: "\(provider) · \(ordinal.formatted(.number.grouping(.never))) of \(total.formatted(.number.grouping(.never)))", comment: "Lyrics version from a provider, with its position among that provider's versions.")
+        return String(
+            localized:
+                "\(provider) · \(ordinal.formatted(.number.grouping(.never))) of \(total.formatted(.number.grouping(.never)))",
+            comment: "Lyrics version from a provider, with its position among that provider's versions.")
     }
 
     func pageLabel(at index: Int) -> String? {
         guard providers.indices.contains(index) else { return nil }
-        return String(localized: "Version \((index + 1).formatted(.number.grouping(.never))) of \(count.formatted(.number.grouping(.never)))")
+        return String(
+            localized:
+                "Version \((index + 1).formatted(.number.grouping(.never))) of \(count.formatted(.number.grouping(.never)))"
+        )
     }
 
     func buttonTitle(at index: Int, isInUse: Bool) -> String? {
         guard providers.indices.contains(index) else { return nil }
-        return isInUse ? String(localized: "Keep \(providers[index])", comment: "Button to keep the currently selected lyrics provider.") : String(localized: "Use This Version")
+        return isInUse
+            ? String(
+                localized: "Keep \(providers[index])", comment: "Button to keep the currently selected lyrics provider."
+            ) : String(localized: "Use This Version")
     }
 }

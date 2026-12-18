@@ -1,7 +1,8 @@
 import Foundation
-@testable import ServerKit
 import SongbirdModels
 import Testing
+
+@testable import ServerKit
 
 struct AllstarrLyricsSearchTests {
     /// The hits read as the retired API's did: a library song by its library id, a service song by its older id, the
@@ -84,14 +85,14 @@ struct AllstarrLyricsSearchTests {
     )
 
     private static let body = #"""
-    {"results":[
-      {"track":\#(librarySong),
-       "line":{"text":"you make me feel brand new","startMs":61000,"endMs":64500,"before":"and every time",
-               "after":"so sweet","synced":true},
-       "highlights":[{"start":4,"length":7}],"score":1,"source":{"id":"lrclib","name":"LRCLIB"}},
-      {"track":\#(serviceSong),
-       "line":{"text":"brand new","startMs":null,"endMs":null,"before":null,"after":null,"synced":false},
-       "highlights":[{"start":6,"length":9}],"score":0.8,"source":{"id":"lrclib","name":"LRCLIB"}}
-    ],"truncated":false}
-    """#
+        {"results":[
+          {"track":\#(librarySong),
+           "line":{"text":"you make me feel brand new","startMs":61000,"endMs":64500,"before":"and every time",
+                   "after":"so sweet","synced":true},
+           "highlights":[{"start":4,"length":7}],"score":1,"source":{"id":"lrclib","name":"LRCLIB"}},
+          {"track":\#(serviceSong),
+           "line":{"text":"brand new","startMs":null,"endMs":null,"before":null,"after":null,"synced":false},
+           "highlights":[{"start":6,"length":9}],"score":0.8,"source":{"id":"lrclib","name":"LRCLIB"}}
+        ],"truncated":false}
+        """#
 }

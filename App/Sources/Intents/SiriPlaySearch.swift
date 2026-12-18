@@ -13,12 +13,13 @@ enum SiriPlaySearch: Hashable, Sendable {
         let isUnqualified = query.artist == nil && query.album == nil && query.genres.isEmpty
         let name = query.name.map(SiriMediaMatching.normalized)
         if isUnqualified, query.kind == .unspecified || query.kind == .song || query.kind == .playlist,
-           let name, Self.favoriteNames.contains(name) {
+            let name, Self.favoriteNames.contains(name)
+        {
             self = .favorites
-        } else if query.target == nil || (
-            isUnqualified && (query.kind == .unspecified || query.kind == .song)
-                && name.map(Self.libraryNames.contains) == true
-        ) {
+        } else if query.target == nil
+            || (isUnqualified && (query.kind == .unspecified || query.kind == .song)
+                && name.map(Self.libraryNames.contains) == true)
+        {
             self = hasPausedQueue ? .resume : .shuffleLibrary
         } else {
             self = .specificItem

@@ -15,11 +15,16 @@ enum UITestSupport {
         let value: String
 
         var name: String { String(value.split(separator: ":", maxSplits: 1, omittingEmptySubsequences: false)[0]) }
-        var query: String { value.split(separator: ":", maxSplits: 1, omittingEmptySubsequences: false).dropFirst().first.map(String.init) ?? "" }
+        var query: String {
+            value.split(separator: ":", maxSplits: 1, omittingEmptySubsequences: false).dropFirst().first.map(
+                String.init) ?? ""
+        }
 
         var isOnboarding: Bool {
             switch name {
-            case "onboarding-welcome", "onboarding-allstarr", "onboarding-server", "onboarding-signin", "onboarding-quickconnect": true
+            case "onboarding-welcome", "onboarding-allstarr", "onboarding-server", "onboarding-signin",
+                "onboarding-quickconnect":
+                true
             default: false
             }
         }
@@ -49,14 +54,16 @@ enum UITestSupport {
     static var route: Route? {
         let arguments = ProcessInfo.processInfo.arguments
         guard let index = arguments.firstIndex(of: "-SongbirdDebugRoute"),
-              arguments.indices.contains(index + 1), !arguments[index + 1].isEmpty else { return nil }
+            arguments.indices.contains(index + 1), !arguments[index + 1].isEmpty
+        else { return nil }
         return Route(value: arguments[index + 1])
     }
 
     static var isResetRequested: Bool {
         let arguments = ProcessInfo.processInfo.arguments
         guard let index = arguments.firstIndex(of: "-SongbirdUITestReset"),
-              arguments.indices.contains(index + 1) else { return false }
+            arguments.indices.contains(index + 1)
+        else { return false }
         return arguments[index + 1] == "YES"
     }
 
@@ -95,8 +102,9 @@ enum UITestSupport {
         #endif
         let environment = ProcessInfo.processInfo.environment
         guard let server = environment["SONGBIRD_UITEST_SERVER"], !server.isEmpty,
-              let user = environment["SONGBIRD_UITEST_USER"], !user.isEmpty,
-              let password = environment["SONGBIRD_UITEST_PASSWORD"], !password.isEmpty else {
+            let user = environment["SONGBIRD_UITEST_USER"], !user.isEmpty,
+            let password = environment["SONGBIRD_UITEST_PASSWORD"], !password.isEmpty
+        else {
             if let route { await writeMarker(route: route, status: "failed", reason: "sign-in environment missing") }
             return
         }
@@ -132,13 +140,14 @@ enum UITestSupport {
 
     /// One header per line, "Name: value".
     private static func customHeaders(from text: String?) -> CustomHeaders {
-        CustomHeaders((text ?? "").split(whereSeparator: \.isNewline).compactMap { line in
-            guard let colon = line.firstIndex(of: ":") else { return nil }
-            return CustomHeader(
-                name: line[..<colon].trimmingCharacters(in: .whitespaces),
-                value: line[line.index(after: colon)...].trimmingCharacters(in: .whitespaces)
-            )
-        })
+        CustomHeaders(
+            (text ?? "").split(whereSeparator: \.isNewline).compactMap { line in
+                guard let colon = line.firstIndex(of: ":") else { return nil }
+                return CustomHeader(
+                    name: line[..<colon].trimmingCharacters(in: .whitespaces),
+                    value: line[line.index(after: colon)...].trimmingCharacters(in: .whitespaces)
+                )
+            })
     }
 
     /// The certificate with this fingerprint, trusted for the host of the server's address. Nothing when the
@@ -171,8 +180,10 @@ enum UITestSupport {
             var contents = ["route": route.value, "status": status]
             contents["reason"] = reason
             guard let marker = markerURL,
-                  let data = try? JSONEncoder().encode(contents) else { return }
-            try? FileManager.default.createDirectory(at: marker.deletingLastPathComponent(), withIntermediateDirectories: true)
+                let data = try? JSONEncoder().encode(contents)
+            else { return }
+            try? FileManager.default.createDirectory(
+                at: marker.deletingLastPathComponent(), withIntermediateDirectories: true)
             try? data.write(to: marker, options: .atomic)
         }.value
     }
@@ -191,7 +202,8 @@ enum UITestSupport {
         guard let route = session.begin() else { return }
         do {
             switch route.name {
-            case "home", "home-scrolled", "home-made-for-you", "home-jump-back-in", "support", "play-on": selectTab(.home)
+            case "home", "home-scrolled", "home-made-for-you", "home-jump-back-in", "support", "play-on":
+                selectTab(.home)
             case "library":
                 if usesTabletLayout {
                     session.expect("playlists")
@@ -218,9 +230,10 @@ enum UITestSupport {
                     session.finish(status: "unsupported")
                     return
                 }
-            case "you", "accounts", "settings", "settings-playback", "settings-eq", "settings-swipes", "settings-downloads",
-                 "settings-storage", "settings-library-requests",
-                 "settings-scrobbling":
+            case "you", "accounts", "settings", "settings-playback", "settings-eq", "settings-swipes",
+                "settings-downloads",
+                "settings-storage", "settings-library-requests",
+                "settings-scrobbling":
                 showYou()
             case "for-you", "for-you-listening", "for-you-recap":
                 while !accounts.isLoaded, !accounts.loadFailed, !session.isFinished {
@@ -235,21 +248,38 @@ enum UITestSupport {
                 selectTab(.forYou)
                 // `-SongbirdDebugReleasesProbe`: also reads the release inbox and prints what its pages would open by.
                 // Reads only.
-                if ProcessInfo.processInfo.arguments.contains("-SongbirdDebugReleasesProbe"), let connection = accounts.currentConnection {
+                if ProcessInfo.processInfo.arguments.contains("-SongbirdDebugReleasesProbe"),
+                    let connection = accounts.currentConnection
+                {
                     let service = AllstarrService(connection: connection, capabilities: accounts.currentCapabilities)
                     Task {
                         do {
                             let inbox = try await service.releases()
                             func kind(_ id: String?) -> String {
                                 guard let id else { return "none" }
-                                return id.hasPrefix("ext-") ? "ext" : ["alb_", "art_", "trk_"].contains(where: id.hasPrefix) ? "v2" : "library"
+                                return id.hasPrefix("ext-")
+                                    ? "ext" : ["alb_", "art_", "trk_"].contains(where: id.hasPrefix) ? "v2" : "library"
                             }
-                            let albums = Dictionary(grouping: inbox.releases.map { kind($0.albumId) }, by: { $0 }).mapValues(\.count)
-                            let artists = Dictionary(grouping: inbox.releases.map { kind($0.artist.artistId) }, by: { $0 }).mapValues(\.count)
-                            let followed = Dictionary(grouping: inbox.followedArtists.map { kind($0.artistId) }, by: { $0 }).mapValues(\.count)
-                            print("RELEASESPROBE releases \(inbox.releases.count), album ids \(albums.sorted { $0.key < $1.key }), artist ids \(artists.sorted { $0.key < $1.key }), covers \(inbox.releases.filter { $0.coverURL != nil }.count), artist pictures \(inbox.releases.filter { $0.artist.imageURL != nil }.count); follows \(inbox.followedArtists.count) \(followed.sorted { $0.key < $1.key })")
-                            print("RELEASESPROBE rows " + inbox.releases.map { "\($0.title)|\($0.kind)|\($0.date ?? "-")|\($0.artist.name)|\($0.albumId)|\($0.artist.artistId ?? "-")" }.joined(separator: ";"))
-                            print("RELEASESPROBE follows " + inbox.followedArtists.map { "\($0.name)|\($0.artistId ?? "-")" }.sorted().joined(separator: ";"))
+                            let albums = Dictionary(grouping: inbox.releases.map { kind($0.albumId) }, by: { $0 })
+                                .mapValues(\.count)
+                            let artists = Dictionary(
+                                grouping: inbox.releases.map { kind($0.artist.artistId) }, by: { $0 }
+                            ).mapValues(\.count)
+                            let followed = Dictionary(
+                                grouping: inbox.followedArtists.map { kind($0.artistId) }, by: { $0 }
+                            ).mapValues(\.count)
+                            print(
+                                "RELEASESPROBE releases \(inbox.releases.count), album ids \(albums.sorted { $0.key < $1.key }), artist ids \(artists.sorted { $0.key < $1.key }), covers \(inbox.releases.filter { $0.coverURL != nil }.count), artist pictures \(inbox.releases.filter { $0.artist.imageURL != nil }.count); follows \(inbox.followedArtists.count) \(followed.sorted { $0.key < $1.key })"
+                            )
+                            print(
+                                "RELEASESPROBE rows "
+                                    + inbox.releases.map {
+                                        "\($0.title)|\($0.kind)|\($0.date ?? "-")|\($0.artist.name)|\($0.albumId)|\($0.artist.artistId ?? "-")"
+                                    }.joined(separator: ";"))
+                            print(
+                                "RELEASESPROBE follows "
+                                    + inbox.followedArtists.map { "\($0.name)|\($0.artistId ?? "-")" }.sorted().joined(
+                                        separator: ";"))
                         } catch {
                             print("RELEASESPROBE failed \(error)")
                         }
@@ -257,8 +287,11 @@ enum UITestSupport {
                 }
                 // `-SongbirdDebugStatsProbe`: also reads the listener's stats for two periods and prints what the reader
                 // made of them. Reads only.
-                if ProcessInfo.processInfo.arguments.contains("-SongbirdDebugStatsProbe"), let connection = accounts.currentConnection {
-                    let listening = AllstarrListening(connection: connection, capabilities: accounts.currentCapabilities)
+                if ProcessInfo.processInfo.arguments.contains("-SongbirdDebugStatsProbe"),
+                    let connection = accounts.currentConnection
+                {
+                    let listening = AllstarrListening(
+                        connection: connection, capabilities: accounts.currentCapabilities)
                     Task {
                         // Each period twice: the server keeps what a first read fetched, so the second is the
                         // steady state and the one to time.
@@ -269,11 +302,24 @@ enum UITestSupport {
                                     print("STATSPROBE \(period.rawValue) none")
                                     continue
                                 }
-                                let songs = stats.topSongs, artists = stats.topArtists, albums = stats.topAlbums
-                                print("STATSPROBE \(period.rawValue) plays \(stats.playCount); songs \(songs.count) (ids \(songs.filter { $0.id != nil }.count), artist ids \(songs.filter { $0.artistId != nil }.count), album ids \(songs.filter { $0.albumId != nil }.count), covers \(songs.filter { $0.artworkURL != nil }.count)); artists \(artists.count) (ids \(artists.filter { $0.id != nil }.count), covers \(artists.filter { $0.artworkURL != nil }.count)); albums \(albums.count) (ids \(albums.filter { $0.id != nil }.count), covers \(albums.filter { $0.artworkURL != nil }.count))")
-                                print("STATSPROBE \(period.rawValue) songs " + songs.map { "\($0.title)|\($0.artist ?? "-")|\($0.album ?? "-")|\($0.playCount)" }.joined(separator: ";"))
-                                print("STATSPROBE \(period.rawValue) artists " + artists.map { "\($0.name)|\($0.playCount)" }.joined(separator: ";"))
-                                print("STATSPROBE \(period.rawValue) albums " + albums.map { "\($0.title)|\($0.artist ?? "-")|\($0.playCount)" }.joined(separator: ";"))
+                                let songs = stats.topSongs
+                                let artists = stats.topArtists
+                                let albums = stats.topAlbums
+                                print(
+                                    "STATSPROBE \(period.rawValue) plays \(stats.playCount); songs \(songs.count) (ids \(songs.filter { $0.id != nil }.count), artist ids \(songs.filter { $0.artistId != nil }.count), album ids \(songs.filter { $0.albumId != nil }.count), covers \(songs.filter { $0.artworkURL != nil }.count)); artists \(artists.count) (ids \(artists.filter { $0.id != nil }.count), covers \(artists.filter { $0.artworkURL != nil }.count)); albums \(albums.count) (ids \(albums.filter { $0.id != nil }.count), covers \(albums.filter { $0.artworkURL != nil }.count))"
+                                )
+                                print(
+                                    "STATSPROBE \(period.rawValue) songs "
+                                        + songs.map {
+                                            "\($0.title)|\($0.artist ?? "-")|\($0.album ?? "-")|\($0.playCount)"
+                                        }.joined(separator: ";"))
+                                print(
+                                    "STATSPROBE \(period.rawValue) artists "
+                                        + artists.map { "\($0.name)|\($0.playCount)" }.joined(separator: ";"))
+                                print(
+                                    "STATSPROBE \(period.rawValue) albums "
+                                        + albums.map { "\($0.title)|\($0.artist ?? "-")|\($0.playCount)" }.joined(
+                                            separator: ";"))
                             } catch {
                                 print("STATSPROBE \(period.rawValue) failed \(error)")
                             }
@@ -282,7 +328,9 @@ enum UITestSupport {
                 }
                 // `-SongbirdDebugMixProbe`: also reads the listener's first ready mix and prints its songs' ids in
                 // order, and what each row names. Reads only.
-                if ProcessInfo.processInfo.arguments.contains("-SongbirdDebugMixProbe"), let connection = accounts.currentConnection {
+                if ProcessInfo.processInfo.arguments.contains("-SongbirdDebugMixProbe"),
+                    let connection = accounts.currentConnection
+                {
                     let service = AllstarrService(connection: connection, capabilities: accounts.currentCapabilities)
                     Task {
                         do {
@@ -292,17 +340,23 @@ enum UITestSupport {
                             let order = mixes.map { mix in
                                 "\(mix.name)|\(mix.kind)|\(mix.section ?? "-")|\(mix.state.rawValue)|\(mix.updatedAt.map { $0.formatted(.iso8601) } ?? "-")"
                             }
-                            FileHandle.standardError.write(Data(("MIXPROBE order " + order.joined(separator: "; ") + "\n").utf8))
+                            FileHandle.standardError.write(
+                                Data(("MIXPROBE order " + order.joined(separator: "; ") + "\n").utf8))
                             // Standard error, unbuffered: what the app prints to standard output is lost when the
                             // tour closes it.
-                            func say(_ line: String) { FileHandle.standardError.write(Data(("MIXPROBE " + line + "\n").utf8)) }
+                            func say(_ line: String) {
+                                FileHandle.standardError.write(Data(("MIXPROBE " + line + "\n").utf8))
+                            }
                             // `-SongbirdDebugMixProbeSource <id>` reads the mix kept from that service list (its
                             // `sourcePlaylistId`, e.g. a Last.fm top-tracks feed) instead of the first ready one. A source
                             // id has no spaces, which launch arguments split on.
                             let source = UserDefaults.standard.string(forKey: "SongbirdDebugMixProbeSource")
-                            guard let mix = mixes.first(where: { mix in
-                                source.map { mix.sourcePlaylistId == $0 } ?? (mix.state == .ready && mix.itemCount > 0)
-                            }) else {
+                            guard
+                                let mix = mixes.first(where: { mix in
+                                    source.map { mix.sourcePlaylistId == $0 }
+                                        ?? (mix.state == .ready && mix.itemCount > 0)
+                                })
+                            else {
                                 say("no ready mix among \(mixes.count)")
                                 return
                             }
@@ -311,15 +365,19 @@ enum UITestSupport {
                             let withAlbum = songs.filter { $0.albumId != nil }.count
                             let withAlbumName = songs.filter { $0.album?.isEmpty == false }.count
                             let withCover = songs.filter { $0.artworkURL != nil }.count
-                            say("mixes \(mixes.count); mix \(AllstarrMixID.dashed(mix.id)) lists \(mix.itemCount), read \(songs.count); artist ids \(withArtist), album ids \(withAlbum), album names \(withAlbumName), covers \(withCover)")
+                            say(
+                                "mixes \(mixes.count); mix \(AllstarrMixID.dashed(mix.id)) lists \(mix.itemCount), read \(songs.count); artist ids \(withArtist), album ids \(withAlbum), album names \(withAlbumName), covers \(withCover)"
+                            )
                             say("ids " + songs.map(\.id).joined(separator: ","))
                             say("artists " + songs.map { $0.artistId ?? "-" }.joined(separator: ","))
                             say("albums " + songs.map { $0.albumId ?? "-" }.joined(separator: ","))
                             say("album names " + songs.map { $0.album ?? "-" }.joined(separator: "|"))
                             let withLength = songs.filter { ($0.duration ?? 0) > 0 }.count
-                            say("lengths \(withLength) of \(songs.count); first: " + songs.prefix(5).map {
-                                "\($0.title)|\($0.artist ?? "-")|\($0.album ?? "-")|\(Int($0.duration ?? 0))"
-                            }.joined(separator: "; "))
+                            say(
+                                "lengths \(withLength) of \(songs.count); first: "
+                                    + songs.prefix(5).map {
+                                        "\($0.title)|\($0.artist ?? "-")|\($0.album ?? "-")|\(Int($0.duration ?? 0))"
+                                    }.joined(separator: "; "))
                         } catch {
                             FileHandle.standardError.write(Data("MIXPROBE failed \(error)\n".utf8))
                         }
@@ -337,11 +395,15 @@ enum UITestSupport {
                 while accounts.currentCapabilities == nil, !session.isFinished {
                     try await Task.sleep(for: .milliseconds(50))
                 }
-                guard let connection = accounts.currentConnection, !session.isFinished else { throw RouteError.connection }
+                guard let connection = accounts.currentConnection, !session.isFinished else {
+                    throw RouteError.connection
+                }
                 let service = AllstarrService(connection: connection, capabilities: accounts.currentCapabilities)
                 let followedBefore = Set(try await service.releases().followedArtists.compactMap(\.artistId))
-                guard let artist = try await library.artists(startIndex: 0, limit: 10).artists
-                    .first(where: { !followedBefore.contains($0.id) }) else { throw RouteError.empty }
+                guard
+                    let artist = try await library.artists(startIndex: 0, limit: 10).artists
+                        .first(where: { !followedBefore.contains($0.id) })
+                else { throw RouteError.empty }
                 let followed = try await service.follow(artistId: artist.id)
                 let during = try await service.releases().followedArtists
                 let unfollowed = try await service.unfollow(artistId: artist.id)
@@ -350,8 +412,12 @@ enum UITestSupport {
                     artists.contains { $0.artistId == artist.id || $0.name == artist.name }
                 }
                 print("FOLLOWPROBE artist \(artist.id) \"\(artist.name)\"; followed before: \(followedBefore.count)")
-                print("FOLLOWPROBE follow answered \(followed?.artistId ?? "nil") \"\(followed?.name ?? "")\"; then listed: \(lists(during))")
-                print("FOLLOWPROBE unfollow answered \(unfollowed?.artistId ?? "nil") \"\(unfollowed?.name ?? "")\"; then listed: \(lists(after)); follows now: \(after.count)")
+                print(
+                    "FOLLOWPROBE follow answered \(followed?.artistId ?? "nil") \"\(followed?.name ?? "")\"; then listed: \(lists(during))"
+                )
+                print(
+                    "FOLLOWPROBE unfollow answered \(unfollowed?.artistId ?? "nil") \"\(unfollowed?.name ?? "")\"; then listed: \(lists(after)); follows now: \(after.count)"
+                )
                 session.finish(status: "ready")
                 return
             case "download-album", "download-playlist":
@@ -365,7 +431,8 @@ enum UITestSupport {
                 let parts = route.query.split(separator: "@").map(String.init)
                 let place = max(0, parts.first.flatMap(Int.init) ?? 0)
                 let quality = parts.dropFirst().compactMap(DownloadQuality.init(rawValue:)).first
-                let thenOffline = parts.dropFirst().contains("offline")
+                let thenOffline =
+                    parts.dropFirst().contains("offline")
                     || ProcessInfo.processInfo.arguments.contains("-SongbirdDebugThenOffline")
                 let downloads = DownloadManager.shared
                 let title: String
@@ -378,7 +445,9 @@ enum UITestSupport {
                     ids = detail.entries.map(\.song.id)
                     await downloads.download(playlist: detail, quality: quality)
                 } else {
-                    guard let summary = try await library.albums(startIndex: place, limit: 1).albums.first else { throw RouteError.empty }
+                    guard let summary = try await library.albums(startIndex: place, limit: 1).albums.first else {
+                        throw RouteError.empty
+                    }
                     let detail = try await library.album(id: summary.id)
                     title = summary.title
                     ids = detail.tracks.map(\.id)
@@ -389,8 +458,12 @@ enum UITestSupport {
                     try await Task.sleep(for: .milliseconds(500))
                     waited += 1
                 }
-                let bytes = downloads.downloadedItems.filter { ids.contains($0.track.id) }.reduce(Int64(0)) { $0 + $1.bytes }
-                print("DOWNLOADPROBE \(route.name == "download-playlist" ? "playlist" : "album") \(title) at \(quality?.rawValue ?? "the account's quality"): \(ids.filter { downloads.isDownloaded($0) }.count) of \(ids.count) songs, \(bytes / 1_000) kB, after \(waited / 2) s")
+                let bytes = downloads.downloadedItems.filter { ids.contains($0.track.id) }.reduce(Int64(0)) {
+                    $0 + $1.bytes
+                }
+                print(
+                    "DOWNLOADPROBE \(route.name == "download-playlist" ? "playlist" : "album") \(title) at \(quality?.rawValue ?? "the account's quality"): \(ids.filter { downloads.isDownloaded($0) }.count) of \(ids.count) songs, \(bytes / 1_000) kB, after \(waited / 2) s"
+                )
                 // The songs' covers and lyrics are kept before the line goes, as they would be given a minute.
                 DownloadExtras.shared.check(accounts: accounts)
                 await DownloadExtras.shared.settle()
@@ -398,7 +471,9 @@ enum UITestSupport {
                 var wordByWord = 0
                 if let accountID = accounts.currentAccountId {
                     for id in ids {
-                        guard let lyrics = await DownloadedLyrics.lyrics(itemId: id, accountId: accountID) else { continue }
+                        guard let lyrics = await DownloadedLyrics.lyrics(itemId: id, accountId: accountID) else {
+                            continue
+                        }
                         withLyrics += 1
                         if lyrics.timing == .word { wordByWord += 1 }
                     }
@@ -430,11 +505,16 @@ enum UITestSupport {
                     // tells how many songs each way names an album and more than one artist. Reads only.
                     if ProcessInfo.processInfo.arguments.contains("-SongbirdDebugPlaylistProbe") {
                         Task {
-                            func say(_ line: String) { FileHandle.standardError.write(Data(("PLAYLISTPROBE " + line + "\n").utf8)) }
+                            func say(_ line: String) {
+                                FileHandle.standardError.write(Data(("PLAYLISTPROBE " + line + "\n").utf8))
+                            }
                             func tally(_ way: String, _ songs: [LibraryTrack]) {
                                 let albums = songs.filter { $0.track.album?.isEmpty == false }.count
                                 let featuring = songs.filter { !$0.featuring.isEmpty }.count
-                                say("\(way): \(songs.count) songs, \(albums) with an album, \(featuring) with featured artists; first: " + songs.prefix(3).map { "\($0.track.artist ?? "-")|\($0.track.album ?? "-")" }.joined(separator: "; "))
+                                say(
+                                    "\(way): \(songs.count) songs, \(albums) with an album, \(featuring) with featured artists; first: "
+                                        + songs.prefix(3).map { "\($0.track.artist ?? "-")|\($0.track.album ?? "-")" }
+                                        .joined(separator: "; "))
                             }
                             do {
                                 let page = try await library.playlistPresentation(id: first.id)
@@ -452,7 +532,9 @@ enum UITestSupport {
                     if !route.query.isEmpty {
                         libraryRouter.show(ArtistSummary(id: route.query, name: ""))
                     } else {
-                        guard let first = try await library.artists(startIndex: 0, limit: 1).artists.first else { throw RouteError.empty }
+                        guard let first = try await library.artists(startIndex: 0, limit: 1).artists.first else {
+                            throw RouteError.empty
+                        }
                         guard !session.isFinished else { return }
                         libraryRouter.show(first)
                     }
@@ -460,28 +542,36 @@ enum UITestSupport {
                     showLibrary(.albums)
                     // `album-first:<n>` opens the album n places down the list instead, to reach one with many tracks.
                     let place = max(0, Int(route.query) ?? 0)
-                    guard let first = try await library.albums(startIndex: place, limit: 1).albums.first else { throw RouteError.empty }
+                    guard let first = try await library.albums(startIndex: place, limit: 1).albums.first else {
+                        throw RouteError.empty
+                    }
                     guard !session.isFinished else { return }
                     libraryRouter.show(first)
                 default:
                     showLibrary(.songs)
-                    guard let first = try await library.songs(startIndex: 0, limit: 1).songs.first else { throw RouteError.empty }
+                    guard let first = try await library.songs(startIndex: 0, limit: 1).songs.first else {
+                        throw RouteError.empty
+                    }
                     guard !session.isFinished else { return }
                     showDetails(first)
                 }
-            case "play-first-album", "now-playing-lyrics", "now-playing-artwork", "now-playing-notes", "now-playing-queue", "wrong-lyrics", "wrong-song", "report-problem", "sleep-timer", "driving":
+            case "play-first-album", "now-playing-lyrics", "now-playing-artwork", "now-playing-notes",
+                "now-playing-queue", "wrong-lyrics", "wrong-song", "report-problem", "sleep-timer", "driving":
                 selectTab(.home)
                 let library = try await routeLibrary(accounts, session: session)
                 if let destination = route.fixDestination,
-                   !AllstarrPresentation.supports(
-                       destination.feature, isAllstarr: accounts.currentConnection?.isAllstarr == true,
-                       capabilities: accounts.currentCapabilities
-                   ) {
+                    !AllstarrPresentation.supports(
+                        destination.feature, isAllstarr: accounts.currentConnection?.isAllstarr == true,
+                        capabilities: accounts.currentCapabilities
+                    )
+                {
                     session.finish(status: "unsupported")
                     return
                 }
                 let query = route.query.trimmingCharacters(in: .whitespacesAndNewlines)
-                if ["now-playing-lyrics", "now-playing-artwork", "play-first-album"].contains(route.name), !query.isEmpty {
+                if ["now-playing-lyrics", "now-playing-artwork", "play-first-album"].contains(route.name),
+                    !query.isEmpty
+                {
                     // `now-playing-lyrics:<song id>` plays one song (kept streaming songs too), to measure real lyrics;
                     // `now-playing-artwork:<song id>` shows its cover;
                     // `play-first-album:<song id>` plays it and stays on Home, for the mini player's lyric line.
@@ -496,8 +586,9 @@ enum UITestSupport {
                     let album = try await library.album(id: first.id)
                     guard !session.isFinished else { return }
                     guard !album.tracks.isEmpty else { throw RouteError.empty }
-                    player.play(album.tracks.map(\.track), startingAt: 0,
-                                context: QueueContext(kind: .album, id: album.id, title: album.summary.title))
+                    player.play(
+                        album.tracks.map(\.track), startingAt: 0,
+                        context: QueueContext(kind: .album, id: album.id, title: album.summary.title))
                 }
                 while !session.isFinished {
                     switch player.status {
@@ -517,11 +608,13 @@ enum UITestSupport {
                 if let flag = arguments.firstIndex(of: "-SongbirdDebugRepeat"), arguments.indices.contains(flag + 1) {
                     player.setRepeat(["all": .all, "one": .one][arguments[flag + 1]] ?? .off)
                 }
-                if let flag = arguments.firstIndex(of: "-SongbirdDebugCrossfade"), arguments.indices.contains(flag + 1) {
+                if let flag = arguments.firstIndex(of: "-SongbirdDebugCrossfade"), arguments.indices.contains(flag + 1)
+                {
                     player.update(crossfadeEnabled: arguments[flag + 1] == "on")
                 }
                 if let flag = arguments.firstIndex(of: "-SongbirdDebugEndIn"), arguments.indices.contains(flag + 1),
-                   let seconds = TimeInterval(arguments[flag + 1]), let duration = player.duration {
+                    let seconds = TimeInterval(arguments[flag + 1]), let duration = player.duration
+                {
                     player.seek(to: max(0, duration - seconds))
                 }
                 // `-SongbirdDebugDropNextAt <seconds>`: that long before the song's end, the prepared next song is
@@ -530,14 +623,17 @@ enum UITestSupport {
                 // network changes, which must leave the prepared song alone.
                 for name in ["-SongbirdDebugDropNextAt", "-SongbirdDebugRecheckAt"] {
                     guard let flag = arguments.firstIndex(of: name), arguments.indices.contains(flag + 1),
-                          let seconds = TimeInterval(arguments[flag + 1]) else { continue }
+                        let seconds = TimeInterval(arguments[flag + 1])
+                    else { continue }
                     Task { @MainActor in
                         let song = player.currentTrack?.id
                         while !Task.isCancelled, player.currentTrack?.id == song {
                             if let duration = player.duration, player.position >= duration - seconds {
                                 if name == "-SongbirdDebugDropNextAt" {
                                     player.update(quality: player.qualitySettings)
-                                } else if let account = accounts.accounts.first(where: { $0.id == accounts.currentAccountId }) {
+                                } else if let account = accounts.accounts.first(where: {
+                                    $0.id == accounts.currentAccountId
+                                }) {
                                     await accounts.refresh(account, quietly: true)
                                 }
                                 return
@@ -564,7 +660,9 @@ enum UITestSupport {
     }
 
     @MainActor
-    private static func routeLibrary(_ accounts: AccountManager, session: UITestRouteSession) async throws -> any MusicLibraryClient {
+    private static func routeLibrary(
+        _ accounts: AccountManager, session: UITestRouteSession
+    ) async throws -> any MusicLibraryClient {
         // The account's own connection, so the routes also run on a Subsonic server (`--subsonic-demo`).
         while accounts.currentMusicConnection == nil, !session.isFinished {
             try await Task.sleep(for: .milliseconds(50))
@@ -588,10 +686,11 @@ enum UITestSupport {
             try files.removeItem(at: database)
         }
 
-        let status = SecItemDelete([
-            kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: "me.joshpatra.songbird.tokens",
-        ] as CFDictionary)
+        let status = SecItemDelete(
+            [
+                kSecClass as String: kSecClassGenericPassword,
+                kSecAttrService as String: "me.joshpatra.songbird.tokens",
+            ] as CFDictionary)
         guard status == errSecSuccess || status == errSecItemNotFound else {
             throw ResetError.keychain
         }
@@ -613,8 +712,7 @@ struct UITestLaunchGate<Content: View>: View {
 
     var body: some View {
         Group {
-            if isReady { content() }
-            else { Color(.systemBackground) }
+            if isReady { content() } else { Color(.systemBackground) }
         }
         .task {
             await UITestSupport.prepareLaunch(accounts: accounts)
@@ -640,15 +738,22 @@ final class UITestRouteSession {
         screen = requested.screen
         deadlineTask = Task {
             // A song by id may be a streaming one, which allstarr fetches before the first byte (about 7 s).
-            let searchesSong = ["now-playing-lyrics", "now-playing-artwork", "play-first-album"].contains(requested.name)
+            let searchesSong =
+                ["now-playing-lyrics", "now-playing-artwork", "play-first-album"].contains(requested.name)
                 && !requested.query.isEmpty
             // Lyric search also waits for the lyrics services, which take one to three seconds after a pause.
             let asksServices = requested.name == "search-lyrics"
             let probes = requested.name == "follow-probe"
             // A whole album comes down before the route is ready, converted first when a smaller quality is asked.
             let downloads = ["download-album", "download-playlist"].contains(requested.name)
-            do { try await Task.sleep(for: .seconds(downloads ? 400 : requested.name == "wrong-lyrics" ? 15 : searchesSong ? 30 : asksServices || probes ? 20 : 8)) }
-            catch { return }
+            do {
+                try await Task.sleep(
+                    for: .seconds(
+                        downloads
+                            ? 400
+                            : requested.name == "wrong-lyrics"
+                                ? 15 : searchesSong ? 30 : asksServices || probes ? 20 : 8))
+            } catch { return }
             finish(status: "timeout")
         }
         return requested

@@ -1,6 +1,6 @@
-import SongbirdModels
 import DesignSystem
 import ServerKit
+import SongbirdModels
 import SwiftUI
 
 /// How the details sheet looks: Now Playing's dark glass over its own stage, or the app's own look anywhere else,
@@ -28,7 +28,10 @@ struct SongDetailsSheet: View {
     private var showArtistAction: (@MainActor () -> Void)? {
         guard let router, let artistID = currentSong.track.artistId else { return nil }
         let artist = ArtistSummary(id: artistID, name: currentSong.track.artist)
-        return { router.show(artist); dismiss() }
+        return {
+            router.show(artist)
+            dismiss()
+        }
     }
 
     private var showAlbumAction: (@MainActor () -> Void)? {
@@ -40,7 +43,10 @@ struct SongDetailsSheet: View {
             year: detail?.year,
             artworkURL: currentSong.track.artworkURL
         )
-        return { router.show(album); dismiss() }
+        return {
+            router.show(album)
+            dismiss()
+        }
     }
 
     var body: some View {
@@ -257,7 +263,8 @@ struct SongDetailsContent: View {
 
     private var header: some View {
         HStack(alignment: .top, spacing: 0) {
-            let layout = dynamicTypeSize.isAccessibilitySize
+            let layout =
+                dynamicTypeSize.isAccessibilitySize
                 ? AnyLayout(VStackLayout(alignment: .leading, spacing: 14))
                 : AnyLayout(HStackLayout(alignment: .center, spacing: 14))
             layout {
@@ -293,7 +300,11 @@ struct SongDetailsContent: View {
                 }
             }
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel(isExplicit ? String(localized: "\(MediaTitleFormatting.song(song.track.title)), Explicit") : MediaTitleFormatting.song(song.track.title))
+            .accessibilityLabel(
+                isExplicit
+                    ? String(localized: "\(MediaTitleFormatting.song(song.track.title)), Explicit")
+                    : MediaTitleFormatting.song(song.track.title)
+            )
             .accessibilityAddTraits(.isHeader)
 
             if !song.track.artist.isEmpty {
@@ -325,11 +336,14 @@ struct SongDetailsContent: View {
         let year = isPlaceholder ? "2000" : detail?.year.map { $0.formatted(.number.grouping(.never)) }
         if let album {
             let album = MediaTitleFormatting.album(album)
-            let layout = dynamicTypeSize.isAccessibilitySize
+            let layout =
+                dynamicTypeSize.isAccessibilitySize
                 ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0))
                 : AnyLayout(HStackLayout(spacing: 4))
             layout {
-                metadataLink(album, label: String(localized: "Go to album, \(album)"), action: showAlbum, verticalHitPadding: 13.5)
+                metadataLink(
+                    album, label: String(localized: "Go to album, \(album)"), action: showAlbum,
+                    verticalHitPadding: 13.5)
                 if let year {
                     Text(dynamicTypeSize.isAccessibilitySize ? year : "· \(year)")
                         .redacted(reason: isPlaceholder ? .placeholder : [])
@@ -399,7 +413,8 @@ struct SongDetailsContent: View {
     }
 
     private func sourceTile(_ quality: AudioQuality?) -> some View {
-        let layout = dynamicTypeSize.isAccessibilitySize
+        let layout =
+            dynamicTypeSize.isAccessibilitySize
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
             : AnyLayout(HStackLayout(spacing: 12))
         return layout {
@@ -419,13 +434,19 @@ struct SongDetailsContent: View {
                 Text("Playing from")
                     .font(.caption)
                     .foregroundStyle(.primary.opacity(0.65))
-                Text(facts?.isExternal == true ? provider?.name ?? String(localized: "Your library") : String(localized: "Your library"))
-                    .font(.system(size: sourceSize, weight: .bold))
-                Text(facts?.isExternal == true
-                     ? SongFormatting.sourceDescription(facts: facts, playback: playback) ?? String(localized: "through allstarr")
-                     : String(localized: "Jellyfin server"))
-                    .font(.caption)
-                    .foregroundStyle(.primary.opacity(0.65))
+                Text(
+                    facts?.isExternal == true
+                        ? provider?.name ?? String(localized: "Your library") : String(localized: "Your library")
+                )
+                .font(.system(size: sourceSize, weight: .bold))
+                Text(
+                    facts?.isExternal == true
+                        ? SongFormatting.sourceDescription(facts: facts, playback: playback)
+                            ?? String(localized: "through allstarr")
+                        : String(localized: "Jellyfin server")
+                )
+                .font(.caption)
+                .foregroundStyle(.primary.opacity(0.65))
             }
             .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -472,7 +493,8 @@ struct SongDetailsContent: View {
         let format = SongFormatting.format(song: song, quality: quality, audio: audio)
         let resolution = SongFormatting.resolution(quality, audio: audio)
         if format != nil || !resolution.isEmpty {
-            let layout = dynamicTypeSize.isAccessibilitySize
+            let layout =
+                dynamicTypeSize.isAccessibilitySize
                 ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6))
                 : AnyLayout(HStackLayout(spacing: 12))
             layout {
@@ -494,29 +516,36 @@ struct SongDetailsContent: View {
 
     private func statistics(_ detail: SongDetail) -> some View {
         let playCount = factsStore?.playCount(for: song.id, fallback: song.playCount) ?? song.playCount
-        let lastPlayed = if let factsStore {
-            factsStore.lastPlayedAt(for: song.id, fallback: detail.lastPlayed)
-        } else {
-            detail.lastPlayed
-        }
-        let layout = dynamicTypeSize.isAccessibilitySize
+        let lastPlayed =
+            if let factsStore {
+                factsStore.lastPlayedAt(for: song.id, fallback: detail.lastPlayed)
+            } else {
+                detail.lastPlayed
+            }
+        let layout =
+            dynamicTypeSize.isAccessibilitySize
             ? AnyLayout(VStackLayout(spacing: 8))
             : AnyLayout(HStackLayout(alignment: .top, spacing: 8))
         return layout {
             statistic(playCount.formatted(), label: String(localized: "plays"))
             statistic(
                 lastPlayed.map(shortDate)
-                    ?? (playCount == 0 ? String(localized: "Never", comment: "The listener has never played the song.") : "—"),
+                    ?? (playCount == 0
+                        ? String(localized: "Never", comment: "The listener has never played the song.") : "—"),
                 label: String(localized: "last played")
             )
             .accessibilityLabel("Last played")
-            .accessibilityValue(lastPlayed.map(fullDate)
-                ?? (playCount == 0 ? String(localized: "Never") : String(localized: "Unknown")))
+            .accessibilityValue(
+                lastPlayed.map(fullDate)
+                    ?? (playCount == 0 ? String(localized: "Never") : String(localized: "Unknown")))
             if facts?.isExternal == true, match != nil || facts?.match != nil {
                 let value = matchValue
-                statistic(value.text, label: String(localized: "Match", comment: "Confidence that this is the correct recording."))
-                    .accessibilityLabel("Recording match")
-                    .accessibilityValue(value.accessibility)
+                statistic(
+                    value.text,
+                    label: String(localized: "Match", comment: "Confidence that this is the correct recording.")
+                )
+                .accessibilityLabel("Recording match")
+                .accessibilityValue(value.accessibility)
             } else {
                 statistic(detail.dateAdded.map(shortDate) ?? "—", label: String(localized: "added"))
                     .accessibilityLabel("Added to library")
@@ -530,9 +559,11 @@ struct SongDetailsContent: View {
             .compactMap { $0 }
             .first { SongFormatting.confidence($0) != nil }
         let sameProvider = provider.map { !$0.id.isEmpty && $0.id == match?.current?.provider.id } ?? false
-        let isAcceptedSource = match?.state == "accepted"
+        let isAcceptedSource =
+            match?.state == "accepted"
             && (match?.confidence == nil || match?.confidence == 0) && sameProvider
-        let isSameSong = confidence.map { ($0 * 100).rounded() == 100 } == true
+        let isSameSong =
+            confidence.map { ($0 * 100).rounded() == 100 } == true
             && match?.current?.reasons.contains("same_song") == true
         if isAcceptedSource || isSameSong {
             return (String(localized: "Exact"), String(localized: "Exact match"))
@@ -564,12 +595,17 @@ struct SongDetailsContent: View {
             guard let value = SongDetailsFormatting.nonempty(value) else { return }
             rows.append(SongDetailsRow(label: label, value: value, accessibilityValue: accessibilityValue))
         }
-        let release = detail.releaseDate.map { releaseDate($0) }
+        let release =
+            detail.releaseDate.map { releaseDate($0) }
             ?? detail.year.map { $0.formatted(.number.grouping(.never)) }
-        append(String(localized: "Released"), release, accessibilityValue: detail.releaseDate.map { releaseDate($0, accessibility: true) })
+        append(
+            String(localized: "Released"), release,
+            accessibilityValue: detail.releaseDate.map { releaseDate($0, accessibility: true) })
         append(String(localized: "Label"), AlbumFormatting.realLabels(detail.labels).joined(separator: " · "))
         let hasTrackNumber = (detail.trackNumber ?? song.track.trackNumber).map { $0 > 0 } == true
-        append(hasTrackNumber ? String(localized: "Track") : String(localized: "Length"), SongDetailsFormatting.track(detail, fallback: song.track))
+        append(
+            hasTrackNumber ? String(localized: "Track") : String(localized: "Length"),
+            SongDetailsFormatting.track(detail, fallback: song.track))
         append(String(localized: "File"), SongDetailsFormatting.file(detail))
         append(String(localized: "Loudness"), detail.loudness.flatMap(SongDetailsFormatting.loudness))
         append(String(localized: "ISRC"), SongDetailsFormatting.nonempty(facts?.isrc) ?? detail.isrc)
@@ -591,9 +627,10 @@ struct SongDetailsContent: View {
         var rows: [SongDetailsRow] = []
         let lyrics = SongDetailsFormatting.lyrics(facts: facts, sources: lyricsSources)
         if supportsLyrics, lyrics != nil || (facts == nil && lyricsSources == nil) {
-            rows.append(SongDetailsRow(
-                label: String(localized: "Lyrics"), value: lyrics ?? String(localized: "Word-timed · Your server")
-            ))
+            rows.append(
+                SongDetailsRow(
+                    label: String(localized: "Lyrics"), value: lyrics ?? String(localized: "Word-timed · Your server")
+                ))
         }
         rows += placeholderDetail.groupedCredits.map {
             SongDetailsRow(label: $0.role, value: $0.names.joined(separator: ", "))
@@ -630,7 +667,8 @@ struct SongDetailsContent: View {
     }
 
     private func metadataRow(_ row: SongDetailsRow) -> some View {
-        let layout = dynamicTypeSize.isAccessibilitySize
+        let layout =
+            dynamicTypeSize.isAccessibilitySize
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
             : AnyLayout(HStackLayout(alignment: .top, spacing: 12))
         return layout {
@@ -822,11 +860,13 @@ private enum SongDetailsFormatting {
             }
         }
         if let count = detail.discCount, count > 1,
-           let number = detail.discNumber ?? fallback.discNumber, number > 0 {
+            let number = detail.discNumber ?? fallback.discNumber, number > 0
+        {
             parts.append(String(localized: "Disc \(number)"))
         }
         if let duration = detail.duration ?? fallback.duration,
-           duration.isFinite, duration >= 0, duration < Double(Int.max) {
+            duration.isFinite, duration >= 0, duration < Double(Int.max)
+        {
             parts.append(Duration.seconds(Int(duration)).formatted(.time(pattern: .minuteSecond(padMinuteToLength: 1))))
         }
         return nonempty(parts.joined(separator: " · "))
@@ -835,7 +875,8 @@ private enum SongDetailsFormatting {
     static func file(_ detail: SongDetail) -> String? {
         var parts: [String] = []
         if let bitrate = detail.bitrate, bitrate > 0 {
-            parts.append(String(localized: "\((Double(bitrate) / 1_000).formatted(.number.precision(.fractionLength(0)))) kbps"))
+            parts.append(
+                String(localized: "\((Double(bitrate) / 1_000).formatted(.number.precision(.fractionLength(0)))) kbps"))
         }
         if let size = detail.fileSize, size > 0 {
             parts.append(ByteCountFormatter.string(fromByteCount: size, countStyle: .file))
@@ -883,10 +924,11 @@ private enum SongDetailsFormatting {
             case "lrclib", "lrc.red", "lrcred", "server", "backend", "library", "genius": parts.append(name)
             case "local", "embedded": parts.append(String(localized: "Your server"))
             default:
-                parts.append(name
-                    .replacingOccurrences(of: "([a-z])([A-Z])", with: "$1 $2", options: .regularExpression)
-                    .replacingOccurrences(of: "[_-]+", with: " ", options: .regularExpression)
-                    .capitalized)
+                parts.append(
+                    name
+                        .replacingOccurrences(of: "([a-z])([A-Z])", with: "$1 $2", options: .regularExpression)
+                        .replacingOccurrences(of: "[_-]+", with: " ", options: .regularExpression)
+                        .capitalized)
             }
         }
         return nonempty(parts.joined(separator: " · ")) ?? String(localized: "Available")
@@ -980,8 +1022,7 @@ private struct SongDetailsLoadingPreview: View {
     var body: some View {
         SongDetailsMetadataPreview(isLoading: isLoading, genres: ["Pop", "R&B", "Alternative", "Electronic"])
             .task {
-                do { try await Task.sleep(for: .seconds(1)) }
-                catch { return }
+                do { try await Task.sleep(for: .seconds(1)) } catch { return }
                 isLoading = false
             }
     }

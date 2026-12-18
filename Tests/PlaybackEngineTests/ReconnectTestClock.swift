@@ -1,4 +1,5 @@
 import Foundation
+
 @testable import PlaybackEngine
 
 // `lock` guards virtual time, scheduled work and advance observers.
@@ -52,8 +53,7 @@ func waitForReconnectEvent(_ predicate: () -> Bool) async -> Bool {
     // Only completed polls consume the budget; a stopped or starved process consumes none.
     for _ in 0..<2_000 {
         if predicate() { return true }
-        do { try await Task.sleep(for: .milliseconds(1)) }
-        catch { return false }
+        do { try await Task.sleep(for: .milliseconds(1)) } catch { return false }
     }
     return predicate()
 }

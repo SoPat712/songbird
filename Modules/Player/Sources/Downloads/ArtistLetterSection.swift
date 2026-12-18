@@ -1,5 +1,5 @@
-import SongbirdModels
 import Foundation
+import SongbirdModels
 
 /// An alphabetic artist section prepared independently of view evaluation.
 public struct ArtistLetterSection: Identifiable, Sendable {
@@ -20,7 +20,8 @@ public struct ArtistLetterSection: Identifiable, Sendable {
         }
         return index.compactMap { letter in
             guard let entries = grouped[letter] else { return nil }
-            return Self(id: letter, artists: entries.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending })
+            return Self(
+                id: letter, artists: entries.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending })
         }
     }
 }

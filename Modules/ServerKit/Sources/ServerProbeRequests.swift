@@ -1,5 +1,5 @@
-import SongbirdModels
 import Foundation
+import SongbirdModels
 
 /// Shares public probes across address selection and reachability without retaining failed checks.
 actor ServerProbeRequests {
@@ -35,7 +35,9 @@ actor ServerProbeRequests {
             verifications[key]?.result = nil
             verifications[key]?.lastUsed = .now
         } else {
-            if verifications.count >= 64, let oldest = verifications.min(by: { $0.value.lastUsed < $1.value.lastUsed })?.key {
+            if verifications.count >= 64,
+                let oldest = verifications.min(by: { $0.value.lastUsed < $1.value.lastUsed })?.key
+            {
                 verifications[oldest] = nil
             }
             id = UUID()

@@ -1,9 +1,9 @@
-import SongbirdModels
 import DesignSystem
 import Observation
 import PlaybackEngine
 import Player
 import ServerKit
+import SongbirdModels
 import SwiftUI
 
 struct ArtistView: View {
@@ -52,19 +52,24 @@ struct ArtistView: View {
             },
             playTopSong: { index in
                 guard currentSource == source, openedSource == source,
-                      let detail = model.detail, detail.topSongs.indices.contains(index) else { return }
+                    let detail = model.detail, detail.topSongs.indices.contains(index)
+                else { return }
                 playbackTask?.cancel()
                 var tracks = detail.topSongs.map(\.track)
                 var start: Int? = index
                 if isOffline {
-                    guard let here = OfflinePages.onPhone(tracks, startingAt: index, accountID: source.accountID) else { return }
+                    guard let here = OfflinePages.onPhone(tracks, startingAt: index, accountID: source.accountID) else {
+                        return
+                    }
                     tracks = here.tracks
                     start = here.start
                 }
                 player.play(
                     tracks,
                     startingAt: start,
-                    context: QueueContext(kind: .artist, id: artist.id, title: String(localized: "\(MediaTitleFormatting.artist(artist.name)) · Top songs")),
+                    context: QueueContext(
+                        kind: .artist, id: artist.id,
+                        title: String(localized: "\(MediaTitleFormatting.artist(artist.name)) · Top songs")),
                     shuffle: false
                 )
             },
@@ -96,7 +101,8 @@ struct ArtistView: View {
                             }
                         } label: {
                             Label(
-                                model.detail?.isFavorite == true ? String(localized: "Remove from Favorites") : String(localized: "Favorite"),
+                                model.detail?.isFavorite == true
+                                    ? String(localized: "Remove from Favorites") : String(localized: "Favorite"),
                                 systemImage: model.detail?.isFavorite == true ? "star.slash" : "star"
                             )
                         }
@@ -110,10 +116,13 @@ struct ArtistView: View {
                 }
             }
         }
-        .alert("Artist", isPresented: Binding(
-            get: { model.actionError != nil },
-            set: { if !$0 { model.actionError = nil } }
-        )) {
+        .alert(
+            "Artist",
+            isPresented: Binding(
+                get: { model.actionError != nil },
+                set: { if !$0 { model.actionError = nil } }
+            )
+        ) {
             Button("OK", role: .cancel) { model.actionError = nil }
                 .accessibilityLabel("Dismiss artist message")
         } message: {
@@ -123,10 +132,12 @@ struct ArtistView: View {
             guard openedSource == source else { return }
             await load(connection: connection, source: source, isOffline: isOffline)
         }
-        .task(id: ArtistExtrasRequest(
-            artistID: summary.id, source: source, isOffline: isOffline,
-            artistPages: accounts.currentCapabilities?.supports(.artistPages) == true
-        )) {
+        .task(
+            id: ArtistExtrasRequest(
+                artistID: summary.id, source: source, isOffline: isOffline,
+                artistPages: accounts.currentCapabilities?.supports(.artistPages) == true
+            )
+        ) {
             let request = ArtistExtrasRequest(
                 artistID: summary.id, source: source, isOffline: isOffline,
                 artistPages: accounts.currentCapabilities?.supports(.artistPages) == true
@@ -151,7 +162,8 @@ struct ArtistView: View {
         }
         .task(id: ArtistFollowRequest(source: source, capabilities: accounts.currentCapabilities)) {
             guard accounts.currentCapabilities?.supports(.follow) == true,
-                  accounts.currentCapabilities?.supports(.releases) == true else { return }
+                accounts.currentCapabilities?.supports(.releases) == true
+            else { return }
             guard let connection = connection?.jellyfin else {
                 await follows.loadKept(source: source)
                 return
@@ -170,11 +182,14 @@ struct ArtistView: View {
         accounts.currentLibrarySource
     }
 
-    private func followAction(artist: ArtistSummary, source: LibrarySourceID, connection: JellyfinConnection?) -> ArtistFollowAction? {
+    private func followAction(
+        artist: ArtistSummary, source: LibrarySourceID, connection: JellyfinConnection?
+    ) -> ArtistFollowAction? {
         // The account's last known features, so the button is there with no server too: a follow made then is kept
         // on the phone and sent when the server answers again (`KeptLibraryWrites`).
         guard accounts.currentCapabilities?.supports(.follow) == true,
-              accounts.currentCapabilities?.supports(.releases) == true, connection != nil || source.accountID != nil else { return nil }
+            accounts.currentCapabilities?.supports(.releases) == true, connection != nil || source.accountID != nil
+        else { return nil }
         let capabilities = accounts.currentCapabilities
         return ArtistFollowAction(
             isFollowing: follows.isFollowing(artist, source: source),
@@ -187,10 +202,12 @@ struct ArtistView: View {
                             await follows.toggleKept(artist, source: source)
                             return
                         }
-                        try await follows.toggle(artist, source: source, connection: connection, capabilities: capabilities)
+                        try await follows.toggle(
+                            artist, source: source, connection: connection, capabilities: capabilities)
                     } catch {
                         guard !Task.isCancelled, currentSource == source, openedSource == source else { return }
-                        model.actionError = String(localized: "Couldn't update this artist's follow status. Please try again.")
+                        model.actionError = String(
+                            localized: "Couldn't update this artist's follow status. Please try again.")
                     }
                 }
             }
@@ -223,10 +240,13 @@ struct ArtistView: View {
         let requestToken = player.beginPlaybackRequest()
         let previousQueue = player.queue
         playbackTask = Task {
-            guard currentSource == source, openedSource == source, player.playbackRequestToken == requestToken else { return }
+            guard currentSource == source, openedSource == source, player.playbackRequestToken == requestToken else {
+                return
+            }
             guard let page = await model.playbackPage(), !Task.isCancelled,
-                  currentSource == source, openedSource == source,
-                  player.queue == previousQueue, player.playbackRequestToken == requestToken else { return }
+                currentSource == source, openedSource == source,
+                player.queue == previousQueue, player.playbackRequestToken == requestToken
+            else { return }
             let artist = model.detail?.summary ?? summary
             let context = QueueContext(kind: .artist, id: artist.id, title: artist.name)
             player.play(
@@ -238,9 +258,11 @@ struct ArtistView: View {
             )
             playbackCoordinator.continueLoading(
                 library: page.library, artistID: artist.id, offset: page.offset, total: page.total,
-                seen: Set(page.tracks.map(\.id)), context: context, accounts: accounts, player: player, requestToken: requestToken
+                seen: Set(page.tracks.map(\.id)), context: context, accounts: accounts, player: player,
+                requestToken: requestToken
             ) {
-                guard currentSource == source, openedSource == source, player.playbackRequestToken == requestToken else { return }
+                guard currentSource == source, openedSource == source, player.playbackRequestToken == requestToken
+                else { return }
                 model.actionError = String(localized: "Couldn't load the artist's songs. Please try again.")
             }
         }
@@ -299,9 +321,14 @@ struct ArtistFollowButton: View {
         }
         .buttonStyle(.plain)
         .disabled(action.isBusy)
-        .accessibilityLabel(action.isFollowing ? String(localized: "Following artist") : String(localized: "Follow artist"))
+        .accessibilityLabel(
+            action.isFollowing ? String(localized: "Following artist") : String(localized: "Follow artist")
+        )
         .accessibilityValue(action.isBusy ? String(localized: "Updating follow status") : "")
-        .accessibilityHint(action.isFollowing ? String(localized: "Stop following new releases from this artist") : String(localized: "Follow new releases from this artist"))
+        .accessibilityHint(
+            action.isFollowing
+                ? String(localized: "Stop following new releases from this artist")
+                : String(localized: "Follow new releases from this artist"))
     }
 }
 
@@ -381,7 +408,8 @@ final class ArtistFollowStore {
         loading.contains(source) || saving.contains(ArtistKey(source: source, artistID: artistID))
     }
 
-    func load(source: LibrarySourceID, connection: JellyfinConnection, capabilities: AllstarrCapabilities?) async throws {
+    func load(source: LibrarySourceID, connection: JellyfinConnection, capabilities: AllstarrCapabilities?) async throws
+    {
         // The service gates the only follows read behind the releases capability.
         guard capabilities?.supports(.releases) == true else { throw URLError(.resourceUnavailable) }
         try await load(source: source, service: AllstarrService(connection: connection, capabilities: capabilities))
@@ -416,10 +444,13 @@ final class ArtistFollowStore {
         }
     }
 
-    func toggle(_ artist: ArtistSummary, source: LibrarySourceID, connection: JellyfinConnection, capabilities: AllstarrCapabilities?) async throws {
+    func toggle(
+        _ artist: ArtistSummary, source: LibrarySourceID, connection: JellyfinConnection,
+        capabilities: AllstarrCapabilities?
+    ) async throws {
         do {
             try await load(source: source, connection: connection, capabilities: capabilities)
-        } catch where KeptLibraryWrites.isUnreachable(error) {
+        } catch  where KeptLibraryWrites.isUnreachable(error) {
             // The server has gone quiet since the page opened: as with none found.
             await toggleKept(artist, source: source)
             return
@@ -440,7 +471,7 @@ final class ArtistFollowStore {
         }
         do {
             try await load(source: source, service: service)
-        } catch where KeptLibraryWrites.isUnreachable(error) && source.accountID != nil {
+        } catch  where KeptLibraryWrites.isUnreachable(error) && source.accountID != nil {
             await keepUnfollow(artist, source: source)
             return
         }
@@ -455,7 +486,9 @@ final class ArtistFollowStore {
         keptFollows[accountID, default: [:]][artist.id] = false
     }
 
-    private func saveFollowing(_ following: Bool, artist: ArtistSummary, source: LibrarySourceID, service: AllstarrService) async throws {
+    private func saveFollowing(
+        _ following: Bool, artist: ArtistSummary, source: LibrarySourceID, service: AllstarrService
+    ) async throws {
         // Both callers finish the shared initial load before any optimistic write.
         let key = ArtistKey(source: source, artistID: artist.id)
         guard saving.insert(key).inserted else { throw URLError(.resourceUnavailable) }
@@ -474,7 +507,7 @@ final class ArtistFollowStore {
                 await KeptLibraryWrites.shared.forget(.follow, itemId: artist.id, accountId: accountID)
                 keptFollows[accountID]?[artist.id] = nil
             }
-        } catch where KeptLibraryWrites.isUnreachable(error) && source.accountID != nil {
+        } catch  where KeptLibraryWrites.isUnreachable(error) && source.accountID != nil {
             // Kept on the phone and sent when the server answers again; the button keeps what was asked.
             if let accountID = source.accountID {
                 await KeptLibraryWrites.shared.keep(.follow, itemId: artist.id, isOn: following, accountId: accountID)

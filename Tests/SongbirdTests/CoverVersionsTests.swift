@@ -1,8 +1,9 @@
 import Foundation
-import os
-@testable import PlaybackEngine
 import SongbirdModels
 import Testing
+import os
+
+@testable import PlaybackEngine
 
 /// A cover changed on the server shows everywhere at once.
 struct CoverVersionsTests {
@@ -143,16 +144,21 @@ struct CoverVersionsTests {
         }
         // An address without a tag gets its version: told, but nothing changed on the server.
         _ = covers.current(address("plain"))
-        #expect(await isReplacement { covers.note(itemId: "plain", tag: "one", url: address("plain", tag: "one")) } == false)
+        #expect(
+            await isReplacement { covers.note(itemId: "plain", tag: "one", url: address("plain", tag: "one")) } == false
+        )
         // The server said the album had no cover, and now names one.
         covers.noteMissing(itemId: "album")
-        #expect(await isReplacement { covers.note(itemId: "album", tag: "one", url: address("album", tag: "one")) } == true)
+        #expect(
+            await isReplacement { covers.note(itemId: "album", tag: "one", url: address("album", tag: "one")) } == true)
         // A newer picture.
-        #expect(await isReplacement { covers.note(itemId: "album", tag: "two", url: address("album", tag: "two")) } == true)
+        #expect(
+            await isReplacement { covers.note(itemId: "album", tag: "two", url: address("album", tag: "two")) } == true)
         // An answer without image tags, after the cover is known, takes nothing away.
         covers.noteMissing(itemId: "album")
         #expect(covers.current(address("album")) == address("album", tag: "two"))
-        #expect(await isReplacement { covers.note(itemId: "album", tag: "two", url: address("album", tag: "two")) } == nil)
+        #expect(
+            await isReplacement { covers.note(itemId: "album", tag: "two", url: address("album", tag: "two")) } == nil)
     }
 
     @Test func otherAddressesAreLeftAlone() {
@@ -184,7 +190,10 @@ struct CoverVersionsTests {
         let new = address("album", tag: "two")
         var queue = PlayQueue()
         queue.start(
-            ["a", "b", "c"].map { PlayableTrack(id: $0, title: $0, artist: "Juno Reyes", albumId: "album", artworkURL: $0 == "c" ? nil : old) },
+            ["a", "b", "c"].map {
+                PlayableTrack(
+                    id: $0, title: $0, artist: "Juno Reyes", albumId: "album", artworkURL: $0 == "c" ? nil : old)
+            },
             at: 0
         )
         queue.advance()
@@ -196,6 +205,8 @@ struct CoverVersionsTests {
         #expect(queue.current?.track.artworkURL == new)
         #expect(queue.continuePlaying.map(\.track.artworkURL) == [new])
         // Every occurrence keeps its place and identity.
-        #expect(queue.history.map(\.id) + [queue.current?.id].compactMap { $0 } + queue.continuePlaying.map(\.id) == entries)
+        #expect(
+            queue.history.map(\.id) + [queue.current?.id].compactMap { $0 } + queue.continuePlaying.map(\.id) == entries
+        )
     }
 }

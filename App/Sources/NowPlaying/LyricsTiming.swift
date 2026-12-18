@@ -1,5 +1,5 @@
-import DesignSystem
 import CryptoKit
+import DesignSystem
 import Foundation
 import LyricsKit
 import Player
@@ -47,7 +47,8 @@ enum LyricsTimingOffsets {
     }
 
     static func direction(_ offset: TimeInterval) -> String {
-        offset > 0 ? String(localized: "earlier") : offset < 0 ? String(localized: "later") : String(localized: "in sync")
+        offset > 0
+            ? String(localized: "earlier") : offset < 0 ? String(localized: "later") : String(localized: "in sync")
     }
 
     static func accessibilityValue(_ offset: TimeInterval) -> String {
@@ -73,15 +74,17 @@ struct LyricsTimingSync: ViewModifier {
 
     func body(content: Content) -> some View {
         content.onChange(
-            of: Subject(accountId: accounts.currentAccountId, itemId: player.currentTrack?.id, lyrics: lyrics), initial: true
+            of: Subject(accountId: accounts.currentAccountId, itemId: player.currentTrack?.id, lyrics: lyrics),
+            initial: true
         ) { _, subject in
             guard let itemId = subject.itemId, let lyrics = subject.lyrics, lyrics.timing != .plain else {
                 player.setLyricsOffset(0)
                 return
             }
-            player.setLyricsOffset(LyricsTimingOffsets.offset(
-                for: LyricsTimingOffsets.key(accountId: subject.accountId, itemId: itemId, lyrics: lyrics)
-            ))
+            player.setLyricsOffset(
+                LyricsTimingOffsets.offset(
+                    for: LyricsTimingOffsets.key(accountId: subject.accountId, itemId: itemId, lyrics: lyrics)
+                ))
         }
     }
 }
@@ -140,7 +143,11 @@ struct LyricsTimingBar: View {
                 done
             }
         }
-        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { onHeightChange($0) }
+        .onGeometryChange(for: CGFloat.self) {
+            $0.size.height
+        } action: {
+            onHeightChange($0)
+        }
         .onChange(of: offset) {
             // A new song or lyrics version brings its own saved value; follow it unless the listener is scrolling.
             let value = LyricsTimingOffsets.clamped(offset)
@@ -170,10 +177,18 @@ struct LyricsTimingBar: View {
             )
             .overlay {
                 // Touching the amount turns it into "Reset"; lifting resets, sliding away cancels.
-                Button { go(to: 0) } label: { EmptyView() }
-                    .buttonStyle(LyricsTimingReadoutStyle(value: shown, color: color))
-                    .onGeometryChange(for: CGSize.self) { $0.size } action: { readoutSize = $0 }
-                    .allowsHitTesting(shown != 0 && !isScrolling)
+                Button {
+                    go(to: 0)
+                } label: {
+                    EmptyView()
+                }
+                .buttonStyle(LyricsTimingReadoutStyle(value: shown, color: color))
+                .onGeometryChange(for: CGSize.self) {
+                    $0.size
+                } action: {
+                    readoutSize = $0
+                }
+                .allowsHitTesting(shown != 0 && !isScrolling)
             }
             arrow("chevron.right", label: "Later", step: -LyricsTimingOffsets.step)
         }
@@ -282,7 +297,8 @@ private struct LyricsTimingReadoutStyle: ButtonStyle {
                     .font(.caption2.weight(.medium))
                     .foregroundStyle(color.opacity(0.7))
                     .contentTransition(.interpolate)
-                    .animation(reduceMotion ? nil : .smooth(duration: 0.25), value: LyricsTimingOffsets.direction(value))
+                    .animation(
+                        reduceMotion ? nil : .smooth(duration: 0.25), value: LyricsTimingOffsets.direction(value))
             }
             .opacity(configuration.isPressed ? 0 : 1)
             Text("Reset")
@@ -392,7 +408,8 @@ final class LyricsTimingRulerView: UIView, UIScrollViewDelegate {
         scrollView.contentInsetAdjustmentBehavior = .never
         scrollView.panGestureRecognizer.maximumNumberOfTouches = 1
         // Between .normal and .fast: a short ±5 s ruler shouldn't fling end to end.
-        scrollView.decelerationRate = UIAccessibility.isReduceMotionEnabled ? .fast : UIScrollView.DecelerationRate(rawValue: 0.994)
+        scrollView.decelerationRate =
+            UIAccessibility.isReduceMotionEnabled ? .fast : UIScrollView.DecelerationRate(rawValue: 0.994)
         addSubview(scrollView)
         let reset = UITapGestureRecognizer(target: self, action: #selector(resetToZero))
         reset.numberOfTapsRequired = 2
@@ -457,7 +474,8 @@ final class LyricsTimingRulerView: UIView, UIScrollViewDelegate {
 
     func scrollViewDidScroll(_ scrollView: UIScrollView) {
         ticks.setNeedsDisplay()
-        let current = min(Self.ticksPerSide, max(-Self.ticksPerSide, Int((travelled / Self.spacing).rounded()) - Self.ticksPerSide))
+        let current = min(
+            Self.ticksPerSide, max(-Self.ticksPerSide, Int((travelled / Self.spacing).rounded()) - Self.ticksPerSide))
         guard current != tick, !isPlacingSilently else { return }
         tick = current
         feedback(at: current)

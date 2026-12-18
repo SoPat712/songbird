@@ -1,6 +1,6 @@
-import SongbirdModels
 import DesignSystem
 import Foundation
+import SongbirdModels
 import SwiftUI
 
 private enum HomePreviewData {
@@ -12,17 +12,27 @@ private enum HomePreviewData {
         PlayableTrack(id: "slow-weather", title: "Slow Weather", artist: "Marlowe Kane", duration: 177),
     ]
     static let storedMixes: [HomeStoredMix] = [
-        storedMix("heavy-rotation", name: "Heavy Rotation", reason: "Your most played, last 30 days", state: .ready, count: 50),
+        storedMix(
+            "heavy-rotation", name: "Heavy Rotation", reason: "Your most played, last 30 days", state: .ready, count: 50
+        ),
         storedMix("long-lost", name: "Long Lost", reason: "Not played since May", state: .ready, count: 38),
         storedMix("building", name: "On the Horizon", reason: "A fresh mix for you", state: .building, count: 0),
         storedMix("listening", name: "Deep Cuts", reason: "More from your favorites", state: .needsListening, count: 0),
         storedMix("empty", name: "New Discoveries", reason: "Something new to hear", state: .empty, count: 0),
     ]
     static let releases: [AllstarrRelease] = [
-        AllstarrRelease(id: "halcyon", title: "Halcyon Days", kind: "album", date: "2026-11-02", artist: .init(artistId: "marlowe", name: "Marlowe Kane"), albumId: "halcyon", coverURL: nil),
-        AllstarrRelease(id: "night-drive", title: "Night Drive", kind: "single", date: "2026-11-01", artist: .init(artistId: "low-hum", name: "Low Hum"), albumId: "night-drive", coverURL: nil),
-        AllstarrRelease(id: "paper-moons", title: "Paper Moons", kind: "album", date: "2026-10-30", artist: .init(artistId: "juno", name: "Juno Reyes"), albumId: "paper-moons", coverURL: nil),
-        AllstarrRelease(id: "northern-lights", title: "Northern Lights", kind: "single", date: "2026-10-28", artist: .init(artistId: "ada", name: "Ada Mirren"), albumId: "northern-lights", coverURL: nil),
+        AllstarrRelease(
+            id: "halcyon", title: "Halcyon Days", kind: "album", date: "2026-11-02",
+            artist: .init(artistId: "marlowe", name: "Marlowe Kane"), albumId: "halcyon", coverURL: nil),
+        AllstarrRelease(
+            id: "night-drive", title: "Night Drive", kind: "single", date: "2026-11-01",
+            artist: .init(artistId: "low-hum", name: "Low Hum"), albumId: "night-drive", coverURL: nil),
+        AllstarrRelease(
+            id: "paper-moons", title: "Paper Moons", kind: "album", date: "2026-10-30",
+            artist: .init(artistId: "juno", name: "Juno Reyes"), albumId: "paper-moons", coverURL: nil),
+        AllstarrRelease(
+            id: "northern-lights", title: "Northern Lights", kind: "single", date: "2026-10-28",
+            artist: .init(artistId: "ada", name: "Ada Mirren"), albumId: "northern-lights", coverURL: nil),
     ]
 
     private static func storedMix(
@@ -44,7 +54,9 @@ private enum HomePreviewData {
                 title: "Heavy Rotation",
                 reason: "Your most played, last 30 days",
                 tracks: (0..<50).map { index in
-                    PlayableTrack(id: "rotation-\(index)", title: tracks[index % tracks.count].title, artist: tracks[index % tracks.count].artist, duration: 230.4)
+                    PlayableTrack(
+                        id: "rotation-\(index)", title: tracks[index % tracks.count].title,
+                        artist: tracks[index % tracks.count].artist, duration: 230.4)
                 },
                 coverURLs: []
             ),
@@ -53,18 +65,31 @@ private enum HomePreviewData {
                 title: "Long Lost",
                 reason: "Not played since May",
                 tracks: (0..<38).map { index in
-                    PlayableTrack(id: "lost-\(index)", title: tracks[index % tracks.count].title, artist: tracks[index % tracks.count].artist, duration: 231)
+                    PlayableTrack(
+                        id: "lost-\(index)", title: tracks[index % tracks.count].title,
+                        artist: tracks[index % tracks.count].artist, duration: 231)
                 },
                 coverURLs: []
             ),
         ],
         jumpBackIn: [
-            .album(AlbumSummary(id: "halcyon-days", title: "Halcyon Days", artist: "Marlowe Kane"), playedAt: now.addingTimeInterval(-7_200)),
-            .album(AlbumSummary(id: "ember-season", title: "Ember Season", artist: "The Lantern Choir"), playedAt: now.addingTimeInterval(-86_400)),
-            .playlist(PlaylistSummary(id: "night-drives", name: "Night Drives", songCount: 32, duration: 7_200), playedAt: now.addingTimeInterval(-90_000)),
-            .album(AlbumSummary(id: "paper-moons", title: "Paper Moons", artist: "Juno Reyes"), playedAt: now.addingTimeInterval(-172_800)),
-            .album(AlbumSummary(id: "low-tide-songs", title: "Low Tide Songs", artist: "Low Hum"), playedAt: now.addingTimeInterval(-604_000)),
-            .artist(ArtistSummary(id: "static-bloom", name: "Static Bloom"), playedAt: now.addingTimeInterval(-200_000)),
+            .album(
+                AlbumSummary(id: "halcyon-days", title: "Halcyon Days", artist: "Marlowe Kane"),
+                playedAt: now.addingTimeInterval(-7_200)),
+            .album(
+                AlbumSummary(id: "ember-season", title: "Ember Season", artist: "The Lantern Choir"),
+                playedAt: now.addingTimeInterval(-86_400)),
+            .playlist(
+                PlaylistSummary(id: "night-drives", name: "Night Drives", songCount: 32, duration: 7_200),
+                playedAt: now.addingTimeInterval(-90_000)),
+            .album(
+                AlbumSummary(id: "paper-moons", title: "Paper Moons", artist: "Juno Reyes"),
+                playedAt: now.addingTimeInterval(-172_800)),
+            .album(
+                AlbumSummary(id: "low-tide-songs", title: "Low Tide Songs", artist: "Low Hum"),
+                playedAt: now.addingTimeInterval(-604_000)),
+            .artist(
+                ArtistSummary(id: "static-bloom", name: "Static Bloom"), playedAt: now.addingTimeInterval(-200_000)),
         ],
         recentlyPlayed: tracks.enumerated().map { index, track in
             RecentPlay(

@@ -1,8 +1,8 @@
-import SongbirdModels
 import AVFAudio
 import Foundation
 import PlaybackEngine
 import ServerKit
+import SongbirdModels
 import Synchronization
 
 /// Keeps a finished stream in the song cache and reports that its song no longer needs the network.
@@ -32,16 +32,17 @@ private final class PlayerStreamPolicies: Sendable {
 
     func reconnectRequest(_ request: URLRequest, original: MusicAccountConnection?) throws -> URLRequest {
         guard let original, let current = connection.withLock({ $0 }),
-              current.userId == original.userId, current.deviceId == original.deviceId,
-              (current.jellyfin != nil && original.jellyfin != nil && current.authorization == original.authorization
-                  || current.subsonic != nil && original.subsonic != nil && original.credentialGeneration != nil),
-              current.credentialGeneration == original.credentialGeneration,
-              let url = request.url,
-              var components = URLComponents(url: url, resolvingAgainstBaseURL: false),
-              let previous = URLComponents(url: original.baseURL, resolvingAgainstBaseURL: false),
-              let replacement = URLComponents(url: current.baseURL, resolvingAgainstBaseURL: false),
-              components.scheme == previous.scheme, components.host == previous.host,
-              components.port == previous.port else { return request }
+            current.userId == original.userId, current.deviceId == original.deviceId,
+            current.jellyfin != nil && original.jellyfin != nil && current.authorization == original.authorization
+                || current.subsonic != nil && original.subsonic != nil && original.credentialGeneration != nil,
+            current.credentialGeneration == original.credentialGeneration,
+            let url = request.url,
+            var components = URLComponents(url: url, resolvingAgainstBaseURL: false),
+            let previous = URLComponents(url: original.baseURL, resolvingAgainstBaseURL: false),
+            let replacement = URLComponents(url: current.baseURL, resolvingAgainstBaseURL: false),
+            components.scheme == previous.scheme, components.host == previous.host,
+            components.port == previous.port
+        else { return request }
         let prefix = previous.percentEncodedPath.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
         let basePath = prefix.isEmpty ? "" : "/" + prefix
         let route = original.subsonic == nil ? "/Audio/" : "/rest/"
@@ -279,19 +280,23 @@ final class PlayerStreamResolver: StreamResolving, AlbumGainResolving, LocalCopy
             if source.isLocalFile { songFinishedLoading(session) }
             let identified = tracksPlaybackFailures ? source.identifyingPlayerSession(session.id) : source
             // A song starting from the network takes its first seconds as its stream opens, if they were fetched ahead.
-            let head: (store: SongHeadStore, key: SongCacheKey)? = switch source {
-            case .file(let url, _, _) where !url.isFileURL:
-                heads.flatMap { heads in session.cacheKey.map { (heads.store, $0) } }
-            default: nil
-            }
-            let caching = source.isLocalFile ? nil : songCache.flatMap { cache in
-                session.cacheKey.map {
-                    PlayerSongCaching(
-                        cache: cache, key: $0, container: source.container, sessionId: session.id,
-                        duration: track.duration, track: track
-                    )
+            let head: (store: SongHeadStore, key: SongCacheKey)? =
+                switch source {
+                case .file(let url, _, _) where !url.isFileURL:
+                    heads.flatMap { heads in session.cacheKey.map { (heads.store, $0) } }
+                default: nil
                 }
-            }
+            let caching =
+                source.isLocalFile
+                ? nil
+                : songCache.flatMap { cache in
+                    session.cacheKey.map {
+                        PlayerSongCaching(
+                            cache: cache, key: $0, container: source.container, sessionId: session.id,
+                            duration: track.duration, track: track
+                        )
+                    }
+                }
             streamPolicies.values.withLock { policies in
                 if policies.count >= 256 { policies.removeAll() }
                 policies[identified] = PlayerStreamPolicies.Snapshot(
@@ -311,9 +316,10 @@ final class PlayerStreamResolver: StreamResolving, AlbumGainResolving, LocalCopy
     /// Whether the song plays from the song cache or a download, which a stream could replace.
     func playsLocalCopy(of track: PlayableTrack) -> Bool {
         guard sourceResolver == nil,
-              let session = [current, next].compactMap({ $0 }).first(where: { $0.track.id == track.id }),
-              let source = session.source, source.isLocalFile,
-              !streamPolicies.definiteSongFailures.withLock({ $0.contains(session.id) }) else { return false }
+            let session = [current, next].compactMap({ $0 }).first(where: { $0.track.id == track.id }),
+            let source = session.source, source.isLocalFile,
+            !streamPolicies.definiteSongFailures.withLock({ $0.contains(session.id) })
+        else { return false }
         return session.cacheKey != nil || downloads != nil
     }
 
@@ -340,7 +346,8 @@ final class PlayerStreamResolver: StreamResolving, AlbumGainResolving, LocalCopy
             if let cacheKey {
                 await songCache?.discard(cacheKey)
             } else if source?.isLocalFile == true, let downloads,
-                      let accountId = await downloads.resolverAccountId(musicConnection: connection) {
+                let accountId = await downloads.resolverAccountId(musicConnection: connection)
+            {
                 await downloads.discardBrokenDownload(accountId: accountId, itemId: track.id)
             }
         }
@@ -547,7 +554,8 @@ final class PlayerStreamResolver: StreamResolving, AlbumGainResolving, LocalCopy
         let settings = settingsForTheLine()
         let network = networkKind()
         guard let downloads, let connection,
-              let accountId = await downloads.resolverAccountId(musicConnection: connection) else { return nil }
+            let accountId = await downloads.resolverAccountId(musicConnection: connection)
+        else { return nil }
         let downloaded = await downloads.localSource(accountId: accountId, itemId: track.id) != nil
         let offline = await downloads.offlineForAccount(accountId)
         // On a weak line the song that is playing needs all of it; the next one waits its turn.
@@ -587,27 +595,31 @@ final class PlayerStreamResolver: StreamResolving, AlbumGainResolving, LocalCopy
                         try policies.reconnectRequest(request, original: snapshot?.connection)
                     }) {
                         // A head belongs to the start of the song; a stream opened part way in doesn't need it.
-                        try StreamCache.withHead(startTime == 0 ? snapshot?.head.flatMap { $0.store.take($0.key) } : nil) {
+                        try StreamCache.withHead(
+                            startTime == 0 ? snapshot?.head.flatMap { $0.store.take($0.key) } : nil
+                        ) {
                             try factory.open(source, startTime)
                         }
                     }
                 }
             }
             guard let caching = snapshot?.caching else { return try open() }
-            return try StreamCache.withCompletion({ file in
-                // Linked before the stream can delete its file, and only when it plays as the whole song:
-                // a server can end a stream early without saying so. The song finishes loading either way.
-                let staged = file.flatMap { file in
-                    SongPrefetcher.isComplete(file, container: caching.container, duration: caching.duration)
-                        ? caching.cache.stage(file) : nil
-                }
-                Task {
-                    if let staged {
-                        await caching.cache.insert(staged, for: caching.key, container: caching.container, track: caching.track)
+            return try StreamCache.withCompletion(
+                { file in
+                    // Linked before the stream can delete its file, and only when it plays as the whole song:
+                    // a server can end a stream early without saying so. The song finishes loading either way.
+                    let staged = file.flatMap { file in
+                        SongPrefetcher.isComplete(file, container: caching.container, duration: caching.duration)
+                            ? caching.cache.stage(file) : nil
                     }
-                    finished(caching.sessionId)
-                }
-            }, operation: open)
+                    Task {
+                        if let staged {
+                            await caching.cache.insert(
+                                staged, for: caching.key, container: caching.container, track: caching.track)
+                        }
+                        finished(caching.sessionId)
+                    }
+                }, operation: open)
         }
     }
 }

@@ -70,7 +70,8 @@ public enum MusicLibrarySync: Equatable, Sendable {
         // The server refuses ids it doesn't offer, such as a library the household setting leaves out.
         let sendable = phone.map(\.id).filter { offered.contains(AllstarrMyLibraries.key($0)) }
         let chosen = server.chosen
-        let agrees = sendable.count == phone.count
+        let agrees =
+            sendable.count == phone.count
             && Set(sendable.map(AllstarrMyLibraries.key)) == Set(chosen.map { AllstarrMyLibraries.key($0.id) })
         if agrees { return .none }
         switch state {

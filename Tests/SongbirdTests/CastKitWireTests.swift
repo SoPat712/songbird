@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+
 @testable import CastKit
 
 struct CastKitWireTests {
@@ -8,7 +9,8 @@ struct CastKitWireTests {
             contentID: "https://example.test/track.mp3", contentType: "audio/mpeg", duration: 120,
             customData: ["occurrence": "first"]
         )
-        let expected = #"{"contentId":"https://example.test/track.mp3","contentType":"audio/mpeg","customData":{"occurrence":"first"},"duration":120,"metadata":{"images":[],"metadataType":3},"streamType":"BUFFERED"}"#
+        let expected =
+            #"{"contentId":"https://example.test/track.mp3","contentType":"audio/mpeg","customData":{"occurrence":"first"},"duration":120,"metadata":{"images":[],"metadataType":3},"streamType":"BUFFERED"}"#
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
         #expect(String(decoding: try encoder.encode(media.json), as: UTF8.self) == expected)
@@ -38,7 +40,8 @@ struct CastKitWireTests {
     )
 
     @Test func pingMatchesProtocolVector() throws {
-        let vector = hex("""
+        let vector = hex(
+            """
             00000054 0800 1208 73656e6465722d30 1a0a 72656365697665722d30
             2227 75726e3a782d636173743a636f6d2e676f6f676c652e636173742e74702e686561727462656174
             2800 320f 7b2274797065223a2250494e47227d
@@ -60,11 +63,14 @@ struct CastKitWireTests {
             payloadType: .binary,
             payloadBinary: payload
         )
-        #expect(try CastFramer.frame(message) == hex("""
-            0000005c 0800 1208 73656e6465722d30 1a0a 72656365697665722d30
-            2228 75726e3a782d636173743a636f6d2e676f6f676c652e636173742e74702e64657669636561757468
-            2801 3a16 0a141210000102030405060708090a0b0c0d0e0f1801
-            """))
+        #expect(
+            try CastFramer.frame(message)
+                == hex(
+                    """
+                    0000005c 0800 1208 73656e6465722d30 1a0a 72656365697665722d30
+                    2228 75726e3a782d636173743a636f6d2e676f6f676c652e636173742e74702e64657669636561757468
+                    2801 3a16 0a141210000102030405060708090a0b0c0d0e0f1801
+                    """))
     }
 
     @Test func allCastFieldsRoundTrip() throws {
@@ -101,11 +107,13 @@ struct CastKitWireTests {
         )
         let replacements = hex("0803 12027332 1a026432 22026e32 2801 32046c617374 3a020203 4000 4800")
         let decoded = try CastMessage(data: first.encoded() + replacements)
-        #expect(decoded == CastMessage(
-            protocolVersion: 3,
-            sourceID: "s2", destinationID: "d2", namespace: "n2", payloadType: .binary,
-            payloadUTF8: "last", payloadBinary: Data([2, 3]), continued: false, remainingLength: 0
-        ))
+        #expect(
+            decoded
+                == CastMessage(
+                    protocolVersion: 3,
+                    sourceID: "s2", destinationID: "d2", namespace: "n2", payloadType: .binary,
+                    payloadUTF8: "last", payloadBinary: Data([2, 3]), continued: false, remainingLength: 0
+                ))
     }
 
     @Test func unknownFieldsWithSupportedWireTypesAreSkipped() throws {
@@ -140,7 +148,9 @@ struct CastKitWireTests {
             #expect(throws: CastError.invalidMessage) { try CastMessage(data: incomplete) }
         }
         for emptyField in ["1200", "1a00", "2200"] {
-            #expect(throws: CastError.invalidMessage) { try CastMessage(data: fields.reduce(Data(), +) + hex(emptyField)) }
+            #expect(throws: CastError.invalidMessage) {
+                try CastMessage(data: fields.reduce(Data(), +) + hex(emptyField))
+            }
         }
         #expect(throws: CastError.invalidMessage) {
             try CastMessage(data: hex("0800 120173 1a0164 22016e 2801 3200"))
@@ -237,44 +247,57 @@ struct CastKitWireTests {
 
     @Test func authResponseDefaultsAndRequiredFields() throws {
         let response = try CastDeviceAuthWire.response(from: hex("1206 0a0101 120102"))
-        #expect(response == CastAuthResponse(
-            signature: Data([1]), deviceCertificate: Data([2]), intermediateCertificates: [],
-            signatureAlgorithm: .rsassaPKCS1v15, hashAlgorithm: .sha1
-        ))
+        #expect(
+            response
+                == CastAuthResponse(
+                    signature: Data([1]), deviceCertificate: Data([2]), intermediateCertificates: [],
+                    signatureAlgorithm: .rsassaPKCS1v15, hashAlgorithm: .sha1
+                ))
         for missing in ["", "0a00", "1200", "12030a0101", "1203120102"] {
             #expect(throws: CastError.authenticationFailed) { try CastDeviceAuthWire.response(from: hex(missing)) }
         }
     }
 
     @Test func authResponseDecodesEveryField() throws {
-        let response = try CastDeviceAuthWire.response(from: authEnvelope(hex("""
-            0a020102 12020304 1a0105 1a020607 2002 2a020809 3001 3a020a0b
-            """)))
-        #expect(response == CastAuthResponse(
-            signature: Data([1, 2]), deviceCertificate: Data([3, 4]),
-            intermediateCertificates: [Data([5]), Data([6, 7])],
-            signatureAlgorithm: .rsassaPSS, hashAlgorithm: .sha256,
-            senderNonce: Data([8, 9]), crl: Data([10, 11])
-        ))
+        let response = try CastDeviceAuthWire.response(
+            from: authEnvelope(
+                hex(
+                    """
+                    0a020102 12020304 1a0105 1a020607 2002 2a020809 3001 3a020a0b
+                    """)))
+        #expect(
+            response
+                == CastAuthResponse(
+                    signature: Data([1, 2]), deviceCertificate: Data([3, 4]),
+                    intermediateCertificates: [Data([5]), Data([6, 7])],
+                    signatureAlgorithm: .rsassaPSS, hashAlgorithm: .sha256,
+                    senderNonce: Data([8, 9]), crl: Data([10, 11])
+                ))
     }
 
     @Test func authResponseSkipsUnknownFieldsAndUsesLastSingularValues() throws {
-        let fields = hex("""
+        let fields = hex(
+            """
             0a0101 120102 0a0103 120104 1a0105 1a0106 2001 2000
             2a0107 2a0108 3001 3000 3a0109 3a010a
             5001 590102030405060708 6203616263 6d01020304
             """)
         let data = hex("0a00 5001") + hex("1206 0a010b 12010c") + authEnvelope(fields) + hex("5501020304")
         let response = try CastDeviceAuthWire.response(from: data)
-        #expect(response == CastAuthResponse(
-            signature: Data([3]), deviceCertificate: Data([4]),
-            intermediateCertificates: [Data([5]), Data([6])],
-            signatureAlgorithm: .unspecified, hashAlgorithm: .sha1,
-            senderNonce: Data([8]), crl: Data([10])
-        ))
+        #expect(
+            response
+                == CastAuthResponse(
+                    signature: Data([3]), deviceCertificate: Data([4]),
+                    intermediateCertificates: [Data([5]), Data([6])],
+                    signatureAlgorithm: .unspecified, hashAlgorithm: .sha1,
+                    senderNonce: Data([8]), crl: Data([10])
+                ))
     }
 
-    @Test(arguments: ["00", "0b", "0c", "0e", "0f", "08", "0a03ff", "2003", "3002", "5080", "5100", "5203ff", "5500", "2080808080808080808002"])
+    @Test(arguments: [
+        "00", "0b", "0c", "0e", "0f", "08", "0a03ff", "2003", "3002", "5080", "5100", "5203ff", "5500",
+        "2080808080808080808002",
+    ])
     func malformedAuthResponseMapsToAuthenticationFailure(suffix: String) {
         let data = authEnvelope(hex("0a0101 120102") + hex(suffix))
         #expect(throws: CastError.authenticationFailed) { try CastDeviceAuthWire.response(from: data) }
@@ -288,7 +311,9 @@ struct CastKitWireTests {
     }
 
     @Test func malformedAuthEnvelopeMapsToAuthenticationFailure() {
-        for data in [hex("12ff"), hex("1207 0a0101 120102"), hex("1001"), hex("5080"), Data(repeating: 0, count: 65_537)] {
+        for data in [
+            hex("12ff"), hex("1207 0a0101 120102"), hex("1001"), hex("5080"), Data(repeating: 0, count: 65_537),
+        ] {
             #expect(throws: CastError.authenticationFailed) { try CastDeviceAuthWire.response(from: data) }
         }
         for count in [0, 15, 17] {

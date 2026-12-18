@@ -27,7 +27,8 @@ final class CastFileCRLCache: CastCRLCache {
             guard saved.map({ $0.issuedAt < issuedAt }) ?? true else { return }
             let updated = Entry(bundle: bundle, issuedAt: issuedAt)
             do {
-                try FileManager.default.createDirectory(at: fileURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try FileManager.default.createDirectory(
+                    at: fileURL.deletingLastPathComponent(), withIntermediateDirectories: true)
                 try JSONEncoder().encode(updated).write(to: fileURL, options: .atomic)
             } catch {
                 // Retain the freshest public bundle in memory if storage is unavailable.

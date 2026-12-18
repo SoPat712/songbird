@@ -25,7 +25,10 @@ struct CastDERNode {
                 }
                 number = (number << 7) | UInt64(byte & 0x7f)
                 first = byte & 0x80 == 0
-                if first { components.append(number); number = 0 }
+                if first {
+                    components.append(number)
+                    number = 0
+                }
             }
             guard first, let head = components.first else { throw CastDERError.malformed }
             let prefix: [UInt64] = head < 40 ? [0, head] : head < 80 ? [1, head - 40] : [2, head - 80]
@@ -54,9 +57,10 @@ struct CastDERNode {
     var date: Date {
         get throws {
             guard tag == 0x17 || tag == 0x18,
-                  let text = String(data: value, encoding: .ascii), text.last == "Z",
-                  text.count == (tag == 0x17 ? 13 : 15),
-                  text.dropLast().allSatisfy({ $0.isASCII && $0.isNumber }) else {
+                let text = String(data: value, encoding: .ascii), text.last == "Z",
+                text.count == (tag == 0x17 ? 13 : 15),
+                text.dropLast().allSatisfy({ $0.isASCII && $0.isNumber })
+            else {
                 throw CastDERError.malformed
             }
             let digits = Array(text.dropLast())
@@ -73,7 +77,8 @@ struct CastDERNode {
             guard let result = calendar.date(from: parts) else { throw CastDERError.malformed }
             let actual = calendar.dateComponents([.year, .month, .day, .hour, .minute, .second], from: result)
             guard actual.year == parts.year, actual.month == parts.month, actual.day == parts.day,
-                  actual.hour == parts.hour, actual.minute == parts.minute, actual.second == parts.second else {
+                actual.hour == parts.hour, actual.minute == parts.minute, actual.second == parts.second
+            else {
                 throw CastDERError.malformed
             }
             return result
@@ -85,8 +90,9 @@ enum CastDER {
     static func encode(_ tag: UInt8, _ value: Data) -> Data {
         var length = value.count
         var encodedLength = Data()
-        if length < 128 { encodedLength.append(UInt8(length)) }
-        else {
+        if length < 128 {
+            encodedLength.append(UInt8(length))
+        } else {
             while length > 0 {
                 encodedLength.insert(UInt8(length & 0xff), at: 0)
                 length >>= 8
@@ -124,7 +130,10 @@ enum CastDER {
                 throw CastDERError.malformed
             }
             length = 0
-            for _ in 0..<count { length = (length << 8) | Int(bytes[offset]); offset += 1 }
+            for _ in 0..<count {
+                length = (length << 8) | Int(bytes[offset])
+                offset += 1
+            }
             guard length >= 128 else { throw CastDERError.malformed }
         }
         guard length <= end - offset else { throw CastDERError.malformed }
@@ -137,7 +146,9 @@ enum CastDER {
             }
             if tag == 0x31 {
                 for pair in zip(children, children.dropFirst()) {
-                    guard !pair.1.encoded.lexicographicallyPrecedes(pair.0.encoded) else { throw CastDERError.malformed }
+                    guard !pair.1.encoded.lexicographicallyPrecedes(pair.0.encoded) else {
+                        throw CastDERError.malformed
+                    }
                 }
             }
         } else {
@@ -151,7 +162,8 @@ enum CastDER {
             case 0x02:
                 guard !value.isEmpty else { throw CastDERError.malformed }
                 if value.count > 1 {
-                    let first = value[value.startIndex], second = value[value.startIndex + 1]
+                    let first = value[value.startIndex]
+                    let second = value[value.startIndex + 1]
                     guard !(first == 0 && second & 0x80 == 0), !(first == 0xff && second & 0x80 != 0) else {
                         throw CastDERError.malformed
                     }

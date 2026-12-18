@@ -63,7 +63,8 @@ actor StemStream {
             try Task.checkCancellation()
             let offset = segmentIndex * StemSegmentPlan.stride
             guard !ended || offset < modelEnd else { break }
-            let requiredEnd = Int((Double(offset + StemSegmentPlan.segmentLength - 1) * rate / 44_100).rounded(.down))
+            let requiredEnd =
+                Int((Double(offset + StemSegmentPlan.segmentLength - 1) * rate / 44_100).rounded(.down))
                 + downsample.inputRadius + 1
             guard ended || inputEnd >= requiredEnd else { break }
             let length = ended ? min(StemSegmentPlan.segmentLength, modelEnd - offset) : StemSegmentPlan.segmentLength
@@ -98,10 +99,11 @@ actor StemStream {
                 segmentIndex: segmentIndex,
                 seconds: Double(elapsed.seconds) + Double(elapsed.attoseconds) / 1e18
             )
-            result.append(StemStreamOutput(
-                offset: origin + emittedEnd,
-                mix: StemMix(sources: stems), timing: timing
-            ))
+            result.append(
+                StemStreamOutput(
+                    offset: origin + emittedEnd,
+                    mix: StemMix(sources: stems), timing: timing
+                ))
             emittedEnd = graphEnd
             segmentIndex += 1
             trimHistory(nextSegment: segmentIndex * StemSegmentPlan.stride)
@@ -129,11 +131,15 @@ private struct StemStreamAccumulator {
 
     mutating func add(_ mix: StemMix, length: Int, weights: [Float]) throws {
         let sources = mix.sources.flatMap { [$0.left, $0.right] }
-        guard sources.allSatisfy({ $0.count == StemSegmentPlan.segmentLength }) else { throw StemStreamError.invalidOutput }
+        guard sources.allSatisfy({ $0.count == StemSegmentPlan.segmentLength }) else {
+            throw StemStreamError.invalidOutput
+        }
         if channels.isEmpty { channels = Array(repeating: [], count: sources.count) }
         guard channels.count == sources.count else { throw StemStreamError.invalidOutput }
         if sums.count < length {
-            for channel in channels.indices { channels[channel].append(contentsOf: repeatElement(0, count: length - sums.count)) }
+            for channel in channels.indices {
+                channels[channel].append(contentsOf: repeatElement(0, count: length - sums.count))
+            }
             sums.append(contentsOf: repeatElement(0, count: length - sums.count))
         }
         for sample in 0..<length { sums[sample] += weights[sample] }

@@ -1,7 +1,8 @@
-import SongbirdModels
 import DesignSystem
 import ServerKit
+import SongbirdModels
 import SwiftUI
+
 #if DEBUG
 import Persistence
 #endif
@@ -62,25 +63,29 @@ struct OnboardingFlow: View {
                         AllstarrIntroView { path.append(.findServer) }
                     case .findServer:
                         FindServerView(trustAttempt: trustAttempt, onFound: foundServer)
-                    case let .accountFeatures(server, allowsInsecureHTTP, customHeaders, trustedCertificates):
+                    case .accountFeatures(
+                        let server, let allowsInsecureHTTP, let customHeaders, let trustedCertificates):
                         AllstarrIntroView(showsPageDots: false) {
-                            path.append(.signIn(
-                                server, allowsInsecureHTTP: allowsInsecureHTTP, customHeaders: customHeaders,
-                                trustedCertificates: trustedCertificates
-                            ))
+                            path.append(
+                                .signIn(
+                                    server, allowsInsecureHTTP: allowsInsecureHTTP, customHeaders: customHeaders,
+                                    trustedCertificates: trustedCertificates
+                                ))
                         }
-                    case let .signIn(server, allowsInsecureHTTP, customHeaders, trustedCertificates):
+                    case .signIn(let server, let allowsInsecureHTTP, let customHeaders, let trustedCertificates):
                         SignInView(
                             server: server.summary, detection: server, allowsInsecureHTTP: allowsInsecureHTTP,
                             customHeaders: customHeaders, trustedCertificates: trustedCertificates,
                             onSignedIn: onFinished
                         ) {
-                            path.append(.quickConnect(
-                                server.summary, allowsInsecureHTTP: allowsInsecureHTTP, customHeaders: customHeaders,
-                                trustedCertificates: trustedCertificates
-                            ))
+                            path.append(
+                                .quickConnect(
+                                    server.summary, allowsInsecureHTTP: allowsInsecureHTTP,
+                                    customHeaders: customHeaders,
+                                    trustedCertificates: trustedCertificates
+                                ))
                         }
-                    case let .quickConnect(server, allowsInsecureHTTP, customHeaders, trustedCertificates):
+                    case .quickConnect(let server, let allowsInsecureHTTP, let customHeaders, let trustedCertificates):
                         QuickConnectView(
                             server: server, allowsInsecureHTTP: allowsInsecureHTTP, customHeaders: customHeaders,
                             trustedCertificates: trustedCertificates, onSignedIn: onFinished
@@ -101,7 +106,8 @@ struct OnboardingFlow: View {
         #if DEBUG
         .task {
             guard UITestSupport.route?.isOnboarding == true,
-                  UITestRouteSession.shared.begin() != nil else { return }
+                UITestRouteSession.shared.begin() != nil
+            else { return }
             UITestRouteSession.shared.applied()
         }
         #endif
@@ -112,15 +118,17 @@ struct OnboardingFlow: View {
         trustedCertificates: ServerTrustPins
     ) {
         if !startsWithIntro, server.kind != .allstarr {
-            path.append(.accountFeatures(
-                server, allowsInsecureHTTP: allowsInsecureHTTP, customHeaders: customHeaders,
-                trustedCertificates: trustedCertificates
-            ))
+            path.append(
+                .accountFeatures(
+                    server, allowsInsecureHTTP: allowsInsecureHTTP, customHeaders: customHeaders,
+                    trustedCertificates: trustedCertificates
+                ))
         } else {
-            path.append(.signIn(
-                server, allowsInsecureHTTP: allowsInsecureHTTP, customHeaders: customHeaders,
-                trustedCertificates: trustedCertificates
-            ))
+            path.append(
+                .signIn(
+                    server, allowsInsecureHTTP: allowsInsecureHTTP, customHeaders: customHeaders,
+                    trustedCertificates: trustedCertificates
+                ))
         }
     }
 }
@@ -130,13 +138,15 @@ extension OnboardingFlow {
     init(debugRoute route: UITestSupport.Route) {
         self.init(startsWithIntro: true)
         let server = DetectedMusicServer(summary: OnboardingSampleData.server, kind: .jellyfin, productName: "Jellyfin")
-        let steps: [Step] = switch route.name {
-        case "onboarding-allstarr": [.allstarrIntro]
-        case "onboarding-server": [.allstarrIntro, .findServer]
-        case "onboarding-signin": [.allstarrIntro, .findServer, .signIn(server)]
-        case "onboarding-quickconnect": [.allstarrIntro, .findServer, .signIn(server), .quickConnect(server.summary)]
-        default: []
-        }
+        let steps: [Step] =
+            switch route.name {
+            case "onboarding-allstarr": [.allstarrIntro]
+            case "onboarding-server": [.allstarrIntro, .findServer]
+            case "onboarding-signin": [.allstarrIntro, .findServer, .signIn(server)]
+            case "onboarding-quickconnect":
+                [.allstarrIntro, .findServer, .signIn(server), .quickConnect(server.summary)]
+            default: []
+            }
         _path = State(initialValue: steps)
     }
 }
@@ -158,10 +168,11 @@ private struct OnboardingPreview<Content: View>: View {
 
     init(@ViewBuilder content: () -> Content) {
         let identity = ClientIdentity(version: "1.0", deviceName: "Preview", deviceId: "onboarding-preview")
-        _accounts = State(initialValue: AccountManager(
-            database: try! .makeInMemory(), tokens: InMemoryTokenStore(), identity: identity,
-            auth: OnboardingPreviewAuth()
-        ))
+        _accounts = State(
+            initialValue: AccountManager(
+                database: try! .makeInMemory(), tokens: InMemoryTokenStore(), identity: identity,
+                auth: OnboardingPreviewAuth()
+            ))
         self.content = content()
     }
 
@@ -244,13 +255,15 @@ private struct OnboardingPreviewAuth: ServerAuthenticating {
 
 #Preview("Sign in · Not secure") {
     OnboardingPreview {
-        SignInView(server: OnboardingSampleData.insecureServer, allowsInsecureHTTP: true, onSignedIn: {}, onQuickConnect: {})
+        SignInView(
+            server: OnboardingSampleData.insecureServer, allowsInsecureHTTP: true, onSignedIn: {}, onQuickConnect: {})
     }
 }
 
 #Preview("Sign in · Not secure · Accessibility") {
     OnboardingPreview {
-        SignInView(server: OnboardingSampleData.insecureServer, allowsInsecureHTTP: true, onSignedIn: {}, onQuickConnect: {})
+        SignInView(
+            server: OnboardingSampleData.insecureServer, allowsInsecureHTTP: true, onSignedIn: {}, onQuickConnect: {})
     }
     .dynamicTypeSize(.accessibility5)
 }

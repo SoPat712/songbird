@@ -1,13 +1,14 @@
-import SongbirdModels
 import Foundation
 import GRDB
 import HTTPTypes
 import OpenAPIRuntime
 import OpenAPIURLSession
 import Persistence
-@testable import ServerKit
+import SongbirdModels
 import Synchronization
 import Testing
+
+@testable import ServerKit
 
 @Suite(.patientLimit)
 struct JellyfinReadSharingTests {
@@ -76,9 +77,11 @@ struct JellyfinReadSharingTests {
         let server = LibraryReadServer()
         let reads = JellyfinReadCache()
         _ = try await server.library(reads: reads).playlists()
-        let other = JellyfinLibrary(connection: JellyfinConnection(
-            baseURL: server.session.address, authorization: "other-authorization", deviceId: "device", userId: "listener", isAllstarr: false
-        ), transport: server.transport, reads: reads)
+        let other = JellyfinLibrary(
+            connection: JellyfinConnection(
+                baseURL: server.session.address, authorization: "other-authorization", deviceId: "device",
+                userId: "listener", isAllstarr: false
+            ), transport: server.transport, reads: reads)
         _ = try await other.playlists()
         #expect(await server.replies.requests(at: "/Items").count == 2)
     }
@@ -210,7 +213,8 @@ struct JellyfinReadSharingTests {
         let summary = try await ServerProbe(session: server.session.session).firstReachable([server.session.address])
         let account = try await accounts.addAccount(
             server: summary,
-            result: SignInResult(serverId: "server", userId: "listener", userName: "Listener", accessToken: "test-token")
+            result: SignInResult(
+                serverId: "server", userId: "listener", userName: "Listener", accessToken: "test-token")
         )
         #expect(accounts.currentAccountId == account.id)
         #expect(accounts.currentReachability == .reachable)
@@ -248,13 +252,17 @@ private final class LibraryReadServer: Sendable {
     }
 
     func library(reads: JellyfinReadCache, isAllstarr: Bool = false) -> JellyfinLibrary {
-        JellyfinLibrary(connection: JellyfinConnection(
-            baseURL: session.address, authorization: "test-authorization", deviceId: "device", userId: "listener", isAllstarr: isAllstarr
-        ), transport: transport, reads: reads)
+        JellyfinLibrary(
+            connection: JellyfinConnection(
+                baseURL: session.address, authorization: "test-authorization", deviceId: "device", userId: "listener",
+                isAllstarr: isAllstarr
+            ), transport: transport, reads: reads)
     }
 
     func account(userId: String = "listener", createdAt: Date = .now) -> Account {
-        Account(serverId: "server", serverName: "Home", userId: userId, userName: userId, addresses: [session.address], createdAt: createdAt)
+        Account(
+            serverId: "server", serverName: "Home", userId: userId, userName: userId, addresses: [session.address],
+            createdAt: createdAt)
     }
 
     @MainActor
@@ -337,15 +345,17 @@ private actor LibraryReadReplies {
             default:
                 let types = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?
                     .first { $0.name.lowercased() == "includeitemtypes" }?.value
-                json = types == "Playlist"
+                json =
+                    types == "Playlist"
                     ? #"{"Items":[{"Id":"playlist","Name":"Playlist \#(revision)","Type":"Playlist","ChildCount":1}],"TotalRecordCount":1}"#
                     : #"{"Items":[],"TotalRecordCount":0}"#
             }
         }
         if holding.contains(path) { await withCheckedContinuation { held[path, default: []].append($0) } }
-        let response = try #require(HTTPURLResponse(
-            url: url, statusCode: status, httpVersion: nil, headerFields: ["Content-Type": "application/json"]
-        ))
+        let response = try #require(
+            HTTPURLResponse(
+                url: url, statusCode: status, httpVersion: nil, headerFields: ["Content-Type": "application/json"]
+            ))
         return (response, Data(json.utf8))
     }
 }

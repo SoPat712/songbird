@@ -1,8 +1,9 @@
-import AudioToolbox
 import AVFAudio
+import AudioToolbox
 import Foundation
-@testable import PlaybackEngine
 import Testing
+
+@testable import PlaybackEngine
 
 @Suite(.patientLimit)
 struct SeekingTests {
@@ -38,9 +39,10 @@ struct SeekingTests {
             #expect(source.position == target + Int64(buffer.frameLength))
 
             let offsets = RangeServer.requestedOffsets(path)
-            #expect(offsets.contains {
-                $0 > 0 && Int64($0) <= bytePosition && bytePosition - Int64($0) <= 32 * 1024
-            }, "a range should start within 32 KB before the target frame: \(offsets)")
+            #expect(
+                offsets.contains {
+                    $0 > 0 && Int64($0) <= bytePosition && bytePosition - Int64($0) <= 32 * 1024
+                }, "a range should start within 32 KB before the target frame: \(offsets)")
             #expect(cache.downloadedCount < Int64(data.count))
 
             if codec == .mp3 {
@@ -134,10 +136,11 @@ struct SeekingTests {
 
     @Test func mp3MetadataAccountsForTheTagFrameAndGaplessTrim() throws {
         let data = try encodedTone(.mp3)
-        let index = try #require(try MP3SeekIndex.parse(
-            source: MemoryBytes([UInt8](data)), fileLength: Int64(data.count),
-            playableLength: Int64(StreamDecoderTests.frameCount)
-        ))
+        let index = try #require(
+            try MP3SeekIndex.parse(
+                source: MemoryBytes([UInt8](data)), fileLength: Int64(data.count),
+                playableLength: Int64(StreamDecoderTests.frameCount)
+            ))
         #expect(index.audioStart == 1044)
         #expect(index.samplesPerFrame == 1152)
         #expect(index.encoderDelay == 576)
@@ -161,9 +164,10 @@ struct SeekingTests {
             bytes.replaceSubrange(52..<88, with: tag)
         }
         let source = MemoryBytes(bytes)
-        let index = try #require(try MP3SeekIndex.parse(
-            source: source, fileLength: Int64(bytes.count), playableLength: Int64(StreamDecoderTests.frameCount)
-        ))
+        let index = try #require(
+            try MP3SeekIndex.parse(
+                source: source, fileLength: Int64(bytes.count), playableLength: Int64(StreamDecoderTests.frameCount)
+            ))
         let target = Int64(StreamDecoderTests.frameCount) * 4 / 5
         let jump = try index.jump(to: target, source: source)
         #expect(index.isVariableBitRate)
@@ -175,14 +179,16 @@ struct SeekingTests {
 
     @Test func id3v24FooterIsSkippedBeforeTheFirstMPEGFrame() throws {
         let audio = [UInt8](try encodedTone(.mp3))
-        let tag: [UInt8] = [0x49, 0x44, 0x33, 4, 0, 0x10, 0, 0, 0, 12]
+        let tag: [UInt8] =
+            [0x49, 0x44, 0x33, 4, 0, 0x10, 0, 0, 0, 12]
             + [UInt8](repeating: 0, count: 12)
             + [0x33, 0x44, 0x49, 4, 0, 0x10, 0, 0, 0, 12]
         let bytes = tag + audio
-        let index = try #require(try MP3SeekIndex.parse(
-            source: MemoryBytes(bytes), fileLength: Int64(bytes.count),
-            playableLength: Int64(StreamDecoderTests.frameCount)
-        ))
+        let index = try #require(
+            try MP3SeekIndex.parse(
+                source: MemoryBytes(bytes), fileLength: Int64(bytes.count),
+                playableLength: Int64(StreamDecoderTests.frameCount)
+            ))
         #expect(index.audioStart == Int64(tag.count + 1044))
         #expect(index.encoderDelay == 576)
     }
@@ -230,9 +236,10 @@ struct SeekingTests {
         #expect(buffer.frameLength >= 64)
         guard buffer.frameLength >= 64, let channels = buffer.floatChannelData else { return }
         for channel in 0..<2 {
-            let worst = (0..<64).map {
-                abs(channels[channel][$0] - StreamDecoderTests.tone(frame: Int(frame) + $0, channel: channel))
-            }.max() ?? 1
+            let worst =
+                (0..<64).map {
+                    abs(channels[channel][$0] - StreamDecoderTests.tone(frame: Int(frame) + $0, channel: channel))
+                }.max() ?? 1
             #expect(worst < tolerance, "channel \(channel) differs by \(worst) at frame \(frame)")
         }
     }
@@ -241,16 +248,18 @@ struct SeekingTests {
         let bytes = [UInt8](data)
         let source = MemoryBytes(bytes)
         if codec == .mp3 {
-            let index = try #require(try MP3SeekIndex.parse(
-                source: source, fileLength: Int64(bytes.count), playableLength: Int64(StreamDecoderTests.frameCount)
-            ))
+            let index = try #require(
+                try MP3SeekIndex.parse(
+                    source: source, fileLength: Int64(bytes.count), playableLength: Int64(StreamDecoderTests.frameCount)
+                ))
             return index.byteOffset(for: frame)
         }
         let index = try #require(try FLACSeekIndex.parse(source: source, fileLength: Int64(bytes.count)))
         var best: (sample: Int64, offset: Int64)?
         for offset in Int(index.audioStart)..<(bytes.count - 5) where bytes[offset] == 0xff {
             if let header = index.frameHeader(bytes, at: offset), header.sample <= frame,
-               header.sample >= (best?.sample ?? -1) {
+                header.sample >= (best?.sample ?? -1)
+            {
                 best = (header.sample, Int64(offset))
             }
         }

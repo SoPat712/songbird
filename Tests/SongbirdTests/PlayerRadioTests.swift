@@ -1,8 +1,9 @@
-import SongbirdModels
 import Foundation
+import SongbirdModels
+import Testing
+
 @testable import PlaybackEngine
 @testable import Player
-import Testing
 
 @Suite(.patientLimit)
 @MainActor
@@ -15,9 +16,11 @@ struct PlayerRadioTests {
         let seed = track("Seed")
         let mix = [track("First"), track("Second")]
         let recommendations = PlayerTestSimilarTracks(result: [mix[0], seed, mix[0], mix[1]])
-        let fixture = try PlayerRegressionFixture(tracks: [seed] + mix, similar: {
-            try await recommendations.tracks(to: $0, limit: $1)
-        })
+        let fixture = try PlayerRegressionFixture(
+            tracks: [seed] + mix,
+            similar: {
+                try await recommendations.tracks(to: $0, limit: $1)
+            })
         defer { fixture.cleanUp() }
         fixture.controller.play([mix[0]])
         fixture.controller.playLast([track("Previously queued")])
@@ -37,9 +40,11 @@ struct PlayerRadioTests {
     @Test func artistRadioUsesTheArtistIdAndStartsWithTheMix() async throws {
         let mix = [track("First"), track("Second")]
         let recommendations = PlayerTestSimilarTracks(result: mix)
-        let fixture = try PlayerRegressionFixture(tracks: mix, similar: {
-            try await recommendations.tracks(to: $0, limit: $1)
-        })
+        let fixture = try PlayerRegressionFixture(
+            tracks: mix,
+            similar: {
+                try await recommendations.tracks(to: $0, limit: $1)
+            })
         defer { fixture.cleanUp() }
         fixture.controller.startRadio(artist: ArtistSummary(id: "artist-id", name: "Artist"))
         try await playerEventually { fixture.controller.queue.context?.title == "Artist Radio" }
@@ -53,9 +58,11 @@ struct PlayerRadioTests {
             let seed = track("Seed")
             let replacement = track("Replacement")
             let recommendations = PlayerTestSimilarTracks(result: [track("Mix")], suspended: true, fails: fails)
-            let fixture = try PlayerRegressionFixture(tracks: [seed, replacement], similar: {
-                try await recommendations.tracks(to: $0, limit: $1)
-            })
+            let fixture = try PlayerRegressionFixture(
+                tracks: [seed, replacement],
+                similar: {
+                    try await recommendations.tracks(to: $0, limit: $1)
+                })
             defer { fixture.cleanUp() }
             fixture.controller.startRadio(from: seed)
             try await playerEventually { await recommendations.requests.count == 1 }
@@ -100,6 +107,7 @@ struct PlayerRadioTests {
 
     private func radioRequest(in controller: PlayerController) throws -> Task<Void, Never> {
         // Retain the request before cancellation clears it, then await the controller's entire task.
-        try #require(Mirror(reflecting: controller).children.first { $0.label == "radioTask" }?.value as? Task<Void, Never>)
+        try #require(
+            Mirror(reflecting: controller).children.first { $0.label == "radioTask" }?.value as? Task<Void, Never>)
     }
 }

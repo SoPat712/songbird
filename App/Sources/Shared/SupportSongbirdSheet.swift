@@ -47,7 +47,11 @@ struct SupportSongbirdSheet: View {
             .padding(.top, 30)
             .padding(.bottom, 12)
             .phoneLandscapeReadingWidth()
-            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { contentHeight = $0 }
+            .onGeometryChange(for: CGFloat.self) {
+                $0.size.height
+            } action: {
+                contentHeight = $0
+            }
         }
         .scrollIndicators(.hidden)
         .scrollBounceBehavior(.basedOnSize)
@@ -59,7 +63,9 @@ struct SupportSongbirdSheet: View {
         // plain glass turned grey over a dark page (it had lost Songbird's styling).
         // It now wears the song's colors, as the Settings sheet does.
         .settingsSheetTheme()
-        .presentationDetents(dynamicTypeSize.isAccessibilitySize || isPhoneLandscape ? [.large] : [.height(contentHeight)])
+        .presentationDetents(
+            dynamicTypeSize.isAccessibilitySize || isPhoneLandscape ? [.large] : [.height(contentHeight)]
+        )
         .presentationDragIndicator(.visible)
     }
 
@@ -73,7 +79,8 @@ struct SupportSongbirdSheet: View {
     }
 
     private var tiers: some View {
-        let layout = dynamicTypeSize.isAccessibilitySize
+        let layout =
+            dynamicTypeSize.isAccessibilitySize
             ? AnyLayout(VStackLayout(spacing: 8))
             : AnyLayout(HStackLayout(spacing: 8))
 
@@ -86,7 +93,8 @@ struct SupportSongbirdSheet: View {
 
     private func tipTile(_ tier: TipTier) -> some View {
         let selected = selectedTier == tier
-        let layout = dynamicTypeSize.isAccessibilitySize
+        let layout =
+            dynamicTypeSize.isAccessibilitySize
             ? AnyLayout(HStackLayout(spacing: 8))
             : AnyLayout(VStackLayout(spacing: 4))
 
@@ -112,7 +120,9 @@ struct SupportSongbirdSheet: View {
             .padding(.horizontal, 8)
             .padding(.vertical, 14)
             .frame(maxWidth: .infinity, minHeight: dynamicTypeSize.isAccessibilitySize ? 64 : 96)
-            .background(SongbirdColor.accent.opacity(selected ? 0.16 : 0), in: .rect(cornerRadius: SongbirdRadius.control))
+            .background(
+                SongbirdColor.accent.opacity(selected ? 0.16 : 0), in: .rect(cornerRadius: SongbirdRadius.control)
+            )
             .contentShape(.rect(cornerRadius: SongbirdRadius.control))
         }
         .buttonStyle(.plain)

@@ -1,6 +1,6 @@
-import SongbirdModels
 import Foundation
 import GRDB
+import SongbirdModels
 
 private struct ItemFactsRecord: Codable, FetchableRecord, PersistableRecord {
     static var databaseTableName: String { "itemFacts" }
@@ -47,10 +47,10 @@ private struct ItemFactsRecord: Codable, FetchableRecord, PersistableRecord {
     }
 }
 
-public extension AppDatabase {
+extension AppDatabase {
     /// Restores an account's row display facts, from oldest to most recently saved.
     /// Fields beyond source, provider, and explicit metadata have safe empty defaults.
-    func itemFacts(accountId: UUID) async throws -> [ItemFacts] {
+    public func itemFacts(accountId: UUID) async throws -> [ItemFacts] {
         try await writer.read { db in
             try ItemFactsRecord
                 .filter(Column("accountId") == accountId)
@@ -62,22 +62,24 @@ public extension AppDatabase {
 
     /// Saves row display facts and removes specified ids atomically, keeping the latest 2,048.
     /// A deleted account is ignored; only source, provider, and explicit metadata are retained.
-    func saveItemFacts(_ facts: [ItemFacts], accountId: UUID, removing ids: [String] = []) async throws {
+    public func saveItemFacts(_ facts: [ItemFacts], accountId: UUID, removing ids: [String] = []) async throws {
         guard !facts.isEmpty || !ids.isEmpty else { return }
         try await writer.write { db in
             guard try Int.fetchOne(db, sql: "SELECT 1 FROM account WHERE id = ?", arguments: [accountId]) != nil else {
                 return
             }
             for id in ids {
-                _ = try ItemFactsRecord
+                _ =
+                    try ItemFactsRecord
                     .filter(Column("accountId") == accountId && Column("id") == id)
                     .deleteAll(db)
             }
-            var accessOrder = try Int64.fetchOne(
-                db,
-                sql: "SELECT COALESCE(MAX(accessOrder), 0) FROM itemFacts WHERE accountId = ?",
-                arguments: [accountId]
-            ) ?? 0
+            var accessOrder =
+                try Int64.fetchOne(
+                    db,
+                    sql: "SELECT COALESCE(MAX(accessOrder), 0) FROM itemFacts WHERE accountId = ?",
+                    arguments: [accountId]
+                ) ?? 0
             for fact in facts {
                 accessOrder += 1
                 try ItemFactsRecord(fact, accountId: accountId, accessOrder: accessOrder).save(db)
@@ -96,7 +98,7 @@ public extension AppDatabase {
     }
 
     /// Removes selected row display facts, or all of an account's facts when ids are nil.
-    func deleteItemFacts(accountId: UUID, ids: [String]? = nil) async throws {
+    public func deleteItemFacts(accountId: UUID, ids: [String]? = nil) async throws {
         if let ids, ids.isEmpty { return }
         try await writer.write { db in
             let request = ItemFactsRecord.filter(Column("accountId") == accountId)

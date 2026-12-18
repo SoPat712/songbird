@@ -44,7 +44,9 @@ struct SweepText: View {
     private var sweepText: Text {
         line.pieces.reduce(Text(verbatim: "")) { text, piece in
             var word = Text(verbatim: piece.text)
-            if let start = piece.start, let end = piece.end { word = word.customAttribute(WordSweep(start: start, end: end)) }
+            if let start = piece.start, let end = piece.end {
+                word = word.customAttribute(WordSweep(start: start, end: end))
+            }
             // Interpolated text keeps each piece's attribute for the renderer.
             return Text("\(text)\(word)")
         }
@@ -65,10 +67,11 @@ private struct SweepRenderer: TextRenderer {
     let reduceMotion: Bool
 
     /// White to clear along a smoothstep, so the feather has no visible start or end.
-    private static let feather = Gradient(stops: (0...6).map { step in
-        let x = Double(step) / 6
-        return Gradient.Stop(color: .white.opacity(1 - x * x * (3 - 2 * x)), location: x)
-    })
+    private static let feather = Gradient(
+        stops: (0...6).map { step in
+            let x = Double(step) / 6
+            return Gradient.Stop(color: .white.opacity(1 - x * x * (3 - 2 * x)), location: x)
+        })
 
     func draw(layout: Text.Layout, in context: inout GraphicsContext) {
         var segments: [LyricsSweepSegment] = []
@@ -77,17 +80,19 @@ private struct SweepRenderer: TextRenderer {
             for run in line {
                 let runWidth = Double(run.typographicBounds.rect.width)
                 if let sweep = run[WordSweep.self], sweep.end >= sweep.start {
-                    segments.append(LyricsSweepSegment(
-                        start: sweep.start, end: sweep.end, lowerBound: width, upperBound: width + runWidth
-                    ))
+                    segments.append(
+                        LyricsSweepSegment(
+                            start: sweep.start, end: sweep.end, lowerBound: width, upperBound: width + runWidth
+                        ))
                 }
                 width += runWidth
             }
         }
-        let brightEdge = CGFloat(LyricsSoftMotion.smoothedBrightEdge(
-            at: position, segments: segments, lineWidth: width, edgeWidth: Double(edge),
-            window: LyricsStyle.softSweepSmoothing
-        ))
+        let brightEdge = CGFloat(
+            LyricsSoftMotion.smoothedBrightEdge(
+                at: position, segments: segments, lineWidth: width, edgeWidth: Double(edge),
+                window: LyricsStyle.softSweepSmoothing
+            ))
         var advance: CGFloat = 0
         for line in layout {
             for run in line {
@@ -106,11 +111,13 @@ private struct SweepRenderer: TextRenderer {
                         let lit = rect.minX + brightEdge - runAdvance
                         guard lit > rect.minX - edge else { return }
                         filled.clipToLayer { mask in
-                            mask.fill(Path(rect.insetBy(dx: -edge, dy: -rect.height)), with: .linearGradient(
-                                Self.feather,
-                                startPoint: CGPoint(x: lit, y: rect.midY),
-                                endPoint: CGPoint(x: lit + edge, y: rect.midY)
-                            ))
+                            mask.fill(
+                                Path(rect.insetBy(dx: -edge, dy: -rect.height)),
+                                with: .linearGradient(
+                                    Self.feather,
+                                    startPoint: CGPoint(x: lit, y: rect.midY),
+                                    endPoint: CGPoint(x: lit + edge, y: rect.midY)
+                                ))
                         }
                     }
                     filled.draw(run, options: .disablesSubpixelQuantization)

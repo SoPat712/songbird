@@ -13,8 +13,10 @@ struct DebugLyricsLayerSpike: View {
 
     var body: some View {
         GeometryReader { geometry in
-            LyricsLayerSpikeRepresentable(lines: lyrics.lines.map(\.text), columnWidth: max(1, geometry.size.width - 48))
-                .padding(.horizontal, 24)
+            LyricsLayerSpikeRepresentable(
+                lines: lyrics.lines.map(\.text), columnWidth: max(1, geometry.size.width - 48)
+            )
+            .padding(.horizontal, 24)
         }
         .background(Color(red: 0.32, green: 0.05, blue: 0.16).ignoresSafeArea())
         .onAppear { DebugHitchProbe.startIfRequested() }
@@ -107,7 +109,8 @@ final class LyricsLayerSpikeView: UIView {
             // Blurred copies don't need full resolution.
             renderer.scale = level == 0 ? scale : max(1, scale / 2)
             guard let image = renderer.cgImage else { continue }
-            let size = CGSize(width: CGFloat(image.width) / renderer.scale, height: CGFloat(image.height) / renderer.scale)
+            let size = CGSize(
+                width: CGFloat(image.width) / renderer.scale, height: CGFloat(image.height) / renderer.scale)
             let sublayer = CALayer()
             sublayer.contents = image
             sublayer.contentsScale = renderer.scale
@@ -182,7 +185,8 @@ final class LyricsLayerSpikeView: UIView {
                 spring.stiffness = stiffness
                 spring.damping = damping
                 spring.duration = spring.settlingDuration
-                spring.beginTime = now + LyricsLineTransition.delay(forRow: row, currentRow: index, firstVisibleRow: firstVisible)
+                spring.beginTime =
+                    now + LyricsLineTransition.delay(forRow: row, currentRow: index, firstVisibleRow: firstVisible)
                 spring.fillMode = .backwards
                 rows[row].container.add(spring, forKey: nil)
             }
@@ -201,7 +205,9 @@ final class LyricsLayerSpikeView: UIView {
         let container = rows[row].container
         set(container, key: "opacity", to: opacity, duration: 0.25, animated: animated)
         for (index, sublayer) in rows[row].levels.enumerated() {
-            set(sublayer, key: "opacity", to: index == level ? 1 : 0, duration: LyricsLineTransition.duration, animated: animated)
+            set(
+                sublayer, key: "opacity", to: index == level ? 1 : 0, duration: LyricsLineTransition.duration,
+                animated: animated)
         }
         let transform = CATransform3DMakeScale(scale, scale, 1)
         if animated, !CATransform3DEqualToTransform(container.transform, transform) {
@@ -229,8 +235,8 @@ final class LyricsLayerSpikeView: UIView {
     }
 }
 
-private extension CATransaction {
-    static func performWithoutAnimation(_ body: () -> Void) {
+extension CATransaction {
+    fileprivate static func performWithoutAnimation(_ body: () -> Void) {
         begin()
         setDisableActions(true)
         body()

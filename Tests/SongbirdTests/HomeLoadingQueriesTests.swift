@@ -90,7 +90,8 @@ struct HomeLoadingQueriesTests {
             if try homeLoadingQuery(request)["ids"] != nil {
                 return #"{"Items":[{"Id":"album","Type":"MusicAlbum","Name":"Album"}]}"#
             }
-            return #"{"Items":[{"Id":"song","Type":"Audio","Name":"Song","AlbumId":"album","UserData":{"LastPlayedDate":"2026-11-02T12:00:00Z"}}]}"#
+            return
+                #"{"Items":[{"Id":"song","Type":"Audio","Name":"Song","AlbumId":"album","UserData":{"LastPlayedDate":"2026-11-02T12:00:00Z"}}]}"#
         }
         let sections = try await homeLoadingLibrary(transport).widgetRecentSections()
         #expect(sections.jumpBackIn.map(\.id) == ["album-album"])
@@ -105,10 +106,11 @@ struct HomeLoadingQueriesTests {
 }
 
 private func homeLoadingLibrary(_ transport: HomeLoadingTransport) -> JellyfinLibrary {
-    JellyfinLibrary(connection: JellyfinConnection(
-        baseURL: URL(string: "https://music.example/jellyfin")!,
-        authorization: "test-authorization", deviceId: "device", userId: "listener", isAllstarr: false
-    ), transport: transport)
+    JellyfinLibrary(
+        connection: JellyfinConnection(
+            baseURL: URL(string: "https://music.example/jellyfin")!,
+            authorization: "test-authorization", deviceId: "device", userId: "listener", isAllstarr: false
+        ), transport: transport)
 }
 
 private func homeLoadingQuery(_ request: HTTPRequest) throws -> [String: String] {
@@ -131,7 +133,9 @@ private actor HomeLoadingTransport: ClientTransport {
         self.reply = reply
     }
 
-    func send(_ request: HTTPRequest, body: HTTPBody?, baseURL: URL, operationID: String) async throws -> (HTTPResponse, HTTPBody?) {
+    func send(
+        _ request: HTTPRequest, body: HTTPBody?, baseURL: URL, operationID: String
+    ) async throws -> (HTTPResponse, HTTPBody?) {
         #expect(operationID == "GetItems")
         requests.append(request)
         var response = HTTPResponse(status: .ok)

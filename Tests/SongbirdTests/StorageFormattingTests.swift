@@ -1,5 +1,5 @@
-import SongbirdModels
 import Foundation
+import SongbirdModels
 import Testing
 
 struct StorageFormattingTests {
@@ -19,15 +19,18 @@ struct StorageFormattingTests {
         #expect(StorageBar(parts: [], freeBytes: 0, capacityBytes: 0).fraction(10) == 0)
         // Free space the system reports above capacity never makes other apps negative.
         #expect(StorageBar(parts: [], freeBytes: 200, capacityBytes: 100).otherBytes == 0)
-        let spoken = StorageBar(parts: Array(bar.parts.prefix(2)), freeBytes: bar.freeBytes, capacityBytes: bar.capacityBytes)
+        let spoken = StorageBar(
+            parts: Array(bar.parts.prefix(2)), freeBytes: bar.freeBytes, capacityBytes: bar.capacityBytes)
         #expect(spaced(spoken.accessibilityValue) == "12 GB Downloads, 2 GB Song cache, 28 GB other apps, 86 GB free")
     }
 
     @Test func limitsReadLikeTheirSizes() {
-        #expect(SongCacheLimit.allCases.map { spaced(StorageSettingsFormatting.limit($0)) }
-            == ["Off", "500 MB", "1 GB", "2 GB", "5 GB", "10 GB"])
-        #expect(CoverCacheLimit.allCases.map { spaced(StorageSettingsFormatting.limit($0)) }
-            == ["150 MB", "300 MB", "500 MB", "1 GB"])
+        #expect(
+            SongCacheLimit.allCases.map { spaced(StorageSettingsFormatting.limit($0)) }
+                == ["Off", "500 MB", "1 GB", "2 GB", "5 GB", "10 GB"])
+        #expect(
+            CoverCacheLimit.allCases.map { spaced(StorageSettingsFormatting.limit($0)) }
+                == ["150 MB", "300 MB", "500 MB", "1 GB"])
     }
 
     @Test func clearingConfirmsWithTheTotal() {

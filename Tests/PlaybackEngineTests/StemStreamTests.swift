@@ -1,7 +1,8 @@
 import CoreML
 import Foundation
-@testable import PlaybackEngine
 import Testing
+
+@testable import PlaybackEngine
 
 struct StemStreamTests {
     @Test func onlyThePrefixBeforeTheNextStrideIsFinal() async throws {
@@ -67,15 +68,21 @@ struct StemStreamTests {
         #expect(10 * log10(residual / signal) < -50)
     }
 
-    @Test(.enabled(if: StemStreamTests.modelURL != nil, "Set STEMS_MODEL_PATH to compare the streaming and whole-input grids."))
+    @Test(
+        .enabled(
+            if: StemStreamTests.modelURL != nil, "Set STEMS_MODEL_PATH to compare the streaming and whole-input grids.")
+    )
     func streamingMatchesWholeInputSeparation() async throws {
         let source = try #require(Self.modelURL)
         let directory = FileManager.default.temporaryDirectory.appending(path: "Streaming stems \(UUID().uuidString)")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
         let compiled: URL
-        if source.pathExtension == "mlmodelc" { compiled = source }
-        else { compiled = try await MLModel.compileModel(at: source) }
+        if source.pathExtension == "mlmodelc" {
+            compiled = source
+        } else {
+            compiled = try await MLModel.compileModel(at: source)
+        }
         defer { if compiled != source { try? FileManager.default.removeItem(at: compiled) } }
         let model = directory.appending(path: "HTDemucsCore.mlmodelc")
         try FileManager.default.copyItem(at: compiled, to: model)
@@ -84,7 +91,9 @@ struct StemStreamTests {
         let left = (0..<count).map { Float(0.2 * sin(2 * Double.pi * 220 * Double($0) / 44_100)) }
         let right = (0..<count).map { Float(0.1 * sin(2 * Double.pi * 997 * Double($0) / 44_100 + 0.3)) }
         let expected = try await separator.separate(left: left, right: right)
-        let stream = StemStream(sampleRate: 44_100) { try await separator.separateSegment(left: $0.left, right: $0.right) }
+        let stream = StemStream(sampleRate: 44_100) {
+            try await separator.separateSegment(left: $0.left, right: $0.right)
+        }
         var outputs: [StemStreamOutput] = []
         for offset in Swift.stride(from: 0, to: count, by: 8_191) {
             let end = min(count, offset + 8_191)
@@ -112,7 +121,9 @@ struct StemStreamTests {
     private static var modelURL: URL? {
         guard let path = ProcessInfo.processInfo.environment["STEMS_MODEL_PATH"], !path.isEmpty else { return nil }
         let url = URL(filePath: path)
-        guard ["mlpackage", "mlmodelc"].contains(url.pathExtension), FileManager.default.fileExists(atPath: url.path(percentEncoded: false)) else { return nil }
+        guard ["mlpackage", "mlmodelc"].contains(url.pathExtension),
+            FileManager.default.fileExists(atPath: url.path(percentEncoded: false))
+        else { return nil }
         return url
     }
 }
@@ -131,6 +142,8 @@ private actor StemStreamCounter {
 }
 
 func stemStreamIdentity(_ samples: StereoStem) async throws -> StemMix {
-    let zero = StereoStem(left: [Float](repeating: 0, count: samples.left.count), right: [Float](repeating: 0, count: samples.right.count))
+    let zero = StereoStem(
+        left: [Float](repeating: 0, count: samples.left.count), right: [Float](repeating: 0, count: samples.right.count)
+    )
     return StemMix(drums: zero, bass: zero, other: zero, vocals: samples)
 }

@@ -1,11 +1,12 @@
-import SongbirdModels
 import Foundation
 import HTTPTypes
 import Observation
 import OpenAPIRuntime
-@testable import ServerKit
+import SongbirdModels
 import Synchronization
 import Testing
+
+@testable import ServerKit
 
 @MainActor
 struct ItemFactsStoreTests {
@@ -14,9 +15,9 @@ struct ItemFactsStoreTests {
         let transport = ItemFactsStoreTransport { request in
             #expect(request.operationID == "tracksFacts")
             return #"""
-            {"tracks":[{"id":"trk_song","aliases":["song"],"isExternal":false,"saved":false,"keep":{"state":"none"},
-              "lyrics":{"available":false},"playCount":7209,"lastPlayedAt":"2026-11-09T12:00:00.250Z"}],"missing":[]}
-            """#
+                {"tracks":[{"id":"trk_song","aliases":["song"],"isExternal":false,"saved":false,"keep":{"state":"none"},
+                  "lyrics":{"available":false},"playCount":7209,"lastPlayedAt":"2026-11-09T12:00:00.250Z"}],"missing":[]}
+                """#
         }
         let capabilities = AllstarrCapabilities(
             serverVersion: "2", apiVersion: 2, features: ["tracksFacts": true, "playCounts": feature]
@@ -86,7 +87,8 @@ struct ItemFactsStoreTests {
         let transport = ItemFactsStoreTransport { request in
             #expect(request.operationID == "getLyricsSources")
             let selectedID = request.number == 1 ? "lrclib:one" : "lrclib:two"
-            return #"{"sources":[],"chosen":{"sourceId":"\#(selectedID)","layer":"personal"},"revision":{"personal":{"id":"pin","revision":\#(request.number)},"household":null}}"#
+            return
+                #"{"sources":[],"chosen":{"sourceId":"\#(selectedID)","layer":"personal"},"revision":{"personal":{"id":"pin","revision":\#(request.number)},"household":null}}"#
         }
         let capabilities = AllstarrCapabilities(
             serverVersion: "2", apiVersion: 2, features: ["lyricsSources": true]
@@ -156,7 +158,8 @@ struct ItemFactsStoreTests {
             }
             if request.operationID == failingOperation, attempt == 1 { throw URLError(.timedOut) }
             if request.operationID == "getItemMatch" {
-                return #"{"state":"matched","confidence":0.98,"authority":"personal","current":null,"candidates":[],"revision":"match-1"}"#
+                return
+                    #"{"state":"matched","confidence":0.98,"authority":"personal","current":null,"candidates":[],"revision":"match-1"}"#
             }
             #expect(request.operationID == "getLyricsSources")
             return #"{"sources":[],"chosen":null,"revision":{"personal":null,"household":null}}"#
@@ -285,10 +288,11 @@ struct ItemFactsStoreTests {
             userId: shared.userId, isAllstarr: false
         )
         let plain = ItemFactsStore(service: itemFactsStoreService(transport, connection: plainConnection))
-        let unsupported = ItemFactsStore(service: itemFactsStoreService(
-            transport,
-            capabilities: .init(serverVersion: "1", apiVersion: 1, features: [:])
-        ))
+        let unsupported = ItemFactsStore(
+            service: itemFactsStoreService(
+                transport,
+                capabilities: .init(serverVersion: "1", apiVersion: 1, features: [:])
+            ))
         let disabled = ItemFactsStore()
 
         #expect(!disabled.isEnabled && !missing.isEnabled && !plain.isEnabled)
@@ -305,10 +309,12 @@ struct ItemFactsStoreTests {
     func libraryProviderDoesNotChangeSavedOrKeptBehavior(hasProvider: Bool, saved: Bool) async throws {
         let transport = ItemFactsStoreTransport { request in
             #expect(request.operationID == "tracksFacts")
-            let provider = hasProvider
+            let provider =
+                hasProvider
                 ? #"{"id":"jellyfin","name":"Jellyfin","iconUrl":"/allstarr/v1/providers/jellyfin/icon"}"#
                 : "null"
-            return #"{"tracks":[{"id":"trk_song","aliases":["song"],"isExternal":false,"provider":\#(provider),"format":null,"explicit":null,"saved":\#(saved),"keep":{"state":"kept","progress":null},"match":null,"lyrics":{"available":false,"format":null,"source":null}}],"missing":[]}"#
+            return
+                #"{"tracks":[{"id":"trk_song","aliases":["song"],"isExternal":false,"provider":\#(provider),"format":null,"explicit":null,"saved":\#(saved),"keep":{"state":"kept","progress":null},"match":null,"lyrics":{"available":false,"format":null,"source":null}}],"missing":[]}"#
         }
         let library = AllstarrCapabilities.LibrarySource(
             id: "jellyfin", name: "Jellyfin",
@@ -495,7 +501,8 @@ struct ItemFactsStoreTests {
         let capabilities = AllstarrCapabilities(
             serverVersion: "2", apiVersion: 2, features: ["tracksFacts": true]
         )
-        let store = ItemFactsStore(service: itemFactsStoreService(transport, capabilities: capabilities), cacheLimit: 512)
+        let store = ItemFactsStore(
+            service: itemFactsStoreService(transport, capabilities: capabilities), cacheLimit: 512)
         store.setCurrentItem("playing")
         try await waitForState { store.facts(for: "playing") != nil }
         let ids = (0..<300).map { "song-\($0)" }
@@ -625,8 +632,9 @@ private func itemFactsStoreConnection(_ transport: ItemFactsStoreTransport) -> J
 // through its facts server.
 private let itemFactsStoreCapabilities = AllstarrCapabilities(
     serverVersion: "2", apiVersion: 2,
-    features: Dictionary(uniqueKeysWithValues: AllstarrCapabilities.Feature.allCases
-        .filter { !allstarrOwnReaderFeatures.contains($0) || $0 == .tracksFacts }.map { ($0.rawValue, true) })
+    features: Dictionary(
+        uniqueKeysWithValues: AllstarrCapabilities.Feature.allCases
+            .filter { !allstarrOwnReaderFeatures.contains($0) || $0 == .tracksFacts }.map { ($0.rawValue, true) })
 )
 
 private func itemFactsStoreService(
@@ -650,14 +658,14 @@ private func itemFactsStoreResponse(
     let tracks = try ids.enumerated().map { index, id in
         let encodedID = String(decoding: try JSONEncoder().encode(id), as: UTF8.self)
         return #"""
-        {"id":"trk_\#(index)","aliases":[\#(encodedID)],"isExternal":true,"canonicalRecordingId":null,
-         "externalIds":{"isrc":"USABC2600001"},
-         "provider":{"id":"orbit","name":"Orbit","iconUrl":"/allstarr/v1/providers/orbit/icon"},
-         "format":{"container":"flac","codec":"flac","bitDepth":24,"sampleRate":96000,"bitrate":2304000},
-         "explicit":true,"saved":\#(saved),"keep":{"state":"\#(keepState)","progress":\#(progressJSON)},
-         "match":{"state":"matched","confidence":0.98,"authority":"household"},
-         "lyrics":{"available":true,"format":"word","source":"server"}}
-        """#
+            {"id":"trk_\#(index)","aliases":[\#(encodedID)],"isExternal":true,"canonicalRecordingId":null,
+             "externalIds":{"isrc":"USABC2600001"},
+             "provider":{"id":"orbit","name":"Orbit","iconUrl":"/allstarr/v1/providers/orbit/icon"},
+             "format":{"container":"flac","codec":"flac","bitDepth":24,"sampleRate":96000,"bitrate":2304000},
+             "explicit":true,"saved":\#(saved),"keep":{"state":"\#(keepState)","progress":\#(progressJSON)},
+             "match":{"state":"matched","confidence":0.98,"authority":"household"},
+             "lyrics":{"available":true,"format":"word","source":"server"}}
+            """#
     }
     return #"{"tracks":[\#(tracks.joined(separator: ","))],"missing":[]}"#
 }
@@ -742,8 +750,7 @@ private actor ItemFactsStoreTransport: ClientTransport {
         let pending = requestWaiters
         requestWaiters = []
         for (condition, continuation) in pending {
-            if condition(requests) { continuation.resume() }
-            else { requestWaiters.append((condition, continuation)) }
+            if condition(requests) { continuation.resume() } else { requestWaiters.append((condition, continuation)) }
         }
     }
 

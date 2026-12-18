@@ -1,9 +1,10 @@
 import AudioToolbox
 import Foundation
 import PlaybackEngine
-@testable import Player
 import ServerKit
 import Testing
+
+@testable import Player
 
 struct PlaybackFailureCauseTests {
     /// A slow line fails a stream by time, never by an answer: only those failures ask for the song again smaller.
@@ -29,9 +30,10 @@ struct PlaybackFailureCauseTests {
         #expect(PlaybackFailureCause.isServerAnswer(StreamCache.Failure.network("server")))
         #expect(PlaybackFailureCause.isServerAnswer(StreamCache.Failure.network("refused")))
         #expect(PlaybackFailureCause.isServerAnswer(ProgressiveDecoder.Failure.httpStatus(503)))
-        #expect(PlaybackFailureCause.isServerAnswer(
-            PlayerStreamFailure(sessionId: "s", underlying: StreamCache.Failure.httpStatus(502))
-        ))
+        #expect(
+            PlaybackFailureCause.isServerAnswer(
+                PlayerStreamFailure(sessionId: "s", underlying: StreamCache.Failure.httpStatus(502))
+            ))
         #expect(!PlaybackFailureCause.isServerAnswer(StreamCache.Failure.network("stall")))
         #expect(!PlaybackFailureCause.isServerAnswer(ProgressiveDecoder.Failure.timedOut))
         #expect(!PlaybackFailureCause.isServerAnswer(URLError(.notConnectedToInternet)))
@@ -44,7 +46,9 @@ struct PlaybackFailureCauseTests {
     @Test func aHeadThatDoesNotMatchTheRestIsNotASlowLine() {
         #expect(!PlaybackFailureCause.isSlowLine(StreamCache.Failure.headMismatch))
         #expect(PlaybackFailureCause.isHeadMismatch(StreamCache.Failure.headMismatch))
-        #expect(PlaybackFailureCause.isHeadMismatch(PlayerStreamFailure(sessionId: "s", underlying: StreamCache.Failure.headMismatch)))
+        #expect(
+            PlaybackFailureCause.isHeadMismatch(
+                PlayerStreamFailure(sessionId: "s", underlying: StreamCache.Failure.headMismatch)))
         #expect(!PlaybackFailureCause.isHeadMismatch(StreamCache.Failure.network("stall")))
     }
 
@@ -97,7 +101,8 @@ struct PlaybackFailureCauseTests {
         #expect(PlaybackFailureCause(AllstarrServiceError.unavailable) == .connection)
         #expect(PlaybackFailureCause(AllstarrServiceError.notFound) == .song)
         #expect(PlaybackFailureCause(ProgressiveDecoder.Failure.network("The audio stream ended early")) == .connection)
-        let wrapped = NSError(domain: "StreamResolution", code: 1, userInfo: [NSUnderlyingErrorKey: URLError(.timedOut)])
+        let wrapped = NSError(
+            domain: "StreamResolution", code: 1, userInfo: [NSUnderlyingErrorKey: URLError(.timedOut)])
         #expect(PlaybackFailureCause(PlayerStreamFailure(sessionId: "session", underlying: wrapped)) == .connection)
         #expect(PlaybackFailureCause(StreamCache.Failure.noLength) == .song)
         #expect(PlaybackFailureCause(StreamCache.Failure.cancelled) == .song)
@@ -108,7 +113,9 @@ struct PlaybackFailureCauseTests {
         #expect(PlaybackFailureCause.isDecodeFailure(StreamDecoder.Failure.read(-1)))
         #expect(PlaybackFailureCause.isDecodeFailure(ProgressiveDecoder.Failure.decode("Corrupt audio")))
         #expect(!PlaybackFailureCause.isDecodeFailure(StreamDecoder.Failure.open(kAudioFileUnsupportedFileTypeError)))
-        #expect(!PlaybackFailureCause.isDecodeFailure(ProgressiveDecoder.Failure.property(kAudioFormatUnsupportedDataFormatError)))
+        #expect(
+            !PlaybackFailureCause.isDecodeFailure(
+                ProgressiveDecoder.Failure.property(kAudioFormatUnsupportedDataFormatError)))
         #expect(!PlaybackFailureCause.isDecodeFailure(StreamCache.Failure.httpStatus(404)))
         #expect(!PlaybackFailureCause.isDecodeFailure(StreamCache.Failure.noLength))
         #expect(!PlaybackFailureCause.isDecodeFailure(URLError(.timedOut)))
@@ -121,7 +128,8 @@ struct PlaybackFailureCauseTests {
         #expect(PlaybackFailureCause(StreamCache.Failure.network("stall")) == .connection)
         #expect(PlaybackFailureCause(StreamCache.Failure.httpStatus(503)) == .connection)
         #expect(PlaybackFailureCause(ProgressiveDecoder.Failure.timedOut) == .connection)
-        #expect(PlaybackFailureCause(PlayerStreamFailure(sessionId: "s", underlying: URLError(.timedOut))) == .connection)
+        #expect(
+            PlaybackFailureCause(PlayerStreamFailure(sessionId: "s", underlying: URLError(.timedOut))) == .connection)
 
         #expect(PlaybackFailureCause(DownloadPlaybackError.unavailableOffline) == .song)
         #expect(PlaybackFailureCause(StreamCache.Failure.httpStatus(404)) == .song)

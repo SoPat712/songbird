@@ -1,11 +1,11 @@
-import SongbirdModels
 import Casting
 import DesignSystem
-import Observation
 import OSLog
+import Observation
 import Persistence
 import Player
 import ServerKit
+import SongbirdModels
 import SwiftUI
 import UIKit
 
@@ -44,8 +44,11 @@ struct SongbirdApp: App {
                             session.karaokeControls.songDidChange()
                         }
                         .onChange(of: scenePhase, initial: true) { _, phase in
-                            if phase == .active { session.cast.setApplicationActive(true) }
-                            else if phase == .background { session.cast.setApplicationActive(false) }
+                            if phase == .active {
+                                session.cast.setApplicationActive(true)
+                            } else if phase == .background {
+                                session.cast.setApplicationActive(false)
+                            }
                         }
                         .task {
                             #if DEBUG
@@ -133,7 +136,9 @@ private final class AppLaunchModel {
                     session = prepared
                     return
                 } catch {
-                    Self.logger.error("Opening the database failed (attempt \(attempt + 1)): \(String(describing: error), privacy: .public)")
+                    Self.logger.error(
+                        "Opening the database failed (attempt \(attempt + 1)): \(String(describing: error), privacy: .public)"
+                    )
                     loadError = String(describing: error)
                     if attempt < pauses.count { try? await Task.sleep(for: pauses[attempt]) }
                 }
@@ -244,7 +249,7 @@ struct RootView: View {
         let account = accounts.currentAccount
         let artworkAuthorization = ArtworkAuthorization.current(accounts)
         Group {
-        #if DEBUG
+            #if DEBUG
             UITestLaunchGate {
                 if let route = UITestSupport.route, route.isOnboarding {
                     OnboardingFlow(debugRoute: route)
@@ -254,9 +259,9 @@ struct RootView: View {
                     content
                 }
             }
-        #else
+            #else
             content
-        #endif
+            #endif
         }
         .environment(signOut)
         .onChange(of: artworkAuthorization, initial: true) { _, authorization in
@@ -286,7 +291,9 @@ struct RootView: View {
     private var content: some View {
         ZStack {
             Color(.systemBackground).ignoresSafeArea()
-            if accounts.loadFailed || (accounts.isLoaded && accounts.currentAccount == nil && !accounts.accounts.isEmpty) {
+            if accounts.loadFailed
+                || (accounts.isLoaded && accounts.currentAccount == nil && !accounts.accounts.isEmpty)
+            {
                 ContentUnavailableView {
                     Label("Couldn't load accounts", systemImage: "exclamationmark.triangle")
                 } description: {
@@ -321,7 +328,8 @@ struct RootView: View {
         guard !Task.isCancelled else { return }
         #if DEBUG && targetEnvironment(simulator)
         if !didAttemptSubsonicDemo, accounts.isLoaded, accounts.accounts.isEmpty,
-           ProcessInfo.processInfo.arguments.contains("-SongbirdDebugSubsonicDemo") {
+            ProcessInfo.processInfo.arguments.contains("-SongbirdDebugSubsonicDemo")
+        {
             didAttemptSubsonicDemo = true
             subsonicDemoSignIn = Task { await DebugSubsonicDemo.signIn(accounts: accounts) }
         }
@@ -338,9 +346,11 @@ struct RootView: View {
             let connection = accounts.currentMusicConnection
             let reachability = accounts.currentReachability
             let capabilities = accountID.flatMap { accounts.launchCapabilities[$0] }
-            launchSupportsForYou = MusicFeatureVisibility(
-                music: accounts.currentMusicCapabilities ?? connection?.capabilities ?? MusicServerCapabilities(), allstarr: capabilities
-            ).showsForYou
+            launchSupportsForYou =
+                MusicFeatureVisibility(
+                    music: accounts.currentMusicCapabilities ?? connection?.capabilities ?? MusicServerCapabilities(),
+                    allstarr: capabilities
+                ).showsForYou
             await AccountResponseCache.shared.use(accounts)
             await home.prepare(
                 musicConnection: connection,
@@ -361,10 +371,12 @@ struct RootView: View {
                 )
                 async let forYouPreparation: Void = forYou.prepare(
                     connection: connection?.jellyfin,
-                    source: ForYouSourceID(accountID: accountID, connection: connection?.jellyfin, capabilities: capabilities)
+                    source: ForYouSourceID(
+                        accountID: accountID, connection: connection?.jellyfin, capabilities: capabilities)
                 )
                 let downloads = DownloadManager.shared
-                async let downloadActivation: Void = downloads.activate(accountId: accountID, musicConnection: connection)
+                async let downloadActivation: Void = downloads.activate(
+                    accountId: accountID, musicConnection: connection)
                 // Offline rows tell cached songs (which play) from songs that need the server.
                 async let cachedActivation: Void = CachedSongsIndex.shared.activate(accountId: accountID)
                 await libraryPreparation

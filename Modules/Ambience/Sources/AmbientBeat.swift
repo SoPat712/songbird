@@ -155,7 +155,8 @@ final class AmbientBeatResponse {
         let leads = levels != nil ? Self.emphasisTargets(lead: lead) : [0, 0, 0, 0]
         let leadStep = 1 - exp(-elapsed / Self.leadEase)
         for index in emphasis.indices { emphasis[index] += (leads[index] - emphasis[index]) * leadStep }
-        let deep = levels != nil ? min(Self.loudSaturation, max(Self.quietSaturation, Self.saturation(at: loudness))) : 1
+        let deep =
+            levels != nil ? min(Self.loudSaturation, max(Self.quietSaturation, Self.saturation(at: loudness))) : 1
         saturation += (deep - saturation) * (1 - exp(-elapsed / 0.5))
     }
 

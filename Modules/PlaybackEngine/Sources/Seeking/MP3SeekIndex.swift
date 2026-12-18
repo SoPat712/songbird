@@ -35,10 +35,11 @@ struct MP3SeekIndex: Sendable {
         guard fileLength >= 8 else { return nil }
         let searchStart = try id3End(source: source, fileLength: fileLength)
         guard searchStart < fileLength else { return nil }
-        let readCount = Int(min(
-            fileLength - searchStart,
-            Int64(scanLimit + maximumFrameLength + 4)
-        ))
+        let readCount = Int(
+            min(
+                fileLength - searchStart,
+                Int64(scanLimit + maximumFrameLength + 4)
+            ))
         let bytes = try seekingBytes(from: source, offset: searchStart, count: readCount)
         guard let first = firstFrame(in: bytes, before: scanLimit) else { return nil }
         let firstOffset = searchStart + Int64(first.index)
@@ -46,14 +47,16 @@ struct MP3SeekIndex: Sendable {
         let audioIndex = first.index + (metadata == nil ? 0 : first.header.frameLength)
         let audioStart = searchStart + Int64(audioIndex)
         guard let audioHeader = Header(bytes, at: audioIndex),
-              audioHeader.matches(first.header) else {
+            audioHeader.matches(first.header)
+        else {
             throw SeekingFailure.invalidData
         }
 
         var audioEnd = fileLength
         if let byteCount = metadata?.byteCount {
             guard byteCount > Int64(metadata == nil ? 0 : first.header.frameLength),
-                  let declaredEnd = adding(firstOffset, byteCount) else {
+                let declaredEnd = adding(firstOffset, byteCount)
+            else {
                 throw SeekingFailure.invalidData
             }
             audioEnd = min(fileLength, declaredEnd)
@@ -64,8 +67,9 @@ struct MP3SeekIndex: Sendable {
         var inspectionIndex = audioIndex
         var inspectedFrames = 0
         while inspectedFrames < 64,
-              let header = Header(bytes, at: inspectionIndex),
-              header.matches(audioHeader) {
+            let header = Header(bytes, at: inspectionIndex),
+            header.matches(audioHeader)
+        {
             if header.bitrate != audioHeader.bitrate { variableBitRate = true }
             inspectionIndex += header.frameLength
             inspectedFrames += 1
@@ -78,13 +82,16 @@ struct MP3SeekIndex: Sendable {
         let rationalLength = Double(audioHeader.frameLengthNumerator) / Double(audioHeader.sampleRate)
         let fallbackFrames: Int64
         if fallbackSamples > 0 {
-            fallbackFrames = fallbackSamples / audioHeader.samplesPerFrame
+            fallbackFrames =
+                fallbackSamples / audioHeader.samplesPerFrame
                 + (fallbackSamples % audioHeader.samplesPerFrame == 0 ? 0 : 1)
         } else {
-            fallbackFrames = max(1, boundedInteger(
-                Double(audioEnd - audioStart) / rationalLength,
-                limit: Int64.max
-            ))
+            fallbackFrames = max(
+                1,
+                boundedInteger(
+                    Double(audioEnd - audioStart) / rationalLength,
+                    limit: Int64.max
+                ))
         }
         let frameCount = metadata?.frameCount ?? fallbackFrames
         if gapless, delay + padding >= saturatedMultiply(frameCount, audioHeader.samplesPerFrame) {
@@ -131,10 +138,12 @@ struct MP3SeekIndex: Sendable {
         let desired = target - 2
         let center = estimatedOffset(frame: isVariableBitRate ? target : desired)
         let start = max(audioStart, center > Self.scanRadius ? center - Self.scanRadius : 0)
-        let end = min(audioEnd, Self.saturatedAdd(
-            center,
-            Self.scanRadius + Int64(Self.maximumFrameLength) + 4
-        ))
+        let end = min(
+            audioEnd,
+            Self.saturatedAdd(
+                center,
+                Self.scanRadius + Int64(Self.maximumFrameLength) + 4
+            ))
         let bytes = try seekingBytes(from: source, offset: start, count: Int(end - start))
         let frames = pairedFrames(in: bytes, startingAt: start)
         guard !frames.isEmpty else { throw SeekingFailure.frameNotFound }
@@ -149,8 +158,9 @@ struct MP3SeekIndex: Sendable {
                     limit: frameCount - 1
                 )
                 if ordinal <= desired,
-                   best == nil || ordinal > best!.ordinal
-                    || (ordinal == best!.ordinal && frame.offset > best!.frame.offset) {
+                    best == nil || ordinal > best!.ordinal
+                        || (ordinal == best!.ordinal && frame.offset > best!.frame.offset)
+                {
                     best = (frame, ordinal)
                 }
             }
@@ -201,7 +211,8 @@ struct MP3SeekIndex: Sendable {
             let fraction = (lower + (upper - lower) * (percentage - Double(index))) / 256
             position = Double(streamStart) + Double(streamLength) * fraction
         } else {
-            position = Double(audioStart)
+            position =
+                Double(audioStart)
                 + Double(audioEnd - audioStart) * Double(frame) / Double(frameCount)
         }
         return max(audioStart, Self.boundedInteger(position, limit: audioEnd - 1))
@@ -212,10 +223,11 @@ struct MP3SeekIndex: Sendable {
         var result: [Frame] = []
         for index in 0...(bytes.count - 4) {
             guard let header = Header(bytes, at: index), header.matches(format),
-                  isVariableBitRate || header.bitrate == format.bitrate,
-                  let next = Header(bytes, at: index + header.frameLength),
-                  next.matches(header),
-                  isVariableBitRate || next.bitrate == format.bitrate else { continue }
+                isVariableBitRate || header.bitrate == format.bitrate,
+                let next = Header(bytes, at: index + header.frameLength),
+                next.matches(header),
+                isVariableBitRate || next.bitrate == format.bitrate
+            else { continue }
             result.append(Frame(offset: offset + Int64(index), header: header))
         }
         return result
@@ -227,7 +239,8 @@ struct MP3SeekIndex: Sendable {
             return 0
         }
         guard bytes.count == 10, (2...4).contains(bytes[3]), bytes[4] != 0xFF,
-              bytes[6...9].allSatisfy({ $0 < 0x80 }) else {
+            bytes[6...9].allSatisfy({ $0 < 0x80 })
+        else {
             throw SeekingFailure.invalidData
         }
         var size: Int64 = 0
@@ -243,8 +256,9 @@ struct MP3SeekIndex: Sendable {
         guard bytes.count >= 8 else { return nil }
         for index in 0..<min(limit, bytes.count - 3) {
             guard let header = Header(bytes, at: index),
-                  let next = Header(bytes, at: index + header.frameLength),
-                  header.matches(next) else { continue }
+                let next = Header(bytes, at: index + header.frameLength),
+                header.matches(next)
+            else { continue }
             return (index, header)
         }
         return nil
@@ -283,7 +297,8 @@ struct MP3SeekIndex: Sendable {
             let start = try field(100)
             let values = Array(bytes[start..<(start + 100)])
             if values.last! > values.first!,
-               zip(values, values.dropFirst()).allSatisfy({ pair in pair.0 <= pair.1 }) {
+                zip(values, values.dropFirst()).allSatisfy({ pair in pair.0 <= pair.1 })
+            {
                 toc = values
             }
         }
@@ -293,14 +308,18 @@ struct MP3SeekIndex: Sendable {
         var padding: Int64 = 0
         var gapless = false
         if cursor + 24 <= min(bytes.count, frameEnd),
-           Array(bytes[cursor..<(cursor + 4)]) == [0x4C, 0x41, 0x4D, 0x45] {
+            Array(bytes[cursor..<(cursor + 4)]) == [0x4C, 0x41, 0x4D, 0x45]
+        {
             let first = Int64(bytes[cursor + 21])
             let middle = Int64(bytes[cursor + 22])
             let last = Int64(bytes[cursor + 23])
             delay = (first << 4) | (middle >> 4)
             padding = ((middle & 15) << 8) | last
             gapless = delay != 4095 || padding != 4095
-            if !gapless { delay = 0; padding = 0 }
+            if !gapless {
+                delay = 0
+                padding = 0
+            }
         }
         return Metadata(
             variableBitRate: isXing,
@@ -366,7 +385,8 @@ struct MP3SeekIndex: Sendable {
 
         init?(_ bytes: [UInt8], at index: Int) {
             guard index >= 0, index <= bytes.count - 4,
-                  bytes[index] == 0xFF, bytes[index + 1] & 0xE0 == 0xE0 else { return nil }
+                bytes[index] == 0xFF, bytes[index + 1] & 0xE0 == 0xE0
+            else { return nil }
             let version = Int((bytes[index + 1] >> 3) & 3)
             let layer = (bytes[index + 1] >> 1) & 3
             let bitrateIndex = Int(bytes[index + 2] >> 4)
@@ -375,7 +395,8 @@ struct MP3SeekIndex: Sendable {
                 return nil
             }
             let rates = [44_100, 48_000, 32_000]
-            let bitrates = version == 3
+            let bitrates =
+                version == 3
                 ? [0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320]
                 : [0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160]
             self.version = version
@@ -386,11 +407,13 @@ struct MP3SeekIndex: Sendable {
             frameLength = frameLengthNumerator / sampleRate + Int((bytes[index + 2] >> 1) & 1)
             samplesPerFrame = version == 3 ? 1_152 : 576
             crcLength = bytes[index + 1] & 1 == 0 ? 2 : 0
-            sideInfoLength = version == 3
+            sideInfoLength =
+                version == 3
                 ? (channelMode == 3 ? 17 : 32)
                 : (channelMode == 3 ? 9 : 17)
             guard frameLength >= 4 + crcLength + sideInfoLength,
-                  frameLength <= MP3SeekIndex.maximumFrameLength else { return nil }
+                frameLength <= MP3SeekIndex.maximumFrameLength
+            else { return nil }
         }
 
         func matches(_ other: Header) -> Bool {

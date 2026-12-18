@@ -1,6 +1,6 @@
-import SongbirdModels
 import DesignSystem
 import ServerKit
+import SongbirdModels
 import SwiftUI
 
 /// A year's Recap: the year's listening read top to bottom like a story, set against the year before.
@@ -91,7 +91,8 @@ struct ListeningRecapContent: View {
                                 ListeningMessage(
                                     title: String(localized: "No plays in \(String(year))"),
                                     detail: isThisYear
-                                        ? String(localized: "Play some music and your Recap will build as the year goes on.")
+                                        ? String(
+                                            localized: "Play some music and your Recap will build as the year goes on.")
                                         : String(localized: "allstarr didn't count any plays that year."),
                                     symbol: "calendar"
                                 )
@@ -138,9 +139,13 @@ struct ListeningRecapContent: View {
                 .font(.footnote.weight(.semibold))
                 .tracking(0.4)
                 .foregroundStyle(.secondary)
-            Text(isThisYear ? String(localized: "\(String(year)) so far", comment: "The Recap of the year still under way.") : String(year))
-                .font(.largeTitle.bold())
-                .accessibilityAddTraits(.isHeader)
+            Text(
+                isThisYear
+                    ? String(localized: "\(String(year)) so far", comment: "The Recap of the year still under way.")
+                    : String(year)
+            )
+            .font(.largeTitle.bold())
+            .accessibilityAddTraits(.isHeader)
         }
         .fixedSize(horizontal: false, vertical: true)
     }
@@ -195,7 +200,8 @@ struct ListeningRecapContent: View {
         let minutes = ListeningFormatting.wholeMinutes(stats.estimatedTime ?? 0)
         let usesTime = minutes > 0
         let figure = usesTime ? minutes : stats.playCount
-        let change = usesTime
+        let change =
+            usesTime
             ? ListeningFormatting.change(from: previous?.estimatedTime, to: stats.estimatedTime)
             : ListeningFormatting.change(from: previous.map { Double($0.playCount) }, to: Double(stats.playCount))
         return VStack(alignment: .leading, spacing: 4) {
@@ -236,10 +242,12 @@ struct ListeningRecapContent: View {
 
     private func unit(usesTime: Bool, count: Int) -> String {
         if usesTime {
-            return count == 1 ? String(localized: "minute", comment: "Under the Recap's big number.")
+            return count == 1
+                ? String(localized: "minute", comment: "Under the Recap's big number.")
                 : String(localized: "minutes", comment: "Under the Recap's big number.")
         }
-        return count == 1 ? String(localized: "song", comment: "Under the Recap's big number.")
+        return count == 1
+            ? String(localized: "song", comment: "Under the Recap's big number.")
             : String(localized: "songs", comment: "Under the Recap's big number.")
     }
 
@@ -255,7 +263,8 @@ struct ListeningRecapContent: View {
         storyCard(String(localized: "Your top song")) {
             ListeningItemLink(value: ListeningLinks.song(song)) {
                 heroItem(
-                    title: MediaTitleFormatting.song(song.title), subtitle: song.artist.map { MediaTitleFormatting.artist($0) },
+                    title: MediaTitleFormatting.song(song.title),
+                    subtitle: song.artist.map { MediaTitleFormatting.artist($0) },
                     detail: Self.times(song.playCount), artworkURL: song.artworkURL
                 )
             }
@@ -266,7 +275,8 @@ struct ListeningRecapContent: View {
                             ListeningSongRow(
                                 rank: index + 2,
                                 track: PlayableTrack(
-                                    id: song.id ?? "", title: song.title, artist: song.artist ?? "", artistId: song.artistId,
+                                    id: song.id ?? "", title: song.title, artist: song.artist ?? "",
+                                    artistId: song.artistId,
                                     album: song.album, albumId: song.albumId, artworkURL: song.artworkURL
                                 ),
                                 trailing: ListeningFormatting.plays(song.playCount)
@@ -285,7 +295,10 @@ struct ListeningRecapContent: View {
                 heroItem(
                     title: MediaTitleFormatting.artist(artist.name), subtitle: nil,
                     detail: share >= 0.01
-                        ? String(localized: "\(ListeningFormatting.plays(artist.playCount)) · \(ListeningFormatting.percent(share)) of your listening")
+                        ? String(
+                            localized:
+                                "\(ListeningFormatting.plays(artist.playCount)) · \(ListeningFormatting.percent(share)) of your listening"
+                        )
                         : ListeningFormatting.plays(artist.playCount),
                     artworkURL: artist.artworkURL, isArtist: true
                 )
@@ -309,7 +322,8 @@ struct ListeningRecapContent: View {
         storyCard(String(localized: "Your top album")) {
             ListeningItemLink(value: ListeningLinks.album(album)) {
                 heroItem(
-                    title: MediaTitleFormatting.album(album.title), subtitle: album.artist.map { MediaTitleFormatting.artist($0) },
+                    title: MediaTitleFormatting.album(album.title),
+                    subtitle: album.artist.map { MediaTitleFormatting.artist($0) },
                     detail: Self.times(album.playCount), artworkURL: album.artworkURL
                 )
             }
@@ -332,9 +346,11 @@ struct ListeningRecapContent: View {
     private func monthByMonth(_ months: [ListeningStats.Bucket]) -> some View {
         storyCard(String(localized: "Month by month")) {
             if let best = months.max(by: { $0.playCount < $1.playCount }), best.playCount > 0 {
-                Text("\(ListeningFormatting.month(best.start)) was your biggest month, with \(ListeningFormatting.plays(best.playCount)).")
-                    .font(.title3.weight(.semibold))
-                    .fixedSize(horizontal: false, vertical: true)
+                Text(
+                    "\(ListeningFormatting.month(best.start)) was your biggest month, with \(ListeningFormatting.plays(best.playCount))."
+                )
+                .font(.title3.weight(.semibold))
+                .fixedSize(horizontal: false, vertical: true)
             }
             ListeningTimelineChart(buckets: months, unit: .month)
         }
@@ -350,7 +366,8 @@ struct ListeningRecapContent: View {
                 ListeningItemLink(value: ListeningLinks.artist(artist)) {
                     ListeningCoverCard(
                         title: MediaTitleFormatting.artist(artist.name),
-                        subtitle: artist.firstPlayAt.map { ListeningFormatting.month($0) } ?? ListeningFormatting.plays(artist.playCount),
+                        subtitle: artist.firstPlayAt.map { ListeningFormatting.month($0) }
+                            ?? ListeningFormatting.plays(artist.playCount),
                         artworkURL: artist.artworkURL, isArtist: true, size: ShelfCover.artist, rank: index + 1
                     )
                 }
@@ -362,29 +379,36 @@ struct ListeningRecapContent: View {
     private func days(_ stats: ListeningStats) -> some View {
         var tiles: [ListeningTile] = []
         if let active = stats.activeDays {
-            tiles.append(ListeningTile(
-                id: "active", title: String(localized: "Active days"), value: ListeningFormatting.count(active),
-                detail: daysInYear.map { String(localized: "of \($0)", comment: "Active days out of the days in the year.") },
-                symbol: "calendar"
-            ))
+            tiles.append(
+                ListeningTile(
+                    id: "active", title: String(localized: "Active days"), value: ListeningFormatting.count(active),
+                    detail: daysInYear.map {
+                        String(localized: "of \($0)", comment: "Active days out of the days in the year.")
+                    },
+                    symbol: "calendar"
+                ))
         }
         if let streak = stats.longestStreakDays, streak > 0 {
-            tiles.append(ListeningTile(
-                id: "streak", title: String(localized: "Longest streak"), value: ListeningFormatting.days(streak),
-                detail: String(localized: "Listening every day"), symbol: "bolt.fill"
-            ))
+            tiles.append(
+                ListeningTile(
+                    id: "streak", title: String(localized: "Longest streak"), value: ListeningFormatting.days(streak),
+                    detail: String(localized: "Listening every day"), symbol: "bolt.fill"
+                ))
         }
         if let day = stats.biggestDay, day.playCount > 0 {
-            tiles.append(ListeningTile(
-                id: "biggest-day", title: String(localized: "Biggest day"), value: ListeningFormatting.plays(day.playCount),
-                detail: ListeningFormatting.day(day.start), symbol: "flame.fill"
-            ))
+            tiles.append(
+                ListeningTile(
+                    id: "biggest-day", title: String(localized: "Biggest day"),
+                    value: ListeningFormatting.plays(day.playCount),
+                    detail: ListeningFormatting.day(day.start), symbol: "flame.fill"
+                ))
         }
         if let peak = stats.peakHour {
-            tiles.append(ListeningTile(
-                id: "peak-hour", title: String(localized: "Favorite hour"), value: ListeningFormatting.hour(peak),
-                detail: ListeningFormatting.partOfDayName(peak), symbol: "clock.fill"
-            ))
+            tiles.append(
+                ListeningTile(
+                    id: "peak-hour", title: String(localized: "Favorite hour"), value: ListeningFormatting.hour(peak),
+                    detail: ListeningFormatting.partOfDayName(peak), symbol: "clock.fill"
+                ))
         }
         return VStack(alignment: .leading, spacing: 12) {
             if !tiles.isEmpty {
@@ -417,19 +441,22 @@ struct ListeningRecapContent: View {
                 }
                 if let songs = stats.uniqueSongs {
                     comparisonRow(
-                        String(localized: "Songs"), current: Double(songs), previous: previous.uniqueSongs.map(Double.init),
+                        String(localized: "Songs"), current: Double(songs),
+                        previous: previous.uniqueSongs.map(Double.init),
                         value: ListeningFormatting.count(songs)
                     )
                 }
                 if let artists = stats.uniqueArtists {
                     comparisonRow(
-                        String(localized: "Artists"), current: Double(artists), previous: previous.uniqueArtists.map(Double.init),
+                        String(localized: "Artists"), current: Double(artists),
+                        previous: previous.uniqueArtists.map(Double.init),
                         value: ListeningFormatting.count(artists)
                     )
                 }
                 if let active = stats.activeDays {
                     comparisonRow(
-                        String(localized: "Active days"), current: Double(active), previous: previous.activeDays.map(Double.init),
+                        String(localized: "Active days"), current: Double(active),
+                        previous: previous.activeDays.map(Double.init),
                         value: ListeningFormatting.count(active)
                     )
                 }
@@ -451,7 +478,8 @@ struct ListeningRecapContent: View {
 
     private func comparisonRow(_ title: String, current: Double?, previous: Double?, value: String) -> some View {
         let change = ListeningFormatting.change(from: previous, to: current)
-        let layout = dynamicTypeSize.isAccessibilitySize
+        let layout =
+            dynamicTypeSize.isAccessibilitySize
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
             : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 12))
         return layout {
@@ -474,7 +502,9 @@ struct ListeningRecapContent: View {
     private func topArtistLine(_ stats: ListeningStats, previous: ListeningStats) -> String? {
         guard let before = previous.topArtists.first else { return nil }
         let name = MediaTitleFormatting.artist(before.name)
-        if let current = stats.topArtists.first, current.name.localizedCaseInsensitiveCompare(before.name) == .orderedSame {
+        if let current = stats.topArtists.first,
+            current.name.localizedCaseInsensitiveCompare(before.name) == .orderedSame
+        {
             return String(localized: "\(name) was your top artist in \(String(year - 1)) too.")
         }
         return String(localized: "In \(String(year - 1)), your top artist was \(name).")
@@ -502,11 +532,13 @@ struct ListeningRecapContent: View {
     private func heroItem(
         title: String, subtitle: String?, detail: String, artworkURL: URL?, isArtist: Bool = false
     ) -> some View {
-        let layout = dynamicTypeSize.isAccessibilitySize
+        let layout =
+            dynamicTypeSize.isAccessibilitySize
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
             : AnyLayout(HStackLayout(spacing: 16))
         return layout {
-            ListeningArtwork(name: title, url: artworkURL, isArtist: isArtist, size: 120, cornerRadius: SongbirdRadius.cover)
+            ListeningArtwork(
+                name: title, url: artworkURL, isArtist: isArtist, size: 120, cornerRadius: SongbirdRadius.cover)
             VStack(alignment: .leading, spacing: 4) {
                 Text(title)
                     .font(.title2.bold())
@@ -588,7 +620,9 @@ struct ListeningChangeBadge: View {
             return comparedWith.map { String(localized: "The same as \($0)") } ?? String(localized: "The same")
         }
         if let comparedWith {
-            return change > 0 ? String(localized: "Up \(amount) from \(comparedWith)") : String(localized: "Down \(amount) from \(comparedWith)")
+            return change > 0
+                ? String(localized: "Up \(amount) from \(comparedWith)")
+                : String(localized: "Down \(amount) from \(comparedWith)")
         }
         return change > 0 ? String(localized: "Up \(amount)") : String(localized: "Down \(amount)")
     }

@@ -29,7 +29,8 @@ enum WatchLyricsExport {
         let lines = leads.map { line in
             WatchLyrics.Line(
                 start: line.start,
-                pieces: isWordTimed ? pieces(of: line, sweepEnd: timeline.sweepEnd(of: line)) : [WatchLyrics.Piece(line.text)]
+                pieces: isWordTimed
+                    ? pieces(of: line, sweepEnd: timeline.sweepEnd(of: line)) : [WatchLyrics.Piece(line.text)]
             )
         }
         let bounds = [0] + timeline.boundaries.filter { $0 > 0 }
@@ -57,8 +58,11 @@ enum WatchLyricsExport {
         var cursor = line.text.startIndex
         for word in line.words {
             guard !word.text.isEmpty,
-                  let range = line.text.range(of: word.text, range: cursor..<line.text.endIndex) else { continue }
-            if cursor < range.lowerBound { pieces.append(WatchLyrics.Piece(String(line.text[cursor..<range.lowerBound]))) }
+                let range = line.text.range(of: word.text, range: cursor..<line.text.endIndex)
+            else { continue }
+            if cursor < range.lowerBound {
+                pieces.append(WatchLyrics.Piece(String(line.text[cursor..<range.lowerBound])))
+            }
             let timing = sweepTiming(of: word, sweepEnd: sweepEnd)
             pieces.append(WatchLyrics.Piece(String(line.text[range]), start: timing.start, end: timing.end))
             cursor = range.upperBound
@@ -69,7 +73,9 @@ enum WatchLyricsExport {
 
     /// When a word's sweep runs; a word still being sung when the next line takes over hurries to finish just
     /// before then, since the row leaves with the line as it stands (the mini player's rule).
-    private static func sweepTiming(of word: LyricWord, sweepEnd: TimeInterval?) -> (start: TimeInterval, end: TimeInterval) {
+    private static func sweepTiming(
+        of word: LyricWord, sweepEnd: TimeInterval?
+    ) -> (start: TimeInterval, end: TimeInterval) {
         guard let sweepEnd, sweepEnd - 0.04 < word.end else {
             return (word.start, word.start + max(0.12, word.end - word.start))
         }

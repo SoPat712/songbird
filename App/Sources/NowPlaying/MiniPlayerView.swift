@@ -1,9 +1,9 @@
-import SongbirdModels
 import DesignSystem
 import LyricsKit
 import PlaybackEngine
 import Player
 import ServerKit
+import SongbirdModels
 import SwiftUI
 
 /// Playback controls in the tab bar's native accessory.
@@ -28,9 +28,12 @@ struct MiniPlayerView: View {
 
     var body: some View {
         if let track = player.currentTrack {
-            let rows = accounts?.musicFeatures.showsLyrics == false ? MiniPlayerRows.standard
+            let rows =
+                accounts?.musicFeatures.showsLyrics == false
+                ? MiniPlayerRows.standard
                 : MiniPlayerRows(top: topRow, bottom: bottomRow).resolved
-            let currentLyrics = accounts?.currentServerKind == .subsonic ? subsonicLyricsLoader?.lyrics : lyricsLoader?.lyrics
+            let currentLyrics =
+                accounts?.currentServerKind == .subsonic ? subsonicLyricsLoader?.lyrics : lyricsLoader?.lyrics
             let lyrics = rows.needsLyrics ? currentLyrics : nil
             MiniPlayerContent(
                 track: track,
@@ -47,7 +50,8 @@ struct MiniPlayerView: View {
                 transitionNamespace: transitionNamespace,
                 // Like Now Playing, prefer the live serving route over catalog facts for streamed songs.
                 sourceProvider: factsStore?.source(
-                    for: factsStore?.facts(for: track.id), playback: factsStore?.playback(for: track.id), itemId: track.id
+                    for: factsStore?.facts(for: track.id), playback: factsStore?.playback(for: track.id),
+                    itemId: track.id
                 ).provider,
                 onPrevious: player.previous,
                 onOpen: onOpen
@@ -164,7 +168,9 @@ private struct MiniPlayerContent: View {
                 .contentShape(.rect)
             }
             .highPriorityGesture(swipeGesture)
-            .accessibilityLabel("\(MediaTitleFormatting.song(track.title)), \(MediaTitleFormatting.artist(track.artist))")
+            .accessibilityLabel(
+                "\(MediaTitleFormatting.song(track.title)), \(MediaTitleFormatting.artist(track.artist))"
+            )
             .accessibilityHint("Show Now Playing")
             .accessibilityValue(
                 isWaitingForConnection
@@ -263,7 +269,7 @@ private struct MiniPlayerContent: View {
             PlayPauseGlyph(isPlaying: isPlaying, size: 26)
                 .waitingRing(isWaitingForAudio)
                 .frame(width: 44, height: 44)
-            .contentShape(.rect)
+                .contentShape(.rect)
         }
         .buttonStyle(TransportButtonStyle(pressedScale: 0.9))
         .accessibilityLabel(isPlaying ? String(localized: "Pause") : String(localized: "Play"))
@@ -288,7 +294,10 @@ private struct MiniPlayerContent: View {
                     .frame(width: sourceBadgeSize, height: sourceBadgeSize)
                     .padding(1.5)
                     // The same rounded square as the badge, one ring wider, rather than a circle around it.
-                    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: sourceBadgeSize * 0.225 + 1.5, style: .continuous))
+                    .background(
+                        .regularMaterial,
+                        in: RoundedRectangle(cornerRadius: sourceBadgeSize * 0.225 + 1.5, style: .continuous)
+                    )
                     .offset(x: sourceBadgeSize / 2 + 1.5 - 2, y: sourceBadgeSize / 2 + 1.5 - 2)
                     .allowsHitTesting(false)
             }
@@ -328,10 +337,10 @@ private struct MiniPlayerTrackLabel: View {
     }
 }
 
-private extension PlayableTrack {
+extension PlayableTrack {
     /// A row's text when it isn't singing a line. The next lyric row, after the last line, names the song and
     /// artist together, as the second row always has.
-    func miniPlayerText(for row: MiniPlayerRow) -> String {
+    fileprivate func miniPlayerText(for row: MiniPlayerRow) -> String {
         let songName = MediaTitleFormatting.song(self.title)
         let artistName = MediaTitleFormatting.artist(self.artist)
         switch row {
@@ -344,7 +353,8 @@ private extension PlayableTrack {
         case .album:
             // A song without an album names its artist instead.
             guard let album = self.album, album != "<Unknown>",
-                  !album.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return artistName }
+                !album.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            else { return artistName }
             return album
         }
     }
@@ -385,7 +395,8 @@ private struct MiniPlayerLyricsLabel: View {
                 let position = clock.position(at: LyricsFrameTime.hostTime)
                 let current = timeline.lines(at: position)?.current
                 // Every frame while words sweep, while a line long enough to scroll is sung, or while the dots fill.
-                let animates = current == nil
+                let animates =
+                    current == nil
                     ? timeline.gap(at: position) != nil
                     : timeline.timing == .word
                         ? current?.words.isEmpty == false
@@ -413,18 +424,19 @@ private struct MiniPlayerLyricsLabel: View {
         let hostTime = LyricsFrameTime.hostTime
         let date = Date.now
         let position = clock.position(at: hostTime)
-        return [date] + timeline.boundaries.filter { $0 > position }.map { boundary in
-            var lower = hostTime
-            var upper = max(hostTime, clock.anchor.hostTime)
-                + (boundary - position + clock.anchor.outputLatency + 1) / clock.anchor.rate
-            // The clock includes drift correction and seek sweeps; invert it rather than assuming a raw position.
-            for _ in 0..<24 {
-                let middle = (lower + upper) / 2
-                if clock.position(at: middle) < boundary { lower = middle }
-                else { upper = middle }
+        return [date]
+            + timeline.boundaries.filter { $0 > position }.map { boundary in
+                var lower = hostTime
+                var upper =
+                    max(hostTime, clock.anchor.hostTime)
+                    + (boundary - position + clock.anchor.outputLatency + 1) / clock.anchor.rate
+                // The clock includes drift correction and seek sweeps; invert it rather than assuming a raw position.
+                for _ in 0..<24 {
+                    let middle = (lower + upper) / 2
+                    if clock.position(at: middle) < boundary { lower = middle } else { upper = middle }
+                }
+                return date.addingTimeInterval(upper - hostTime)
             }
-            return date.addingTimeInterval(upper - hostTime)
-        }
     }
 }
 
@@ -515,11 +527,12 @@ private struct MiniPlayerLyricsRows: View {
         moment: (current: LyricLine?, next: LyricLine?)
     ) -> Row {
         let kind = shown[position]
-        let line: LyricLine? = switch kind {
-        case .currentLyric: moment.current
-        case .nextLyric: moment.next
-        default: nil
-        }
+        let line: LyricLine? =
+            switch kind {
+            case .currentLyric: moment.current
+            case .nextLyric: moment.next
+            default: nil
+            }
         let keepsRow = !shown.stacksLyrics || reduceMotion || line == nil
         return Row(
             id: RowID(line: line, row: keepsRow ? index : nil),
@@ -559,11 +572,19 @@ private struct MiniPlayerLyricsRows: View {
             let scrolled = scroll(for: line, overflow: overflow)
             label
                 .fixedSize(horizontal: true, vertical: false)
-                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { lineWidth = $0 }
+                .onGeometryChange(for: CGFloat.self) {
+                    $0.size.width
+                } action: {
+                    lineWidth = $0
+                }
                 .offset(x: -scrolled)
                 // A zero minimum keeps the line's full width from widening the row past the bar.
                 .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
-                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { rowWidth = $0 }
+                .onGeometryChange(for: CGFloat.self) {
+                    $0.size.width
+                } action: {
+                    rowWidth = $0
+                }
                 .mask { edgeFade(leading: scrolled > 0.5, trailing: overflow - scrolled > 0.5) }
                 .clipped()
         } else {
@@ -611,7 +632,8 @@ private struct MiniPlayerLyricsRows: View {
         var searchStart = line.text.startIndex
         for word in line.words {
             guard !word.text.isEmpty,
-                  let range = line.text.range(of: word.text, range: searchStart..<line.text.endIndex) else { continue }
+                let range = line.text.range(of: word.text, range: searchStart..<line.text.endIndex)
+            else { continue }
             spans.append((word, line.text.distance(from: line.text.startIndex, to: range.lowerBound), word.text.count))
             searchStart = range.upperBound
         }
@@ -653,10 +675,11 @@ private struct MiniPlayerLyricsRows: View {
     private func labelText(_ row: Row) -> some View {
         if row.isCurrent, isWordTimed, let line = row.line, !line.words.isEmpty {
             sweepText(line)
-                .textRenderer(MiniPlayerSweepRenderer(
-                    position: position, fontSize: sweepFontSize, edgeScale: LyricsSweepTuning.edge,
-                    smoothing: LyricsSweepTuning.smoothing, reduceMotion: reduceMotion
-                ))
+                .textRenderer(
+                    MiniPlayerSweepRenderer(
+                        position: position, fontSize: sweepFontSize, edgeScale: LyricsSweepTuning.edge,
+                        smoothing: LyricsSweepTuning.smoothing, reduceMotion: reduceMotion
+                    ))
         } else {
             Text(row.line?.text ?? row.text)
         }
@@ -668,10 +691,13 @@ private struct MiniPlayerLyricsRows: View {
         var cursor = line.text.startIndex
         for word in LyricsSoftMotion.presentationWords(in: line) {
             guard !word.text.isEmpty,
-                  let range = line.text.range(of: word.text, range: cursor..<line.text.endIndex) else { continue }
+                let range = line.text.range(of: word.text, range: cursor..<line.text.endIndex)
+            else { continue }
             if cursor < range.lowerBound { text = text + Text(verbatim: String(line.text[cursor..<range.lowerBound])) }
             let timing = sweepTiming(of: word)
-            text = text + Text(verbatim: String(line.text[range]))
+            text =
+                text
+                + Text(verbatim: String(line.text[range]))
                 .customAttribute(MiniPlayerWordSweep(start: timing.start, end: timing.end))
             cursor = range.upperBound
         }
@@ -714,10 +740,11 @@ private struct MiniPlayerSweepRenderer: TextRenderer {
     let reduceMotion: Bool
 
     /// White to clear along a smoothstep, so the feather has no visible start or end.
-    private static let feather = Gradient(stops: (0...6).map { step in
-        let x = Double(step) / 6
-        return Gradient.Stop(color: .white.opacity(1 - x * x * (3 - 2 * x)), location: x)
-    })
+    private static let feather = Gradient(
+        stops: (0...6).map { step in
+            let x = Double(step) / 6
+            return Gradient.Stop(color: .white.opacity(1 - x * x * (3 - 2 * x)), location: x)
+        })
 
     func draw(layout: Text.Layout, in context: inout GraphicsContext) {
         // Measured once per frame: each word's span along the line and when it's sung.
@@ -727,18 +754,22 @@ private struct MiniPlayerSweepRenderer: TextRenderer {
             for run in line {
                 let runWidth = Double(run.typographicBounds.rect.width)
                 if let sweep = run[MiniPlayerWordSweep.self], sweep.end >= sweep.start {
-                    segments.append(LyricsSweepSegment(
-                        start: sweep.start, end: sweep.end, lowerBound: width, upperBound: width + runWidth
-                    ))
+                    segments.append(
+                        LyricsSweepSegment(
+                            start: sweep.start, end: sweep.end, lowerBound: width, upperBound: width + runWidth
+                        ))
                 }
                 width += runWidth
             }
         }
         let edge = fontSize * edgeScale
         // One edge for the whole line, as the lyrics view moves it.
-        let mask = segments.isEmpty ? nil : LyricsSoftMotion.lineMask(
-            at: position, segments: segments, lineWidth: width, edgeWidth: Double(edge), smoothing: smoothing
-        )
+        let mask =
+            segments.isEmpty
+            ? nil
+            : LyricsSoftMotion.lineMask(
+                at: position, segments: segments, lineWidth: width, edgeWidth: Double(edge), smoothing: smoothing
+            )
         var advance: CGFloat = 0
         for line in layout {
             for run in line {
@@ -758,11 +789,13 @@ private struct MiniPlayerSweepRenderer: TextRenderer {
                     } else {
                         guard lit + sourceFeather > rect.minX else { return }
                         filled.clipToLayer { mask in
-                            mask.fill(Path(rect.insetBy(dx: -edge, dy: -rect.height)), with: .linearGradient(
-                                Self.feather,
-                                startPoint: CGPoint(x: lit, y: rect.midY),
-                                endPoint: CGPoint(x: lit + sourceFeather, y: rect.midY)
-                            ))
+                            mask.fill(
+                                Path(rect.insetBy(dx: -edge, dy: -rect.height)),
+                                with: .linearGradient(
+                                    Self.feather,
+                                    startPoint: CGPoint(x: lit, y: rect.midY),
+                                    endPoint: CGPoint(x: lit + sourceFeather, y: rect.midY)
+                                ))
                         }
                     }
                     filled.draw(run, options: .disablesSubpixelQuantization)
@@ -853,16 +886,20 @@ private struct MiniPlayerInterludeDots: View {
 }
 
 #Preview("Lyrics · Current line") {
-    let lyrics = Lyrics(timing: .word, lines: [
-        LyricLine(id: 1, start: 0, end: 12, text: "Meet me by the river", words: [
-            LyricWord(start: 0, end: 2, text: "Meet"),
-            LyricWord(start: 2, end: 4, text: "me"),
-            LyricWord(start: 4, end: 6, text: "by"),
-            LyricWord(start: 6, end: 8, text: "the"),
-            LyricWord(start: 8, end: 12, text: "river"),
-        ]),
-        LyricLine(id: 2, start: 12, end: 18, text: "Watch the evening turn to gold"),
-    ])
+    let lyrics = Lyrics(
+        timing: .word,
+        lines: [
+            LyricLine(
+                id: 1, start: 0, end: 12, text: "Meet me by the river",
+                words: [
+                    LyricWord(start: 0, end: 2, text: "Meet"),
+                    LyricWord(start: 2, end: 4, text: "me"),
+                    LyricWord(start: 4, end: 6, text: "by"),
+                    LyricWord(start: 6, end: 8, text: "the"),
+                    LyricWord(start: 8, end: 12, text: "river"),
+                ]),
+            LyricLine(id: 2, start: 12, end: 18, text: "Watch the evening turn to gold"),
+        ])
     MiniPlayerContent(
         track: PlayableTrack(id: "preview", title: "Two Moons Over Ohio", artist: "Juno Reyes & Ada Mirren"),
         isPlaying: false, status: .paused, canGoNext: true, isInline: false,
@@ -875,10 +912,12 @@ private struct MiniPlayerInterludeDots: View {
 }
 
 #Preview("Lyrics · Current line below the title") {
-    let lyrics = Lyrics(timing: .line, lines: [
-        LyricLine(id: 1, start: 0, end: 5, text: "Meet me by the river"),
-        LyricLine(id: 2, start: 5, end: 10, text: "Watch the evening turn to gold"),
-    ])
+    let lyrics = Lyrics(
+        timing: .line,
+        lines: [
+            LyricLine(id: 1, start: 0, end: 5, text: "Meet me by the river"),
+            LyricLine(id: 2, start: 5, end: 10, text: "Watch the evening turn to gold"),
+        ])
     MiniPlayerContent(
         track: PlayableTrack(id: "preview", title: "Two Moons Over Ohio", artist: "Juno Reyes & Ada Mirren"),
         isPlaying: false, status: .paused, canGoNext: true, isInline: false,
@@ -903,19 +942,22 @@ private struct MiniPlayerInterludeDots: View {
 }
 
 #Preview("Lyrics · Current and next") {
-    let lyrics = Lyrics(timing: .line, lines: [
-        LyricLine(id: 1, start: 0, end: 5, text: "Meet me by the river"),
-        LyricLine(id: 2, start: 5, end: 10, text: "Watch the evening turn to gold"),
-        LyricLine(id: 3, start: 10, end: 15, text: "We can take the long way home"),
-    ])
+    let lyrics = Lyrics(
+        timing: .line,
+        lines: [
+            LyricLine(id: 1, start: 0, end: 5, text: "Meet me by the river"),
+            LyricLine(id: 2, start: 5, end: 10, text: "Watch the evening turn to gold"),
+            LyricLine(id: 3, start: 10, end: 15, text: "We can take the long way home"),
+        ])
     MiniPlayerContent(
         track: PlayableTrack(id: "preview", title: "Two Moons Over Ohio", artist: "Juno Reyes & Ada Mirren"),
         isPlaying: true, status: .playing, canGoNext: true, isInline: false,
         onTogglePlayPause: {}, onNext: {}, rows: MiniPlayerRows(top: .currentLyric, bottom: .nextLyric),
         lyricsTimeline: MiniPlayerLyricsTimeline(lyrics: lyrics),
-        lyricsClock: LyricsClock(anchor: PlaybackTimingAnchor(
-            hostTime: PlaybackTimingAnchor.currentHostTime, rate: 1
-        ), perceptualLead: 0)
+        lyricsClock: LyricsClock(
+            anchor: PlaybackTimingAnchor(
+                hostTime: PlaybackTimingAnchor.currentHostTime, rate: 1
+            ), perceptualLead: 0)
     )
     .glassEffect(in: .capsule)
     .padding(.horizontal, 12)
@@ -926,10 +968,13 @@ private struct MiniPlayerInterludeDots: View {
         track: PlayableTrack(id: "preview", title: "Two Moons Over Ohio", artist: "Juno Reyes & Ada Mirren"),
         isPlaying: false, status: .paused, canGoNext: true, isInline: true,
         onTogglePlayPause: {}, onNext: {}, rows: MiniPlayerRows(top: .currentLyric, bottom: .nextLyric),
-        lyricsTimeline: MiniPlayerLyricsTimeline(lyrics: Lyrics(timing: .line, lines: [
-            LyricLine(id: 1, start: 0, end: 5, text: "Meet me by the river"),
-            LyricLine(id: 2, start: 5, end: 10, text: "Watch the evening turn to gold"),
-        ])),
+        lyricsTimeline: MiniPlayerLyricsTimeline(
+            lyrics: Lyrics(
+                timing: .line,
+                lines: [
+                    LyricLine(id: 1, start: 0, end: 5, text: "Meet me by the river"),
+                    LyricLine(id: 2, start: 5, end: 10, text: "Watch the evening turn to gold"),
+                ])),
         lyricsClock: LyricsClock(anchor: PlaybackTimingAnchor(position: 2), perceptualLead: 0)
     )
     .frame(width: 240)

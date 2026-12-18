@@ -9,7 +9,8 @@ enum LyricsTranslationMapping {
         var translations: [Int: String] = [:]
         for line in lines {
             guard sources.indices.contains(line.index), sources[line.index] == normalized(line.source),
-                  let text = line.text else { continue }
+                let text = line.text
+            else { continue }
             translations[line.index] = text
         }
         return translations
@@ -17,8 +18,10 @@ enum LyricsTranslationMapping {
 
     private static func normalized(_ text: String) -> String {
         let folded = text.folding(options: .caseInsensitive, locale: Locale(identifier: "en_US_POSIX"))
-        return String(String.UnicodeScalarView(folded.unicodeScalars.filter {
-            !CharacterSet.whitespacesAndNewlines.contains($0)
-        }))
+        return String(
+            String.UnicodeScalarView(
+                folded.unicodeScalars.filter {
+                    !CharacterSet.whitespacesAndNewlines.contains($0)
+                }))
     }
 }

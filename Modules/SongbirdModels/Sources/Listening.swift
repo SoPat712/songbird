@@ -280,7 +280,8 @@ public struct ListeningSound: Codable, Hashable, Sendable {
 
     public init(
         traits: [Trait], tempo: Double? = nil, libraryTempo: Double? = nil, songCount: Int? = nil,
-        librarySongCount: Int? = nil, requiredSongCount: Int = ListeningSound.defaultRequiredSongCount, isReady: Bool = true
+        librarySongCount: Int? = nil, requiredSongCount: Int = ListeningSound.defaultRequiredSongCount,
+        isReady: Bool = true
     ) {
         self.traits = traits
         self.tempo = tempo

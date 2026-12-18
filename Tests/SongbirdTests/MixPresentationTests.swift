@@ -1,5 +1,5 @@
-import SongbirdModels
 import Foundation
+import SongbirdModels
 import Testing
 
 struct MixPresentationTests {
@@ -52,17 +52,19 @@ struct MixPresentationTests {
     }
 
     @Test func meaningfulMixReasonsTrimSurroundingWhitespace() {
-        #expect(MixPresentation.reason(
-            " \nYour most played, last 30 days\t ", title: "Heavy Rotation"
-        ) == "Your most played, last 30 days")
+        #expect(
+            MixPresentation.reason(
+                " \nYour most played, last 30 days\t ", title: "Heavy Rotation"
+            ) == "Your most played, last 30 days")
     }
 
     @Test func mosaicsNeedFourDifferentCoversOrShowOneBigCover() {
         let covers = (1...5).map { URL(string: "https://music.example/Items/album-\($0)/Images/Primary")! }
 
         #expect(MixPresentation.mosaicCovers(covers) == Array(covers.prefix(4)))
-        #expect(MixPresentation.mosaicCovers([covers[0], covers[0], covers[1], covers[2], covers[0], covers[3]])
-            == Array(covers.prefix(4)))
+        #expect(
+            MixPresentation.mosaicCovers([covers[0], covers[0], covers[1], covers[2], covers[0], covers[3]])
+                == Array(covers.prefix(4)))
         // Three different covers, however often they repeat, make one big cover.
         #expect(MixPresentation.mosaicCovers([covers[1], covers[0], covers[1], covers[2], covers[0]]) == [covers[1]])
         #expect(MixPresentation.mosaicCovers([covers[2]]) == [covers[2]])
@@ -77,8 +79,13 @@ struct MixPresentationTests {
         func at(_ day: Int, _ hour: Int) -> Date {
             calendar.date(from: DateComponents(year: 2026, month: 11, day: day, hour: hour))!
         }
-        let kinds = ["on-repeat", "rewind", "release-radar", "discover-weekly", "chill", "focus", "workout", "party", "sleep"]
-        let mixes = kinds.map { storedMix($0, state: .ready, count: 30) } + [storedMix("locked", state: .needsListening, count: 0)]
+        let kinds = [
+            "on-repeat", "rewind", "release-radar", "discover-weekly", "chill", "focus", "workout", "party", "sleep",
+        ]
+        let mixes =
+            kinds.map { storedMix($0, state: .ready, count: 30) } + [
+                storedMix("locked", state: .needsListening, count: 0)
+            ]
         func order(_ day: Date, releases: Bool = false) -> [String] {
             MixPresentation.madeForYou(mixes, showsNewReleases: releases, on: day, calendar: calendar) { $0 }.map(\.id)
         }

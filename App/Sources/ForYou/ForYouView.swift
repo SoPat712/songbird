@@ -1,7 +1,7 @@
-import SongbirdModels
 import DesignSystem
 import Player
 import ServerKit
+import SongbirdModels
 import SwiftUI
 
 struct ForYouView: View {
@@ -23,7 +23,8 @@ struct ForYouView: View {
     var body: some View {
         let source = currentSource
         let connection = accounts.currentMusicConnection?.jellyfin.flatMap { $0.isAllstarr ? $0 : nil }
-        let isCurrent = model.source == source
+        let isCurrent =
+            model.source == source
             || (model.source != nil && model.source?.home.accountID == source.home.accountID)
         let listeningRequest = ListeningStatsRequest(period: .month)
         // Offline mode, or a server that doesn't answer: For You stays this page, drawn from what it last saved,
@@ -42,12 +43,13 @@ struct ForYouView: View {
             releasesFailed: isCurrent && model.releasesFailed,
             openingMixID: isCurrent ? model.openingMixID : nil,
             resolvingReleaseID: releaseActions.resolvingID,
-            listening: source.supportsListening ? ForYouListeningCard(
-                source: source.home,
-                summary: listening.source == source ? listening.stats[listeningRequest] : nil,
-                isLoading: listening.source != source || listening.loadingStats.contains(listeningRequest),
-                showsStats: source.supportsStats, showsTaste: source.supportsTaste
-            ) : nil,
+            listening: source.supportsListening
+                ? ForYouListeningCard(
+                    source: source.home,
+                    summary: listening.source == source ? listening.stats[listeningRequest] : nil,
+                    isLoading: listening.source != source || listening.loadingStats.contains(listeningRequest),
+                    showsStats: source.supportsStats, showsTaste: source.supportsTaste
+                ) : nil,
             refresh: {
                 guard source == currentSource, model.source == source else { return }
                 // Offline, a pull looks for the server again; For You loads by itself once it answers.
@@ -72,7 +74,8 @@ struct ForYouView: View {
                         }
                     } catch {
                         guard !Task.isCancelled, source == currentSource, !(error is CancellationError) else { return }
-                        mixMessage = error is ForYouMixError
+                        mixMessage =
+                            error is ForYouMixError
                             ? String(localized: "There aren't any playable songs in this mix yet. Try again later.")
                             : String(localized: "Couldn't open this mix. Try again.")
                     }
@@ -92,11 +95,14 @@ struct ForYouView: View {
             },
             seeAllMixes: { title, mixes in
                 guard source == currentSource, model.source == source else { return }
-                router.show(MadeForYouDestination(
-                    source: source.home,
-                    storedMixes: mixes.map { HomeStoredMix(summary: $0.summary, coverURLs: [$0.coverURL].compactMap { $0 }) },
-                    title: title
-                ))
+                router.show(
+                    MadeForYouDestination(
+                        source: source.home,
+                        storedMixes: mixes.map {
+                            HomeStoredMix(summary: $0.summary, coverURLs: [$0.coverURL].compactMap { $0 })
+                        },
+                        title: title
+                    ))
             },
             savedMixSongs: isCurrent && isOffline ? model.savedMixSongs : [:],
             unsavedSections: isCurrent && isOffline ? model.unsavedSections : []
@@ -138,14 +144,19 @@ struct ForYouView: View {
             await model.refreshAfterCurrentRequest()
         }
         .onDisappear { model.cancelActions() }
-        .modifier(ForYouReleasePresentation(
-            actions: releaseActions, source: source, connection: connection,
-            isCurrentSource: { source == currentSource }
-        ))
-        .alert("Couldn't open mix", isPresented: Binding(
-            get: { mixMessage != nil && model.source == currentSource },
-            set: { if !$0 { mixMessage = nil } }
-        )) {
+        .modifier(
+            ForYouReleasePresentation(
+                actions: releaseActions, source: source, connection: connection,
+                isCurrentSource: { source == currentSource }
+            )
+        )
+        .alert(
+            "Couldn't open mix",
+            isPresented: Binding(
+                get: { mixMessage != nil && model.source == currentSource },
+                set: { if !$0 { mixMessage = nil } }
+            )
+        ) {
             Button("OK", role: .cancel) { mixMessage = nil }
                 .accessibilityLabel("Dismiss mix message")
         } message: {
@@ -296,8 +307,10 @@ struct ForYouContent: View {
     /// The sections that finished loading with nothing in them. Loading, failed and offline-unsaved sections keep
     /// their own place and shape.
     private func emptySections(daily: [ForYouStoredMix], madeForYou: [ForYouStoredMix]) -> [EmptySection] {
-        let mixesSettled = showsMixes && !(isLoadingMixes ?? isLoading) && !mixesFailed && !unsavedSections.contains(.mixes)
-        let releasesSettled = showsReleases && !(isLoadingReleases ?? isLoading) && !releasesFailed
+        let mixesSettled =
+            showsMixes && !(isLoadingMixes ?? isLoading) && !mixesFailed && !unsavedSections.contains(.mixes)
+        let releasesSettled =
+            showsReleases && !(isLoadingReleases ?? isLoading) && !releasesFailed
             && !unsavedSections.contains(.releases)
         return EmptySection.allCases.filter { section in
             switch section {
@@ -332,8 +345,11 @@ struct ForYouContent: View {
 
     private func dailyMixes(_ daily: [ForYouStoredMix]) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            sectionTitle(String(localized: "Your daily mixes"), opens: daily.isEmpty ? nil : { title in seeAllMixes(title, daily) })
-                .padding(.horizontal, SongbirdSpacing.page)
+            sectionTitle(
+                String(localized: "Your daily mixes"),
+                opens: daily.isEmpty ? nil : { title in seeAllMixes(title, daily) }
+            )
+            .padding(.horizontal, SongbirdSpacing.page)
             if daily.isEmpty, unsavedSections.contains(.mixes) {
                 ForYouCarouselSkeleton(artworkSize: 150, cornerRadius: SongbirdRadius.cover, isStill: true)
             } else if !daily.isEmpty || (isLoadingMixes ?? isLoading) || !mixesFailed {
@@ -366,7 +382,8 @@ struct ForYouContent: View {
             }
             if mixesFailed {
                 ForYouSectionMessage(
-                    title: String(localized: "Couldn't load mixes"), detail: String(localized: "Check your connection and try again."), retry: refresh
+                    title: String(localized: "Couldn't load mixes"),
+                    detail: String(localized: "Check your connection and try again."), retry: refresh
                 )
                 .padding(.horizontal, SongbirdSpacing.page)
             }
@@ -376,20 +393,24 @@ struct ForYouContent: View {
     private func madeForYou(_ personal: [ForYouStoredMix]) -> some View {
         let shape = ForYouMixPages.shape(isPhoneLandscape: isPhoneLandscape)
         return VStack(alignment: .leading, spacing: 12) {
-            sectionTitle(String(localized: "Made for you"), opens: personal.isEmpty ? nil : { title in seeAllMixes(title, personal) })
-                .padding(.horizontal, SongbirdSpacing.page)
+            sectionTitle(
+                String(localized: "Made for you"),
+                opens: personal.isEmpty ? nil : { title in seeAllMixes(title, personal) }
+            )
+            .padding(.horizontal, SongbirdSpacing.page)
             if personal.isEmpty, unsavedSections.contains(.mixes) {
                 ForYouMixGridSkeleton(
                     columns: dynamicTypeSize.isAccessibilitySize ? 1 : shape.columns, rows: shape.rows, isStill: true
                 )
                 .padding(.horizontal, SongbirdSpacing.page)
             } else if !personal.isEmpty || (isLoadingMixes ?? isLoading) || !mixesFailed {
-                PlaceholderReveal(isPlaceholder: personal.isEmpty && (isLoadingMixes ?? isLoading), alignment: .leading) {
+                PlaceholderReveal(isPlaceholder: personal.isEmpty && (isLoadingMixes ?? isLoading), alignment: .leading)
+                {
                     if !personal.isEmpty {
                         ForYouMixPages(
                             mixes: personal, openingMixID: openingMixID, open: openMix, isUnavailable: isUnavailable
                         )
-                            .transition(.opacity)
+                        .transition(.opacity)
                     } else if !(isLoadingMixes ?? isLoading), !mixesFailed {
                         ForYouSectionMessage(
                             title: String(localized: "More music, made for you"),
@@ -409,10 +430,14 @@ struct ForYouContent: View {
     }
 
     private func fromYourServices(_ feeds: [ForYouStoredMix]) -> some View {
-        let columns = dynamicTypeSize.isAccessibilitySize ? 1 : ForYouMixPages.shape(isPhoneLandscape: isPhoneLandscape).columns
+        let columns =
+            dynamicTypeSize.isAccessibilitySize ? 1 : ForYouMixPages.shape(isPhoneLandscape: isPhoneLandscape).columns
         return VStack(alignment: .leading, spacing: 12) {
-            sectionTitle(String(localized: "From your services"), opens: feeds.isEmpty ? nil : { title in seeAllMixes(title, feeds) })
-                .padding(.horizontal, SongbirdSpacing.page)
+            sectionTitle(
+                String(localized: "From your services"),
+                opens: feeds.isEmpty ? nil : { title in seeAllMixes(title, feeds) }
+            )
+            .padding(.horizontal, SongbirdSpacing.page)
             if !feeds.isEmpty || (isLoadingMixes ?? isLoading) {
                 PlaceholderReveal(isPlaceholder: feeds.isEmpty && (isLoadingMixes ?? isLoading), alignment: .leading) {
                     if !feeds.isEmpty {
@@ -422,7 +447,8 @@ struct ForYouContent: View {
                                     ForYouMixTile(mix: mix, isLoading: openingMixID == mix.id) { openMix(mix) }
                                         .offlineDimmed(isUnavailable(mix)) { openMix(mix) }
                                         .containerRelativeFrame(.horizontal) { length, _ in
-                                            (length - 2 * SongbirdSpacing.page - 12 * CGFloat(columns - 1)) / CGFloat(columns)
+                                            (length - 2 * SongbirdSpacing.page - 12 * CGFloat(columns - 1))
+                                                / CGFloat(columns)
                                         }
                                         .revealSlot(index)
                                         .transition(.opacity)
@@ -439,7 +465,8 @@ struct ForYouContent: View {
                             ForEach(0..<3, id: \.self) { index in
                                 ForYouMixGridSkeleton(columns: 1, rows: 1)
                                     .containerRelativeFrame(.horizontal) { length, _ in
-                                        (length - 2 * SongbirdSpacing.page - 12 * CGFloat(columns - 1)) / CGFloat(columns)
+                                        (length - 2 * SongbirdSpacing.page - 12 * CGFloat(columns - 1))
+                                            / CGFloat(columns)
                                     }
                                     .revealSlot(index)
                             }
@@ -451,7 +478,8 @@ struct ForYouContent: View {
             }
             if mixesFailed {
                 ForYouSectionMessage(
-                    title: String(localized: "Couldn't load mixes"), detail: String(localized: "Check your connection and try again."), retry: refresh
+                    title: String(localized: "Couldn't load mixes"),
+                    detail: String(localized: "Check your connection and try again."), retry: refresh
                 )
                 .padding(.horizontal, SongbirdSpacing.page)
             }
@@ -465,7 +493,9 @@ struct ForYouContent: View {
             if releases.isEmpty, unsavedSections.contains(.releases) {
                 ForYouCarouselSkeleton(artworkSize: 120, cornerRadius: SongbirdRadius.cover, isStill: true)
             } else if !releases.isEmpty || (isLoadingReleases ?? isLoading) || !releasesFailed {
-                PlaceholderReveal(isPlaceholder: releases.isEmpty && (isLoadingReleases ?? isLoading), alignment: .leading) {
+                PlaceholderReveal(
+                    isPlaceholder: releases.isEmpty && (isLoadingReleases ?? isLoading), alignment: .leading
+                ) {
                     if !releases.isEmpty {
                         ScrollView(.horizontal) {
                             HStack(alignment: .top, spacing: 12) {
@@ -501,7 +531,8 @@ struct ForYouContent: View {
             }
             if releasesFailed {
                 ForYouSectionMessage(
-                    title: String(localized: "Couldn't load new releases"), detail: String(localized: "Check your connection and try again."), retry: refresh
+                    title: String(localized: "Couldn't load new releases"),
+                    detail: String(localized: "Check your connection and try again."), retry: refresh
                 )
                 .padding(.horizontal, SongbirdSpacing.page)
             }

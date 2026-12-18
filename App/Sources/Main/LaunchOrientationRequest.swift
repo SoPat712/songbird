@@ -16,9 +16,10 @@ final class LaunchOrientationView: UIView {
         super.didMoveToWindow()
         let arguments = ProcessInfo.processInfo.arguments
         guard let index = arguments.firstIndex(of: "-SongbirdForceOrientation"),
-              arguments.indices.contains(index + 1), arguments[index + 1] == "landscape",
-              let scene = window?.windowScene,
-              requestedSceneID != scene.session.persistentIdentifier else { return }
+            arguments.indices.contains(index + 1), arguments[index + 1] == "landscape",
+            let scene = window?.windowScene,
+            requestedSceneID != scene.session.persistentIdentifier
+        else { return }
         requestedSceneID = scene.session.persistentIdentifier
         window?.rootViewController?.setNeedsUpdateOfSupportedInterfaceOrientations()
         scene.requestGeometryUpdate(.iOS(interfaceOrientations: .landscapeRight))

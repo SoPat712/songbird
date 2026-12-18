@@ -73,7 +73,8 @@ struct SiriSettingsRow: View {
             Task {
                 // Siri answers on its own queue, so the callback must not assume the main actor.
                 status = await withCheckedContinuation { continuation in
-                    INPreferences.requestSiriAuthorization { @Sendable answer in continuation.resume(returning: answer) }
+                    INPreferences.requestSiriAuthorization { @Sendable answer in continuation.resume(returning: answer)
+                    }
                 }
             }
         case .restricted:

@@ -30,7 +30,8 @@ private struct AmbientBackgroundPreview: View {
 
     private var palette: ArtworkPalette {
         ArtworkPalette(
-            background: foliageCover ? Color(red: 0.12, green: 0.24, blue: 0.06)
+            background: foliageCover
+                ? Color(red: 0.12, green: 0.24, blue: 0.06)
                 : isDark ? Color(red: 0.07, green: 0.16, blue: 0.22) : Color(red: 0.87, green: 0.68, blue: 0.52),
             primaryText: isDark ? .white : Color(red: 0.05, green: 0.05, blue: 0.05),
             secondaryText: isDark ? .white.opacity(0.7) : .black.opacity(0.6),
@@ -43,10 +44,11 @@ private enum AmbientPreviewCover {
     static func draw(isDark: Bool, foliage: Bool) -> CGImage? {
         let side = 192
         guard let space = CGColorSpace(name: CGColorSpace.sRGB),
-              let context = CGContext(
+            let context = CGContext(
                 data: nil, width: side, height: side, bitsPerComponent: 8, bytesPerRow: side * 4, space: space,
                 bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
-              ) else { return nil }
+            )
+        else { return nil }
         if foliage {
             context.setFillColorSpace(space)
             context.setFillColor([0.01, 0.025, 0.02, 1])
@@ -144,8 +146,11 @@ public struct AmbientBeatColorsBoard: View {
         .background(.black)
         .task {
             covers = await Task.detached(priority: .utility) {
-                [AmbientPreviewCover.draw(isDark: true, foliage: false), AmbientPreviewCover.draw(isDark: true, foliage: true)]
-                    .compactMap { $0 }
+                [
+                    AmbientPreviewCover.draw(isDark: true, foliage: false),
+                    AmbientPreviewCover.draw(isDark: true, foliage: true),
+                ]
+                .compactMap { $0 }
             }.value
         }
         .preferredColorScheme(.dark)

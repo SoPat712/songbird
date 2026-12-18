@@ -30,9 +30,10 @@ public struct KaraokeModelManifest: Codable, Equatable, Sendable {
         let allowed = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_.")
         let reserved = ["transfer", "installed.json", "cellular.json", "active.json", "accounts"]
         guard !version.isEmpty, version != ".", version != "..", !version.hasPrefix("."),
-              !reserved.contains(version.lowercased()),
-              version.unicodeScalars.allSatisfy(allowed.contains), sizeBytes > 0,
-              sha256.count == 64, sha256.allSatisfy({ $0.isASCII && $0.isHexDigit }) else {
+            !reserved.contains(version.lowercased()),
+            version.unicodeScalars.allSatisfy(allowed.contains), sizeBytes > 0,
+            sha256.count == 64, sha256.allSatisfy({ $0.isASCII && $0.isHexDigit })
+        else {
             throw URLError(.cannotParseResponse)
         }
     }

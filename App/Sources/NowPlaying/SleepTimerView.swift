@@ -22,13 +22,17 @@ struct SleepTimerView: View {
                 .presentationBackground(Color(.systemBackground))
         } else {
             content
-                .presentationDetents(dynamicTypeSize.isAccessibilitySize || isPhoneLandscape ? [.large] : [.height(510), .large])
+                .presentationDetents(
+                    dynamicTypeSize.isAccessibilitySize || isPhoneLandscape ? [.large] : [.height(510), .large]
+                )
                 .presentationDragIndicator(.visible)
                 .presentationCornerRadius(36)
                 .presentationBackground {
                     let background = palette?.background ?? Color(.systemBackground)
                     Color.clear
-                        .glassEffect(.regular.tint(background.opacity(0.78)), in: .rect(cornerRadius: SongbirdRadius.sheet))
+                        .glassEffect(
+                            .regular.tint(background.opacity(0.78)), in: .rect(cornerRadius: SongbirdRadius.sheet)
+                        )
                         .background(background.opacity(0.8))
                 }
         }
@@ -84,7 +88,11 @@ struct SleepTimerContent: View {
         if isPopover {
             ScrollView {
                 content
-                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { popoverHeight = $0 }
+                    .onGeometryChange(for: CGFloat.self) {
+                        $0.size.height
+                    } action: {
+                        popoverHeight = $0
+                    }
             }
             .frame(idealHeight: popoverHeight)
             .foregroundStyle(color)
@@ -129,10 +137,14 @@ struct SleepTimerContent: View {
             .padding(.horizontal, 14)
             .padding(.vertical, isPopover ? 7 : 8)
             .frame(minHeight: 46)
-            .background(isPopover ? SongbirdColor.accentTint : color.opacity(0.08), in: .rect(cornerRadius: SongbirdRadius.card))
+            .background(
+                isPopover ? SongbirdColor.accentTint : color.opacity(0.08), in: .rect(cornerRadius: SongbirdRadius.card)
+            )
             .disabled(!supportsFade)
             .accessibilityLabel("Fade out in the last minute")
-            .accessibilityHint(supportsFade ? "" : String(localized: "Volume fading is unavailable. Music pauses when the timer ends."))
+            .accessibilityHint(
+                supportsFade ? "" : String(localized: "Volume fading is unavailable. Music pauses when the timer ends.")
+            )
             if isPopover, timer != nil {
                 cancelButton
             }
@@ -144,7 +156,8 @@ struct SleepTimerContent: View {
 
     private var countdown: some View {
         TimelineView(.periodic(from: .now, by: 1)) { timeline in
-            let layout = dynamicTypeSize.isAccessibilitySize
+            let layout =
+                dynamicTypeSize.isAccessibilitySize
                 ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
                 : AnyLayout(HStackLayout(spacing: 12))
             layout {
@@ -153,7 +166,10 @@ struct SleepTimerContent: View {
                         .font(.footnote.weight(.semibold))
                         .foregroundStyle(color.opacity(0.7))
                     Text(countdownText(at: timeline.date))
-                        .font(timer?.remaining(at: timeline.date) == nil ? .title2.weight(.heavy) : .system(size: countdownSize, weight: .heavy))
+                        .font(
+                            timer?.remaining(at: timeline.date) == nil
+                                ? .title2.weight(.heavy) : .system(size: countdownSize, weight: .heavy)
+                        )
                         .monospacedDigit()
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -194,7 +210,10 @@ struct SleepTimerContent: View {
         let running = timer?.minutes.flatMap { Self.presetMinutes.contains($0) ? nil : $0 }
         let length = SleepTimerLength.text(minutes: running ?? customMinutes)
         return preset(
-            running == nil ? String(localized: "Custom · \(length)", comment: "Sleep timer tile that opens a wheel to pick any length; names the last length chosen.")
+            running == nil
+                ? String(
+                    localized: "Custom · \(length)",
+                    comment: "Sleep timer tile that opens a wheel to pick any length; names the last length chosen.")
                 : String(localized: "\(length) (custom)", comment: "Sleep timer tile while a custom length runs."),
             selected: running != nil, smaller: false
         ) {
@@ -218,22 +237,41 @@ struct SleepTimerContent: View {
     private static let presetMinutes = [15, 30, 45, 60]
 
     private var presetGrid: some View {
-        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: dynamicTypeSize.isAccessibilitySize ? 1 : 3), spacing: 8) {
+        LazyVGrid(
+            columns: Array(
+                repeating: GridItem(.flexible(), spacing: 8), count: dynamicTypeSize.isAccessibilitySize ? 1 : 3),
+            spacing: 8
+        ) {
             ForEach(Self.presetMinutes, id: \.self) { minutes in
-                preset(minutes == 60 ? String(localized: "1 hour") : String(localized: "\(minutes.formatted(.number.grouping(.never))) min", comment: "Sleep timer preset in minutes."), selected: timer?.minutes == minutes, smaller: false) {
+                preset(
+                    minutes == 60
+                        ? String(localized: "1 hour")
+                        : String(
+                            localized: "\(minutes.formatted(.number.grouping(.never))) min",
+                            comment: "Sleep timer preset in minutes."), selected: timer?.minutes == minutes,
+                    smaller: false
+                ) {
                     onMinutes(minutes)
                 }
                 .accessibilityLabel(Text("Stop music in ^[\(minutes) minute](inflect: true)"))
             }
-            preset(String(localized: "End of song"), selected: timer?.end == .endOfTrack, smaller: true, action: onEndOfTrack)
-                .accessibilityLabel("Stop music at the end of this song")
-            preset(String(localized: "End of album"), selected: timer?.end == .endOfAlbum, smaller: true, action: onEndOfAlbum)
-                .disabled(!canEndAlbum)
-                .accessibilityLabel("Stop music at the end of this album")
+            preset(
+                String(localized: "End of song"), selected: timer?.end == .endOfTrack, smaller: true,
+                action: onEndOfTrack
+            )
+            .accessibilityLabel("Stop music at the end of this song")
+            preset(
+                String(localized: "End of album"), selected: timer?.end == .endOfAlbum, smaller: true,
+                action: onEndOfAlbum
+            )
+            .disabled(!canEndAlbum)
+            .accessibilityLabel("Stop music at the end of this album")
         }
     }
 
-    private func preset(_ title: String, selected: Bool, smaller: Bool, action: @escaping @MainActor () -> Void) -> some View {
+    private func preset(
+        _ title: String, selected: Bool, smaller: Bool, action: @escaping @MainActor () -> Void
+    ) -> some View {
         Button(action: action) {
             if isPopover {
                 Text(title)
@@ -243,15 +281,24 @@ struct SleepTimerContent: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.horizontal, 4)
                     .frame(maxWidth: .infinity, minHeight: 48)
-                    .background(selected ? SongbirdColor.accent.opacity(0.18) : SongbirdColor.accentTint, in: .rect(cornerRadius: SongbirdRadius.control))
+                    .background(
+                        selected ? SongbirdColor.accent.opacity(0.18) : SongbirdColor.accentTint,
+                        in: .rect(cornerRadius: SongbirdRadius.control))
             } else {
                 Text(title)
-                    .font(smaller ? .system(size: endLabelSize, weight: selected ? .bold : .semibold) : .subheadline.weight(selected ? .bold : .semibold))
+                    .font(
+                        smaller
+                            ? .system(size: endLabelSize, weight: selected ? .bold : .semibold)
+                            : .subheadline.weight(selected ? .bold : .semibold)
+                    )
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.horizontal, 4)
                     .frame(maxWidth: .infinity, minHeight: 52)
-                    .glassEffect(.regular.tint(color.opacity(selected ? 0.18 : 0.1)).interactive(), in: .rect(cornerRadius: SongbirdRadius.card))
+                    .glassEffect(
+                        .regular.tint(color.opacity(selected ? 0.18 : 0.1)).interactive(),
+                        in: .rect(cornerRadius: SongbirdRadius.card)
+                    )
                     .overlay {
                         RoundedRectangle(cornerRadius: SongbirdRadius.card)
                             .strokeBorder(color.opacity(selected ? 1 : 0.14), lineWidth: selected ? 2 : 1)
@@ -275,11 +322,13 @@ struct SleepTimerContent: View {
 /// How a sleep timer's length reads: "1 hr 20 min", "45 min".
 enum SleepTimerLength {
     static func text(minutes: Int) -> String {
-        let hours = minutes / 60, rest = minutes % 60
+        let hours = minutes / 60
+        let rest = minutes % 60
         switch (hours, rest) {
         case (0, _): return String(localized: "\(rest) min", comment: "Sleep timer length under an hour.")
         case (_, 0): return String(localized: "\(hours) hr", comment: "Sleep timer length in whole hours.")
-        default: return String(localized: "\(hours) hr \(rest) min", comment: "Sleep timer length in hours and minutes.")
+        default:
+            return String(localized: "\(hours) hr \(rest) min", comment: "Sleep timer length in hours and minutes.")
         }
     }
 }

@@ -1,5 +1,5 @@
-import AudioToolbox
 import AVFAudio
+import AudioToolbox
 import Foundation
 import Synchronization
 
@@ -42,7 +42,9 @@ public final class SeekableFileSource: PCMSource, @unchecked Sendable {
         let isFLAC = signature == Array("fLaC".utf8)
         let isMPEG = MP3SeekIndex.hasFrameHeader(signature)
         let isMP3 = signature.starts(with: Array("ID3".utf8)) || isMPEG
-        let hint = isFLAC ? kAudioFileFLACType
+        let hint =
+            isFLAC
+            ? kAudioFileFLACType
             : (isMPEG ? kAudioFileMP3Type : StreamDecoder.typeHint(forContainer: container))
         // Opening an MP3 looks for an ID3v1 tag in its last bytes, which would make a request for
         // the end of the file while its start is still arriving. The tag only names the song, so a
@@ -63,9 +65,11 @@ public final class SeekableFileSource: PCMSource, @unchecked Sendable {
         }
         if isFLAC, let flac = try FLACSeekIndex.parse(source: bytes, fileLength: fileLength) {
             index = .flac(flac)
-        } else if isMP3, let mp3 = try MP3SeekIndex.parse(
-            source: bytes, fileLength: fileLength, playableLength: decoder.lengthInFrames
-        ) {
+        } else if isMP3,
+            let mp3 = try MP3SeekIndex.parse(
+                source: bytes, fileLength: fileLength, playableLength: decoder.lengthInFrames
+            )
+        {
             index = .mp3(mp3)
         } else {
             index = .other
@@ -145,7 +149,9 @@ public final class SeekableFileSource: PCMSource, @unchecked Sendable {
             start = mp3.audioStart
             // The average offset is exact to at most one padding byte per CBR frame.
             // VBR estimates cannot prove that every intervening byte is cached.
-            limit = mp3.isVariableBitRate ? fileLength
+            limit =
+                mp3.isVariableBitRate
+                ? fileLength
                 : min(fileLength, mp3.byteOffset(for: frame) + 4096)
         case .other:
             return true
@@ -171,7 +177,8 @@ public final class SeekableFileSource: PCMSource, @unchecked Sendable {
 
         func read(into buffer: UnsafeMutableRawPointer, offset: Int64, count: Int) throws -> Int {
             if opening.load(ordering: .relaxed), offset >= fileLength - Self.tagLength, offset < fileLength,
-               !bytes.contains(offset..<min(fileLength, offset + Int64(count)), fileLength: fileLength) {
+                !bytes.contains(offset..<min(fileLength, offset + Int64(count)), fileLength: fileLength)
+            {
                 return 0
             }
             return try bytes.read(into: buffer, offset: offset, count: count)
@@ -180,8 +187,9 @@ public final class SeekableFileSource: PCMSource, @unchecked Sendable {
 
     private func discard(_ frames: Int64, from decoder: StreamDecoder) throws {
         guard frames >= 0,
-              decoder.processingFormat.sampleRate == processingFormat.sampleRate,
-              decoder.processingFormat.channelCount == processingFormat.channelCount else {
+            decoder.processingFormat.sampleRate == processingFormat.sampleRate,
+            decoder.processingFormat.channelCount == processingFormat.channelCount
+        else {
             throw SeekingFailure.invalidData
         }
         var remaining = frames

@@ -166,10 +166,10 @@ public struct PendingReportRecord: Codable, Sendable, Identifiable, FetchableRec
     }
 }
 
-public extension AppDatabase {
+extension AppDatabase {
     /// Adds download storage without changing existing account or setting tables.
     /// Call this before using the download and pending-report APIs.
-    func migrateDownloads() throws {
+    public func migrateDownloads() throws {
         var migrator = DatabaseMigrator()
         migrator.registerMigration("v2-downloads") { db in
             try db.create(table: "download") { table in
@@ -221,7 +221,7 @@ public extension AppDatabase {
     }
 
     /// Returns downloads in creation order, optionally restricted to one account.
-    func downloadRecords(accountId: UUID? = nil) throws -> [DownloadRecord] {
+    public func downloadRecords(accountId: UUID? = nil) throws -> [DownloadRecord] {
         try writer.read { db in
             let request = DownloadRecord.order(Column("addedAt"), Column("itemId"))
             if let accountId {
@@ -232,12 +232,12 @@ public extension AppDatabase {
     }
 
     /// Inserts a download or updates the download with the same account and item.
-    func saveDownload(_ record: DownloadRecord) throws {
+    public func saveDownload(_ record: DownloadRecord) throws {
         try saveDownloads([record])
     }
 
     /// Saves downloads and their optional collection together in one transaction.
-    func saveDownloads(_ records: [DownloadRecord], collection: DownloadCollectionRecord? = nil) throws {
+    public func saveDownloads(_ records: [DownloadRecord], collection: DownloadCollectionRecord? = nil) throws {
         guard !records.isEmpty || collection != nil else { return }
         try writer.write { db in
             for record in records { try record.save(db) }
@@ -246,11 +246,12 @@ public extension AppDatabase {
     }
 
     /// Deletes the specified account's item downloads in one transaction.
-    func deleteDownloads(accountId: UUID, itemIds: [String]) throws {
+    public func deleteDownloads(accountId: UUID, itemIds: [String]) throws {
         guard !itemIds.isEmpty else { return }
         try writer.write { db in
             for itemId in itemIds {
-                _ = try DownloadRecord
+                _ =
+                    try DownloadRecord
                     .filter(Column("accountId") == accountId && Column("itemId") == itemId)
                     .deleteAll(db)
             }
@@ -258,7 +259,7 @@ public extension AppDatabase {
     }
 
     /// Deletes an account's downloads and collection records in one transaction.
-    func deleteDownloads(accountId: UUID) throws {
+    public func deleteDownloads(accountId: UUID) throws {
         try writer.write { db in
             _ = try DownloadRecord.filter(Column("accountId") == accountId).deleteAll(db)
             _ = try DownloadCollectionRecord.filter(Column("accountId") == accountId).deleteAll(db)
@@ -266,7 +267,7 @@ public extension AppDatabase {
     }
 
     /// Returns an account's downloaded collections in creation order.
-    func downloadCollections(accountId: UUID) throws -> [DownloadCollectionRecord] {
+    public func downloadCollections(accountId: UUID) throws -> [DownloadCollectionRecord] {
         try writer.read { db in
             try DownloadCollectionRecord
                 .filter(Column("accountId") == accountId)
@@ -276,7 +277,7 @@ public extension AppDatabase {
     }
 
     /// Saves changed collection memberships in one transaction.
-    func saveDownloadCollections(_ records: [DownloadCollectionRecord]) throws {
+    public func saveDownloadCollections(_ records: [DownloadCollectionRecord]) throws {
         guard !records.isEmpty else { return }
         try writer.write { db in
             for record in records { try record.save(db) }
@@ -284,16 +285,17 @@ public extension AppDatabase {
     }
 
     /// Deletes the specified downloaded collection for an account.
-    func deleteDownloadCollection(accountId: UUID, id: String, kind: String) throws {
+    public func deleteDownloadCollection(accountId: UUID, id: String, kind: String) throws {
         try writer.write { db in
-            _ = try DownloadCollectionRecord
+            _ =
+                try DownloadCollectionRecord
                 .filter(Column("accountId") == accountId && Column("id") == id && Column("kind") == kind)
                 .deleteAll(db)
         }
     }
 
     /// Returns an account's pending reports in their original insertion order.
-    func pendingReports(accountId: UUID) throws -> [PendingReportRecord] {
+    public func pendingReports(accountId: UUID) throws -> [PendingReportRecord] {
         try writer.read { db in
             try PendingReportRecord.fetchAll(
                 db,
@@ -304,14 +306,14 @@ public extension AppDatabase {
     }
 
     /// Appends a pending report; an existing report with the same id is an error.
-    func enqueueReport(_ record: PendingReportRecord) throws {
+    public func enqueueReport(_ record: PendingReportRecord) throws {
         try writer.write { db in
             try record.insert(db)
         }
     }
 
     /// Deletes a pending report after it has been delivered or discarded.
-    func deletePendingReport(id: UUID) throws {
+    public func deletePendingReport(id: UUID) throws {
         try writer.write { db in
             _ = try PendingReportRecord.deleteOne(db, id: id)
         }

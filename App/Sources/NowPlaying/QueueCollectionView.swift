@@ -1,9 +1,9 @@
 import Ambience
 import DesignSystem
 import PlaybackEngine
-import SongbirdModels
 import Player
 import ServerKit
+import SongbirdModels
 import SwiftUI
 import UIKit
 
@@ -76,9 +76,11 @@ struct QueueCollectionView: UIViewRepresentable {
                 contextTitle = item.id == .header(.continuePlaying) ? queue.context?.displayTitle : nil
                 canClear = item.id == .header(.playingNext) && !queue.playingNext.isEmpty
                 isEnabled = item.entry == nil || item.section != .autoplay || queue.isAutoplayOn
-                controls = item.id == .afterThat ? Controls(
-                    isShuffled: queue.isShuffled, repeatMode: queue.repeatMode, isAutoplayOn: queue.isAutoplayOn
-                ) : nil
+                controls =
+                    item.id == .afterThat
+                    ? Controls(
+                        isShuffled: queue.isShuffled, repeatMode: queue.repeatMode, isAutoplayOn: queue.isAutoplayOn
+                    ) : nil
             }
 
             var isEditable: Bool { entry != nil && section != nil && isEnabled }
@@ -207,10 +209,11 @@ struct QueueCollectionView: UIViewRepresentable {
             AmbientPlace.shared.cardFrameNow = { [weak self] in self?.nextCardFrameOnScreen() }
             let dataSource = DataSource(collectionView: collectionView) { [weak self] collectionView, indexPath, id in
                 guard let self,
-                      let row = self.rowsByID[id],
-                      let cell = collectionView.dequeueReusableCell(
+                    let row = self.rowsByID[id],
+                    let cell = collectionView.dequeueReusableCell(
                         withReuseIdentifier: QueueFixedHeightCell.reuseID, for: indexPath
-                      ) as? QueueFixedHeightCell else { return nil }
+                    ) as? QueueFixedHeightCell
+                else { return nil }
                 self.configure(cell, row: row)
                 return cell
             }
@@ -234,7 +237,8 @@ struct QueueCollectionView: UIViewRepresentable {
         /// and once more when the new song's colors arrived, 17 ms of a 165 ms freeze with the lyrics showing.
         /// Shown sooner, it catches up at once, in the switch that shows it.
         func update(_ next: QueueCollectionView) {
-            let hides = !QueueListHold.isOff
+            let hides =
+                !QueueListHold.isOff
                 && QueueListHold.holds(isPresented: next.isPresented, hasContent: content != nil)
             guard hides, Content(next) != content else {
                 held = nil
@@ -272,7 +276,8 @@ struct QueueCollectionView: UIViewRepresentable {
                 let previousContent = content
                 content = nextContent
                 let sizeChanged = previousContent?.dynamicTypeSize != next.dynamicTypeSize
-                let reconfigureAll = sizeChanged || previousContent?.color != next.color
+                let reconfigureAll =
+                    sizeChanged || previousContent?.color != next.color
                     || previousContent?.background != next.background
                     || previousContent?.reducesMotion != next.reducesMotion
                     || previousContent?.usesTabletLayout != next.usesTabletLayout
@@ -285,13 +290,17 @@ struct QueueCollectionView: UIViewRepresentable {
                     queue: next.queue, autoplayRows: next.autoplayRows, showsAutoplay: next.showsAutoplay,
                     isLoadingAutoplay: next.isLoadingAutoplay
                 )
-                let nextRows = (next.showsNextCard ? nextOrder.nextCardItems : nextOrder.items).map { Row($0, queue: next.queue) }
-                let crossfade = next.reducesMotion
+                let nextRows = (next.showsNextCard ? nextOrder.nextCardItems : nextOrder.items).map {
+                    Row($0, queue: next.queue)
+                }
+                let crossfade =
+                    next.reducesMotion
                     || (previous.queue.current?.id != next.queue.current?.id && next.decision.direction == .crossfade)
                     || previous.queue.isShuffled != next.queue.isShuffled
                 targetRows = nextRows
                 let shownHistory = rows.prefix { $0.section == nil }
-                if animate, !crossfade, shownHistory != nextRows.prefix(while: { $0.section == nil }), !isShowingHistory {
+                if animate, !crossfade, shownHistory != nextRows.prefix(while: { $0.section == nil }), !isShowingHistory
+                {
                     // The skip's frame changes only the upcoming rows. History, out of view above, follows once
                     // the slide has settled, so its update and offset correction never share a frame with it.
                     apply(
@@ -347,11 +356,13 @@ struct QueueCollectionView: UIViewRepresentable {
                     showsSongMenu: parent.accounts != nil && parent.player != nil && parent.router != nil
                 )
             } else if row.id == .autoplayLoading {
-                ShimmerSkeleton(count: 3, showsTitle: false, rowVerticalPadding: max(0, (CGFloat(heights.song) - 44) / 2),
-                                tint: .white,
-                                fillOpacity: ArtworkPalette.nowPlayingPlaceholderOpacity(on: parent.background))
-                    .environment(\.colorScheme, .dark)
-                    .accessibilityLabel("Loading Autoplay")
+                ShimmerSkeleton(
+                    count: 3, showsTitle: false, rowVerticalPadding: max(0, (CGFloat(heights.song) - 44) / 2),
+                    tint: .white,
+                    fillOpacity: ArtworkPalette.nowPlayingPlaceholderOpacity(on: parent.background)
+                )
+                .environment(\.colorScheme, .dark)
+                .accessibilityLabel("Loading Autoplay")
             } else if row.id == .afterThat {
                 // Shuffle, Repeat and Autoplay written out, where an "Up next" line with three round buttons stood:
                 // the words say what each does and the list starts as high as before.
@@ -432,7 +443,8 @@ struct QueueCollectionView: UIViewRepresentable {
             guard let row = row(for: entryID), row.isEditable, let section = row.section else { return }
             let entries = order?.items.filter { $0.section == section && $0.entry != nil } ?? []
             guard let index = entries.firstIndex(where: { $0.entry?.id == entryID }),
-                  entries.indices.contains(index + offset) else { return }
+                entries.indices.contains(index + offset)
+            else { return }
             parent.onMove([.init(entryID: entryID, section: section, index: index + offset)])
         }
 
@@ -461,7 +473,8 @@ struct QueueCollectionView: UIViewRepresentable {
 
         private func swipeActions(at indexPath: IndexPath, edge: SwipeEdge) -> UISwipeActionsConfiguration? {
             guard let id = dataSource?.itemIdentifier(for: indexPath),
-                  let row = rowsByID[id], let entry = row.entry else { return nil }
+                let row = rowsByID[id], let entry = row.entry
+            else { return nil }
             let actions = rowActions(for: row)
             let swipes = edge == .leading ? actions.leadingSwipes : actions.trailingSwipes
             guard !swipes.isEmpty else { return nil }
@@ -479,7 +492,9 @@ struct QueueCollectionView: UIViewRepresentable {
                 title = String(localized: "Remove")
                 symbol = "trash"
             }
-            let action = UIContextualAction(style: swipe == .remove ? .destructive : .normal, title: swipe == .remove ? title : nil) { [weak self] _, _, completion in
+            let action = UIContextualAction(
+                style: swipe == .remove ? .destructive : .normal, title: swipe == .remove ? title : nil
+            ) { [weak self] _, _, completion in
                 self?.perform(swipe, for: entryID)
                 completion(true)
             }
@@ -521,9 +536,12 @@ struct QueueCollectionView: UIViewRepresentable {
                 queue: queue, autoplayRows: autoplayRows, showsAutoplay: parent.showsAutoplay,
                 isLoadingAutoplay: parent.isLoadingAutoplay
             )
-            let fullRows = (parent.showsNextCard ? nextOrder.nextCardItems : nextOrder.items).map { Row($0, queue: queue) }
+            let fullRows = (parent.showsNextCard ? nextOrder.nextCardItems : nextOrder.items).map {
+                Row($0, queue: queue)
+            }
             targetRows = fullRows
-            let nextRows = pendingHistory == nil
+            let nextRows =
+                pendingHistory == nil
                 ? fullRows : Array(rows.prefix { $0.section == nil }) + fullRows.filter { $0.section != nil }
             if parent.showsNextCard {
                 // A drop can empty a group; remove its header from UIKit's committed order immediately.
@@ -644,7 +662,9 @@ struct QueueCollectionView: UIViewRepresentable {
                     collectionView.layoutIfNeeded()
                 }
             } else if animate {
-                UIView.animate(springDuration: 0.35, bounce: 0, options: [.beginFromCurrentState, .allowUserInteraction]) {
+                UIView.animate(
+                    springDuration: 0.35, bounce: 0, options: [.beginFromCurrentState, .allowUserInteraction]
+                ) {
                     dataSource.apply(snapshot, animatingDifferences: true)
                 }
             } else {
@@ -675,7 +695,9 @@ struct QueueCollectionView: UIViewRepresentable {
 
         private func flushHistory() {
             cancelHistory()
-            guard rows.prefix(while: { $0.section == nil }) != targetRows.prefix(while: { $0.section == nil }) else { return }
+            guard rows.prefix(while: { $0.section == nil }) != targetRows.prefix(while: { $0.section == nil }) else {
+                return
+            }
             apply(targetRows, reconfigureAll: false, animate: false, crossfade: false)
         }
 
@@ -690,14 +712,18 @@ struct QueueCollectionView: UIViewRepresentable {
         /// is `QueueSnap`'s: about one song (it should pull towards them, yet not from so far that
         /// the rows by a label can't be scrolled precisely).
         func scrollViewWillEndDragging(
-            _ scrollView: UIScrollView, withVelocity velocity: CGPoint, targetContentOffset: UnsafeMutablePointer<CGPoint>
+            _ scrollView: UIScrollView, withVelocity velocity: CGPoint,
+            targetContentOffset: UnsafeMutablePointer<CGPoint>
         ) {
-            let limit = max(0, scrollView.contentSize.height + scrollView.contentInset.bottom - scrollView.bounds.height)
+            let limit = max(
+                0, scrollView.contentSize.height + scrollView.contentInset.bottom - scrollView.bounds.height)
             sectionStops = currentSectionStops()
-            guard let rest = QueueSnap.rest(
-                target: targetContentOffset.pointee.y, speed: velocity.y, stops: sectionStops, limit: limit,
-                reach: CGFloat(QueueSnap.reachInRows * heights.song)
-            ) else { return }
+            guard
+                let rest = QueueSnap.rest(
+                    target: targetContentOffset.pointee.y, speed: velocity.y, stops: sectionStops, limit: limit,
+                    reach: CGFloat(QueueSnap.reachInRows * heights.song)
+                )
+            else { return }
             guard QueueSnap.springs(speed: velocity.y) else {
                 targetContentOffset.pointee.y = rest
                 return
@@ -736,19 +762,22 @@ struct QueueCollectionView: UIViewRepresentable {
             let handle = UIImageView(image: UIImage(systemName: "line.3.horizontal"))
             handle.tintColor = UIColor(parent.color).withAlphaComponent(0.45)
             handle.isAccessibilityElement = false
-            return .customView(configuration: .init(
-                customView: handle, placement: .trailing(displayed: .always), reservedLayoutWidth: .standard,
-                maintainsFixedSize: true
-            ))
+            return .customView(
+                configuration: .init(
+                    customView: handle, placement: .trailing(displayed: .always), reservedLayoutWidth: .standard,
+                    maintainsFixedSize: true
+                ))
         }
 
         /// Where a hold may lift a row: the handle's end of an editable row.
         private func reorderPath(at point: CGPoint) -> IndexPath? {
             guard let collectionView, let path = collectionView.indexPathForItem(at: point),
-                  let id = dataSource?.itemIdentifier(for: path), id != .nextCard, rowsByID[id]?.isEditable == true,
-                  let cell = collectionView.cellForItem(at: path) else { return nil }
+                let id = dataSource?.itemIdentifier(for: path), id != .nextCard, rowsByID[id]?.isEditable == true,
+                let cell = collectionView.cellForItem(at: path)
+            else { return nil }
             let x = collectionView.convert(point, to: cell).x
-            let onHandle = collectionView.effectiveUserInterfaceLayoutDirection == .rightToLeft
+            let onHandle =
+                collectionView.effectiveUserInterfaceLayoutDirection == .rightToLeft
                 ? x < 60 : x > cell.bounds.width - 60
             return onHandle ? path : nil
         }
@@ -772,7 +801,9 @@ struct QueueCollectionView: UIViewRepresentable {
             let point = hold.location(in: collectionView)
             switch hold.state {
             case .began:
-                guard let path = reorderPath(at: point), collectionView.beginInteractiveMovementForItem(at: path) else { return }
+                guard let path = reorderPath(at: point), collectionView.beginInteractiveMovementForItem(at: path) else {
+                    return
+                }
                 isReordering = true
                 UIImpactFeedbackGenerator(style: .medium).impactOccurred()
             case .changed:
@@ -812,17 +843,23 @@ struct QueueCollectionView: UIViewRepresentable {
             let estimatedOffset: CGFloat
         }
 
-        private func visibleAnchor(from oldRows: [Row], to nextRows: [Row], in collectionView: UICollectionView) -> Anchor {
+        private func visibleAnchor(
+            from oldRows: [Row], to nextRows: [Row], in collectionView: UICollectionView
+        ) -> Anchor {
             let nextIDs = Set(nextRows.map(\.id))
             let offset = collectionView.contentOffset.y
             // A surviving visible History row anchors itself; appending below it must not move it.
-            let id = collectionView.indexPathsForVisibleItems.sorted().compactMap { path -> ID? in
-                guard oldRows.indices.contains(path.item) else { return nil }
-                if let attributes = collectionView.layoutAttributesForItem(at: path),
-                   attributes.frame.maxY <= offset { return nil }
-                let id = oldRows[path.item].id
-                return nextIDs.contains(id) ? id : nil
-            }.first ?? upcomingAnchor(in: nextRows)
+            let id =
+                collectionView.indexPathsForVisibleItems.sorted().compactMap { path -> ID? in
+                    guard oldRows.indices.contains(path.item) else { return nil }
+                    if let attributes = collectionView.layoutAttributesForItem(at: path),
+                        attributes.frame.maxY <= offset
+                    {
+                        return nil
+                    }
+                    let id = oldRows[path.item].id
+                    return nextIDs.contains(id) ? id : nil
+                }.first ?? upcomingAnchor(in: nextRows)
             func top(of id: ID, in rows: [Row]) -> CGFloat {
                 rows.prefix { $0.id != id }.reduce(0) { $0 + height(of: $1) }
             }
@@ -835,7 +872,8 @@ struct QueueCollectionView: UIViewRepresentable {
         /// The next-song card on screen this instant: its cell, less the room around the card inside it.
         private func nextCardFrameOnScreen() -> CGRect? {
             guard let collectionView, collectionView.window != nil, let path = dataSource?.indexPath(for: .nextCard),
-                  let cell = collectionView.layoutAttributesForItem(at: path)?.frame else { return nil }
+                let cell = collectionView.layoutAttributesForItem(at: path)?.frame
+            else { return nil }
             let card = CGRect(x: cell.minX + 14, y: cell.minY + 6, width: cell.width - 28, height: cell.height - 14)
             return collectionView.convert(card, to: nil)
         }
@@ -878,18 +916,21 @@ struct QueueCollectionView: UIViewRepresentable {
 
         private func anchorIfNeeded() {
             guard needsAnchor, !isApplying, parent.isPresented || parent.showsNextCard,
-                  let collectionView, collectionView.window != nil, collectionView.bounds.height > 0,
-                  !rows.isEmpty else { return }
+                let collectionView, collectionView.window != nil, collectionView.bounds.height > 0,
+                !rows.isEmpty
+            else { return }
             needsAnchor = false
             UIView.performWithoutAnimation {
                 collectionView.layoutIfNeeded()
                 updateBottomInset()
-                collectionView.setContentOffset(CGPoint(x: 0, y: frameMinY(of: upcomingAnchor(in: rows)) ?? 0), animated: false)
+                collectionView.setContentOffset(
+                    CGPoint(x: 0, y: frameMinY(of: upcomingAnchor(in: rows)) ?? 0), animated: false)
             }
         }
 
         private static func cardHeight(for size: DynamicTypeSize) -> CGFloat {
-            QueueNextCard.height(compatibleWith: UITraitCollection(preferredContentSizeCategory: size.queueContentSizeCategory))
+            QueueNextCard.height(
+                compatibleWith: UITraitCollection(preferredContentSizeCategory: size.queueContentSizeCategory))
         }
 
         private static func heights(for size: DynamicTypeSize) -> QueueListHeights {
@@ -897,7 +938,8 @@ struct QueueCollectionView: UIViewRepresentable {
             if let cached = heightCache[category] { return cached }
             let traits = UITraitCollection(preferredContentSizeCategory: category)
             let heights = QueueListHeights(
-                subheadline: Double(UIFont.preferredFont(forTextStyle: .subheadline, compatibleWith: traits).lineHeight),
+                subheadline: Double(
+                    UIFont.preferredFont(forTextStyle: .subheadline, compatibleWith: traits).lineHeight),
                 footnote: Double(UIFont.preferredFont(forTextStyle: .footnote, compatibleWith: traits).lineHeight),
                 headline: Double(UIFont.preferredFont(forTextStyle: .headline, compatibleWith: traits).lineHeight),
                 isAccessibilitySize: size.isAccessibilitySize
@@ -948,13 +990,15 @@ final class QueueNativeCollectionView: UICollectionView {
             }
             return
         }
-        let mask = fade ?? {
-            let layer = CAGradientLayer()
-            layer.colors = [UIColor.clear.cgColor, UIColor.black.cgColor, UIColor.black.cgColor]
-            layer.startPoint = CGPoint(x: 0.5, y: 0)
-            layer.endPoint = CGPoint(x: 0.5, y: 1)
-            return layer
-        }()
+        let mask =
+            fade
+            ?? {
+                let layer = CAGradientLayer()
+                layer.colors = [UIColor.clear.cgColor, UIColor.black.cgColor, UIColor.black.cgColor]
+                layer.startPoint = CGPoint(x: 0.5, y: 0)
+                layer.endPoint = CGPoint(x: 0.5, y: 1)
+                return layer
+            }()
         // The mask moves with the list's bounds as it scrolls, and grows in with the first points of scrolling.
         let height = min(Self.topFade, away)
         CATransaction.begin()
@@ -974,7 +1018,8 @@ final class QueueNativeCollectionView: UICollectionView {
     }
 
     override func beginInteractiveMovementForItem(at indexPath: IndexPath) -> Bool {
-        let center = cellForItem(at: indexPath)?.center ?? collectionViewLayout.layoutAttributesForItem(at: indexPath)?.center
+        let center =
+            cellForItem(at: indexPath)?.center ?? collectionViewLayout.layoutAttributesForItem(at: indexPath)?.center
         grabOffset = nil
         guard super.beginInteractiveMovementForItem(at: indexPath) else {
             reorderStart = nil
@@ -991,7 +1036,8 @@ final class QueueNativeCollectionView: UICollectionView {
         guard let reorderStart else { return super.updateInteractiveMovementTargetPosition(targetPosition) }
         let offset = grabOffset ?? CGPoint(x: targetPosition.x - reorderStart.x, y: targetPosition.y - reorderStart.y)
         grabOffset = offset
-        super.updateInteractiveMovementTargetPosition(CGPoint(x: targetPosition.x - offset.x, y: targetPosition.y - offset.y))
+        super.updateInteractiveMovementTargetPosition(
+            CGPoint(x: targetPosition.x - offset.x, y: targetPosition.y - offset.y))
     }
 
     override func endInteractiveMovement() {
@@ -1012,7 +1058,9 @@ private final class QueueFixedHeightCell: UICollectionViewListCell {
     static let reuseID = "QueueSong"
     var fixedHeight: CGFloat = 54
 
-    override func preferredLayoutAttributesFitting(_ layoutAttributes: UICollectionViewLayoutAttributes) -> UICollectionViewLayoutAttributes {
+    override func preferredLayoutAttributesFitting(
+        _ layoutAttributes: UICollectionViewLayoutAttributes
+    ) -> UICollectionViewLayoutAttributes {
         let attributes = layoutAttributes.copy() as! UICollectionViewLayoutAttributes
         attributes.size.height = fixedHeight
         return attributes
@@ -1029,25 +1077,38 @@ private final class QueueCollectionLayout: UICollectionViewCompositionalLayout {
     init(configuration: UICollectionLayoutListConfiguration) {
         let layoutConfiguration = UICollectionViewCompositionalLayoutConfiguration()
         layoutConfiguration.contentInsetsReference = .none
-        super.init(sectionProvider: { _, environment in
-            let section = NSCollectionLayoutSection.list(using: configuration, layoutEnvironment: environment)
-            section.contentInsets = .zero
-            return section
-        }, configuration: layoutConfiguration)
+        super.init(
+            sectionProvider: { _, environment in
+                let section = NSCollectionLayoutSection.list(using: configuration, layoutEnvironment: environment)
+                section.contentInsets = .zero
+                return section
+            }, configuration: layoutConfiguration)
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
-    func setTransition(_ decision: QueueTransitionDecision, oldIDs: [QueueListOrder.ID], newIDs: [QueueListOrder.ID], animated: Bool, reducesMotion: Bool) {
+    func setTransition(
+        _ decision: QueueTransitionDecision, oldIDs: [QueueListOrder.ID], newIDs: [QueueListOrder.ID], animated: Bool,
+        reducesMotion: Bool
+    ) {
         self.decision = decision
         self.reducesMotion = reducesMotion
         animatesTransition = animated
-        appearingPath = decision.rowID.flatMap { newIDs.firstIndex(of: .entry($0)) }.map { IndexPath(item: $0, section: 0) }
-        disappearingPath = decision.rowID.flatMap { oldIDs.firstIndex(of: .entry($0)) }.map { IndexPath(item: $0, section: 0) }
+        appearingPath = decision.rowID.flatMap { newIDs.firstIndex(of: .entry($0)) }.map {
+            IndexPath(item: $0, section: 0)
+        }
+        disappearingPath = decision.rowID.flatMap { oldIDs.firstIndex(of: .entry($0)) }.map {
+            IndexPath(item: $0, section: 0)
+        }
     }
 
-    override func initialLayoutAttributesForAppearingItem(at itemIndexPath: IndexPath) -> UICollectionViewLayoutAttributes? {
-        guard let attributes = super.initialLayoutAttributesForAppearingItem(at: itemIndexPath)?.copy() as? UICollectionViewLayoutAttributes else { return nil }
+    override func initialLayoutAttributesForAppearingItem(
+        at itemIndexPath: IndexPath
+    ) -> UICollectionViewLayoutAttributes? {
+        guard
+            let attributes = super.initialLayoutAttributesForAppearingItem(at: itemIndexPath)?.copy()
+                as? UICollectionViewLayoutAttributes
+        else { return nil }
         if animatesTransition, itemIndexPath == appearingPath, decision.direction == .backward {
             attributes.alpha = 0
             if !reducesMotion { attributes.transform = CGAffineTransform(translationX: 0, y: -24) }
@@ -1055,8 +1116,13 @@ private final class QueueCollectionLayout: UICollectionViewCompositionalLayout {
         return attributes
     }
 
-    override func finalLayoutAttributesForDisappearingItem(at itemIndexPath: IndexPath) -> UICollectionViewLayoutAttributes? {
-        guard let attributes = super.finalLayoutAttributesForDisappearingItem(at: itemIndexPath)?.copy() as? UICollectionViewLayoutAttributes else { return nil }
+    override func finalLayoutAttributesForDisappearingItem(
+        at itemIndexPath: IndexPath
+    ) -> UICollectionViewLayoutAttributes? {
+        guard
+            let attributes = super.finalLayoutAttributesForDisappearingItem(at: itemIndexPath)?.copy()
+                as? UICollectionViewLayoutAttributes
+        else { return nil }
         if animatesTransition, itemIndexPath == disappearingPath, decision.direction == .forward {
             attributes.alpha = 0
             if !reducesMotion { attributes.transform = CGAffineTransform(translationX: 0, y: -24) }
@@ -1139,8 +1205,8 @@ private struct QueueCollectionHeader: View {
     }
 }
 
-private extension DynamicTypeSize {
-    var queueContentSizeCategory: UIContentSizeCategory {
+extension DynamicTypeSize {
+    fileprivate var queueContentSizeCategory: UIContentSizeCategory {
         switch self {
         case .xSmall: .extraSmall
         case .small: .small

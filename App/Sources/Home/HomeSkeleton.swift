@@ -33,18 +33,19 @@ struct HomeSkeleton: View {
                 .padding(.horizontal, SongbirdSpacing.page)
                 .revealSlot(HomeSections.firstSlot(.releases))
             } else {
-                AnyView(HomeSections(
-                    feed: HomeFeed(
-                        madeForYou: section == nil || section == .mixes ? Self.feed.madeForYou : [],
-                        jumpBackIn: section == nil || section == .jumpBackIn ? Self.feed.jumpBackIn : [],
-                        recentlyPlayed: section == nil || section == .recentlyPlayed ? Self.feed.recentlyPlayed : []
-                    ),
-                    now: now,
-                    playMix: { _ in },
-                    playSong: { _ in },
-                    showsSongContextMenus: false
-                )
-                .redacted(reason: .placeholder))
+                AnyView(
+                    HomeSections(
+                        feed: HomeFeed(
+                            madeForYou: section == nil || section == .mixes ? Self.feed.madeForYou : [],
+                            jumpBackIn: section == nil || section == .jumpBackIn ? Self.feed.jumpBackIn : [],
+                            recentlyPlayed: section == nil || section == .recentlyPlayed ? Self.feed.recentlyPlayed : []
+                        ),
+                        now: now,
+                        playMix: { _ in },
+                        playSong: { _ in },
+                        showsSongContextMenus: false
+                    )
+                    .redacted(reason: .placeholder))
             }
         }
     }
@@ -55,11 +56,17 @@ struct HomeSkeleton: View {
         }
         return HomeFeed(
             madeForYou: [
-                Mix(id: "loading-rotation", title: "Heavy Rotation", reason: "Your most played, last 30 days", tracks: tracks, coverURLs: []),
-                Mix(id: "loading-lost", title: "Long Lost", reason: "Rediscover your library", tracks: tracks, coverURLs: []),
+                Mix(
+                    id: "loading-rotation", title: "Heavy Rotation", reason: "Your most played, last 30 days",
+                    tracks: tracks, coverURLs: []),
+                Mix(
+                    id: "loading-lost", title: "Long Lost", reason: "Rediscover your library", tracks: tracks,
+                    coverURLs: []),
             ],
             jumpBackIn: (0..<6).map { index in
-                .album(AlbumSummary(id: "loading-album-\(index)", title: "Album title", artist: "Artist name"), playedAt: .distantPast)
+                .album(
+                    AlbumSummary(id: "loading-album-\(index)", title: "Album title", artist: "Artist name"),
+                    playedAt: .distantPast)
             },
             recentlyPlayed: tracks.map { RecentPlay(song: LibraryTrack(track: $0), playedAt: .distantPast) }
         )

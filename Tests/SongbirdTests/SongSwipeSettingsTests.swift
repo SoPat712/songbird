@@ -250,7 +250,8 @@ struct SongRowSwipePolicyTests {
         #expect(row.offset(start: 0, translation: -900) == -400)
         #expect(row.offset(start: 0, translation: .nan) == 0)
         // Before the row is measured nothing slides.
-        #expect(SongRowSwipePolicy(rowWidth: 0, leadingCount: 3, trailingCount: 1).offset(start: 0, translation: 50) == 0)
+        #expect(
+            SongRowSwipePolicy(rowWidth: 0, leadingCount: 3, trailingCount: 1).offset(start: 0, translation: 50) == 0)
     }
 
     @Test func aSideWithNothingGivesALittleAndNoMore() {

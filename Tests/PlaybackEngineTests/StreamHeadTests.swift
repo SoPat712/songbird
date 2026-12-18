@@ -1,7 +1,8 @@
 import Foundation
-@testable import PlaybackEngine
 import Synchronization
 import Testing
+
+@testable import PlaybackEngine
 
 /// The first seconds of upcoming songs fetched ahead, and streams that share one session.
 @Suite(.patientLimit)
@@ -17,7 +18,8 @@ struct StreamHeadTests {
         let sessions = StreamSessions(configuration: RangeServer.configuration)
         defer { sessions.finish() }
 
-        let head = try await StreamHeads.fetch(url: url, headers: [:], count: 64 * 1024, validate: { _ in }, sessions: sessions)
+        let head = try await StreamHeads.fetch(
+            url: url, headers: [:], count: 64 * 1024, validate: { _ in }, sessions: sessions)
 
         #expect(head.bytes == data.prefix(64 * 1024))
         #expect(head.length == Int64(data.count))
@@ -32,7 +34,8 @@ struct StreamHeadTests {
         defer { sessions.finish() }
 
         await #expect(throws: (any Error).self) {
-            try await StreamHeads.fetch(url: url, headers: [:], count: 64 * 1024, validate: { _ in }, sessions: sessions)
+            try await StreamHeads.fetch(
+                url: url, headers: [:], count: 64 * 1024, validate: { _ in }, sessions: sessions)
         }
     }
 
@@ -43,7 +46,8 @@ struct StreamHeadTests {
 
         await #expect(throws: URLError.self) {
             try await StreamHeads.fetch(
-                url: url, headers: [:], count: 1024, validate: { _ in throw URLError(.appTransportSecurityRequiresSecureConnection) },
+                url: url, headers: [:], count: 1024,
+                validate: { _ in throw URLError(.appTransportSecurityRequiresSecureConnection) },
                 sessions: sessions
             )
         }
@@ -93,7 +97,9 @@ struct StreamHeadTests {
         let data = Self.body(200 * 1024)
         let url = RangeServer.register(data, path: "/changed-\(UUID().uuidString)")
         let head = StreamHead(bytes: data.prefix(32 * 1024), length: Int64(data.count) + 1)
-        let cache = try StreamCache.withHead(head) { try StreamCache(url: url, configuration: RangeServer.configuration) }
+        let cache = try StreamCache.withHead(head) {
+            try StreamCache(url: url, configuration: RangeServer.configuration)
+        }
         defer { cache.cancel() }
 
         cache.start()
@@ -109,16 +115,21 @@ struct StreamHeadTests {
         let url = RangeServer.register(data, path: path, provider: "qobuz")
         let sessions = StreamSessions(configuration: RangeServer.configuration)
         defer { sessions.finish() }
-        let head = try await StreamHeads.fetch(url: url, headers: [:], count: 32 * 1024, validate: { _ in }, sessions: sessions)
+        let head = try await StreamHeads.fetch(
+            url: url, headers: [:], count: 32 * 1024, validate: { _ in }, sessions: sessions)
         #expect(head.provider == "qobuz")
 
-        let same = try StreamCache.withHead(head) { try StreamCache(url: url, configuration: RangeServer.configuration) }
+        let same = try StreamCache.withHead(head) {
+            try StreamCache(url: url, configuration: RangeServer.configuration)
+        }
         defer { same.cancel() }
         same.start()
         try #require(await waitFor { same.isCached(0..<Int64(data.count)) })
 
         let other = StreamHead(bytes: head.bytes, length: head.length, provider: "deezer")
-        let changed = try StreamCache.withHead(other) { try StreamCache(url: url, configuration: RangeServer.configuration) }
+        let changed = try StreamCache.withHead(other) {
+            try StreamCache(url: url, configuration: RangeServer.configuration)
+        }
         defer { changed.cancel() }
         changed.start()
         #expect(throws: StreamCache.Failure.headMismatch) {
@@ -133,10 +144,12 @@ struct StreamHeadTests {
         let firstURL = RangeServer.register(first, path: "/shared-a-\(UUID().uuidString)")
         let secondURL = RangeServer.register(second, path: "/shared-b-\(UUID().uuidString)")
         let one = try StreamCache(
-            url: firstURL, configuration: RangeServer.configuration, sessions: sessions, reconnectPolicy: StreamReconnectPolicy()
+            url: firstURL, configuration: RangeServer.configuration, sessions: sessions,
+            reconnectPolicy: StreamReconnectPolicy()
         )
         let two = try StreamCache(
-            url: secondURL, configuration: RangeServer.configuration, sessions: sessions, reconnectPolicy: StreamReconnectPolicy()
+            url: secondURL, configuration: RangeServer.configuration, sessions: sessions,
+            reconnectPolicy: StreamReconnectPolicy()
         )
         one.start()
         two.start()
@@ -151,7 +164,8 @@ struct StreamHeadTests {
         let third = Self.body(64 * 1024)
         let thirdURL = RangeServer.register(third, path: "/shared-c-\(UUID().uuidString)")
         let three = try StreamCache(
-            url: thirdURL, configuration: RangeServer.configuration, sessions: sessions, reconnectPolicy: StreamReconnectPolicy()
+            url: thirdURL, configuration: RangeServer.configuration, sessions: sessions,
+            reconnectPolicy: StreamReconnectPolicy()
         )
         defer { three.cancel() }
         three.start()
@@ -170,8 +184,7 @@ struct StreamHeadTests {
     private func waitFor(_ predicate: () -> Bool) async -> Bool {
         let deadline = ContinuousClock.now + .seconds(3)
         while !predicate(), ContinuousClock.now < deadline {
-            do { try await Task.sleep(for: .milliseconds(5)) }
-            catch { return false }
+            do { try await Task.sleep(for: .milliseconds(5)) } catch { return false }
         }
         return predicate()
     }

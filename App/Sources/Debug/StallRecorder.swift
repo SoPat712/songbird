@@ -72,13 +72,15 @@ final class StallRecorder {
     func start() {
         guard observers.isEmpty else { return }
         recent = StallLogFile.newest(200)
-        let wake = CFRunLoopObserverCreateWithHandler(nil, CFRunLoopActivity.afterWaiting.rawValue, true, .min) { _, _ in
+        let wake = CFRunLoopObserverCreateWithHandler(nil, CFRunLoopActivity.afterWaiting.rawValue, true, .min) {
+            _, _ in
             MainActor.assumeIsolated {
                 StallRecorder.shared.turnStarted = CACurrentMediaTime()
                 StallStacks.turnBegan()
             }
         }
-        let sleep = CFRunLoopObserverCreateWithHandler(nil, CFRunLoopActivity.beforeWaiting.rawValue, true, .max) { _, _ in
+        let sleep = CFRunLoopObserverCreateWithHandler(nil, CFRunLoopActivity.beforeWaiting.rawValue, true, .max) {
+            _, _ in
             MainActor.assumeIsolated { StallRecorder.shared.endTurn() }
         }
         for observer in [wake, sleep].compactMap({ $0 }) {
@@ -115,13 +117,15 @@ final class StallRecorder {
         guard busy >= Self.threshold, busy < 10, UIApplication.shared.applicationState == .active else { return }
         let context = StallContext.describe(endingAt: now - busy)
         let record = StallRecord(
-            date: Date(timeIntervalSinceNow: -busy), milliseconds: Int(busy * 1000), screen: context.screen, event: context.event
+            date: Date(timeIntervalSinceNow: -busy), milliseconds: Int(busy * 1000), screen: context.screen,
+            event: context.event
         )
         countSinceLaunch += 1
         longestSinceLaunch = max(longestSinceLaunch, record.milliseconds)
         recent.insert(record, at: 0)
         if recent.count > 200 { recent.removeLast(recent.count - 200) }
-        logger.log("stall \(record.milliseconds) ms on \(record.screen, privacy: .public) \(record.event, privacy: .public)")
+        logger.log(
+            "stall \(record.milliseconds) ms on \(record.screen, privacy: .public) \(record.event, privacy: .public)")
         StallLogFile.append(record)
         stall = StallLogFile.line(record)
     }
@@ -169,7 +173,9 @@ enum StallLogFile {
             guard let text = try? String(contentsOf: url, encoding: .utf8) else { return [] }
             return text.split(separator: "\n").suffix(count).reversed().compactMap { line in
                 let parts = line.split(separator: "\t", omittingEmptySubsequences: false).map(String.init)
-                guard parts.count >= 4, let date = try? Date(parts[0], strategy: style), let ms = Int(parts[1]) else { return nil }
+                guard parts.count >= 4, let date = try? Date(parts[0], strategy: style), let ms = Int(parts[1]) else {
+                    return nil
+                }
                 return StallRecord(date: date, milliseconds: ms, screen: parts[2], event: parts[3])
             }
         }
@@ -198,7 +204,9 @@ final class MetricPayloadKeeper: NSObject, MXMetricManagerSubscriber, @unchecked
     func didReceive(_ payloads: [MXMetricPayload]) {
         for payload in payloads {
             if let animation = payload.animationMetrics {
-                logger.log("hitch time ratio \(animation.hitchTimeRatio.value, privacy: .public), scrolling \(animation.scrollHitchTimeRatio.value, privacy: .public)")
+                logger.log(
+                    "hitch time ratio \(animation.hitchTimeRatio.value, privacy: .public), scrolling \(animation.scrollHitchTimeRatio.value, privacy: .public)"
+                )
             }
             save(payload.jsonRepresentation(), named: "metrics")
         }
@@ -214,8 +222,11 @@ final class MetricPayloadKeeper: NSObject, MXMetricManagerSubscriber, @unchecked
     private func save(_ json: Data, named name: String) {
         let directory = StallLogFile.directory
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        let stamp = Date().formatted(.iso8601.year().month().day().time(includingFractionalSeconds: false).timeSeparator(.omitted))
-        try? json.write(to: directory.appendingPathComponent("\(name)-\(stamp)-\(UUID().uuidString.prefix(4)).json"), options: .atomic)
+        let stamp = Date().formatted(
+            .iso8601.year().month().day().time(includingFractionalSeconds: false).timeSeparator(.omitted))
+        try? json.write(
+            to: directory.appendingPathComponent("\(name)-\(stamp)-\(UUID().uuidString.prefix(4)).json"),
+            options: .atomic)
         // The newest thirty of each kind are plenty.
         let files = ((try? FileManager.default.contentsOfDirectory(atPath: directory.path)) ?? [])
             .filter { $0.hasPrefix(name + "-") }.sorted()
@@ -272,7 +283,8 @@ struct StallLogSection: View {
             SettingsDivider()
             SettingsValueRow(title: "Longest since launch", value: "\(recorder.longestSinceLaunch) ms")
             SettingsDivider()
-            SettingsValueRow(title: "iOS reports on file", value: "\(reports.metrics) metrics, \(reports.diagnostics) diagnostics")
+            SettingsValueRow(
+                title: "iOS reports on file", value: "\(reports.metrics) metrics, \(reports.diagnostics) diagnostics")
             SettingsDivider()
             // What the app was doing during each stall, for whoever reads the log (`StallStacks`).
             Toggle(isOn: $recordsStacks) {

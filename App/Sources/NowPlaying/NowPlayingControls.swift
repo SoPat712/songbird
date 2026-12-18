@@ -121,7 +121,8 @@ struct NowPlayingControls: View, Equatable {
     /// Equatable on what it shows, like Up next's rows: its actions reach the player and Now Playing's own state,
     /// which stay the same, so Now Playing redrawing for something else doesn't rebuild the whole panel.
     nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
-        lhs.actionsKey == rhs.actionsKey && lhs.playbackID == rhs.playbackID && lhs.position == rhs.position && lhs.duration == rhs.duration
+        lhs.actionsKey == rhs.actionsKey && lhs.playbackID == rhs.playbackID && lhs.position == rhs.position
+            && lhs.duration == rhs.duration
             && lhs.quality == rhs.quality && lhs.isPlaying == rhs.isPlaying && lhs.canGoNext == rhs.canGoNext
             && lhs.showsLyrics == rhs.showsLyrics && lhs.showsQueue == rhs.showsQueue
             && lhs.supportsLyrics == rhs.supportsLyrics
@@ -167,11 +168,16 @@ struct NowPlayingControls: View, Equatable {
                         .transition(.opacity)
                 }
                 NowPlayingScrubber(
-                    position: position, duration: duration, quality: quality, color: foreground, onSeek: onSeek, track: track,
+                    position: position, duration: duration, quality: quality, color: foreground, onSeek: onSeek,
+                    track: track,
                     onPanelSwipe: hidePanel(after:), sourcePill: sourcePill
                 )
-                .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { scrubberFrame.frame = $0 }
-                    .id(playbackID)
+                .onGeometryChange(for: CGRect.self) {
+                    $0.frame(in: .global)
+                } action: {
+                    scrubberFrame.frame = $0
+                }
+                .id(playbackID)
                 if isPadDevice {
                     transport
                     footer
@@ -258,7 +264,9 @@ struct NowPlayingControls: View, Equatable {
         case .sleepTimer:
             sleepTimerButton
         case .drivingMode:
-            Button { showsDrivingMode = true } label: {
+            Button {
+                showsDrivingMode = true
+            } label: {
                 Image(systemName: "car")
                     .font(.body)
                     .frame(minWidth: 44, minHeight: 44)
@@ -276,7 +284,8 @@ struct NowPlayingControls: View, Equatable {
     private var sleepTimerButton: some View {
         Button(action: onSleepTimer) {
             TimelineView(.periodic(from: .now, by: 1)) { timeline in
-                let layout = dynamicTypeSize.isAccessibilitySize
+                let layout =
+                    dynamicTypeSize.isAccessibilitySize
                     ? AnyLayout(VStackLayout(spacing: 4))
                     : AnyLayout(HStackLayout(spacing: 4))
                 layout {
@@ -311,10 +320,12 @@ struct NowPlayingControls: View, Equatable {
                 .lineLimit(1)
                 .truncationMode(.tail)
                 .frame(maxWidth: 100, alignment: .leading)
-            Slider(value: Binding(
-                get: { cast?.volume ?? 0 },
-                set: { cast?.setVolume($0) }
-            ), in: 0...1, onEditingChanged: { reportsControlHold($0) })
+            Slider(
+                value: Binding(
+                    get: { cast?.volume ?? 0 },
+                    set: { cast?.setVolume($0) }
+                ), in: 0...1, onEditingChanged: { reportsControlHold($0) }
+            )
             .tint(foreground)
             .frame(minWidth: 44, minHeight: 44)
             .disabled(cast?.volume == nil)
@@ -334,35 +345,53 @@ struct NowPlayingControls: View, Equatable {
             // Every slot is laid out 44 pt wide so the five buttons sit evenly apart; the transport buttons'
             // wider touch areas still reach past their slots.
             if supportsLyrics {
-                modeButton(systemImage: "quote.bubble", size: 21, selected: showsLyrics && !showsQueue, label: showsLyrics && !showsQueue ? String(localized: "Lyrics on, show artwork") : String(localized: "Show Lyrics"), action: onToggleLyrics)
-                    .modifier(NowPlayingLyricsButtonActions(onWrongLyrics: onWrongLyrics, onAdjustTiming: onAdjustTiming))
-                    .keyboardShortcut("l", modifiers: .command)
+                modeButton(
+                    systemImage: "quote.bubble", size: 21, selected: showsLyrics && !showsQueue,
+                    label: showsLyrics && !showsQueue
+                        ? String(localized: "Lyrics on, show artwork") : String(localized: "Show Lyrics"),
+                    action: onToggleLyrics
+                )
+                .modifier(NowPlayingLyricsButtonActions(onWrongLyrics: onWrongLyrics, onAdjustTiming: onAdjustTiming))
+                .keyboardShortcut("l", modifiers: .command)
                 Spacer(minLength: 0)
             } else {
                 // The lyrics button's empty slot, so Play stays in the middle opposite the queue button.
                 Color.clear.frame(width: 44, height: 44).accessibilityHidden(true)
                 Spacer(minLength: 0)
             }
-            TransportSkipButton(direction: .previous, size: usesCompactPanel ? 26 : 30, width: isPhoneLandscape ? 44 : 52, height: usesCompactPanel ? 44 : 60, action: onPrevious)
-                .frame(width: 44)
-                .keyboardShortcut(.leftArrow, modifiers: .command)
+            TransportSkipButton(
+                direction: .previous, size: usesCompactPanel ? 26 : 30, width: isPhoneLandscape ? 44 : 52,
+                height: usesCompactPanel ? 44 : 60, action: onPrevious
+            )
+            .frame(width: 44)
+            .keyboardShortcut(.leftArrow, modifiers: .command)
             Spacer(minLength: 0)
-            transportButton(isPlaying ? String(localized: "Pause") : String(localized: "Play"), size: usesCompactPanel ? 32 : 38, width: isPhoneLandscape ? 52 : 60, action: onTogglePlayPause)
-                .frame(width: 44)
-                .keyboardShortcut(.space, modifiers: [])
+            transportButton(
+                isPlaying ? String(localized: "Pause") : String(localized: "Play"), size: usesCompactPanel ? 32 : 38,
+                width: isPhoneLandscape ? 52 : 60, action: onTogglePlayPause
+            )
+            .frame(width: 44)
+            .keyboardShortcut(.space, modifiers: [])
             Spacer(minLength: 0)
-            TransportSkipButton(direction: .next, size: usesCompactPanel ? 26 : 30, width: isPhoneLandscape ? 44 : 52, height: usesCompactPanel ? 44 : 60, action: onNext)
-                .frame(width: 44)
-                .keyboardShortcut(.rightArrow, modifiers: .command)
-                .disabled(!canGoNext)
-                .opacity(canGoNext ? 1 : 0.4)
+            TransportSkipButton(
+                direction: .next, size: usesCompactPanel ? 26 : 30, width: isPhoneLandscape ? 44 : 52,
+                height: usesCompactPanel ? 44 : 60, action: onNext
+            )
+            .frame(width: 44)
+            .keyboardShortcut(.rightArrow, modifiers: .command)
+            .disabled(!canGoNext)
+            .opacity(canGoNext ? 1 : 0.4)
             Spacer(minLength: 0)
-            modeButton(systemImage: "text.line.last.and.arrowtriangle.forward", size: 19, selected: showsQueue, label: showsQueue ? String(localized: "Queue, showing. Close queue") : String(localized: "Show queue"), action: onToggleQueue)
+            modeButton(
+                systemImage: "text.line.last.and.arrowtriangle.forward", size: 19, selected: showsQueue,
+                label: showsQueue ? String(localized: "Queue, showing. Close queue") : String(localized: "Show queue"),
+                action: onToggleQueue)
         }
     }
 
     private var footer: some View {
-        let layout = dynamicTypeSize.isAccessibilitySize
+        let layout =
+            dynamicTypeSize.isAccessibilitySize
             ? AnyLayout(VStackLayout(spacing: 4))
             : AnyLayout(HStackLayout(spacing: 4))
         return layout {
@@ -400,7 +429,9 @@ struct NowPlayingControls: View, Equatable {
                 }
             }
             .buttonStyle(.plain)
-            Button { showsDrivingMode = true } label: {
+            Button {
+                showsDrivingMode = true
+            } label: {
                 Image(systemName: "car")
                     .font(.body)
                     .frame(width: 44, height: 44)
@@ -415,7 +446,9 @@ struct NowPlayingControls: View, Equatable {
         }
     }
 
-    private func transportButton(_ label: String, size: CGFloat, width: CGFloat, action: @escaping @MainActor () -> Void) -> some View {
+    private func transportButton(
+        _ label: String, size: CGFloat, width: CGFloat, action: @escaping @MainActor () -> Void
+    ) -> some View {
         Button(action: action) {
             PlayPauseGlyph(isPlaying: isPlaying, size: size)
                 .waitingRing(isWaitingForAudio)
@@ -428,7 +461,9 @@ struct NowPlayingControls: View, Equatable {
     }
 
     /// Sizes differ per symbol so the tall bubble and the wide queue glyph carry the same weight.
-    private func modeButton(systemImage: String, size: CGFloat, selected: Bool, label: String, action: @escaping @MainActor () -> Void) -> some View {
+    private func modeButton(
+        systemImage: String, size: CGFloat, selected: Bool, label: String, action: @escaping @MainActor () -> Void
+    ) -> some View {
         Button(action: action) {
             Image(systemName: systemImage)
                 .font(.system(size: size, weight: .semibold))
@@ -441,7 +476,10 @@ struct NowPlayingControls: View, Equatable {
     }
 
     private func upNext(_ track: PlayableTrack) -> String {
-        if let context { return String(localized: "Up next: \(MediaTitleFormatting.song(track.title)) · from \(context.displayTitle)") }
+        if let context {
+            return String(
+                localized: "Up next: \(MediaTitleFormatting.song(track.title)) · from \(context.displayTitle)")
+        }
         return String(localized: "Up next: \(MediaTitleFormatting.song(track.title))")
     }
 
@@ -498,14 +536,20 @@ struct NowPlayingTabletTransport: View {
                 KaraokeSliderStack(controls: karaokeControls, foreground: color)
                     .transition(.opacity)
             }
-            NowPlayingScrubber(position: position, duration: duration, quality: quality, color: color, onSeek: onSeek, track: track, isTabletLayout: true)
-                .id(playbackID)
+            NowPlayingScrubber(
+                position: position, duration: duration, quality: quality, color: color, onSeek: onSeek, track: track,
+                isTabletLayout: true
+            )
+            .id(playbackID)
             HStack(spacing: 40) {
                 TransportSkipButton(direction: .previous, size: 40, height: 54, action: onPrevious)
                     .hoverEffect(.highlight)
                     .keyboardShortcut(.leftArrow, modifiers: .command)
-                transportButton(isPlaying ? String(localized: "Pause") : String(localized: "Play"), size: 54, action: onTogglePlayPause)
-                    .keyboardShortcut(.space, modifiers: [])
+                transportButton(
+                    isPlaying ? String(localized: "Pause") : String(localized: "Play"), size: 54,
+                    action: onTogglePlayPause
+                )
+                .keyboardShortcut(.space, modifiers: [])
                 TransportSkipButton(direction: .next, size: 40, height: 54, action: onNext)
                     .hoverEffect(.highlight)
                     .keyboardShortcut(.rightArrow, modifiers: .command)
@@ -515,7 +559,9 @@ struct NowPlayingTabletTransport: View {
         }
         .foregroundStyle(color)
         .modifier(KaraokePanelControls(foreground: color, showsNote: false))
-        .animation(reduceMotion ? NowPlayingTransition.fade : NowPlayingTransition.resize, value: karaokeControls?.showsSliders)
+        .animation(
+            reduceMotion ? NowPlayingTransition.fade : NowPlayingTransition.resize, value: karaokeControls?.showsSliders
+        )
     }
 
     private func transportButton(_ label: String, size: CGFloat, action: @escaping @MainActor () -> Void) -> some View {
@@ -552,11 +598,17 @@ struct NowPlayingTabletModes: View {
         GlassEffectContainer(spacing: 10) {
             HStack(spacing: 10) {
                 if supportsLyrics {
-                    modeButton(String(localized: "Lyrics"), symbol: "quote.bubble", selected: showsLyrics, action: onLyrics)
-                        .modifier(NowPlayingLyricsButtonActions(onWrongLyrics: onWrongLyrics, onAdjustTiming: onAdjustTiming))
-                        .keyboardShortcut("l", modifiers: .command)
+                    modeButton(
+                        String(localized: "Lyrics"), symbol: "quote.bubble", selected: showsLyrics, action: onLyrics
+                    )
+                    .modifier(
+                        NowPlayingLyricsButtonActions(onWrongLyrics: onWrongLyrics, onAdjustTiming: onAdjustTiming)
+                    )
+                    .keyboardShortcut("l", modifiers: .command)
                 }
-                modeButton(String(localized: "Queue"), symbol: "text.line.last.and.arrowtriangle.forward", selected: !showsLyrics, action: onQueue)
+                modeButton(
+                    String(localized: "Queue"), symbol: "text.line.last.and.arrowtriangle.forward",
+                    selected: !showsLyrics, action: onQueue)
                 Rectangle()
                     .fill(color.opacity(0.25))
                     .frame(width: 1, height: 24)
@@ -571,8 +623,10 @@ struct NowPlayingTabletModes: View {
                         .glassEffect(.regular.tint(color.opacity(0.16)).interactive(), in: .circle)
                 }
                 sleepTimerButton
-                modeButton(String(localized: "Driving mode"), symbol: "car", selected: false) { showsDrivingMode = true }
-                    .accessibilityLabel("Driving mode")
+                modeButton(String(localized: "Driving mode"), symbol: "car", selected: false) {
+                    showsDrivingMode = true
+                }
+                .accessibilityLabel("Driving mode")
             }
         }
         .fullScreenCover(isPresented: $showsDrivingMode) {
@@ -583,10 +637,15 @@ struct NowPlayingTabletModes: View {
 
     private var sleepTimerButton: some View {
         TimelineView(.periodic(from: .now, by: 1)) { timeline in
-            Button { showsSleepTimer = true } label: {
+            Button {
+                showsSleepTimer = true
+            } label: {
                 HStack(spacing: 7) {
                     Image(systemName: sleepTimer == nil ? "moon" : "moon.fill")
-                        .font(sleepTimer == nil ? .title3.weight(.semibold) : .system(size: timerIconSize, weight: .semibold))
+                        .font(
+                            sleepTimer == nil
+                                ? .title3.weight(.semibold) : .system(size: timerIconSize, weight: .semibold)
+                        )
                         .accessibilityHidden(true)
                     if let sleepTimer {
                         Text(timerLabel(sleepTimer, at: timeline.date))
@@ -601,7 +660,8 @@ struct NowPlayingTabletModes: View {
                 .frame(minWidth: 44, minHeight: 44)
                 .contentShape(.capsule)
                 .background(showsSleepTimer ? color : .clear, in: .capsule)
-                .glassEffect(showsSleepTimer ? .identity : .regular.tint(color.opacity(0.16)).interactive(), in: .capsule)
+                .glassEffect(
+                    showsSleepTimer ? .identity : .regular.tint(color.opacity(0.16)).interactive(), in: .capsule)
             }
             .buttonStyle(.plain)
             .accessibilityElement(children: .ignore)
@@ -627,13 +687,17 @@ struct NowPlayingTabletModes: View {
         switch sleepTimer.end {
         case .date:
             let minutes = max(1, Int(((sleepTimer.remaining(at: date) ?? 0) / 60).rounded(.down)))
-            return String(AttributedString(localized: "Sleep timer, music stops in ^[\(minutes) minute](inflect: true)").characters)
+            return String(
+                AttributedString(localized: "Sleep timer, music stops in ^[\(minutes) minute](inflect: true)")
+                    .characters)
         case .endOfTrack: return String(localized: "Sleep timer, music stops at the end of this song")
         case .endOfAlbum: return String(localized: "Sleep timer, music stops at the end of this album")
         }
     }
 
-    private func modeButton(_ label: String, symbol: String, selected: Bool, action: @escaping @MainActor () -> Void) -> some View {
+    private func modeButton(
+        _ label: String, symbol: String, selected: Bool, action: @escaping @MainActor () -> Void
+    ) -> some View {
         Button(action: action) {
             Image(systemName: symbol)
                 .font(.title3.weight(.semibold))
@@ -641,9 +705,11 @@ struct NowPlayingTabletModes: View {
                 .accessibilityHidden(true)
         }
         .buttonStyle(NowPlayingGlyphButtonStyle(isSelected: selected))
-        .accessibilityLabel(selected
-            ? String(localized: "\(label), showing", comment: "Playback panel currently visible.")
-            : String(localized: "Show \(label.lowercased())", comment: "Open a playback panel."))
+        .accessibilityLabel(
+            selected
+                ? String(localized: "\(label), showing", comment: "Playback panel currently visible.")
+                : String(localized: "Show \(label.lowercased())", comment: "Open a playback panel.")
+        )
         .accessibilityAddTraits(selected ? .isSelected : [])
         .hoverEffect(.highlight)
     }
@@ -661,10 +727,14 @@ private struct NowPlayingLyricsButtonActions: ViewModifier {
             content
                 .contextMenu {
                     if let onAdjustTiming {
-                        Button(String(localized: "Adjust Timing"), systemImage: "slider.vertical.3", action: onAdjustTiming)
+                        Button(
+                            String(localized: "Adjust Timing"), systemImage: "slider.vertical.3", action: onAdjustTiming
+                        )
                     }
                     if let onWrongLyrics {
-                        Button(AllstarrFixDestination.wrongLyrics.title, systemImage: "text.badge.xmark", action: onWrongLyrics)
+                        Button(
+                            AllstarrFixDestination.wrongLyrics.title, systemImage: "text.badge.xmark",
+                            action: onWrongLyrics)
                     }
                 }
                 .accessibilityActions {
@@ -708,7 +778,9 @@ private struct NowPlayingScrubberBar: View, Animatable, Sendable {
                 .overlay {
                     Capsule()
                         .strokeBorder(
-                            LinearGradient(colors: [.white.opacity(0.6), .white.opacity(0.08), .clear], startPoint: .top, endPoint: .bottom),
+                            LinearGradient(
+                                colors: [.white.opacity(0.6), .white.opacity(0.08), .clear], startPoint: .top,
+                                endPoint: .bottom),
                             lineWidth: 0.75
                         )
                         .opacity(Double(swell))
@@ -785,7 +857,8 @@ private struct NowPlayingScrubberBarLayers: UIViewRepresentable {
             CATransaction.setDisableActions(true)
             let alpha = color.cgColor.alpha
             // What isn't on this iPhone yet is fainter, so the loaded part stands out while a song downloads.
-            track.backgroundColor = color.withAlphaComponent(alpha * ((loaded.isEmpty ? 0.25 : 0.14) + 0.09 * swell)).cgColor
+            track.backgroundColor =
+                color.withAlphaComponent(alpha * ((loaded.isEmpty ? 0.25 : 0.14) + 0.09 * swell)).cgColor
             played.backgroundColor = color.cgColor
             while loadedLayers.count < loaded.count {
                 let stretch = CALayer()
@@ -818,9 +891,11 @@ private struct NowPlayingScrubberBarLayers: UIViewRepresentable {
                 stretch.frame = CGRect(x: x, y: 0, width: size.width * range.upperBound - x, height: size.height)
             }
             // Never narrower than the bar is tall, so the start is a round dot rather than a sliver.
-            played.frame = CGRect(x: 0, y: 0, width: max(size.height, size.width * min(1, max(0, fraction))), height: size.height)
+            played.frame = CGRect(
+                x: 0, y: 0, width: max(size.height, size.width * min(1, max(0, fraction))), height: size.height)
             played.cornerRadius = radius
-            layer.shadowPath = layer.shadowOpacity > 0 ? UIBezierPath(roundedRect: bounds, cornerRadius: radius).cgPath : nil
+            layer.shadowPath =
+                layer.shadowOpacity > 0 ? UIBezierPath(roundedRect: bounds, cornerRadius: radius).cgPath : nil
         }
     }
 }
@@ -913,7 +988,11 @@ private struct NowPlayingScrubber: View {
         .coordinateSpace(name: touchSpace)
         .gesture(seekGesture)
         .padding(.top, -NowPlayingScrubberTouch.touchSlop)
-        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = max(1, $0) }
+        .onGeometryChange(for: CGFloat.self) {
+            $0.size.width
+        } action: {
+            width = max(1, $0)
+        }
         .onChange(of: isTouching) {
             reportsControlHold(isTouching)
             if !isTouching { endTouch() }
@@ -989,7 +1068,8 @@ private struct NowPlayingScrubber: View {
                 let opensDetails = completedTouch.opensDetails(in: sourceBounds, endLocation: value.location)
                 let start = dragStartPosition
                 let target = target(for: value.translation.width)
-                let seeks = total > 0 && completedTouch.isScrubbing && start != nil
+                let seeks =
+                    total > 0 && completedTouch.isScrubbing && start != nil
                     && abs(value.translation.width) >= 1 && target != start
                 endTouch(seeking: seeks ? target : nil)
                 if opensDetails { showsSourceDetails = true }
@@ -1014,7 +1094,8 @@ private struct NowPlayingScrubber: View {
     }
 
     private var timeLabels: some View {
-        let layout = dynamicTypeSize.isAccessibilitySize
+        let layout =
+            dynamicTypeSize.isAccessibilitySize
             ? AnyLayout(VStackLayout(spacing: 4))
             : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 8))
         return layout {
@@ -1034,15 +1115,20 @@ private struct NowPlayingScrubber: View {
                     .foregroundStyle(color)
                     .frame(maxWidth: .infinity)
                     .multilineTextAlignment(.center)
-            // A pill still dimmed from the previous song keeps its place until this song's label is known.
+                // A pill still dimmed from the previous song keeps its place until this song's label is known.
             } else if showsSource || sourcePill?.shown != nil, let track {
-                SongPlaybackSourceLine(track: track, showsDetails: $showsSourceDetails, quality: playbackQuality, color: color, state: sourcePill)
-                    .frame(maxWidth: .infinity)
-                    .multilineTextAlignment(.center)
-                    .onGeometryChange(for: CGRect.self) { geometry in
-                        geometry.frame(in: .named(touchSpace)).insetBy(dx: 0, dy: -15)
-                    } action: { sourceBounds = $0 }
-                    .onDisappear { sourceBounds = .zero }
+                SongPlaybackSourceLine(
+                    track: track, showsDetails: $showsSourceDetails, quality: playbackQuality, color: color,
+                    state: sourcePill
+                )
+                .frame(maxWidth: .infinity)
+                .multilineTextAlignment(.center)
+                .onGeometryChange(for: CGRect.self) { geometry in
+                    geometry.frame(in: .named(touchSpace)).insetBy(dx: 0, dy: -15)
+                } action: {
+                    sourceBounds = $0
+                }
+                .onDisappear { sourceBounds = .zero }
             } else if let qualityText {
                 Text(qualityText)
                     .fontWeight(.semibold)
@@ -1105,7 +1191,10 @@ private struct NowPlayingScrubber: View {
             )
         }
 
-        func explicitAlignment(of guide: VerticalAlignment, in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGFloat? {
+        func explicitAlignment(
+            of guide: VerticalAlignment, in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews,
+            cache: inout ()
+        ) -> CGFloat? {
             guard guide == .firstTextBaseline, let label = subviews.first else { return nil }
             return label.dimensions(in: .unspecified)[guide]
         }
@@ -1139,7 +1228,9 @@ private struct NowPlayingScrubber: View {
             let depth = bits.formatted(.number.grouping(.never))
             return spoken
                 ? String(localized: "\(codec.uppercased()), \(depth)-bit, \(rate) kilohertz")
-                : String(localized: "\(codec.uppercased()) \(depth)/\(rate)", comment: "Audio codec, bit depth and sample rate in kilohertz.")
+                : String(
+                    localized: "\(codec.uppercased()) \(depth)/\(rate)",
+                    comment: "Audio codec, bit depth and sample rate in kilohertz.")
         }
         return codec.uppercased()
     }
@@ -1150,7 +1241,8 @@ private struct NowPlayingScrubber: View {
     }
 
     private var accessibilityPosition: String {
-        let time = total > 0
+        let time =
+            total > 0
             ? String(localized: "\(NowPlayingTime.string(elapsed)) of \(NowPlayingTime.string(total))")
             : String(localized: "\(NowPlayingTime.string(elapsed)), duration unknown")
         return spokenQualityText.map { "\(time), \($0)" } ?? time
@@ -1335,7 +1427,8 @@ enum NowPlayingTitleSwipe {
     static func step(translation: CGSize, predicted: CGSize) -> Int? {
         let travel = abs(translation.width)
         guard travel > 1.5 * abs(translation.height),
-              travel >= 50 || (travel >= 24 && abs(predicted.width) >= 140) else { return nil }
+            travel >= 50 || (travel >= 24 && abs(predicted.width) >= 140)
+        else { return nil }
         return translation.width < 0 ? 1 : -1
     }
 
@@ -1374,4 +1467,3 @@ struct NowPlayingPanelPolicy: Sendable {
             && translation.height > 0.6 * abs(translation.width)
     }
 }
-

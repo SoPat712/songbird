@@ -152,7 +152,9 @@ struct MiniPlayerLyricsTimeline: Sendable {
         }
         var takeovers: [Int: TimeInterval] = [:]
         for (line, next) in zip(lines, lines.dropFirst()) {
-            if let start = next.start, let time = transition.handoffTime(forLineStartingAt: start) { takeovers[line.id] = time }
+            if let start = next.start, let time = transition.handoffTime(forLineStartingAt: start) {
+                takeovers[line.id] = time
+            }
         }
         self.takeovers = takeovers
         let hold = Self.finishHold
@@ -181,19 +183,22 @@ struct MiniPlayerLyricsTimeline: Sendable {
     /// nil while a line is sung, after the last line and for untimed lyrics.
     func gap(at position: TimeInterval) -> MiniPlayerLyricsGap? {
         guard timing != .plain, position.isFinite, lines(at: position) == nil,
-              let first = lines.first, let firstStart = first.start else { return nil }
+            let first = lines.first, let firstStart = first.start
+        else { return nil }
         if position < firstStart { return MiniPlayerLyricsGap(next: first, start: 0, end: firstStart) }
         guard let interlude = interludes.first(where: { position >= $0.start && position < $0.end }),
-              let next = lines.first(where: { ($0.start ?? -.infinity) >= interlude.end }) else { return nil }
+            let next = lines.first(where: { ($0.start ?? -.infinity) >= interlude.end })
+        else { return nil }
         return MiniPlayerLyricsGap(next: next, start: interlude.start, end: interlude.end)
     }
 
     func lines(at position: TimeInterval) -> (current: LyricLine, next: LyricLine?)? {
         guard timing != .plain, position.isFinite,
-              !interludes.contains(where: { position >= $0.start + Self.finishHold && position < $0.end }),
-              lastEnd.map({ position < $0 + Self.finishHold }) ?? true,
-              case let selected = transition.selectionPosition(at: position),
-              let index = lines.lastIndex(where: { ($0.start ?? .infinity) <= selected }) else { return nil }
+            !interludes.contains(where: { position >= $0.start + Self.finishHold && position < $0.end }),
+            lastEnd.map({ position < $0 + Self.finishHold }) ?? true,
+            case let selected = transition.selectionPosition(at: position),
+            let index = lines.lastIndex(where: { ($0.start ?? .infinity) <= selected })
+        else { return nil }
         let nextIndex = lines.index(after: index)
         return (lines[index], nextIndex < lines.endIndex ? lines[nextIndex] : nil)
     }

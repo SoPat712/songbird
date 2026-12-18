@@ -77,7 +77,8 @@ struct LyricsActivityPlan: Equatable, Sendable {
     ///   - rate: The playback rate; anything not a positive number counts as 1.
     ///   - duration: The song's length, if known.
     static func make(
-        position: TimeInterval, isPlaying: Bool, rate: Double, duration: TimeInterval?, timeline: MiniPlayerLyricsTimeline?
+        position: TimeInterval, isPlaying: Bool, rate: Double, duration: TimeInterval?,
+        timeline: MiniPlayerLyricsTimeline?
     ) -> LyricsActivityPlan {
         let rate = rate.isFinite && rate > 0 ? rate : 1
         let position = position.isFinite ? max(0, position) : 0

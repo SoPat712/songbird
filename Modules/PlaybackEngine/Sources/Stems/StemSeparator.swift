@@ -172,7 +172,8 @@ private final class StemModelBuffers {
         // A synchronous prediction keeps the actor's reusable inputs exclusive until inference finishes.
         let result = try model.prediction(from: features, options: options)
         guard let spectrum = result.featureValue(for: "spec")?.multiArrayValue,
-              let waveform = result.featureValue(for: "wave")?.multiArrayValue else {
+            let waveform = result.featureValue(for: "wave")?.multiArrayValue
+        else {
             throw StemSeparationError.invalidModelFeature("output")
         }
         try Self.validate(spectrum, name: "spec", shape: spectralShape)
@@ -180,7 +181,9 @@ private final class StemModelBuffers {
         return Prediction(spectrum: spectrum, waveform: waveform)
     }
 
-    func accumulate(_ prediction: Prediction, chunk: StemSegmentPlan.Chunk, into output: StemAccumulator, weighted: Bool) {
+    func accumulate(
+        _ prediction: Prediction, chunk: StemSegmentPlan.Chunk, into output: StemAccumulator, weighted: Bool
+    ) {
         let spectrum = prediction.spectrum.dataPointer.assumingMemoryBound(to: Float.self)
         let waveform = prediction.waveform.dataPointer.assumingMemoryBound(to: Float.self)
         let spectralStrides = prediction.spectrum.strides.map(\.intValue)
@@ -198,23 +201,24 @@ private final class StemModelBuffers {
                 let weight: Float = weighted ? weights[sample] : 1
                 let waveIndex = stem * waveformStrides[1] + sample * waveformStrides[3]
                 output.channels[stem * 2][chunk.offset + sample] += (inverseLeft[sample] + waveform[waveIndex]) * weight
-                output.channels[stem * 2 + 1][chunk.offset + sample] += (
-                    inverseRight[sample] + waveform[waveIndex + waveformStrides[2]]
-                ) * weight
+                output.channels[stem * 2 + 1][chunk.offset + sample] +=
+                    (inverseRight[sample] + waveform[waveIndex + waveformStrides[2]]) * weight
             }
         }
     }
 
     private static func validate(_ feature: MLFeatureDescription?, name: String, shape: [Int]) throws {
         guard let constraint = feature?.multiArrayConstraint,
-              constraint.dataType == .float32, constraint.shape.map(\.intValue) == shape else {
+            constraint.dataType == .float32, constraint.shape.map(\.intValue) == shape
+        else {
             throw StemSeparationError.invalidModelFeature(name)
         }
     }
 
     private static func validate(_ array: MLMultiArray, name: String, shape: [Int]) throws {
         guard array.dataType == .float32, array.shape.map(\.intValue) == shape,
-              array.strides.allSatisfy({ $0.intValue > 0 }) else {
+            array.strides.allSatisfy({ $0.intValue > 0 })
+        else {
             throw StemSeparationError.invalidModelFeature(name)
         }
     }
@@ -234,8 +238,9 @@ private final class StemAccumulator {
     }
 
     func mix() -> StemMix {
-        StemMix(sources: stride(from: 0, to: channels.count, by: 2).map {
-            StereoStem(left: channels[$0], right: channels[$0 + 1])
-        })
+        StemMix(
+            sources: stride(from: 0, to: channels.count, by: 2).map {
+                StereoStem(left: channels[$0], right: channels[$0 + 1])
+            })
     }
 }

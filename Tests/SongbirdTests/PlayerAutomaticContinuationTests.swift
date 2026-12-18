@@ -1,8 +1,9 @@
-import SongbirdModels
 import Foundation
+import SongbirdModels
+import Testing
+
 @testable import PlaybackEngine
 @testable import Player
-import Testing
 
 @Suite(.serialized, .patientLimit)
 @MainActor
@@ -44,7 +45,10 @@ struct PlayerAutomaticContinuationTests {
         #expect(fixture.audio.currentTrack == recommendations[0])
         #expect(fixture.controller.isPlaying)
         await fixture.controller.flushReporting()
-        #expect(await fixture.reporter.events.filter { $0.kind == .started }.map(\.trackId) == [last.id, recommendations[0].id])
+        #expect(
+            await fixture.reporter.events.filter { $0.kind == .started }.map(\.trackId) == [
+                last.id, recommendations[0].id,
+            ])
     }
 
     @Test(arguments: [false, true])
@@ -86,7 +90,9 @@ struct PlayerAutomaticContinuationTests {
         #expect(fixture.controller.queue.autoplay.map(\.track.id) == recommendations.prefix(20).map(\.id))
 
         fixture.controller.renewAutoplay()
-        try await playerEventually { fixture.controller.queue.autoplay.map(\.track.id) == recommendations.suffix(10).map(\.id) }
+        try await playerEventually {
+            fixture.controller.queue.autoplay.map(\.track.id) == recommendations.suffix(10).map(\.id)
+        }
         #expect(fixture.controller.queue.isAutoplayOn)
         #expect(fixture.controller.queue.current?.track == first)
     }

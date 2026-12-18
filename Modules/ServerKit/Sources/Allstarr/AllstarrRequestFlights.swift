@@ -38,10 +38,12 @@ actor AllstarrRequestFlights {
     }
 
     private var flights: [Key: Flight] = [:]
-    private var joinWaiters: [(scope: Scope, operation: String, count: Int, continuation: CheckedContinuation<Void, Never>)] = []
+    private var joinWaiters:
+        [(scope: Scope, operation: String, count: Int, continuation: CheckedContinuation<Void, Never>)] = []
 
     /// The answer to `key`'s read, starting `load` only when no identical read is on its way.
-    func value<Value: Sendable>(for key: Key, load: @escaping @Sendable () async throws -> Value) async throws -> Value {
+    func value<Value: Sendable>(for key: Key, load: @escaping @Sendable () async throws -> Value) async throws -> Value
+    {
         let waiter = UUID()
         let value = try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<any Sendable, any Error>) in

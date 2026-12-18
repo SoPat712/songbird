@@ -1,14 +1,16 @@
 import CoreML
 import Foundation
-@testable import PlaybackEngine
 import Synchronization
 import Testing
 
+@testable import PlaybackEngine
+
 struct StemSeparatorTests {
-    @Test(.enabled(
-        if: StemSeparatorTests.modelURL != nil,
-        "Set STEMS_MODEL_PATH to an existing HTDemucsCore.mlpackage to run the separation test."
-    ))
+    @Test(
+        .enabled(
+            if: StemSeparatorTests.modelURL != nil,
+            "Set STEMS_MODEL_PATH to an existing HTDemucsCore.mlpackage to run the separation test."
+        ))
     func summedStemsReconstructTenSecondsOfStereo() async throws {
         let source = try #require(Self.modelURL)
         let files = FileManager.default
@@ -59,10 +61,12 @@ struct StemSeparatorTests {
 
         let completedBeforeCancellation = Mutex<Int>(0)
         let cancelled = Task {
-            try await separator.separate(left: left, right: right, progress: { _, _ in
-                completedBeforeCancellation.withLock { $0 += 1 }
-                withUnsafeCurrentTask { $0?.cancel() }
-            })
+            try await separator.separate(
+                left: left, right: right,
+                progress: { _, _ in
+                    completedBeforeCancellation.withLock { $0 += 1 }
+                    withUnsafeCurrentTask { $0?.cancel() }
+                })
         }
         await #expect(throws: CancellationError.self) { try await cancelled.value }
         let completed = completedBeforeCancellation.withLock { $0 }
@@ -74,7 +78,8 @@ struct StemSeparatorTests {
     private static var modelURL: URL? {
         guard let path = ProcessInfo.processInfo.environment["STEMS_MODEL_PATH"], !path.isEmpty else { return nil }
         let url = URL(filePath: path)
-        guard url.pathExtension == "mlpackage", FileManager.default.fileExists(atPath: url.path(percentEncoded: false)) else {
+        guard url.pathExtension == "mlpackage", FileManager.default.fileExists(atPath: url.path(percentEncoded: false))
+        else {
             return nil
         }
         return url

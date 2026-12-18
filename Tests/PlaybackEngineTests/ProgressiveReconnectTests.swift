@@ -1,7 +1,8 @@
 import Foundation
-@testable import PlaybackEngine
 import Synchronization
 import Testing
+
+@testable import PlaybackEngine
 
 @Suite
 struct ProgressiveReconnectTests {
@@ -9,10 +10,11 @@ struct ProgressiveReconnectTests {
     private func interruptedAudioReconnectsAfterItsBufferedTimeline(_ end: ReconnectResponse.End) async throws {
         let audio = try ProgressiveDecoderTests.fixture()
         let path = "/Audio/ext-\(UUID().uuidString)/stream.mp3"
-        let url = ReconnectResponse.register([
-            .init(data: Data(audio.prefix(48 * 1024)), end: end),
-            .init(data: audio, end: .eof),
-        ], path: path)
+        let url = ReconnectResponse.register(
+            [
+                .init(data: Data(audio.prefix(48 * 1024)), end: end),
+                .init(data: audio, end: .eof),
+            ], path: path)
         let clock = ReconnectTestClock()
         let decoder = try open(
             url, expectedDuration: end == .eof ? 8 : nil,
@@ -51,10 +53,11 @@ struct ProgressiveReconnectTests {
     private func aSystemReplayReconnectsWithoutAppendingItsAudio(_ end: ReconnectResponse.End) async throws {
         let audio = try ProgressiveDecoderTests.fixture()
         let path = "/Audio/ext-\(UUID().uuidString)/stream.mp3"
-        let url = ReconnectResponse.register([
-            .init(data: Data(audio.prefix(48 * 1024)), end: end, replayData: audio),
-            .init(data: audio, end: .eof),
-        ], path: path)
+        let url = ReconnectResponse.register(
+            [
+                .init(data: Data(audio.prefix(48 * 1024)), end: end, replayData: audio),
+                .init(data: audio, end: .eof),
+            ], path: path)
         let decoder = try open(url, stallTimeout: 8)
         let received = await waitFor { decoder.receivedByteCount == 48 * 1024 }
         try #require(received)
@@ -75,20 +78,23 @@ struct ProgressiveReconnectTests {
         #expect(decoder.position == Int64(frames))
         #expect(decoder.receivedByteCount == Int64(48 * 1024 + audio.count))
         let loads = ReconnectResponse.allRequests(path)
-        #expect(loads.allSatisfy { load in
-            requests.contains {
-                $0.url == load.url
-                    && $0.value(forHTTPHeaderField: "X-Songbird-Attempt") == load.value(forHTTPHeaderField: "X-Songbird-Attempt")
-            }
-        })
+        #expect(
+            loads.allSatisfy { load in
+                requests.contains {
+                    $0.url == load.url
+                        && $0.value(forHTTPHeaderField: "X-Songbird-Attempt")
+                            == load.value(forHTTPHeaderField: "X-Songbird-Attempt")
+                }
+            })
     }
 
     @Test func resetsGiveUpAfterThreeReconnectsWithIncreasingBackoff() async throws {
         let path = "/Audio/ext-\(UUID().uuidString)/stream.mp3"
         let clock = ReconnectTestClock()
-        let url = ReconnectResponse.register([
-            .init(data: Data(try ProgressiveDecoderTests.fixture().prefix(48 * 1024)), end: .reset),
-        ], path: path, clock: clock.clock)
+        let url = ReconnectResponse.register(
+            [
+                .init(data: Data(try ProgressiveDecoderTests.fixture().prefix(48 * 1024)), end: .reset)
+            ], path: path, clock: clock.clock)
         let decoder = try open(url, delays: [0.02, 0.04, 0.08], clock: clock.clock)
         let reading = Task.detached {
             var frames = 0
@@ -127,9 +133,10 @@ struct ProgressiveReconnectTests {
     @Test func bufferedAudioCanBeReadDuringReconnectBackoff() async throws {
         let audio = try ProgressiveDecoderTests.fixture()
         let path = "/Audio/ext-\(UUID().uuidString)/stream.mp3"
-        let url = ReconnectResponse.register([
-            .init(data: Data(audio.prefix(48 * 1024)), end: .reset), .init(data: audio, end: .eof),
-        ], path: path)
+        let url = ReconnectResponse.register(
+            [
+                .init(data: Data(audio.prefix(48 * 1024)), end: .reset), .init(data: audio, end: .eof),
+            ], path: path)
         let clock = ReconnectTestClock()
         let decoder = try open(url, delays: [0.3], clock: clock.clock)
         let buffer = try #require(try decoder.read(maxFrames: 8192))
@@ -144,12 +151,15 @@ struct ProgressiveReconnectTests {
     }
 
     @Test(arguments: [ReconnectResponse.End.eof, .reset])
-    private func aClosedConnectionBeforeFirstAudioUsesBackoffWithoutWaitingForTheOpeningDeadline(_ end: ReconnectResponse.End) async throws {
+    private func aClosedConnectionBeforeFirstAudioUsesBackoffWithoutWaitingForTheOpeningDeadline(
+        _ end: ReconnectResponse.End
+    ) async throws {
         let path = "/Audio/ext-\(UUID().uuidString)/stream.mp3"
         let clock = ReconnectTestClock()
-        let url = ReconnectResponse.register([
-            .init(data: Data(), end: end), .init(data: try ProgressiveDecoderTests.fixture(), end: .eof),
-        ], path: path, clock: clock.clock)
+        let url = ReconnectResponse.register(
+            [
+                .init(data: Data(), end: end), .init(data: try ProgressiveDecoderTests.fixture(), end: .eof),
+            ], path: path, clock: clock.clock)
         let opening = Task.detached { try open(url, clock: clock.clock) }
         let scheduled = await waitFor { clock.hasScheduled(after: 0.01) }
         try #require(scheduled)
@@ -170,15 +180,17 @@ struct ProgressiveReconnectTests {
 
     @Test func anInitialNetworkFailureUsesTheReconnectPolicyBeforeAudioExists() throws {
         let path = "/Audio/ext-\(UUID().uuidString)/stream.mp3"
-        let url = ReconnectResponse.register([
-            .init(data: Data(), end: .eof, isHTTPResponse: false),
-            .init(data: try ProgressiveDecoderTests.fixture(), end: .eof),
-        ], path: path)
+        let url = ReconnectResponse.register(
+            [
+                .init(data: Data(), end: .eof, isHTTPResponse: false),
+                .init(data: try ProgressiveDecoderTests.fixture(), end: .eof),
+            ], path: path)
         let decoder = try open(url)
         var frames = 0
         while let buffer = try decoder.read() { frames += Int(buffer.frameLength) }
         #expect(frames == ProgressiveDecoderTests.frameCount)
-        #expect(ReconnectResponse.requests(path).map { $0.value(forHTTPHeaderField: "X-Songbird-Attempt") } == ["1", "2"])
+        #expect(
+            ReconnectResponse.requests(path).map { $0.value(forHTTPHeaderField: "X-Songbird-Attempt") } == ["1", "2"])
     }
 
     @Test func resetsBeforeAudioExhaustExactlyThreeReconnects() {
@@ -187,7 +199,10 @@ struct ProgressiveReconnectTests {
         #expect(throws: (any Error).self) {
             try open(url)
         }
-        #expect(ReconnectResponse.requests(path).map { $0.value(forHTTPHeaderField: "X-Songbird-Attempt") } == ["1", "2", "3", "4"])
+        #expect(
+            ReconnectResponse.requests(path).map { $0.value(forHTTPHeaderField: "X-Songbird-Attempt") } == [
+                "1", "2", "3", "4",
+            ])
     }
 
     @Test func retriesAndTheirBackoffShareOneStartupAllowance() async throws {
@@ -218,11 +233,12 @@ struct ProgressiveReconnectTests {
     @Test func anEmptyRetryResponseKeepsItsPositionAndUsesTheNextAttempt() throws {
         let audio = try ProgressiveDecoderTests.fixture()
         let path = "/Audio/ext-\(UUID().uuidString)/stream.mp3"
-        let url = ReconnectResponse.register([
-            .init(data: Data(audio.prefix(48 * 1024)), end: .reset),
-            .init(data: Data(), end: .eof),
-            .init(data: audio, end: .eof),
-        ], path: path)
+        let url = ReconnectResponse.register(
+            [
+                .init(data: Data(audio.prefix(48 * 1024)), end: .reset),
+                .init(data: Data(), end: .eof),
+                .init(data: audio, end: .eof),
+            ], path: path)
         let decoder = try open(url)
         while try decoder.read() != nil {}
         let urls = ReconnectResponse.requests(path).compactMap(\.url)
@@ -235,11 +251,12 @@ struct ProgressiveReconnectTests {
 
     @Test func aNetworkFailureBeforeTheFirstAudioKeepsReconnecting() throws {
         let path = "/Audio/ext-\(UUID().uuidString)/stream.mp3"
-        let url = ReconnectResponse.register([
-            .init(data: Data(), end: .eof),
-            .init(data: Data(), end: .eof, isHTTPResponse: false),
-            .init(data: try ProgressiveDecoderTests.fixture(), end: .eof),
-        ], path: path)
+        let url = ReconnectResponse.register(
+            [
+                .init(data: Data(), end: .eof),
+                .init(data: Data(), end: .eof, isHTTPResponse: false),
+                .init(data: try ProgressiveDecoderTests.fixture(), end: .eof),
+            ], path: path)
         let decoder = try open(url)
         var frames = 0
         while let buffer = try decoder.read() { frames += Int(buffer.frameLength) }
@@ -251,9 +268,10 @@ struct ProgressiveReconnectTests {
     @Test(arguments: [408, 429, 500, 503])
     func transientHTTPFailuresBeforeFirstAudioConsumeThreeReconnects(status: Int) throws {
         let path = "/Audio/ext-\(UUID().uuidString)/stream.mp3"
-        let url = ReconnectResponse.register([
-            .init(data: Data(), end: .eof, statusCode: status),
-        ], path: path)
+        let url = ReconnectResponse.register(
+            [
+                .init(data: Data(), end: .eof, statusCode: status)
+            ], path: path)
 
         #expect(throws: ProgressiveDecoder.Failure.httpStatus(status)) { try open(url) }
 
@@ -264,10 +282,11 @@ struct ProgressiveReconnectTests {
     @Test(arguments: [408, 429, 500, 503])
     func anInitialTransientHTTPFailureRetriesAndPlays(status: Int) throws {
         let path = "/Audio/ext-\(UUID().uuidString)/stream.mp3"
-        let url = ReconnectResponse.register([
-            .init(data: Data(), end: .eof, statusCode: status),
-            .init(data: try ProgressiveDecoderTests.fixture(), end: .eof),
-        ], path: path)
+        let url = ReconnectResponse.register(
+            [
+                .init(data: Data(), end: .eof, statusCode: status),
+                .init(data: try ProgressiveDecoderTests.fixture(), end: .eof),
+            ], path: path)
         let decoder = try open(url)
         var frames = 0
         while let buffer = try decoder.read() { frames += Int(buffer.frameLength) }
@@ -288,9 +307,10 @@ struct ProgressiveReconnectTests {
 
     @Test func noHeadersDuringStartupDoNotTriggerThePlayingStallTimeout() async throws {
         let path = "/Audio/ext-\(UUID().uuidString)/stream.mp3"
-        let url = ReconnectResponse.register([
-            .init(data: try ProgressiveDecoderTests.fixture(), end: .held),
-        ], path: path)
+        let url = ReconnectResponse.register(
+            [
+                .init(data: try ProgressiveDecoderTests.fixture(), end: .held)
+            ], path: path)
         let clock = ReconnectTestClock()
         let opening = Task.detached { try open(url, timeout: 0.5, stallTimeout: 0.02, clock: clock.clock) }
         let requested = await waitFor { ReconnectResponse.requests(path).count == 1 }
@@ -306,9 +326,10 @@ struct ProgressiveReconnectTests {
 
     @Test func cancellationInvalidatesAScheduledReconnect() async throws {
         let path = "/Audio/ext-\(UUID().uuidString)/stream.mp3"
-        let url = ReconnectResponse.register([
-            .init(data: Data(try ProgressiveDecoderTests.fixture().prefix(48 * 1024)), end: .reset),
-        ], path: path)
+        let url = ReconnectResponse.register(
+            [
+                .init(data: Data(try ProgressiveDecoderTests.fixture().prefix(48 * 1024)), end: .reset)
+            ], path: path)
         let cancellation = EngineCancellation()
         let clock = ReconnectTestClock()
         let decoder = try cancellation.withCurrent { try open(url, delays: [0.3], clock: clock.clock) }
@@ -445,7 +466,8 @@ private final class ReconnectResponse: URLProtocol, @unchecked Sendable {
         loadingLock.lock()
         defer { loadingLock.unlock() }
         guard !stopped, let url = request.url,
-              let attempt = request.value(forHTTPHeaderField: "X-Songbird-Attempt") else { return }
+            let attempt = request.value(forHTTPHeaderField: "X-Songbird-Attempt")
+        else { return }
         let step = Self.registry.withLock { registry -> Step? in
             let path = url.path(percentEncoded: false)
             guard var script = registry[path], !script.steps.isEmpty else { return nil }
@@ -465,8 +487,9 @@ private final class ReconnectResponse: URLProtocol, @unchecked Sendable {
             return step
         }
         guard let step else { return }
-        if step.end == .held { heldData = step.data }
-        else {
+        if step.end == .held {
+            heldData = step.data
+        } else {
             if step.end == .replay { heldData = step.replayData ?? step.data }
             if step.end == .systemReset { heldReset = true }
             send(step.data, ending: step.end, statusCode: step.statusCode, isHTTPResponse: step.isHTTPResponse)
@@ -503,9 +526,11 @@ private final class ReconnectResponse: URLProtocol, @unchecked Sendable {
         guard !stopped, let url = request.url, let client else { return }
         let response: URLResponse
         if isHTTPResponse {
-            response = HTTPURLResponse(url: url, statusCode: statusCode, httpVersion: "HTTP/1.1", headerFields: ["Content-Type": "audio/mpeg"])!
+            response = HTTPURLResponse(
+                url: url, statusCode: statusCode, httpVersion: "HTTP/1.1", headerFields: ["Content-Type": "audio/mpeg"])!
         } else {
-            response = URLResponse(url: url, mimeType: "audio/mpeg", expectedContentLength: data.count, textEncodingName: nil)
+            response = URLResponse(
+                url: url, mimeType: "audio/mpeg", expectedContentLength: data.count, textEncodingName: nil)
         }
         client.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
         var offset = 0
@@ -525,8 +550,9 @@ private final class ReconnectResponse: URLProtocol, @unchecked Sendable {
         switch ending {
         case .eof: client.urlProtocolDidFinishLoading(self)
         case .reset:
-            if offset == 0 { finishReset() }
-            else {
+            if offset == 0 {
+                finishReset()
+            } else {
                 // An immediate failure lets URLSession discard body callbacks still awaiting delivery.
                 resetTask = Task.detached { @Sendable [self, path, sentByteCount] in
                     while !Task.isCancelled {
@@ -535,8 +561,7 @@ private final class ReconnectResponse: URLProtocol, @unchecked Sendable {
                             finishReset()
                             return
                         }
-                        do { try await Task.sleep(for: .milliseconds(1)) }
-                        catch { return }
+                        do { try await Task.sleep(for: .milliseconds(1)) } catch { return }
                     }
                 }
             }

@@ -7,9 +7,9 @@ public enum OriginalFilePreference: String, CaseIterable, Sendable {
     case never
 }
 
-public extension StreamingQualitySettings {
+extension StreamingQualitySettings {
     /// A single selection backed by the existing per-network preferences.
-    var originalFilePreference: OriginalFilePreference {
+    public var originalFilePreference: OriginalFilePreference {
         get {
             if preferOriginalOnCellular { return .always }
             return preferOriginalOnWiFi ? .wiFiOnly : .never

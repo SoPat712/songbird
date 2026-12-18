@@ -9,10 +9,13 @@ final class ServerTestSession: Sendable {
     convenience init(reply: @escaping @Sendable (URLRequest) async throws -> (HTTPURLResponse, Data)) {
         self.init(chunks: { request in
             let (response, data) = try await reply(request)
-            return (response, AsyncThrowingStream { continuation in
-                continuation.yield(data)
-                continuation.finish()
-            })
+            return (
+                response,
+                AsyncThrowingStream { continuation in
+                    continuation.yield(data)
+                    continuation.finish()
+                }
+            )
         })
     }
 
@@ -22,7 +25,9 @@ final class ServerTestSession: Sendable {
         ServerTestSession(chunks: reply)
     }
 
-    private init(chunks: @escaping @Sendable (URLRequest) async throws -> (HTTPURLResponse, AsyncThrowingStream<Data, any Error>)) {
+    private init(
+        chunks: @escaping @Sendable (URLRequest) async throws -> (HTTPURLResponse, AsyncThrowingStream<Data, any Error>)
+    ) {
         address = URL(string: "https://\(UUID().uuidString.lowercased()).test")!
         ServerTestProtocol.register(chunks, for: address.host()!)
         let configuration = URLSessionConfiguration.ephemeral
@@ -63,7 +68,8 @@ private final class ServerTestProtocol: URLProtocol, @unchecked Sendable {
 
     override func startLoading() {
         guard let host = request.url?.host(),
-              let reply = Self.replies.withLock({ $0[host] }) else {
+            let reply = Self.replies.withLock({ $0[host] })
+        else {
             client?.urlProtocol(self, didFailWithError: URLError(.badURL))
             return
         }

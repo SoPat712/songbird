@@ -1,9 +1,10 @@
-import SongbirdModels
 import AVFAudio
 import Foundation
-@testable import PlaybackEngine
+import SongbirdModels
 import Synchronization
 import Testing
+
+@testable import PlaybackEngine
 
 /// One connection per song: an opening that would read the file's end, and an original whose
 /// header gives no length (as a FLAC written while streaming does), carry on with the first request;
@@ -23,7 +24,8 @@ struct StreamConnectionTests {
         // The first 128 KB arrive, then the rest waits, as on a slow connection: the tag at the end is far off.
         let url = ControlledStreamServer.register(data, path: path, initialBytes: 128 * 1024, declaresLength: true)
         defer { ControlledStreamServer.finish(path) }
-        let cache = try StreamCache(url: url, configuration: ControlledStreamServer.configuration, jumpDistance: 16 * 1024)
+        let cache = try StreamCache(
+            url: url, configuration: ControlledStreamServer.configuration, jumpDistance: 16 * 1024)
         defer { cache.cancel() }
         cache.start()
 
@@ -141,7 +143,8 @@ struct StreamConnectionTests {
             while let buffer = try decoder.read(maxFrames: 8192) { frames += Int(buffer.frameLength) }
             return frames
         }
-        try #require(await waitForReconnectEvent { cache.downloadedCount == 64 * 1024 && clock.hasScheduled(after: 0.5) })
+        try #require(
+            await waitForReconnectEvent { cache.downloadedCount == 64 * 1024 && clock.hasScheduled(after: 0.5) })
         clock.advance(by: 0.5)
         try #require(await waitForReconnectEvent { clock.hasScheduled(after: 0.01) })
         clock.advance(by: 0.01)
@@ -163,7 +166,8 @@ struct StreamConnectionTests {
             let feeder = EngineFeeder(
                 stream: .file(url: file, headers: [:], container: "flac"), startTime: startTime, format: format,
                 factory: PCMSourceFactory { _, startTime in
-                    let decoder = try StreamDecoder(source: FileBytes(file), typeHint: StreamDecoder.typeHint(forContainer: "flac"))
+                    let decoder = try StreamDecoder(
+                        source: FileBytes(file), typeHint: StreamDecoder.typeHint(forContainer: "flac"))
                     #expect(decoder.knownLengthInFrames == nil)
                     if startTime > 0 { try decoder.seek(to: AVAudioFramePosition(startTime * Self.sampleRate)) }
                     return decoder
@@ -175,7 +179,9 @@ struct StreamConnectionTests {
             let snapshot = feeder.snapshot
             #expect(snapshot.failure == nil)
             #expect(snapshot.ended)
-            #expect(snapshot.generated == AVAudioFramePosition(Self.frameCount) - AVAudioFramePosition(startTime * Self.sampleRate))
+            #expect(
+                snapshot.generated == AVAudioFramePosition(Self.frameCount)
+                    - AVAudioFramePosition(startTime * Self.sampleRate))
             let first = try #require(feeder.takeReady().first)
             expectTone(first.buffer, at: AVAudioFramePosition(startTime * Self.sampleRate), gain: engineDeckGain)
         }
@@ -189,7 +195,8 @@ struct StreamConnectionTests {
     func aSeekForwardIntoAFullyReceivedFLACPlaysAtOnceWithoutARequest(noLengthInHeader: Bool) async throws {
         let directory = try directory()
         defer { try? FileManager.default.removeItem(at: directory) }
-        let tone = noLengthInHeader
+        let tone =
+            noLengthInHeader
             ? try Self.streamingFLAC(StreamDecoderTests.encodedTone(.flac)) : try StreamDecoderTests.referenceFLAC()
         let path = "/Audio/ext-\(UUID().uuidString)/stream"
         let url = RangeServer.register(tone, path: path, leavesOpen: true, holdsLaterRequests: true)
@@ -283,7 +290,8 @@ struct StreamConnectionTests {
     func aSongWhoseConnectionStaysOpenStillEnds(noLengthInHeader: Bool) async throws {
         let directory = try directory()
         defer { try? FileManager.default.removeItem(at: directory) }
-        let tone = noLengthInHeader
+        let tone =
+            noLengthInHeader
             ? try Self.streamingFLAC(StreamDecoderTests.encodedTone(.flac)) : try StreamDecoderTests.referenceFLAC()
         let path = "/Audio/ext-\(UUID().uuidString)/stream"
         let url = RangeServer.register(tone, path: path, leavesOpen: true)
@@ -333,7 +341,8 @@ struct StreamConnectionTests {
         for _ in 0..<8 {
             do {
                 let buffer = try player.render(frames: 1024)
-                rendered.append(contentsOf: UnsafeBufferPointer(start: buffer.floatChannelData![0], count: Int(buffer.frameLength)))
+                rendered.append(
+                    contentsOf: UnsafeBufferPointer(start: buffer.floatChannelData![0], count: Int(buffer.frameLength)))
             } catch AudioEngineFailure.sourceNotReady {
                 try await player.prepareForRendering()
             }
@@ -385,9 +394,10 @@ struct StreamConnectionTests {
                         configuration: RangeServer.configuration, directory: directory
                     )
                 }
-                let source = try completion.map { recorder in
-                    try StreamCache.withCompletion({ recorder.record($0) }, operation: open)
-                } ?? open()
+                let source =
+                    try completion.map { recorder in
+                        try StreamCache.withCompletion({ recorder.record($0) }, operation: open)
+                    } ?? open()
                 return try operation(source)
             }
         }
@@ -458,9 +468,12 @@ private func expectTone(
     _ buffer: AVAudioPCMBuffer, at frame: AVAudioFramePosition, gain: Float = 1, tolerance: Float = 1e-3
 ) {
     for channel in 0..<2 {
-        let worst = (0..<min(64, Int(buffer.frameLength))).map {
-            abs(buffer.floatChannelData![channel][$0] - StreamDecoderTests.tone(frame: Int(frame) + $0, channel: channel) * gain)
-        }.max() ?? 1
+        let worst =
+            (0..<min(64, Int(buffer.frameLength))).map {
+                abs(
+                    buffer.floatChannelData![channel][$0] - StreamDecoderTests.tone(
+                        frame: Int(frame) + $0, channel: channel) * gain)
+            }.max() ?? 1
         #expect(worst < tolerance * gain, "channel \(channel) does not start at frame \(frame): \(worst)")
     }
 }

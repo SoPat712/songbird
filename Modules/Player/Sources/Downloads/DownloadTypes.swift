@@ -1,6 +1,6 @@
-import SongbirdModels
 import Foundation
 import ServerKit
+import SongbirdModels
 
 /// The quality of files kept on this device, independent of streaming quality.
 ///
@@ -57,12 +57,13 @@ public enum DownloadQuality: String, CaseIterable, Codable, Sendable {
     /// itself makes its smaller copies with the stream route, as MP3 at other bitrates, and the name says those.
     public func title(for capabilities: AllstarrCapabilities?) -> String {
         guard capabilities?.resolvesDownloads != true, let bitrate = bitrate(for: capabilities) else { return title }
-        let name = switch self {
-        case .original: "Original"
-        case .high: "High"
-        case .normal: "Normal"
-        case .small, .smallest: "Small"
-        }
+        let name =
+            switch self {
+            case .original: "Original"
+            case .high: "High"
+            case .normal: "Normal"
+            case .small, .smallest: "Small"
+            }
         return "\(name) · \(bitrate / 1_000) kbps"
     }
 
@@ -78,10 +79,10 @@ public enum DownloadQuality: String, CaseIterable, Codable, Sendable {
     }
 }
 
-public extension AllstarrCapabilities {
+extension AllstarrCapabilities {
     /// Whether downloads go through Allstarr's playback resolver, which converts a download once into a file that
     /// a dropped connection can pick up again.
-    var resolvesDownloads: Bool { supports(.resumableDownloads) }
+    public var resolvesDownloads: Bool { supports(.resumableDownloads) }
 }
 
 /// Download preferences belonging to one signed-in account.
@@ -172,16 +173,22 @@ public struct DownloadCollection: Identifiable, Equatable, Sendable {
     private let metadataRevision: UInt64
 
     /// Creates a collection's presentation snapshot.
-    public init(itemId: String, kind: Kind, title: String, subtitle: String, artworkURL: URL?, tracks: [PlayableTrack], bytes: Int64) {
+    public init(
+        itemId: String, kind: Kind, title: String, subtitle: String, artworkURL: URL?, tracks: [PlayableTrack],
+        bytes: Int64
+    ) {
         let accountId = UUID()
         let store = DownloadTrackStore()
         for track in tracks { store[DownloadTrackKey(accountId: accountId, itemId: track.id)] = track }
-        self.init(itemId: itemId, kind: kind, title: title, subtitle: subtitle, artworkURL: artworkURL,
-                  itemIds: tracks.map(\.id), bytes: bytes, accountId: accountId, trackStore: store)
+        self.init(
+            itemId: itemId, kind: kind, title: title, subtitle: subtitle, artworkURL: artworkURL,
+            itemIds: tracks.map(\.id), bytes: bytes, accountId: accountId, trackStore: store)
     }
 
-    init(itemId: String, kind: Kind, title: String, subtitle: String, artworkURL: URL?, itemIds: [String], bytes: Int64,
-         accountId: UUID, trackStore: DownloadTrackStore) {
+    init(
+        itemId: String, kind: Kind, title: String, subtitle: String, artworkURL: URL?, itemIds: [String], bytes: Int64,
+        accountId: UUID, trackStore: DownloadTrackStore
+    ) {
         self.itemId = itemId
         self.kind = kind
         self.title = title
@@ -197,7 +204,8 @@ public struct DownloadCollection: Identifiable, Equatable, Sendable {
     /// Compares membership, metadata revisions and display summaries.
     public static func == (lhs: Self, rhs: Self) -> Bool {
         guard lhs.itemId == rhs.itemId, lhs.kind == rhs.kind, lhs.title == rhs.title, lhs.subtitle == rhs.subtitle,
-              lhs.artworkURL == rhs.artworkURL, lhs.itemIds == rhs.itemIds, lhs.bytes == rhs.bytes else { return false }
+            lhs.artworkURL == rhs.artworkURL, lhs.itemIds == rhs.itemIds, lhs.bytes == rhs.bytes
+        else { return false }
         if lhs.trackStore === rhs.trackStore, lhs.accountId == rhs.accountId {
             return lhs.metadataRevision == rhs.metadataRevision
         }
@@ -260,7 +268,8 @@ struct DownloadTaskID: Codable, Hashable, Sendable {
 
     init?(description: String?) {
         guard let description,
-              let value = try? JSONDecoder().decode(Self.self, from: Data(description.utf8)) else { return nil }
+            let value = try? JSONDecoder().decode(Self.self, from: Data(description.utf8))
+        else { return nil }
         self = value
     }
 }

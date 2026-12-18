@@ -1,8 +1,9 @@
-import SongbirdModels
 import Foundation
+import SongbirdModels
+import Testing
+
 @testable import Persistence
 @testable import ServerKit
-import Testing
 
 @MainActor
 struct AccountCapabilityCacheTests {
@@ -59,9 +60,10 @@ struct AccountCapabilityCacheTests {
         await replies.setReply(reply)
         await manager.refresh(account)
         #expect(manager.currentCapabilities == updated)
-        #expect(try database.setting(
-            AllstarrCapabilities.self, forKey: "allstarrCapabilities.\(account.id.uuidString)"
-        ) == updated)
+        #expect(
+            try database.setting(
+                AllstarrCapabilities.self, forKey: "allstarrCapabilities.\(account.id.uuidString)"
+            ) == updated)
 
         await replies.setReply(.httpFailure(503))
         let restored = capabilityCacheManager(database: database, server: server)
@@ -71,7 +73,7 @@ struct AccountCapabilityCacheTests {
 
     @Test(arguments: [
         CapabilityCacheReply.httpFailure(401), .httpFailure(403), .httpFailure(500), .httpFailure(503),
-        .transportFailure(.timedOut), .transportFailure(.cancelled), .malformed
+        .transportFailure(.timedOut), .transportFailure(.cancelled), .malformed,
     ])
     func transientDetectionFailureKeepsSavedCapabilities(reply: CapabilityCacheReply) async throws {
         let replies = CapabilityCacheReplies()
@@ -89,9 +91,10 @@ struct AccountCapabilityCacheTests {
 
         #expect(restored.currentCapabilities == detected)
         #expect(restored.currentAccount?.isAllstarr == true)
-        #expect(try database.setting(
-            AllstarrCapabilities.self, forKey: "allstarrCapabilities.\(account.id.uuidString)"
-        ) == detected)
+        #expect(
+            try database.setting(
+                AllstarrCapabilities.self, forKey: "allstarrCapabilities.\(account.id.uuidString)"
+            ) == detected)
     }
 
     @Test func confirmedNotFoundClearsSavedCapabilities() async throws {
@@ -110,9 +113,10 @@ struct AccountCapabilityCacheTests {
 
         #expect(restored.currentCapabilities == nil)
         #expect(restored.currentAccount?.isAllstarr == false)
-        #expect(try database.setting(
-            AllstarrCapabilities.self, forKey: "allstarrCapabilities.\(account.id.uuidString)"
-        ) == nil)
+        #expect(
+            try database.setting(
+                AllstarrCapabilities.self, forKey: "allstarrCapabilities.\(account.id.uuidString)"
+            ) == nil)
         await replies.setReply(.httpFailure(503))
         let reloaded = capabilityCacheManager(database: database, server: server)
         await reloaded.load()
@@ -147,12 +151,14 @@ struct AccountCapabilityCacheTests {
 
         await restored.signOut(second.id)
         #expect(restored.currentCapabilities == firstCapabilities)
-        #expect(try database.setting(
-            AllstarrCapabilities.self, forKey: "allstarrCapabilities.\(second.id.uuidString)"
-        ) == nil)
-        #expect(try database.setting(
-            AllstarrCapabilities.self, forKey: "allstarrCapabilities.\(first.id.uuidString)"
-        ) == firstCapabilities)
+        #expect(
+            try database.setting(
+                AllstarrCapabilities.self, forKey: "allstarrCapabilities.\(second.id.uuidString)"
+            ) == nil)
+        #expect(
+            try database.setting(
+                AllstarrCapabilities.self, forKey: "allstarrCapabilities.\(first.id.uuidString)"
+            ) == firstCapabilities)
     }
 
     @Test(arguments: ["/System/Info/Public", "/allstarr/v1/session"])
@@ -164,9 +170,10 @@ struct AccountCapabilityCacheTests {
         let account = try database.save(capabilityCacheAccount(at: server.address))
         let manager = capabilityCacheManager(database: database, server: server)
         await manager.load()
-        #expect(try database.setting(
-            AllstarrCapabilities.self, forKey: "allstarrCapabilities.\(account.id.uuidString)"
-        ) != nil)
+        #expect(
+            try database.setting(
+                AllstarrCapabilities.self, forKey: "allstarrCapabilities.\(account.id.uuidString)"
+            ) != nil)
         let started = CapabilityCacheGate()
         let release = CapabilityCacheGate()
         await replies.pauseNextRequest(at: path, started: started, until: release)
@@ -174,16 +181,18 @@ struct AccountCapabilityCacheTests {
         await started.wait()
 
         await manager.signOut(account.id)
-        #expect(try database.setting(
-            AllstarrCapabilities.self, forKey: "allstarrCapabilities.\(account.id.uuidString)"
-        ) == nil)
+        #expect(
+            try database.setting(
+                AllstarrCapabilities.self, forKey: "allstarrCapabilities.\(account.id.uuidString)"
+            ) == nil)
         await release.open()
         await refreshing.value
 
         #expect(manager.capabilities[account.id] == nil)
-        #expect(try database.setting(
-            AllstarrCapabilities.self, forKey: "allstarrCapabilities.\(account.id.uuidString)"
-        ) == nil)
+        #expect(
+            try database.setting(
+                AllstarrCapabilities.self, forKey: "allstarrCapabilities.\(account.id.uuidString)"
+            ) == nil)
         let restored = capabilityCacheManager(database: database, server: server)
         await restored.load()
         #expect(restored.accounts.isEmpty)
@@ -255,9 +264,10 @@ private func capabilityCacheResponse(
     _ request: URLRequest, status: Int = 200, body: Data = Data()
 ) throws -> (HTTPURLResponse, Data) {
     let url = try #require(request.url)
-    let response = try #require(HTTPURLResponse(
-        url: url, statusCode: status, httpVersion: "HTTP/1.1", headerFields: ["Content-Type": "application/json"]
-    ))
+    let response = try #require(
+        HTTPURLResponse(
+            url: url, statusCode: status, httpVersion: "HTTP/1.1", headerFields: ["Content-Type": "application/json"]
+        ))
     return (response, body)
 }
 
@@ -277,7 +287,7 @@ private func capabilityCacheManager(database: AppDatabase, server: ServerTestSes
 
 extension CapabilityCacheReply {
     func body() throws -> Data {
-        guard case let .session(version, features) = self else { return Data() }
+        guard case .session(let version, let features) = self else { return Data() }
         let session: [String: Any] = [
             "serverVersion": version, "features": features, "library": NSNull(), "libraryAdditions": NSNull(),
         ]

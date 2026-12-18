@@ -100,7 +100,9 @@ public struct LyricsActivityLinesView: View {
                 .transition(.push(from: .bottom))
                 if let next = display.next {
                     Text(verbatim: next)
-                        .accessibilityLabel(next == LyricsActivityText.breakMark ? Text("Instrumental next") : Text(verbatim: next))
+                        .accessibilityLabel(
+                            next == LyricsActivityText.breakMark ? Text("Instrumental next") : Text(verbatim: next)
+                        )
                         .font(.subheadline)
                         .foregroundStyle(.white.opacity(0.5))
                         .lineLimit(1)

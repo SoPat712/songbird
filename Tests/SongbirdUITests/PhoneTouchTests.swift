@@ -32,7 +32,8 @@ final class PhoneTouchTests: XCTestCase {
     /// anything started playing.
     private func holdFirstSong(query: String, seconds: TimeInterval, typed: Bool, rowContaining: String? = nil) {
         let app = XCUIApplication()
-        app.launchArguments = typed
+        app.launchArguments =
+            typed
             ? ["-SongbirdDebugRoute", "search", "-SongbirdDebugSilent"]
             : ["-SongbirdDebugRoute", "search-results:\(query)", "-SongbirdDebugSilent"]
         app.launch()
@@ -65,9 +66,11 @@ final class PhoneTouchTests: XCTestCase {
             return
         }
         note("before: \(miniPlayer(app))")
-        let rows = rowContaining.map {
-            app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS[c] %@ AND label BEGINSWITH[c] %@", $0, query))
-        } ?? app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH[c] %@", query + ","))
+        let rows =
+            rowContaining.map {
+                app.descendants(matching: .any).matching(
+                    NSPredicate(format: "label CONTAINS[c] %@ AND label BEGINSWITH[c] %@", $0, query))
+            } ?? app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH[c] %@", query + ","))
         note("rows found \(rows.count)")
         let row = rows.firstMatch
         guard row.exists, row.isHittable else {

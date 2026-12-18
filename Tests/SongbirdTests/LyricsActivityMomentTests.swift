@@ -6,11 +6,13 @@ import Testing
 /// The lyric on the Lock Screen and in the Dynamic Island: what shows at each moment, and the
 /// moments it changes, which the app wakes for.
 struct LyricsActivityMomentTests {
-    private static let lyrics = Lyrics(timing: .line, lines: [
-        LyricLine(id: 1, start: 5, end: 8, text: "First line"),
-        LyricLine(id: 2, start: 9, end: 12, text: "Second line"),
-        LyricLine(id: 3, start: 18, end: 21, text: "Last line"),
-    ])
+    private static let lyrics = Lyrics(
+        timing: .line,
+        lines: [
+            LyricLine(id: 1, start: 5, end: 8, text: "First line"),
+            LyricLine(id: 2, start: 9, end: 12, text: "Second line"),
+            LyricLine(id: 3, start: 18, end: 21, text: "Last line"),
+        ])
     private static let timeline = MiniPlayerLyricsTimeline(lyrics: lyrics)
 
     private static func moment(_ line: String?, _ next: String?, isBreak: Bool = false) -> LyricsActivityMoment {
@@ -41,9 +43,12 @@ struct LyricsActivityMomentTests {
 
     /// A line followed by a break has the dots beneath it, as Now Playing does, not the line after the break.
     @Test func aLineBeforeABreakHasTheDotsBeneathIt() {
-        #expect(LyricsActivityMoment.at(10, in: Self.timeline) == Self.moment("Second line", LyricsActivityText.breakMark))
+        #expect(
+            LyricsActivityMoment.at(10, in: Self.timeline) == Self.moment("Second line", LyricsActivityText.breakMark))
         // Still held, fully sung, a moment into the gap.
-        #expect(LyricsActivityMoment.at(12.2, in: Self.timeline) == Self.moment("Second line", LyricsActivityText.breakMark))
+        #expect(
+            LyricsActivityMoment.at(12.2, in: Self.timeline) == Self.moment("Second line", LyricsActivityText.breakMark)
+        )
         // A short gap that hands over early has no dots.
         #expect(LyricsActivityMoment.at(6, in: Self.timeline).next == "Second line")
     }
@@ -74,23 +79,26 @@ struct LyricsActivityMomentTests {
             position = change + LyricsActivityMoment.epsilon
             try #require(seen.count < 20)
         }
-        #expect(seen == [
-            Self.moment(nil, "First line", isBreak: true),
-            Self.moment("First line", "Second line"),
-            Self.moment("Second line", LyricsActivityText.breakMark),
-            Self.moment(nil, "Last line", isBreak: true),
-            Self.moment("Last line", nil),
-            .song,
-        ])
+        #expect(
+            seen == [
+                Self.moment(nil, "First line", isBreak: true),
+                Self.moment("First line", "Second line"),
+                Self.moment("Second line", LyricsActivityText.breakMark),
+                Self.moment(nil, "Last line", isBreak: true),
+                Self.moment("Last line", nil),
+                .song,
+            ])
     }
 
     @Test func backgroundVocalsAndEmptyLinesNeverShow() {
-        let lyrics = Lyrics(timing: .line, lines: [
-            LyricLine(id: 1, start: 1, end: 3, text: "Lead"),
-            LyricLine(id: 2, start: 1.5, end: 3, text: "(ooh)", part: .background),
-            LyricLine(id: 3, start: 3.2, end: 5, text: "   "),
-            LyricLine(id: 4, start: 5, end: 7, text: "Next lead"),
-        ])
+        let lyrics = Lyrics(
+            timing: .line,
+            lines: [
+                LyricLine(id: 1, start: 1, end: 3, text: "Lead"),
+                LyricLine(id: 2, start: 1.5, end: 3, text: "(ooh)", part: .background),
+                LyricLine(id: 3, start: 3.2, end: 5, text: "   "),
+                LyricLine(id: 4, start: 5, end: 7, text: "Next lead"),
+            ])
         let timeline = MiniPlayerLyricsTimeline(lyrics: lyrics)
         #expect(LyricsActivityMoment.at(2, in: timeline) == Self.moment("Lead", "Next lead"))
         #expect(LyricsActivityMoment.at(4, in: timeline).line != "   ")
@@ -104,12 +112,16 @@ struct LyricsActivityMomentTests {
     }
 
     @Test func rightToLeftAndWordTimedLinesShowAsWritten() {
-        let lyrics = Lyrics(timing: .word, lines: [
-            LyricLine(id: 1, start: 1, end: 3, text: "שלום עולם", words: [
-                LyricWord(start: 1, end: 2, text: "שלום"), LyricWord(start: 2, end: 3, text: "עולם"),
-            ]),
-            LyricLine(id: 2, start: 3.5, end: 5, text: "مرحبا بالعالم"),
-        ])
+        let lyrics = Lyrics(
+            timing: .word,
+            lines: [
+                LyricLine(
+                    id: 1, start: 1, end: 3, text: "שלום עולם",
+                    words: [
+                        LyricWord(start: 1, end: 2, text: "שלום"), LyricWord(start: 2, end: 3, text: "עולם"),
+                    ]),
+                LyricLine(id: 2, start: 3.5, end: 5, text: "مرحبا بالعالم"),
+            ])
         let timeline = MiniPlayerLyricsTimeline(lyrics: lyrics)
         #expect(LyricsActivityMoment.at(1.5, in: timeline) == Self.moment("שלום עולם", "مرحبا بالعالم"))
     }
@@ -117,7 +129,9 @@ struct LyricsActivityMomentTests {
     /// A long song with lines every two seconds: the next change is the next line, found from anywhere. Back-to-back
     /// lines hand over a little before the next one starts, as Now Playing's do, never after it.
     @Test func aLongSongFindsEachNextLine() throws {
-        let lines = (0..<600).map { LyricLine(id: $0, start: Double($0) * 2, end: Double($0) * 2 + 1.9, text: "Line \($0)") }
+        let lines = (0..<600).map {
+            LyricLine(id: $0, start: Double($0) * 2, end: Double($0) * 2 + 1.9, text: "Line \($0)")
+        }
         let timeline = MiniPlayerLyricsTimeline(lyrics: Lyrics(timing: .line, lines: lines))
         for index in [0, 1, 299, 598] {
             let after = Double(index) * 2 + 0.5
@@ -143,10 +157,15 @@ struct LyricsActivityMomentTests {
 
     /// The widget reads only covers the app named, from its own folder: never a path from elsewhere.
     @Test func coverNamesStayInTheirFolder() {
-        #expect(LyricsActivityFiles.coverName(for: "04a62bd15ac4540f3a813f5faa0fd9f0") == "cover-04a62bd15ac4540f3a813f5faa0fd9f0.jpg")
+        #expect(
+            LyricsActivityFiles.coverName(for: "04a62bd15ac4540f3a813f5faa0fd9f0")
+                == "cover-04a62bd15ac4540f3a813f5faa0fd9f0.jpg")
         #expect(LyricsActivityFiles.coverName(for: "ext-deezer:123/../x") == "cover-extdeezer123x.jpg")
-        #expect(LyricsActivityFiles.coverName(for: String(repeating: "a", count: 300)).count == "cover-".count + 64 + ".jpg".count)
-        for bad in [nil, "", "cover-../../x.jpg", "widget-snapshot.json", "cover-a.png", "../cover-a.jpg"] as [String?] {
+        #expect(
+            LyricsActivityFiles.coverName(for: String(repeating: "a", count: 300)).count == "cover-".count + 64
+                + ".jpg".count)
+        for bad in [nil, "", "cover-../../x.jpg", "widget-snapshot.json", "cover-a.png", "../cover-a.jpg"] as [String?]
+        {
             #expect(LyricsActivityFiles.cover(named: bad) == nil, "\(bad ?? "nil")")
         }
     }
@@ -154,30 +173,37 @@ struct LyricsActivityMomentTests {
 
 /// The bridge's timing (`LyricsActivityPlan`): when it wakes, and how long the lyric may stay before it counts as stale.
 struct LyricsActivityPlanTests {
-    private static let timeline = MiniPlayerLyricsTimeline(lyrics: Lyrics(timing: .line, lines: [
-        LyricLine(id: 1, start: 5, end: 8, text: "First line"),
-        LyricLine(id: 2, start: 9, end: 12, text: "Second line"),
-        LyricLine(id: 3, start: 18, end: 21, text: "Last line"),
-    ]))
+    private static let timeline = MiniPlayerLyricsTimeline(
+        lyrics: Lyrics(
+            timing: .line,
+            lines: [
+                LyricLine(id: 1, start: 5, end: 8, text: "First line"),
+                LyricLine(id: 2, start: 9, end: 12, text: "Second line"),
+                LyricLine(id: 3, start: 18, end: 21, text: "Last line"),
+            ]))
 
     @Test func playingWakesJustAfterTheNextChangeReadALittleEarly() throws {
-        let plan = LyricsActivityPlan.make(position: 6, isPlaying: true, rate: 1, duration: 200, timeline: Self.timeline)
+        let plan = LyricsActivityPlan.make(
+            position: 6, isPlaying: true, rate: 1, duration: 200, timeline: Self.timeline)
         #expect(plan.moment.line == "First line")
         // Line two takes over at 8.25 (a short gap hands over early); read 0.15 s early, from 6.15.
         let wake = try #require(plan.wakeIn)
         #expect(abs(wake - (8.25 + 0.01 - 6.15)) < 0.02)
         #expect(abs(plan.staleAfter - (8.25 - 6.15 + LyricsActivityPlan.staleGrace)) < 0.02)
         // Woken then, it shows the next line.
-        let next = LyricsActivityPlan.make(position: 6 + wake, isPlaying: true, rate: 1, duration: 200, timeline: Self.timeline)
+        let next = LyricsActivityPlan.make(
+            position: 6 + wake, isPlaying: true, rate: 1, duration: 200, timeline: Self.timeline)
         #expect(next.moment.line == "Second line")
     }
 
     @Test func pausedNeverWakesAndStaysTenMinutes() {
-        let plan = LyricsActivityPlan.make(position: 6, isPlaying: false, rate: 0, duration: 200, timeline: Self.timeline)
+        let plan = LyricsActivityPlan.make(
+            position: 6, isPlaying: false, rate: 0, duration: 200, timeline: Self.timeline)
         #expect(plan.wakeIn == nil)
         #expect(plan.staleAfter == LyricsActivityPlan.pausedLimit)
         // Paused, the position is read as it is, not early.
-        let atTheEdge = LyricsActivityPlan.make(position: 8.2, isPlaying: false, rate: 1, duration: 200, timeline: Self.timeline)
+        let atTheEdge = LyricsActivityPlan.make(
+            position: 8.2, isPlaying: false, rate: 1, duration: 200, timeline: Self.timeline)
         #expect(atTheEdge.moment.line == "First line")
     }
 
@@ -192,16 +218,22 @@ struct LyricsActivityPlanTests {
     }
 
     @Test func afterTheLastLineNothingIsScheduled() {
-        let plan = LyricsActivityPlan.make(position: 40, isPlaying: true, rate: 1, duration: 200, timeline: Self.timeline)
+        let plan = LyricsActivityPlan.make(
+            position: 40, isPlaying: true, rate: 1, duration: 200, timeline: Self.timeline)
         #expect(plan.moment == .song && plan.wakeIn == nil)
     }
 
     @Test func aFasterRateWakesSoonerAndABrokenOneCountsAsNormal() throws {
-        let normal = try #require(LyricsActivityPlan.make(position: 6, isPlaying: true, rate: 1, duration: 200, timeline: Self.timeline).wakeIn)
-        let double = try #require(LyricsActivityPlan.make(position: 6, isPlaying: true, rate: 2, duration: 200, timeline: Self.timeline).wakeIn)
+        let normal = try #require(
+            LyricsActivityPlan.make(position: 6, isPlaying: true, rate: 1, duration: 200, timeline: Self.timeline)
+                .wakeIn)
+        let double = try #require(
+            LyricsActivityPlan.make(position: 6, isPlaying: true, rate: 2, duration: 200, timeline: Self.timeline)
+                .wakeIn)
         #expect(abs(double - normal / 2) < 1e-9)
         for broken in [0, -1, .nan, .infinity] {
-            let plan = LyricsActivityPlan.make(position: 6, isPlaying: true, rate: broken, duration: 200, timeline: Self.timeline)
+            let plan = LyricsActivityPlan.make(
+                position: 6, isPlaying: true, rate: broken, duration: 200, timeline: Self.timeline)
             #expect(plan.wakeIn == normal, "rate \(broken)")
         }
     }
@@ -209,14 +241,16 @@ struct LyricsActivityPlanTests {
     @Test func aChangeRightNowStillWaitsAMoment() throws {
         // 8.1 reads as 8.25, the hand-over itself: the next change is the one after, never a wait of zero.
         for position in stride(from: 8.0, through: 8.2, by: 0.01) {
-            let plan = LyricsActivityPlan.make(position: position, isPlaying: true, rate: 1, duration: 200, timeline: Self.timeline)
+            let plan = LyricsActivityPlan.make(
+                position: position, isPlaying: true, rate: 1, duration: 200, timeline: Self.timeline)
             let wake = try #require(plan.wakeIn)
             #expect(wake >= LyricsActivityPlan.shortestWait)
         }
     }
 
     @Test func positionsThatAreNotTimesReadAsTheStart() {
-        let plan = LyricsActivityPlan.make(position: .nan, isPlaying: true, rate: 1, duration: 200, timeline: Self.timeline)
+        let plan = LyricsActivityPlan.make(
+            position: .nan, isPlaying: true, rate: 1, duration: 200, timeline: Self.timeline)
         #expect(plan.moment.isBreak && plan.moment.next == "First line")
         #expect(plan.wakeIn != nil)
     }

@@ -1,5 +1,5 @@
-import SongbirdModels
 import Foundation
+import SongbirdModels
 
 /// allstarr's library additions routes: add a streaming song or album to the listener's library or ask
 /// for it, list the listener's adds and requests, and cancel one. The server decides whether an add goes
@@ -63,7 +63,8 @@ public struct AllstarrLibraryAdditions: Sendable {
         let connection = client.connection
         let base = connection.baseURL.appendingPathComponent("", isDirectory: true)
         guard let components = URLComponents(url: base.appending(path: path), resolvingAgainstBaseURL: false),
-              let url = components.url else {
+            let url = components.url
+        else {
             throw AllstarrServiceError.invalidRequest("Bad allstarr path \(path)")
         }
         var request = URLRequest(url: url)
@@ -121,7 +122,8 @@ private struct ReceiptBody: Decodable, Sendable {
         let state = libraryText(container, .state).flatMap(AllstarrLibraryState.State.init(serverValue:))
         let hasState = container.contains(.state) && (try? container.decodeNil(forKey: .state)) != true
         let requestId = libraryText(container, .requestId)
-        let kind: AllstarrLibraryAddition.Kind? = libraryText(container, .kind).flatMap(AllstarrLibraryAddition.Kind.init(rawValue:))
+        let kind: AllstarrLibraryAddition.Kind? =
+            libraryText(container, .kind).flatMap(AllstarrLibraryAddition.Kind.init(rawValue:))
             ?? (requestId != nil ? .request : state.map { $0 == .requested || $0 == .declined ? .request : .addition })
         let id = libraryText(container, .id) ?? libraryText(container, .additionId) ?? requestId
         receipt = AllstarrLibraryAdditionReceipt(
@@ -192,7 +194,8 @@ private struct AdditionBody: Decodable {
     let addition: AllstarrLibraryAddition?
 
     private enum Key: String, CodingKey {
-        case id, kind, itemId, requestedItemId, unit, state, progress, libraryItemId, reason, note, title, artist, createdAt, songs
+        case id, kind, itemId, requestedItemId, unit, state, progress, libraryItemId, reason, note, title, artist,
+            createdAt, songs
         case additionId, requestId, aliases
     }
 
@@ -200,12 +203,14 @@ private struct AdditionBody: Decodable {
         let container = try decoder.container(keyedBy: Key.self)
         let requestId = libraryText(container, .requestId)
         guard let id = libraryText(container, .id) ?? libraryText(container, .additionId) ?? requestId,
-              let itemId = libraryText(container, .itemId),
-              let state = libraryText(container, .state).flatMap(AllstarrLibraryState.State.init(serverValue:)) else {
+            let itemId = libraryText(container, .itemId),
+            let state = libraryText(container, .state).flatMap(AllstarrLibraryState.State.init(serverValue:))
+        else {
             addition = nil
             return
         }
-        let kind: AllstarrLibraryAddition.Kind = libraryText(container, .kind).flatMap(AllstarrLibraryAddition.Kind.init(rawValue:))
+        let kind: AllstarrLibraryAddition.Kind =
+            libraryText(container, .kind).flatMap(AllstarrLibraryAddition.Kind.init(rawValue:))
             ?? (state == .requested || state == .declined || requestId != nil ? .request : .addition)
         let songs = (try? container.decodeIfPresent([Lenient<SongBody>].self, forKey: .songs)) ?? []
         let createdAt = libraryText(container, .createdAt).flatMap { try? ServerDateTranscoder().decode($0) }
@@ -237,7 +242,8 @@ private struct SongBody: Decodable {
     init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: Key.self)
         guard let itemId = libraryText(container, .itemId),
-              let state = libraryText(container, .state).flatMap(AllstarrLibraryState.State.init(serverValue:)) else {
+            let state = libraryText(container, .state).flatMap(AllstarrLibraryState.State.init(serverValue:))
+        else {
             song = nil
             return
         }

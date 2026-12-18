@@ -17,18 +17,24 @@ struct LyricsVersionLabelTests {
     }
 
     @Test func differentRecordingsUseTheirTitleOrAlbumAndLength() {
-        #expect(AllstarrLyricsVersionLabels.detail(
-            title: "Two Moons Over Ohio (Live)", album: "Night Drive", duration: 271, songDuration: 252
-        ) == "Two Moons Over Ohio (Live) · 4:31")
-        #expect(AllstarrLyricsVersionLabels.detail(
-            title: " ", album: "Night Drive (Live)", duration: 254.1, songDuration: 252
-        ) == "Night Drive (Live) · 4:14")
+        #expect(
+            AllstarrLyricsVersionLabels.detail(
+                title: "Two Moons Over Ohio (Live)", album: "Night Drive", duration: 271, songDuration: 252
+            ) == "Two Moons Over Ohio (Live) · 4:31")
+        #expect(
+            AllstarrLyricsVersionLabels.detail(
+                title: " ", album: "Night Drive (Live)", duration: 254.1, songDuration: 252
+            ) == "Night Drive (Live) · 4:14")
     }
 
     @Test func missingMetadataDoesNotClaimAMatchingLength() {
         #expect(AllstarrLyricsVersionLabels.detail(title: nil, album: nil, duration: nil, songDuration: 252).isEmpty)
-        #expect(AllstarrLyricsVersionLabels.detail(title: "Live", album: nil, duration: 271, songDuration: nil) == "Live · 4:31")
-        #expect(AllstarrLyricsVersionLabels.detail(title: "Live", album: nil, duration: .infinity, songDuration: 252) == "Live")
+        #expect(
+            AllstarrLyricsVersionLabels.detail(title: "Live", album: nil, duration: 271, songDuration: nil)
+                == "Live · 4:31")
+        #expect(
+            AllstarrLyricsVersionLabels.detail(title: "Live", album: nil, duration: .infinity, songDuration: 252)
+                == "Live")
         #expect(AllstarrLyricsVersionLabels.detail(title: nil, album: nil, duration: -1, songDuration: -1).isEmpty)
     }
 }

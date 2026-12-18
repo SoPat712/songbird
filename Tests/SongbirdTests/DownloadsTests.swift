@@ -1,13 +1,14 @@
-import SongbirdModels
 import AVFAudio
 import Foundation
 import Observation
+import ServerKit
+import SongbirdModels
+import Synchronization
+import Testing
+
 @testable import Persistence
 @testable import PlaybackEngine
 @testable import Player
-import ServerKit
-import Synchronization
-import Testing
 
 @Suite(.patientLimit)
 struct DownloadsTests {
@@ -20,15 +21,20 @@ struct DownloadsTests {
         let songs = (1...5).map { fixture.track("song-\($0)") }
         await fixture.engine.enqueue(songs, collection: fixture.collection(songs), quality: .original)
         #expect(await fixture.transport.requests.count == 3)
-        #expect(try fixture.database.downloadRecords(accountId: fixture.accountId).filter { $0.state == "queued" }.count == 2)
+        #expect(
+            try fixture.database.downloadRecords(accountId: fixture.accountId).filter { $0.state == "queued" }.count
+                == 2)
 
         let first = try #require(await fixture.transport.requests.first)
         await fixture.transport.emit(.progress(first.id, bytes: 256, expected: 1_024))
-        #expect(try fixture.database.downloadRecords(accountId: fixture.accountId).first { $0.itemId == first.id.itemId }?.progress == 0.25)
+        #expect(
+            try fixture.database.downloadRecords(accountId: fixture.accountId).first { $0.itemId == first.id.itemId }?
+                .progress == 0.25)
         await fixture.transport.complete(first.id, directory: fixture.directory, bytes: 1_024)
         #expect(await fixture.transport.requests.count == 4)
         #expect(await fixture.transport.peakActiveCount == 3)
-        let source = try #require(await fixture.engine.localSource(accountId: fixture.accountId, itemId: first.id.itemId))
+        let source = try #require(
+            await fixture.engine.localSource(accountId: fixture.accountId, itemId: first.id.itemId))
         guard case .file(let url, let headers, let container) = source else {
             Issue.record("Expected a completed local file")
             return
@@ -39,8 +45,14 @@ struct DownloadsTests {
         #expect(FileManager.default.fileExists(atPath: url.path(percentEncoded: false)))
         let snapshots = await log.values
         #expect(snapshots.contains { $0.items.contains { $0.id == first.id.itemId && $0.state == .queued } })
-        #expect(snapshots.contains { $0.progress?.itemId == first.id.itemId && $0.progress?.state == .downloading(progress: 0.25) })
-        #expect(snapshots.contains { $0.items.contains { $0.id == first.id.itemId && $0.state == .downloaded(bytes: 1_024) } })
+        #expect(
+            snapshots.contains {
+                $0.progress?.itemId == first.id.itemId && $0.progress?.state == .downloading(progress: 0.25)
+            })
+        #expect(
+            snapshots.contains {
+                $0.items.contains { $0.id == first.id.itemId && $0.state == .downloaded(bytes: 1_024) }
+            })
         await fixture.engine.removeAll(accountId: fixture.accountId)
     }
 
@@ -106,7 +118,8 @@ struct DownloadsTests {
         let fixture = try DownloadFixture()
         defer { fixture.cleanUp() }
         let manager = DownloadManager(
-            directory: fixture.directory, database: { fixture.database }, transport: fixture.transport, observesNetwork: false
+            directory: fixture.directory, database: { fixture.database }, transport: fixture.transport,
+            observesNetwork: false
         )
         await manager.activate(accountId: fixture.accountId, connection: fixture.connection)
         let first = fixture.track("completed")
@@ -117,7 +130,9 @@ struct DownloadsTests {
         let unchangedSong = DownloadObservationCounter()
         withObservationTracking {
             _ = manager.state(for: other.id)
-        } onChange: { unchangedSong.increment() }
+        } onChange: {
+            unchangedSong.increment()
+        }
         let request = try #require(await fixture.transport.requests.first { $0.id.itemId == first.id })
 
         await fixture.transport.complete(request.id, directory: fixture.directory, bytes: 1_024)
@@ -157,7 +172,8 @@ struct DownloadsTests {
         let fixture = try DownloadFixture()
         defer { fixture.cleanUp() }
         let manager = DownloadManager(
-            directory: fixture.directory, database: { fixture.database }, transport: fixture.transport, observesNetwork: false
+            directory: fixture.directory, database: { fixture.database }, transport: fixture.transport,
+            observesNetwork: false
         )
         await manager.activate(accountId: fixture.accountId, connection: fixture.connection)
         let first = fixture.track("first")
@@ -169,7 +185,9 @@ struct DownloadsTests {
         let membership = DownloadObservationCounter()
         withObservationTracking {
             _ = manager.isDownloaded(first.id)
-        } onChange: { membership.increment() }
+        } onChange: {
+            membership.increment()
+        }
 
         await manager.download(second)
 
@@ -187,14 +205,17 @@ struct DownloadsTests {
         let fixture = try DownloadFixture()
         defer { fixture.cleanUp() }
         let manager = DownloadManager(
-            directory: fixture.directory, database: { fixture.database }, transport: fixture.transport, observesNetwork: false
+            directory: fixture.directory, database: { fixture.database }, transport: fixture.transport,
+            observesNetwork: false
         )
         await manager.activate(accountId: fixture.accountId, connection: fixture.connection)
         manager.useReachability(.reachable, accountId: fixture.accountId)
         let offline = DownloadObservationCounter()
         withObservationTracking {
             _ = manager.isOffline
-        } onChange: { offline.increment() }
+        } onChange: {
+            offline.increment()
+        }
 
         manager.useReachability(.reachable, accountId: fixture.accountId)
         await manager.download(fixture.track("song"))
@@ -222,7 +243,8 @@ struct DownloadsTests {
                 metadata: JSONEncoder().encode(active), progress: 0.125, attempts: 1, taskId: id.attempt
             ),
             DownloadRecord(
-                accountId: fixture.accountId, itemId: completed.id, state: "downloaded", bytes: 100, quality: "original",
+                accountId: fixture.accountId, itemId: completed.id, state: "downloaded", bytes: 100,
+                quality: "original",
                 path: "completed.flac", metadata: JSONEncoder().encode(completed)
             ),
         ])
@@ -245,7 +267,8 @@ struct DownloadsTests {
         let fixture = try DownloadFixture()
         defer { fixture.cleanUp() }
         let manager = DownloadManager(
-            directory: fixture.directory, database: { fixture.database }, transport: fixture.transport, observesNetwork: false
+            directory: fixture.directory, database: { fixture.database }, transport: fixture.transport,
+            observesNetwork: false
         )
         await manager.activate(accountId: fixture.accountId, connection: fixture.connection)
         let first = fixture.track("first")
@@ -261,13 +284,19 @@ struct DownloadsTests {
             _ = manager.collections
             _ = manager.downloadedItems
             _ = manager.downloadedItemsRevision
-        } onChange: { lists.increment() }
+        } onChange: {
+            lists.increment()
+        }
         withObservationTracking {
             _ = manager.state(for: first.id)
-        } onChange: { changedSong.increment() }
+        } onChange: {
+            changedSong.increment()
+        }
         withObservationTracking {
             _ = manager.state(for: other.id)
-        } onChange: { unchangedSong.increment() }
+        } onChange: {
+            unchangedSong.increment()
+        }
 
         await fixture.transport.emit(.progress(request.id, bytes: 256, expected: 1_024))
 
@@ -283,7 +312,8 @@ struct DownloadsTests {
         let fixture = try DownloadFixture()
         defer { fixture.cleanUp() }
         let manager = DownloadManager(
-            directory: fixture.directory, database: { fixture.database }, transport: fixture.transport, observesNetwork: false
+            directory: fixture.directory, database: { fixture.database }, transport: fixture.transport,
+            observesNetwork: false
         )
         await manager.activate(accountId: fixture.accountId, connection: fixture.connection)
         let song = fixture.track("same-id")
@@ -330,7 +360,8 @@ struct DownloadsTests {
         let fixture = try DownloadFixture()
         defer { fixture.cleanUp() }
         let manager = DownloadManager(
-            directory: fixture.directory, database: { fixture.database }, transport: fixture.transport, observesNetwork: false
+            directory: fixture.directory, database: { fixture.database }, transport: fixture.transport,
+            observesNetwork: false
         )
         await manager.activate(accountId: fixture.accountId, connection: fixture.connection)
         let song = fixture.track("feedback")
@@ -341,7 +372,9 @@ struct DownloadsTests {
         withObservationTracking {
             _ = manager.state(for: song.id)
             _ = manager.lastError
-        } onChange: { failureChanges.increment() }
+        } onChange: {
+            failureChanges.increment()
+        }
 
         await fixture.transport.emit(.failed(first.id, resumeData: nil, retryable: false))
 
@@ -352,7 +385,9 @@ struct DownloadsTests {
         withObservationTracking {
             _ = manager.state(for: song.id)
             _ = manager.lastError
-        } onChange: { repeatedFailureChanges.increment() }
+        } onChange: {
+            repeatedFailureChanges.increment()
+        }
         await fixture.transport.emit(.failed(first.id, resumeData: nil, retryable: false))
         #expect(repeatedFailureChanges.value == 0)
 
@@ -363,14 +398,18 @@ struct DownloadsTests {
         let completionChanges = DownloadObservationCounter()
         withObservationTracking {
             _ = manager.state(for: song.id)
-        } onChange: { completionChanges.increment() }
+        } onChange: {
+            completionChanges.increment()
+        }
         await fixture.transport.complete(retry.id, directory: fixture.directory, bytes: 128)
         #expect(manager.state(for: song.id) == .downloaded(bytes: 128))
         #expect(completionChanges.value == 1)
         let repeatedCompletionChanges = DownloadObservationCounter()
         withObservationTracking {
             _ = manager.state(for: song.id)
-        } onChange: { repeatedCompletionChanges.increment() }
+        } onChange: {
+            repeatedCompletionChanges.increment()
+        }
         await fixture.transport.complete(retry.id, directory: fixture.directory, bytes: 128)
         #expect(repeatedCompletionChanges.value == 0)
         #expect(manager.lastError == nil)
@@ -382,7 +421,8 @@ struct DownloadsTests {
         let fixture = try DownloadFixture()
         defer { fixture.cleanUp() }
         let manager = DownloadManager(
-            directory: fixture.directory, database: { fixture.database }, transport: fixture.transport, observesNetwork: false
+            directory: fixture.directory, database: { fixture.database }, transport: fixture.transport,
+            observesNetwork: false
         )
         await manager.activate(accountId: fixture.accountId, connection: nil)
         let song = fixture.track("cancelled-feedback")
@@ -392,7 +432,9 @@ struct DownloadsTests {
         let changes = DownloadObservationCounter()
         withObservationTracking {
             _ = manager.state(for: song.id)
-        } onChange: { changes.increment() }
+        } onChange: {
+            changes.increment()
+        }
 
         await manager.remove(song)
 
@@ -431,7 +473,8 @@ struct DownloadsTests {
         for attempt in 1...5 {
             try await downloadEventually { await fixture.transport.requests.count == attempt }
             let request = try #require(await fixture.transport.requests.last)
-            await fixture.transport.emit(.progress(request.id, bytes: Int64(attempt) * megabyte, expected: 20 * megabyte))
+            await fixture.transport.emit(
+                .progress(request.id, bytes: Int64(attempt) * megabyte, expected: 20 * megabyte))
             await fixture.transport.fail(request.id, resumeData: Data([UInt8(attempt)]))
         }
         try await downloadEventually { await fixture.transport.requests.count == 6 }
@@ -445,10 +488,12 @@ struct DownloadsTests {
         let fixture = try DownloadFixture()
         defer { fixture.cleanUp() }
         let song = fixture.track("song")
-        let refused = try await DownloadEngine.request(track: song, quality: .original, connection: fixture.connection, allowsCellular: false)
+        let refused = try await DownloadEngine.request(
+            track: song, quality: .original, connection: fixture.connection, allowsCellular: false)
         #expect(!refused.allowsCellularAccess)
         #expect(!refused.allowsExpensiveNetworkAccess)
-        let allowed = try await DownloadEngine.request(track: song, quality: .original, connection: fixture.connection, allowsCellular: true)
+        let allowed = try await DownloadEngine.request(
+            track: song, quality: .original, connection: fixture.connection, allowsCellular: true)
         #expect(allowed.allowsCellularAccess)
         #expect(allowed.allowsExpensiveNetworkAccess)
     }
@@ -583,11 +628,14 @@ struct DownloadsTests {
             await fixture.engine.removeCollection(accountId: fixture.accountId, id: "album", kind: "album")
         }
 
-        let removed = Set(original.compactMap { record -> String? in
-            guard let path = record.path,
-                  !FileManager.default.fileExists(atPath: fixture.directory.appending(path: path).path(percentEncoded: false)) else { return nil }
-            return record.itemId
-        })
+        let removed = Set(
+            original.compactMap { record -> String? in
+                guard let path = record.path,
+                    !FileManager.default.fileExists(
+                        atPath: fixture.directory.appending(path: path).path(percentEncoded: false))
+                else { return nil }
+                return record.itemId
+            })
         #expect(removed.count == 1)
         let retained = Set(songs.map(\.id)).subtracting(removed)
         #expect(Set(try fixture.database.downloadRecords(accountId: fixture.accountId).map(\.itemId)) == retained)
@@ -609,14 +657,18 @@ struct DownloadsTests {
         let songs = (1...3).map { fixture.track("restored-\($0)") }
         let ids = songs.map { DownloadTaskID(accountId: fixture.accountId, itemId: $0.id) }
         for (song, id) in zip(songs, ids) {
-            let path = DownloadEngine.relativePath(accountId: fixture.accountId, itemId: song.id, container: song.container)
+            let path = DownloadEngine.relativePath(
+                accountId: fixture.accountId, itemId: song.id, container: song.container)
             let file = fixture.directory.appending(path: path)
-            try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try FileManager.default.createDirectory(
+                at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
             try Data([1, 2, 3]).write(to: file)
-            try fixture.database.saveDownload(DownloadRecord(
-                accountId: fixture.accountId, itemId: song.id, state: "downloading", quality: "original", path: path,
-                metadata: JSONEncoder().encode(song), attempts: 1, taskId: id.attempt
-            ))
+            try fixture.database.saveDownload(
+                DownloadRecord(
+                    accountId: fixture.accountId, itemId: song.id, state: "downloading", quality: "original",
+                    path: path,
+                    metadata: JSONEncoder().encode(song), attempts: 1, taskId: id.attempt
+                ))
         }
         await fixture.transport.setRestored(ids)
         await fixture.engine.activate(accountId: fixture.accountId, connection: fixture.connection)
@@ -649,10 +701,11 @@ struct DownloadsTests {
         defer { fixture.cleanUp() }
         try fixture.database.migrateDownloads()
         let song = fixture.track("restored")
-        try fixture.database.saveDownload(DownloadRecord(
-            accountId: fixture.accountId, itemId: song.id, state: "downloading", quality: "original",
-            metadata: JSONEncoder().encode(song), attempts: 1
-        ))
+        try fixture.database.saveDownload(
+            DownloadRecord(
+                accountId: fixture.accountId, itemId: song.id, state: "downloading", quality: "original",
+                metadata: JSONEncoder().encode(song), attempts: 1
+            ))
         let id = DownloadTaskID(accountId: fixture.accountId, itemId: song.id)
         await fixture.transport.setRestored([id])
         await fixture.engine.start()
@@ -668,10 +721,11 @@ struct DownloadsTests {
         try fixture.database.migrateDownloads()
         let song = fixture.track("finished-before-restoration")
         let id = DownloadTaskID(accountId: fixture.accountId, itemId: song.id)
-        try fixture.database.saveDownload(DownloadRecord(
-            accountId: fixture.accountId, itemId: song.id, state: "downloading", quality: "original",
-            metadata: JSONEncoder().encode(song), attempts: 1, taskId: id.attempt
-        ))
+        try fixture.database.saveDownload(
+            DownloadRecord(
+                accountId: fixture.accountId, itemId: song.id, state: "downloading", quality: "original",
+                metadata: JSONEncoder().encode(song), attempts: 1, taskId: id.attempt
+            ))
         let file = fixture.directory.appending(path: "restored-file")
         try Data(repeating: 1, count: 100).write(to: file)
         await fixture.transport.setRestorationEvent(.completed(id, file: file, bytes: 100))
@@ -686,12 +740,15 @@ struct DownloadsTests {
     @Test func aDownloadThatWontPlayWholeStreamsAndDownloadsAgain() async throws {
         let fixture = try DownloadFixture()
         defer { fixture.cleanUp() }
-        let account = try fixture.database.save(Account(
-            serverId: "server", serverName: "Music", userId: "user", userName: "Listener", addresses: [fixture.connection.baseURL]
-        ))
+        let account = try fixture.database.save(
+            Account(
+                serverId: "server", serverName: "Music", userId: "user", userName: "Listener",
+                addresses: [fixture.connection.baseURL]
+            ))
         try fixture.database.setCurrentAccountId(account.id)
         let manager = DownloadManager(
-            directory: fixture.directory, database: { fixture.database }, transport: fixture.transport, observesNetwork: false
+            directory: fixture.directory, database: { fixture.database }, transport: fixture.transport,
+            observesNetwork: false
         )
         await manager.activate(accountId: account.id, connection: fixture.connection)
         let song = fixture.track("cut-off")
@@ -699,7 +756,8 @@ struct DownloadsTests {
         let request = try #require(await fixture.transport.requests.first)
         // The server ended the transfer a minute into the three-minute song.
         let file = try WholeSongFixture.write(WholeSongFixture.cutOffFLAC, in: fixture.directory)
-        await fixture.transport.emit(.completed(request.id, file: file, bytes: Int64(WholeSongFixture.cutOffFLAC.count)))
+        await fixture.transport.emit(
+            .completed(request.id, file: file, bytes: Int64(WholeSongFixture.cutOffFLAC.count)))
         let resolver = PlayerStreamResolver(networkKind: { .wifi }, downloads: manager)
         resolver.configure(connection: fixture.connection, settings: .init(onWiFi: .original))
         resolver.prepare(song, next: nil)
@@ -713,12 +771,15 @@ struct DownloadsTests {
     @Test func resolverPrefersTheCurrentAccountsCompletedLocalFile() async throws {
         let fixture = try DownloadFixture()
         defer { fixture.cleanUp() }
-        let account = try fixture.database.save(Account(
-            serverId: "server", serverName: "Music", userId: "user", userName: "Listener", addresses: [fixture.connection.baseURL]
-        ))
+        let account = try fixture.database.save(
+            Account(
+                serverId: "server", serverName: "Music", userId: "user", userName: "Listener",
+                addresses: [fixture.connection.baseURL]
+            ))
         try fixture.database.setCurrentAccountId(account.id)
         let manager = DownloadManager(
-            directory: fixture.directory, database: { fixture.database }, transport: fixture.transport, observesNetwork: false
+            directory: fixture.directory, database: { fixture.database }, transport: fixture.transport,
+            observesNetwork: false
         )
         await manager.activate(accountId: account.id, connection: fixture.connection)
         let song = fixture.track("local")
@@ -773,13 +834,19 @@ struct DownloadsTests {
         var song = fixture.track("song")
         song.container = "mp3"
         song.bitrate = 128_000
-        let original = try await DownloadEngine.request(track: song, quality: .original, connection: fixture.connection, allowsCellular: false)
+        let original = try await DownloadEngine.request(
+            track: song, quality: .original, connection: fixture.connection, allowsCellular: false)
         #expect(original.url?.path().hasSuffix("/Audio/song/stream") == true)
-        #expect(URLComponents(url: try #require(original.url), resolvingAgainstBaseURL: false)?.queryItems?.contains(URLQueryItem(name: "static", value: "true")) == true)
+        #expect(
+            URLComponents(url: try #require(original.url), resolvingAgainstBaseURL: false)?.queryItems?.contains(
+                URLQueryItem(name: "static", value: "true")) == true)
         for (quality, bitrate) in [(DownloadQuality.high, "320000"), (.normal, "192000")] {
-            let request = try await DownloadEngine.request(track: song, quality: quality, connection: fixture.connection, allowsCellular: true)
+            let request = try await DownloadEngine.request(
+                track: song, quality: quality, connection: fixture.connection, allowsCellular: true)
             #expect(request.url?.path().hasSuffix("/Audio/song/stream.mp3") == true)
-            #expect(URLComponents(url: try #require(request.url), resolvingAgainstBaseURL: false)?.queryItems?.contains(URLQueryItem(name: "audioBitRate", value: bitrate)) == true)
+            #expect(
+                URLComponents(url: try #require(request.url), resolvingAgainstBaseURL: false)?.queryItems?.contains(
+                    URLQueryItem(name: "audioBitRate", value: bitrate)) == true)
             #expect(request.value(forHTTPHeaderField: "Authorization") == fixture.connection.authorization)
             #expect(request.url?.absoluteString.contains(fixture.connection.authorization) == false)
         }
@@ -792,16 +859,18 @@ struct DownloadsTests {
         let bitrates: [Int?] = [nil, 256_000, 160_000, 96_000, 64_000]
         #expect(DownloadQuality.allCases.map(\.bitrate) == bitrates)
         #expect(DownloadQuality.allCases.map(\.converts) == [false, true, true, true, true])
-        #expect(DownloadQuality.allCases.map(\.title) == [
-            "Original", "High · 256 kbps", "Normal · 160 kbps", "Small · 96 kbps", "Smallest · 64 kbps",
-        ])
+        #expect(
+            DownloadQuality.allCases.map(\.title) == [
+                "Original", "High · 256 kbps", "Normal · 160 kbps", "Small · 96 kbps", "Smallest · 64 kbps",
+            ])
         // Records and settings saved before the smaller qualities existed read as they did.
         #expect(DownloadQuality(rawValue: "high") == .high && DownloadQuality(rawValue: "normal") == .normal)
     }
 
     @Test func theSmallestQualitiesAreOfferedOnlyWhereTheServerConvertsDownloads() {
         let converts = AllstarrCapabilities(serverVersion: "2", apiVersion: 2, features: ["resumableDownloads": true])
-        let older = AllstarrCapabilities(serverVersion: "2", apiVersion: 2, features: ["tracks": true, "resumableDownloads": false])
+        let older = AllstarrCapabilities(
+            serverVersion: "2", apiVersion: 2, features: ["tracks": true, "resumableDownloads": false])
         let withoutConversion: [DownloadQuality] = [.original, .high, .normal]
         #expect(DownloadQuality.offered(for: converts) == withoutConversion + [.small, .smallest])
         #expect(DownloadQuality.offered(for: older) == withoutConversion)
@@ -819,10 +888,12 @@ struct DownloadsTests {
         }
         defer { withExtendedLifetime(server) {} }
         let allstarr = JellyfinConnection(
-            baseURL: server.address, authorization: "test-authorization", deviceId: "device", userId: "user", isAllstarr: true
+            baseURL: server.address, authorization: "test-authorization", deviceId: "device", userId: "user",
+            isAllstarr: true
         )
         let jellyfin = JellyfinConnection(
-            baseURL: server.address, authorization: "test-authorization", deviceId: "device", userId: "user", isAllstarr: false
+            baseURL: server.address, authorization: "test-authorization", deviceId: "device", userId: "user",
+            isAllstarr: false
         )
         let converts = AllstarrCapabilities(serverVersion: "2", apiVersion: 2, features: ["resumableDownloads": true])
         let older = AllstarrCapabilities(serverVersion: "2", apiVersion: 2, features: ["tracks": true])
@@ -837,10 +908,15 @@ struct DownloadsTests {
         #expect(resolved.value(forHTTPHeaderField: "Authorization") == nil)
         #expect(resolved.allHTTPHeaderFields?.isEmpty != false)
         #expect(!resolved.allowsCellularAccess && !resolved.allowsExpensiveNetworkAccess)
-        #expect(asked.withLock { $0 } == [PlaybackResolveBody(trackId: "ext-deezer-song-1", tier: "lowest", purpose: "download")])
+        #expect(
+            asked.withLock { $0 } == [
+                PlaybackResolveBody(trackId: "ext-deezer-song-1", tier: "lowest", purpose: "download")
+            ])
 
         // A server that doesn't announce converted downloads, and a plain Jellyfin one, keep the stream route.
-        let others: [(JellyfinConnection, AllstarrCapabilities?)] = [(allstarr, older), (allstarr, nil), (jellyfin, converts)]
+        let others: [(JellyfinConnection, AllstarrCapabilities?)] = [
+            (allstarr, older), (allstarr, nil), (jellyfin, converts),
+        ]
         for (connection, capabilities) in others {
             let request = try await DownloadEngine.request(
                 track: song, quality: .normal, connection: connection, allowsCellular: true,
@@ -850,9 +926,11 @@ struct DownloadsTests {
             #expect(request.value(forHTTPHeaderField: "Authorization") == "test-authorization")
         }
         // There the two smallest come as the stream route's smallest.
-        let smallest = try await DownloadEngine.request(track: song, quality: .smallest, connection: jellyfin, allowsCellular: true)
-        #expect(URLComponents(url: try #require(smallest.url), resolvingAgainstBaseURL: false)?.queryItems?
-            .contains(URLQueryItem(name: "audioBitRate", value: "128000")) == true)
+        let smallest = try await DownloadEngine.request(
+            track: song, quality: .smallest, connection: jellyfin, allowsCellular: true)
+        #expect(
+            URLComponents(url: try #require(smallest.url), resolvingAgainstBaseURL: false)?.queryItems?
+                .contains(URLQueryItem(name: "audioBitRate", value: "128000")) == true)
         #expect(asked.withLock { $0.count } == 1)
     }
 
@@ -867,7 +945,8 @@ struct DownloadsTests {
 
         // A file sent as it is doesn't wait for the server to convert anything.
         let originals = (1...2).map { fixture.track("original-\($0)") }
-        await fixture.engine.enqueue(originals, collection: fixture.collection(converted + originals), quality: .original)
+        await fixture.engine.enqueue(
+            originals, collection: fixture.collection(converted + originals), quality: .original)
         #expect(await fixture.transport.requests.count == 3)
         #expect(await fixture.transport.requests.last?.id.itemId.hasPrefix("original-") == true)
 
@@ -877,7 +956,9 @@ struct DownloadsTests {
         #expect(await fixture.transport.requests.count == 4)
         #expect(await fixture.transport.requests.last?.id.itemId.hasPrefix("converted-") == true)
         #expect(await fixture.transport.peakActiveCount == 3)
-        #expect(try fixture.database.downloadRecords(accountId: fixture.accountId).filter { $0.state == "queued" }.count == 2)
+        #expect(
+            try fixture.database.downloadRecords(accountId: fixture.accountId).filter { $0.state == "queued" }.count
+                == 2)
         await fixture.engine.removeAll(accountId: fixture.accountId)
     }
 
@@ -911,7 +992,8 @@ struct DownloadsTests {
         await fixture.engine.activate(accountId: fixture.accountId, connection: fixture.connection)
         let unlucky = fixture.track("server-error")
         let missing = fixture.track("missing")
-        await fixture.engine.enqueue([unlucky, missing], collection: fixture.collection([unlucky, missing]), quality: .original)
+        await fixture.engine.enqueue(
+            [unlucky, missing], collection: fixture.collection([unlucky, missing]), quality: .original)
         let requests = await fixture.transport.requests
         let unluckyRequest = try #require(requests.first { $0.id.itemId == unlucky.id })
         let missingRequest = try #require(requests.first { $0.id.itemId == missing.id })
@@ -932,7 +1014,8 @@ struct DownloadsTests {
         let fixture = try DownloadFixture()
         defer { fixture.cleanUp() }
         let manager = DownloadManager(
-            directory: fixture.directory, database: { fixture.database }, transport: fixture.transport, observesNetwork: false
+            directory: fixture.directory, database: { fixture.database }, transport: fixture.transport,
+            observesNetwork: false
         )
         await manager.activate(accountId: fixture.accountId, connection: fixture.connection)
         var settings = manager.settings
@@ -975,11 +1058,13 @@ struct DownloadsTests {
 
     @Test func additiveMigrationPreservesAccountsAndSettingsAndCanBeReopened() throws {
         let database = try AppDatabase.makeInMemory()
-        let account = try database.save(Account(serverId: "server", serverName: "Music", userId: "user", userName: "Listener", addresses: []))
+        let account = try database.save(
+            Account(serverId: "server", serverName: "Music", userId: "user", userName: "Listener", addresses: []))
         try database.setSetting("unchanged", forKey: "existing")
         try database.migrateDownloads()
         try database.migrateDownloads()
-        let record = DownloadRecord(accountId: account.id, itemId: "song", state: "queued", quality: "original", metadata: Data())
+        let record = DownloadRecord(
+            accountId: account.id, itemId: "song", state: "queued", quality: "original", metadata: Data())
         try database.saveDownload(record)
         let reopened = try AppDatabase(database.writer)
         // Compare identity: the database stores dates at millisecond precision.
@@ -998,7 +1083,8 @@ private struct DownloadFixture: Sendable {
     let transport: DownloadTestTransport
     let engine: DownloadEngine
     let connection = JellyfinConnection(
-        baseURL: URL(string: "https://music.example.test")!, authorization: "test-authorization", deviceId: "device", userId: "user", isAllstarr: false
+        baseURL: URL(string: "https://music.example.test")!, authorization: "test-authorization", deviceId: "device",
+        userId: "user", isAllstarr: false
     )
 
     init(
@@ -1008,7 +1094,8 @@ private struct DownloadFixture: Sendable {
     ) throws {
         let database = try AppDatabase.makeInMemory()
         self.database = database
-        let directory = FileManager.default.temporaryDirectory.appending(path: "downloads test-\(UUID().uuidString)", directoryHint: .isDirectory)
+        let directory = FileManager.default.temporaryDirectory.appending(
+            path: "downloads test-\(UUID().uuidString)", directoryHint: .isDirectory)
         self.directory = directory
         let transport = DownloadTestTransport()
         self.transport = transport
@@ -1020,15 +1107,20 @@ private struct DownloadFixture: Sendable {
     }
 
     func track(_ id: String) -> PlayableTrack {
-        PlayableTrack(id: id, title: id, artist: "Artist", album: "Album", albumId: "album", duration: 180, container: "flac")
+        PlayableTrack(
+            id: id, title: id, artist: "Artist", album: "Album", albumId: "album", duration: 180, container: "flac")
     }
 
     func collection(_ tracks: [PlayableTrack]) -> DownloadCollectionRecord {
-        DownloadCollectionRecord(accountId: accountId, id: "album", kind: "album", title: "Album", subtitle: "Album · Artist", itemIds: tracks.map(\.id))
+        DownloadCollectionRecord(
+            accountId: accountId, id: "album", kind: "album", title: "Album", subtitle: "Album · Artist",
+            itemIds: tracks.map(\.id))
     }
 
     func report(_ kind: String) -> PendingReportRecord {
-        PendingReportRecord(accountId: accountId, sessionId: "session", itemId: "song", kind: kind, position: 10, isPaused: false, method: "DirectPlay")
+        PendingReportRecord(
+            accountId: accountId, sessionId: "session", itemId: "song", kind: kind, position: 10, isPaused: false,
+            method: "DirectPlay")
     }
 
     func cleanUp() { try? FileManager.default.removeItem(at: directory) }
@@ -1074,7 +1166,9 @@ private actor DownloadTestTransport: DownloadTransport {
     var peakActiveCount = 0
     var isSuspended = false
 
-    func setHandler(_ handler: @escaping @Sendable (DownloadTransportEvent) async -> Void) async { self.handler = handler }
+    func setHandler(_ handler: @escaping @Sendable (DownloadTransportEvent) async -> Void) async {
+        self.handler = handler
+    }
     func restore() async -> [DownloadTaskID] {
         active.formUnion(restored)
         if let event = restorationEvent {
@@ -1116,7 +1210,10 @@ private actor DownloadReportTransport: PendingReportTransport {
     var sent: [PendingReportRecord] = []
     func failNext() { shouldFail = true }
     func send(_ report: PendingReportRecord, connection: JellyfinConnection) async throws {
-        if shouldFail { shouldFail = false; throw URLError(.notConnectedToInternet) }
+        if shouldFail {
+            shouldFail = false
+            throw URLError(.notConnectedToInternet)
+        }
         sent.append(report)
     }
 }

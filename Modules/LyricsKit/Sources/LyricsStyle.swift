@@ -20,7 +20,8 @@ public enum LyricsStyle: String, Sendable {
     /// Resolves `-SongbirdLyricStyle standard`, falling back to the shipping appearance.
     public static func launchStyle(arguments: [String]) -> LyricsStyle {
         guard let index = arguments.firstIndex(of: "-SongbirdLyricStyle"),
-              arguments.indices.contains(index + 1), arguments[index + 1] == "standard" else { return .soft }
+            arguments.indices.contains(index + 1), arguments[index + 1] == "standard"
+        else { return .soft }
         return .standard
     }
     #endif
@@ -84,10 +85,14 @@ public enum LyricsSoftMotion {
         var index = 0
         while index < words.count {
             let original = line.words[index]
-            guard original.start.isFinite, original.end.isFinite else { index += 1; continue }
+            guard original.start.isFinite, original.end.isFinite else {
+                index += 1
+                continue
+            }
             var limit = index + 1
             while limit < words.count,
-                  line.words[limit].start == original.start, line.words[limit].end == original.end {
+                line.words[limit].start == original.start, line.words[limit].end == original.end
+            {
                 limit += 1
             }
             let nextStart = limit < words.count ? line.words[limit].start : nil
@@ -96,7 +101,9 @@ public enum LyricsSoftMotion {
             let count = limit - index
             let duration = max(0, original.end - original.start)
             if count > 1 || duration < 0.08 {
-                let weights = (index..<limit).map { Double(max(1, line.words[$0].text.filter { !$0.isWhitespace }.count)) }
+                let weights = (index..<limit).map {
+                    Double(max(1, line.words[$0].text.filter { !$0.isWhitespace }.count))
+                }
                 let total = weights.reduce(0, +)
                 // A short group needs enough time for its individual words, but no invented long hold.
                 let estimate = min(count > 1 ? 0.6 : 0.32, max(0.18, total * 0.045))
@@ -144,12 +151,14 @@ public enum LyricsSoftMotion {
         at position: TimeInterval, segment: LyricsSweepSegment, edgeWidth: Double, smoothing: TimeInterval = 0
     ) -> ClosedRange<Double> {
         guard segment.lowerBound.isFinite, segment.upperBound.isFinite,
-              segment.upperBound >= segment.lowerBound else { return -1...0 }
+            segment.upperBound >= segment.lowerBound
+        else { return -1...0 }
         let width = segment.upperBound - segment.lowerBound
         let feather = min(max(0.5, width), edgeWidth.isFinite ? max(0.5, edgeWidth) : 0.5)
         let unlit = (segment.lowerBound - feather)...segment.lowerBound
         guard position.isFinite, segment.start.isFinite, segment.end.isFinite,
-              segment.end >= segment.start else { return unlit }
+            segment.end >= segment.start
+        else { return unlit }
         let window = smoothing.isFinite ? min(0.3, max(0, smoothing)) : 0
         let half = window / 2
         guard position >= segment.start - half else { return unlit }
@@ -188,8 +197,10 @@ public enum LyricsSoftMotion {
         let feather = edgeWidth.isFinite ? max(0.5, edgeWidth) : 0.5
         guard position.isFinite, lineWidth.isFinite, lineWidth >= 0, !segments.isEmpty else { return -feather...0 }
         let window = smoothing.isFinite ? min(0.3, max(0, smoothing)) : 0
-        let edge = window > 0
-            ? smoothedBrightEdge(at: position, segments: segments, lineWidth: lineWidth, edgeWidth: feather, window: window)
+        let edge =
+            window > 0
+            ? smoothedBrightEdge(
+                at: position, segments: segments, lineWidth: lineWidth, edgeWidth: feather, window: window)
             : brightEdge(at: position, segments: segments, lineWidth: lineWidth, edgeWidth: feather)
         var shift = feather / 2
         var limit = Double.infinity
@@ -246,7 +257,8 @@ public enum LyricsSoftMotion {
         preroll: TimeInterval = 0.12
     ) -> Double {
         guard position.isFinite, lineWidth.isFinite, lineWidth >= 0, edgeWidth.isFinite, edgeWidth > 0,
-              let first = segments.first, let last = segments.last else { return 0 }
+            let first = segments.first, let last = segments.last
+        else { return 0 }
         guard position >= first.start else {
             guard preroll > 0, position > first.start - preroll else { return -edgeWidth }
             return -edgeWidth * (first.start - position) / preroll
@@ -258,7 +270,8 @@ public enum LyricsSoftMotion {
             let lower = index == 0 ? 0 : segment.lowerBound
             let upper = index == segments.count - 1 ? lineWidth : segment.upperBound
             if position < segment.start {
-                let progress = fraction(position, from: max(previousTime, segment.start - pauseApproach), to: segment.start)
+                let progress = fraction(
+                    position, from: max(previousTime, segment.start - pauseApproach), to: segment.start)
                 return previousOffset + (lower - previousOffset) * progress
             }
             if position < segment.end {
@@ -302,15 +315,19 @@ public enum LyricsSoftMotion {
         preroll: TimeInterval = 0.12, window: TimeInterval
     ) -> Double {
         guard window.isFinite, window > 0, position.isFinite, lineWidth.isFinite, lineWidth >= 0,
-              edgeWidth.isFinite, edgeWidth > 0, !segments.isEmpty else {
-            return brightEdge(at: position, segments: segments, lineWidth: lineWidth, edgeWidth: edgeWidth, preroll: preroll)
+            edgeWidth.isFinite, edgeWidth > 0, !segments.isEmpty
+        else {
+            return brightEdge(
+                at: position, segments: segments, lineWidth: lineWidth, edgeWidth: edgeWidth, preroll: preroll)
         }
         let start = segments[0].start - max(0, preroll)
         let end = segments.map(\.end).max() ?? start
         if position + window / 2 <= start { return -edgeWidth }
         if position - window / 2 >= end { return lineWidth }
-        let later = integral(to: position + window / 2, segments: segments, lineWidth: lineWidth, edgeWidth: edgeWidth, preroll: preroll)
-        let earlier = integral(to: position - window / 2, segments: segments, lineWidth: lineWidth, edgeWidth: edgeWidth, preroll: preroll)
+        let later = integral(
+            to: position + window / 2, segments: segments, lineWidth: lineWidth, edgeWidth: edgeWidth, preroll: preroll)
+        let earlier = integral(
+            to: position - window / 2, segments: segments, lineWidth: lineWidth, edgeWidth: edgeWidth, preroll: preroll)
         return min(lineWidth, max(-edgeWidth, (later - earlier) / window))
     }
 
@@ -331,7 +348,8 @@ public enum LyricsSoftMotion {
             let elapsed = min(time, end) - stretchStart
             if duration > 0 {
                 let change = target - offset
-                let swept = isHeld
+                let swept =
+                    isHeld
                     ? change * 2 * duration / .pi * (1 - cos(.pi * elapsed / (2 * duration)))
                     : change * elapsed * elapsed / (2 * duration)
                 total += offset * elapsed + swept
@@ -346,7 +364,10 @@ public enum LyricsSoftMotion {
             let upper = index == segments.count - 1 ? lineWidth : segment.upperBound
             // In a pause the edge holds at the finished word, then crosses the space (`pauseApproach`).
             if reaches(segment.start - pauseApproach, at: offset) || reaches(segment.start, at: lower)
-                || reaches(segment.end, at: upper, isHeld: segment.isHeld) { return total }
+                || reaches(segment.end, at: upper, isHeld: segment.isHeld)
+            {
+                return total
+            }
         }
         return total + lineWidth * (time - stretchStart)
     }

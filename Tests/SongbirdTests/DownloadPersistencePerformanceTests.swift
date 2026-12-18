@@ -1,10 +1,11 @@
-import SongbirdModels
 import Foundation
 import GRDB
-@testable import Persistence
-@testable import Player
+import SongbirdModels
 import Synchronization
 import Testing
+
+@testable import Persistence
+@testable import Player
 
 @Suite(.patientLimit)
 struct DownloadPersistencePerformanceTests {
@@ -14,11 +15,15 @@ struct DownloadPersistencePerformanceTests {
         let accountId = UUID()
         let otherAccountId = UUID()
         let records = (0..<1_200).map {
-            DownloadRecord(accountId: accountId, itemId: "song-\($0)", state: "queued", quality: "original", metadata: Data())
+            DownloadRecord(
+                accountId: accountId, itemId: "song-\($0)", state: "queued", quality: "original", metadata: Data())
         }
-        let other = DownloadRecord(accountId: otherAccountId, itemId: records[0].itemId, state: "queued", quality: "original", metadata: Data())
+        let other = DownloadRecord(
+            accountId: otherAccountId, itemId: records[0].itemId, state: "queued", quality: "original", metadata: Data()
+        )
         let collection = DownloadCollectionRecord(
-            accountId: accountId, id: "playlist", kind: "playlist", title: "Playlist", subtitle: "", itemIds: records.map(\.itemId)
+            accountId: accountId, id: "playlist", kind: "playlist", title: "Playlist", subtitle: "",
+            itemIds: records.map(\.itemId)
         )
         let observer = DownloadTransactionObserver()
         database.writer.add(transactionObserver: observer)
@@ -51,7 +56,8 @@ struct DownloadPersistencePerformanceTests {
         fixture.database.writer.add(transactionObserver: observer)
         let tracks = (0..<1_200).map { PlayableTrack(id: "song-\($0)", title: "Song", artist: "Artist") }
         let collection = DownloadCollectionRecord(
-            accountId: fixture.accountId, id: "playlist", kind: "playlist", title: "Playlist", subtitle: "", itemIds: tracks.map(\.id)
+            accountId: fixture.accountId, id: "playlist", kind: "playlist", title: "Playlist", subtitle: "",
+            itemIds: tracks.map(\.id)
         )
 
         await engine.enqueue(tracks, collection: collection, quality: .original)
@@ -76,12 +82,24 @@ struct DownloadPersistencePerformanceTests {
         try Data([1]).write(to: fixture.directory.appending(path: validPath))
         let restored = DownloadTaskID(accountId: fixture.accountId, itemId: "restored")
         try fixture.database.saveDownloads([
-            DownloadRecord(accountId: fixture.accountId, itemId: "queued", state: "queued", quality: "original", metadata: metadata("queued")),
-            DownloadRecord(accountId: fixture.accountId, itemId: "failed", state: "failed", quality: "original", metadata: metadata("failed")),
-            DownloadRecord(accountId: fixture.accountId, itemId: "valid", state: "downloaded", bytes: 1, quality: "original", path: validPath, metadata: metadata("valid")),
-            DownloadRecord(accountId: fixture.accountId, itemId: "interrupted", state: "downloading", quality: "original", metadata: metadata("interrupted")),
-            DownloadRecord(accountId: fixture.accountId, itemId: "missing", state: "downloaded", bytes: 100, quality: "original", path: "missing.flac", metadata: metadata("missing")),
-            DownloadRecord(accountId: fixture.accountId, itemId: restored.itemId, state: "queued", quality: "original", metadata: metadata(restored.itemId)),
+            DownloadRecord(
+                accountId: fixture.accountId, itemId: "queued", state: "queued", quality: "original",
+                metadata: metadata("queued")),
+            DownloadRecord(
+                accountId: fixture.accountId, itemId: "failed", state: "failed", quality: "original",
+                metadata: metadata("failed")),
+            DownloadRecord(
+                accountId: fixture.accountId, itemId: "valid", state: "downloaded", bytes: 1, quality: "original",
+                path: validPath, metadata: metadata("valid")),
+            DownloadRecord(
+                accountId: fixture.accountId, itemId: "interrupted", state: "downloading", quality: "original",
+                metadata: metadata("interrupted")),
+            DownloadRecord(
+                accountId: fixture.accountId, itemId: "missing", state: "downloaded", bytes: 100, quality: "original",
+                path: "missing.flac", metadata: metadata("missing")),
+            DownloadRecord(
+                accountId: fixture.accountId, itemId: restored.itemId, state: "queued", quality: "original",
+                metadata: metadata(restored.itemId)),
         ])
         let observer = DownloadTransactionObserver()
         fixture.database.writer.add(transactionObserver: observer)
@@ -117,7 +135,8 @@ private struct DownloadPersistenceFixture: Sendable {
     }
 
     func engine(restored: [DownloadTaskID] = []) -> DownloadEngine {
-        DownloadEngine(directory: directory, database: { database }, transport: DownloadPersistenceTransport(restored: restored))
+        DownloadEngine(
+            directory: directory, database: { database }, transport: DownloadPersistenceTransport(restored: restored))
     }
 
     func cleanUp() { try? FileManager.default.removeItem(at: directory) }

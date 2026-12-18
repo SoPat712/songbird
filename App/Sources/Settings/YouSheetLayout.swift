@@ -1,5 +1,5 @@
-import SongbirdModels
 import Foundation
+import SongbirdModels
 
 /// The small connection line on the You sheet's account card.
 enum AccountConnectionStatus: Equatable {
@@ -25,7 +25,8 @@ enum AccountConnectionStatus: Equatable {
 
     var title: String {
         switch self {
-        case .checking: String(localized: "Checking…", comment: "Account connection status while the server is checked.")
+        case .checking:
+            String(localized: "Checking…", comment: "Account connection status while the server is checked.")
         case .online: String(localized: "Online", comment: "Account connection status.")
         case .offlineMode: String(localized: "Offline mode", comment: "Account connection status.")
         case .unreachable: String(localized: "Can't reach server", comment: "Account connection status.")

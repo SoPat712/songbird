@@ -1,7 +1,7 @@
-import SongbirdModels
 import DesignSystem
 import Player
 import ServerKit
+import SongbirdModels
 import SwiftUI
 
 /// Library · Playlists, with the pinned grid on top.
@@ -134,7 +134,10 @@ struct PlaylistsView: View {
         isLoading = true
         hasError = false
         defer { if generation == request { isLoading = false } }
-        if playlists.isEmpty, let cached = await ScreenResponseCache.load([PlaylistSummary].self, accountID: source.accountID, key: "playlists") {
+        if playlists.isEmpty,
+            let cached = await ScreenResponseCache.load(
+                [PlaylistSummary].self, accountID: source.accountID, key: "playlists")
+        {
             guard generation == request, !Task.isCancelled else { return }
             playlists = cached
             hasSnapshot = true
@@ -144,7 +147,10 @@ struct PlaylistsView: View {
         if OfflinePages.isOffline(accounts: accounts, downloads: downloads) {
             // The list as it was last saved, with the server asked nothing. Where the cache has no copy, the one
             // in Application Support, which iOS doesn't purge.
-            if playlists.isEmpty, let saved = await SavedPages.page([PlaylistSummary].self, accountID: source.accountID, key: savedKey).value {
+            if playlists.isEmpty,
+                let saved = await SavedPages.page([PlaylistSummary].self, accountID: source.accountID, key: savedKey)
+                    .value
+            {
                 guard generation == request, !Task.isCancelled else { return }
                 playlists = saved
                 hasSnapshot = true
@@ -170,7 +176,8 @@ struct PlaylistsView: View {
             }
             try Task.checkCancellation()
             guard generation == request,
-                  source == accounts.currentLibrarySource else { return }
+                source == accounts.currentLibrarySource
+            else { return }
             if playlists != loaded {
                 // The ones the filter hides fade out of a list already showing.
                 if !connection.musicLibraryIds.isEmpty, !playlists.isEmpty, !reduceMotion {
@@ -185,14 +192,16 @@ struct PlaylistsView: View {
             SiriVocabulary.playlistsLoaded(loaded, accountID: source.accountID)
         } catch {
             guard generation == request, !Task.isCancelled,
-                  source == accounts.currentLibrarySource else { return }
+                source == accounts.currentLibrarySource
+            else { return }
             hasError = true
         }
     }
 
     private func create() {
         guard !OfflinePages.isOffline(accounts: accounts, downloads: downloads) else { return }
-        guard accounts.musicFeatures.showsPlaylistEditing, !isCreating, let connection = accounts.currentMusicConnection else { return }
+        guard accounts.musicFeatures.showsPlaylistEditing, !isCreating, let connection = accounts.currentMusicConnection
+        else { return }
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
         let source = LibrarySourceID(accountID: accounts.currentAccountId, musicConnection: connection)
@@ -233,7 +242,9 @@ private final class SortedPlaylists {
         output = playlists.sorted { lhs, rhs in
             switch sort {
             case .recentlyAdded:
-                if lhs.dateCreated != rhs.dateCreated { return (lhs.dateCreated ?? .distantPast) > (rhs.dateCreated ?? .distantPast) }
+                if lhs.dateCreated != rhs.dateCreated {
+                    return (lhs.dateCreated ?? .distantPast) > (rhs.dateCreated ?? .distantPast)
+                }
             case .name:
                 let order = lhs.name.localizedStandardCompare(rhs.name)
                 if order != .orderedSame { return order == .orderedAscending }
@@ -284,10 +295,16 @@ private struct PlaylistsContent: View {
                 PlaceholderReveal(isPlaceholder: isLoading && allPlaylists.isEmpty, spacing: 0) {
                     playlistRows(playlists)
                     if !feeds.isEmpty {
-                        section(String(localized: "Feeds", comment: "Library playlists made by a service for the listener."), feeds)
+                        section(
+                            String(
+                                localized: "Feeds", comment: "Library playlists made by a service for the listener."),
+                            feeds)
                     }
                     if !followed.isEmpty {
-                        section(String(localized: "Followed", comment: "Library playlists by other people that the listener follows."), followed)
+                        section(
+                            String(
+                                localized: "Followed",
+                                comment: "Library playlists by other people that the listener follows."), followed)
                     }
                     if hasError {
                         errorState
@@ -346,7 +363,9 @@ private struct PlaylistsContent: View {
                 .hoverEffect(.highlight, isEnabled: usesTabletLayout)
                 .accessibilityLabel("\(playlist.name), \(PlaylistFormatting.metadata(playlist))")
                 .playlistContextMenu(playlist)
-                .offlineDimmed(onPhone.map { !$0.holds(playlistID: playlist.id) } ?? false, opening: AnyHashable(playlist))
+                .offlineDimmed(
+                    onPhone.map { !$0.holds(playlistID: playlist.id) } ?? false, opening: AnyHashable(playlist)
+                )
                 .revealSlot(slots[playlist.id])
             }
         }
@@ -399,9 +418,11 @@ private enum PlaylistSort: String, CaseIterable {
             allPlaylists: [
                 PlaylistSummary(id: "night-drives", name: "Night Drives", songCount: 32, duration: 7_440),
                 PlaylistSummary(id: "sunday-morning", name: "Sunday Morning", songCount: 18, duration: 4_260),
-                PlaylistSummary(id: "weekly", name: "Weekly Discoveries", songCount: 30, duration: 6_300, source: .feed),
-                PlaylistSummary(id: "friend", name: "A Friend's Road Trip", songCount: 41, duration: 9_120, source: .followed),
-                PlaylistSummary(id: "workout", name: "Workout", songCount: 46, duration: 10_680)
+                PlaylistSummary(
+                    id: "weekly", name: "Weekly Discoveries", songCount: 30, duration: 6_300, source: .feed),
+                PlaylistSummary(
+                    id: "friend", name: "A Friend's Road Trip", songCount: 41, duration: 9_120, source: .followed),
+                PlaylistSummary(id: "workout", name: "Workout", songCount: 46, duration: 10_680),
             ],
             isLoading: false, hasError: false, canCreate: true,
             newPlaylist: {}, retry: {}

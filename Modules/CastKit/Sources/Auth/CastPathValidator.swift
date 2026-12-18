@@ -16,7 +16,10 @@ struct CastPathValidator {
                 do {
                     try validate(path, date: date, device: device)
                     return path
-                } catch { failure = error; return nil }
+                } catch {
+                    failure = error
+                    return nil
+                }
             }
             guard path.count <= 16 else { return nil }
             for issuer in intermediates + roots where child.issuer == issuer.normalizedSubject {
@@ -24,8 +27,10 @@ struct CastPathValidator {
                 // Reject bad edges early so unrelated cross-signatures cannot exhaust path exploration.
                 attempts += 1
                 guard attempts < 128 else { return nil }
-                do { try child.verifySignature(issuer: issuer) }
-                catch { failure = error; continue }
+                do { try child.verifySignature(issuer: issuer) } catch {
+                    failure = error
+                    continue
+                }
                 if let result = visit(path + [issuer]) { return result }
             }
             return nil
@@ -51,7 +56,8 @@ struct CastPathValidator {
                 guard date <= certificate.notAfter else { throw CastAuthError.certificateExpired }
             }
             if device, let eku = try certificate.extendedKeyUsage(),
-               !eku.contains("1.3.6.1.5.5.7.3.2"), !eku.contains("2.5.29.37.0") {
+                !eku.contains("1.3.6.1.5.5.7.3.2"), !eku.contains("2.5.29.37.0")
+            {
                 throw CastAuthError.invalidExtendedKeyUsage
             }
             // Parse even noncritical extensions, including those not needed for the final identity.
@@ -61,7 +67,8 @@ struct CastPathValidator {
             let usage = try certificate.keyUsage()
             if index > 0 || path.count == 1 {
                 guard let constraints = try certificate.basicConstraints(), constraints.isCA,
-                      usage == nil || usage! & 0x04 != 0 else { throw CastAuthError.invalidIssuerConstraints }
+                    usage == nil || usage! & 0x04 != 0
+                else { throw CastAuthError.invalidIssuerConstraints }
                 if let length = constraints.pathLength {
                     let below = index > 1 ? path[1..<index].filter { $0.issuer != $0.normalizedSubject }.count : 0
                     guard UInt64(below) <= length else { throw CastAuthError.pathLengthExceeded }
@@ -86,18 +93,22 @@ struct CastPathValidator {
         let certificates = path.dropLast().map(\.certificate) + [trustAnchor]
         let expected = certificates.map { SecCertificateCopyData($0) as Data }
         var trust: SecTrust?
-        guard SecTrustCreateWithCertificates(certificates as CFArray, SecPolicyCreateBasicX509(), &trust) == errSecSuccess,
-              let trust,
-              SecTrustSetAnchorCertificates(trust, [trustAnchor] as CFArray) == errSecSuccess,
-              SecTrustSetAnchorCertificatesOnly(trust, true) == errSecSuccess,
-              SecTrustSetNetworkFetchAllowed(trust, false) == errSecSuccess,
-              SecTrustSetVerifyDate(trust, date as CFDate) == errSecSuccess else {
+        guard
+            SecTrustCreateWithCertificates(certificates as CFArray, SecPolicyCreateBasicX509(), &trust)
+                == errSecSuccess,
+            let trust,
+            SecTrustSetAnchorCertificates(trust, [trustAnchor] as CFArray) == errSecSuccess,
+            SecTrustSetAnchorCertificatesOnly(trust, true) == errSecSuccess,
+            SecTrustSetNetworkFetchAllowed(trust, false) == errSecSuccess,
+            SecTrustSetVerifyDate(trust, date as CFDate) == errSecSuccess
+        else {
             throw device ? CastAuthError.untrustedDeviceChain : CastAuthError.untrustedCRLSigner
         }
         var error: CFError?
         guard SecTrustEvaluateWithError(trust, &error),
-              let evaluated = SecTrustCopyCertificateChain(trust) as? [SecCertificate],
-              evaluated.map({ SecCertificateCopyData($0) as Data }) == expected else {
+            let evaluated = SecTrustCopyCertificateChain(trust) as? [SecCertificate],
+            evaluated.map({ SecCertificateCopyData($0) as Data }) == expected
+        else {
             throw device ? CastAuthError.untrustedDeviceChain : CastAuthError.untrustedCRLSigner
         }
     }

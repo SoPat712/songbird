@@ -38,7 +38,9 @@ enum ForYouPreviewData {
         mix("daily-building", kind: "daily-mix", name: "Daily Mix 1", detail: "Made for your day", state: .building),
         mix("discover-empty", kind: "discover-weekly", name: "Discover Weekly", detail: "Fresh finds", state: .empty),
         mix("repeat-building", kind: "on-repeat", name: "On Repeat", detail: "Your favorites", state: .building),
-        mix("rewind-locked", kind: "rewind", name: "Rewind", detail: "Your favorites, revisited", state: .needsListening),
+        mix(
+            "rewind-locked", kind: "rewind", name: "Rewind", detail: "Your favorites, revisited", state: .needsListening
+        ),
     ]
 
     static func mix(
@@ -60,11 +62,14 @@ enum ForYouPreviewData {
     static func saveMixSongs(accountID: UUID?, store: SavedPageStore) async {
         let here = Array(OnPhoneLibrary.shared.tracks(accountID: accountID).prefix(12))
         let elsewhere = (1...8).map {
-            PlayableTrack(id: "debug-away-\($0)", title: "Somewhere Else \($0)", artist: "Low Hum", album: "Salt & Static", duration: 200)
+            PlayableTrack(
+                id: "debug-away-\($0)", title: "Somewhere Else \($0)", artist: "Low Hum", album: "Salt & Static",
+                duration: 200)
         }
         for (mix, tracks) in [(mixes[0], here), (mixes[1], elsewhere)] {
             await SavedMixes.keep(
-                Mix(id: mix.id, title: mix.summary.name, reason: mix.summary.description, tracks: tracks, coverURLs: []),
+                Mix(
+                    id: mix.id, title: mix.summary.name, reason: mix.summary.description, tracks: tracks, coverURLs: []),
                 accountID: accountID, store: store
             )
         }

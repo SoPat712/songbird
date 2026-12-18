@@ -19,10 +19,11 @@ public enum DataSaver {
     /// The stream quality used while the mode is on unless the listener picks another, by `StreamingQuality`'s name.
     public static let defaultQuality = "low"
 
-    private static let state = Mutex(State(
-        switchedOn: UserDefaults.standard.bool(forKey: switchKey),
-        quality: UserDefaults.standard.string(forKey: qualityKey) ?? defaultQuality
-    ))
+    private static let state = Mutex(
+        State(
+            switchedOn: UserDefaults.standard.bool(forKey: switchKey),
+            quality: UserDefaults.standard.string(forKey: qualityKey) ?? defaultQuality
+        ))
 
     /// Whether the mode is on, by either switch.
     public static var isOn: Bool { state.withLock { $0.switchedOn || $0.systemOn } }
@@ -55,8 +56,9 @@ public enum DataSaver {
     /// asked at 300. Nil for an address that doesn't say its width, or says a small one already.
     public static func smallCover(_ url: URL) -> URL? {
         guard var components = URLComponents(url: url, resolvingAgainstBaseURL: false),
-              let index = components.queryItems?.firstIndex(where: { $0.name == "fillWidth" }),
-              let width = components.queryItems?[index].value.flatMap(Int.init), width > 300 else { return nil }
+            let index = components.queryItems?.firstIndex(where: { $0.name == "fillWidth" }),
+            let width = components.queryItems?[index].value.flatMap(Int.init), width > 300
+        else { return nil }
         components.queryItems?[index].value = "300"
         return components.url
     }

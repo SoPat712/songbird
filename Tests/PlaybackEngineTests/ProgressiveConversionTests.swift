@@ -1,8 +1,9 @@
 import AVFAudio
 import Foundation
-@testable import PlaybackEngine
 import Synchronization
 import Testing
+
+@testable import PlaybackEngine
 
 @Suite(.patientLimit)
 struct ProgressiveConversionTests {
@@ -139,10 +140,12 @@ struct ProgressiveConversionTests {
         #expect(feeder.snapshot.failure == nil)
         let first = try #require(feeder.takeReady().first)
         for channel in 0..<2 {
-            let worst = (0..<min(64, Int(first.buffer.frameLength))).map {
-                abs(first.buffer.floatChannelData![channel][$0]
-                    - StreamDecoderTests.tone(frame: 110_250 + $0, channel: channel) * engineDeckGain)
-            }.max() ?? 1
+            let worst =
+                (0..<min(64, Int(first.buffer.frameLength))).map {
+                    abs(
+                        first.buffer.floatChannelData![channel][$0]
+                            - StreamDecoderTests.tone(frame: 110_250 + $0, channel: channel) * engineDeckGain)
+                }.max() ?? 1
             #expect(worst < 0.05 * engineDeckGain)
         }
         #expect(ChunkedServer.requests(path).count == 1)
@@ -151,7 +154,8 @@ struct ProgressiveConversionTests {
     }
 
     @Test func cancellingAnOpeningClosesItsDownloadWhenTheDecodingThreadEnds() async throws {
-        let directory = FileManager.default.temporaryDirectory.appending(path: "Cancelled transcode \(UUID().uuidString)")
+        let directory = FileManager.default.temporaryDirectory.appending(
+            path: "Cancelled transcode \(UUID().uuidString)")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
         let path = "/Audio/\(UUID().uuidString)/stream.mp3"
@@ -188,7 +192,8 @@ struct ProgressiveConversionTests {
         let endedBeforeConversion = await waitForReconnectEvent { finished.withLock { $0 } }
         #expect(endedBeforeConversion)
         let closed = await waitForReconnectEvent {
-            (try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil).isEmpty) == true
+            (try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil).isEmpty)
+                == true
         }
         #expect(closed)
         #expect(ChunkedServer.requests(path).count == 1)

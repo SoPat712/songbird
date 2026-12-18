@@ -45,10 +45,10 @@ private func classifyPlaybackError(_ error: any Error, depth: Int) -> PlaybackEr
     case NSOSStatusErrorDomain:
         switch error.code {
         case Int(kAudioUnitErr_NoConnection), Int(kAudioUnitErr_FailedInitialization),
-             Int(kAudioUnitErr_Uninitialized), Int(kAudioUnitErr_CannotDoInCurrentContext),
-             Int(kAudioUnitErr_RenderTimeout), Int(kAudioComponentErr_InstanceInvalidated),
-             0x6D737276, 0x21616374, 0x21636174, 0x21696E74, 0x656E743F, 0x73697269,
-             0x21706C61, 0x21726563, 0x21707269, 0x21726573, 0x77686174, 0x21736573, 0x696E6163:
+            Int(kAudioUnitErr_Uninitialized), Int(kAudioUnitErr_CannotDoInCurrentContext),
+            Int(kAudioUnitErr_RenderTimeout), Int(kAudioComponentErr_InstanceInvalidated),
+            0x6D73_7276, 0x2161_6374, 0x2163_6174, 0x2169_6E74, 0x656E_743F, 0x7369_7269,
+            0x2170_6C61, 0x2172_6563, 0x2170_7269, 0x2172_6573, 0x7768_6174, 0x2173_6573, 0x696E_6163:
             // Session four-character codes are used because AVAudioSession is unavailable on macOS.
             return .audioSystem
         default: break

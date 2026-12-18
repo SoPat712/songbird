@@ -1,6 +1,6 @@
-import SongbirdModels
 import Foundation
 import ServerKit
+import SongbirdModels
 import SwiftUI
 
 /// An add or request that didn't go through, for the screen that offered it to show.
@@ -13,10 +13,13 @@ struct LibraryAdditionFailure: Identifiable {
 extension View {
     /// The alert for an add or request that didn't go through; dismissing it clears the failure.
     func libraryFailureAlert(_ failure: Binding<LibraryAdditionFailure?>) -> some View {
-        alert(failure.wrappedValue?.title ?? "", isPresented: Binding(
-            get: { failure.wrappedValue != nil },
-            set: { if !$0 { failure.wrappedValue = nil } }
-        )) {
+        alert(
+            failure.wrappedValue?.title ?? "",
+            isPresented: Binding(
+                get: { failure.wrappedValue != nil },
+                set: { if !$0 { failure.wrappedValue = nil } }
+            )
+        ) {
             Button("OK", role: .cancel) { failure.wrappedValue = nil }
         } message: {
             Text(failure.wrappedValue?.message ?? "")
@@ -74,7 +77,8 @@ enum LibraryAdditionPresentation {
         }
         // Details saying it's the library's own song outrank its id.
         guard isExternal != false,
-              let action = AllstarrLibraryState.action(for: state, rules: capabilities?.libraryAdditions) else { return nil }
+            let action = AllstarrLibraryState.action(for: state, rules: capabilities?.libraryAdditions)
+        else { return nil }
         return .action(action, unit, retry: state?.state == .failed)
     }
 
@@ -84,11 +88,17 @@ enum LibraryAdditionPresentation {
         case (.add, false):
             String(localized: "Add to Library", comment: "Adds a streaming song or album to the listener's library.")
         case (.request, false):
-            String(localized: "Request for Library", comment: "Asks the server's admin to add a streaming song or album to the library.")
+            String(
+                localized: "Request for Library",
+                comment: "Asks the server's admin to add a streaming song or album to the library.")
         case (.add, true):
-            String(localized: "Add Album to Library", comment: "Adds the album a streaming song is on to the listener's library.")
+            String(
+                localized: "Add Album to Library",
+                comment: "Adds the album a streaming song is on to the listener's library.")
         case (.request, true):
-            String(localized: "Request Album for Library", comment: "Asks the server's admin to add the album a streaming song is on.")
+            String(
+                localized: "Request Album for Library",
+                comment: "Asks the server's admin to add the album a streaming song is on.")
         }
     }
 
@@ -108,7 +118,9 @@ enum LibraryAdditionPresentation {
 
     /// The subtitle under an action whose last add failed.
     static var retryDetail: String {
-        String(localized: "The last try didn't work", comment: "Under Add to Library after allstarr couldn't add the item.")
+        String(
+            localized: "The last try didn't work", comment: "Under Add to Library after allstarr couldn't add the item."
+        )
     }
 
     /// How far allstarr has got, as a disabled menu row; nil when the row should offer the action instead.
@@ -118,12 +130,16 @@ enum LibraryAdditionPresentation {
             return nil
         case .requested:
             return Status(
-                title: String(localized: "Requested", comment: "A song or album waiting for the server's admin to approve adding it."),
+                title: String(
+                    localized: "Requested",
+                    comment: "A song or album waiting for the server's admin to approve adding it."),
                 detail: String(localized: "Waiting for your server's admin"), systemImage: "clock"
             )
         case .waitingForAllowance:
             return Status(
-                title: String(localized: "Waiting to Add", comment: "A library add past the listener's allowance, which starts by itself later."),
+                title: String(
+                    localized: "Waiting to Add",
+                    comment: "A library add past the listener's allowance, which starts by itself later."),
                 detail: String(localized: "Starts when your add allowance frees up"), systemImage: "clock"
             )
         case .adding:
@@ -135,7 +151,9 @@ enum LibraryAdditionPresentation {
             // the row doesn't say it was.
             guard state.libraryItemId != nil else {
                 return Status(
-                    title: String(localized: "Not Added Yet", comment: "A library add the server is holding for a person to approve."),
+                    title: String(
+                        localized: "Not Added Yet",
+                        comment: "A library add the server is holding for a person to approve."),
                     detail: String(localized: "Needs an OK in the dashboard"), systemImage: "exclamationmark.circle"
                 )
             }
@@ -145,7 +163,8 @@ enum LibraryAdditionPresentation {
             )
         case .declined:
             return Status(
-                title: String(localized: "Declined", comment: "The server's admin turned down a request to add a song or album."),
+                title: String(
+                    localized: "Declined", comment: "The server's admin turned down a request to add a song or album."),
                 detail: String(localized: "Your server's admin said no"), systemImage: "xmark.circle"
             )
         }
@@ -165,10 +184,13 @@ enum LibraryAdditionPresentation {
 
     /// "Album · Artist", or just the kind when the server didn't send an artist.
     static func subtitle(_ addition: AllstarrLibraryAddition) -> String {
-        let kind = addition.unit == .album
+        let kind =
+            addition.unit == .album
             ? String(localized: "Album", comment: "What a library request is for.")
             : String(localized: "Song", comment: "What a library request is for.")
-        guard let artist = addition.artist, !artist.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return kind }
+        guard let artist = addition.artist, !artist.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            return kind
+        }
         return "\(kind) · \(MediaTitleFormatting.artist(artist))"
     }
 
@@ -213,14 +235,15 @@ enum LibraryAdditionPresentation {
     // MARK: Feedback
 
     static func failure(_ error: any Error, action: AllstarrLibraryAction) -> LibraryAdditionFailure {
-        if case let .server(_, ItemFactsStore.setupNeededCode?, message?)? = error as? AllstarrServiceError {
+        if case .server(_, ItemFactsStore.setupNeededCode?, let message?)? = error as? AllstarrServiceError {
             // The server's own sentence says what to do; where it is done goes with it.
             return LibraryAdditionFailure(
                 title: String(localized: "Adding isn't set up yet"),
                 message: String(localized: "\(message) That is in your server's dashboard: Settings, then Library.")
             )
         }
-        let title = action == .request
+        let title =
+            action == .request
             ? String(localized: "Couldn't send request")
             : String(localized: "Couldn't add to library")
         return LibraryAdditionFailure(title: title, message: failureMessage(error))
@@ -231,7 +254,7 @@ enum LibraryAdditionPresentation {
     /// a missing source from a full library folder from a dropped connection.
     static func failureMessage(_ error: any Error) -> String {
         switch error as? AllstarrServiceError {
-        case let .server(_, code, message)?:
+        case .server(_, let code, let message)?:
             if let code, let refusal = refusalText(code) { return refusal }
             if let message = message?.trimmingCharacters(in: .whitespacesAndNewlines), !message.isEmpty {
                 return String(localized: "Your server said: \(message)")

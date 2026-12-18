@@ -12,14 +12,17 @@ public enum AudioFileCheck {
             return nil
         }
         let hint = StreamDecoder.typeHint(forContainer: container)
-        guard let decoder = (try? StreamDecoder(source: bytes, typeHint: hint))
-                ?? (hint == 0 ? nil : try? StreamDecoder(source: bytes, typeHint: 0)) else { return nil }
+        guard
+            let decoder = (try? StreamDecoder(source: bytes, typeHint: hint))
+                ?? (hint == 0 ? nil : try? StreamDecoder(source: bytes, typeHint: 0))
+        else { return nil }
         let rate = decoder.processingFormat.sampleRate
         guard rate.isFinite, rate > 0 else { return nil }
         let declared = decoder.lengthInFrames > 0 ? Double(decoder.lengthInFrames) / rate : nil
         if (try? seekingBytes(from: bytes, offset: 0, count: 4)) == Array("fLaC".utf8),
-           let index = try? FLACSeekIndex.parse(source: bytes, fileLength: fileLength),
-           let end = try? index.lastFrameEnd(source: bytes) {
+            let index = try? FLACSeekIndex.parse(source: bytes, fileLength: fileLength),
+            let end = try? index.lastFrameEnd(source: bytes)
+        {
             let held = Double(end) / Double(index.sampleRate)
             return declared.map { min($0, held) } ?? held
         }

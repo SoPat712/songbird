@@ -23,7 +23,8 @@ struct KaraokeStemBuffers: @unchecked Sendable {
         offset = output.offset
         buffers = try output.mix.sources.map { stem in
             guard let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(stem.left.count)),
-                  let data = buffer.floatChannelData else { throw AudioEngineFailure.allocation }
+                let data = buffer.floatChannelData
+            else { throw AudioEngineFailure.allocation }
             buffer.frameLength = AVAudioFrameCount(stem.left.count)
             for index in stem.left.indices {
                 data[0][index] = -stem.left[index]
@@ -41,15 +42,18 @@ struct KaraokeStemBuffers: @unchecked Sendable {
     func slice(discarding count: Int, fadeInFrames: Int, fadeOffset: Int = 0) throws -> Self {
         let remaining = self.count - count
         let result = try buffers.map { original in
-            let buffer = try engineBufferSlice(original, offset: AVAudioFrameCount(count), count: AVAudioFrameCount(remaining))
+            let buffer = try engineBufferSlice(
+                original, offset: AVAudioFrameCount(count), count: AVAudioFrameCount(remaining))
             guard fadeInFrames > 0, let samples = buffer.floatChannelData else { return buffer }
             // A fade needs its own storage even when the requested slice is the whole buffer.
             guard let faded = AVAudioPCMBuffer(pcmFormat: buffer.format, frameCapacity: buffer.frameLength),
-                  let destination = faded.floatChannelData else { throw AudioEngineFailure.allocation }
+                let destination = faded.floatChannelData
+            else { throw AudioEngineFailure.allocation }
             faded.frameLength = buffer.frameLength
             for channel in 0..<2 {
                 for index in 0..<remaining {
-                    destination[channel][index] = samples[channel][index] * min(1, Float(index + fadeOffset) / Float(fadeInFrames))
+                    destination[channel][index] =
+                        samples[channel][index] * min(1, Float(index + fadeOffset) / Float(fadeInFrames))
                 }
             }
             return faded

@@ -1,8 +1,8 @@
-import SongbirdModels
 import DesignSystem
 import PlaybackEngine
 import Player
 import ServerKit
+import SongbirdModels
 import SwiftUI
 
 struct WrongLyricsSheet: View {
@@ -47,7 +47,8 @@ struct WrongLyricsSheet: View {
     private var song: PlayableTrack { shownTrack ?? track }
     private var isCurrentSong: Bool { player.accountId == source.accountId && player.currentTrack?.id == song.id }
     private var loadsVersionLyrics: Bool {
-        AllstarrPresentation.supportsLyricsVersions(isAllstarr: service.connection.isAllstarr, capabilities: service.capabilities)
+        AllstarrPresentation.supportsLyricsVersions(
+            isAllstarr: service.connection.isAllstarr, capabilities: service.capabilities)
     }
 
     var body: some View {
@@ -65,13 +66,15 @@ struct WrongLyricsSheet: View {
             savingClearedChoice: savingClearedChoice,
             loadsVersionLyrics: loadsVersionLyrics, cachedLyrics: cachedLyrics,
             completedLyricsIDs: completedLyricsIDs, failedLyricsIDs: failedLyricsIDs,
-            canReport: AllstarrPresentation.supports(.reports, isAllstarr: service.connection.isAllstarr, capabilities: service.capabilities),
+            canReport: AllstarrPresentation.supports(
+                .reports, isAllstarr: service.connection.isAllstarr, capabilities: service.capabilities),
             cancel: { dismiss() },
             back: { if self.isCurrentSong { player.seek(to: max(0, player.position - 10)) } },
             togglePlayback: {
-                guard player.accountId == source.accountId, allstarrRequestIsCurrent(source, accounts: accounts) else { return }
-                if self.isCurrentSong { player.togglePlayPause() }
-                else { player.play([self.song]) }
+                guard player.accountId == source.accountId, allstarrRequestIsCurrent(source, accounts: accounts) else {
+                    return
+                }
+                if self.isCurrentSong { player.togglePlayPause() } else { player.play([self.song]) }
             },
             use: { write(clear: false) }, clear: { write(clear: true) },
             report: { reportedTrack = self.song }, retry: { Task { await load() } }
@@ -102,7 +105,8 @@ struct WrongLyricsSheet: View {
 
     private func followPlayback() {
         guard followsPlayback == true, player.accountId == source.accountId,
-              let next = player.currentTrack, next.id != song.id else { return }
+            let next = player.currentTrack, next.id != song.id
+        else { return }
         shownTrack = next
         // Clear now so the new song's header never shows over the last song's versions; `.task(id:)` reloads.
         reset(for: UUID())
@@ -156,7 +160,8 @@ struct WrongLyricsSheet: View {
             // screen, so its card fills in at once instead of waiting on the server's slowest lookup.
             var seeded = loaded.inlineLyrics
             if isCurrentSong, lyricsLoader?.itemId == song.id, let current = lyricsLoader?.lyrics,
-               let inUse = loaded.versions.first(where: { $0.id == loaded.chosenId || $0.sourceId == loaded.chosenId }) {
+                let inUse = loaded.versions.first(where: { $0.id == loaded.chosenId || $0.sourceId == loaded.chosenId })
+            {
                 seeded[inUse.sourceId] = LyricsVersionContent(lyrics: current)
             }
             // Only versions that came without lyrics get a request each; ones the server found empty or is
@@ -230,7 +235,7 @@ struct WrongLyricsSheet: View {
                     return
                 }
                 switch result {
-                case let .lyrics(id, content):
+                case .lyrics(let id, let content):
                     pendingIDs.remove(id)
                     if hasPresented {
                         cachedLyrics[id] = content
@@ -239,7 +244,7 @@ struct WrongLyricsSheet: View {
                         contents[id] = content
                         completed.insert(id)
                     }
-                case let .failed(id):
+                case .failed(let id):
                     pendingIDs.remove(id)
                     if hasPresented {
                         failedLyricsIDs.insert(id)
@@ -315,7 +320,8 @@ struct WrongLyricsSheet: View {
             func save(_ revision: AllstarrLyricsRevision) async throws -> AllstarrLyricsSources? {
                 if clear { return try await service.clearLyricsSource(itemId: song.id, revision: revision) }
                 guard let version else { return nil }
-                return try await service.pinLyricsSource(itemId: song.id, sourceId: version.sourceId, revision: revision)
+                return try await service.pinLyricsSource(
+                    itemId: song.id, sourceId: version.sourceId, revision: revision)
             }
             do {
                 let result: AllstarrLyricsSources?
@@ -332,7 +338,9 @@ struct WrongLyricsSheet: View {
                 guard let result else { throw AllstarrServiceError.unavailable }
                 if self.song.id == song.id {
                     self.snapshot?.revision = result.revision
-                    if let chosen = result.chosen?.sourceId, self.snapshot?.versions.contains(where: { $0.id == chosen }) == true {
+                    if let chosen = result.chosen?.sourceId,
+                        self.snapshot?.versions.contains(where: { $0.id == chosen }) == true
+                    {
                         withAnimation(SongbirdMotion.small) { self.snapshot?.chosenId = chosen }
                     }
                 }
@@ -345,7 +353,8 @@ struct WrongLyricsSheet: View {
                 savedClearedChoice = clear
                 try await Task.sleep(for: .milliseconds(reduceMotion ? 450 : 650))
                 guard !Task.isCancelled, self.song.id == song.id,
-                      allstarrRequestIsCurrent(source, accounts: accounts) else { return }
+                    allstarrRequestIsCurrent(source, accounts: accounts)
+                else { return }
                 dismiss()
             } catch is CancellationError {
                 return
@@ -421,14 +430,17 @@ struct WrongLyricsContent: View {
     /// Versions with nothing to show: no lyrics came back (or none were found) and there's no preview. The
     /// version in use and the card on screen never fold.
     private var emptyIDs: Set<String> {
-        Set(allVersions.filter { version in
-            guard version.id != snapshot?.chosenId, version.id != selectedID,
-                  loadState(of: version) != .loading else { return false }
-            let lyrics = loadsVersionLyrics ? cachedLyrics[version.sourceId]?.lyrics : version.lyrics
-            let hasLyrics = lyrics?.lines.contains { !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty } ?? false
-            let hasPreview = !(version.preview ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-            return !hasLyrics && !hasPreview
-        }.map(\.id))
+        Set(
+            allVersions.filter { version in
+                guard version.id != snapshot?.chosenId, version.id != selectedID,
+                    loadState(of: version) != .loading
+                else { return false }
+                let lyrics = loadsVersionLyrics ? cachedLyrics[version.sourceId]?.lyrics : version.lyrics
+                let hasLyrics =
+                    lyrics?.lines.contains { !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty } ?? false
+                let hasPreview = !(version.preview ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                return !hasLyrics && !hasPreview
+            }.map(\.id))
     }
     private var pager: LyricsVersionPager { LyricsVersionPager(providers: versions.map(\.providerName)) }
     private var selectedIndex: Int? { versions.firstIndex { $0.id == selectedID } }
@@ -440,12 +452,17 @@ struct WrongLyricsContent: View {
                 ScrollView {
                     VStack(spacing: 0) {
                         playbackHeader
-                            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { playbackHeight = $0 }
+                            .onGeometryChange(for: CGFloat.self) {
+                                $0.size.height
+                            } action: {
+                                playbackHeight = $0
+                            }
                         versionsContent(width: geometry.size.width, height: height)
                             .frame(height: height)
                             .padding(.top, 16)
                             // Cards that arrive or fold away ease in and out instead of popping.
-                            .animation(reduceMotion ? SongbirdMotion.quick : SongbirdMotion.large, value: versions.map(\.id))
+                            .animation(
+                                reduceMotion ? SongbirdMotion.quick : SongbirdMotion.large, value: versions.map(\.id))
                         VStack(spacing: 0) {
                             // The dots' row keeps its height while loading, so the cards don't resize when they arrive.
                             // A ZStack holds its frame even when empty; a Group with nothing in it took no space at all.
@@ -453,7 +470,8 @@ struct WrongLyricsContent: View {
                                 if let selectedIndex, pager.count > 0 {
                                     pageDots(current: selectedIndex)
                                         .accessibilityLabel(pager.pageLabel(at: selectedIndex) ?? "")
-                                        .transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.85)))
+                                        .transition(
+                                            reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.85)))
                                 }
                             }
                             .frame(height: 7)
@@ -467,14 +485,21 @@ struct WrongLyricsContent: View {
                             actions
                                 .padding(.top, 6)
                         }
-                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { footerHeight = $0 }
+                        .onGeometryChange(for: CGFloat.self) {
+                            $0.size.height
+                        } action: {
+                            footerHeight = $0
+                        }
                     }
                     .frame(minHeight: geometry.size.height, alignment: .top)
                 }
             }
             .phoneLandscapeReadingWidth()
             .onChange(of: track.id) { showsEmptyVersions = false }
-            .navigationTitle(String(localized: "Wrong Lyrics?", comment: "Title of the sheet for choosing the correct lyrics version."))
+            .navigationTitle(
+                String(
+                    localized: "Wrong Lyrics?", comment: "Title of the sheet for choosing the correct lyrics version.")
+            )
             .navigationBarTitleDisplayMode(.inline)
             .toolbarBackground(.hidden, for: .navigationBar)
             .scrollEdgeEffectStyle(.soft, for: .top)
@@ -490,12 +515,14 @@ struct WrongLyricsContent: View {
 
     private var playbackHeader: some View {
         VStack(spacing: 0) {
-            Text("Swipe to compare. Each version plays along with the song, so you can hear which one fits. Only for you.")
-                .font(.subheadline)
-                .foregroundStyle(palette.primaryText.opacity(0.65))
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 20)
-                .padding(.top, 2)
+            Text(
+                "Swipe to compare. Each version plays along with the song, so you can hear which one fits. Only for you."
+            )
+            .font(.subheadline)
+            .foregroundStyle(palette.primaryText.opacity(0.65))
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 20)
+            .padding(.top, 2)
             playbackStrip
                 .padding(.horizontal, 16)
                 .padding(.top, 14)
@@ -506,7 +533,8 @@ struct WrongLyricsContent: View {
     }
 
     private var playbackStrip: some View {
-        let layout = dynamicTypeSize.isAccessibilitySize
+        let layout =
+            dynamicTypeSize.isAccessibilitySize
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
             : AnyLayout(HStackLayout(spacing: 12))
         return layout {
@@ -517,7 +545,8 @@ struct WrongLyricsContent: View {
                 Text(MediaTitleFormatting.song(track.title))
                     .font(.subheadline.weight(.semibold))
                     .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
-                WrongLyricsSongTime(artist: track.artist, duration: duration, position: position, isCurrentSong: isCurrentSong)
+                WrongLyricsSongTime(
+                    artist: track.artist, duration: duration, position: position, isCurrentSong: isCurrentSong)
             }
             .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -543,7 +572,10 @@ struct WrongLyricsContent: View {
                         .accessibilityHidden(true)
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel(isPlaying ? String(localized: "Pause") : String(localized: "Play \(MediaTitleFormatting.song(track.title))"))
+                .accessibilityLabel(
+                    isPlaying
+                        ? String(localized: "Pause")
+                        : String(localized: "Play \(MediaTitleFormatting.song(track.title))"))
             }
         }
         // Inset everything from the card's edge so the cover and the play button never touch it.
@@ -571,7 +603,9 @@ struct WrongLyricsContent: View {
             }
             .buttonStyle(.plain)
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel(Text(AttributedString(localized: "^[\(count) more source](inflect: true) had no lyrics")))
+            .accessibilityLabel(
+                Text(AttributedString(localized: "^[\(count) more source](inflect: true) had no lyrics"))
+            )
             .accessibilityHint("Shows them as cards")
             .transition(.opacity)
         }
@@ -620,7 +654,9 @@ struct WrongLyricsContent: View {
                     .accessibilityLabel("Try loading lyrics versions again")
             }
         } else if versions.isEmpty {
-            ContentUnavailableView("No lyrics versions", systemImage: "text.bubble", description: Text("No stored lyrics are available for this song."))
+            ContentUnavailableView(
+                "No lyrics versions", systemImage: "text.bubble",
+                description: Text("No stored lyrics are available for this song."))
         } else {
             ScrollView(.horizontal) {
                 LazyHStack(alignment: .top, spacing: 10) {
@@ -655,32 +691,39 @@ struct WrongLyricsContent: View {
     private var actions: some View {
         VStack(spacing: 6) {
             let inUse = selectedID != nil && selectedID == snapshot?.chosenId
-            let title = selectedIndex.flatMap { pager.buttonTitle(at: $0, isInUse: inUse) } ?? String(localized: "Use This Version")
+            let title =
+                selectedIndex.flatMap { pager.buttonTitle(at: $0, isInUse: inUse) }
+                ?? String(localized: "Use This Version")
             Button(action: use) {
                 ZStack {
                     Text(title).opacity(savingClearedChoice == false || savedClearedChoice == false ? 0 : 1)
-                    AllstarrSaveMark(isSaving: savingClearedChoice == false && savedClearedChoice == nil, isSaved: savedClearedChoice == false)
+                    AllstarrSaveMark(
+                        isSaving: savingClearedChoice == false && savedClearedChoice == nil,
+                        isSaved: savedClearedChoice == false)
                 }
                 .animation(SongbirdMotion.quickOut, value: savingClearedChoice)
             }
-                .buttonStyle(AllstarrPrimaryButtonStyle())
-                // Not disabled while saving: the dimmed button read as a hang. A second tap is ignored instead.
-                .disabled(selectedIndex == nil || isLoading || hasLoadError)
-                .allowsHitTesting(!isSaving)
-                .accessibilityLabel(savedClearedChoice == false ? String(localized: "Lyrics saved") : title)
+            .buttonStyle(AllstarrPrimaryButtonStyle())
+            // Not disabled while saving: the dimmed button read as a hang. A second tap is ignored instead.
+            .disabled(selectedIndex == nil || isLoading || hasLoadError)
+            .allowsHitTesting(!isSaving)
+            .accessibilityLabel(savedClearedChoice == false ? String(localized: "Lyrics saved") : title)
             Button(action: clear) {
                 ZStack {
-                    Text("Let allstarr Choose").opacity(savingClearedChoice == true || savedClearedChoice == true ? 0 : 1)
-                    AllstarrSaveMark(isSaving: savingClearedChoice == true && savedClearedChoice == nil, isSaved: savedClearedChoice == true)
+                    Text("Let allstarr Choose").opacity(
+                        savingClearedChoice == true || savedClearedChoice == true ? 0 : 1)
+                    AllstarrSaveMark(
+                        isSaving: savingClearedChoice == true && savedClearedChoice == nil,
+                        isSaved: savedClearedChoice == true)
                 }
                 .animation(SongbirdMotion.quickOut, value: savingClearedChoice)
             }
-                .fontWeight(.semibold)
-                .foregroundStyle(palette.primaryText.opacity(0.85))
-                .frame(maxWidth: .infinity, minHeight: 44)
-                .disabled(snapshot == nil || isLoading || hasLoadError)
-                .allowsHitTesting(!isSaving)
-                .accessibilityLabel("Let allstarr Choose")
+            .fontWeight(.semibold)
+            .foregroundStyle(palette.primaryText.opacity(0.85))
+            .frame(maxWidth: .infinity, minHeight: 44)
+            .disabled(snapshot == nil || isLoading || hasLoadError)
+            .allowsHitTesting(!isSaving)
+            .accessibilityLabel("Let allstarr Choose")
             if canReport {
                 Button("None of These Match", role: .destructive, action: report)
                     .foregroundStyle(palette.primaryText.opacity(0.6))
@@ -692,7 +735,8 @@ struct WrongLyricsContent: View {
         .font(.system(size: secondaryButtonSize))
         .padding(.horizontal, 16)
         .padding(.bottom, 0)
-        .accessibilityValue(savedClearedChoice != nil ? String(localized: "Saved") : isSaving ? String(localized: "Saving") : "")
+        .accessibilityValue(
+            savedClearedChoice != nil ? String(localized: "Saved") : isSaving ? String(localized: "Saving") : "")
     }
 }
 
@@ -707,11 +751,16 @@ private struct WrongLyricsSongTime: View {
 
     var body: some View {
         let elapsed = isCurrentSong ? player?.position ?? position : position
-        Text(duration.map {
-            String(localized: "\(MediaTitleFormatting.artist(artist)) · \(AllstarrPresentation.duration(elapsed)) of \(AllstarrPresentation.duration($0))")
-        } ?? String(localized: "\(MediaTitleFormatting.artist(artist)) · \(AllstarrPresentation.duration(elapsed))"))
-            .font(.footnote)
-            .foregroundStyle(palette.primaryText.opacity(0.65))
+        Text(
+            duration.map {
+                String(
+                    localized:
+                        "\(MediaTitleFormatting.artist(artist)) · \(AllstarrPresentation.duration(elapsed)) of \(AllstarrPresentation.duration($0))"
+                )
+            } ?? String(localized: "\(MediaTitleFormatting.artist(artist)) · \(AllstarrPresentation.duration(elapsed))")
+        )
+        .font(.footnote)
+        .foregroundStyle(palette.primaryText.opacity(0.65))
     }
 }
 

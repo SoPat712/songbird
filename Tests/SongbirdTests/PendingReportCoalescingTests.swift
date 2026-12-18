@@ -1,9 +1,10 @@
 import Foundation
 import GRDB
 import Persistence
-@testable import Player
 import ServerKit
 import Testing
+
+@testable import Player
 
 @Suite(.patientLimit)
 struct PendingReportCoalescingTests {
@@ -93,15 +94,17 @@ struct PendingReportCoalescingTests {
         }
         let transport = CoalescingReportTransport()
         await transport.failNext()
-        let restored = PendingReportQueue(database: {
-            try AppDatabase(DatabaseQueue(path: databaseURL.path(percentEncoded: false)))
-        }, transport: transport)
+        let restored = PendingReportQueue(
+            database: {
+                try AppDatabase(DatabaseQueue(path: databaseURL.path(percentEncoded: false)))
+            }, transport: transport)
 
         await restored.configure(accountId: fixture.accountId, connection: fixture.connection, online: true)
 
         let reopened = try AppDatabase(DatabaseQueue(path: databaseURL.path(percentEncoded: false)))
         #expect(FileManager.default.fileExists(atPath: databaseURL.path(percentEncoded: false)))
-        #expect(try reopened.pendingReports(accountId: fixture.accountId).map(\.id) == [started.id, latest.id, stopped.id])
+        #expect(
+            try reopened.pendingReports(accountId: fixture.accountId).map(\.id) == [started.id, latest.id, stopped.id])
         #expect(try reopened.pendingReports(accountId: other.accountId).map(\.id) == [other.id])
         #expect(await transport.sent.isEmpty)
         let retry = PendingReportQueue(database: { reopened }, transport: transport)
@@ -200,8 +203,7 @@ private struct PendingReportFixture: Sendable {
     )
 
     init(database: AppDatabase? = nil) throws {
-        if let database { self.database = database }
-        else { self.database = try AppDatabase.makeInMemory() }
+        if let database { self.database = database } else { self.database = try AppDatabase.makeInMemory() }
         try self.database.migrateDownloads()
     }
 
@@ -210,7 +212,8 @@ private struct PendingReportFixture: Sendable {
     }
 
     func report(
-        _ kind: String, accountId: UUID? = nil, sessionId: String = "session", itemId: String = "song", position: Double = 0
+        _ kind: String, accountId: UUID? = nil, sessionId: String = "session", itemId: String = "song",
+        position: Double = 0
     ) -> PendingReportRecord {
         PendingReportRecord(
             accountId: accountId ?? self.accountId, sessionId: sessionId, itemId: itemId, kind: kind,

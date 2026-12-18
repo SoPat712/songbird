@@ -1,6 +1,6 @@
-import SongbirdModels
 import AppIntents
 import DesignSystem
+import SongbirdModels
 import SwiftUI
 import WidgetKit
 
@@ -37,15 +37,19 @@ private enum PlaybackIntentError: LocalizedError {
     static func requireApp() throws { throw Self.requiresApp }
 
     var errorDescription: String? {
-        String(localized: "Playback must run in Songbird. Open Songbird and start listening, then try this control again.")
+        String(
+            localized: "Playback must run in Songbird. Open Songbird and start listening, then try this control again.")
     }
 }
 
 struct PlaybackControl: ControlWidget {
     var body: some ControlWidgetConfiguration {
-        StaticControlConfiguration(kind: WidgetSnapshot.controlKind, provider: PlaybackControlValueProvider()) { isPlaying in
+        StaticControlConfiguration(kind: WidgetSnapshot.controlKind, provider: PlaybackControlValueProvider()) {
+            isPlaying in
             ControlWidgetToggle("Songbird", isOn: isPlaying, action: SetPlaybackIntent()) { playing in
-                Label(playing ? String(localized: "Playing") : String(localized: "Paused"), systemImage: playing ? "pause.fill" : "play.fill")
+                Label(
+                    playing ? String(localized: "Playing") : String(localized: "Paused"),
+                    systemImage: playing ? "pause.fill" : "play.fill")
             }
             .tint(SongbirdColor.accent)
         }

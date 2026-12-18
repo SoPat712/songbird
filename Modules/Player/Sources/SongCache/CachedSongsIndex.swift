@@ -1,6 +1,6 @@
-import SongbirdModels
 import Foundation
 import Observation
+import SongbirdModels
 
 /// The current account's songs in the song cache, on the main actor, so a row can tell a song that plays offline
 /// from one that needs the server, and On this iPhone can list them beside downloads.

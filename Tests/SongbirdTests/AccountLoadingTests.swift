@@ -1,7 +1,7 @@
-import SongbirdModels
 import Foundation
 import Persistence
 import ServerKit
+import SongbirdModels
 import Testing
 
 @MainActor
@@ -35,9 +35,11 @@ struct AccountLoadingTests {
         }
         defer { withExtendedLifetime(server) {} }
         let database = try AppDatabase.makeInMemory()
-        let saved = try database.save(Account(
-            serverId: "server", serverName: "Home", userId: "listener", userName: "Listener", addresses: [server.address]
-        ))
+        let saved = try database.save(
+            Account(
+                serverId: "server", serverName: "Home", userId: "listener", userName: "Listener",
+                addresses: [server.address]
+            ))
         // A stale selection must still restore the remaining saved account.
         try database.setCurrentAccountId(UUID())
         let identity = ClientIdentity(version: "test", deviceName: "Tests", deviceId: "device")
@@ -82,11 +84,13 @@ private actor AccountLoadingGate {
     }
 }
 
-private func accountLoadingResponse(_ request: URLRequest, status: Int, body: String) throws -> (HTTPURLResponse, Data) {
+private func accountLoadingResponse(_ request: URLRequest, status: Int, body: String) throws -> (HTTPURLResponse, Data)
+{
     let url = try #require(request.url)
-    let response = try #require(HTTPURLResponse(
-        url: url, statusCode: status, httpVersion: "HTTP/1.1",
-        headerFields: ["Content-Type": "application/json"]
-    ))
+    let response = try #require(
+        HTTPURLResponse(
+            url: url, statusCode: status, httpVersion: "HTTP/1.1",
+            headerFields: ["Content-Type": "application/json"]
+        ))
     return (response, Data(body.utf8))
 }

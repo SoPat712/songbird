@@ -1,11 +1,11 @@
-import SongbirdModels
 import Foundation
 import JellyfinAPI
+import SongbirdModels
 
-public extension JellyfinLibrary {
+extension JellyfinLibrary {
     /// Names of the music genres matching `term`, from the server's own search, for "play some jazz".
     /// With several chosen music libraries, each one's genres come in turn, each name once.
-    func musicGenres(matching term: String, limit: Int = 20) async throws -> [String] {
+    public func musicGenres(matching term: String, limit: Int = 20) async throws -> [String] {
         let (_, count) = try collectionPage(startIndex: 0, limit: limit)
         var query = Operations.GetMusicGenres.Input.Query()
         query.userId = connection.userId
@@ -20,7 +20,9 @@ public extension JellyfinLibrary {
             query.parentId = parentId
             let response = try await client.musicGenres(.init(query: query))
             return (try response.ok.body.json.items ?? []).compactMap { item in
-                guard let name = item.name?.trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty else { return nil }
+                guard let name = item.name?.trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty else {
+                    return nil
+                }
                 return name
             }
         }
@@ -42,7 +44,7 @@ public extension JellyfinLibrary {
     /// The server's list of genres also holds those that only albums or artists carry: tags from the album's or the
     /// artist's own page that no song file has. Asked for its songs, such a genre gave none and its page was empty
     /// It gives its albums' songs, or else its artists'.
-    func genreSongs(named genre: String, limit: Int = 200) async throws -> [LibraryTrack] {
+    public func genreSongs(named genre: String, limit: Int = 200) async throws -> [LibraryTrack] {
         let tagged = try await genreSongs(limit: limit) { $0.genres = [genre] }
         if !tagged.isEmpty {
             Self.traceGenre(genre, "\(tagged.count) songs carry it")
@@ -87,7 +89,8 @@ public extension JellyfinLibrary {
         switch musicLibraryScope(parentId: nil, isPlaylists: false) {
         case .all: return try await read(nil)
         case .one(let id): return try await read(id)
-        case .several(let ids): return MusicLibraryMerge.interleaved(try await eachMusicLibrary(ids) { try await read($0) })
+        case .several(let ids):
+            return MusicLibraryMerge.interleaved(try await eachMusicLibrary(ids) { try await read($0) })
         }
     }
 

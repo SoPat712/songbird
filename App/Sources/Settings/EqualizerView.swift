@@ -241,7 +241,8 @@ private struct EqualizerContent: View {
 
     private var preamp: some View {
         VStack(spacing: 10) {
-            let layout = dynamicTypeSize.isAccessibilitySize
+            let layout =
+                dynamicTypeSize.isAccessibilitySize
                 ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
                 : AnyLayout(HStackLayout(alignment: .firstTextBaseline))
             layout {

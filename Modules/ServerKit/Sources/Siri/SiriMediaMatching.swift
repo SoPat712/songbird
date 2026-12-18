@@ -1,5 +1,5 @@
-import SongbirdModels
 import Foundation
+import SongbirdModels
 
 /// Matches spoken names against the library's and allstarr's search results.
 public enum SiriMediaMatching {
@@ -26,7 +26,8 @@ public enum SiriMediaMatching {
     /// Folds a name for comparison: "The Beatles" and "beatles", "Beyoncé" and "beyonce", "AC/DC" and "AC DC".
     public static func normalized(_ name: String) -> String {
         let folded = name.folding(
-            options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive], locale: Locale(identifier: "en_US_POSIX")
+            options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive],
+            locale: Locale(identifier: "en_US_POSIX")
         )
         var text = ""
         text.reserveCapacity(folded.count)
@@ -71,7 +72,8 @@ public enum SiriMediaMatching {
         if written == heard { return .exact }
         let writtenCore = normalized(core(candidate))
         let heardCore = normalized(core(spoken))
-        if writtenCore == heardCore || compact(written) == compact(heard) || compact(writtenCore) == compact(heardCore) {
+        if writtenCore == heardCore || compact(written) == compact(heard) || compact(writtenCore) == compact(heardCore)
+        {
             return .core
         }
         // A short written name inside a long spoken one ("a" in "a day in the life") isn't a match.
@@ -123,7 +125,8 @@ public enum SiriMediaMatching {
     }
 
     /// 0 when the result is by the named artist and on the named album, as far as either was named.
-    private static func contextMismatch(_ facts: Candidate, query: SiriMediaQuery, target: SiriMediaQuery.Target) -> Int {
+    private static func contextMismatch(_ facts: Candidate, query: SiriMediaQuery, target: SiriMediaQuery.Target) -> Int
+    {
         if let artist = query.artist, target.kind != .artist {
             guard let written = facts.artist, closeness(of: written, to: artist) != .none else { return 1 }
         }
@@ -188,7 +191,12 @@ public enum SiriPlaylistMatch: Hashable, Sendable {
     /// matches; same-sounding duplicates go to the newest. Looser matches ask Siri to choose.
     public init(spoken: String, playlists: [PlaylistSummary], limit: Int = 4) {
         let matches = playlists.enumerated()
-            .map { (closeness: SiriMediaMatching.closeness(of: $0.element.name, to: spoken), index: $0.offset, playlist: $0.element) }
+            .map {
+                (
+                    closeness: SiriMediaMatching.closeness(of: $0.element.name, to: spoken), index: $0.offset,
+                    playlist: $0.element
+                )
+            }
             .filter { $0.closeness != .none }
             .sorted { ($0.closeness, $0.index) < ($1.closeness, $1.index) }
         guard let best = matches.first else {

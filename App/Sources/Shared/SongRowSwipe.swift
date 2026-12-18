@@ -190,9 +190,10 @@ extension View {
         leading: [SongRowSwipeButton], trailing: [SongRowSwipeButton], isEnabled: Bool = true,
         leadingReach: CGFloat = 0, onBegin: @escaping @MainActor () -> Void = {}
     ) -> some View {
-        modifier(SongRowSwipe(
-            leading: leading, trailing: trailing, isEnabled: isEnabled, leadingReach: leadingReach, onBegin: onBegin
-        ))
+        modifier(
+            SongRowSwipe(
+                leading: leading, trailing: trailing, isEnabled: isEnabled, leadingReach: leadingReach, onBegin: onBegin
+            ))
     }
 }
 
@@ -288,7 +289,8 @@ struct SongRowSwipe: ViewModifier {
         let rows = self.coordinator
         let policy = self.policy
         let isSwiped = offset != 0 || dragStart != nil || visibleSide != nil
-        return content
+        return
+            content
             // Nothing in a sliding or open row is pressed: a tap on it closes it instead.
             .allowsHitTesting(!isSwiped)
             .overlay {
@@ -308,7 +310,11 @@ struct SongRowSwipe: ViewModifier {
             .background {
                 if isSwiped {
                     Color.clear
-                        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { rowWidth = $0 }
+                        .onGeometryChange(for: CGFloat.self) {
+                            $0.size.width
+                        } action: {
+                            rowWidth = $0
+                        }
                         .onGeometryChange(for: SongRowSwipeMargins.self) { proxy in
                             // Outside a list there is no edge to keep away from.
                             guard let list = proxy.bounds(of: .scrollView) else { return SongRowSwipeMargins() }
@@ -317,14 +323,18 @@ struct SongRowSwipe: ViewModifier {
                             return layoutDirection == .rightToLeft
                                 ? SongRowSwipeMargins(leading: right, trailing: left)
                                 : SongRowSwipeMargins(leading: left, trailing: right)
-                        } action: { margins = $0 }
+                        } action: {
+                            margins = $0
+                        }
                 }
             }
-            .gesture(SongRowSwipePan(
-                isRightToLeft: layoutDirection == .rightToLeft,
-                accepts: { direction in policy.accepts(direction: direction, from: offset) },
-                handle: handle
-            ))
+            .gesture(
+                SongRowSwipePan(
+                    isRightToLeft: layoutDirection == .rightToLeft,
+                    accepts: { direction in policy.accepts(direction: direction, from: offset) },
+                    handle: handle
+                )
+            )
             .onChange(of: rows.openRowID) { _, open in
                 // Another row opened, or a tap or a scroll closed them all.
                 if open != id, offset != 0, dragStart == nil { settle(.closed) }
@@ -353,7 +363,11 @@ struct SongRowSwipe: ViewModifier {
         Color.clear
             .contentShape(.rect)
             .onTapGesture { coordinator.closeAll() }
-            .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { rowMoved(to: $0) }
+            .onGeometryChange(for: CGFloat.self) {
+                $0.frame(in: .global).minY
+            } action: {
+                rowMoved(to: $0)
+            }
             .accessibilityHidden(true)
     }
 
@@ -481,7 +495,8 @@ struct SongRowSwipe: ViewModifier {
 /// so the roundness didn't match.
 private struct SongRowSwipeCard: Shape {
     func path(in rect: CGRect) -> Path {
-        let pillHeight = min(SongRowSwipeMetrics.maximumPillHeight, max(0, rect.height - 2 * SongRowSwipeMetrics.pillInset))
+        let pillHeight = min(
+            SongRowSwipeMetrics.maximumPillHeight, max(0, rect.height - 2 * SongRowSwipeMetrics.pillInset))
         let radius = min(rect.height / 2, pillHeight / 2 + SongRowSwipeMetrics.pillInset)
         return Path(roundedRect: rect, cornerRadius: radius, style: .continuous)
     }
@@ -739,10 +754,11 @@ private struct SongRowSwipePan: UIGestureRecognizerRepresentable {
         case .changed:
             handle(.changed(toward * recognizer.translation(in: view).x))
         case .ended:
-            handle(.ended(
-                translation: toward * recognizer.translation(in: view).x,
-                velocity: toward * recognizer.velocity(in: view).x
-            ))
+            handle(
+                .ended(
+                    translation: toward * recognizer.translation(in: view).x,
+                    velocity: toward * recognizer.velocity(in: view).x
+                ))
         case .cancelled, .failed:
             handle(.cancelled)
         default:
@@ -784,7 +800,8 @@ private struct SongRowSwipePan: UIGestureRecognizerRepresentable {
             shouldBeRequiredToFailBy otherGestureRecognizer: UIGestureRecognizer
         ) -> Bool {
             if let scrollView = otherGestureRecognizer.view as? UIScrollView,
-               otherGestureRecognizer === scrollView.panGestureRecognizer {
+                otherGestureRecognizer === scrollView.panGestureRecognizer
+            {
                 scrollViews.add(scrollView)
                 // A list at rest waits for this pan, so a sideways drag never scrolls it; the pan gives up on an
                 // up-or-down drag before the list would have started (see the recognizer). A list already moving

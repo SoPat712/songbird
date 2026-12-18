@@ -1,11 +1,11 @@
-import SongbirdModels
 import Foundation
 import JellyfinAPI
 import Observation
+import SongbirdModels
 
-public extension JellyfinLibrary {
+extension JellyfinLibrary {
     /// The listener's ordered playlist pins in Songbird's per-user display preferences.
-    func pinnedPlaylistIds() async throws -> [String] {
+    public func pinnedPlaylistIds() async throws -> [String] {
         let pins = try await storedPins(id: "songbird-pins", client: "Songbird")
         guard pins.isEmpty else { return pins }
         // Pins saved before the rename to Songbird live under Aloud's names; they move over once.
@@ -15,10 +15,11 @@ public extension JellyfinLibrary {
     }
 
     private func storedPins(id: String, client clientName: String) async throws -> [String] {
-        let response = try await client.getDisplayPreferences(.init(
-            path: .init(displayPreferencesId: id),
-            query: .init(userId: connection.userId, client: clientName)
-        ))
+        let response = try await client.getDisplayPreferences(
+            .init(
+                path: .init(displayPreferencesId: id),
+                query: .init(userId: connection.userId, client: clientName)
+            ))
         let preferences = try response.ok.body.json
         let value = preferences.customPrefs?.additionalProperties["pinnedPlaylists"] ?? nil
         var seen: Set<String> = []
@@ -28,13 +29,14 @@ public extension JellyfinLibrary {
     }
 
     /// Replaces only the playlist pin preference, preserving the other display preferences.
-    func setPinnedPlaylistIds(_ ids: [String]) async throws {
+    public func setPinnedPlaylistIds(_ ids: [String]) async throws {
         invalidateReads()
         defer { invalidateReads() }
-        let response = try await client.getDisplayPreferences(.init(
-            path: .init(displayPreferencesId: "songbird-pins"),
-            query: .init(userId: connection.userId, client: "Songbird")
-        ))
+        let response = try await client.getDisplayPreferences(
+            .init(
+                path: .init(displayPreferencesId: "songbird-pins"),
+                query: .init(userId: connection.userId, client: "Songbird")
+            ))
         var preferences = try response.ok.body.json
         var custom = preferences.customPrefs ?? .init()
         var seen: Set<String> = []
@@ -42,11 +44,12 @@ public extension JellyfinLibrary {
             !$0.isEmpty && seen.insert($0).inserted
         }.joined(separator: ",")
         preferences.customPrefs = custom
-        let updated = try await client.updateDisplayPreferences(.init(
-            path: .init(displayPreferencesId: "songbird-pins"),
-            query: .init(userId: connection.userId, client: "Songbird"),
-            body: .json(.init(value1: preferences))
-        ))
+        let updated = try await client.updateDisplayPreferences(
+            .init(
+                path: .init(displayPreferencesId: "songbird-pins"),
+                query: .init(userId: connection.userId, client: "Songbird"),
+                body: .json(.init(value1: preferences))
+            ))
         _ = try updated.noContent
     }
 }
@@ -178,11 +181,13 @@ public final class PlaylistPinStore {
     public func move(fromOffsets source: IndexSet, toOffset destination: Int) {
         let playlists = shown
         guard source.allSatisfy({ playlists.indices.contains($0) }),
-              (0...playlists.count).contains(destination), !source.isEmpty else { return }
+            (0...playlists.count).contains(destination), !source.isEmpty
+        else { return }
         let moved = source.sorted().map { playlists[$0] }
         let remaining = playlists.enumerated().filter { !source.contains($0.offset) }.map(\.element)
         let insertion = destination - source.filter { $0 < destination }.count
-        var reordered = (Array(remaining.prefix(insertion)) + moved + Array(remaining.dropFirst(insertion))).makeIterator()
+        var reordered = (Array(remaining.prefix(insertion)) + moved + Array(remaining.dropFirst(insertion)))
+            .makeIterator()
         pinned = pinned.compactMap { filteredIDs.contains($0.id) ? $0 : reordered.next() }
         changed()
     }
@@ -246,7 +251,9 @@ public final class PlaylistPinStore {
                 refreshedAt = now()
             }
         } catch {
-            guard generation == request, refreshRequest == refresh, revision == version, !Task.isCancelled else { return }
+            guard generation == request, refreshRequest == refresh, revision == version, !Task.isCancelled else {
+                return
+            }
             errorMessage = "Couldn't sync pinned playlists. Your saved pins are still available."
         }
     }
@@ -330,10 +337,11 @@ public final class PlaylistPinStore {
 
     private func cache() {
         guard let accountID else { return }
-        cache(CachedPins(
-            playlists: pinned.map(CachedPlaylist.init), pendingWriteID: pendingWriteID,
-            filteredIDs: filteredIDs.isEmpty ? nil : filteredIDs.sorted()
-        ), for: accountID)
+        cache(
+            CachedPins(
+                playlists: pinned.map(CachedPlaylist.init), pendingWriteID: pendingWriteID,
+                filteredIDs: filteredIDs.isEmpty ? nil : filteredIDs.sorted()
+            ), for: accountID)
     }
 
     private func cache(_ pins: CachedPins, for accountID: UUID) {
@@ -382,6 +390,8 @@ private struct CachedPlaylist: Codable {
     }
 
     var summary: PlaylistSummary {
-        PlaylistSummary(id: id, name: name, songCount: songCount, duration: duration, artworkURL: artworkURL, dateCreated: dateCreated)
+        PlaylistSummary(
+            id: id, name: name, songCount: songCount, duration: duration, artworkURL: artworkURL,
+            dateCreated: dateCreated)
     }
 }

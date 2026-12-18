@@ -23,12 +23,14 @@ public struct UserImage: Sendable {
     /// Builds a square profile image URL; a missing tag means the user has no image.
     public func url(userId: String, tag: String?, size: Int = 128) -> URL? {
         guard !userId.isEmpty, let tag, !tag.isEmpty, size > 0 else { return nil }
-        return try? connection.url(path: ["Users", userId, "Images", "Primary"], query: [
-            URLQueryItem(name: "fillWidth", value: String(size)),
-            URLQueryItem(name: "fillHeight", value: String(size)),
-            URLQueryItem(name: "quality", value: "90"),
-            URLQueryItem(name: "tag", value: tag),
-        ])
+        return try? connection.url(
+            path: ["Users", userId, "Images", "Primary"],
+            query: [
+                URLQueryItem(name: "fillWidth", value: String(size)),
+                URLQueryItem(name: "fillHeight", value: String(size)),
+                URLQueryItem(name: "quality", value: "90"),
+                URLQueryItem(name: "tag", value: tag),
+            ])
     }
 
     /// Reads the signed-in user's image tag from `/Users/Me`.

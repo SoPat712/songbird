@@ -1,8 +1,8 @@
 import SwiftUI
 
-public extension ArtworkPalette {
+extension ArtworkPalette {
     /// White text over the cover's hue, deepened for Now Playing without lifting dark artwork.
-    var nowPlaying: ArtworkPalette {
+    public var nowPlaying: ArtworkPalette {
         let source = background.resolve(in: EnvironmentValues())
         let color = Self.nowPlayingBackground(
             red: Double(source.red), green: Double(source.green), blue: Double(source.blue)
@@ -14,7 +14,7 @@ public extension ArtworkPalette {
     }
 
     /// A deep, slightly cool neutral for Now Playing without artwork.
-    static var nowPlayingFallback: ArtworkPalette {
+    public static var nowPlayingFallback: ArtworkPalette {
         ArtworkPalette(
             background: Color(.sRGB, red: 0.065, green: 0.075, blue: 0.085),
             primaryText: .white, secondaryText: .white.opacity(0.7), isDark: true
@@ -24,12 +24,12 @@ public extension ArtworkPalette {
     /// A translucent white fill calculated against the dark artwork palette, rather than opaque gray.
     /// 1.22:1 makes decorative placeholders visible without competing with real text. The moving
     /// background still shows through; the shared masked shimmer adds only a restrained highlight.
-    static func nowPlayingPlaceholder(on background: Color) -> Color {
+    public static func nowPlayingPlaceholder(on background: Color) -> Color {
         .white.opacity(nowPlayingPlaceholderOpacity(on: background))
     }
 
     /// The white fill's strength for `nowPlayingPlaceholder(on:)`, for placeholders that draw it themselves.
-    static func nowPlayingPlaceholderOpacity(on background: Color) -> Double {
+    public static func nowPlayingPlaceholderOpacity(on background: Color) -> Double {
         let resolved = background.resolve(in: EnvironmentValues())
         let base = ArtworkColorMath.RGB(
             red: Double(resolved.red), green: Double(resolved.green), blue: Double(resolved.blue)
@@ -43,8 +43,7 @@ public extension ArtworkPalette {
                 green: base.green + (1 - base.green) * alpha,
                 blue: base.blue + (1 - base.blue) * alpha
             )
-            if ArtworkColorMath.contrastRatio(base, mixed) < 1.22 { low = alpha }
-            else { high = alpha }
+            if ArtworkColorMath.contrastRatio(base, mixed) < 1.22 { low = alpha } else { high = alpha }
         }
         return high
     }
@@ -53,7 +52,7 @@ public extension ArtworkPalette {
     /// Colorful sources retain at least 65% saturation; luminance is at most 0.10.
     /// Sources already below that ceiling keep their luminance, including near-black artwork.
     /// Light sources without color become `neutralBackdrop`.
-    static func nowPlayingBackground(
+    public static func nowPlayingBackground(
         red: Double, green: Double, blue: Double
     ) -> (red: Double, green: Double, blue: Double) {
         func channel(_ value: Double) -> Double { value.isFinite ? min(1, max(0, value)) : 0 }
@@ -90,7 +89,7 @@ public extension ArtworkPalette {
     }
 
     /// The background for a light cover that has no color of its own.
-    static let neutralBackdrop = (red: 0.18, green: 0.19, blue: 0.20)
+    public static let neutralBackdrop = (red: 0.18, green: 0.19, blue: 0.20)
 
     private static func nowPlayingColor(
         _ source: ArtworkColorMath.RGB, saturation: Double, lightness: Double

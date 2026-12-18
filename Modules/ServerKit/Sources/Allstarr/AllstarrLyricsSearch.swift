@@ -5,10 +5,11 @@ import SongbirdModels
 /// lines, each naming its song by a whole track.
 enum AllstarrLyricsSearch {
     static func request(q: String, limit: Int, connection: JellyfinConnection) throws -> URLRequest {
-        var request = URLRequest(url: try connection.url(
-            path: ["allstarr", "v1", "search", "lyrics"],
-            query: [URLQueryItem(name: "q", value: q), URLQueryItem(name: "limit", value: String(limit))]
-        ))
+        var request = URLRequest(
+            url: try connection.url(
+                path: ["allstarr", "v1", "search", "lyrics"],
+                query: [URLQueryItem(name: "q", value: q), URLQueryItem(name: "limit", value: String(limit))]
+            ))
         request.timeoutInterval = 20
         for (name, value) in connection.headers { request.setValue(value, forHTTPHeaderField: name) }
         request.setValue("application/json", forHTTPHeaderField: "Accept")
@@ -35,8 +36,14 @@ enum AllstarrLyricsSearch {
                 let after: String?
                 let synced: Bool?
             }
-            struct Highlight: Decodable { let start: Int; let length: Int }
-            struct Source: Decodable { let id: String; let name: String }
+            struct Highlight: Decodable {
+                let start: Int
+                let length: Int
+            }
+            struct Source: Decodable {
+                let id: String
+                let name: String
+            }
 
             let track: BatchTrack?
             let line: Line
@@ -67,7 +74,8 @@ enum AllstarrLyricsSearch {
                     // A range past the line's end would trap in the highlighter.
                     highlights: highlights.compactMap { highlight -> NSRange? in
                         guard highlight.start >= 0, highlight.length >= 0, highlight.start <= length,
-                              highlight.length <= length - highlight.start else { return nil }
+                            highlight.length <= length - highlight.start
+                        else { return nil }
                         return NSRange(location: highlight.start, length: highlight.length)
                     },
                     score: score, source: .init(id: source.id, name: source.name)

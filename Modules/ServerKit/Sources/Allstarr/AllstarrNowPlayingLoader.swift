@@ -42,11 +42,14 @@ public final class AllstarrNowPlayingLoader {
         queue: PlayQueue, accountId: UUID?, connection: JellyfinConnection?, capabilities: AllstarrCapabilities?,
         isOffline: Bool, session: URLSession = .api
     ) {
-        let next = queue.repeatMode == .one ? []
+        let next =
+            queue.repeatMode == .one
+            ? []
             : [queue.playingNext, queue.continuePlaying, queue.autoplay].lazy.joined().prefix(2).map(\.track)
         prepare(
             track: queue.current?.track, next: next, occurrenceId: queue.current?.id,
-            accountId: accountId, connection: connection, capabilities: capabilities, isOffline: isOffline, session: session
+            accountId: accountId, connection: connection, capabilities: capabilities, isOffline: isOffline,
+            session: session
         )
     }
 
@@ -58,7 +61,8 @@ public final class AllstarrNowPlayingLoader {
         isOffline: Bool, session: URLSession = .api
     ) {
         guard let track, !track.id.isEmpty, let connection, connection.isAllstarr, !isOffline,
-              capabilities?.supports(.tracks) == true, capabilities?.supports(.batch) == true else {
+            capabilities?.supports(.tracks) == true, capabilities?.supports(.batch) == true
+        else {
             clear()
             return
         }
@@ -96,16 +100,19 @@ public final class AllstarrNowPlayingLoader {
             self.keep(result, of: playing, accountId: accountId, connection: connection)
             return result
         }
-        let upcomingTask: Task<NowPlayingBatchResult?, Never>? = later.isEmpty ? nil : Task { [weak self] in
-            // A server that refused the first batch isn't asked a second time: each loader falls back by itself.
-            guard await task.value != nil, !Task.isCancelled, let self, self.job?.id == jobId else {
-                return nil as NowPlayingBatchResult?
+        let upcomingTask: Task<NowPlayingBatchResult?, Never>? =
+            later.isEmpty
+            ? nil
+            : Task { [weak self] in
+                // A server that refused the first batch isn't asked a second time: each loader falls back by itself.
+                guard await task.value != nil, !Task.isCancelled, let self, self.job?.id == jobId else {
+                    return nil as NowPlayingBatchResult?
+                }
+                let result = try? await service.nowPlayingBatch(later, previous: self.parts, session: session)
+                guard !Task.isCancelled, self.job?.id == jobId else { return nil as NowPlayingBatchResult? }
+                self.keep(result, of: later, accountId: accountId, connection: connection)
+                return result
             }
-            let result = try? await service.nowPlayingBatch(later, previous: self.parts, session: session)
-            guard !Task.isCancelled, self.job?.id == jobId else { return nil as NowPlayingBatchResult? }
-            self.keep(result, of: later, accountId: accountId, connection: connection)
-            return result
-        }
         job = Job(
             id: jobId, itemId: track.id, occurrenceId: occurrenceId,
             ids: Set(requests.map(\.itemId)), started: .now, task: task, upcoming: upcomingTask
@@ -114,7 +121,8 @@ public final class AllstarrNowPlayingLoader {
 
     /// Keeps a batch's parts for the next conditional read and hands its lyrics to the prefetcher.
     private func keep(
-        _ result: NowPlayingBatchResult?, of requests: [NowPlayingBatchRequest], accountId: UUID?, connection: JellyfinConnection
+        _ result: NowPlayingBatchResult?, of requests: [NowPlayingBatchRequest], accountId: UUID?,
+        connection: JellyfinConnection
     ) {
         guard let result else { return }
         if invalidated.isEmpty {
@@ -130,10 +138,13 @@ public final class AllstarrNowPlayingLoader {
 
     func snapshot(for itemId: String, connection: JellyfinConnection) async -> NowPlayingBatchSnapshot? {
         guard let job, job.ids.contains(itemId), !invalidated.contains(itemId),
-              job.started.duration(to: .now) < .seconds(600), matches(connection) else { return nil }
+            job.started.duration(to: .now) < .seconds(600), matches(connection)
+        else { return nil }
         // The playing song's answer comes from its own batch; an upcoming song's from the one behind it.
         let result = itemId == job.itemId ? await job.task.value : await job.upcoming?.value
-        guard !Task.isCancelled, self.job?.id == job.id, !invalidated.contains(itemId), matches(connection) else { return nil }
+        guard !Task.isCancelled, self.job?.id == job.id, !invalidated.contains(itemId), matches(connection) else {
+            return nil
+        }
         return result?.snapshots[itemId]
     }
 
@@ -287,7 +298,9 @@ extension JellyfinLibrary {
         for _ in 0..<4 {
             var query = [URLQueryItem(name: "limit", value: String(min(50, limit - tracks.count)))]
             if let cursor { query.append(URLQueryItem(name: "cursor", value: cursor)) }
-            query += seeds.filter { !$0.isEmpty && $0 != itemId }.prefix(3).map { URLQueryItem(name: "seed", value: $0) }
+            query += seeds.filter { !$0.isEmpty && $0 != itemId }.prefix(3).map {
+                URLQueryItem(name: "seed", value: $0)
+            }
             query += exclude.filter { !$0.isEmpty }.prefix(200).map { URLQueryItem(name: "exclude", value: $0) }
             let url = try connection.url(path: ["allstarr", "v1", "tracks", itemId, "autoplay"], query: query)
             var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 20)
@@ -352,9 +365,20 @@ struct BatchTrack: Decodable {
         let sampleRate: Int?
         let bitDepth: Int?
     }
-    struct Keep: Decodable { let state: String; let progress: Double? }
-    struct Match: Decodable { let state: String; let confidence: Double?; let authority: String }
-    struct Availability: Decodable { let available: Bool; let format: String?; let source: String? }
+    struct Keep: Decodable {
+        let state: String
+        let progress: Double?
+    }
+    struct Match: Decodable {
+        let state: String
+        let confidence: Double?
+        let authority: String
+    }
+    struct Availability: Decodable {
+        let available: Bool
+        let format: String?
+        let source: String?
+    }
 
     let id: String
     let aliases: [String]
@@ -400,7 +424,9 @@ struct BatchTrack: Decodable {
             }, explicit: explicit, saved: saved,
             keep: .init(state: AllstarrKeepState(rawValue: keep.state) ?? .none, progress: keep.progress),
             match: match.map { .init(state: $0.state, confidence: $0.confidence, authority: $0.authority) },
-            lyrics: .init(available: lyrics.available, format: lyrics.format.flatMap(AllstarrLyricsFormat.init(rawValue:)), source: lyrics.source),
+            lyrics: .init(
+                available: lyrics.available, format: lyrics.format.flatMap(AllstarrLyricsFormat.init(rawValue:)),
+                source: lyrics.source),
             playCount: playCount, lastPlayedAt: lastPlayedAt
         )
     }

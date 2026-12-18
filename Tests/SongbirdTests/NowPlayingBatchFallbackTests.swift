@@ -4,8 +4,9 @@ import LyricsKit
 import OpenAPIRuntime
 import SongbirdModels
 import Synchronization
-@testable import ServerKit
 import Testing
+
+@testable import ServerKit
 
 @MainActor
 @Suite(.serialized)
@@ -105,34 +106,42 @@ struct NowPlayingBatchFallbackTests {
         let server = ServerTestSession { request in
             if request.url?.path.hasSuffix("/allstarr/v1/tracks/facts") == true {
                 let url = try #require(request.url)
-                let ids = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?
+                let ids =
+                    URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?
                     .first { $0.name == "ids" }?.value?.split(separator: ",").map(String.init) ?? []
                 let body = await transport.facts(ids)
-                let response = try #require(HTTPURLResponse(
-                    url: url, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: ["Content-Type": "application/json"]
-                ))
+                let response = try #require(
+                    HTTPURLResponse(
+                        url: url, statusCode: 200, httpVersion: "HTTP/1.1",
+                        headerFields: ["Content-Type": "application/json"]
+                    ))
                 return (response, Data(body.utf8))
             }
             if request.url?.path.hasSuffix("/autoplay") == true {
                 autoplayRequests.withLock { $0 += 1 }
                 let url = try #require(request.url)
-                let response = try #require(HTTPURLResponse(
-                    url: url, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: [:]
-                ))
+                let response = try #require(
+                    HTTPURLResponse(
+                        url: url, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: [:]
+                    ))
                 let body = #"{"tracks":[\#(fallbackTrackJSON("recommendation"))],"next":null}"#
                 return (response, Data(body.utf8))
             }
             batches.withLock { $0 += 1 }
             let url = try #require(request.url)
-            let response = try #require(HTTPURLResponse(
-                url: url, statusCode: batchStatus, httpVersion: "HTTP/1.1", headerFields: ["Content-Type": "application/json"]
-            ))
-            let body = #"{"responses":{"track-0":{"status":200,"body":\#(fallbackTrackResponse("song", failedLyrics: failedLyrics, failedSources: failedSources))},"track-1":{"status":\#(failedNext ? 503 : 200),"body":\#(fallbackTrackResponse("next-1"))},"track-2":{"status":200,"body":\#(fallbackTrackResponse("next-2"))}}}"#
+            let response = try #require(
+                HTTPURLResponse(
+                    url: url, statusCode: batchStatus, httpVersion: "HTTP/1.1",
+                    headerFields: ["Content-Type": "application/json"]
+                ))
+            let body =
+                #"{"responses":{"track-0":{"status":200,"body":\#(fallbackTrackResponse("song", failedLyrics: failedLyrics, failedSources: failedSources))},"track-1":{"status":\#(failedNext ? 503 : 200),"body":\#(fallbackTrackResponse("next-1"))},"track-2":{"status":200,"body":\#(fallbackTrackResponse("next-2"))}}}"#
             return (response, Data((malformed ? "{" : body).utf8))
         }
         defer { withExtendedLifetime(server) {} }
         let connection = JellyfinConnection(
-            baseURL: server.address, authorization: "test-authorization", deviceId: "device", userId: "user", isAllstarr: true,
+            baseURL: server.address, authorization: "test-authorization", deviceId: "device", userId: "user",
+            isAllstarr: true,
             allstarrTrackLyrics: true
         )
         let capabilities = AllstarrCapabilities(
@@ -156,7 +165,8 @@ struct NowPlayingBatchFallbackTests {
         let loader = AllstarrNowPlayingLoader.shared
         loader.prepare(
             track: fallbackTrack("song"), next: [fallbackTrack("next-1"), fallbackTrack("next-2")],
-            accountId: nil, connection: connection, capabilities: capabilities, isOffline: false, session: server.session
+            accountId: nil, connection: connection, capabilities: capabilities, isOffline: false,
+            session: server.session
         )
         defer {
             loader.prepare(
@@ -171,7 +181,9 @@ struct NowPlayingBatchFallbackTests {
         async let detail = library.songDetail(id: "song")
         async let album = library.album(id: "album")
         async let autoplay = library.freshAllstarrAutoplay(to: "song", limit: 20, session: server.session)
-        let (_, loadedLyrics, loadedDetail, loadedAlbum, loadedAutoplay) = try await (supplemental, lyrics, detail, album, autoplay)
+        let (_, loadedLyrics, loadedDetail, loadedAlbum, loadedAutoplay) = try await (
+            supplemental, lyrics, detail, album, autoplay
+        )
         await store.finishDetails()
         await store.playbackCompletion?.value
         let nextLyrics = try await prefetcher.lyrics(itemId: "next-1", allstarrRich: true)
@@ -185,12 +197,14 @@ struct NowPlayingBatchFallbackTests {
         #expect(store.lyricsSources(for: "song") != nil)
         #expect(store.match(for: "song") != nil)
         if batch, !failedNext, batchStatus == 200, !malformed {
-            #expect(prefetcher.cachedLyrics(itemId: "next-2", allstarrRich: true)?.lyrics?.lines.first?.text == "Lyrics")
+            #expect(
+                prefetcher.cachedLyrics(itemId: "next-2", allstarrRich: true)?.lyrics?.lines.first?.text == "Lyrics")
             #expect(store.facts(for: "next-2")?.id == "next-2")
         }
         #expect(autoplayRequests.withLock { $0 } == 1)
         return Counts(
-            batches: batches.withLock { $0 }, autoplayRequests: autoplayRequests.withLock { $0 }, operations: await transport.operations, detailIds: await transport.detailIds
+            batches: batches.withLock { $0 }, autoplayRequests: autoplayRequests.withLock { $0 },
+            operations: await transport.operations, detailIds: await transport.detailIds
         )
     }
 }
@@ -199,9 +213,11 @@ private func fallbackTrack(_ id: String) -> PlayableTrack {
     PlayableTrack(id: id, title: id, artist: "Artist", album: "Album", albumId: "album")
 }
 
-private let fallbackRichLyrics = #"{"source":{"id":"server","name":"Server"},"format":"line","lines":[{"startMs":0,"endMs":1000,"text":"Lyrics","part":"lead","words":[]}]}"#
+private let fallbackRichLyrics =
+    #"{"source":{"id":"server","name":"Server"},"format":"line","lines":[{"startMs":0,"endMs":1000,"text":"Lyrics","part":"lead","words":[]}]}"#
 private let fallbackSources = #"{"sources":[],"chosen":null,"revision":{"personal":null,"household":null}}"#
-private let fallbackMatch = #"{"state":"matched","confidence":1,"authority":"personal","current":null,"candidates":[],"revision":"one"}"#
+private let fallbackMatch =
+    #"{"state":"matched","confidence":1,"authority":"personal","current":null,"candidates":[],"revision":"one"}"#
 
 private func fallbackTrackJSON(_ id: String) -> String {
     #"{"id":"trk_\#(id)","aliases":["\#(id)"],"libraryItemId":"\#(id)","isExternal":false,"provider":null,"externalIds":{},"title":"Song","artists":[{"id":"artist","name":"Artist"}],"albumArtists":[],"featuring":[],"album":{"id":"album","name":"Album"},"disc":1,"track":1,"durationMs":1000,"year":2026,"explicit":false,"artwork":null,"format":null,"trackGainDb":null,"albumGainDb":null,"saved":false,"playCount":0,"lastPlayedAt":null,"keep":{"state":"none","progress":null},"match":null,"lyrics":{"available":true,"format":"line","source":"server"}}"#
@@ -219,9 +235,12 @@ private actor BatchFallbackTransport: ClientTransport {
     func facts(_ ids: [String]) -> String {
         operations["tracksFacts", default: 0] += 1
         detailIds.append(contentsOf: ids)
-        return AllstarrTestServer.Reply.tracks(ids.map { id in
-            AllstarrTestServer.track(id, ["explicit": false, "lyrics": ["available": true, "format": "line", "source": "server"]])
-        }).body
+        return AllstarrTestServer.Reply.tracks(
+            ids.map { id in
+                AllstarrTestServer.track(
+                    id, ["explicit": false, "lyrics": ["available": true, "format": "line", "source": "server"]])
+            }
+        ).body
     }
 
     func send(
@@ -235,7 +254,8 @@ private actor BatchFallbackTransport: ClientTransport {
         case "getItemLyrics": text = fallbackRichLyrics
         case "GetItem":
             if request.path?.contains("/Items/album") == true {
-                text = #"{"Id":"album","Name":"Album","Type":"MusicAlbum","AlbumArtists":[{"Id":"artist","Name":"Artist"}]}"#
+                text =
+                    #"{"Id":"album","Name":"Album","Type":"MusicAlbum","AlbumArtists":[{"Id":"artist","Name":"Artist"}]}"#
             } else {
                 text = Self.song("song")
             }

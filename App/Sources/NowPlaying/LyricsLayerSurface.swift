@@ -34,7 +34,8 @@ struct LyricsLayerContentKey: Equatable {
         from other: Self?, includesLoadingReveal: Bool = true, includesTranslations: Bool = true
     ) -> Bool {
         guard let other else { return true }
-        let translationsChanged = translationRevision != other.translationRevision
+        let translationsChanged =
+            translationRevision != other.translationRevision
             || translationsAreShown != other.translationsAreShown
         return scene != other.scene || (includesTranslations && translationsChanged) || columnWidth != other.columnWidth
             || color != other.color || contrast != other.contrast || isTabletLayout != other.isTabletLayout
@@ -46,7 +47,8 @@ struct LyricsLayerContentKey: Equatable {
     /// switch to Up next re-laid out and redrew all their text (~240 ms per switch on the phone).
     func onlyVisibilityChanges(from other: Self?, includesLoadingReveal: Bool = true) -> Bool {
         guard let other, stageIsVisible != other.stageIsVisible,
-              !changesLook(from: other, includesLoadingReveal: includesLoadingReveal) else { return false }
+            !changesLook(from: other, includesLoadingReveal: includesLoadingReveal)
+        else { return false }
         return clock == other.clock
     }
 }
@@ -179,7 +181,8 @@ final class LyricsLayerSurfaceView: UIView {
                     from: previousContentKey, includesLoadingReveal: key.row == 0,
                     includesTranslations: key.part == .translation
                 )
-                let rowChanged = lookChanged || contentKey.clock != previousContentKey?.clock
+                let rowChanged =
+                    lookChanged || contentKey.clock != previousContentKey?.clock
                     || contentKey.stageIsVisible != previousContentKey?.stageIsVisible
                 let onlyVisibility = contentKey.onlyVisibilityChanges(
                     from: previousContentKey, includesLoadingReveal: key.row == 0
@@ -288,7 +291,8 @@ final class LyricsLayerSurfaceView: UIView {
         if LyricsCostTrace.isOn { print("ROWS built again \(mountedRows.count)") }
         #endif
         rowsWereLetGo = false
-        update(scene: scene, mounted: mountedRows, isRunning: stageIsRunning, contentKey: contentKey, makePart: makePart)
+        update(
+            scene: scene, mounted: mountedRows, isRunning: stageIsRunning, contentKey: contentKey, makePart: makePart)
     }
 
     /// Moves the current line's word sweep on with this display frame, or skips this frame while frames run late.
@@ -311,7 +315,8 @@ final class LyricsLayerSurfaceView: UIView {
 
     private func setRunning(_ running: Bool) {
         if running, link == nil {
-            let link = CADisplayLink(target: LyricsLayerSurfaceTarget(view: self), selector: #selector(LyricsLayerSurfaceTarget.tick(_:)))
+            let link = CADisplayLink(
+                target: LyricsLayerSurfaceTarget(view: self), selector: #selector(LyricsLayerSurfaceTarget.tick(_:)))
             link.preferredFrameRateRange = CAFrameRateRange(minimum: 80, maximum: 120, preferred: 120)
             link.add(to: .main, forMode: .common)
             self.link = link
@@ -379,11 +384,14 @@ final class LyricsLayerSurfaceView: UIView {
                 ),
                 opacity: Float(appearance.opacity) * reveal.opacity * (wave?.opacity ?? 1), blur: appearance.blur,
                 isCurrent: scene.isCurrent(at: key.row), time: time
-            ) { drewSweep = true }
+            ) {
+                drewSweep = true
+            }
         }
         // One row's copies per frame, none in a frame that drew the sweep's stills. While lines move only a shown,
         // blurred row with no copies at all gets them, since it uses the static fallback blur meanwhile.
-        if !drewSweep, let next = due.filter({ !linesAreMoving || $0.isUrgent }).min(by: { $0.distance < $1.distance }) {
+        if !drewSweep, let next = due.filter({ !linesAreMoving || $0.isUrgent }).min(by: { $0.distance < $1.distance })
+        {
             next.view.prepareCopies()
         }
         // An entrance plays on the display link even while the stage is otherwise still.
@@ -436,7 +444,10 @@ private final class LyricsLayerSurfaceTarget: NSObject {
     init(view: LyricsLayerSurfaceView) { self.view = view }
 
     @objc func tick(_ link: CADisplayLink) {
-        guard let view else { link.invalidate(); return }
+        guard let view else {
+            link.invalidate()
+            return
+        }
         view.advanceFrame(link)
         view.tick()
     }
@@ -528,7 +539,8 @@ private final class LyricsLayerPartView: UIView {
         let radius = min(CGFloat(Self.levels) * Self.blurStep, max(0, initialBlur))
         let fallbackBlur = LyricsLayerFallbackBlurState(radius: radius > Self.blurStep * 0.04 ? radius : 0)
         self.fallbackBlur = fallbackBlur
-        host = UIHostingController(rootView: AnyView(LyricsLayerFallbackBlur(content: liveContent, state: fallbackBlur)))
+        host = UIHostingController(
+            rootView: AnyView(LyricsLayerFallbackBlur(content: liveContent, state: fallbackBlur)))
         host.sizingOptions = .intrinsicContentSize
         host.safeAreaRegions = []
         super.init(frame: .zero)
@@ -555,7 +567,9 @@ private final class LyricsLayerPartView: UIView {
     }
 
     /// The row's entrance this frame, played from the stage's plan with the same curves SwiftUI used.
-    func reveal(_ plan: LyricsRevealPlan?, at time: CFTimeInterval) -> (opacity: Float, offset: CGFloat, isAnimating: Bool) {
+    func reveal(
+        _ plan: LyricsRevealPlan?, at time: CFTimeInterval
+    ) -> (opacity: Float, offset: CGFloat, isAnimating: Bool) {
         guard let plan else { return (1, 0, false) }
         let target: (opacity: Float, offset: CGFloat) = (plan.isShown ? 1 : 0, plan.offset)
         if plan != revealPlan {
@@ -688,9 +702,11 @@ private final class LyricsLayerPartView: UIView {
         // always was: the stand-in blur would hold it blurred and then let go in one frame.
         #if DEBUG
         if LyricsBlurDump.tracesBlur, isCurrent, blurSteps > 0.04 {
-            print(String(format: "BLURTRACE current t=%.3f steps=%.2f copies=%d size=%.0fx%.0f sweep=%.2f",
-                         PlaybackTimingAnchor.currentHostTime, blurSteps, hasCopies ? 1 : 0, bounds.width, bounds.height,
-                         sweep.visibility))
+            print(
+                String(
+                    format: "BLURTRACE current t=%.3f steps=%.2f copies=%d size=%.0fx%.0f sweep=%.2f",
+                    PlaybackTimingAnchor.currentHostTime, blurSteps, hasCopies ? 1 : 0, bounds.width, bounds.height,
+                    sweep.visibility))
         }
         #endif
         if isCurrent, !hasCopies { blurSteps = 0 }
@@ -724,9 +740,11 @@ private final class LyricsLayerPartView: UIView {
         let fraction = Float(blurSteps - CGFloat(lower))
         #if DEBUG
         if LyricsBlurDump.tracesBlur, wantsBlur {
-            print(String(format: "BLURTRACE t=%.3f y=%.0f steps=%.2f ready=%d current=%d count=%d sweep=%.2f",
-                         PlaybackTimingAnchor.currentHostTime, layer.position.y, blurSteps, ready ? 1 : 0,
-                         blurredAreCurrent ? 1 : 0, blurred.count, sweepVisibility))
+            print(
+                String(
+                    format: "BLURTRACE t=%.3f y=%.0f steps=%.2f ready=%d current=%d count=%d sweep=%.2f",
+                    PlaybackTimingAnchor.currentHostTime, layer.position.y, blurSteps, ready ? 1 : 0,
+                    blurredAreCurrent ? 1 : 0, blurred.count, sweepVisibility))
         }
         #endif
         let sharpWeight: Float = !ready ? 1 : (lower == 0 ? 1 - fraction : 0)
@@ -735,10 +753,15 @@ private final class LyricsLayerPartView: UIView {
         if !sweep.layer.isHidden { sweep.layer.opacity = sharpWeight * sweepVisibility }
         for (index, layer) in blurred.enumerated() {
             let level = index + 1
-            if !ready { layer.opacity = 0 }
-            else if level == lower { layer.opacity = 1 - fraction }
-            else if level == lower + 1 { layer.opacity = fraction }
-            else { layer.opacity = 0 }
+            if !ready {
+                layer.opacity = 0
+            } else if level == lower {
+                layer.opacity = 1 - fraction
+            } else if level == lower + 1 {
+                layer.opacity = fraction
+            } else {
+                layer.opacity = 0
+            }
         }
         // Start at the requested amount and hold it until copies exist or the row becomes sharp. Only these
         // transitions update SwiftUI; moving rows continue to blend their cached Core Animation images.
@@ -806,10 +829,12 @@ private final class LyricsLayerPartView: UIView {
     /// The unblurred row drawn off screen at 1×, or nil when that comes out empty.
     private func renderedRow() -> (image: CGImage, scale: CGFloat)? {
         let style: ColorScheme = traitCollection.userInterfaceStyle == .dark ? .dark : .light
-        let renderer = ImageRenderer(content: snapshotContent
-            .environment(\.colorScheme, style)
-            .environment(\.dynamicTypeSize, DynamicTypeSize(traitCollection.preferredContentSizeCategory) ?? .large)
-            .frame(width: bounds.width, height: bounds.height, alignment: .topLeading))
+        let renderer = ImageRenderer(
+            content:
+                snapshotContent
+                .environment(\.colorScheme, style)
+                .environment(\.dynamicTypeSize, DynamicTypeSize(traitCollection.preferredContentSizeCategory) ?? .large)
+                .frame(width: bounds.width, height: bounds.height, alignment: .topLeading))
         // The copies are blurred at 1× anyway, so the row is drawn at 1×: a ninth of the pixels of a 3× render, which
         // cost 10–20 ms of main thread per row on the simulator.
         renderer.scale = 1
@@ -876,12 +901,17 @@ enum LyricsBlurDump {
 
     static func write(_ source: CGImage, _ copies: [CGImage]) {
         guard isEnabled else { return }
-        let index = lock.withLock { count += 1; return count }
+        let index = lock.withLock {
+            count += 1
+            return count
+        }
         let folder = FileManager.default.temporaryDirectory.appending(path: "LyricBlur", directoryHint: .isDirectory)
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         for (name, image) in [("source", source)] + copies.enumerated().map { ("blur\($0.offset + 1)", $0.element) } {
             let url = folder.appending(path: String(format: "%03d-%@.png", index, name))
-            guard let destination = CGImageDestinationCreateWithURL(url as CFURL, UTType.png.identifier as CFString, 1, nil)
+            guard
+                let destination = CGImageDestinationCreateWithURL(
+                    url as CFURL, UTType.png.identifier as CFString, 1, nil)
             else { continue }
             CGImageDestinationAddImage(destination, image, nil)
             CGImageDestinationFinalize(destination)

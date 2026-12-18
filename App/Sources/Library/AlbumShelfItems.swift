@@ -1,5 +1,5 @@
-import SongbirdModels
 import Foundation
+import SongbirdModels
 
 /// Something on an album page's "Featured on" shelf. Plain Jellyfin lists the listener's playlists;
 /// allstarr adds the Made for you mixes and synced playlists that hold songs from the album.
@@ -40,8 +40,10 @@ enum AlbumFeature: Identifiable, Hashable, Sendable {
                 let id = appearance.playlistId ?? appearance.id
                 guard playlistIDs.insert(id).inserted else { continue }
                 // Songbird's own copy carries the playlist's real length for its page.
-                let playlist = scanned[id]
-                    ?? PlaylistSummary(id: id, name: appearance.title, songCount: 0, duration: 0, artworkURL: appearance.coverURL)
+                let playlist =
+                    scanned[id]
+                    ?? PlaylistSummary(
+                        id: id, name: appearance.title, songCount: 0, duration: 0, artworkURL: appearance.coverURL)
                 features.append(.playlist(PlaylistAppearance(playlist: playlist, songCount: appearance.songCount)))
             }
         }
@@ -50,7 +52,9 @@ enum AlbumFeature: Identifiable, Hashable, Sendable {
         }
         // Ties keep allstarr's order (mixes before playlists), then Songbird's.
         return features.enumerated().sorted { left, right in
-            if left.element.songCount != right.element.songCount { return left.element.songCount > right.element.songCount }
+            if left.element.songCount != right.element.songCount {
+                return left.element.songCount > right.element.songCount
+            }
             return left.offset < right.offset
         }.map(\.element)
     }
@@ -70,7 +74,9 @@ enum AlbumSuggestion: Identifiable, Hashable, Sendable {
     }
 
     /// allstarr's picks first, then the library's similar albums it didn't pick. Neither repeats this album.
-    static func merged(_ picks: [AllstarrSimilarAlbum], library: [AlbumSummary], excluding albumId: String) -> [AlbumSuggestion] {
+    static func merged(
+        _ picks: [AllstarrSimilarAlbum], library: [AlbumSummary], excluding albumId: String
+    ) -> [AlbumSuggestion] {
         var seen: Set<String> = [albumId]
         var suggestions: [AlbumSuggestion] = []
         for pick in picks where seen.insert(pick.id).inserted {

@@ -1,7 +1,7 @@
-import SongbirdModels
 import DesignSystem
 import Player
 import ServerKit
+import SongbirdModels
 import SwiftUI
 
 struct AlbumTrackRow: View {
@@ -75,10 +75,13 @@ struct AlbumTrackRow: View {
                         SongTitleExplicitMark(itemId: track.id, isExplicit: track.isExplicit)
                     }
                     HStack(alignment: .firstTextBaseline, spacing: 5) {
-                        Text(SongRowFormatting.subtitle(
-                            AlbumFormatting.trackSubtitle(featuring: track.featuring, playCount: track.withAllstarrPlayCount(factsStore).playCount),
-                            duration: track.track.duration
-                        ))
+                        Text(
+                            SongRowFormatting.subtitle(
+                                AlbumFormatting.trackSubtitle(
+                                    featuring: track.featuring,
+                                    playCount: track.withAllstarrPlayCount(factsStore).playCount),
+                                duration: track.track.duration
+                            ))
                         if isDownloaded {
                             Image(systemName: "arrow.down.circle.fill")
                                 .font(.footnote)
@@ -110,10 +113,15 @@ struct AlbumTrackRow: View {
     }
 
     private func accessibilityLabel(isPlaying: Bool) -> String {
-        var parts = [String(localized: "Track \(number.formatted(.number.grouping(.never)))"), MediaTitleFormatting.song(track.track.title)]
+        var parts = [
+            String(localized: "Track \(number.formatted(.number.grouping(.never)))"),
+            MediaTitleFormatting.song(track.track.title),
+        ]
         if track.isExplicit == true { parts.append(String(localized: "Explicit")) }
         if isCurrent { parts.append(isPlaying ? String(localized: "Now playing") : String(localized: "Paused")) }
-        parts.append(AlbumFormatting.trackSubtitle(featuring: track.featuring, playCount: track.withAllstarrPlayCount(factsStore).playCount))
+        parts.append(
+            AlbumFormatting.trackSubtitle(
+                featuring: track.featuring, playCount: track.withAllstarrPlayCount(factsStore).playCount))
         if track.track.duration != nil { parts.append(AlbumFormatting.trackDuration(track.track.duration)) }
         return parts.joined(separator: ", ")
     }
@@ -130,7 +138,8 @@ private struct AlbumPlayingIndicator: View {
                 let time = date.timeIntervalSinceReferenceDate
                 let restingHeights = [0.7, 1.0, 0.5]
                 for index in 0..<3 {
-                    let fraction = playing
+                    let fraction =
+                        playing
                         ? 0.3 + 0.7 * (sin(time * 5 + Double(index) * 2) + 1) / 2
                         : restingHeights[index]
                     let height = size.height * fraction

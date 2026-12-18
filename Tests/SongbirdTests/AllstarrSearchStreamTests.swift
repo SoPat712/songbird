@@ -1,7 +1,7 @@
 import AllstarrAPI
-import SongbirdModels
 import Foundation
 import ServerKit
+import SongbirdModels
 import Testing
 
 @Suite(.patientLimit)
@@ -34,7 +34,8 @@ struct AllstarrSearchStreamTests {
         }
         await probe.waitFor(libraries: 1, requests: 2)
         let first = #"{"revision":1,"items":[\#(Self.artist("one"))],"future":{"ignored":true}}"# + "\n"
-        let second = Data((#"{"revision":2,"items":[{"album":{"id":"alb_2","title":"Møon","aliases":["ext-two"]}}]}"# + "\r\n").utf8)
+        let second = Data(
+            (#"{"revision":2,"items":[{"album":{"id":"alb_2","title":"Møon","aliases":["ext-two"]}}]}"# + "\r\n").utf8)
         let split = try #require(second.firstIndex(of: 0xC3)) + 1
         chunks.continuation.yield(Data(first.utf8) + second.prefix(split))
         await probe.waitFor(snapshots: 1)
@@ -43,7 +44,8 @@ struct AllstarrSearchStreamTests {
         chunks.continuation.yield(Data(second.dropFirst(split)))
         await probe.waitFor(snapshots: 2)
         // A done snapshot finishes immediately even if the socket is still open and has unread bytes.
-        chunks.continuation.yield(Data("{\"revision\":3,\"done\":true,\"late\":[\"slow\"],\"future\":1}\ninvalid after done\n".utf8))
+        chunks.continuation.yield(
+            Data("{\"revision\":3,\"done\":true,\"late\":[\"slow\"],\"future\":1}\ninvalid after done\n".utf8))
         await task.value
 
         let snapshots = await probe.snapshots
@@ -57,8 +59,10 @@ struct AllstarrSearchStreamTests {
         let streamed = SearchHit.artist(ArtistSummary(id: "ext-artist", name: "Moon"))
         let results = SearchResults(top: library, merged: [library, streamed])
         let address = try #require(URL(string: "https://music.example"))
-        let allstarr = JellyfinConnection(baseURL: address, authorization: "token", deviceId: "device", userId: "user", isAllstarr: true)
-        let plain = JellyfinConnection(baseURL: address, authorization: "token", deviceId: "device", userId: "user", isAllstarr: false)
+        let allstarr = JellyfinConnection(
+            baseURL: address, authorization: "token", deviceId: "device", userId: "user", isAllstarr: true)
+        let plain = JellyfinConnection(
+            baseURL: address, authorization: "token", deviceId: "device", userId: "user", isAllstarr: false)
 
         #expect(SearchResultSource.library(connection: plain, capabilities: Self.libraryCapabilities) == nil)
         #expect(SearchResultSource.library(connection: allstarr, capabilities: Self.capabilities) == nil)
@@ -67,8 +71,12 @@ struct AllstarrSearchStreamTests {
         #expect(labeled.merged == results.merged)
         #expect(labeled.sources == ["artist-library": SearchResultSource(id: "jellyfin", name: "Jellyfin")])
         // A source the server already gave is kept.
-        let attributed = SearchResults(top: nil, merged: [library], sources: ["artist-library": SearchResultSource(id: "other")])
-        #expect(attributed.labelingLibrary(SearchResultSource(id: "jellyfin")).sources == ["artist-library": SearchResultSource(id: "other")])
+        let attributed = SearchResults(
+            top: nil, merged: [library], sources: ["artist-library": SearchResultSource(id: "other")])
+        #expect(
+            attributed.labelingLibrary(SearchResultSource(id: "jellyfin")).sources == [
+                "artist-library": SearchResultSource(id: "other")
+            ])
     }
 
     /// The library's answer stands until the services' first snapshot replaces it: its rows once each, its own
@@ -79,9 +87,11 @@ struct AllstarrSearchStreamTests {
         var state = SearchStreamResults(requestID: request)
         let library = Self.song("library")
         let other = Self.song("other")
-        let answer = SearchResults(top: library, merged: [library, other, library], sources: [
-            library.id: SearchResultSource(id: "jellyfin"),
-        ])
+        let answer = SearchResults(
+            top: library, merged: [library, other, library],
+            sources: [
+                library.id: SearchResultSource(id: "jellyfin")
+            ])
         let accepted = state.receive(.library(librarySucceeded ? answer : nil), requestID: request)
         let acceptedStale = state.receive(.library(answer), requestID: UUID())
         #expect(accepted && !acceptedStale)
@@ -106,7 +116,8 @@ struct AllstarrSearchStreamTests {
         let requests = await probe.requests
         #expect(requests.count == 1)
         #expect(requests.first?.url?.path(percentEncoded: false) == "/Items")
-        let query = requests.first?.url.flatMap { URLComponents(url: $0, resolvingAgainstBaseURL: false)?.queryItems } ?? []
+        let query =
+            requests.first?.url.flatMap { URLComponents(url: $0, resolvingAgainstBaseURL: false)?.queryItems } ?? []
         #expect(query.contains(URLQueryItem(name: "allstarrScope", value: "library")))
         #expect(await probe.finished == 0)
     }
@@ -119,8 +130,10 @@ struct AllstarrSearchStreamTests {
             return (try streamTestHTTPResponse(request), Data(#"{"Items":[]}"#.utf8))
         }
         defer { withExtendedLifetime(server) {} }
-        await AllstarrSearchStream(connection: streamTestConnection(server, isAllstarr: isAllstarr), session: server.session)
-            .search("moon", capabilities: nil) { await probe.receive($0) }
+        await AllstarrSearchStream(
+            connection: streamTestConnection(server, isAllstarr: isAllstarr), session: server.session
+        )
+        .search("moon", capabilities: nil) { await probe.receive($0) }
 
         let requests = await probe.requests
         #expect(requests.count == 1)
@@ -174,7 +187,8 @@ struct AllstarrSearchStreamTests {
         }
         defer { withExtendedLifetime(server) {} }
         let connection = JellyfinConnection(
-            baseURL: server.address.appending(path: "music"), authorization: "search-token", deviceId: "device", userId: "user",
+            baseURL: server.address.appending(path: "music"), authorization: "search-token", deviceId: "device",
+            userId: "user",
             isAllstarr: true, musicLibraryIds: ["first", "second"]
         )
         let library = JellyfinLibrary(connection: connection)
@@ -220,7 +234,10 @@ struct AllstarrSearchStreamTests {
         let probe = SearchStreamProbe()
         let server = ServerTestSession { request in
             if request.url?.path(percentEncoded: false) == "/Items" {
-                return (try streamTestHTTPResponse(request), Data(#"{"Items":[{"Id":"library","Type":"Audio","Name":"Moon"}]}"#.utf8))
+                return (
+                    try streamTestHTTPResponse(request),
+                    Data(#"{"Items":[{"Id":"library","Type":"Audio","Name":"Moon"}]}"#.utf8)
+                )
             }
             return (try streamTestHTTPResponse(request, contentType: "application/x-ndjson"), Data("invalid\n".utf8))
         }
@@ -262,8 +279,10 @@ struct AllstarrSearchStreamTests {
             chunks.continuation.finish()
             withExtendedLifetime(server) {}
         }
-        await AllstarrSearchStream(connection: streamTestConnection(server), session: server.session, streamDuration: .milliseconds(50))
-            .search("moon", capabilities: Self.capabilities) { await probe.receive($0) }
+        await AllstarrSearchStream(
+            connection: streamTestConnection(server), session: server.session, streamDuration: .milliseconds(50)
+        )
+        .search("moon", capabilities: Self.capabilities) { await probe.receive($0) }
 
         #expect(await probe.finished == 1)
         #expect(await probe.snapshots.isEmpty)
@@ -308,12 +327,15 @@ struct AllstarrSearchStreamTests {
                 let id = term == "old" ? "old" : "new"
                 return try streamTestReply(request, body: #"{"Items":[{"Id":"\#(id)","Type":"Audio","Name":"Moon"}]}"#)
             }
-            return try streamTestReply(request, body: #"{"revision":1,"done":true}"# + "\n", contentType: "application/x-ndjson")
+            return try streamTestReply(
+                request, body: #"{"revision":1,"done":true}"# + "\n", contentType: "application/x-ndjson")
         }
         let search = AllstarrSearchStream(connection: streamTestConnection(server), session: server.session)
         let oldID = UUID()
         await probe.begin(oldID)
-        let old = Task { await search.search("old", capabilities: Self.capabilities) { await probe.receive($0, requestID: oldID) } }
+        let old = Task {
+            await search.search("old", capabilities: Self.capabilities) { await probe.receive($0, requestID: oldID) }
+        }
         defer {
             old.cancel()
             withExtendedLifetime(server) {}
@@ -330,7 +352,8 @@ struct AllstarrSearchStreamTests {
         #expect(await probe.rejected >= 1)
     }
 
-    private static let capabilities = AllstarrCapabilities(serverVersion: "test", apiVersion: 2, features: ["search": true])
+    private static let capabilities = AllstarrCapabilities(
+        serverVersion: "test", apiVersion: 2, features: ["search": true])
     private static let libraryCapabilities = AllstarrCapabilities(
         serverVersion: "test", apiVersion: 2, features: ["search": true],
         library: .init(id: "jellyfin", name: "Jellyfin", iconUrl: "/allstarr/v1/providers/jellyfin/icon", glyphUrl: nil)
@@ -354,7 +377,8 @@ private actor SearchStreamProbe {
     private(set) var finished = 0
     private(set) var state: SearchStreamResults?
     private(set) var rejected = 0
-    private var waiters: [(libraries: Int, snapshots: Int, requests: Int, continuation: CheckedContinuation<Void, Never>)] = []
+    private var waiters:
+        [(libraries: Int, snapshots: Int, requests: Int, continuation: CheckedContinuation<Void, Never>)] = []
 
     func record(_ request: URLRequest) {
         requests.append(request)
@@ -384,7 +408,8 @@ private actor SearchStreamProbe {
     private func resumeWaiters() {
         waiters.removeAll { waiter in
             guard libraryResults.count + libraryFailures >= waiter.libraries,
-                  snapshots.count >= waiter.snapshots, requests.count >= waiter.requests else { return false }
+                snapshots.count >= waiter.snapshots, requests.count >= waiter.requests
+            else { return false }
             waiter.continuation.resume()
             return true
         }
@@ -410,7 +435,8 @@ private actor SearchStreamGate {
 
 private func streamTestConnection(_ server: ServerTestSession, isAllstarr: Bool = true) -> JellyfinConnection {
     JellyfinConnection(
-        baseURL: server.address, authorization: "search-token", deviceId: "device", userId: "user", isAllstarr: isAllstarr
+        baseURL: server.address, authorization: "search-token", deviceId: "device", userId: "user",
+        isAllstarr: isAllstarr
     )
 }
 
@@ -418,14 +444,19 @@ private func streamTestHTTPResponse(
     _ request: URLRequest, status: Int = 200, contentType: String = "application/json"
 ) throws -> HTTPURLResponse {
     let url = try #require(request.url)
-    return try #require(HTTPURLResponse(url: url, statusCode: status, httpVersion: "HTTP/1.1", headerFields: ["Content-Type": contentType]))
+    return try #require(
+        HTTPURLResponse(
+            url: url, statusCode: status, httpVersion: "HTTP/1.1", headerFields: ["Content-Type": contentType]))
 }
 
 private func streamTestReply(
     _ request: URLRequest, body: String, contentType: String = "application/json"
 ) throws -> (HTTPURLResponse, AsyncThrowingStream<Data, any Error>) {
-    (try streamTestHTTPResponse(request, contentType: contentType), AsyncThrowingStream { continuation in
-        continuation.yield(Data(body.utf8))
-        continuation.finish()
-    })
+    (
+        try streamTestHTTPResponse(request, contentType: contentType),
+        AsyncThrowingStream { continuation in
+            continuation.yield(Data(body.utf8))
+            continuation.finish()
+        }
+    )
 }

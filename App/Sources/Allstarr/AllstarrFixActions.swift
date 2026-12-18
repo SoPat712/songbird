@@ -1,6 +1,6 @@
-import SongbirdModels
 import DesignSystem
 import ServerKit
+import SongbirdModels
 import SwiftUI
 
 enum AllstarrFixDestination: String, Identifiable {
@@ -18,8 +18,10 @@ enum AllstarrFixDestination: String, Identifiable {
 
     var title: String {
         switch self {
-        case .wrongSong: String(localized: "Wrong Song?", comment: "Action to choose a different recording of the current song.")
-        case .wrongLyrics: String(localized: "Wrong Lyrics?", comment: "Action to choose another lyrics version for the current song.")
+        case .wrongSong:
+            String(localized: "Wrong Song?", comment: "Action to choose a different recording of the current song.")
+        case .wrongLyrics:
+            String(localized: "Wrong Lyrics?", comment: "Action to choose another lyrics version for the current song.")
         case .report: String(localized: "Report", comment: "Action to report a problem with the current song.")
         }
     }
@@ -63,13 +65,15 @@ struct AllstarrFixActions: View {
 
     var body: some View {
         if let accounts {
-            let candidates: [AllstarrFixDestination] = presentation == .songDetails
+            let candidates: [AllstarrFixDestination] =
+                presentation == .songDetails
                 ? [.wrongLyrics, .report] : [.wrongSong, .wrongLyrics, .report]
             let destinations = candidates.filter {
-                ($0 != .wrongSong || canRematch) && AllstarrPresentation.supports(
-                    $0.feature, isAllstarr: accounts.currentConnection?.isAllstarr == true,
-                    capabilities: accounts.currentCapabilities
-                )
+                ($0 != .wrongSong || canRematch)
+                    && AllstarrPresentation.supports(
+                        $0.feature, isAllstarr: accounts.currentConnection?.isAllstarr == true,
+                        capabilities: accounts.currentCapabilities
+                    )
             }
             AllstarrFixButtons(
                 destinations: destinations, presentation: presentation, color: color, background: background
@@ -119,12 +123,15 @@ private struct AllstarrFixButtons: View {
             songDetailsButtons
         } else if !destinations.isEmpty {
             let fill = buttonFill
-            let layout = dynamicTypeSize.isAccessibilitySize
+            let layout =
+                dynamicTypeSize.isAccessibilitySize
                 ? AnyLayout(VStackLayout(spacing: isTile ? 8 : 6))
                 : AnyLayout(HStackLayout(spacing: isTile ? 8 : 6))
             layout {
                 ForEach(destinations) { destination in
-                    Button { select(destination) } label: {
+                    Button {
+                        select(destination)
+                    } label: {
                         VStack(spacing: 5) {
                             if isTile {
                                 icon(for: destination)
@@ -152,7 +159,8 @@ private struct AllstarrFixButtons: View {
                         .contentShape(.rect)
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel(destination == .report ? String(localized: "Report a Problem") : destination.title)
+                    .accessibilityLabel(
+                        destination == .report ? String(localized: "Report a Problem") : destination.title)
                 }
             }
             .fixedSize(horizontal: false, vertical: true)
@@ -163,13 +171,16 @@ private struct AllstarrFixButtons: View {
     private var songDetailsButtons: some View {
         if !destinations.isEmpty {
             GlassEffectContainer(spacing: 8) {
-                let layout = dynamicTypeSize.isAccessibilitySize
+                let layout =
+                    dynamicTypeSize.isAccessibilitySize
                     ? AnyLayout(VStackLayout(spacing: 8))
                     : AnyLayout(HStackLayout(spacing: 8))
                 layout {
                     ForEach(destinations) { destination in
                         let title = destination == .report ? String(localized: "Report a Problem") : destination.title
-                        Button { select(destination) } label: {
+                        Button {
+                            select(destination)
+                        } label: {
                             Text(title)
                                 .font(.system(size: actionSize, weight: .bold))
                                 .multilineTextAlignment(.center)
@@ -234,8 +245,7 @@ private struct AllstarrFixButtons: View {
         var upper = 1.0
         for _ in 0..<24 {
             let amount = (lower + upper) / 2
-            if contrast(adjusted(amount)) >= 4.5 { upper = amount }
-            else { lower = amount }
+            if contrast(adjusted(amount)) >= 4.5 { upper = amount } else { lower = amount }
         }
         let fill = adjusted(upper)
         return Color(.sRGB, red: fill[0], green: fill[1], blue: fill[2])
@@ -259,11 +269,12 @@ struct AllstarrFixSheet: View {
     var body: some View {
         Group {
             if let connection = accounts.currentConnection,
-               openedSource == nil || openedSource == source,
-               AllstarrPresentation.supports(
-                   destination.feature, isAllstarr: connection.isAllstarr,
-                   capabilities: accounts.currentCapabilities
-               ) {
+                openedSource == nil || openedSource == source,
+                AllstarrPresentation.supports(
+                    destination.feature, isAllstarr: connection.isAllstarr,
+                    capabilities: accounts.currentCapabilities
+                )
+            {
                 let service = AllstarrService(connection: connection, capabilities: accounts.currentCapabilities)
                 switch destination {
                 case .wrongSong:
@@ -280,8 +291,7 @@ struct AllstarrFixSheet: View {
         .presentationCornerRadius(22)
         .preferredColorScheme(.dark)
         .task(id: source) {
-            if let openedSource, openedSource != source { dismiss() }
-            else { openedSource = source }
+            if let openedSource, openedSource != source { dismiss() } else { openedSource = source }
         }
         .onChange(of: source) { dismiss() }
         .onChange(of: accounts.currentConnection?.isAllstarr) { dismiss() }
@@ -290,10 +300,12 @@ struct AllstarrFixSheet: View {
 
 @MainActor
 func allstarrRequestIsCurrent(_ source: ItemFactsConnectionID, accounts: AccountManager) -> Bool {
-    accounts.currentConnection?.isAllstarr == true && source == ItemFactsConnectionID(
-        accountId: accounts.currentAccountId, connection: accounts.currentConnection,
-        capabilities: accounts.currentCapabilities
-    )
+    accounts.currentConnection?.isAllstarr == true
+        && source
+            == ItemFactsConnectionID(
+                accountId: accounts.currentAccountId, connection: accounts.currentConnection,
+                capabilities: accounts.currentCapabilities
+            )
 }
 
 struct AllstarrPrimaryButtonStyle: ButtonStyle {
@@ -388,10 +400,13 @@ struct AllstarrFeedback: Identifiable {
 
 extension View {
     func allstarrFeedback(_ feedback: Binding<AllstarrFeedback?>) -> some View {
-        alert(feedback.wrappedValue?.title ?? "", isPresented: Binding(
-            get: { feedback.wrappedValue != nil },
-            set: { if !$0 { feedback.wrappedValue = nil } }
-        )) {
+        alert(
+            feedback.wrappedValue?.title ?? "",
+            isPresented: Binding(
+                get: { feedback.wrappedValue != nil },
+                set: { if !$0 { feedback.wrappedValue = nil } }
+            )
+        ) {
             Button("OK", role: .cancel) { feedback.wrappedValue = nil }
         } message: {
             Text(feedback.wrappedValue?.message ?? "")
@@ -423,26 +438,32 @@ private struct AllstarrFixActionsPreview: View {
 }
 
 #Preview("Fix actions · Dark artwork") {
-    AllstarrFixActionsPreview(palette: ArtworkPalette(
-        background: Color(red: 0.29, green: 0.06, blue: 0.14),
-        primaryText: .white, secondaryText: .white.opacity(0.7), isDark: true
-    ))
+    AllstarrFixActionsPreview(
+        palette: ArtworkPalette(
+            background: Color(red: 0.29, green: 0.06, blue: 0.14),
+            primaryText: .white, secondaryText: .white.opacity(0.7), isDark: true
+        )
+    )
     .preferredColorScheme(.dark)
 }
 
 #Preview("Fix actions · Light artwork") {
-    AllstarrFixActionsPreview(palette: ArtworkPalette(
-        background: Color(red: 0.78, green: 0.88, blue: 0.74),
-        primaryText: Color(white: 0.05), secondaryText: .black.opacity(0.6), isDark: false
-    ))
+    AllstarrFixActionsPreview(
+        palette: ArtworkPalette(
+            background: Color(red: 0.78, green: 0.88, blue: 0.74),
+            primaryText: Color(white: 0.05), secondaryText: .black.opacity(0.6), isDark: false
+        )
+    )
     .preferredColorScheme(.light)
 }
 
 #Preview("Fix actions · Accessibility") {
-    AllstarrFixActionsPreview(palette: ArtworkPalette(
-        background: Color(red: 0.29, green: 0.06, blue: 0.14),
-        primaryText: .white, secondaryText: .white.opacity(0.7), isDark: true
-    ))
+    AllstarrFixActionsPreview(
+        palette: ArtworkPalette(
+            background: Color(red: 0.29, green: 0.06, blue: 0.14),
+            primaryText: .white, secondaryText: .white.opacity(0.7), isDark: true
+        )
+    )
     .preferredColorScheme(.dark)
     .dynamicTypeSize(.accessibility5)
 }

@@ -19,8 +19,11 @@ struct DebugKaraokeScreen: View {
                 Section {
                     Text(model.title)
                     LabeledContent("Model", value: model.modelState.rawValue)
-                    LabeledContent("Separation ahead", value: model.ahead.formatted(.number.precision(.fractionLength(2))) + " s")
-                    LabeledContent("Position", value: (model.player?.position ?? 0).formatted(.number.precision(.fractionLength(1))) + " s")
+                    LabeledContent(
+                        "Separation ahead", value: model.ahead.formatted(.number.precision(.fractionLength(2))) + " s")
+                    LabeledContent(
+                        "Position",
+                        value: (model.player?.position ?? 0).formatted(.number.precision(.fractionLength(1))) + " s")
                     if let error = model.error { Text(error).foregroundStyle(.secondary) }
                 }
                 Section {
@@ -88,10 +91,11 @@ private final class DebugKaraokeModel {
             #endif
             let audio = AudioPlayer(resolver: fixture, sources: fixture.sources)
             audio.onKaraokeSegment = { segment in
-                print(String(
-                    format: "KARAOKE state=%@ ahead=%.3f segment=%.1f", locale: Locale(identifier: "en_US_POSIX"),
-                    segment.state.rawValue, segment.ahead, segment.milliseconds
-                ))
+                print(
+                    String(
+                        format: "KARAOKE state=%@ ahead=%.3f segment=%.1f", locale: Locale(identifier: "en_US_POSIX"),
+                        segment.state.rawValue, segment.ahead, segment.milliseconds
+                    ))
             }
             player = audio
             title = fixture.url?.lastPathComponent ?? "60 s synthetic stereo"
@@ -99,14 +103,17 @@ private final class DebugKaraokeModel {
             compiling = true
             defer { compiling = false }
             let compiled = try await Task.detached(priority: .utility) {
-                let documents = try FileManager.default.url(for: .documentDirectory, in: .userDomainMask, appropriateFor: nil, create: false)
+                let documents = try FileManager.default.url(
+                    for: .documentDirectory, in: .userDomainMask, appropriateFor: nil, create: false)
                 return try DebugStemsModel.compiledURL(from: DebugStemsModel.sourceURL(in: documents)).url
             }.value
             try Task.checkCancellation()
             audio.setKaraokeModel(at: compiled, computeUnits: .cpuAndGPU)
             audio.warmUpKaraokeModel()
             audio.karaoke = levels
-            audio.load(PlayableTrack(id: "karaoke-fixture", title: title, artist: "Local fixture", duration: fixture.duration), next: nil)
+            audio.load(
+                PlayableTrack(id: "karaoke-fixture", title: title, artist: "Local fixture", duration: fixture.duration),
+                next: nil)
         } catch is CancellationError {
             stop()
         } catch {
@@ -143,8 +150,7 @@ private final class DebugKaraokeModel {
             let seconds = Double(elapsed.seconds) + Double(elapsed.attoseconds) / 1e18
             let phase = seconds.truncatingRemainder(dividingBy: 4) / 4
             setLevel(Float(abs(2 * phase - 1)), stem: .vocals)
-            do { try await Task.sleep(for: .milliseconds(50)) }
-            catch { return }
+            do { try await Task.sleep(for: .milliseconds(50)) } catch { return }
         }
     }
 
@@ -161,9 +167,12 @@ private struct DebugKaraokeFixture: StreamResolving {
     let duration: TimeInterval
 
     static func locate() throws -> Self {
-        let documents = try FileManager.default.url(for: .documentDirectory, in: .userDomainMask, appropriateFor: nil, create: false)
+        let documents = try FileManager.default.url(
+            for: .documentDirectory, in: .userDomainMask, appropriateFor: nil, create: false)
         let directory = documents.appending(path: "Stems", directoryHint: .isDirectory)
-        let files = (try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: [.isRegularFileKey])) ?? []
+        let files =
+            (try? FileManager.default.contentsOfDirectory(
+                at: directory, includingPropertiesForKeys: [.isRegularFileKey])) ?? []
         let url = files.sorted { $0.lastPathComponent < $1.lastPathComponent }.first {
             $0.deletingPathExtension().lastPathComponent == "karaoke-test"
                 && (try? $0.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true
@@ -244,7 +253,8 @@ private final class DebugKaraokeSignal: PCMSource, @unchecked Sendable {
         let count = Int(min(Int64(maxFrames), 60 * 44_100 - frame))
         guard count > 0 else { return nil }
         guard let buffer = AVAudioPCMBuffer(pcmFormat: processingFormat, frameCapacity: AVAudioFrameCount(count)),
-              let channels = buffer.floatChannelData else { throw POSIXError(.ENOMEM) }
+            let channels = buffer.floatChannelData
+        else { throw POSIXError(.ENOMEM) }
         buffer.frameLength = AVAudioFrameCount(count)
         for index in 0..<count {
             let phase = 2 * Double.pi * Double(frame + Int64(index)) / 44_100

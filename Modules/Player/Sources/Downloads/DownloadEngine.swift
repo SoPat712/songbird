@@ -1,9 +1,9 @@
-import SongbirdModels
 import CryptoKit
 import Foundation
 import Persistence
 import PlaybackEngine
 import ServerKit
+import SongbirdModels
 
 /// Why an account can't stream right now.
 enum DownloadOfflineReason: Sendable {
@@ -148,7 +148,8 @@ actor DownloadEngine {
                 collections[id] = try database.downloadCollections(accountId: id)
             }
             if let accountId {
-                settings = try database.setting(DownloadSettings.self, forKey: "downloads", accountId: accountId, defaultValue: DownloadSettings())
+                settings = try database.setting(
+                    DownloadSettings.self, forKey: "downloads", accountId: accountId, defaultValue: DownloadSettings())
             }
             let transport = try self.transport ?? BackgroundDownloadTransport(directory: directory)
             self.transport = transport
@@ -163,8 +164,9 @@ actor DownloadEngine {
             var changed: Set<Key> = []
             for id in restored {
                 let key = Key(accountId: id.accountId, itemId: id.itemId)
-                if let record = records[key], (record.state == "downloading" || record.state == "queued"),
-                   record.taskId == nil || record.taskId == id.attempt {
+                if let record = records[key], record.state == "downloading" || record.state == "queued",
+                    record.taskId == nil || record.taskId == id.attempt
+                {
                     active.insert(id)
                     attemptStartBytes[key] = record.bytes
                     attemptReceivedBytes[key] = record.bytes
@@ -212,7 +214,10 @@ actor DownloadEngine {
         configuration = token
         await start()
         guard token == configuration else { return }
-        guard let database else { await publish(); return }
+        guard let database else {
+            await publish()
+            return
+        }
         changingAccount = token
         let withdrawing = active.filter { $0.accountId != accountId }
         for id in withdrawing {
@@ -237,11 +242,17 @@ actor DownloadEngine {
                 }
             }
         }
-        guard token == configuration else { await pump(); return }
+        guard token == configuration else {
+            await pump()
+            return
+        }
         if let accountId, let connection {
             await transport?.setSecurityPolicy(connection.securityPolicy, for: accountId)
         }
-        guard token == configuration else { await pump(); return }
+        guard token == configuration else {
+            await pump()
+            return
+        }
         changingAccount = nil
         if self.accountId != accountId || self.connection?.baseURL != connection?.baseURL {
             serverReachable = connection != nil
@@ -251,7 +262,8 @@ actor DownloadEngine {
         self.connection = connection
         do {
             if let accountId {
-                settings = try database.setting(DownloadSettings.self, forKey: "downloads", accountId: accountId, defaultValue: DownloadSettings())
+                settings = try database.setting(
+                    DownloadSettings.self, forKey: "downloads", accountId: accountId, defaultValue: DownloadSettings())
                 collections[accountId] = try database.downloadCollections(accountId: accountId)
                 if let connection {
                     try database.setSetting(connection.baseURL, forKey: "downloadServer.\(accountId.uuidString)")
@@ -288,19 +300,23 @@ actor DownloadEngine {
         guard let connection else { return id }
         // A resolver snapshot from an old account must never borrow the new account's files.
         guard let account = try? database.accounts().first(where: { $0.id == id }),
-              account.userId == connection.userId,
-              account.addresses.contains(where: {
-                  $0.standardized.absoluteString.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
-                      == connection.baseURL.standardized.absoluteString.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
-              }) else { return nil }
+            account.userId == connection.userId,
+            account.addresses.contains(where: {
+                $0.standardized.absoluteString.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+                    == connection.baseURL.standardized.absoluteString.trimmingCharacters(
+                        in: CharacterSet(charactersIn: "/"))
+            })
+        else { return nil }
         return id
     }
 
     func backgroundConnection(deviceName: String, version: String) async -> (UUID, MusicAccountConnection)? {
         await start()
         guard let database, let id = try? database.currentAccountId,
-              let account = try? database.accounts().first(where: { $0.id == id }) else { return nil }
-        let identity = ClientIdentity(version: version, deviceName: deviceName, deviceId: ClientIdentity.persistentDeviceId())
+            let account = try? database.accounts().first(where: { $0.id == id })
+        else { return nil }
+        let identity = ClientIdentity(
+            version: version, deviceName: deviceName, deviceId: ClientIdentity.persistentDeviceId())
         let manager = await MainActor.run {
             AccountManager(
                 database: database, tokens: KeychainTokenStore(), identity: identity,
@@ -310,14 +326,16 @@ actor DownloadEngine {
         await manager.load(waitForCapabilityRefresh: false)
         return await MainActor.run {
             guard manager.currentAccountId == id, manager.currentAccount?.id == account.id,
-                  let connection = manager.musicConnection(for: id) else { return nil }
+                let connection = manager.musicConnection(for: id)
+            else { return nil }
             return (id, connection)
         }
     }
 
     func update(settings: DownloadSettings, for accountId: UUID) async {
         guard let database else { return }
-        let changesCellularPolicy = self.accountId == accountId && self.settings.allowsCellular != settings.allowsCellular
+        let changesCellularPolicy =
+            self.accountId == accountId && self.settings.allowsCellular != settings.allowsCellular
         do {
             try database.setSetting(settings, forKey: settingsKey(accountId))
             if self.accountId == accountId { self.settings = settings }
@@ -370,13 +388,16 @@ actor DownloadEngine {
     /// `announces` is false for all but the last of many collections queued in a row (a whole library, album by
     /// album), so the screens are told and the transfers started once, not hundreds of times.
     func enqueue(
-        _ tracks: [PlayableTrack], collection: DownloadCollectionRecord, quality: DownloadQuality, announces: Bool = true
+        _ tracks: [PlayableTrack], collection: DownloadCollectionRecord, quality: DownloadQuality,
+        announces: Bool = true
     ) async {
         await start()
         guard let database else { return }
         do {
             var collection = collection
-            let previous = collections[collection.accountId]?.first(where: { $0.id == collection.id && $0.kind == collection.kind })
+            let previous = collections[collection.accountId]?.first(where: {
+                $0.id == collection.id && $0.kind == collection.kind
+            })
             if let previous {
                 collection.addedAt = previous.addedAt
                 if collection.kind != "playlist" {
@@ -418,7 +439,8 @@ actor DownloadEngine {
             collections[collection.accountId] = list
             if collection.kind == "playlist", let previous {
                 let retained = Set(collection.itemIds)
-                try await removeUnreferencedFiles(accountId: collection.accountId, itemIds: previous.itemIds.filter { !retained.contains($0) })
+                try await removeUnreferencedFiles(
+                    accountId: collection.accountId, itemIds: previous.itemIds.filter { !retained.contains($0) })
             }
             errorMessage = nil
         } catch {
@@ -430,10 +452,13 @@ actor DownloadEngine {
     }
 
     func refreshCollections(accountId: UUID, connection: JellyfinConnection, settings: DownloadSettings) async {
-        await refreshCollections(accountId: accountId, musicConnection: MusicAccountConnection(connection), settings: settings)
+        await refreshCollections(
+            accountId: accountId, musicConnection: MusicAccountConnection(connection), settings: settings)
     }
 
-    func refreshCollections(accountId: UUID, musicConnection connection: MusicAccountConnection, settings: DownloadSettings) async {
+    func refreshCollections(
+        accountId: UUID, musicConnection connection: MusicAccountConnection, settings: DownloadSettings
+    ) async {
         guard !isOffline, self.accountId == accountId else { return }
         // Downloads keep every music library, whichever one the account browses.
         let library = connection.jellyfin.map { makeLibrary($0.acrossMusicLibraries) } ?? connection.musicLibrary
@@ -442,7 +467,8 @@ actor DownloadEngine {
             do {
                 let playlist = try await library.playlist(id: collection.id)
                 guard self.accountId == accountId, !isOffline,
-                      collections[accountId]?.contains(where: { $0.id == collection.id && $0.kind == "playlist" }) == true else { continue }
+                    collections[accountId]?.contains(where: { $0.id == collection.id && $0.kind == "playlist" }) == true
+                else { continue }
                 var updated = collection
                 updated.title = playlist.summary.name
                 updated.artworkURL = playlist.summary.artworkURL
@@ -464,10 +490,13 @@ actor DownloadEngine {
                 while true {
                     let page = try await library.favoriteSongs(startIndex: index, limit: 200)
                     guard self.accountId == accountId, !isOffline,
-                          self.settings.automaticallyDownloadSavedSongs else { return }
+                        self.settings.automaticallyDownloadSavedSongs
+                    else { return }
                     let songs = page.songs.map(\.track)
                     if !songs.isEmpty {
-                        await enqueue(songs, collection: Self.savedCollection(accountId: accountId, tracks: songs), quality: settings.quality)
+                        await enqueue(
+                            songs, collection: Self.savedCollection(accountId: accountId, tracks: songs),
+                            quality: settings.quality)
                     }
                     index += page.songs.count
                     if page.songs.isEmpty || index >= page.total { break }
@@ -484,7 +513,8 @@ actor DownloadEngine {
         var counts: [DownloadQuality: Int] = [:]
         for itemId in collection.itemIds {
             guard let record = records[Key(accountId: collection.accountId, itemId: itemId)],
-                  let quality = DownloadQuality(rawValue: record.quality) else { continue }
+                let quality = DownloadQuality(rawValue: record.quality)
+            else { continue }
             counts[quality, default: 0] += 1
         }
         guard !counts.isEmpty else { return nil }
@@ -581,7 +611,8 @@ actor DownloadEngine {
     func localSource(accountId: UUID, itemId: String) async -> StreamSource? {
         await start()
         guard let record = records[Key(accountId: accountId, itemId: itemId)],
-              record.state == "downloaded", let url = localURL(record) else { return nil }
+            record.state == "downloaded", let url = localURL(record)
+        else { return nil }
         return .file(url: url, headers: [:], container: url.pathExtension.isEmpty ? nil : url.pathExtension)
     }
 
@@ -614,7 +645,10 @@ actor DownloadEngine {
             return hasConnection && serverReachable ? nil : .disconnected
         }
         guard let id, let database else { return hasConnection ? nil : .disconnected }
-        let preferences = (try? database.setting(DownloadSettings.self, forKey: "downloads", accountId: id, defaultValue: DownloadSettings())) ?? DownloadSettings()
+        let preferences =
+            (try? database.setting(
+                DownloadSettings.self, forKey: "downloads", accountId: id, defaultValue: DownloadSettings()))
+            ?? DownloadSettings()
         if preferences.offlineMode { return .chosen }
         return hasConnection ? nil : .disconnected
     }
@@ -633,7 +667,9 @@ actor DownloadEngine {
     }
 
     private func pump() async {
-        guard !pumping, !restoring, changingAccount == nil, canTransfer, let accountId, let connection, let database, let transport else { return }
+        guard !pumping, !restoring, changingAccount == nil, canTransfer, let accountId, let connection, let database,
+            let transport
+        else { return }
         pumping = true
         // Set when the server couldn't be asked for a link: the queue then waits for that song's next try instead of
         // asking for every other song's link in turn.
@@ -641,7 +677,8 @@ actor DownloadEngine {
         defer {
             pumping = false
             if !waitsForServer, changingAccount == nil, canTransfer, active.count < Self.transferLimit,
-               let currentAccount = self.accountId {
+                let currentAccount = self.accountId
+            {
                 let convertingFull = convertingIsFull
                 let now = Date()
                 if records.values.contains(where: {
@@ -666,17 +703,22 @@ actor DownloadEngine {
                 var link: ResolvedLink?
                 let request: URLRequest
                 if resolves, let server = connection.jellyfin {
-                    let resolved = try await self.link(for: record, track: track, quality: quality, key: key, server: server)
+                    let resolved = try await self.link(
+                        for: record, track: track, quality: quality, key: key, server: server)
                     link = resolved
-                    request = try Self.request(link: resolved.url, connection: connection, allowsCellular: settings.allowsCellular)
+                    request = try Self.request(
+                        link: resolved.url, connection: connection, allowsCellular: settings.allowsCellular)
                 } else {
                     request = try await Self.request(
-                        track: track, quality: quality, musicConnection: connection, allowsCellular: settings.allowsCellular,
+                        track: track, quality: quality, musicConnection: connection,
+                        allowsCellular: settings.allowsCellular,
                         playSessionId: Self.transcodeSessionId(for: record)
                     )
                 }
                 // Resolution suspends this actor; removal and account changes can happen meanwhile.
-                guard records[key] != nil, changingAccount == nil, self.accountId == accountId, canTransfer else { continue }
+                guard records[key] != nil, changingAccount == nil, self.accountId == accountId, canTransfer else {
+                    continue
+                }
                 if let link { keep(link, for: key) }
                 let id = DownloadTaskID(accountId: accountId, itemId: record.itemId)
                 record.state = "downloading"
@@ -715,9 +757,11 @@ actor DownloadEngine {
             }
         }
         let convertingFull = convertingIsFull
-        if active.count < Self.transferLimit, let retryAt = records.values
-            .filter({ $0.accountId == accountId && $0.state == "queued" && !(convertingFull && Self.converts($0)) })
-            .compactMap(\.retryAt).min() {
+        if active.count < Self.transferLimit,
+            let retryAt = records.values
+                .filter({ $0.accountId == accountId && $0.state == "queued" && !(convertingFull && Self.converts($0)) })
+                .compactMap(\.retryAt).min()
+        {
             let delay = max(0.05, retryAt.timeIntervalSinceNow)
             retryTask = Task { [weak self] in
                 do { try await Task.sleep(for: .seconds(delay)) } catch { return }
@@ -729,7 +773,8 @@ actor DownloadEngine {
 
     /// Whether as many songs at a converted quality are transferring as the server converts at once.
     private var convertingIsFull: Bool {
-        active.filter { Self.converts(records[Key(accountId: $0.accountId, itemId: $0.itemId)]) }.count >= Self.convertingLimit
+        active.filter { Self.converts(records[Key(accountId: $0.accountId, itemId: $0.itemId)]) }.count
+            >= Self.convertingLimit
     }
 
     private static func converts(_ record: DownloadRecord?) -> Bool {
@@ -765,7 +810,8 @@ actor DownloadEngine {
     private func link(
         for record: DownloadRecord, track: PlayableTrack, quality: DownloadQuality, key: Key, server: JellyfinConnection
     ) async throws -> ResolvedLink {
-        if let held = links[key], held.quality == record.quality, held.expiresAt.timeIntervalSinceNow > Self.linkMargin {
+        if let held = links[key], held.quality == record.quality, held.expiresAt.timeIntervalSinceNow > Self.linkMargin
+        {
             return held
         }
         let resolver = AllstarrPlaybackResolver(connection: server, session: resolveSession)
@@ -829,12 +875,15 @@ actor DownloadEngine {
             let update = DownloadProgressUpdate(
                 itemId: id.itemId, state: .downloading(progress: progress >= 0 ? progress : nil)
             )
-            await publish(progress: id.accountId == accountId ? update : nil, receivedBytes: receivedBytes, progressAccountId: id.accountId)
+            await publish(
+                progress: id.accountId == accountId ? update : nil, receivedBytes: receivedBytes,
+                progressAccountId: id.accountId)
             return
         case .completed(let id, let file, let bytes, let contentType):
             let key = Key(accountId: id.accountId, itemId: id.itemId)
             guard var record = records[key], record.taskId == id.attempt,
-                  record.state == "downloading" || record.state == "queued" else {
+                record.state == "downloading" || record.state == "queued"
+            else {
                 try? FileManager.default.removeItem(at: file)
                 return
             }
@@ -850,14 +899,16 @@ actor DownloadEngine {
                     // Allstarr says what it sent, and a converted copy of its is AAC where the stream route's is
                     // MP3. The player opens a file by this name, so it follows the answer, then what the link
                     // promised; the transfer may have finished after a relaunch that forgot the link.
-                    container = Self.container(forContentType: contentType) ?? link?.container
+                    container =
+                        Self.container(forContentType: contentType) ?? link?.container
                         ?? (Self.converts(record) ? "aac" : track.container)
                 } else {
                     container = record.quality == "original" ? track.container : "mp3"
                 }
                 let path = Self.relativePath(accountId: id.accountId, itemId: id.itemId, container: container)
                 let destination = directory.appending(path: path)
-                try FileManager.default.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try FileManager.default.createDirectory(
+                    at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
                 if FileManager.default.fileExists(atPath: destination.path(percentEncoded: false)) {
                     try FileManager.default.removeItem(at: destination)
                 }
@@ -881,7 +932,8 @@ actor DownloadEngine {
         case .failed(let id, let data, let retryable):
             let key = Key(accountId: id.accountId, itemId: id.itemId)
             guard var record = records[key], record.taskId == id.attempt,
-                  record.state == "downloading" || record.state == "queued" else { return }
+                record.state == "downloading" || record.state == "queued"
+            else { return }
             active.remove(id)
             progressPublishedAt[key] = nil
             countFailure(&record, key: key, resumeData: data, retryable: retryable)
@@ -891,7 +943,8 @@ actor DownloadEngine {
         case .stalled(let id, let data):
             let key = Key(accountId: id.accountId, itemId: id.itemId)
             guard var record = records[key], record.taskId == id.attempt,
-                  record.state == "downloading" || record.state == "queued" else { return }
+                record.state == "downloading" || record.state == "queued"
+            else { return }
             active.remove(id)
             progressPublishedAt[key] = nil
             attemptStartBytes[key] = nil
@@ -905,7 +958,8 @@ actor DownloadEngine {
         case .refused(let id, let status, let retryAfter):
             let key = Key(accountId: id.accountId, itemId: id.itemId)
             guard var record = records[key], record.taskId == id.attempt,
-                  record.state == "downloading" || record.state == "queued" else { return }
+                record.state == "downloading" || record.state == "queued"
+            else { return }
             active.remove(id)
             progressPublishedAt[key] = nil
             if status == 503, let retryAfter {
@@ -948,11 +1002,14 @@ actor DownloadEngine {
     private func countFailure(_ record: inout DownloadRecord, key: Key, resumeData data: Data?, retryable: Bool) {
         resumeData[key] = data
         let startBytes = attemptStartBytes.removeValue(forKey: key) ?? record.bytes
-        if retryable, data != nil, (attemptReceivedBytes[key] ?? record.bytes) - startBytes >= Self.progressRefundBytes {
+        if retryable, data != nil, (attemptReceivedBytes[key] ?? record.bytes) - startBytes >= Self.progressRefundBytes
+        {
             record.attempts = max(0, record.attempts - 1)
         }
         record.state = retryable && record.attempts < 3 ? "queued" : "failed"
-        record.retryAt = record.state == "queued" ? Date().addingTimeInterval(retryInterval * pow(2, Double(max(0, record.attempts - 1)))) : nil
+        record.retryAt =
+            record.state == "queued"
+            ? Date().addingTimeInterval(retryInterval * pow(2, Double(max(0, record.attempts - 1)))) : nil
     }
 
     private func removeUnreferencedFiles(accountId: UUID, itemIds: [String]) async throws {
@@ -1016,13 +1073,18 @@ actor DownloadEngine {
     }
 
     private func replaceCollection(_ collection: DownloadCollectionRecord) {
-        guard let index = collections[collection.accountId]?.firstIndex(where: { $0.id == collection.id && $0.kind == collection.kind }) else { return }
+        guard
+            let index = collections[collection.accountId]?.firstIndex(where: {
+                $0.id == collection.id && $0.kind == collection.kind
+            })
+        else { return }
         collections[collection.accountId]?[index] = collection
     }
 
     private func localURL(_ record: DownloadRecord) -> URL? {
         guard let path = record.path, let url = downloadURL(path: path),
-              FileManager.default.fileExists(atPath: url.path(percentEncoded: false)) else { return nil }
+            FileManager.default.fileExists(atPath: url.path(percentEncoded: false))
+        else { return nil }
         return url
     }
 
@@ -1033,7 +1095,9 @@ actor DownloadEngine {
         return url
     }
 
-    private func publish(progress: DownloadProgressUpdate? = nil, receivedBytes: Int64? = nil, progressAccountId: UUID? = nil) async {
+    private func publish(
+        progress: DownloadProgressUpdate? = nil, receivedBytes: Int64? = nil, progressAccountId: UUID? = nil
+    ) async {
         var snapshot = DownloadSnapshot(accountId: accountId, settings: settings)
         snapshotSequence &+= 1
         snapshot.sequence = snapshotSequence
@@ -1044,13 +1108,16 @@ actor DownloadEngine {
             let current = records.values.filter { $0.accountId == accountId }.sorted { $0.addedAt < $1.addedAt }
             let updatedItems = current.compactMap { record -> DownloadItem? in
                 guard let track = tracks[Key(accountId: record.accountId, itemId: record.itemId)] else { return nil }
-                let state: DownloadState = switch record.state {
-                case "downloaded": .downloaded(bytes: record.bytes)
-                case "downloading": .downloading(progress: record.progress >= 0 ? record.progress : nil)
-                case "failed": .failed
-                default: .queued
-                }
-                return DownloadItem(track: track, state: state, quality: DownloadQuality(rawValue: record.quality) ?? .original, addedAt: record.addedAt)
+                let state: DownloadState =
+                    switch record.state {
+                    case "downloaded": .downloaded(bytes: record.bytes)
+                    case "downloading": .downloading(progress: record.progress >= 0 ? record.progress : nil)
+                    case "failed": .failed
+                    default: .queued
+                    }
+                return DownloadItem(
+                    track: track, state: state, quality: DownloadQuality(rawValue: record.quality) ?? .original,
+                    addedAt: record.addedAt)
             }
             if presentedAccountId != accountId || updatedItems != presentedItems {
                 let previous = Dictionary(uniqueKeysWithValues: presentedItems.map { ($0.id, $0) })
@@ -1080,7 +1147,8 @@ actor DownloadEngine {
                     return DownloadCollection(
                         itemId: collection.id, kind: DownloadCollection.Kind(rawValue: collection.kind) ?? .songs,
                         title: collection.title,
-                        subtitle: collection.kind == "savedSongs" || collection.kind == "songs" ? (memberIds.count == 1 ? "1 song" : "\(memberIds.count) songs") : collection.subtitle,
+                        subtitle: collection.kind == "savedSongs" || collection.kind == "songs"
+                            ? (memberIds.count == 1 ? "1 song" : "\(memberIds.count) songs") : collection.subtitle,
                         artworkURL: collection.artworkURL ?? artworkURL,
                         itemIds: memberIds, bytes: bytes,
                         accountId: collection.accountId, trackStore: tracks
@@ -1112,7 +1180,10 @@ actor DownloadEngine {
         // Asking the volume for free space is slow; progress reports reuse a recent answer.
         let now = ContinuousClock.now
         if receivedBytes == nil || capacityCheckedAt.map({ $0.duration(to: now) >= .seconds(5) }) ?? true,
-           let values = try? directory.resourceValues(forKeys: [.volumeTotalCapacityKey, .volumeAvailableCapacityForImportantUsageKey]) {
+            let values = try? directory.resourceValues(forKeys: [
+                .volumeTotalCapacityKey, .volumeAvailableCapacityForImportantUsageKey,
+            ])
+        {
             capacityCheckedAt = now
             storage.capacityBytes = Int64(values.volumeTotalCapacity ?? 0)
             storage.freeBytes = values.volumeAvailableCapacityForImportantUsage ?? 0
@@ -1122,7 +1193,9 @@ actor DownloadEngine {
     }
 
     static func savedCollection(accountId: UUID, tracks: [PlayableTrack]) -> DownloadCollectionRecord {
-        DownloadCollectionRecord(accountId: accountId, id: "saved-songs", kind: "savedSongs", title: "Saved songs", subtitle: "\(tracks.count) songs", itemIds: tracks.map(\.id))
+        DownloadCollectionRecord(
+            accountId: accountId, id: "saved-songs", kind: "savedSongs", title: "Saved songs",
+            subtitle: "\(tracks.count) songs", itemIds: tracks.map(\.id))
     }
 
     private static func transcodeSessionId(for record: DownloadRecord) -> String {
@@ -1145,7 +1218,8 @@ actor DownloadEngine {
     /// (`capabilities`), the server is asked for a signed link at the quality's tier, and the request is that link
     /// alone. Every other server gets its stream route, as before.
     static func request(
-        track: PlayableTrack, quality: DownloadQuality, musicConnection connection: MusicAccountConnection, allowsCellular: Bool,
+        track: PlayableTrack, quality: DownloadQuality, musicConnection connection: MusicAccountConnection,
+        allowsCellular: Bool,
         playSessionId: String = UUID().uuidString, capabilities: AllstarrCapabilities? = nil, session: URLSession = .api
     ) async throws -> URLRequest {
         if resolvesThroughAllstarr(connection, capabilities: capabilities), let server = connection.jellyfin {
@@ -1157,13 +1231,14 @@ actor DownloadEngine {
         // Force the explicitly requested download format, including efficient originals.
         track.container = nil
         track.bitrate = nil
-        let streaming: StreamingQuality = switch quality {
-        case .original: .original
-        case .high: .high
-        case .normal: .normal
-        // Only Allstarr's converted downloads go lower; the stream route's smallest stands in for both.
-        case .small, .smallest: .low
-        }
+        let streaming: StreamingQuality =
+            switch quality {
+            case .original: .original
+            case .high: .high
+            case .normal: .normal
+            // Only Allstarr's converted downloads go lower; the stream route's smallest stands in for both.
+            case .small, .smallest: .low
+            }
         let resolver = connection.musicStreamResolver(
             settings: .init(onWiFi: streaming, onCellular: streaming), networkKind: { .wifi },
             playSessionId: { playSessionId }
@@ -1200,7 +1275,9 @@ actor DownloadEngine {
     }
 
     /// Whether an account's downloads are asked of Allstarr's playback resolver.
-    static func resolvesThroughAllstarr(_ connection: MusicAccountConnection, capabilities: AllstarrCapabilities?) -> Bool {
+    static func resolvesThroughAllstarr(
+        _ connection: MusicAccountConnection, capabilities: AllstarrCapabilities?
+    ) -> Bool {
         connection.isAllstarr && connection.jellyfin != nil && capabilities?.resolvesDownloads == true
     }
 
@@ -1237,7 +1314,8 @@ actor DownloadEngine {
 
     static func relativePath(accountId: UUID, itemId: String, container: String?) -> String {
         let safe = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_")
-        let name = itemId.unicodeScalars.allSatisfy(safe.contains) && !itemId.isEmpty
+        let name =
+            itemId.unicodeScalars.allSatisfy(safe.contains) && !itemId.isEmpty
             ? itemId : "~" + itemId.utf8.map { String(format: "%02x", $0) }.joined()
         let suffix = container?.lowercased().filter { $0.isASCII && ($0.isLetter || $0.isNumber) }
         return accountId.uuidString + "/" + name + "." + ((suffix?.isEmpty == false ? suffix : nil) ?? "audio")

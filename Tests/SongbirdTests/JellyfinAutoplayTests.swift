@@ -1,9 +1,10 @@
-import SongbirdModels
 import Foundation
 import HTTPTypes
 import OpenAPIRuntime
-@testable import ServerKit
+import SongbirdModels
 import Testing
+
+@testable import ServerKit
 
 struct JellyfinAutoplayTests {
     private func library(_ transport: AutoplayTestTransport) -> JellyfinLibrary {
@@ -63,7 +64,8 @@ private actor AutoplayTestTransport: ClientTransport {
             ids = []
         case "GetItem":
             ids = []
-            json = #"{"Id":"song","Name":"Song","Type":"Audio","AlbumId":"album","AlbumArtists":[{"Name":"Artist","Id":"artist"}]}"#
+            json =
+                #"{"Id":"song","Name":"Song","Type":"Audio","AlbumId":"album","AlbumArtists":[{"Name":"Artist","Id":"artist"}]}"#
         default:
             ids = artistSongs
         }

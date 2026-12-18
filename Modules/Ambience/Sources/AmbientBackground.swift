@@ -74,14 +74,16 @@ public struct AmbientBackground: View {
         self.isPlaying = isPlaying
         self.dimming = dimming.isFinite ? min(0.15, max(0, dimming)) : 0.08
         let region = legibilityRegion.standardized.intersection(CGRect(x: 0, y: 0, width: 1, height: 1))
-        self.legibilityRegion = region.isNull || region.isEmpty
+        self.legibilityRegion =
+            region.isNull || region.isEmpty
             ? CGRect(x: 0, y: 0.14, width: 1, height: 0.86) : region
         self.motionEnabled = motionEnabled
         self.levels = levels
         previewCover = nil
         beatColors = nil
         // A second backdrop for the same cover (a sheet over Now Playing) starts finished and in step.
-        let source = AmbientArtworkSource(url: artworkURL, revision: ArtworkPipeline.shared.decodedImageRevision(for: artworkURL))
+        let source = AmbientArtworkSource(
+            url: artworkURL, revision: ArtworkPipeline.shared.decodedImageRevision(for: artworkURL))
         if let texture = AmbientMemo.texture(for: source) {
             _texture = State(initialValue: texture)
             _loadedSource = State(initialValue: source)
@@ -124,10 +126,12 @@ public struct AmbientBackground: View {
             isPlaying: isPlaying
         )
         let respondsToBeat = isActive && canRespondToBeat
-        TimelineView(.animation(
-            minimumInterval: 1 / AmbientFieldMotion.framesPerSecond,
-            paused: !isActive || reduceMotion || (!isAdvancing && !isCrossFading && crossfade?.isAdvancing != true)
-        )) { _ in
+        TimelineView(
+            .animation(
+                minimumInterval: 1 / AmbientFieldMotion.framesPerSecond,
+                paused: !isActive || reduceMotion || (!isAdvancing && !isCrossFading && crossfade?.isAdvancing != true)
+            )
+        ) { _ in
             let now = ProcessInfo.processInfo.systemUptime
             let composition = blend ?? AmbientBlend(scene: AmbientScene(texture: texture, appearance: appearance))
             let frame = isActive ? nil : stillFrame
@@ -136,10 +140,12 @@ public struct AmbientBackground: View {
             let _ = AmbientSpreadTrace.drawn(composition.spread(at: now)?.fraction, at: now)
             #endif
             AmbientRenderer(
-                contributions: frame?.contributions ?? composition.contributions(
-                    at: now, progress: reduceMotion ? 1 : crossfade?.progress(at: now)
-                ),
-                spread: frame == nil && !reduceMotion ? composition.spread(at: now, progress: crossfade?.progress(at: now)) : nil,
+                contributions: frame?.contributions
+                    ?? composition.contributions(
+                        at: now, progress: reduceMotion ? 1 : crossfade?.progress(at: now)
+                    ),
+                spread: frame == nil && !reduceMotion
+                    ? composition.spread(at: now, progress: crossfade?.progress(at: now)) : nil,
                 appearance: frame?.appearance ?? appearance,
                 phase: frame?.phase ?? motion.phase(at: now) + beat.phaseOffset, look: frame?.look ?? beat.look,
                 grain: grain, displayScale: displayScale
@@ -147,7 +153,9 @@ public struct AmbientBackground: View {
         }
         // The field itself, measured inside `ignoresSafeArea`: outside it the frame is the safe area's, and the
         // card's place came out a status bar too high.
-        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame in
+        .onGeometryChange(for: CGRect.self) {
+            $0.frame(in: .global)
+        } action: { frame in
             fieldFrame = frame
             place?.fieldFrame = frame
         }
@@ -190,11 +198,14 @@ public struct AmbientBackground: View {
         }
         .onChange(of: sceneAppearance, initial: true) {
             latestAppearance = sceneAppearance
-            present(AmbientScene(
-                texture: crossfade == nil || loadedSource == source ? texture : nil, appearance: sceneAppearance
-            ))
+            present(
+                AmbientScene(
+                    texture: crossfade == nil || loadedSource == source ? texture : nil, appearance: sceneAppearance
+                ))
         }
-        .onReceive(NotificationCenter.default.publisher(for: .NSProcessInfoPowerStateDidChange).receive(on: RunLoop.main)) { _ in
+        .onReceive(
+            NotificationCenter.default.publisher(for: .NSProcessInfoPowerStateDidChange).receive(on: RunLoop.main)
+        ) { _ in
             isLowPowerMode = ProcessInfo.processInfo.isLowPowerModeEnabled
         }
         .task(id: loadRequest) {
@@ -231,7 +242,8 @@ public struct AmbientBackground: View {
 
     /// Advances the shared beat response for this frame. Fields that can't respond keep its phase, unswollen and
     /// in their usual colors, so every backdrop for the song stays in step.
-    private func beatFrame(at time: TimeInterval, responds: Bool) -> (phaseOffset: TimeInterval, look: AmbientBeatLook) {
+    private func beatFrame(at time: TimeInterval, responds: Bool) -> (phaseOffset: TimeInterval, look: AmbientBeatLook)
+    {
         let beat = AmbientMemo.beat
         guard responds, let levels else { return (beat.phaseOffset, .still) }
         beat.advance(levels.ambientLevels(at: time), at: time, motionSpeed: motion.speed(at: time))
@@ -242,12 +254,15 @@ public struct AmbientBackground: View {
     private func spreadFromCard(old: AmbientCardWatch, new: AmbientCardWatch, appearance: AmbientAppearance) {
         #if DEBUG
         if AmbientSpreadTrace.isOn, new.artworkURL != old.artworkURL {
-            AmbientSpreadTrace.log("SPREADTRACE cover \(old.artworkURL?.lastPathComponent ?? "none") -> \(new.artworkURL?.lastPathComponent ?? "none"); card \(old.card?.artworkURL?.lastPathComponent ?? "none") at \(old.card?.frame ?? .null), now \(place?.cardFrameNow?() ?? .null); field \(fieldFrame)")
+            AmbientSpreadTrace.log(
+                "SPREADTRACE cover \(old.artworkURL?.lastPathComponent ?? "none") -> \(new.artworkURL?.lastPathComponent ?? "none"); card \(old.card?.artworkURL?.lastPathComponent ?? "none") at \(old.card?.frame ?? .null), now \(place?.cardFrameNow?() ?? .null); field \(fieldFrame)"
+            )
         }
         #endif
         guard new.artworkURL != old.artworkURL, new.artworkURL != nil, let card = old.card,
-              card.artworkURL == new.artworkURL, isVisible, scenePhase == .active, !reduceMotion,
-              fieldFrame.width > 0 else { return }
+            card.artworkURL == new.artworkURL, isVisible, scenePhase == .active, !reduceMotion,
+            fieldFrame.width > 0
+        else { return }
         // The card may have been scrolled since it last said where it was.
         let onScreen = place?.cardFrameNow?() ?? card.frame
         guard onScreen.intersects(fieldFrame) else { return }
@@ -265,7 +280,9 @@ public struct AmbientBackground: View {
         )
         #if DEBUG
         if AmbientSpreadTrace.isOn {
-            AmbientSpreadTrace.log("SPREADTRACE spreads from \(origin); texture ready \(AmbientMemo.texture(for: source) != nil), already loaded \(loadedSource == source)")
+            AmbientSpreadTrace.log(
+                "SPREADTRACE spreads from \(origin); texture ready \(AmbientMemo.texture(for: source) != nil), already loaded \(loadedSource == source)"
+            )
         }
         #endif
         if loadedSource != source, let ready = AmbientMemo.texture(for: source) {
@@ -299,7 +316,8 @@ public struct AmbientBackground: View {
         return AmbientAppearance(
             fallbackColors: AmbientColorTreatment.paletteColors(from: backgroundColor),
             foregroundLuminance: foregroundLuminance,
-            shadeColor: AmbientColorTreatment.legibilityShade(from: backgroundColor, foregroundLuminance: foregroundLuminance),
+            shadeColor: AmbientColorTreatment.legibilityShade(
+                from: backgroundColor, foregroundLuminance: foregroundLuminance),
             dimming: dimming, legibilityRegion: legibilityRegion
         )
     }
@@ -371,7 +389,9 @@ public struct AmbientBackground: View {
             composition.transition(to: scene, at: now, spreadingFrom: spreadOrigin(at: now))
             #if DEBUG
             if AmbientSpreadTrace.isOn {
-                AmbientSpreadTrace.log("SPREADTRACE present texture \(scene.texture != nil) at \(String(format: "%.3f", now)); origin \(spreadOrigin(at: now).map { "\($0)" } ?? "none"); spreading \(composition.spread(at: now) != nil)")
+                AmbientSpreadTrace.log(
+                    "SPREADTRACE present texture \(scene.texture != nil) at \(String(format: "%.3f", now)); origin \(spreadOrigin(at: now).map { "\($0)" } ?? "none"); spreading \(composition.spread(at: now) != nil)"
+                )
             }
             #endif
         }

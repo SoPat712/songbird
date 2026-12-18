@@ -1,7 +1,7 @@
-import SongbirdModels
 import Foundation
 import Observation
 import ServerKit
+import SongbirdModels
 
 extension ForYouSourceID {
     /// The listener's stats and yearly Recap.
@@ -147,9 +147,11 @@ final class ListeningModel {
         loadingStats.insert(request)
         failedStats.remove(request)
         unavailableStats.remove(request)
-        let read = statsReads[request] ?? Task {
-            await Self.answer { try await listening.stats(request.period, year: request.year) }
-        }
+        let read =
+            statsReads[request]
+            ?? Task {
+                await Self.answer { try await listening.stats(request.period, year: request.year) }
+            }
         statsReads[request] = read
         let answer = await read.value
         guard self.source == source else { return }
@@ -228,23 +230,26 @@ final class ListeningModel {
 
     private func restore(_ request: ListeningStatsRequest, source: ForYouSourceID) async {
         guard stats[request] == nil, restoredKeys.insert(request.cacheKey).inserted,
-              let cached = await ScreenResponseCache.load(
-                  ListeningStats.self, accountID: source.home.accountID, key: request.cacheKey
-              ),
-              self.source == source, stats[request] == nil else { return }
+            let cached = await ScreenResponseCache.load(
+                ListeningStats.self, accountID: source.home.accountID, key: request.cacheKey
+            ),
+            self.source == source, stats[request] == nil
+        else { return }
         stats[request] = cached
     }
 
     private func restoreTaste(source: ForYouSourceID) async {
         let accountID = source.home.accountID
         if taste == nil, restoredKeys.insert(Self.tasteKey).inserted,
-           let cached = await ScreenResponseCache.load(ListeningTaste.self, accountID: accountID, key: Self.tasteKey),
-           self.source == source, taste == nil {
+            let cached = await ScreenResponseCache.load(ListeningTaste.self, accountID: accountID, key: Self.tasteKey),
+            self.source == source, taste == nil
+        {
             taste = cached
         }
         if sound == nil, restoredKeys.insert(Self.soundKey).inserted,
-           let cached = await ScreenResponseCache.load(ListeningSound.self, accountID: accountID, key: Self.soundKey),
-           self.source == source, sound == nil {
+            let cached = await ScreenResponseCache.load(ListeningSound.self, accountID: accountID, key: Self.soundKey),
+            self.source == source, sound == nil
+        {
             sound = cached
         }
     }

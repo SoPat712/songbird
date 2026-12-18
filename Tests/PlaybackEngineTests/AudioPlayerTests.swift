@@ -1,9 +1,10 @@
-import SongbirdModels
 import AVFAudio
 import Foundation
-@testable import PlaybackEngine
+import SongbirdModels
 import Synchronization
 import Testing
+
+@testable import PlaybackEngine
 
 @Suite(.serialized, .patientLimit)
 @MainActor
@@ -11,7 +12,9 @@ struct AudioPlayerTests {
     private static let sampleRate = 44_100.0
     private static let framesPerSecond = 44_100
 
-    private func track(_ id: String, frames: Int, album: String? = nil, trackGain: Float? = nil, albumGain: Float? = nil) -> PlayableTrack {
+    private func track(
+        _ id: String, frames: Int, album: String? = nil, trackGain: Float? = nil, albumGain: Float? = nil
+    ) -> PlayableTrack {
         PlayableTrack(
             id: id, title: id, artist: "Test artist", albumId: album,
             duration: Double(frames) / Self.sampleRate, trackGain: trackGain, albumGain: albumGain
@@ -25,7 +28,9 @@ struct AudioPlayerTests {
         return result
     }
 
-    private func player(_ specifications: [String: EngineTestSourceSpec], settings: PlaybackSettings? = nil) -> AudioPlayer {
+    private func player(
+        _ specifications: [String: EngineTestSourceSpec], settings: PlaybackSettings? = nil
+    ) -> AudioPlayer {
         AudioPlayer(
             resolver: EngineTestResolver(), settings: settings ?? self.settings(),
             sources: engineTestSources(specifications), rendering: .offline(sampleRate: Self.sampleRate)
@@ -103,17 +108,21 @@ struct AudioPlayerTests {
 
     @Test func crossfadeMixesBothTonesAndAdvancesAtTheStartOfTheOverlap() async throws {
         let trackFrames = 6 * Self.framesPerSecond
-        let player = player([
-            "first": .init(frames: AVAudioFramePosition(trackFrames), signal: .sine(frequency: 440, amplitude: 0.2)),
-            "second": .init(frames: AVAudioFramePosition(trackFrames), signal: .sine(frequency: 880, amplitude: 0.2)),
-        ], settings: settings(crossfade: 2))
+        let player = player(
+            [
+                "first": .init(
+                    frames: AVAudioFramePosition(trackFrames), signal: .sine(frequency: 440, amplitude: 0.2)),
+                "second": .init(
+                    frames: AVAudioFramePosition(trackFrames), signal: .sine(frequency: 880, amplitude: 0.2)),
+            ], settings: settings(crossfade: 2))
         defer { player.stop() }
         var cursor = 0
         var advances: [(String, Int)] = []
         var finishes: [Int] = []
         player.onAdvance = { advances.append(($0.id, cursor)) }
         player.onFinished = { finishes.append(cursor) }
-        player.load(track("first", frames: trackFrames, album: "one"), next: track("second", frames: trackFrames, album: "two"))
+        player.load(
+            track("first", frames: trackFrames, album: "one"), next: track("second", frames: trackFrames, album: "two"))
         try await player.prepareForRendering()
 
         let samples = try render(player, frames: 12 * Self.framesPerSecond) { cursor = $0 }
@@ -142,10 +151,11 @@ struct AudioPlayerTests {
         let length = 6 * Self.framesPerSecond
         var configuration = settings(crossfade: 2)
         configuration.crossfadeInsideAlbums = false
-        let player = player([
-            "first": .init(frames: AVAudioFramePosition(length), signal: .constant(0.5)),
-            "second": .init(frames: AVAudioFramePosition(length), signal: .constant(0.5)),
-        ], settings: configuration)
+        let player = player(
+            [
+                "first": .init(frames: AVAudioFramePosition(length), signal: .constant(0.5)),
+                "second": .init(frames: AVAudioFramePosition(length), signal: .constant(0.5)),
+            ], settings: configuration)
         defer { player.stop() }
         var cursor = 0
         var advances: [Int] = []
@@ -167,10 +177,11 @@ struct AudioPlayerTests {
 
     @Test func tracksShorterThanTwiceTheFadePlayWithoutAnOverlap() async throws {
         let length = 3 * Self.framesPerSecond
-        let player = player([
-            "first": .init(frames: AVAudioFramePosition(length), signal: .constant(0.5)),
-            "second": .init(frames: AVAudioFramePosition(length), signal: .constant(0.5)),
-        ], settings: settings(crossfade: 2))
+        let player = player(
+            [
+                "first": .init(frames: AVAudioFramePosition(length), signal: .constant(0.5)),
+                "second": .init(frames: AVAudioFramePosition(length), signal: .constant(0.5)),
+            ], settings: settings(crossfade: 2))
         defer { player.stop() }
         var advances: [String] = []
         var finishes = 0
@@ -222,9 +233,10 @@ struct AudioPlayerTests {
         configuration.equalizer = equalizer
         configuration.normalization = normalization
         let length = 2 * Self.framesPerSecond
-        let player = player([
-            "tone": .init(frames: AVAudioFramePosition(length), signal: .sine(frequency: 1_000, amplitude: 0.05)),
-        ], settings: configuration)
+        let player = player(
+            [
+                "tone": .init(frames: AVAudioFramePosition(length), signal: .sine(frequency: 1_000, amplitude: 0.05))
+            ], settings: configuration)
         defer { player.stop() }
         player.load(track("tone", frames: length, trackGain: trackGain, albumGain: albumGain), next: nil)
         try await player.prepareForRendering()
@@ -265,7 +277,8 @@ struct AudioPlayerTests {
         var configuration = settings()
         configuration.normalization = .track
         let length = 6 * Self.framesPerSecond
-        let tone = EngineTestSourceSpec(frames: AVAudioFramePosition(length), signal: .sine(frequency: 1_000, amplitude: 0.05))
+        let tone = EngineTestSourceSpec(
+            frames: AVAudioFramePosition(length), signal: .sine(frequency: 1_000, amplitude: 0.05))
 
         // A library song without a correction plays as mastered; a streamed one at the stand-in.
         let library = player(["tone": tone], settings: configuration)
@@ -649,11 +662,12 @@ struct AudioPlayerTests {
 
     @Test func seekingDuringAnOverlapKeepsTheIncomingSongAndFollowingPreload() async throws {
         let length = 6 * Self.framesPerSecond
-        let player = self.player([
-            "first": .init(frames: AVAudioFramePosition(length), signal: .constant(0.2)),
-            "second": .init(frames: AVAudioFramePosition(length), signal: .constant(0.6)),
-            "third": .init(frames: AVAudioFramePosition(length), signal: .constant(0.8)),
-        ], settings: settings(crossfade: 2))
+        let player = self.player(
+            [
+                "first": .init(frames: AVAudioFramePosition(length), signal: .constant(0.2)),
+                "second": .init(frames: AVAudioFramePosition(length), signal: .constant(0.6)),
+                "third": .init(frames: AVAudioFramePosition(length), signal: .constant(0.8)),
+            ], settings: settings(crossfade: 2))
         defer { player.stop() }
         var advances: [String] = []
         player.onAdvance = { advances.append($0.id) }

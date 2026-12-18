@@ -12,7 +12,8 @@ struct LyricsScreen: View {
             let animates = !isLuminanceReduced && now.anchor.rate > 0 && lyrics.timing != .plain
             if animates {
                 TimelineView(.explicit(lyrics.changeDates(from: .now, anchor: now.anchor))) { context in
-                    LyricsList(lyrics: lyrics, now: now, position: now.anchor.position(at: context.date), animates: true)
+                    LyricsList(
+                        lyrics: lyrics, now: now, position: now.anchor.position(at: context.date), animates: true)
                 }
             } else {
                 LyricsList(lyrics: lyrics, now: now, position: now.anchor.position(at: .now), animates: false)
@@ -57,11 +58,12 @@ private struct LyricsList: View {
     var body: some View {
         let moment = lyrics.moment(at: position)
         let finished = lyrics.finishedCount(at: position)
-        let focus: Int? = switch moment {
-        case .line(let index): index
-        case .gap(let gap): gap.next
-        case .silent: nil
-        }
+        let focus: Int? =
+            switch moment {
+            case .line(let index): index
+            case .gap(let gap): gap.next
+            case .silent: nil
+            }
         ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 10) {
@@ -127,9 +129,10 @@ private struct LyricsList: View {
                             .frame(maxWidth: .infinity, minHeight: 44)
                             .contentShape(.rect)
                     }
-                    .accessibilityHint(isFollowing
-                        ? Text("Keep the lyrics in place while you browse")
-                        : Text("Follow the current lyric until you browse again"))
+                    .accessibilityHint(
+                        isFollowing
+                            ? Text("Keep the lyrics in place while you browse")
+                            : Text("Follow the current lyric until you browse again"))
                 }
             }
         }
@@ -142,10 +145,10 @@ private struct LyricsList: View {
         let text = Group {
             if isCurrent { SweepText(line: line, anchor: now.anchor, animates: animates) } else { Text(line.text) }
         }
-            .font(.headline)
-            .foregroundStyle(.primary.opacity(contrast == .increased || isCurrent ? 1 : isFinished ? 0.35 : 0.6))
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .contentShape(.rect)
+        .font(.headline)
+        .foregroundStyle(.primary.opacity(contrast == .increased || isCurrent ? 1 : isFinished ? 0.35 : 0.6))
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .contentShape(.rect)
         if let start = line.start {
             Button {
                 if !voiceOverEnabled { isBrowsing = false }

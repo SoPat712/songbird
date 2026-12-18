@@ -1,9 +1,10 @@
-import SongbirdModels
 import Foundation
 import Persistence
+import SongbirdModels
+import Testing
+
 @testable import PlaybackEngine
 @testable import Player
-import Testing
 
 @Suite(.serialized, .patientLimit)
 @MainActor
@@ -103,8 +104,7 @@ struct KaraokeControlsTests {
         let controls = KaraokeControlsState(modelAvailable: true)
         controls.modelStateOverride = .loading
         controls.setLevel(0.4, for: .vocals)
-        if expanded { controls.showAllStems() }
-        else { controls.tapMicrophone() }
+        if expanded { controls.showAllStems() } else { controls.tapMicrophone() }
 
         controls.hideSliders()
         controls.modelStateOverride = .ready

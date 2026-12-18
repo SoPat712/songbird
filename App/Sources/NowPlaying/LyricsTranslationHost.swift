@@ -71,8 +71,9 @@ struct LyricsTranslationHost: View {
 
     private var server: Server? {
         guard !usesFakeTranslator, let accountID, let accounts,
-              let capabilities = accounts.capabilities[accountID], capabilities.supports(.lyricsTranslation),
-              let connection = accounts.musicConnection(for: accountID)?.jellyfin, connection.isAllstarr else { return nil }
+            let capabilities = accounts.capabilities[accountID], capabilities.supports(.lyricsTranslation),
+            let connection = accounts.musicConnection(for: accountID)?.jellyfin, connection.isAllstarr
+        else { return nil }
         return Server(connection: connection, capabilities: capabilities)
     }
 
@@ -191,7 +192,8 @@ struct LyricsTranslationHost: View {
                 )
             } catch {
                 guard !Task.isCancelled, self.revision == revision else { return }
-                LyricsTranslationBatch.logger.info("Server lyrics translation unavailable: \(String(describing: error), privacy: .public)")
+                LyricsTranslationBatch.logger.info(
+                    "Server lyrics translation unavailable: \(String(describing: error), privacy: .public)")
             }
         }
         guard !Task.isCancelled, self.revision == revision else { return }
@@ -267,7 +269,8 @@ struct LyricsTranslationHost: View {
         let lines = input.lyrics.lines.map(\.text)
         let serverVersion = Self.serverBuild(request)
         guard let load = serverLoad(for: request, lines: lines),
-              await LyricsTranslationCache.shared.serverRefreshIsDue(for: input.key, lines: lines, serverVersion: serverVersion)
+            await LyricsTranslationCache.shared.serverRefreshIsDue(
+                for: input.key, lines: lines, serverVersion: serverVersion)
         else { return }
         do {
             let changed = try await LyricsTranslationCache.shared.refreshServerTranslations(
@@ -277,7 +280,8 @@ struct LyricsTranslationHost: View {
             serverRefresh += 1
         } catch {
             guard !Task.isCancelled else { return }
-            LyricsTranslationBatch.logger.info("Server lyrics translation refresh failed: \(String(describing: error), privacy: .public)")
+            LyricsTranslationBatch.logger.info(
+                "Server lyrics translation refresh failed: \(String(describing: error), privacy: .public)")
         }
     }
 
@@ -292,7 +296,8 @@ struct LyricsTranslationHost: View {
         onTranslationsChange(translations)
         if !remainingGroups.isEmpty {
             let next = remainingGroups.removeFirst()
-            batch = LyricsTranslationBatch(key: completed.key, sourceLines: completed.sourceLines, plan: completed.plan, group: next)
+            batch = LyricsTranslationBatch(
+                key: completed.key, sourceLines: completed.sourceLines, plan: completed.plan, group: next)
             return
         }
         onPhaseChange(translations.isEmpty && batchHadFailure ? .failed : .done)
@@ -301,7 +306,8 @@ struct LyricsTranslationHost: View {
         do {
             try await LyricsTranslationCache.shared.store(expanded, for: completed.key, lines: completed.sourceLines)
         } catch {
-            LyricsTranslationBatch.logger.error("Lyrics translation cache write failed: \(String(describing: error), privacy: .public)")
+            LyricsTranslationBatch.logger.error(
+                "Lyrics translation cache write failed: \(String(describing: error), privacy: .public)")
         }
     }
 }
@@ -337,7 +343,8 @@ private struct LyricsTranslationBatch: Sendable {
                     isSupported = status == .installed || status == .supported
                 } catch {
                     guard !Task.isCancelled else { break }
-                    logger.error("Lyrics translation language check failed: \(String(describing: error), privacy: .public)")
+                    logger.error(
+                        "Lyrics translation language check failed: \(String(describing: error), privacy: .public)")
                     isSupported = false
                 }
             }
@@ -358,9 +365,10 @@ private struct LyricsTranslationBatch: Sendable {
                 }
                 let responses = try await session.translations(from: requests)
                 guard !Task.isCancelled else { return }
-                let translations = batch.plan.translations(from: responses.map {
-                    (clientIdentifier: $0.clientIdentifier, targetText: $0.targetText)
-                })
+                let translations = batch.plan.translations(
+                    from: responses.map {
+                        (clientIdentifier: $0.clientIdentifier, targetText: $0.targetText)
+                    })
                 await completion(batch.id, translations)
             } catch {
                 guard !Task.isCancelled else { return }

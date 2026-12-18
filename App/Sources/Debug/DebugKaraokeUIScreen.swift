@@ -24,7 +24,9 @@ struct DebugKaraokeUIScreen<Content: View>: View {
                     controls.debugHoldNeedsConnectionNote()
                     return
                 }
-                if arguments.contains("-SongbirdDebugKaraokeUIOpen") || arguments.contains("-SongbirdDebugKaraokeUIExpanded") {
+                if arguments.contains("-SongbirdDebugKaraokeUIOpen")
+                    || arguments.contains("-SongbirdDebugKaraokeUIExpanded")
+                {
                     if arguments.contains("-SongbirdDebugKaraokeUIExpanded") {
                         controls.showAllStems()
                     } else {
@@ -36,7 +38,9 @@ struct DebugKaraokeUIScreen<Content: View>: View {
                     controls.beginTouch()
                     return
                 }
-                guard ProcessInfo.processInfo.arguments.contains("-SongbirdDebugKaraokeUIDemo"), !didRunDemo else { return }
+                guard ProcessInfo.processInfo.arguments.contains("-SongbirdDebugKaraokeUIDemo"), !didRunDemo else {
+                    return
+                }
                 didRunDemo = true
                 do {
                     // The screen finishes appearing first, so a recording shows the panel grow.

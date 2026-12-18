@@ -25,7 +25,9 @@ public struct AllstarrLibrarySize: Decodable, Equatable, Sendable {
 
     /// Reads the totals. The first read of a large library takes the server a few seconds; it keeps the answer for
     /// half an hour.
-    public static func read(connection: JellyfinConnection, session: URLSession = .api) async throws -> AllstarrLibrarySize {
+    public static func read(
+        connection: JellyfinConnection, session: URLSession = .api
+    ) async throws -> AllstarrLibrarySize {
         try await AllstarrJSONClient(connection: connection, session: session).get(path, as: AllstarrLibrarySize.self)
     }
 }

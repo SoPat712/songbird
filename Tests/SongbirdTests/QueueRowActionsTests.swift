@@ -1,10 +1,12 @@
-import SongbirdModels
 import Foundation
 import PlaybackEngine
+import SongbirdModels
 import Testing
 
 struct QueueRowActionsTests {
-    private func makeQueue(playingNext: [String] = ["next-1", "next-2"], context: [String] = ["context-1", "context-2"]) -> PlayQueue {
+    private func makeQueue(
+        playingNext: [String] = ["next-1", "next-2"], context: [String] = ["context-1", "context-2"]
+    ) -> PlayQueue {
         func tracks(_ ids: [String]) -> [PlayableTrack] {
             ids.map { PlayableTrack(id: $0, title: $0, artist: "Juno Reyes") }
         }
@@ -23,7 +25,8 @@ struct QueueRowActionsTests {
     }
 
     private func queued(_ trackID: String, in queue: PlayQueue) throws -> QueueEntry {
-        try #require((queue.playingNext + queue.continuePlaying + queue.autoplay).first(where: { $0.track.id == trackID }))
+        try #require(
+            (queue.playingNext + queue.continuePlaying + queue.autoplay).first(where: { $0.track.id == trackID }))
     }
 
     private func upcomingIDs(_ queue: PlayQueue) -> [String] {

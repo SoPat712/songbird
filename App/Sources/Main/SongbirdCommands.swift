@@ -20,15 +20,21 @@ struct SongbirdCommands: Commands {
                 .keyboardShortcut(.leftArrow, modifiers: .command)
                 .disabled(player?.currentTrack == nil)
             Divider()
-            Toggle("Shuffle", isOn: Binding(
-                get: { player?.queue.isShuffled ?? false },
-                set: { player?.setShuffle($0) }
-            ))
+            Toggle(
+                "Shuffle",
+                isOn: Binding(
+                    get: { player?.queue.isShuffled ?? false },
+                    set: { player?.setShuffle($0) }
+                )
+            )
             .disabled(player?.currentTrack == nil)
-            Picker("Repeat", selection: Binding(
-                get: { player?.queue.repeatMode ?? .off },
-                set: { player?.setRepeat($0) }
-            )) {
+            Picker(
+                "Repeat",
+                selection: Binding(
+                    get: { player?.queue.repeatMode ?? .off },
+                    set: { player?.setRepeat($0) }
+                )
+            ) {
                 Text("Off").tag(RepeatMode.off)
                 Text("All").tag(RepeatMode.all)
                 Text("One").tag(RepeatMode.one)

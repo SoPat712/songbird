@@ -96,7 +96,8 @@ public final class ArtworkPipeline {
         images.countLimit = 1_024
         images.totalCostLimit = 80 * 1_024 * 1_024
         palettes.countLimit = 150
-        NotificationCenter.default.addObserver(forName: CoverVersions.didChange, object: nil, queue: nil) { [weak self] note in
+        NotificationCenter.default.addObserver(forName: CoverVersions.didChange, object: nil, queue: nil) {
+            [weak self] note in
             let isReplacement = note.userInfo?[CoverVersions.isReplacementKey] as? Bool == true
             Task { @MainActor in
                 self?.coverRevision &+= 1
@@ -132,7 +133,8 @@ public final class ArtworkPipeline {
             if let cached = await self.cachedImage(for: key) { return cached }
             let data: Data
             do {
-                data = try await disk.data(for: url, authorizer: authorizer, authorizationRevision: key.authorizationRevision)
+                data = try await disk.data(
+                    for: url, authorizer: authorizer, authorizationRevision: key.authorizationRevision)
             } catch let error as URLError where error.code == .fileDoesNotExist {
                 CoverVersions.shared.noteGone(url)
                 throw error
@@ -190,10 +192,11 @@ public final class ArtworkPipeline {
     public func cachedDecodedImage(for url: URL, pixelSize: Int) -> CGImage? {
         let url = asked(CoverVersions.shared.current(asked(url)))
         guard (try? ArtworkRedirectDelegate.validate(url, authorizer: authorizer)) != nil else { return nil }
-        return cachedImage(for: ImageKey(
-            url: url, pixelSize: ArtworkImageRequest.bucket(for: CGFloat(max(1, pixelSize))),
-            authorizationRevision: requestRevision(for: url)
-        ))?.image
+        return cachedImage(
+            for: ImageKey(
+                url: url, pixelSize: ArtworkImageRequest.bucket(for: CGFloat(max(1, pixelSize))),
+                authorizationRevision: requestRevision(for: url)
+            ))?.image
     }
 
     /// Keeps the covers of downloaded songs for good, fetching the ones not yet on the phone, a few at a time.
@@ -223,17 +226,21 @@ public final class ArtworkPipeline {
     }
 
     func requestRevision(for url: URL?) -> UInt64 {
-        guard let url, ArtworkAuthorization.isAllstarrURL(url) || url.scheme?.lowercased() == "http"
-            || authorizer?.headers(for: url) != nil else { return 0 }
+        guard let url,
+            ArtworkAuthorization.isAllstarrURL(url) || url.scheme?.lowercased() == "http"
+                || authorizer?.headers(for: url) != nil
+        else { return 0 }
         return authorizationRevision
     }
 
     func cachedImage(for request: ArtworkImageRequest) -> ArtworkDecodedImage? {
         guard let url = request.url, request.pixelSize > 0,
-              (try? ArtworkRedirectDelegate.validate(url, authorizer: authorizer)) != nil else { return nil }
-        return cachedImage(for: ImageKey(
-            url: url, pixelSize: request.pixelSize, authorizationRevision: request.authorizationRevision
-        ))
+            (try? ArtworkRedirectDelegate.validate(url, authorizer: authorizer)) != nil
+        else { return nil }
+        return cachedImage(
+            for: ImageKey(
+                url: url, pixelSize: request.pixelSize, authorizationRevision: request.authorizationRevision
+            ))
     }
 
     private func cachedImage(for key: ImageKey) -> ArtworkDecodedImage? {

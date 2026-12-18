@@ -1,8 +1,9 @@
-import SongbirdModels
 import Foundation
+import SongbirdModels
+import Testing
+
 @testable import PlaybackEngine
 @testable import Player
-import Testing
 
 @Suite(.patientLimit)
 @MainActor
@@ -33,12 +34,12 @@ struct PlayerInterruptionTests {
         if failsActivation {
             fixture.controller.activateSession = {
                 attempts += 1
-                if fails { throw NSError(domain: "AVAudioSessionErrorDomain", code: 0x21696E74) }
+                if fails { throw NSError(domain: "AVAudioSessionErrorDomain", code: 0x2169_6E74) }
             }
         } else {
             fixture.controller.playEngine = { engine in
                 attempts += 1
-                if fails { throw NSError(domain: NSOSStatusErrorDomain, code: 0x21707269) }
+                if fails { throw NSError(domain: NSOSStatusErrorDomain, code: 0x2170_7269) }
                 engine.play()
             }
         }
@@ -132,7 +133,7 @@ struct PlayerInterruptionTests {
         fixture.controller.audioSystemRetryDelays = Array(repeating: .zero, count: 4)
         fixture.controller.activateSession = {
             attempts += 1
-            if fails { throw NSError(domain: "AVAudioSessionErrorDomain", code: 0x21707269) }
+            if fails { throw NSError(domain: "AVAudioSessionErrorDomain", code: 0x2170_7269) }
         }
         fixture.controller.resume()
         try await playerEventually { attempts == 4 && fixture.controller.status == .paused }
@@ -231,7 +232,9 @@ struct PlayerInterruptionTests {
         #expect(fixture.controller.queue.history.map(\.track) == Array(songs.prefix(2)))
         #expect(fixture.controller.status == .paused)
         #expect(!fixture.controller.isPlaying)
-        #expect(fixture.controller.playbackFailure?.message == "Couldn't play Song 1 and the next 2 songs. Check your connection or try again later.")
+        #expect(
+            fixture.controller.playbackFailure?.message
+                == "Couldn't play Song 1 and the next 2 songs. Check your connection or try again later.")
     }
 }
 

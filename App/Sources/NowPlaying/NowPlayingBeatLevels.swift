@@ -28,7 +28,8 @@ final class NowPlayingBeatLevels: AmbientLevelSource {
     /// Hands the chosen way to the backdrop; release builds keep the standard one.
     static func applyColorsSetting() {
         #if DEBUG
-        AmbientBeatColors.current = UserDefaults.standard.string(forKey: colorsKey)
+        AmbientBeatColors.current =
+            UserDefaults.standard.string(forKey: colorsKey)
             .flatMap(AmbientBeatColors.init(rawValue:)) ?? .standard
         #endif
     }
@@ -43,7 +44,8 @@ final class NowPlayingBeatLevels: AmbientLevelSource {
         // Test builds: levels measured from queued audio, where there are any, in place of the tap's.
         if Self.measuresAhead, let levels = player?.levelsAhead(at: time, lead: Self.lead) {
             trace(levels, fromQueue: true, at: time)
-            return AmbientLevels(loudness: Double(levels.loudness), bass: Double(levels.bass), pulse: Double(levels.pulse))
+            return AmbientLevels(
+                loudness: Double(levels.loudness), bass: Double(levels.bass), pulse: Double(levels.pulse))
         }
         #endif
         guard let levels = player?.audioLevels?.levels(at: time) else { return nil }
@@ -81,12 +83,18 @@ final class NowPlayingBeatLevels: AmbientLevelSource {
         if fromQueue { traced.queued += 1 } else { traced.tap += 1 }
         if levels.pulse >= 0.5, traced.pulse < 0.5 {
             let position = player.timingAnchor.position(at: time) - player.timingAnchor.outputLatency
-            say(String(format: "BEAT %@ at %.2f s of the song, pulse %.2f", fromQueue ? "queued" : "tap", position, levels.pulse))
+            say(
+                String(
+                    format: "BEAT %@ at %.2f s of the song, pulse %.2f", fromQueue ? "queued" : "tap", position,
+                    levels.pulse))
         }
         traced.pulse = levels.pulse
         if time - traced.reportedAt >= 5 {
             traced.reportedAt = time
-            say(String(format: "BEAT answers so far: %d from queued audio, %d from the tap; loudness %.2f", traced.queued, traced.tap, levels.loudness))
+            say(
+                String(
+                    format: "BEAT answers so far: %d from queued audio, %d from the tap; loudness %.2f", traced.queued,
+                    traced.tap, levels.loudness))
         }
     }
     #endif

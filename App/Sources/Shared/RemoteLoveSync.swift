@@ -1,6 +1,6 @@
-import SongbirdModels
 import Player
 import ServerKit
+import SongbirdModels
 import SwiftUI
 
 /// Keeps the favorite button beside the lock screen's player in step with the playing song, and favorites or unfavorites
@@ -29,17 +29,23 @@ struct RemoteLoveSync: ViewModifier {
                 pending = nil
                 libraryFavorites = [:]
             }
-            .task(id: RemoteFavoriteRequest(
-                itemID: player.currentTrack?.id,
-                source: accounts.currentLibrarySource
-            )) {
+            .task(
+                id: RemoteFavoriteRequest(
+                    itemID: player.currentTrack?.id,
+                    source: accounts.currentLibrarySource
+                )
+            ) {
                 let source = accounts.currentLibrarySource
                 guard let track = player.currentTrack, factsStore?.isFavorite(for: track.id) == nil,
-                      libraryFavorites[track.id] == nil, let connection = accounts.currentMusicConnection,
-                      let detail = try? await connection.musicLibrary.songDetail(id: track.id) else { return }
-                guard !Task.isCancelled, source == LibrarySourceID(
-                    accountID: accounts.currentAccountId, musicConnection: accounts.currentMusicConnection
-                ), player.currentTrack?.id == track.id else { return }
+                    libraryFavorites[track.id] == nil, let connection = accounts.currentMusicConnection,
+                    let detail = try? await connection.musicLibrary.songDetail(id: track.id)
+                else { return }
+                guard !Task.isCancelled,
+                    source
+                        == LibrarySourceID(
+                            accountID: accounts.currentAccountId, musicConnection: accounts.currentMusicConnection
+                        ), player.currentTrack?.id == track.id
+                else { return }
                 libraryFavorites[track.id] = detail.song.isFavorite
             }
     }
@@ -54,7 +60,8 @@ struct RemoteLoveSync: ViewModifier {
 
     private func toggle() {
         guard pending == nil, let track = player.currentTrack, let accountId = accounts.currentAccountId,
-              let current = loved else { return }
+            let current = loved
+        else { return }
         let change = Pending(itemId: track.id, loved: !current, request: UUID())
         pending = change
         // A tap from the lock screen arrives while Songbird is in the background, where views don't update, so

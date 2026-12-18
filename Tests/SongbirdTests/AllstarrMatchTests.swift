@@ -1,19 +1,21 @@
-import SongbirdModels
 import Foundation
 import HTTPTypes
 import OpenAPIRuntime
 import ServerKit
+import SongbirdModels
 import Testing
 
 struct AllstarrMatchTests {
     @Test func missingSnapshotReturnsNil() async throws {
-        let service = matchTestService(status: .notFound, responseBody: #"{"code":"not_found","error":"No snapshot in this listener's view."}"#)
+        let service = matchTestService(
+            status: .notFound, responseBody: #"{"code":"not_found","error":"No snapshot in this listener's view."}"#)
 
         #expect(try await service.match(itemId: "library-song") == nil)
     }
 
     @Test func unavailableMatchRemainsAnError() async throws {
-        let service = matchTestService(status: .serviceUnavailable, responseBody: #"{"code":"unavailable","error":"Try later."}"#)
+        let service = matchTestService(
+            status: .serviceUnavailable, responseBody: #"{"code":"unavailable","error":"Try later."}"#)
 
         await #expect(throws: AllstarrServiceError.unavailable) {
             try await service.match(itemId: "library-song")

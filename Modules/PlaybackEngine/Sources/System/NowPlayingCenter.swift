@@ -1,8 +1,9 @@
-import SongbirdModels
 import CoreGraphics
 import Foundation
 import ImageIO
 import MediaPlayer
+import SongbirdModels
+
 #if os(iOS)
 import UIKit
 #elseif os(macOS)
@@ -157,7 +158,8 @@ public final class NowPlayingCenter {
         let now = ProcessInfo.processInfo.systemUptime
         // Re-publishing an old elapsed time would rewind the system's interpolated position.
         if let rate = info[MPNowPlayingInfoPropertyPlaybackRate] as? Double,
-           let position = info[MPNowPlayingInfoPropertyElapsedPlaybackTime] as? Double {
+            let position = info[MPNowPlayingInfoPropertyElapsedPlaybackTime] as? Double
+        {
             info[MPNowPlayingInfoPropertyElapsedPlaybackTime] = position + (now - updatedAt) * rate
         }
         updatedAt = now
@@ -224,12 +226,15 @@ private actor NowPlayingArtworkLoader {
                 return nil
             }
             guard let source = CGImageSourceCreateWithData(data as CFData, nil),
-                  let image = CGImageSourceCreateThumbnailAtIndex(source, 0, [
-                    kCGImageSourceCreateThumbnailFromImageAlways: true,
-                    kCGImageSourceCreateThumbnailWithTransform: true,
-                    kCGImageSourceThumbnailMaxPixelSize: 1_024,
-                    kCGImageSourceShouldCacheImmediately: true,
-                  ] as CFDictionary) else { return nil }
+                let image = CGImageSourceCreateThumbnailAtIndex(
+                    source, 0,
+                    [
+                        kCGImageSourceCreateThumbnailFromImageAlways: true,
+                        kCGImageSourceCreateThumbnailWithTransform: true,
+                        kCGImageSourceThumbnailMaxPixelSize: 1_024,
+                        kCGImageSourceShouldCacheImmediately: true,
+                    ] as CFDictionary)
+            else { return nil }
             try Task.checkCancellation()
             images[url] = image
             touch(url)

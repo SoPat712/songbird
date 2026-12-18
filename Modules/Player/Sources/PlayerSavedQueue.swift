@@ -1,6 +1,6 @@
-import SongbirdModels
 import Foundation
 import PlaybackEngine
+import SongbirdModels
 
 struct PlayerSavedQueue: Codable, Sendable {
     var queue: PlayQueue

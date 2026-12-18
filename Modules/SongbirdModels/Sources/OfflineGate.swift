@@ -42,12 +42,15 @@ public enum OfflineGate {
     private static let accountKey = "offlineGate.account"
     private static let offlineAccountsKey = "offlineGate.offlineAccounts"
 
-    private static let state = Mutex(State(
-        account: UserDefaults.standard.string(forKey: accountKey).flatMap { UUID(uuidString: $0) },
-        offlineAccounts: Set(
-            (UserDefaults.standard.stringArray(forKey: offlineAccountsKey) ?? []).compactMap { UUID(uuidString: $0) }
-        )
-    ))
+    private static let state = Mutex(
+        State(
+            account: UserDefaults.standard.string(forKey: accountKey).flatMap { UUID(uuidString: $0) },
+            offlineAccounts: Set(
+                (UserDefaults.standard.stringArray(forKey: offlineAccountsKey) ?? []).compactMap {
+                    UUID(uuidString: $0)
+                }
+            )
+        ))
     private static let installed = Mutex(false)
 
     /// Whether requests are refused right now.
@@ -94,9 +97,9 @@ public enum OfflineGate {
     }
 }
 
-public extension URLSessionConfiguration {
+extension URLSessionConfiguration {
     /// A copy of this configuration whose session asks the gate before every request.
-    func gatedByOfflineMode() -> URLSessionConfiguration {
+    public func gatedByOfflineMode() -> URLSessionConfiguration {
         let gated = (copy() as? URLSessionConfiguration) ?? self
         let gate = ObjectIdentifier(OfflineGateProtocol.self)
         let others = (gated.protocolClasses ?? []).filter { ObjectIdentifier($0) != gate }
@@ -109,7 +112,9 @@ public extension URLSessionConfiguration {
 /// loads every request as it always did.
 final class OfflineGateProtocol: URLProtocol {
     override class func canInit(with request: URLRequest) -> Bool {
-        guard let scheme = request.url?.scheme?.lowercased(), scheme == "http" || scheme == "https" else { return false }
+        guard let scheme = request.url?.scheme?.lowercased(), scheme == "http" || scheme == "https" else {
+            return false
+        }
         return OfflineGate.isClosed
     }
 

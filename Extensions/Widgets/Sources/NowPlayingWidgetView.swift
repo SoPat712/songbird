@@ -40,10 +40,13 @@ private struct SmallNowPlayingView: View {
                     Text(playing.map { MediaTitleFormatting.song($0.title) } ?? String(localized: "Nothing playing"))
                         .font(.footnote.bold())
                         .lineLimit(dynamicTypeSize.isAccessibilitySize ? 2 : 1)
-                    Text(playing.map { MediaTitleFormatting.artist($0.artist) } ?? String(localized: "Open Songbird to start listening"))
-                        .font(.caption2)
-                        .foregroundStyle(foreground.opacity(0.8))
-                        .lineLimit(dynamicTypeSize.isAccessibilitySize ? 2 : 1)
+                    Text(
+                        playing.map { MediaTitleFormatting.artist($0.artist) }
+                            ?? String(localized: "Open Songbird to start listening")
+                    )
+                    .font(.caption2)
+                    .foregroundStyle(foreground.opacity(0.8))
+                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? 2 : 1)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.bottom, 7)
@@ -101,10 +104,19 @@ private struct CircularPlaybackView: View {
         }
         .buttonStyle(.plain)
         .disabled(playing == nil)
-        .accessibilityLabel(playing.map {
-            $0.isPlaying ? String(localized: "Pause \(MediaTitleFormatting.song($0.title))") : String(localized: "Play \(MediaTitleFormatting.song($0.title))")
-        } ?? String(localized: "Nothing playing in Songbird"))
-        .accessibilityValue(playing.map { String(localized: "\(Int($0.fraction(at: entry.date) * 100).formatted(.number.grouping(.never))) percent played") } ?? "")
+        .accessibilityLabel(
+            playing.map {
+                $0.isPlaying
+                    ? String(localized: "Pause \(MediaTitleFormatting.song($0.title))")
+                    : String(localized: "Play \(MediaTitleFormatting.song($0.title))")
+            } ?? String(localized: "Nothing playing in Songbird")
+        )
+        .accessibilityValue(
+            playing.map {
+                String(
+                    localized:
+                        "\(Int($0.fraction(at: entry.date) * 100).formatted(.number.grouping(.never))) percent played")
+            } ?? "")
     }
 }
 
@@ -121,10 +133,13 @@ private struct RectangularPlaybackView: View {
                 .font(.footnote.bold())
                 .lineLimit(1)
             if !dynamicTypeSize.isAccessibilitySize {
-                Text(playing.map { MediaTitleFormatting.artist($0.artist) } ?? String(localized: "Open Songbird to start listening"))
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
+                Text(
+                    playing.map { MediaTitleFormatting.artist($0.artist) }
+                        ?? String(localized: "Open Songbird to start listening")
+                )
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
             }
             PlaybackProgressView(playing: playing, date: entry.date)
                 .frame(height: 4)
@@ -136,8 +151,18 @@ private struct RectangularPlaybackView: View {
         .padding(.vertical, 8)
         .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 16))
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(playing.map { "\(MediaTitleFormatting.song($0.title)), \(MediaTitleFormatting.artist($0.artist))" } ?? String(localized: "Nothing playing in Songbird"))
-        .accessibilityValue(playing.map { String(localized: "\($0.isPlaying ? String(localized: "Playing") : String(localized: "Paused")), \(Int($0.fraction(at: entry.date) * 100).formatted(.number.grouping(.never))) percent played") } ?? "")
+        .accessibilityLabel(
+            playing.map { "\(MediaTitleFormatting.song($0.title)), \(MediaTitleFormatting.artist($0.artist))" }
+                ?? String(localized: "Nothing playing in Songbird")
+        )
+        .accessibilityValue(
+            playing.map {
+                String(
+                    localized:
+                        "\($0.isPlaying ? String(localized: "Playing") : String(localized: "Paused")), \(Int($0.fraction(at: entry.date) * 100).formatted(.number.grouping(.never))) percent played"
+                )
+            } ?? ""
+        )
         .accessibilityHint("Opens Now Playing in Songbird")
     }
 }
@@ -149,7 +174,8 @@ private struct PlaybackProgressView: View {
     var body: some View {
         Group {
             if let playing, playing.isPlaying, let duration = playing.duration,
-               playing.elapsed(at: date) < duration {
+                playing.elapsed(at: date) < duration
+            {
                 let start = playing.timestamp.addingTimeInterval(-playing.progress)
                 ProgressView(timerInterval: start...start.addingTimeInterval(duration), countsDown: false) {
                     EmptyView()

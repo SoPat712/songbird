@@ -27,7 +27,8 @@ struct LyricsClockTests {
 
         #expect(abs(clock.position(at: 102) - 14.4) < 1e-9)
         // A new render anchor on the same timeline isn't mistaken for drift because of the offset.
-        clock.receive(PlaybackTimingAnchor(position: 14, hostTime: 102, rate: 1, timelineID: anchor.timelineID), at: 102)
+        clock.receive(
+            PlaybackTimingAnchor(position: 14, hostTime: 102, rate: 1, timelineID: anchor.timelineID), at: 102)
         #expect(abs(clock.position(at: 102) - 14.4) < 1e-9)
         clock.offset = -0.3
         #expect(abs(clock.position(at: 103) - 14.7) < 1e-9)
@@ -71,13 +72,15 @@ struct LyricsClockTests {
     @Test func overlappingDriftCorrectionsStayContinuous() {
         let initial = PlaybackTimingAnchor(position: 10, hostTime: 100, rate: 1)
         var clock = LyricsClock(anchor: initial, perceptualLead: 0)
-        clock.receive(PlaybackTimingAnchor(
-            position: 10.6, hostTime: 100.5, rate: 1, timelineID: initial.timelineID
-        ), at: 100.5)
+        clock.receive(
+            PlaybackTimingAnchor(
+                position: 10.6, hostTime: 100.5, rate: 1, timelineID: initial.timelineID
+            ), at: 100.5)
         let before = clock.position(at: 100.625)
-        clock.receive(PlaybackTimingAnchor(
-            position: 10.7, hostTime: 100.625, rate: 1, timelineID: initial.timelineID
-        ), at: 100.625)
+        clock.receive(
+            PlaybackTimingAnchor(
+                position: 10.7, hostTime: 100.625, rate: 1, timelineID: initial.timelineID
+            ), at: 100.625)
 
         #expect(abs(clock.position(at: 100.625) - before) < 1e-9)
         #expect(abs(clock.position(at: 100.875) - 10.95) < 1e-9)
@@ -87,9 +90,10 @@ struct LyricsClockTests {
     func largerCorrectionsJumpImmediately(drift: Double) {
         let initial = PlaybackTimingAnchor(position: 10, hostTime: 100, rate: 1)
         var clock = LyricsClock(anchor: initial, perceptualLead: 0)
-        clock.receive(PlaybackTimingAnchor(
-            position: 10.5 + drift, hostTime: 100.5, rate: 1, timelineID: initial.timelineID
-        ), at: 100.5)
+        clock.receive(
+            PlaybackTimingAnchor(
+                position: 10.5 + drift, hostTime: 100.5, rate: 1, timelineID: initial.timelineID
+            ), at: 100.5)
 
         #expect(abs(clock.position(at: 100.5) - (10.5 + drift)) < 1e-9)
     }
@@ -98,9 +102,10 @@ struct LyricsClockTests {
     func driftCorrectionKeepsTheWordSweepMovingForward(drift: Double) {
         let initial = PlaybackTimingAnchor(position: 10, hostTime: 100, rate: 1)
         var clock = LyricsClock(anchor: initial, perceptualLead: 0)
-        clock.receive(PlaybackTimingAnchor(
-            position: 10.5 + drift, hostTime: 100.5, rate: 1, timelineID: initial.timelineID
-        ), at: 100.5)
+        clock.receive(
+            PlaybackTimingAnchor(
+                position: 10.5 + drift, hostTime: 100.5, rate: 1, timelineID: initial.timelineID
+            ), at: 100.5)
         var previous = clock.position(at: 100.5)
         for frame in 1...30 {
             let position = clock.position(at: 100.5 + Double(frame) / 120)
@@ -121,12 +126,14 @@ struct LyricsClockTests {
     @Test func pausingClearsDriftAndFreezesAtTheRenderedPosition() {
         let initial = PlaybackTimingAnchor(position: 10, hostTime: 100, rate: 1, outputLatency: 0.2)
         var clock = LyricsClock(anchor: initial)
-        clock.receive(PlaybackTimingAnchor(
-            position: 10.6, hostTime: 100.5, rate: 1, outputLatency: 0.2, timelineID: initial.timelineID
-        ), at: 100.5)
-        clock.receive(PlaybackTimingAnchor(
-            position: 10.65, hostTime: 100.6, rate: 0, outputLatency: 0.2, timelineID: initial.timelineID
-        ), at: 100.6)
+        clock.receive(
+            PlaybackTimingAnchor(
+                position: 10.6, hostTime: 100.5, rate: 1, outputLatency: 0.2, timelineID: initial.timelineID
+            ), at: 100.5)
+        clock.receive(
+            PlaybackTimingAnchor(
+                position: 10.65, hostTime: 100.6, rate: 0, outputLatency: 0.2, timelineID: initial.timelineID
+            ), at: 100.6)
 
         #expect(abs(clock.position(at: 100.6) - 10.45) < 1e-9)
         #expect(abs(clock.position(at: 110) - 10.45) < 1e-9)
@@ -135,23 +142,26 @@ struct LyricsClockTests {
     @Test func bufferingAndResumeUseTheNewRateImmediately() {
         let initial = PlaybackTimingAnchor(position: 10, hostTime: 100, rate: 1)
         var clock = LyricsClock(anchor: initial, perceptualLead: 0)
-        clock.receive(PlaybackTimingAnchor(
-            position: 10.5, hostTime: 100.5, rate: 0, timelineID: initial.timelineID
-        ), at: 100.5)
+        clock.receive(
+            PlaybackTimingAnchor(
+                position: 10.5, hostTime: 100.5, rate: 0, timelineID: initial.timelineID
+            ), at: 100.5)
         #expect(clock.position(at: 110) == 10.5)
 
-        clock.receive(PlaybackTimingAnchor(
-            position: 10.5, hostTime: 110, rate: 1, timelineID: initial.timelineID
-        ), at: 110)
+        clock.receive(
+            PlaybackTimingAnchor(
+                position: 10.5, hostTime: 110, rate: 1, timelineID: initial.timelineID
+            ), at: 110)
         #expect(clock.position(at: 111) == 11.5)
     }
 
     @Test func rateChangesUseTheNewRateImmediately() {
         let initial = PlaybackTimingAnchor(position: 10, hostTime: 100, rate: 1)
         var clock = LyricsClock(anchor: initial, perceptualLead: 0)
-        clock.receive(PlaybackTimingAnchor(
-            position: 10.5, hostTime: 100.5, rate: 2, timelineID: initial.timelineID
-        ), at: 100.5)
+        clock.receive(
+            PlaybackTimingAnchor(
+                position: 10.5, hostTime: 100.5, rate: 2, timelineID: initial.timelineID
+            ), at: 100.5)
 
         #expect(clock.position(at: 101) == 11.5)
     }
@@ -175,9 +185,10 @@ struct LyricsClockTests {
     @Test func routeChangePreservesAirPlayLatencyWithoutACap() {
         let initial = PlaybackTimingAnchor(position: 12, hostTime: 100, rate: 1, outputLatency: 0.02)
         var clock = LyricsClock(anchor: initial)
-        clock.receive(PlaybackTimingAnchor(
-            position: 12.5, hostTime: 100.5, rate: 1, outputLatency: 2, timelineID: initial.timelineID
-        ), at: 100.5)
+        clock.receive(
+            PlaybackTimingAnchor(
+                position: 12.5, hostTime: 100.5, rate: 1, outputLatency: 2, timelineID: initial.timelineID
+            ), at: 100.5)
 
         #expect(abs(clock.position(at: 100.5) - 10.5) < 1e-9)
         #expect(abs(clock.position(at: 101) - 11) < 1e-9)
@@ -186,9 +197,10 @@ struct LyricsClockTests {
     @Test func songChangesResetAnOutstandingCorrection() {
         let initial = PlaybackTimingAnchor(position: 10, hostTime: 100, rate: 1)
         var clock = LyricsClock(anchor: initial)
-        clock.receive(PlaybackTimingAnchor(
-            position: 10.6, hostTime: 100.5, rate: 1, timelineID: initial.timelineID
-        ), at: 100.5)
+        clock.receive(
+            PlaybackTimingAnchor(
+                position: 10.6, hostTime: 100.5, rate: 1, timelineID: initial.timelineID
+            ), at: 100.5)
         clock.receive(PlaybackTimingAnchor(position: 0, hostTime: 100.6, rate: 0, outputLatency: 0.2), at: 100.6)
 
         #expect(clock.position(at: 100.6) == 0)

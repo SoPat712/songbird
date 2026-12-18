@@ -77,9 +77,11 @@ struct ArtistCouldBeSection: View {
     }
 
     private var request: Request {
-        var request = Request(artistID: artist.id, source: LibrarySourceID(
-            accountID: accounts?.currentAccountId, musicConnection: accounts?.currentMusicConnection
-        ), capabilities: accounts?.currentCapabilities)
+        var request = Request(
+            artistID: artist.id,
+            source: LibrarySourceID(
+                accountID: accounts?.currentAccountId, musicConnection: accounts?.currentMusicConnection
+            ), capabilities: accounts?.currentCapabilities)
         #if DEBUG
         if Self.usesFixture {
             request.fixtureName = artist.name
@@ -161,7 +163,9 @@ struct ArtistCouldBeSection: View {
     // MARK: - Rows
 
     private func provenRow(_ entry: ArtistCouldBeEntry) -> some View {
-        Button { open(entry) } label: {
+        Button {
+            open(entry)
+        } label: {
             HStack(spacing: 8) {
                 ArtworkImage(url: entry.artworkURL, cornerRadius: 11, placeholder: .person)
                     .frame(width: 22, height: 22)
@@ -186,7 +190,8 @@ struct ArtistCouldBeSection: View {
         let request = request
         #if DEBUG
         if Self.usesFixture {
-            entries = ArtistCouldBeEntry.fixture(for: artist, isServiceArtist: isServiceArtist, covers: detail?.albums ?? [])
+            entries = ArtistCouldBeEntry.fixture(
+                for: artist, isServiceArtist: isServiceArtist, covers: detail?.albums ?? [])
             proven = nil
             loadedFor = request
             if Self.opensReview { isReviewing = true }
@@ -218,17 +223,21 @@ struct ArtistCouldBeSection: View {
     /// than hold the page; opening the sheet asks once more, by which time it usually knows.
     private func refreshForReview() async {
         guard isReviewing, let service, loadedFor == request,
-              entries.contains(where: { $0.facts.albums.isEmpty || $0.facts.sharedAlbums == nil }) else { return }
+            entries.contains(where: { $0.facts.albums.isEmpty || $0.facts.sharedAlbums == nil })
+        else { return }
         let request = request
         let found = await read(service, request: request)
         guard !Task.isCancelled, isReviewing, self.request == request, !found.entries.isEmpty else { return }
         entries = found.entries
     }
 
-    private func read(_ service: AllstarrService, request: Request) async -> (entries: [ArtistCouldBeEntry], proven: ArtistCouldBeEntry?) {
+    private func read(
+        _ service: AllstarrService, request: Request
+    ) async -> (entries: [ArtistCouldBeEntry], proven: ArtistCouldBeEntry?) {
         if isServiceArtist {
             guard request.capabilities?.supports(.artistIdentity) == true,
-                  let identity = try? await service.artistIdentity(serviceArtistID: artist.id) else { return ([], nil) }
+                let identity = try? await service.artistIdentity(serviceArtistID: artist.id)
+            else { return ([], nil) }
             func entry(_ other: AllstarrArtistIdentity.LibraryArtist) -> ArtistCouldBeEntry {
                 ArtistCouldBeEntry(
                     id: other.libraryId, name: other.name, artworkURL: service.artistImageURL(other.artworkPath),
@@ -240,15 +249,19 @@ struct ArtistCouldBeSection: View {
             return (identity.couldBe.map(entry), identity.libraryArtist.map(entry))
         }
         guard request.capabilities?.supports(.artistCandidates) == true, !artist.id.hasPrefix("art_"),
-              let links = try? await service.artistLinks(libraryArtistID: artist.id) else { return ([], nil) }
-        return (links.candidates.map { candidate in
-            ArtistCouldBeEntry(
-                id: candidate.pageID, name: candidate.name, artworkURL: service.artistImageURL(candidate.artworkPath),
-                sourceID: candidate.source, sourceName: candidate.sourceName, reason: candidate.reason,
-                facts: candidate.facts, coverURLs: candidate.facts.albums.map { service.coverURL($0.artworkPath) },
-                libraryArtistID: artist.id, serviceArtistID: candidate.pageID
-            )
-        }, nil)
+            let links = try? await service.artistLinks(libraryArtistID: artist.id)
+        else { return ([], nil) }
+        return (
+            links.candidates.map { candidate in
+                ArtistCouldBeEntry(
+                    id: candidate.pageID, name: candidate.name,
+                    artworkURL: service.artistImageURL(candidate.artworkPath),
+                    sourceID: candidate.source, sourceName: candidate.sourceName, reason: candidate.reason,
+                    facts: candidate.facts, coverURLs: candidate.facts.albums.map { service.coverURL($0.artworkPath) },
+                    libraryArtistID: artist.id, serviceArtistID: candidate.pageID
+                )
+            }, nil
+        )
     }
 
     private func open(_ entry: ArtistCouldBeEntry) {
@@ -300,7 +313,8 @@ struct ArtistCouldBeSection: View {
         if !saved.isEmpty {
             entries.removeAll { entry in saved.contains { $0.id == entry.id } }
             answered()
-            if same, isServiceArtist, let first = picked.first(where: { entry in saved.contains { $0.id == entry.id } }) {
+            if same, isServiceArtist, let first = picked.first(where: { entry in saved.contains { $0.id == entry.id } })
+            {
                 // Told they are one artist, this page is a proven one from here on, and the library's opens.
                 proven = first
                 tied(first.libraryArtistID)
@@ -320,8 +334,12 @@ enum ArtistMatchAnswerResult: Equatable {
 
     /// What the sheet tells the listener after a round of answers, or nil when every one was saved.
     static func message(for results: [ArtistMatchAnswerResult]) -> String? {
-        if results.contains(.failed) { return String(localized: "Some answers weren't saved. Check your connection and try again.") }
-        if results.contains(.householdFix) { return String(localized: "Your household's admin set one of these. Ask them to change it.") }
+        if results.contains(.failed) {
+            return String(localized: "Some answers weren't saved. Check your connection and try again.")
+        }
+        if results.contains(.householdFix) {
+            return String(localized: "Your household's admin set one of these. Ask them to change it.")
+        }
         return nil
     }
 }
@@ -330,35 +348,50 @@ enum ArtistMatchAnswerResult: Equatable {
 extension ArtistCouldBeEntry {
     /// Three made-up same-named artists for `-SongbirdDebugCouldBeFixture`: two that share music with the page's
     /// artist and one that shares only the name. Covers come from the page's own albums.
-    static func fixture(for artist: ArtistSummary, isServiceArtist: Bool, covers: [AlbumSummary]) -> [ArtistCouldBeEntry] {
+    static func fixture(
+        for artist: ArtistSummary, isServiceArtist: Bool, covers: [AlbumSummary]
+    ) -> [ArtistCouldBeEntry] {
         let titles = covers.prefix(4).map(\.title)
         let coverURLs = covers.prefix(4).map(\.artworkURL)
         if isServiceArtist {
-            return [ArtistCouldBeEntry(
-                id: "fixture-library-artist", name: artist.name, artworkURL: artist.artworkURL, sourceName: nil,
-                reason: "Same name. No matched song or shared album yet.",
-                facts: AllstarrArtistFacts(albumCount: 4, songCount: 7, genres: ["Hip-Hop"],
-                                           albums: titles.map { .init(title: $0) }, sharedAlbums: Array(titles.prefix(1))),
-                coverURLs: coverURLs, libraryArtistID: "fixture-library-artist", serviceArtistID: artist.id
-            )]
+            return [
+                ArtistCouldBeEntry(
+                    id: "fixture-library-artist", name: artist.name, artworkURL: artist.artworkURL, sourceName: nil,
+                    reason: "Same name. No matched song or shared album yet.",
+                    facts: AllstarrArtistFacts(
+                        albumCount: 4, songCount: 7, genres: ["Hip-Hop"],
+                        albums: titles.map { .init(title: $0) }, sharedAlbums: Array(titles.prefix(1))),
+                    coverURLs: coverURLs, libraryArtistID: "fixture-library-artist", serviceArtistID: artist.id
+                )
+            ]
         }
-        func entry(_ number: Int, _ source: String, _ name: String, picture: Bool, facts: AllstarrArtistFacts, covers: [URL?]) -> ArtistCouldBeEntry {
+        func entry(
+            _ number: Int, _ source: String, _ name: String, picture: Bool, facts: AllstarrArtistFacts, covers: [URL?]
+        ) -> ArtistCouldBeEntry {
             ArtistCouldBeEntry(
                 id: "ext-fixture-artist-\(number)", name: artist.name, artworkURL: picture ? artist.artworkURL : nil,
                 sourceID: source, sourceName: name, reason: "Same name. No matched song or shared album yet.",
-                facts: facts, coverURLs: covers, libraryArtistID: artist.id, serviceArtistID: "ext-fixture-artist-\(number)"
+                facts: facts, coverURLs: covers, libraryArtistID: artist.id,
+                serviceArtistID: "ext-fixture-artist-\(number)"
             )
         }
         return [
-            entry(1, "spotiflac-apple-music", "Apple Music", picture: true, facts: AllstarrArtistFacts(
-                albumCount: 38, songCount: 412, genres: ["Hip-Hop/Rap"], albums: titles.map { .init(title: $0) },
-                sharedAlbums: Array(titles.prefix(1))), covers: coverURLs),
-            entry(2, "deezer", "Deezer", picture: true, facts: AllstarrArtistFacts(
-                albumCount: 41, songCount: 455, genres: ["Rap/Hip Hop"], albums: titles.reversed().map { .init(title: $0) },
-                matchedSongs: 3), covers: coverURLs.reversed()),
-            entry(3, "tidal", "TIDAL", picture: false, facts: AllstarrArtistFacts(
-                albumCount: 1, songCount: 12, genres: ["Instrumental"], albums: [.init(title: "Type Beats Vol. 2")],
-                sharedAlbums: [], matchedSongs: 0), covers: [nil]),
+            entry(
+                1, "spotiflac-apple-music", "Apple Music", picture: true,
+                facts: AllstarrArtistFacts(
+                    albumCount: 38, songCount: 412, genres: ["Hip-Hop/Rap"], albums: titles.map { .init(title: $0) },
+                    sharedAlbums: Array(titles.prefix(1))), covers: coverURLs),
+            entry(
+                2, "deezer", "Deezer", picture: true,
+                facts: AllstarrArtistFacts(
+                    albumCount: 41, songCount: 455, genres: ["Rap/Hip Hop"],
+                    albums: titles.reversed().map { .init(title: $0) },
+                    matchedSongs: 3), covers: coverURLs.reversed()),
+            entry(
+                3, "tidal", "TIDAL", picture: false,
+                facts: AllstarrArtistFacts(
+                    albumCount: 1, songCount: 12, genres: ["Instrumental"], albums: [.init(title: "Type Beats Vol. 2")],
+                    sharedAlbums: [], matchedSongs: 0), covers: [nil]),
         ]
     }
 }

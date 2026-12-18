@@ -1,8 +1,8 @@
-import SongbirdModels
 import Foundation
 import HTTPTypes
 import OpenAPIRuntime
 import ServerKit
+import SongbirdModels
 import Testing
 
 struct LandingResilienceTests {
@@ -56,11 +56,19 @@ struct LandingResilienceTests {
             if query["limit"] == "0" { return (.ok, #"{"TotalRecordCount":42}"#) }
             switch query["includeitemtypes"] {
             case "Audio":
-                return (.ok, #"{"Items":[{"Id":"song","Type":"Audio","Name":"Song","DateCreated":"2026-10-01T12:00:00Z"}]}"#)
+                return (
+                    .ok, #"{"Items":[{"Id":"song","Type":"Audio","Name":"Song","DateCreated":"2026-10-01T12:00:00Z"}]}"#
+                )
             case "MusicAlbum":
-                return (.ok, #"{"Items":[{"Id":"album","Type":"MusicAlbum","Name":"Album","DateCreated":"2026-11-02T12:00:00Z"}]}"#)
+                return (
+                    .ok,
+                    #"{"Items":[{"Id":"album","Type":"MusicAlbum","Name":"Album","DateCreated":"2026-11-02T12:00:00Z"}]}"#
+                )
             default:
-                return (.ok, #"{"Items":[{"Id":"artist","Type":"MusicArtist","Name":"Artist","DateCreated":"2026-11-01T12:00:00Z"}]}"#)
+                return (
+                    .ok,
+                    #"{"Items":[{"Id":"artist","Type":"MusicArtist","Name":"Artist","DateCreated":"2026-11-01T12:00:00Z"}]}"#
+                )
             }
         }
         let result = await JellyfinLibrary(connection: landingConnection, transport: transport).libraryLanding()
@@ -156,7 +164,9 @@ private actor LandingTransport: ClientTransport {
         self.reply = reply
     }
 
-    func send(_ request: HTTPRequest, body: HTTPBody?, baseURL: URL, operationID: String) async throws -> (HTTPResponse, HTTPBody?) {
+    func send(
+        _ request: HTTPRequest, body: HTTPBody?, baseURL: URL, operationID: String
+    ) async throws -> (HTTPResponse, HTTPBody?) {
         let (status, json) = try reply(request)
         var response = HTTPResponse(status: status)
         response.headerFields[.contentType] = "application/json"

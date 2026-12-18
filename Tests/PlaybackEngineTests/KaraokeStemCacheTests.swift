@@ -1,6 +1,7 @@
 import AVFAudio
-@testable import PlaybackEngine
 import Testing
+
+@testable import PlaybackEngine
 
 struct KaraokeStemCacheTests {
     private func stems(at offset: Int, count: Int) throws -> KaraokeStemBuffers {

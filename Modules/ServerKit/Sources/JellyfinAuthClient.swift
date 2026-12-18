@@ -1,5 +1,5 @@
-import SongbirdModels
 import Foundation
+import SongbirdModels
 
 /// Sign-in calls against Jellyfin's public endpoints: public users, password sign-in and Quick Connect.
 public struct JellyfinAuthClient: ServerAuthenticating {
@@ -47,7 +47,8 @@ public struct JellyfinAuthClient: ServerAuthenticating {
             let Pw: String
         }
         do {
-            let result: AuthenticationResult = try await post(address, "Users/AuthenticateByName", body: Body(Username: username, Pw: password))
+            let result: AuthenticationResult = try await post(
+                address, "Users/AuthenticateByName", body: Body(Username: username, Pw: password))
             return try result.signInResult()
         } catch HTTPFailure.status(let code) where code == 401 || code == 400 {
             throw ServerError.wrongCredentials
@@ -69,7 +70,8 @@ public struct JellyfinAuthClient: ServerAuthenticating {
 
     public func isQuickConnectApproved(at address: URL, secret: String) async throws -> Bool {
         do {
-            let state: QuickConnectState = try await get(address, "QuickConnect/Connect", query: [URLQueryItem(name: "secret", value: secret)])
+            let state: QuickConnectState = try await get(
+                address, "QuickConnect/Connect", query: [URLQueryItem(name: "secret", value: secret)])
             return state.Authenticated ?? false
         } catch HTTPFailure.status(404) {
             throw ServerError.quickConnectExpired
@@ -78,7 +80,8 @@ public struct JellyfinAuthClient: ServerAuthenticating {
 
     public func finishQuickConnect(at address: URL, secret: String) async throws -> SignInResult {
         struct Body: Encodable { let Secret: String }
-        let result: AuthenticationResult = try await post(address, "Users/AuthenticateWithQuickConnect", body: Body(Secret: secret))
+        let result: AuthenticationResult = try await post(
+            address, "Users/AuthenticateWithQuickConnect", body: Body(Secret: secret))
         return try result.signInResult()
     }
 
@@ -97,7 +100,8 @@ public struct JellyfinAuthClient: ServerAuthenticating {
             guard let user = User, let token = AccessToken else {
                 throw ServerError.unexpected("The server didn't return a session.")
             }
-            return SignInResult(serverId: ServerId ?? "", userId: user.Id, userName: user.Name ?? "", accessToken: token)
+            return SignInResult(
+                serverId: ServerId ?? "", userId: user.Id, userName: user.Name ?? "", accessToken: token)
         }
     }
 
@@ -111,13 +115,17 @@ public struct JellyfinAuthClient: ServerAuthenticating {
         case status(Int)
     }
 
-    private func get<Response: Decodable>(_ address: URL, _ path: String, query: [URLQueryItem] = []) async throws -> Response {
+    private func get<Response: Decodable>(
+        _ address: URL, _ path: String, query: [URLQueryItem] = []
+    ) async throws -> Response {
         var url = address.appending(path: path)
         if !query.isEmpty { url.append(queryItems: query) }
         return try await send(URLRequest(url: url))
     }
 
-    private func post<Body: Encodable, Response: Decodable>(_ address: URL, _ path: String, body: Body?) async throws -> Response {
+    private func post<Body: Encodable, Response: Decodable>(
+        _ address: URL, _ path: String, body: Body?
+    ) async throws -> Response {
         var request = URLRequest(url: address.appending(path: path))
         request.httpMethod = "POST"
         if let body {

@@ -1,8 +1,8 @@
-import SongbirdModels
 import DesignSystem
 import Foundation
 import Player
 import ServerKit
+import SongbirdModels
 import SwiftUI
 
 struct DownloadsSettingsView: View {
@@ -64,7 +64,8 @@ struct DownloadsSettingsView: View {
         }
         .task(id: accounts.currentAccountId) {
             librarySize = nil
-            if accounts.currentCapabilities?.supports(.librarySize) == true, let connection = accounts.currentConnection {
+            if accounts.currentCapabilities?.supports(.librarySize) == true, let connection = accounts.currentConnection
+            {
                 let size = try? await AllstarrLibrarySize.read(connection: connection)
                 if !Task.isCancelled { librarySize = size }
             }
@@ -75,7 +76,8 @@ struct DownloadsSettingsView: View {
                 musicConnection: accounts.currentMusicConnection
             )
             guard !Task.isCancelled, let accountId = accounts.currentAccountId,
-                  downloads.accountId == accountId else { return }
+                downloads.accountId == accountId
+            else { return }
             if drafts[accountId] == nil { drafts[accountId] = downloads.settings }
             #if DEBUG
             UITestRouteSession.shared.loaded("settings-downloads")
@@ -93,7 +95,10 @@ struct DownloadsSettingsView: View {
             return String(localized: "Every song in your library, at \(quality.title(for: capabilities))")
         }
         let bytes = DownloadSizeEstimate.estimate(for: librarySize, quality: quality).bytes
-        return String(localized: "\(Self.songs(librarySize.tracks)) · about \(DownloadsSettingsFormatting.bytes(bytes)) at \(quality.title(for: capabilities))")
+        return String(
+            localized:
+                "\(Self.songs(librarySize.tracks)) · about \(DownloadsSettingsFormatting.bytes(bytes)) at \(quality.title(for: capabilities))"
+        )
     }
 
     /// "1 song", "2,227 songs". A string made outside a `Text` doesn't get the automatic plural, and showed its
@@ -126,12 +131,18 @@ struct DownloadsSettingsView: View {
             if downloads.storage.freeBytes > 0, bytes > downloads.storage.freeBytes {
                 return LibraryQuestion(
                     title: String(localized: "Your library doesn't fit at this quality"),
-                    message: String(localized: "\(Self.songs(songs.count)) at \(name) take about \(size), and this \(ThisDevice.name) has \(free) free. Choose a smaller download quality.")
+                    message: String(
+                        localized:
+                            "\(Self.songs(songs.count)) at \(name) take about \(size), and this \(ThisDevice.name) has \(free) free. Choose a smaller download quality."
+                    )
                 )
             }
             return LibraryQuestion(
                 title: String(localized: "Download \(Self.songs(songs.count))?"),
-                message: String(localized: "About \(size) at \(name). This iPhone has \(free) free. Songs already here keep the copy they have."),
+                message: String(
+                    localized:
+                        "About \(size) at \(name). This iPhone has \(free) free. Songs already here keep the copy they have."
+                ),
                 songs: songs
             )
         }
@@ -172,7 +183,8 @@ struct DownloadsSettingsView: View {
                 if let accountId = accounts.currentAccountId, let draft = drafts[accountId] {
                     return draft[keyPath: keyPath]
                 }
-                let settings = downloads.accountId == accounts.currentAccountId ? downloads.settings : DownloadSettings()
+                let settings =
+                    downloads.accountId == accounts.currentAccountId ? downloads.settings : DownloadSettings()
                 return settings[keyPath: keyPath]
             },
             set: { value in
@@ -223,15 +235,17 @@ private struct DownloadsSettingsContent: View {
                 .listRowBackground(Color.clear)
 
             StorageBarCard(
-                headline: String(localized: "\(DownloadsSettingsFormatting.bytes(storage.accountBytes)) on this \(ThisDevice.name)"),
+                headline: String(
+                    localized: "\(DownloadsSettingsFormatting.bytes(storage.accountBytes)) on this \(ThisDevice.name)"),
                 segments: [
-                    StorageBarCard.Segment(title: String(localized: "Songbird"), bytes: storage.totalBytes, color: SongbirdColor.accent),
+                    StorageBarCard.Segment(
+                        title: String(localized: "Songbird"), bytes: storage.totalBytes, color: SongbirdColor.accent)
                 ],
                 freeBytes: storage.freeBytes, capacityBytes: storage.capacityBytes
             )
-                .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 18, trailing: 16))
-                .listRowSeparator(.hidden)
-                .listRowBackground(Color.clear)
+            .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 18, trailing: 16))
+            .listRowSeparator(.hidden)
+            .listRowBackground(Color.clear)
 
             preferences
                 .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 18, trailing: 16))
@@ -265,11 +279,15 @@ private struct DownloadsSettingsContent: View {
                         .overlay(alignment: .bottom) {
                             if index < collections.count - 1 { SettingsDivider() }
                         }
-                        .modifier(DownloadsCollectionSurface(
-                            isFirst: index == 0, isLast: index == collections.count - 1
-                        ))
+                        .modifier(
+                            DownloadsCollectionSurface(
+                                isFirst: index == 0, isLast: index == collections.count - 1
+                            )
+                        )
                         .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-                            Button(role: .destructive) { remove(collection) } label: {
+                            Button(role: .destructive) {
+                                remove(collection)
+                            } label: {
                                 Label("Remove", systemImage: "trash")
                             }
                             .accessibilityLabel("Remove the download of \(collection.displayTitle)")
@@ -285,7 +303,9 @@ private struct DownloadsSettingsContent: View {
                 SettingsDestructiveRow(
                     title: String(localized: "Remove All Downloads"),
                     question: String(localized: "Remove all downloads?"),
-                    message: String(localized: "Every downloaded song leaves this device. Your library on the server stays as it is."),
+                    message: String(
+                        localized:
+                            "Every downloaded song leaves this device. Your library on the server stays as it is."),
                     isDisabled: !hasDownloads, action: removeAll
                 )
             }
@@ -309,7 +329,8 @@ private struct DownloadsSettingsContent: View {
     private var preferences: some View {
         VStack(alignment: .leading, spacing: 6) {
             SettingsCard {
-                let layout = dynamicTypeSize.isAccessibilitySize
+                let layout =
+                    dynamicTypeSize.isAccessibilitySize
                     ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
                     : AnyLayout(HStackLayout(spacing: 12))
                 layout {
@@ -448,7 +469,8 @@ private struct DownloadsCollectionRow: View {
                 .clipShape(.rect(cornerRadius: SongbirdRadius.coverRow))
                 .accessibilityHidden(true)
 
-            let layout = dynamicTypeSize.isAccessibilitySize
+            let layout =
+                dynamicTypeSize.isAccessibilitySize
                 ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
                 : AnyLayout(HStackLayout(spacing: 12))
             layout {
@@ -506,13 +528,15 @@ private struct DownloadsCollectionRow: View {
                 }
             }
         } else {
-            ArtworkImage(url: collection.artworkURL, cornerRadius: SongbirdRadius.coverRow, placeholder: collection.kind == .album ? .album : .music)
+            ArtworkImage(
+                url: collection.artworkURL, cornerRadius: SongbirdRadius.coverRow,
+                placeholder: collection.kind == .album ? .album : .music)
         }
     }
 }
 
-private extension DownloadCollection {
-    var displayTitle: String {
+extension DownloadCollection {
+    fileprivate var displayTitle: String {
         switch kind {
         case .album: MediaTitleFormatting.album(title)
         case .songs: MediaTitleFormatting.song(title)
@@ -545,7 +569,7 @@ private enum DownloadsSettingsPreview {
             DownloadCollection(
                 itemId: "night-drives", kind: .playlist, title: "Night Drives", subtitle: "Playlist · 32 songs",
                 artworkURL: nil, tracks: [], bytes: 1_100_000_000
-            )
+            ),
         ]
     }
 
@@ -554,7 +578,9 @@ private enum DownloadsSettingsPreview {
             quality: .constant(.original),
             qualities: DownloadQuality.allCases,
             qualityTitle: \.title,
-            qualityNote: { "About \(DownloadsSettingsFormatting.bytes(DownloadSizeEstimate.perSong(quality: $0, capabilities: nil))) a song" },
+            qualityNote: {
+                "About \(DownloadsSettingsFormatting.bytes(DownloadSizeEstimate.perSong(quality: $0, capabilities: nil))) a song"
+            },
             downloadsSavedSongs: .constant(true),
             allowsCellular: .constant(false),
             collections: collections,

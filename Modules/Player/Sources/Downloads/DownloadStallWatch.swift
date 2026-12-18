@@ -33,7 +33,11 @@ struct DownloadStallWatch: Sendable {
         for (task, bytes) in running {
             var sample = Sample(bytes: bytes, quiet: 0)
             if let previous = samples[task], previous.bytes == bytes { sample.quiet = previous.quiet + 1 }
-            if sample.quiet >= (bytes > 0 ? quietChecks : idleChecks) { stalled.append(task) } else { next[task] = sample }
+            if sample.quiet >= (bytes > 0 ? quietChecks : idleChecks) {
+                stalled.append(task)
+            } else {
+                next[task] = sample
+            }
         }
         samples = next
         return stalled.sorted()

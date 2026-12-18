@@ -1,5 +1,5 @@
-import SongbirdModels
 import Foundation
+import SongbirdModels
 
 struct ForYouStoredMix: Identifiable, Hashable, Sendable {
     let summary: AllstarrMix
@@ -46,7 +46,9 @@ enum ForYouFormatting {
     }
 
     /// Service feeds take precedence over daily names, keeping one card in the server's section.
-    static func splitMixes(_ mixes: [ForYouStoredMix]) -> (
+    static func splitMixes(
+        _ mixes: [ForYouStoredMix]
+    ) -> (
         daily: [ForYouStoredMix], madeForYou: [ForYouStoredMix], yourServices: [ForYouStoredMix]
     ) {
         var daily: [ForYouStoredMix] = []
@@ -92,7 +94,9 @@ enum ForYouFormatting {
         let route = URL(string: "allstarr/v1/providers")?
             .appendingPathComponent(source)
             .appendingPathComponent("icon")
-            .appending(queryItems: [URLQueryItem(name: "variant", value: "glyph"), URLQueryItem(name: "format", value: "png")])
+            .appending(queryItems: [
+                URLQueryItem(name: "variant", value: "glyph"), URLQueryItem(name: "format", value: "png"),
+            ])
         return AllstarrProvider(id: source, name: name, iconURL: nil, glyphURL: route)
     }
 
@@ -114,10 +118,12 @@ enum ForYouFormatting {
     /// Newest first by release date, undated last, otherwise in the server's order. The page's saved list and its
     /// fresh one arrive in different orders; sorting both the same way keeps rows from trading places on opening.
     static func newestFirst(_ releases: [AllstarrRelease], timeZone: TimeZone) -> [AllstarrRelease] {
-        let dated = releases.enumerated().map { (offset: $0.offset, release: $0.element, date: parsedDate($0.element.date, timeZone: timeZone)) }
+        let dated = releases.enumerated().map {
+            (offset: $0.offset, release: $0.element, date: parsedDate($0.element.date, timeZone: timeZone))
+        }
         return dated.sorted { first, second in
             switch (first.date, second.date) {
-            case let (a?, b?) where a != b: return a > b
+            case (let a?, let b?) where a != b: return a > b
             case (_?, nil): return true
             case (nil, _?): return false
             default: return first.offset < second.offset
@@ -137,7 +143,8 @@ enum ForYouFormatting {
         guard let date = calendar.date(from: components) else { return nil }
         let resolved = calendar.dateComponents([.year, .month, .day], from: date)
         guard resolved.year == components.year, resolved.month == components.month,
-              resolved.day == components.day else { return nil }
+            resolved.day == components.day
+        else { return nil }
         return date
     }
 
@@ -155,19 +162,24 @@ enum ForYouFormatting {
     /// Server descriptions vary, so anything else stays as written for the tile to truncate.
     static func tileSubtitle(_ mix: AllstarrMix, locale: Locale = .current) -> String {
         switch mix.state {
-        case .building: return String(localized: "Building…", comment: "Short subtitle for a mix that is still being made.")
-        case .needsListening: return String(localized: "Listen more", comment: "Short subtitle for a mix that unlocks with more listening.")
+        case .building:
+            return String(localized: "Building…", comment: "Short subtitle for a mix that is still being made.")
+        case .needsListening:
+            return String(
+                localized: "Listen more", comment: "Short subtitle for a mix that unlocks with more listening.")
         case .empty: return String(localized: "No songs yet")
         case .ready: break
         }
         if let day = refreshDay(kind: mix.kind) { return day }
         let description = mix.description.split(whereSeparator: \.isNewline).joined(separator: " ")
         guard let reason = MixPresentation.reason(description, title: mix.name) else {
-            return mix.itemCount > 0 ? CachedFormatting.count(mix.itemCount, noun: "song") {
-                String(AttributedString(localized: "^[\($0) song](inflect: true)").characters)
-            } : ""
+            return mix.itemCount > 0
+                ? CachedFormatting.count(mix.itemCount, noun: "song") {
+                    String(AttributedString(localized: "^[\($0) song](inflect: true)").characters)
+                } : ""
         }
-        return updatedDay(in: reason, locale: locale) ?? source(in: reason) ?? since(in: reason, locale: locale) ?? reason
+        return updatedDay(in: reason, locale: locale) ?? source(in: reason) ?? since(in: reason, locale: locale)
+            ?? reason
     }
 
     /// Made for you pages, `size` mixes each: ready mixes first, locked ones last, each keeping the server's order.
@@ -204,9 +216,13 @@ enum ForYouFormatting {
         let gmt = TimeZone(secondsFromGMT: 0) ?? .gmt
         let formats = [("MMMM yyyy", "MMMyyyy"), ("MMM yyyy", "MMMyyyy"), ("MMMM", "LLL"), ("yyyy", "yyyy")]
         for (input, template) in formats {
-            guard let date = CachedFormatting.date(from: raw, format: input, locale: posix, timeZone: gmt) else { continue }
+            guard let date = CachedFormatting.date(from: raw, format: input, locale: posix, timeZone: gmt) else {
+                continue
+            }
             let short = CachedFormatting.string(from: date, template: template, locale: locale, timeZone: gmt)
-            return String(localized: "Since \(short)", comment: "Short mix subtitle: when its songs were last played, such as Since Oct 2025.")
+            return String(
+                localized: "Since \(short)",
+                comment: "Short mix subtitle: when its songs were last played, such as Since Oct 2025.")
         }
         return nil
     }
@@ -214,8 +230,10 @@ enum ForYouFormatting {
     /// The rest of `text` after its last whole-word `marker`, without closing punctuation.
     private static func word(after marker: String, in text: String) -> String? {
         guard let range = text.range(of: "\(marker) ", options: [.caseInsensitive, .backwards]),
-              range.lowerBound == text.startIndex || text[text.index(before: range.lowerBound)].isWhitespace else { return nil }
-        let rest = text[range.upperBound...].trimmingCharacters(in: .whitespaces.union(CharacterSet(charactersIn: ".!")))
+            range.lowerBound == text.startIndex || text[text.index(before: range.lowerBound)].isWhitespace
+        else { return nil }
+        let rest = text[range.upperBound...].trimmingCharacters(
+            in: .whitespaces.union(CharacterSet(charactersIn: ".!")))
         return rest.isEmpty ? nil : rest
     }
 
@@ -225,8 +243,9 @@ enum ForYouFormatting {
         var calendar = calendar
         calendar.timeZone = timeZone
         guard let date = parsedDate(release.date, timeZone: timeZone),
-              let firstDay = calendar.date(byAdding: .day, value: -6, to: calendar.startOfDay(for: now)),
-              let tomorrow = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: now)) else {
+            let firstDay = calendar.date(byAdding: .day, value: -6, to: calendar.startOfDay(for: now)),
+            let tomorrow = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: now))
+        else {
             return false
         }
         return date >= firstDay && date < tomorrow
@@ -237,7 +256,8 @@ extension AllstarrRelease {
     /// The release as the album its page opens.
     var album: AlbumSummary {
         AlbumSummary(
-            id: albumId, title: title, artist: artist.name, year: date.flatMap { Int($0.prefix(4)) }, artworkURL: coverURL
+            id: albumId, title: title, artist: artist.name, year: date.flatMap { Int($0.prefix(4)) },
+            artworkURL: coverURL
         )
     }
 }

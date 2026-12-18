@@ -1,8 +1,9 @@
 import Foundation
 import SongbirdModels
 import Synchronization
-@testable import ServerKit
 import Testing
+
+@testable import ServerKit
 
 @MainActor
 struct AllstarrNowPlayingBatchTests {
@@ -13,7 +14,9 @@ struct AllstarrNowPlayingBatchTests {
                 values.append(request)
                 return values.count
             }
-            let fixture = try JSONSerialization.jsonObject(with: Data(trackBody(itemId: "seed", malformedLyrics: false).utf8)) as! [String: Any]
+            let fixture =
+                try JSONSerialization.jsonObject(with: Data(trackBody(itemId: "seed", malformedLyrics: false).utf8))
+                as! [String: Any]
             let views = fixture["views"] as! [String: Any]
             var page = views["autoplay"] as! [String: Any]
             var tracks = page["tracks"] as! [[String: Any]]
@@ -41,7 +44,9 @@ struct AllstarrNowPlayingBatchTests {
     @Test(arguments: ["2026-11-13T17:58:00Z", "2026-11-13T17:58:00.1234567+00:00"])
     func autoplayAcceptsPreviouslyPlayedRecommendations(lastPlayedAt: String) async throws {
         let server = ServerTestSession { request in
-            let fixture = try JSONSerialization.jsonObject(with: Data(trackBody(itemId: "seed", malformedLyrics: false).utf8)) as! [String: Any]
+            let fixture =
+                try JSONSerialization.jsonObject(with: Data(trackBody(itemId: "seed", malformedLyrics: false).utf8))
+                as! [String: Any]
             let views = fixture["views"] as! [String: Any]
             var page = views["autoplay"] as! [String: Any]
             var tracks = page["tracks"] as! [[String: Any]]
@@ -69,15 +74,20 @@ struct AllstarrNowPlayingBatchTests {
             if !items.contains(where: { $0.name == "cursor" }) {
                 return (try response(for: request, status: 200), Data(#"{"tracks":[],"next":"page-two"}"#.utf8))
             }
-            let fixture = try JSONSerialization.jsonObject(with: Data(trackBody(itemId: "seed", malformedLyrics: false).utf8)) as! [String: Any]
+            let fixture =
+                try JSONSerialization.jsonObject(with: Data(trackBody(itemId: "seed", malformedLyrics: false).utf8))
+                as! [String: Any]
             let views = fixture["views"] as! [String: Any]
-            return (try response(for: request, status: 200), try JSONSerialization.data(withJSONObject: views["autoplay"]!))
+            return (
+                try response(for: request, status: 200), try JSONSerialization.data(withJSONObject: views["autoplay"]!)
+            )
         }
         defer { withExtendedLifetime(server) {} }
         let library = JellyfinLibrary(connection: nowPlayingConnection(server))
         // The main song is never sent again as a seed, empty ids never go, and at most 3 seeds go.
         _ = try await library.freshAllstarrAutoplay(
-            to: "seed", limit: 20, seeds: ["seed", "a", "", "b", "c", "d"], exclude: ["x", "", "y"], session: server.session
+            to: "seed", limit: 20, seeds: ["seed", "a", "", "b", "c", "d"], exclude: ["x", "", "y"],
+            session: server.session
         )
         let sent = queries.withLock { $0 }
         #expect(sent.count == 2)
@@ -91,15 +101,21 @@ struct AllstarrNowPlayingBatchTests {
         let cursors = Mutex<[String?]>([])
         let server = ServerTestSession { request in
             let url = try #require(request.url)
-            let cursor = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "cursor" }?.value
+            let cursor = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first {
+                $0.name == "cursor"
+            }?.value
             cursors.withLock { $0.append(cursor) }
             #expect(url.path == "/music/allstarr/v1/tracks/seed/autoplay")
             if cursor == nil {
                 return (try response(for: request, status: 200), Data(#"{"tracks":[],"next":"page-two"}"#.utf8))
             }
-            let fixture = try JSONSerialization.jsonObject(with: Data(trackBody(itemId: "seed", malformedLyrics: false).utf8)) as! [String: Any]
+            let fixture =
+                try JSONSerialization.jsonObject(with: Data(trackBody(itemId: "seed", malformedLyrics: false).utf8))
+                as! [String: Any]
             let views = fixture["views"] as! [String: Any]
-            return (try response(for: request, status: 200), try JSONSerialization.data(withJSONObject: views["autoplay"]!))
+            return (
+                try response(for: request, status: 200), try JSONSerialization.data(withJSONObject: views["autoplay"]!)
+            )
         }
         defer { withExtendedLifetime(server) {} }
         let library = JellyfinLibrary(connection: nowPlayingConnection(server))
@@ -137,21 +153,25 @@ struct AllstarrNowPlayingBatchTests {
         let request = try #require(recorded.first)
         #expect(request.httpMethod == "POST")
         #expect(request.url?.path(percentEncoded: false) == "/music/allstarr/v1/batch")
-        #expect(request.value(forHTTPHeaderField: "Authorization") == #"MediaBrowser Client="Songbird", Token="test-token""#)
+        #expect(
+            request.value(forHTTPHeaderField: "Authorization") == #"MediaBrowser Client="Songbird", Token="test-token""#
+        )
         #expect(request.value(forHTTPHeaderField: "Content-Type") == "application/json")
         #expect(request.value(forHTTPHeaderField: "Accept") == "application/json")
 
         let envelope = try #require(request.httpBody).decoded(BatchEnvelope.self)
         #expect(envelope.requests.map(\.id) == ["track-0"])
-        #expect(envelope.requests.map(\.path) == [
-            "/allstarr/v1/tracks/current?include=album&views=lyrics,lyricsSources,match",
-        ])
+        #expect(
+            envelope.requests.map(\.path) == [
+                "/allstarr/v1/tracks/current?include=album&views=lyrics,lyricsSources,match"
+            ])
         let following = try #require(recorded.last?.httpBody).decoded(BatchEnvelope.self)
         #expect(following.requests.map(\.id) == ["track-1", "track-2"])
-        #expect(following.requests.map(\.path) == [
-            "/allstarr/v1/tracks/next-1?include=album&views=lyrics",
-            "/allstarr/v1/tracks/next-2?include=album&views=lyrics",
-        ])
+        #expect(
+            following.requests.map(\.path) == [
+                "/allstarr/v1/tracks/next-1?include=album&views=lyrics",
+                "/allstarr/v1/tracks/next-2?include=album&views=lyrics",
+            ])
 
         #expect(current.facts?.id == "current")
         #expect(current.lyrics?.lines.first?.text == "Current line")
@@ -193,7 +213,8 @@ struct AllstarrNowPlayingBatchTests {
             let body = try #require(batchRequestBody(request))
             let envelope = try body.decoded(BatchEnvelope.self)
             paths.withLock { $0 = envelope.requests.map(\.path) }
-            let responseBody = #"{"responses":{"track-0":{"status":200,"body":\#(trackBody(itemId: id, malformedLyrics: false))}}}"#
+            let responseBody =
+                #"{"responses":{"track-0":{"status":200,"body":\#(trackBody(itemId: id, malformedLyrics: false))}}}"#
             return (try response(for: request, status: 200), Data(responseBody.utf8))
         }
         defer { withExtendedLifetime(server) {} }
@@ -332,7 +353,8 @@ struct AllstarrNowPlayingBatchTests {
         defer { withExtendedLifetime(server) {} }
         let service = AllstarrService(connection: nowPlayingConnection(server), capabilities: nowPlayingCapabilities())
         let request = NowPlayingBatchRequest(
-            itemId: "current", request: AllstarrBatchRequest(id: "track-0", path: "/allstarr/v1/tracks/current?views=lyrics")
+            itemId: "current",
+            request: AllstarrBatchRequest(id: "track-0", path: "/allstarr/v1/tracks/current?views=lyrics")
         )
         let result = try #require(try await service.nowPlayingBatch([request], previous: [:], session: server.session))
         #expect(result.parts.isEmpty)
@@ -406,7 +428,8 @@ private func nowPlayingResponse(
 ) throws -> (HTTPURLResponse, Data) {
     let parts: String = statuses.enumerated().map { index, status in
         let itemId = ["current", "next-1", "next-2"][index]
-        let body = status == 200
+        let body =
+            status == 200
             ? trackBody(itemId: itemId, malformedLyrics: malformedLyrics && index == 0)
             : #"{"code":"not_found","error":"Unavailable"}"#
         let etag: String
@@ -425,21 +448,24 @@ private func trackBody(itemId: String, malformedLyrics: Bool) -> String {
     let canonical = "trk_\(itemId)"
     let line = itemId == "current" ? "Current line" : "Next line"
     let aliases = #"["\#(itemId)","\#(canonical)-alias"]"#
-    let lyrics = malformedLyrics
+    let lyrics =
+        malformedLyrics
         ? #"{"lines":"not-an-array"}"#
         : #"{"source":{"id":"lyrics-provider","name":"Lyrics Provider"},"format":"line","lines":[{"startMs":0,"endMs":1000,"text":"\#(line)","part":"lead","words":[]}]}"#
-    return #"{"track":{"id":"\#(canonical)","aliases":\#(aliases),"isExternal":true,"libraryItemId":null,"provider":{"id":"provider-1","name":"Provider","iconUrl":null,"glyphUrl":null},"externalIds":{"isrc":"US-TEST-0001"},"title":"Song \#(itemId)","artists":[{"id":"artist-1","name":"Artist"}],"albumArtists":[{"id":"artist-1","name":"Artist"}],"featuring":[],"album":{"id":"album-1","name":"Album"},"disc":1,"track":1,"durationMs":180000,"year":2026,"explicit":false,"artwork":{"url":"/artwork/\#(canonical)"},"format":{"container":"flac","codec":"flac","bitrate":null,"sampleRate":96000,"bitDepth":24,"channels":2,"isLossless":true},"trackGainDb":null,"albumGainDb":null,"saved":false,"playCount":1,"lastPlayedAt":null,"keep":{"state":"none","progress":null},"match":{"state":"matched","confidence":0.98,"authority":"server"},"lyrics":{"available":true,"format":"line","source":"lyrics-provider"}},"views":{"lyrics":\#(lyrics),"lyricsSources":{"sources":[{"sourceId":"source-\#(itemId)","format":"line","preview":"\#(line)","providerId":"provider-1","providerName":"Provider","title":"Song \#(itemId)","artist":"Artist","album":"Album","durationMs":180000,"state":"ready","score":0.99,"rank":1,"reasons":[],"lyrics":null}],"chosen":{"sourceId":"source-\#(itemId)","layer":"personal"},"revision":{"personal":{"id":"00000000-0000-0000-0000-000000000001","revision":1},"household":null}},"match":{"state":"matched","confidence":0.98,"authority":"server","current":null,"candidates":[],"revision":"match-1"},"autoplay":{"tracks":[{"id":"trk-autoplay","aliases":["autoplay"],"isExternal":true,"libraryItemId":null,"provider":null,"externalIds":{},"title":"Autoplay","artists":[{"id":"artist-1","name":"Artist"}],"albumArtists":[{"id":"artist-1","name":"Artist"}],"featuring":[],"album":null,"disc":null,"track":null,"durationMs":1000,"year":null,"explicit":false,"artwork":null,"format":null,"trackGainDb":null,"albumGainDb":null,"saved":false,"playCount":null,"lastPlayedAt":null,"keep":{"state":"none","progress":null},"match":null,"lyrics":{"available":false,"format":null,"source":null}}],"next":null},"playback":null},"viewStatus":{"lyrics":"ok","lyricsSources":"ok","match":"ok","autoplay":"ok","playback":"unavailable"},"albums":{}}"#
+    return
+        #"{"track":{"id":"\#(canonical)","aliases":\#(aliases),"isExternal":true,"libraryItemId":null,"provider":{"id":"provider-1","name":"Provider","iconUrl":null,"glyphUrl":null},"externalIds":{"isrc":"US-TEST-0001"},"title":"Song \#(itemId)","artists":[{"id":"artist-1","name":"Artist"}],"albumArtists":[{"id":"artist-1","name":"Artist"}],"featuring":[],"album":{"id":"album-1","name":"Album"},"disc":1,"track":1,"durationMs":180000,"year":2026,"explicit":false,"artwork":{"url":"/artwork/\#(canonical)"},"format":{"container":"flac","codec":"flac","bitrate":null,"sampleRate":96000,"bitDepth":24,"channels":2,"isLossless":true},"trackGainDb":null,"albumGainDb":null,"saved":false,"playCount":1,"lastPlayedAt":null,"keep":{"state":"none","progress":null},"match":{"state":"matched","confidence":0.98,"authority":"server"},"lyrics":{"available":true,"format":"line","source":"lyrics-provider"}},"views":{"lyrics":\#(lyrics),"lyricsSources":{"sources":[{"sourceId":"source-\#(itemId)","format":"line","preview":"\#(line)","providerId":"provider-1","providerName":"Provider","title":"Song \#(itemId)","artist":"Artist","album":"Album","durationMs":180000,"state":"ready","score":0.99,"rank":1,"reasons":[],"lyrics":null}],"chosen":{"sourceId":"source-\#(itemId)","layer":"personal"},"revision":{"personal":{"id":"00000000-0000-0000-0000-000000000001","revision":1},"household":null}},"match":{"state":"matched","confidence":0.98,"authority":"server","current":null,"candidates":[],"revision":"match-1"},"autoplay":{"tracks":[{"id":"trk-autoplay","aliases":["autoplay"],"isExternal":true,"libraryItemId":null,"provider":null,"externalIds":{},"title":"Autoplay","artists":[{"id":"artist-1","name":"Artist"}],"albumArtists":[{"id":"artist-1","name":"Artist"}],"featuring":[],"album":null,"disc":null,"track":null,"durationMs":1000,"year":null,"explicit":false,"artwork":null,"format":null,"trackGainDb":null,"albumGainDb":null,"saved":false,"playCount":null,"lastPlayedAt":null,"keep":{"state":"none","progress":null},"match":null,"lyrics":{"available":false,"format":null,"source":null}}],"next":null},"playback":null},"viewStatus":{"lyrics":"ok","lyricsSources":"ok","match":"ok","autoplay":"ok","playback":"unavailable"},"albums":{}}"#
 }
 
 private func response(for request: URLRequest, status: Int) throws -> HTTPURLResponse {
     let url = try #require(request.url)
-    return try #require(HTTPURLResponse(
-        url: url, statusCode: status, httpVersion: "HTTP/1.1", headerFields: ["Content-Type": "application/json"]
-    ))
+    return try #require(
+        HTTPURLResponse(
+            url: url, statusCode: status, httpVersion: "HTTP/1.1", headerFields: ["Content-Type": "application/json"]
+        ))
 }
 
-private extension Data {
-    func decoded<Value: Decodable>(_ type: Value.Type) throws -> Value {
+extension Data {
+    fileprivate func decoded<Value: Decodable>(_ type: Value.Type) throws -> Value {
         try JSONDecoder().decode(type, from: self)
     }
 }

@@ -21,7 +21,8 @@ public actor ResponseCache {
         _ type: Value.Type, accountID: UUID, key: String
     ) -> Value? {
         guard !clearedAccounts.contains(accountID), activeAccounts?.contains(accountID) != false,
-              let data = try? Data(contentsOf: fileURL(accountID: accountID, key: key)) else { return nil }
+            let data = try? Data(contentsOf: fileURL(accountID: accountID, key: key))
+        else { return nil }
         return try? JSONDecoder().decode(type, from: data)
     }
 
@@ -59,13 +60,16 @@ public actor ResponseCache {
 
     /// Bytes held by every account's snapshots.
     public func byteCount() -> Int64 {
-        guard let files = FileManager.default.enumerator(
-            at: directory, includingPropertiesForKeys: [.isRegularFileKey, .fileSizeKey]
-        ) else { return 0 }
+        guard
+            let files = FileManager.default.enumerator(
+                at: directory, includingPropertiesForKeys: [.isRegularFileKey, .fileSizeKey]
+            )
+        else { return 0 }
         var bytes: Int64 = 0
         for case let file as URL in files {
             guard let values = try? file.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey]),
-                  values.isRegularFile == true else { continue }
+                values.isRegularFile == true
+            else { continue }
             bytes += Int64(values.fileSize ?? 0)
         }
         return bytes

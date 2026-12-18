@@ -26,7 +26,9 @@ private struct QuietRefresh: ViewModifier {
     }
 
     private func reloadIfDue() {
-        guard isEnabled, !isReloading, let loadedAt, QuietRefreshRule.isDue(loadedAt: loadedAt, now: .now) else { return }
+        guard isEnabled, !isReloading, let loadedAt, QuietRefreshRule.isDue(loadedAt: loadedAt, now: .now) else {
+            return
+        }
         isReloading = true
         Task {
             await action()

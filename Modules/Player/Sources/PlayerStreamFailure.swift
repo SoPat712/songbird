@@ -20,7 +20,8 @@ extension StreamSource {
         guard let location = components.url else { return self }
         switch self {
         case .file(_, let headers, let container): return .file(url: location, headers: headers, container: container)
-        case .transcode(_, let headers, let container): return .transcode(url: location, headers: headers, container: container)
+        case .transcode(_, let headers, let container):
+            return .transcode(url: location, headers: headers, container: container)
         }
     }
 
@@ -30,7 +31,8 @@ extension StreamSource {
         case .file(let location, _, _), .transcode(let location, _, _): url = location
         }
         guard let fragment = URLComponents(url: url, resolvingAgainstBaseURL: false)?.fragment,
-              fragment.hasPrefix("songbird-playback-") else { return nil }
+            fragment.hasPrefix("songbird-playback-")
+        else { return nil }
         return String(fragment.dropFirst("songbird-playback-".count))
     }
 }
@@ -73,16 +75,14 @@ private final class PlayerPCMSource: PCMSource, LoadingReporting {
     var loadedAudio: LoadedAudio? { (source as? any LoadingReporting)?.loadedAudio }
 
     func read(maxFrames: AVAudioFrameCount) throws -> AVAudioPCMBuffer? {
-        do { return try source.read(maxFrames: maxFrames) }
-        catch {
+        do { return try source.read(maxFrames: maxFrames) } catch {
             onFailure(sessionId, error)
             throw PlayerStreamFailure(sessionId: sessionId, underlying: error)
         }
     }
 
     func seek(to frame: AVAudioFramePosition) throws {
-        do { try source.seek(to: frame) }
-        catch {
+        do { try source.seek(to: frame) } catch {
             onFailure(sessionId, error)
             throw PlayerStreamFailure(sessionId: sessionId, underlying: error)
         }

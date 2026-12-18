@@ -1,5 +1,5 @@
-import SongbirdModels
 import Foundation
+import SongbirdModels
 
 /// The listener's stats, Recap, taste and sound. Answers follow allstarr's published contract while
 /// accepting older spellings: a missing or renamed field leaves its number out instead of failing the page.
@@ -29,13 +29,14 @@ public struct AllstarrListening: Sendable {
         var query = [
             period == .year && year != nil
                 ? URLQueryItem(name: "year", value: year.map(String.init))
-                : URLQueryItem(name: "period", value: period.rawValue),
+                : URLQueryItem(name: "period", value: period.rawValue)
         ]
         query.append(URLQueryItem(name: "timeZoneId", value: timeZone.identifier))
         guard let answer = try await read("allstarr/v1/me/stats", query: query, as: ListeningStatsAnswer.self) else {
             return nil
         }
-        return answer.stats(period: period, year: period == .year ? year : nil, timeZone: timeZone, connection: connection)
+        return answer.stats(
+            period: period, year: period == .year ? year : nil, timeZone: timeZone, connection: connection)
     }
 
     /// What the listener has played lately and usually plays. Nil when the server doesn't offer taste.
@@ -123,7 +124,8 @@ struct ListeningItemAnswer: Decodable, Sendable {
         }
         year = fields.integer("year", "productionYear")
         playCount = fields.integer("playCount", "plays", "count")
-        artworkPath = fields.text("artworkUrl", "artworkURL", "coverUrl", "imageUrl") ?? fields.fields("artwork")?.text("url")
+        artworkPath =
+            fields.text("artworkUrl", "artworkURL", "coverUrl", "imageUrl") ?? fields.fields("artwork")?.text("url")
         firstPlayAt = fields.moment("firstPlayAt", "firstPlayedAt", "firstPlay")
     }
 
@@ -147,7 +149,8 @@ struct ListeningItemAnswer: Decodable, Sendable {
         init(from decoder: any Decoder) throws {
             let fields = try decoder.container(keyedBy: ListeningField.self)
             guard let name = fields.text("name") else {
-                throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath, debugDescription: "An artist without a name"))
+                throw DecodingError.dataCorrupted(
+                    .init(codingPath: decoder.codingPath, debugDescription: "An artist without a name"))
             }
             self.name = name
             id = ListeningItemAnswer.openableID(in: fields) ?? ListeningItemAnswer.unlessServerID(fields.text("id"))
@@ -272,7 +275,8 @@ struct ListeningStatsAnswer: Decodable, Sendable {
         if biggestDay == nil, let day = fields.moment("biggestDay") {
             biggestDay = ListeningBucketAnswer(start: day, playCount: fields.integer("biggestDayPlayCount"))
         }
-        longestStreakDays = fields.integer("longestStreakDays")
+        longestStreakDays =
+            fields.integer("longestStreakDays")
             ?? fields.fields("longestStreak")?.integer("days", "length", "count")
             ?? fields.integer("longestStreak")
     }
@@ -379,13 +383,16 @@ struct ListeningSoundAnswer: Decodable, Sendable {
         traits = fields.list(ListeningTraitAnswer.self, "traits", "moods") ?? []
         // Tempo is a number of beats per minute, or an object holding one.
         let tempoFields = fields.fields("tempo")
-        tempo = fields.number("tempo", "tempoBpm", "bpm")
+        tempo =
+            fields.number("tempo", "tempoBpm", "bpm")
             ?? tempoFields?.number("bpm", "average", "mean", "median", "value", "listener")
-        libraryTempo = fields.number("libraryTempo", "libraryTempoBpm", "libraryBpm")
+        libraryTempo =
+            fields.number("libraryTempo", "libraryTempoBpm", "libraryBpm")
             ?? fields.fields("libraryTempo")?.number("bpm", "average", "mean", "median", "value")
             ?? tempoFields?.number("library")
         songCount = fields.integer(
-            "songs", "songCount", "finishedSongCount", "finishedSongs", "listenedSongCount", "analyzedSongCount", "sampleSize"
+            "songs", "songCount", "finishedSongCount", "finishedSongs", "listenedSongCount", "analyzedSongCount",
+            "sampleSize"
         )
         skippedSongCount = fields.integer("skippedSongs")
         librarySongCount = fields.integer("librarySongs", "librarySongCount", "libraryCount")
@@ -401,7 +408,9 @@ struct ListeningSoundAnswer: Decodable, Sendable {
 // MARK: - Answers as Songbird shows them
 
 extension ListeningStatsAnswer {
-    func stats(period: ListeningPeriod, year: Int?, timeZone: TimeZone, connection: JellyfinConnection) -> ListeningStats {
+    func stats(
+        period: ListeningPeriod, year: Int?, timeZone: TimeZone, connection: JellyfinConnection
+    ) -> ListeningStats {
         let buckets = timeline.compactMap { $0.bucket(timeZone: timeZone) }.sorted { $0.start < $1.start }
         return ListeningStats(
             period: period, year: year, playCount: playCount ?? 0, activeDays: activeDays,
@@ -446,7 +455,9 @@ extension ListeningStatsAnswer {
     }
 
     /// The unit allstarr named, else the one the buckets' spacing shows, else the period's usual one.
-    static func unit(_ name: String?, buckets: [ListeningStats.Bucket], period: ListeningPeriod) -> ListeningStats.TimelineUnit {
+    static func unit(
+        _ name: String?, buckets: [ListeningStats.Bucket], period: ListeningPeriod
+    ) -> ListeningStats.TimelineUnit {
         if let name = name?.lowercased() {
             if name.contains("month") { return .month }
             if name.contains("week") { return .week }
@@ -539,19 +550,26 @@ extension ListeningSoundAnswer {
         let required = max(1, requiredSongCount ?? ListeningSound.defaultRequiredSongCount)
         let traits = self.traits.compactMap { trait -> ListeningSound.Trait? in
             guard let name = trait.name else { return nil }
-            let difference = trait.difference
+            let difference =
+                trait.difference
                 ?? trait.value.flatMap { value in trait.libraryValue.map { value - $0 } }
                 ?? 0
-            return ListeningSound.Trait(name: name, difference: difference, lean: Self.lean(trait.lean, difference: difference))
+            return ListeningSound.Trait(
+                name: name, difference: difference, lean: Self.lean(trait.lean, difference: difference))
         }
-        let waiting = state.map { state in
-            let key = state.lowercased().filter(\.isLetter)
-            return ["needslistening", "insufficient", "insufficientdata", "notenough", "notenoughdata", "learning", "pending"]
+        let waiting =
+            state.map { state in
+                let key = state.lowercased().filter(\.isLetter)
+                return [
+                    "needslistening", "insufficient", "insufficientdata", "notenough", "notenoughdata", "learning",
+                    "pending",
+                ]
                 .contains(key)
-        } ?? false
+            } ?? false
         let hasEnough = songCount.map { $0 >= required } ?? true
         return ListeningSound(
-            traits: traits, tempo: tempo.flatMap { $0 > 0 ? $0 : nil }, libraryTempo: libraryTempo.flatMap { $0 > 0 ? $0 : nil },
+            traits: traits, tempo: tempo.flatMap { $0 > 0 ? $0 : nil },
+            libraryTempo: libraryTempo.flatMap { $0 > 0 ? $0 : nil },
             songCount: songCount, librarySongCount: librarySongCount, requiredSongCount: required,
             isReady: (ready ?? true) && !waiting && hasEnough && !traits.isEmpty
         )
@@ -644,14 +662,16 @@ enum ListeningMoment: Hashable, Sendable {
     static func calendarDate(_ text: String, timeZone: TimeZone) -> Date? {
         let parts = text.split(separator: "-", omittingEmptySubsequences: false)
         guard (2...3).contains(parts.count), parts[0].count == 4,
-              parts.dropFirst().allSatisfy({ $0.count == 2 }) else { return nil }
+            parts.dropFirst().allSatisfy({ $0.count == 2 })
+        else { return nil }
         let numbers = parts.compactMap { Int($0) }
         guard numbers.count == parts.count, (1...12).contains(numbers[1]) else { return nil }
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = timeZone
         let day = numbers.count == 3 ? numbers[2] : 1
         guard let date = calendar.date(from: DateComponents(year: numbers[0], month: numbers[1], day: day)),
-              calendar.component(.day, from: date) == day else { return nil }
+            calendar.component(.day, from: date) == day
+        else { return nil }
         return date
     }
 }
@@ -664,7 +684,8 @@ extension KeyedDecodingContainer where Key == ListeningField {
             if let value = try? decode(Double.self, forKey: key) {
                 if value.isFinite { return value }
             } else if let text = try? decode(String.self, forKey: key),
-                      let value = Double(text.trimmingCharacters(in: .whitespacesAndNewlines)), value.isFinite {
+                let value = Double(text.trimmingCharacters(in: .whitespacesAndNewlines)), value.isFinite
+            {
                 return value
             }
         }
@@ -678,8 +699,9 @@ extension KeyedDecodingContainer where Key == ListeningField {
             if let value = try? decode(Double.self, forKey: key) {
                 if let whole = ListeningField.whole(value) { return whole }
             } else if let text = try? decode(String.self, forKey: key),
-                      let value = Double(text.trimmingCharacters(in: .whitespacesAndNewlines)),
-                      let whole = ListeningField.whole(value) {
+                let value = Double(text.trimmingCharacters(in: .whitespacesAndNewlines)),
+                let whole = ListeningField.whole(value)
+            {
                 return whole
             }
         }

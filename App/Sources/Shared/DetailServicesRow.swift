@@ -1,6 +1,6 @@
 import Foundation
-import SongbirdModels
 import ServerKit
+import SongbirdModels
 import SwiftUI
 
 /// Search provenance belongs to this entity and account, rather than every later page in the stack.
@@ -55,9 +55,12 @@ struct DetailServicesRow: View {
     }
 
     private var request: Request {
-        Request(itemID: itemID, kind: kind, source: LibrarySourceID(
-            accountID: accounts?.currentAccountId, musicConnection: accounts?.currentMusicConnection
-        ), capabilities: accounts?.currentCapabilities, tiedLibraryArtistID: tiedLibraryArtistID, linksRevision: linksRevision)
+        Request(
+            itemID: itemID, kind: kind,
+            source: LibrarySourceID(
+                accountID: accounts?.currentAccountId, musicConnection: accounts?.currentMusicConnection
+            ), capabilities: accounts?.currentCapabilities, tiedLibraryArtistID: tiedLibraryArtistID,
+            linksRevision: linksRevision)
     }
 
     private var providers: [AllstarrProvider] {
@@ -69,7 +72,8 @@ struct DetailServicesRow: View {
         }
         var sources: [SearchResultSource] = []
         if kind == .artist, let resolvedLinks,
-           resolvedLinks.request.itemID == request.itemID, resolvedLinks.request.source == request.source {
+            resolvedLinks.request.itemID == request.itemID, resolvedLinks.request.source == request.source
+        {
             // The fresh links response supersedes search's older links, including any rejected identities.
             if let library { sources.append(SearchResultSource(id: library.id, name: library.name)) }
             sources += resolvedLinks.links.links.map { SearchResultSource(id: $0.source, name: $0.sourceName) }
@@ -133,10 +137,10 @@ struct DetailServicesRow: View {
                 // One line, wrapping onto a second when there are many: as a column, seven services took seven
                 // rows above the artist's music.
                 DetailServicesFlow(spacing: 12, lineSpacing: 6) { labels(providers) }
-                .font(.caption)
-                .padding(.top, 8)
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(String(localized: "Services: \(providers.map(\.name).joined(separator: ", "))"))
+                    .font(.caption)
+                    .padding(.top, 8)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(String(localized: "Services: \(providers.map(\.name).joined(separator: ", "))"))
             }
         }
         .task(id: request) {
@@ -148,9 +152,10 @@ struct DetailServicesRow: View {
                 resolvedLinks = nil
             }
             guard kind == .artist, let linksArtistID,
-                  accounts?.currentMusicConnection?.isAllstarr == true,
-                  request.capabilities?.supports(.artistLinks) == true,
-                  let connection = accounts?.currentConnection else { return }
+                accounts?.currentMusicConnection?.isAllstarr == true,
+                request.capabilities?.supports(.artistLinks) == true,
+                let connection = accounts?.currentConnection
+            else { return }
             do {
                 let links = try await AllstarrService(connection: connection, capabilities: request.capabilities)
                     .artistLinks(libraryArtistID: linksArtistID)

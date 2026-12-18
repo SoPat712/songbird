@@ -1,5 +1,5 @@
-import SongbirdModels
 import Foundation
+import SongbirdModels
 import Synchronization
 
 /// The first bytes of a song's file, fetched before the song is asked for, so a skip to it plays at once while the
@@ -107,11 +107,11 @@ private final class HeadFetch: StreamSessionClient, @unchecked Sendable {
     ) {
         // Content-Range: bytes 0-1048575/31457280
         guard let http = response as? HTTPURLResponse, http.statusCode == 206,
-              let url = response.url, (try? validate(url)) != nil,
-              let range = http.value(forHTTPHeaderField: "Content-Range")?.split(separator: " ").last,
-              let length = range.split(separator: "/").last.flatMap({ Int64($0) }),
-              let bounds = range.split(separator: "/").first?.split(separator: "-"), bounds.count == 2,
-              bounds[0] == "0", let last = Int(bounds[1]), last + 1 <= count, Int64(last + 1) < length
+            let url = response.url, (try? validate(url)) != nil,
+            let range = http.value(forHTTPHeaderField: "Content-Range")?.split(separator: " ").last,
+            let length = range.split(separator: "/").last.flatMap({ Int64($0) }),
+            let bounds = range.split(separator: "/").first?.split(separator: "-"), bounds.count == 2,
+            bounds[0] == "0", let last = Int(bounds[1]), last + 1 <= count, Int64(last + 1) < length
         else {
             completionHandler(.cancel)
             finish(.failure(URLError(.badServerResponse)))
@@ -135,7 +135,9 @@ private final class HeadFetch: StreamSessionClient, @unchecked Sendable {
 
     func taskCompleted(_ task: URLSessionTask, error: (any Error)?) {
         let head = state.withLock { state -> StreamHead? in
-            guard let expected = state.expected, let length = state.length, state.bytes.count == expected else { return nil }
+            guard let expected = state.expected, let length = state.length, state.bytes.count == expected else {
+                return nil
+            }
             return StreamHead(bytes: state.bytes, length: length, provider: state.provider)
         }
         if let error {

@@ -36,7 +36,8 @@ public struct ItemFactsSource: Hashable, Sendable {
             } else {
                 provider = facts.provider
             }
-            showsPlaybackSource = playback != nil
+            showsPlaybackSource =
+                playback != nil
                 && (provider != nil || (keep?.state == .kept && playback?.cached == true))
         } else {
             provider = facts.provider ?? libraryProvider

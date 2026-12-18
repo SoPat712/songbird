@@ -84,7 +84,8 @@ public struct JellyfinConnection: Sendable {
         #endif
         return JellyfinAPI.Client(
             serverURL: baseURL, configuration: ServerDateTranscoder.configuration,
-            transport: TransportSecurityClientTransport(policy: securityPolicy, transport: transport), middlewares: middlewares
+            transport: TransportSecurityClientTransport(policy: securityPolicy, transport: transport),
+            middlewares: middlewares
         )
     }
 
@@ -135,7 +136,8 @@ public struct JellyfinAuthenticationMiddleware: ClientMiddleware {
     ) async throws -> (HTTPResponse, HTTPBody?) {
         try connection.securityPolicy.validate(baseURL)
         if let path = request.path,
-           let url = URL(string: path, relativeTo: baseURL)?.absoluteURL {
+            let url = URL(string: path, relativeTo: baseURL)?.absoluteURL
+        {
             try connection.securityPolicy.validate(url)
         }
         var request = request

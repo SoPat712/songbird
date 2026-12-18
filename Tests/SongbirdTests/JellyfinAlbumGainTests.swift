@@ -1,12 +1,13 @@
-import SongbirdModels
 import AVFAudio
 import Foundation
 import HTTPTypes
 import OpenAPIRuntime
+import ServerKit
+import SongbirdModels
+import Testing
+
 @testable import PlaybackEngine
 @testable import Player
-import ServerKit
-import Testing
 
 @Suite(.serialized, .patientLimit)
 @MainActor
@@ -181,7 +182,9 @@ private actor AlbumGainTestTransport: ClientTransport {
         self.suspended = suspended
     }
 
-    func send(_ request: HTTPRequest, body: HTTPBody?, baseURL: URL, operationID: String) async throws -> (HTTPResponse, HTTPBody?) {
+    func send(
+        _ request: HTTPRequest, body: HTTPBody?, baseURL: URL, operationID: String
+    ) async throws -> (HTTPResponse, HTTPBody?) {
         let json: String
         if operationID == "GetItem", request.path?.contains("/album") == true {
             albumRequests.append(request)
@@ -195,7 +198,8 @@ private actor AlbumGainTestTransport: ClientTransport {
         } else if operationID == "GetItem" {
             json = #"{"Id":"playlist","Name":"Playlist"}"#
         } else {
-            json = #"{"Items":[{"Id":"first","Name":"Song One","Type":"Audio","AlbumId":"album","PlaylistItemId":"entry-1","RunTimeTicks":200000000,"NormalizationGain":-6},{"Id":"second","Name":"Song Two","Type":"Audio","AlbumId":"album","PlaylistItemId":"entry-2","RunTimeTicks":200000000,"NormalizationGain":-2}],"TotalRecordCount":2}"#
+            json =
+                #"{"Items":[{"Id":"first","Name":"Song One","Type":"Audio","AlbumId":"album","PlaylistItemId":"entry-1","RunTimeTicks":200000000,"NormalizationGain":-6},{"Id":"second","Name":"Song Two","Type":"Audio","AlbumId":"album","PlaylistItemId":"entry-2","RunTimeTicks":200000000,"NormalizationGain":-2}],"TotalRecordCount":2}"#
         }
         var response = HTTPResponse(status: .ok)
         response.headerFields[.contentType] = "application/json"

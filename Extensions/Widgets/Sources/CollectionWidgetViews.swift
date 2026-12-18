@@ -1,5 +1,5 @@
-import SongbirdModels
 import DesignSystem
+import SongbirdModels
 import SwiftUI
 import WidgetKit
 
@@ -13,7 +13,9 @@ struct RecentlyPlayedWidgetView: View {
         VStack(alignment: .leading, spacing: 10) {
             WidgetHeader(title: "Recently played")
             if snapshot.recentlyPlayed.isEmpty {
-                WidgetEmptyState(symbol: "clock.arrow.circlepath", message: "Albums and playlists appear here after you listen.", accessibleMessage: "Listen in Songbird.")
+                WidgetEmptyState(
+                    symbol: "clock.arrow.circlepath", message: "Albums and playlists appear here after you listen.",
+                    accessibleMessage: "Listen in Songbird.")
             } else if dynamicTypeSize.isAccessibilitySize, let item = snapshot.recentlyPlayed.first {
                 Link(destination: WidgetSharedData.collectionURL(for: item, accountID: snapshot.accountID)) {
                     HStack(spacing: 10) {
@@ -29,9 +31,10 @@ struct RecentlyPlayedWidgetView: View {
                     .contentShape(Rectangle())
                 }
                 .accessibilityLabel("\(item.mediaDisplayTitle), \(item.mediaDisplaySubtitle)")
-                .accessibilityHint(item.kind == .album
-                    ? String(localized: "Opens album in Songbird")
-                    : String(localized: "Opens playlist in Songbird"))
+                .accessibilityHint(
+                    item.kind == .album
+                        ? String(localized: "Opens album in Songbird")
+                        : String(localized: "Opens playlist in Songbird"))
             } else {
                 HStack(alignment: .top, spacing: 10) {
                     ForEach(Array(snapshot.recentlyPlayed.prefix(4))) { item in
@@ -50,9 +53,10 @@ struct RecentlyPlayedWidgetView: View {
                             .contentShape(Rectangle())
                         }
                         .accessibilityLabel("\(item.mediaDisplayTitle), \(item.mediaDisplaySubtitle)")
-                        .accessibilityHint(item.kind == .album
-                    ? String(localized: "Opens album in Songbird")
-                    : String(localized: "Opens playlist in Songbird"))
+                        .accessibilityHint(
+                            item.kind == .album
+                                ? String(localized: "Opens album in Songbird")
+                                : String(localized: "Opens playlist in Songbird"))
                     }
                 }
             }
@@ -63,12 +67,12 @@ struct RecentlyPlayedWidgetView: View {
     }
 }
 
-private extension WidgetSnapshot.Item {
-    var mediaDisplayTitle: String {
+extension WidgetSnapshot.Item {
+    fileprivate var mediaDisplayTitle: String {
         kind == .album ? MediaTitleFormatting.album(title) : title
     }
 
-    var mediaDisplaySubtitle: String {
+    fileprivate var mediaDisplaySubtitle: String {
         kind == .album ? MediaTitleFormatting.artist(subtitle) : subtitle
     }
 }
@@ -84,12 +88,18 @@ struct PinnedPlaylistsWidgetView: View {
             if let hero = snapshot.pinnedPlaylists.first {
                 Link(destination: WidgetSharedData.collectionURL(for: hero, accountID: snapshot.accountID)) {
                     PlaylistHero(item: hero)
-                        .frame(height: dynamicTypeSize >= .accessibility3 ? 160 : dynamicTypeSize.isAccessibilitySize ? 180 : 200)
+                        .frame(
+                            height: dynamicTypeSize >= .accessibility3
+                                ? 160 : dynamicTypeSize.isAccessibilitySize ? 180 : 200)
                 }
                 .accessibilityLabel("\(hero.title), \(hero.subtitle)")
                 .accessibilityHint("Opens playlist in Songbird")
 
-                ForEach(Array(snapshot.pinnedPlaylists.dropFirst().prefix(dynamicTypeSize >= .accessibility3 ? 0 : dynamicTypeSize.isAccessibilitySize ? 1 : 2))) { item in
+                ForEach(
+                    Array(
+                        snapshot.pinnedPlaylists.dropFirst().prefix(
+                            dynamicTypeSize >= .accessibility3 ? 0 : dynamicTypeSize.isAccessibilitySize ? 1 : 2))
+                ) { item in
                     Link(destination: WidgetSharedData.collectionURL(for: item, accountID: snapshot.accountID)) {
                         PlaylistWidgetRow(item: item)
                     }
@@ -97,7 +107,9 @@ struct PinnedPlaylistsWidgetView: View {
                     .accessibilityHint("Opens playlist in Songbird")
                 }
             } else {
-                WidgetEmptyState(symbol: "pin", message: "Pin playlists in Songbird to keep your favorites here.", accessibleMessage: "Pin playlists in Songbird.")
+                WidgetEmptyState(
+                    symbol: "pin", message: "Pin playlists in Songbird to keep your favorites here.",
+                    accessibleMessage: "Pin playlists in Songbird.")
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)

@@ -1,8 +1,8 @@
-import SongbirdModels
 import DesignSystem
 import Observation
 import Player
 import ServerKit
+import SongbirdModels
 import SwiftUI
 
 struct AlbumsView: View {
@@ -79,25 +79,36 @@ struct AlbumsContent: View {
         GeometryReader { geometry in
             ScrollView {
                 VStack(spacing: 0) {
-                    LibraryPageHeader(title: String(localized: "Albums"), count: total, spokenCount: total.map(AlbumFormatting.albumCount))
+                    LibraryPageHeader(
+                        title: String(localized: "Albums"), count: total,
+                        spokenCount: total.map(AlbumFormatting.albumCount))
 
                     PlaceholderReveal(isPlaceholder: albums.isEmpty && isLoading, spacing: 8) {
                         if albums.isEmpty {
                             firstPageState
-                                .frame(maxWidth: .infinity, minHeight: max(0, geometry.size.height - 60), alignment: .top)
+                                .frame(
+                                    maxWidth: .infinity, minHeight: max(0, geometry.size.height - 60), alignment: .top
+                                )
                                 .revealSlot(0)
                         } else {
                             let slots = PlaceholderRevealTiming.standard.slots(for: albums.prefix(12).map(\.id))
                             // The same grid as Library's Recently added: 16 pt apart, 20 pt between rows.
-                            LazyVGrid(columns: columns(width: geometry.size.width), alignment: .leading, spacing: AlbumGrid.rowSpacing) {
+                            LazyVGrid(
+                                columns: columns(width: geometry.size.width), alignment: .leading,
+                                spacing: AlbumGrid.rowSpacing
+                            ) {
                                 ForEach(albums) { album in
                                     NavigationLink(value: AnyHashable(album)) {
                                         AlbumTile(album: album)
                                     }
                                     .buttonStyle(.plain)
                                     .albumContextMenu(album)
-                                    .accessibilityLabel("\(MediaTitleFormatting.album(album.title)), \(AlbumFormatting.artistAndYear(album))")
-                                    .offlineDimmed(onPhone.map { !$0.holds(album: album) } ?? false, opening: AnyHashable(album))
+                                    .accessibilityLabel(
+                                        "\(MediaTitleFormatting.album(album.title)), \(AlbumFormatting.artistAndYear(album))"
+                                    )
+                                    .offlineDimmed(
+                                        onPhone.map { !$0.holds(album: album) } ?? false, opening: AnyHashable(album)
+                                    )
                                     .revealSlot(slots[album.id])
                                     .onAppear {
                                         Task { await loadMore(album.id) }
@@ -152,12 +163,21 @@ struct AlbumsContent: View {
 
     private func columns(width: CGFloat) -> [GridItem] {
         if usesTabletLayout {
-            return [GridItem(.adaptive(minimum: dynamicTypeSize.isAccessibilitySize ? 280 : 168, maximum: dynamicTypeSize.isAccessibilitySize ? 400 : 200), spacing: AlbumGrid.columnSpacing, alignment: .topLeading)]
+            return [
+                GridItem(
+                    .adaptive(
+                        minimum: dynamicTypeSize.isAccessibilitySize ? 280 : 168,
+                        maximum: dynamicTypeSize.isAccessibilitySize ? 400 : 200), spacing: AlbumGrid.columnSpacing,
+                    alignment: .topLeading)
+            ]
         }
         let minimumWidth: CGFloat = dynamicTypeSize.isAccessibilitySize ? 280 : 168
         let minimumCount = dynamicTypeSize.isAccessibilitySize ? 1 : 2
-        let count = max(minimumCount, Int((max(0, width - 32) + AlbumGrid.columnSpacing) / (minimumWidth + AlbumGrid.columnSpacing)))
-        return Array(repeating: GridItem(.flexible(), spacing: AlbumGrid.columnSpacing, alignment: .topLeading), count: count)
+        let count = max(
+            minimumCount, Int((max(0, width - 32) + AlbumGrid.columnSpacing) / (minimumWidth + AlbumGrid.columnSpacing))
+        )
+        return Array(
+            repeating: GridItem(.flexible(), spacing: AlbumGrid.columnSpacing, alignment: .topLeading), count: count)
     }
 }
 
@@ -173,7 +193,9 @@ struct AlbumTile: View {
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 1) {
                 Text(MediaTitleFormatting.album(album.title))
-                    .font(usesTabletLayout ? .subheadline.weight(.semibold) : .system(size: titleSize, weight: .semibold))
+                    .font(
+                        usesTabletLayout ? .subheadline.weight(.semibold) : .system(size: titleSize, weight: .semibold)
+                    )
                     .foregroundStyle(.primary)
                 Text(AlbumFormatting.artistAndYear(album))
                     .font(.footnote)
@@ -253,9 +275,11 @@ private final class AlbumsModel {
         hasNothingSaved = false
         isRefreshing = total != nil
         isLoading = true
-        if albums.isEmpty, let cached = await ScreenResponseCache.loadPage(
-            AlbumSummary.self, accountID: source.accountID, key: "albums:\(sort.rawValue)"
-        ) {
+        if albums.isEmpty,
+            let cached = await ScreenResponseCache.loadPage(
+                AlbumSummary.self, accountID: source.accountID, key: "albums:\(sort.rawValue)"
+            )
+        {
             guard generation == request, !Task.isCancelled else { return }
             albums = cached.items
             total = cached.total
@@ -275,7 +299,8 @@ private final class AlbumsModel {
         if albums.isEmpty {
             isLoading = true
             let key = SavedPages.key("albums:\(sort.rawValue)", libraries: source.musicLibraryIDs)
-            if case .saved(let saved) = await SavedPages.list(AlbumSummary.self, accountID: source.accountID, key: key) {
+            if case .saved(let saved) = await SavedPages.list(AlbumSummary.self, accountID: source.accountID, key: key)
+            {
                 guard generation == request, !Task.isCancelled else { return }
                 albums = saved.items
                 total = saved.total
@@ -365,8 +390,9 @@ private final class AlbumsModel {
             total = refreshedTotal
             nextStartIndex = offset
             hasMore = !refreshed.isEmpty && offset < refreshedTotal
-            await ScreenResponseCache.savePage(firstPage, total: first.total, nextStartIndex: first.albums.count,
-                                               accountID: accountID, key: "albums:\(requestedSort.rawValue)")
+            await ScreenResponseCache.savePage(
+                firstPage, total: first.total, nextStartIndex: first.albums.count,
+                accountID: accountID, key: "albums:\(requestedSort.rawValue)")
             // Everything loaded, not the first page alone, is kept where iOS doesn't purge it, for offline.
             await SavedPages.saveList(
                 refreshed, total: refreshedTotal, accountID: accountID,
@@ -381,8 +407,9 @@ private final class AlbumsModel {
 
     func loadMore(near albumID: String) async {
         guard hasMore, !isLoading, !hasError, let library,
-              let index = albums.firstIndex(where: { $0.id == albumID }),
-              index >= max(0, albums.count - 20) else { return }
+            let index = albums.firstIndex(where: { $0.id == albumID }),
+            index >= max(0, albums.count - 20)
+        else { return }
         let request = generation
         isRefreshing = false
         isLoading = true

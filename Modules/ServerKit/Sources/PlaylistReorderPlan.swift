@@ -35,8 +35,9 @@ public struct PlaylistReorderPlan: Equatable, Sendable {
     /// An empty source is a valid no-op.
     public init?(entryIDs original: [String], fromOffsets source: IndexSet, toOffset destination: Int) {
         guard (0...original.count).contains(destination),
-              source.allSatisfy({ original.indices.contains($0) }),
-              Set(original).count == original.count else { return nil }
+            source.allSatisfy({ original.indices.contains($0) }),
+            Set(original).count == original.count
+        else { return nil }
 
         let draggedIDs = source.map { original[$0] }
         let beforeDestination = source.count(in: 0..<destination)

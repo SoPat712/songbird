@@ -42,20 +42,26 @@ private final class PreviewSource: WatchMusicSource, @unchecked Sendable {
 }
 
 private enum PreviewData {
-    static let song = WatchSong(id: "s1", title: "Two Moons Over Ohio", artist: "Juno Reyes", album: "Paper Moons", duration: 214)
+    static let song = WatchSong(
+        id: "s1", title: "Two Moons Over Ohio", artist: "Juno Reyes", album: "Paper Moons", duration: 214)
     static let songs = [
         song,
         WatchSong(id: "s2", title: "Long Lost", artist: "Ada Mirren", album: "Paper Moons", duration: 188),
         WatchSong(id: "s3", title: "Paper Moons", artist: "Juno Reyes", album: "Paper Moons", duration: 201),
     ]
     static let collections = [
-        WatchBrowseItem(collection: WatchCollection(kind: .playlist, id: "p1", title: "Heavy Rotation"), subtitle: "48 songs"),
-        WatchBrowseItem(collection: WatchCollection(kind: .album, id: "a1", title: "Paper Moons"), subtitle: "Juno Reyes"),
-        WatchBrowseItem(collection: WatchCollection(kind: .artist, id: "r1", title: "Ada Mirren"), subtitle: "3 albums"),
+        WatchBrowseItem(
+            collection: WatchCollection(kind: .playlist, id: "p1", title: "Heavy Rotation"), subtitle: "48 songs"),
+        WatchBrowseItem(
+            collection: WatchCollection(kind: .album, id: "a1", title: "Paper Moons"), subtitle: "Juno Reyes"),
+        WatchBrowseItem(
+            collection: WatchCollection(kind: .artist, id: "r1", title: "Ada Mirren"), subtitle: "3 albums"),
     ]
 
     static let lyrics: WatchLyrics = {
-        let texts = ["Meet me by the river", "Watch the evening turn to gold", "Two moons over Ohio", "Long lost and paper thin"]
+        let texts = [
+            "Meet me by the river", "Watch the evening turn to gold", "Two moons over Ohio", "Long lost and paper thin",
+        ]
         var lines: [WatchLyrics.Line] = []
         var cues = [WatchLyrics.Cue(at: 0, gap: WatchLyrics.Gap(next: 0, start: 0, end: 4))]
         for (index, text) in texts.enumerated() {

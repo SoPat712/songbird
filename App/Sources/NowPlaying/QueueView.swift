@@ -1,9 +1,9 @@
-import SongbirdModels
 import DesignSystem
 import Observation
 import PlaybackEngine
 import Player
 import ServerKit
+import SongbirdModels
 import SwiftUI
 
 /// The queue's history, listener additions, remaining context and Autoplay songs. It opens on the
@@ -187,12 +187,16 @@ struct QueueButtons: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
-        let layout = dynamicTypeSize.isAccessibilitySize && !compact
+        let layout =
+            dynamicTypeSize.isAccessibilitySize && !compact
             ? AnyLayout(VStackLayout(spacing: 8))
             : AnyLayout(HStackLayout(spacing: compact ? 0 : 8))
         GlassEffectContainer(spacing: 8) {
             layout {
-                QueueControlButton(title: String(localized: "Shuffle"), symbol: "shuffle", selected: queue.isShuffled, color: color, compact: compact) {
+                QueueControlButton(
+                    title: String(localized: "Shuffle"), symbol: "shuffle", selected: queue.isShuffled, color: color,
+                    compact: compact
+                ) {
                     onShuffle(!queue.isShuffled)
                 }
                 QueueControlButton(
@@ -203,7 +207,9 @@ struct QueueButtons: View {
                     QueueControlButton(
                         title: String(localized: "Autoplay"), symbol: "infinity", selected: queue.isAutoplayOn,
                         color: color, compact: compact, holdAction: onRenewAutoplay,
-                        holdName: String(localized: "New Autoplay Songs", comment: "Replaces the songs Autoplay picked with new ones.")
+                        holdName: String(
+                            localized: "New Autoplay Songs",
+                            comment: "Replaces the songs Autoplay picked with new ones.")
                     ) {
                         onAutoplay(!queue.isAutoplayOn)
                     }
@@ -257,12 +263,13 @@ private struct QueueControlButton: View {
         Group {
             if compact { roundButton } else { button }
         }
-            .foregroundStyle(color)
-            .sensoryFeedback(.selection, trigger: presses)
-            .accessibilityLabel(symbol == "repeat.1" || symbol == "repeat" ? String(localized: "Repeat") : title)
-            .accessibilityValue(value ?? (selected ? String(localized: "On") : String(localized: "Off")))
-            .accessibilityAddTraits(selected ? .isSelected : [])
-            .simultaneousGesture(LongPressGesture(minimumDuration: 0.5).onEnded { _ in
+        .foregroundStyle(color)
+        .sensoryFeedback(.selection, trigger: presses)
+        .accessibilityLabel(symbol == "repeat.1" || symbol == "repeat" ? String(localized: "Repeat") : title)
+        .accessibilityValue(value ?? (selected ? String(localized: "On") : String(localized: "Off")))
+        .accessibilityAddTraits(selected ? .isSelected : [])
+        .simultaneousGesture(
+            LongPressGesture(minimumDuration: 0.5).onEnded { _ in
                 guard let holdAction else { return }
                 heldDown = true
                 holds += 1
@@ -272,11 +279,12 @@ private struct QueueControlButton: View {
                     try? await Task.sleep(for: .seconds(3))
                     heldDown = false
                 }
-            }, including: holdAction == nil ? .subviews : .all)
-            .sensoryFeedback(.impact(weight: .medium), trigger: holds)
-            .accessibilityActions {
-                if let holdAction, let holdName { Button(holdName) { holdAction() } }
-            }
+            }, including: holdAction == nil ? .subviews : .all
+        )
+        .sensoryFeedback(.impact(weight: .medium), trigger: holds)
+        .accessibilityActions {
+            if let holdAction, let holdName { Button(holdName) { holdAction() } }
+        }
     }
 
     private func tap() {
@@ -298,7 +306,9 @@ private struct QueueControlButton: View {
                 .foregroundStyle(selected ? SongbirdColor.onAccent : color.opacity(0.85))
                 .frame(width: 32, height: 32)
                 .background(selected ? SongbirdColor.accent : .clear, in: .circle)
-                .glassEffect(.regular.tint(selected ? SongbirdColor.accent : color.opacity(0.13)).interactive(), in: .circle)
+                .glassEffect(
+                    .regular.tint(selected ? SongbirdColor.accent : color.opacity(0.13)).interactive(), in: .circle
+                )
                 .frame(width: 44, height: 44)
                 .contentShape(.rect)
                 .accessibilityHidden(true)
@@ -321,7 +331,8 @@ private struct QueueControlButton: View {
             .padding(.horizontal, 4)
             .frame(maxWidth: .infinity, minHeight: 44)
             .background(selected ? SongbirdColor.accent : .clear, in: .capsule)
-            .glassEffect(.regular.tint(selected ? SongbirdColor.accent : color.opacity(0.14)).interactive(), in: .capsule)
+            .glassEffect(
+                .regular.tint(selected ? SongbirdColor.accent : color.opacity(0.14)).interactive(), in: .capsule)
         }
         .buttonStyle(.plain)
         .frame(maxWidth: .infinity)
@@ -337,7 +348,8 @@ struct QueueSongTransition: Transition {
     func body(content: Content, phase: TransitionPhase) -> some View {
         // A header whose song a swipe brought in changes in place: its lines are already where they belong.
         let swiped = isHeader && presentation.headerArrivedBySwipe
-        return content
+        return
+            content
             .offset(y: swiped ? 0 : offset(for: phase))
             .opacity(phase.isIdentity ? 1 : 0)
             .transaction { if swiped { $0.animation = nil } }
@@ -393,9 +405,11 @@ struct QueueSongRow: View, Equatable {
     private func button(_ song: LibraryTrack) -> some View {
         Button(action: onJump) {
             HStack(spacing: 12) {
-                ArtworkImage(url: entry.track.artworkURL, item: entry.track.coverItem, cornerRadius: SongbirdRadius.coverRow)
-                    .frame(width: 42, height: 42)
-                    .songCoverDownloadBadge(itemId: entry.track.id)
+                ArtworkImage(
+                    url: entry.track.artworkURL, item: entry.track.coverItem, cornerRadius: SongbirdRadius.coverRow
+                )
+                .frame(width: 42, height: 42)
+                .songCoverDownloadBadge(itemId: entry.track.id)
                 VStack(alignment: .leading, spacing: 0) {
                     HStack(alignment: .firstTextBaseline, spacing: 6) {
                         Text(MediaTitleFormatting.song(entry.track.title))
@@ -404,7 +418,9 @@ struct QueueSongRow: View, Equatable {
                         SongTitleExplicitMark(itemId: entry.track.id, isExplicit: song.isExplicit)
                     }
                     // In History, a song Autoplay chose says so with Autoplay's own sign.
-                    let subtitle = Text(SongRowFormatting.subtitle(MediaTitleFormatting.artist(entry.track.artist), duration: entry.track.duration))
+                    let subtitle = Text(
+                        SongRowFormatting.subtitle(
+                            MediaTitleFormatting.artist(entry.track.artist), duration: entry.track.duration))
                     (chosenByAutoplay ? Text("\(Image(systemName: "infinity")) ") + subtitle : subtitle)
                         .font(.footnote)
                         .foregroundStyle(color.opacity(0.65))
@@ -420,7 +436,9 @@ struct QueueSongRow: View, Equatable {
         }
         .buttonStyle(.plain)
         .hoverEffect(.highlight, isEnabled: usesTabletLayout)
-        .accessibilityLabel("Play \(MediaTitleFormatting.song(entry.track.title)), \(SongRowFormatting.subtitle(MediaTitleFormatting.artist(entry.track.artist), duration: entry.track.duration))")
+        .accessibilityLabel(
+            "Play \(MediaTitleFormatting.song(entry.track.title)), \(SongRowFormatting.subtitle(MediaTitleFormatting.artist(entry.track.artist), duration: entry.track.duration))"
+        )
         .accessibilityHint(chosenByAutoplay ? Text("Chosen by Autoplay") : Text(""))
     }
 
@@ -497,6 +515,7 @@ struct QueuePresentationSync: ViewModifier {
     }
 
     private func update() {
-        presentation.update(queue, isLoadingAutoplay: isLoadingAutoplay, isPresented: isPresented, reduceMotion: reduceMotion)
+        presentation.update(
+            queue, isLoadingAutoplay: isLoadingAutoplay, isPresented: isPresented, reduceMotion: reduceMotion)
     }
 }

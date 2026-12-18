@@ -1,9 +1,10 @@
 import Foundation
-@testable import Persistence
 import PlaybackEngine
-@testable import Player
 import ServerKit
 import Testing
+
+@testable import Persistence
+@testable import Player
 
 @Suite(.patientLimit)
 @MainActor
@@ -67,7 +68,8 @@ struct PlaybackPreferencesTests {
         fixture.controller.update(crossfadeEnabled: false)
         await fixture.controller.flushPersistence()
 
-        let restored = try PlayerRegressionFixture(database: fixture.database, accountId: firstId, defaults: fixture.defaults)
+        let restored = try PlayerRegressionFixture(
+            database: fixture.database, accountId: firstId, defaults: fixture.defaults)
         defer { restored.cleanUp() }
         #expect(restored.controller.playbackSettings.crossfadeSeconds == 0)
         restored.controller.update(crossfadeEnabled: true)

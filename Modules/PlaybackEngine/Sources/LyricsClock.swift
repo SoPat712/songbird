@@ -88,7 +88,9 @@ public struct LyricsClock: Equatable, Sendable {
     private static let driftThreshold: TimeInterval = 0.15
 
     /// Creates a clock; a zero lead is useful for a static lyrics preview.
-    public init(anchor: PlaybackTimingAnchor = PlaybackTimingAnchor(), perceptualLead: TimeInterval = LyricsClock.perceptualLead) {
+    public init(
+        anchor: PlaybackTimingAnchor = PlaybackTimingAnchor(), perceptualLead: TimeInterval = LyricsClock.perceptualLead
+    ) {
         self.anchor = anchor
         lead = perceptualLead.isFinite ? max(0, perceptualLead) : Self.perceptualLead
     }
@@ -97,7 +99,8 @@ public struct LyricsClock: Equatable, Sendable {
     public mutating func receive(_ anchor: PlaybackTimingAnchor, at hostTime: TimeInterval) {
         guard anchor != self.anchor else { return }
         let difference = unboundedPosition(at: hostTime) - targetPosition(for: anchor, at: hostTime)
-        let eases = anchor.timelineID == self.anchor.timelineID && anchor.rate == self.anchor.rate
+        let eases =
+            anchor.timelineID == self.anchor.timelineID && anchor.rate == self.anchor.rate
             && anchor.rate > 0 && abs(difference) < Self.driftThreshold
         self.anchor = anchor
         correction = eases ? difference : 0

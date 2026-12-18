@@ -30,16 +30,21 @@ enum KeptWrites {
         // A heart kept in an earlier launch shows on the song again; the saved pages still say what the server last did.
         for write in await store.writes(for: accountId) where write.kind == .song {
             guard accounts.currentAccountId == accountId else { return }
-            if itemFacts.isFavorite(for: write.itemId) != write.isOn { itemFacts.setFavorite(write.isOn, for: write.itemId) }
+            if itemFacts.isFavorite(for: write.itemId) != write.isOn {
+                itemFacts.setFavorite(write.isOn, for: write.itemId)
+            }
         }
         #if DEBUG
         let waiting = await store.writes(for: accountId)
         if !waiting.isEmpty {
-            DebugProbeLine.write("KEPTWRITES waiting: \(waiting.map { "\($0.kind.rawValue) \($0.itemId) \($0.isOn)" }.joined(separator: ", "))")
+            DebugProbeLine.write(
+                "KEPTWRITES waiting: \(waiting.map { "\($0.kind.rawValue) \($0.itemId) \($0.isOn)" }.joined(separator: ", "))"
+            )
         }
         #endif
         guard accounts.currentAccountId == accountId, downloads.accountId == accountId, !downloads.isOffline,
-              let connection = accounts.currentMusicConnection else { return }
+            let connection = accounts.currentMusicConnection
+        else { return }
         let capabilities = accounts.currentCapabilities
         let library = connection.musicLibrary
         var sentSongs: [String] = []
@@ -57,8 +62,10 @@ enum KeptWrites {
                 case .follow:
                     guard let server = connection.jellyfin else { return .refused }
                     let service = AllstarrService(connection: server, capabilities: capabilities)
-                    let followed = write.isOn
-                        ? try await service.follow(artistId: write.itemId) : try await service.unfollow(artistId: write.itemId)
+                    let followed =
+                        write.isOn
+                        ? try await service.follow(artistId: write.itemId)
+                        : try await service.unfollow(artistId: write.itemId)
                     if followed == nil { return .refused }
                     sentFollows = true
                 }
@@ -70,7 +77,9 @@ enum KeptWrites {
         #if DEBUG
         if !waiting.isEmpty {
             let left = await store.writes(for: accountId).count
-            DebugProbeLine.write("KEPTWRITES sent: \(waiting.count - left - givenUp.count), given up: \(givenUp.count), still waiting: \(left)")
+            DebugProbeLine.write(
+                "KEPTWRITES sent: \(waiting.count - left - givenUp.count), given up: \(givenUp.count), still waiting: \(left)"
+            )
         }
         #endif
         guard accounts.currentAccountId == accountId else { return }

@@ -1,11 +1,11 @@
-import SongbirdModels
 import Foundation
 import JellyfinAPI
+import SongbirdModels
 
-public extension JellyfinLibrary {
+extension JellyfinLibrary {
     /// The listener's playlists that include songs from an album, most songs first. Jellyfin has no reverse
     /// lookup, so each playlist's albums are read once and kept until its song count changes.
-    func playlists(featuringAlbum albumId: String) async throws -> [PlaylistAppearance] {
+    public func playlists(featuringAlbum albumId: String) async throws -> [PlaylistAppearance] {
         let playlists = try await playlists()
         let scope = "\(connection.baseURL.absoluteString)|\(connection.userId)"
         let index = PlaylistAlbumIndex.shared

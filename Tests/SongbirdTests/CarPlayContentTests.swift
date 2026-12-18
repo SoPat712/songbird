@@ -1,7 +1,7 @@
-import SongbirdModels
 import CarPlayContent
 import Foundation
 import PlaybackEngine
+import SongbirdModels
 import Testing
 
 struct CarPlayLayoutTests {
@@ -25,12 +25,20 @@ struct CarPlayLayoutTests {
     }
 
     @Test func offlineFollowsThePhonesRule() {
-        #expect(CarPlayLayout.isOffline(downloadsMatchAccount: true, offlineMode: true, isCheckingServer: true, downloadsAreOffline: false))
-        #expect(CarPlayLayout.isOffline(downloadsMatchAccount: true, offlineMode: false, isCheckingServer: false, downloadsAreOffline: true))
+        #expect(
+            CarPlayLayout.isOffline(
+                downloadsMatchAccount: true, offlineMode: true, isCheckingServer: true, downloadsAreOffline: false))
+        #expect(
+            CarPlayLayout.isOffline(
+                downloadsMatchAccount: true, offlineMode: false, isCheckingServer: false, downloadsAreOffline: true))
         // A check still running hasn't shown the server is gone.
-        #expect(!CarPlayLayout.isOffline(downloadsMatchAccount: true, offlineMode: false, isCheckingServer: true, downloadsAreOffline: true))
+        #expect(
+            !CarPlayLayout.isOffline(
+                downloadsMatchAccount: true, offlineMode: false, isCheckingServer: true, downloadsAreOffline: true))
         // Another account's downloads say nothing about this one.
-        #expect(!CarPlayLayout.isOffline(downloadsMatchAccount: false, offlineMode: true, isCheckingServer: false, downloadsAreOffline: true))
+        #expect(
+            !CarPlayLayout.isOffline(
+                downloadsMatchAccount: false, offlineMode: true, isCheckingServer: false, downloadsAreOffline: true))
     }
 
     @Test func homeKeepsThePhonesOrderAndDropsEmptySections() {
@@ -59,15 +67,23 @@ struct CarPlayLayoutTests {
 
 struct CarPlayPagingTests {
     @Test func shortListsShowEverything() {
-        #expect(CarPlayPaging.layout(loaded: 10, total: 10, maximumItemCount: 100) == .init(visibleCount: 10, end: .none))
+        #expect(
+            CarPlayPaging.layout(loaded: 10, total: 10, maximumItemCount: 100) == .init(visibleCount: 10, end: .none))
         #expect(CarPlayPaging.layout(loaded: 0, total: 0, maximumItemCount: 100) == .init(visibleCount: 0, end: .none))
-        #expect(CarPlayPaging.layout(loaded: 12, total: nil, maximumItemCount: 100) == .init(visibleCount: 12, end: .none))
-        #expect(CarPlayPaging.layout(loaded: 500, total: 500, maximumItemCount: 500) == .init(visibleCount: 500, end: .none))
+        #expect(
+            CarPlayPaging.layout(loaded: 12, total: nil, maximumItemCount: 100) == .init(visibleCount: 12, end: .none))
+        #expect(
+            CarPlayPaging.layout(loaded: 500, total: 500, maximumItemCount: 500) == .init(visibleCount: 500, end: .none)
+        )
     }
 
     @Test func moreLoadsIntoTheSameListWhileThereIsRoom() {
-        #expect(CarPlayPaging.layout(loaded: 100, total: 250, maximumItemCount: 500) == .init(visibleCount: 100, end: .more))
-        #expect(CarPlayPaging.layout(loaded: 498, total: 1_000, maximumItemCount: 500) == .init(visibleCount: 498, end: .more))
+        #expect(
+            CarPlayPaging.layout(loaded: 100, total: 250, maximumItemCount: 500) == .init(visibleCount: 100, end: .more)
+        )
+        #expect(
+            CarPlayPaging.layout(loaded: 498, total: 1_000, maximumItemCount: 500)
+                == .init(visibleCount: 498, end: .more))
         #expect(CarPlayPaging.nextPageLimit(loaded: 0, maximumItemCount: 500, pageSize: 100) == 100)
         #expect(CarPlayPaging.nextPageLimit(loaded: 450, maximumItemCount: 500, pageSize: 100) == 49)
         #expect(CarPlayPaging.nextPageLimit(loaded: 498, maximumItemCount: 500, pageSize: 100) == 1)
@@ -75,15 +91,22 @@ struct CarPlayPagingTests {
 
     @Test func aFullListContinuesInANewOne() {
         // No room left for another page: More… opens the rest instead.
-        #expect(CarPlayPaging.layout(loaded: 499, total: 1_000, maximumItemCount: 500) == .init(visibleCount: 499, end: .continued))
+        #expect(
+            CarPlayPaging.layout(loaded: 499, total: 1_000, maximumItemCount: 500)
+                == .init(visibleCount: 499, end: .continued))
         #expect(CarPlayPaging.nextPageLimit(loaded: 499, maximumItemCount: 500, pageSize: 100) == 0)
         // An album longer than the car allows keeps its last row for More….
-        #expect(CarPlayPaging.layout(loaded: 501, total: 501, maximumItemCount: 500) == .init(visibleCount: 499, end: .continued))
-        #expect(CarPlayPaging.layout(loaded: 12, total: 40, maximumItemCount: 12) == .init(visibleCount: 11, end: .continued))
+        #expect(
+            CarPlayPaging.layout(loaded: 501, total: 501, maximumItemCount: 500)
+                == .init(visibleCount: 499, end: .continued))
+        #expect(
+            CarPlayPaging.layout(loaded: 12, total: 40, maximumItemCount: 12)
+                == .init(visibleCount: 11, end: .continued))
     }
 
     @Test func tinyLimitsStillLeaveARowAndMore() {
-        #expect(CarPlayPaging.layout(loaded: 5, total: 5, maximumItemCount: 1) == .init(visibleCount: 1, end: .continued))
+        #expect(
+            CarPlayPaging.layout(loaded: 5, total: 5, maximumItemCount: 1) == .init(visibleCount: 1, end: .continued))
         #expect(CarPlayPaging.layout(loaded: 2, total: 2, maximumItemCount: 0) == .init(visibleCount: 2, end: .none))
     }
 
@@ -117,7 +140,8 @@ struct CarPlaySearchTests {
         )
         let sections = CarPlaySearch.sections(results, maximumItemCount: 100, maximumSectionCount: 10)
         #expect(sections.map(\.kind) == [.songs, .albums, .artists])
-        #expect(sections.map { $0.hits.map(\.id) } == [["song-s1", "song-s2"], ["album-a1", "album-a2"], ["artist-r1"]])
+        #expect(
+            sections.map { $0.hits.map(\.id) } == [["song-s1", "song-s2"], ["album-a1", "album-a2"], ["artist-r1"]])
     }
 
     @Test func resultsFitTheCarsLimits() {
@@ -129,7 +153,9 @@ struct CarPlaySearchTests {
     }
 
     @Test func noMatchesMeansNoSections() {
-        #expect(CarPlaySearch.sections(SearchResults(top: nil, merged: []), maximumItemCount: 100, maximumSectionCount: 10).isEmpty)
+        #expect(
+            CarPlaySearch.sections(SearchResults(top: nil, merged: []), maximumItemCount: 100, maximumSectionCount: 10)
+                .isEmpty)
     }
 
     @Test func aTappedSongPlaysTheResultsSongsOnce() {

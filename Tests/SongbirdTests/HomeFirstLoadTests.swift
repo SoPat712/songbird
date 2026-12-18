@@ -10,7 +10,8 @@ struct HomeFirstLoadTests {
     @Test func viewJoinsEarlyLoadAndPlainJellyfinKeepsEverySection() async throws {
         let transport = HomeFirstLoadTransport()
         let firstLoad = HomeFirstLoad()
-        let model = HomeModel(makeLibrary: { JellyfinLibrary(connection: $0, transport: transport) }, firstLoad: firstLoad)
+        let model = HomeModel(
+            makeLibrary: { JellyfinLibrary(connection: $0, transport: transport) }, firstLoad: firstLoad)
         let connection = homeFirstConnection(userID: "listener")
         let source = HomeSourceID(accountID: nil, connection: connection)
         let now = try #require(ISO8601DateFormatter().date(from: "2026-11-03T12:00:00Z"))
@@ -106,7 +107,8 @@ struct HomeFirstLoadTests {
         let connection = homeFirstConnection(userID: "listener")
         let source = HomeSourceID(accountID: accountID, connection: connection)
         let transport = HomeFirstLoadTransport()
-        let model = HomeModel(makeLibrary: { JellyfinLibrary(connection: $0, transport: transport) }, firstLoad: firstLoad)
+        let model = HomeModel(
+            makeLibrary: { JellyfinLibrary(connection: $0, transport: transport) }, firstLoad: firstLoad)
         await model.prepare(connection: connection, source: source)
         model.startFirstLoad()
         await transport.waitForRequests(3)
@@ -155,7 +157,9 @@ private actor HomeFirstLoadTransport: ClientTransport {
     private var cancellations = 0
     private var cancellationWaiters: [(Int, CheckedContinuation<Void, Never>)] = []
 
-    func send(_ request: HTTPRequest, body: HTTPBody?, baseURL: URL, operationID: String) async throws -> (HTTPResponse, HTTPBody?) {
+    func send(
+        _ request: HTTPRequest, body: HTTPBody?, baseURL: URL, operationID: String
+    ) async throws -> (HTTPResponse, HTTPBody?) {
         #expect(operationID == "GetItems")
         requests.append(request)
         let ready = requestWaiters.filter { requests.count >= $0.0 }

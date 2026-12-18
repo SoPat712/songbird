@@ -1,10 +1,11 @@
-import SongbirdModels
 import Foundation
 import Persistence
-@testable import Player
 import ServerKit
+import SongbirdModels
 import Synchronization
 import Testing
+
+@testable import Player
 
 @Suite(.patientLimit)
 struct DownloadResilienceTests {
@@ -97,7 +98,9 @@ struct DownloadResilienceTests {
         #expect(first.id != second.id)
         #expect(second.request.url == url)
         #expect(second.resumeData == data)
-        #expect(second.request.value(forHTTPHeaderField: "Authorization") == first.request.value(forHTTPHeaderField: "Authorization"))
+        #expect(
+            second.request.value(forHTTPHeaderField: "Authorization")
+                == first.request.value(forHTTPHeaderField: "Authorization"))
         #expect(second.request.allowsCellularAccess == first.request.allowsCellularAccess)
         #expect(second.request.allowsExpensiveNetworkAccess == first.request.allowsExpensiveNetworkAccess)
         await fixture.engine.removeAll(accountId: fixture.accountId)
@@ -172,12 +175,15 @@ struct DownloadResilienceTests {
     @Test(arguments: [true, false])
     func aNewLinkContinuesOnlyTheSameCopy(sameCopy: Bool) async throws {
         let fixture = try ResolvedDownloadFixture { call in
-            (200, playbackResolveAnswer(
-                link: "https://media.example.test/allstarr/v1/stream/token-\(call)",
-                cacheKey: sameCopy ? "copy" : "copy-\(call)",
-                // Shorter than the margin a link is renewed with.
-                expiresIn: call == 1 ? 30 : 12 * 3_600
-            ))
+            (
+                200,
+                playbackResolveAnswer(
+                    link: "https://media.example.test/allstarr/v1/stream/token-\(call)",
+                    cacheKey: sameCopy ? "copy" : "copy-\(call)",
+                    // Shorter than the margin a link is renewed with.
+                    expiresIn: call == 1 ? 30 : 12 * 3_600
+                )
+            )
         }
         defer { fixture.cleanUp() }
         await fixture.enqueue(quality: .normal)
@@ -420,9 +426,12 @@ private struct ResolvedDownloadFixture: Sendable {
             deviceId: "device", userId: "user", isAllstarr: true
         )
         await engine.activate(accountId: accountId, connection: connection)
-        let tracks = (1...songs).map { PlayableTrack(id: "song-\($0)", title: "Song", artist: "Artist", container: "flac") }
+        let tracks = (1...songs).map {
+            PlayableTrack(id: "song-\($0)", title: "Song", artist: "Artist", container: "flac")
+        }
         let collection = DownloadCollectionRecord(
-            accountId: accountId, id: "songs", kind: "songs", title: "Songs", subtitle: "Artist", itemIds: tracks.map(\.id)
+            accountId: accountId, id: "songs", kind: "songs", title: "Songs", subtitle: "Artist",
+            itemIds: tracks.map(\.id)
         )
         await engine.enqueue(tracks, collection: collection, quality: quality)
     }
@@ -455,7 +464,9 @@ private actor ResilienceDownloadTransport: DownloadTransport {
     private var handler: (@Sendable (DownloadTransportEvent) async -> Void)?
     var requests: [Request] = []
 
-    func setHandler(_ handler: @escaping @Sendable (DownloadTransportEvent) async -> Void) async { self.handler = handler }
+    func setHandler(_ handler: @escaping @Sendable (DownloadTransportEvent) async -> Void) async {
+        self.handler = handler
+    }
     func restore() async -> [DownloadTaskID] { [] }
     func start(_ request: URLRequest, id: DownloadTaskID, resumeData: Data?) async {
         requests.append(Request(request: request, id: id, resumeData: resumeData))
@@ -472,10 +483,11 @@ private final class StallingDownloadProtocol: URLProtocol, @unchecked Sendable {
 
     override func startLoading() {
         guard let url = request.url,
-              let response = HTTPURLResponse(
-                  url: url, statusCode: 200, httpVersion: "HTTP/1.1",
-                  headerFields: ["Content-Length": "1048576", "Content-Type": "audio/flac"]
-              ) else { return }
+            let response = HTTPURLResponse(
+                url: url, statusCode: 200, httpVersion: "HTTP/1.1",
+                headerFields: ["Content-Length": "1048576", "Content-Type": "audio/flac"]
+            )
+        else { return }
         client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
         client?.urlProtocol(self, didLoad: Data(repeating: 1, count: 4_096))
     }

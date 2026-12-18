@@ -84,7 +84,8 @@ extension AudioGraphNodeExecuting {
 
     func renderTime(of player: AVAudioPlayerNode) -> AudioGraphNodeTime? {
         guard let nodeTime = player.lastRenderTime, nodeTime.isHostTimeValid,
-              let time = player.playerTime(forNodeTime: nodeTime), time.isSampleTimeValid else { return nil }
+            let time = player.playerTime(forNodeTime: nodeTime), time.isSampleTimeValid
+        else { return nil }
         return AudioGraphNodeTime(frame: time.sampleTime, hostTime: nodeTime.hostTime)
     }
 }
@@ -255,7 +256,8 @@ final class AudioGraph {
         // One player per source a model can separate; a four-source model leaves the last two silent.
         let sources = KaraokeSettings.sourceCount
         stemPlayers = includesStems ? (0..<2).map { _ in (0..<sources).map { _ in AVAudioPlayerNode() } } : []
-        let stemGains = includesStems ? (0..<2).map { _ in (0..<sources).map { _ in KaraokeGainAudioUnit.makeNode() } } : []
+        let stemGains =
+            includesStems ? (0..<2).map { _ in (0..<sources).map { _ in KaraokeGainAudioUnit.makeNode() } } : []
         let originalGains = includesStems ? (0..<2).map { _ in KaraokeGainAudioUnit.makeNode(original: true) } : []
         self.stemGains = stemGains
         self.originalGains = originalGains
@@ -263,15 +265,17 @@ final class AudioGraph {
         originalGainUnits = originalGains.compactMap { ($0.auAudioUnit as? KaraokeGainAudioUnit)?.gain }
         karaokeEnvelopes = includesStems ? (0..<2).map { _ in AVAudioPlayerNode() } : []
         self.rendering = rendering
-        let executor: (any AudioGraphNodeExecuting)? = rendering.isOffline ? nil : (nodeExecutor ?? RealtimeAudioGraphNodeExecutor())
+        let executor: (any AudioGraphNodeExecuting)? =
+            rendering.isOffline ? nil : (nodeExecutor ?? RealtimeAudioGraphNodeExecutor())
         self.nodeExecutor = executor
         let rate: Double
         switch rendering {
         case .realtime: rate = executor?.sampleRate ?? engine.outputNode.outputFormat(forBus: 0).sampleRate
-        case let .offline(sampleRate): rate = sampleRate
+        case .offline(let sampleRate): rate = sampleRate
         }
         guard rate.isFinite, rate > 0,
-              let format = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: rate, channels: 2, interleaved: false)
+            let format = AVAudioFormat(
+                commonFormat: .pcmFormatFloat32, sampleRate: rate, channels: 2, interleaved: false)
         else { throw AudioEngineFailure.invalidFormat }
         self.format = format
         if rendering.isOffline {
@@ -301,7 +305,9 @@ final class AudioGraph {
             }
             for stem in stemPlayers.indices.contains(index) ? stemPlayers[index].indices : 0..<0 {
                 engine.connect(stemPlayers[index][stem], to: stemGains[index][stem], format: format)
-                engine.connect(stemGains[index][stem], to: mixers[index], fromBus: 0, toBus: AVAudioNodeBus(stem + 1), format: format)
+                engine.connect(
+                    stemGains[index][stem], to: mixers[index], fromBus: 0, toBus: AVAudioNodeBus(stem + 1),
+                    format: format)
             }
             engine.connect(mixers[index], to: sum, fromBus: 0, toBus: AVAudioNodeBus(index), format: format)
         }
@@ -330,7 +336,9 @@ final class AudioGraph {
         guard !rendering.isOffline else { return (offlineFrame, PlaybackTimingAnchor.currentHostTime) }
         guard let transport, let nodeExecutor else { return (0, PlaybackTimingAnchor.currentHostTime) }
         let state = transport.snapshot
-        guard let startHostTime = state.startHostTime else { return (state.frame, PlaybackTimingAnchor.currentHostTime) }
+        guard let startHostTime = state.startHostTime else {
+            return (state.frame, PlaybackTimingAnchor.currentHostTime)
+        }
         // AVAudioPlayerNode synchronizes timing getters with scheduling. A pause or flush invalidates
         // this clock on the main actor before enqueueing lifecycle mutations, so reads cannot wait on a stop.
         guard let time = nodeExecutor.renderTime(of: players[0]), time.hostTime >= startHostTime
@@ -426,7 +434,8 @@ final class AudioGraph {
                 let asked = mach_absolute_time()
                 let time = nodeExecutor.pause(players, in: engine)
                 if requeuing { transport.beginRequeue(asked: asked, stopped: mach_absolute_time()) }
-                guard transport.didPause(time, after: suspension.startHostTime, generation: suspension.generation) else { return }
+                guard transport.didPause(time, after: suspension.startHostTime, generation: suspension.generation)
+                else { return }
                 Task { @MainActor [weak self] in
                     guard let self, transport.snapshot.generation == suspension.generation else { return }
                     self.onTransportChange?()
@@ -524,7 +533,9 @@ final class AudioGraph {
                 let host = mach_absolute_time()
                 let elapsed = host > start ? AVAudioTime.seconds(forHostTime: host - start) : 0
                 rendered = state.frame + AVAudioFramePosition((elapsed * rate).rounded(.up))
-            } else { rendered = nil }
+            } else {
+                rendered = nil
+            }
             // Leave preparation time as well as the required 50 ms before the first audible frame.
             let safety = AVAudioFramePosition((rate * 0.1).rounded(.up))
             // The previous session may have scheduled buffers whose main-actor callback is still pending.
@@ -538,17 +549,23 @@ final class AudioGraph {
             guard discard < stems.count else { return nil }
             do {
                 let hasGap = schedule.scheduledThrough.map { first > $0 } ?? false
-                let continuing = (confirmed ?? schedule.continuingThrough).map { first == songStart + AVAudioFramePosition($0) } ?? false
+                let continuing =
+                    (confirmed ?? schedule.continuingThrough).map { first == songStart + AVAudioFramePosition($0) }
+                    ?? false
                 // Only cancellation joining audio that's already playing fades in (to avoid a click). Stems scheduled
                 // while the song is held start on its very first sample, so a fade would let the original through.
-                let beginsLate = playing && schedule.firstFrame == nil && !continuing && (schedule.fadesIn || discard > 0)
+                let beginsLate =
+                    playing && schedule.firstFrame == nil && !continuing && (schedule.fadesIn || discard > 0)
                 let fadeStart = hasGap || beginsLate ? first : schedule.fadeStart
                 let fadeOffset = fadeStart.map { Int(first - $0) } ?? 0
                 let rampFrames = Int((rate * 0.1).rounded())
                 let fade = fadeStart != nil && fadeOffset < rampFrames ? rampFrames : 0
                 let slice = try stems.slice(discarding: discard, fadeInFrames: fade, fadeOffset: fadeOffset)
-                guard let envelope = AVAudioPCMBuffer(pcmFormat: slice.buffers[0].format, frameCapacity: AVAudioFrameCount(slice.count)),
-                      let samples = envelope.floatChannelData else { throw AudioEngineFailure.allocation }
+                guard
+                    let envelope = AVAudioPCMBuffer(
+                        pcmFormat: slice.buffers[0].format, frameCapacity: AVAudioFrameCount(slice.count)),
+                    let samples = envelope.floatChannelData
+                else { throw AudioEngineFailure.allocation }
                 envelope.frameLength = envelope.frameCapacity
                 for index in 0..<slice.count {
                     let level = fade > 0 ? min(1, Float(index + fadeOffset) / Float(fade)) : 1
@@ -557,11 +574,15 @@ final class AudioGraph {
                 }
                 guard !schedule.token.isCancelled else { return nil }
                 if playing, let time = nodeExecutor?.renderTime(of: original),
-                   let start = state?.startHostTime, time.hostTime >= start,
-                   first < time.frame + AVAudioFramePosition((rate * 0.05).rounded(.up)) { return nil }
+                    let start = state?.startHostTime, time.hostTime >= start,
+                    first < time.frame + AVAudioFramePosition((rate * 0.05).rounded(.up))
+                {
+                    return nil
+                }
                 for (index, buffer) in slice.buffers.enumerated() {
                     if let nodeExecutor {
-                        nodeExecutor.schedule(buffer, on: stemsPlayers[index], at: first, sampleRate: rate, completion: {})
+                        nodeExecutor.schedule(
+                            buffer, on: stemsPlayers[index], at: first, sampleRate: rate, completion: {})
                     } else {
                         stemsPlayers[index].scheduleBuffer(buffer, at: AVAudioTime(sampleTime: first, atRate: rate))
                     }
@@ -591,7 +612,9 @@ final class AudioGraph {
             enqueueStemOperation(submit)
         } else if let nodeExecutor {
             nodeExecutor.enqueue(submit)
-        } else if let range = operation() { didSchedule(range) }
+        } else if let range = operation() {
+            didSchedule(range)
+        }
     }
 
     // Offline tests can hold stem submissions while the original deck still schedules normally.
@@ -613,7 +636,8 @@ final class AudioGraph {
         if isMeteringLevels { engine.mainMixerNode.removeTap(onBus: 0) }
         isMeteringLevels = meter != nil
         guard let meter else { return }
-        engine.mainMixerNode.installTap(onBus: 0, bufferSize: 1_024, format: nil, block: AudioLevelMeter.tap(feeding: meter))
+        engine.mainMixerNode.installTap(
+            onBus: 0, bufferSize: 1_024, format: nil, block: AudioLevelMeter.tap(feeding: meter))
     }
 
     func apply(equalizer settings: EqualizerSettings) {

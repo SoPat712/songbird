@@ -51,7 +51,9 @@ struct HomeMixSourceTests {
 
 /// Answers every library request with a few played songs.
 private actor HomeMixSourceTransport: ClientTransport {
-    func send(_ request: HTTPRequest, body: HTTPBody?, baseURL: URL, operationID: String) async throws -> (HTTPResponse, HTTPBody?) {
+    func send(
+        _ request: HTTPRequest, body: HTTPBody?, baseURL: URL, operationID: String
+    ) async throws -> (HTTPResponse, HTTPBody?) {
         let songs = (0..<8).map {
             #"{"Id":"song-\#($0)","Type":"Audio","Name":"Song","AlbumId":"album","UserData":{"PlayCount":10,"LastPlayedDate":"2026-11-02T12:00:00Z"}}"#
         }.joined(separator: ",")

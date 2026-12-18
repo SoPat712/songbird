@@ -1,5 +1,5 @@
-import SongbirdModels
 import Foundation
+import SongbirdModels
 
 enum HomeFormatting {
     static func relativeTime(
@@ -17,19 +17,32 @@ enum HomeFormatting {
         if calendar.isDate(date, inSameDayAs: now) {
             if elapsed < 3_600 {
                 let minutes = Int(elapsed / 60).formatted(.number.locale(locale))
-                return compact ? String(localized: "\(minutes)m ago", locale: locale, comment: "Relative time since listening to an item.") : String(localized: "\(minutes) min ago", locale: locale, comment: "Relative time since listening to an item.")
+                return compact
+                    ? String(
+                        localized: "\(minutes)m ago", locale: locale,
+                        comment: "Relative time since listening to an item.")
+                    : String(
+                        localized: "\(minutes) min ago", locale: locale,
+                        comment: "Relative time since listening to an item.")
             }
             let hours = Int(elapsed / 3_600).formatted(.number.locale(locale))
-            return compact ? String(localized: "\(hours)h ago", locale: locale, comment: "Relative time since listening to an item.") : String(localized: "\(hours) hr ago", locale: locale, comment: "Relative time since listening to an item.")
+            return compact
+                ? String(
+                    localized: "\(hours)h ago", locale: locale, comment: "Relative time since listening to an item.")
+                : String(
+                    localized: "\(hours) hr ago", locale: locale, comment: "Relative time since listening to an item.")
         }
-        let days = calendar.dateComponents(
-            [.day], from: calendar.startOfDay(for: date), to: calendar.startOfDay(for: now)
-        ).day ?? 0
+        let days =
+            calendar.dateComponents(
+                [.day], from: calendar.startOfDay(for: date), to: calendar.startOfDay(for: now)
+            ).day ?? 0
         if days == 1 { return String(localized: "Yesterday", comment: "Relative time since listening to an item.") }
         if (2..<7).contains(days) {
-            return CachedFormatting.string(from: date, template: "EEEE", locale: locale, calendar: calendar, timeZone: timeZone)
+            return CachedFormatting.string(
+                from: date, template: "EEEE", locale: locale, calendar: calendar, timeZone: timeZone)
         }
-        return CachedFormatting.string(from: date, dateStyle: .short, locale: locale, calendar: calendar, timeZone: timeZone)
+        return CachedFormatting.string(
+            from: date, dateStyle: .short, locale: locale, calendar: calendar, timeZone: timeZone)
     }
 
     static func mixMetadata(_ mix: Mix, locale: Locale = .current) -> String {
@@ -51,10 +64,13 @@ enum HomeFormatting {
         }
         let names = artists.prefix(2).map { MediaTitleFormatting.artist($0) }.joined(separator: ", ")
         let remaining = max(0, artists.count - 2)
-        let title = String(AttributedString(localized: "^[\(releases.count) new release](inflect: true)", locale: locale).characters)
+        let title = String(
+            AttributedString(localized: "^[\(releases.count) new release](inflect: true)", locale: locale).characters)
         guard !names.isEmpty else { return title }
         if remaining > 0 {
-            return String(localized: "\(title) · \(names) and \(remaining.formatted(.number.locale(locale))) more", locale: locale)
+            return String(
+                localized: "\(title) · \(names) and \(remaining.formatted(.number.locale(locale))) more", locale: locale
+            )
         }
         return String(localized: "\(title) · \(names)", locale: locale)
     }
@@ -66,11 +82,18 @@ enum HomeFormatting {
     }
 
     static func duration(_ duration: TimeInterval, locale: Locale = .current) -> String {
-        guard duration.isFinite, duration >= 0, duration < Double(Int.max) else { return String(localized: "0 min", locale: locale, comment: "Listening duration in hours and minutes.") }
+        guard duration.isFinite, duration >= 0, duration < Double(Int.max) else {
+            return String(localized: "0 min", locale: locale, comment: "Listening duration in hours and minutes.")
+        }
         let minutes = Int((duration / 60).rounded())
         let hours = minutes / 60
         let remainder = (minutes % 60).formatted(.number.locale(locale))
-        if hours == 0 { return String(localized: "\(remainder) min", locale: locale, comment: "Listening duration in hours and minutes.") }
-        return String(localized: "\(hours.formatted(.number.locale(locale))) hr \(remainder) min", locale: locale, comment: "Listening duration in hours and minutes.")
+        if hours == 0 {
+            return String(
+                localized: "\(remainder) min", locale: locale, comment: "Listening duration in hours and minutes.")
+        }
+        return String(
+            localized: "\(hours.formatted(.number.locale(locale))) hr \(remainder) min", locale: locale,
+            comment: "Listening duration in hours and minutes.")
     }
 }

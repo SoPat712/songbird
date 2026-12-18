@@ -1,5 +1,5 @@
-import SongbirdModels
 import Foundation
+import SongbirdModels
 
 /// Unauthenticated discovery for Jellyfin, allstarr and native Subsonic servers.
 public struct ServerProbe: ServerProbing {
@@ -19,15 +19,17 @@ public struct ServerProbe: ServerProbing {
 
     /// Normalizes what someone typed ("jfm.example.com", "192.168.1.20:8096") into candidate URLs.
     public static func candidates(for input: String) -> [URL] {
-        let trimmed = input.trimmingCharacters(in: .whitespacesAndNewlines).trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+        let trimmed = input.trimmingCharacters(in: .whitespacesAndNewlines).trimmingCharacters(
+            in: CharacterSet(charactersIn: "/"))
         guard !trimmed.isEmpty else { return [] }
         if trimmed.lowercased().hasPrefix("http://") || trimmed.lowercased().hasPrefix("https://") {
             guard let url = URL(string: trimmed), url.host() != nil else { return [] }
             return [url]
         }
         guard !trimmed.contains("://"),
-              var components = URLComponents(string: "https://\(trimmed)"),
-              let https = components.url, https.host() != nil else { return [] }
+            var components = URLComponents(string: "https://\(trimmed)"),
+            let https = components.url, https.host() != nil
+        else { return [] }
         var urls = [https]
         guard https.isPrivateNetworkAddress else { return urls }
         components.scheme = "http"
@@ -45,7 +47,8 @@ public struct ServerProbe: ServerProbing {
         at address: URL, timeout: TimeInterval = 6,
         securityPolicy: TransportSecurityPolicy = TransportSecurityPolicy(), reuseVerified: Bool = false
     ) async throws -> ServerSummary {
-        try await probe(at: address, timeout: timeout, securityPolicy: securityPolicy, reuseVerified: reuseVerified).summary
+        try await probe(at: address, timeout: timeout, securityPolicy: securityPolicy, reuseVerified: reuseVerified)
+            .summary
     }
 
     /// Public product metadata for a Jellyfin, Allstarr or Subsonic server, sharing a check already on its way.
@@ -55,7 +58,8 @@ public struct ServerProbe: ServerProbing {
     ) async throws -> ServerProbeResult {
         try securityPolicy.validate(address)
         return try await ServerProbeRequests.shared.probe(
-            for: .init(address: address, session: session, securityPolicy: securityPolicy, customHeaders: customHeaders),
+            for: .init(
+                address: address, session: session, securityPolicy: securityPolicy, customHeaders: customHeaders),
             reuseVerified: reuseVerified
         ) { [self] in
             do {
@@ -111,12 +115,15 @@ public struct ServerProbe: ServerProbing {
                 refusesUnsignedSession = false
             }
             try Task.checkCancellation()
-            let summary = advertised ? ServerSummary(
-                id: jellyfin.summary.id, name: jellyfin.summary.name,
-                version: capabilities?.serverVersion ?? jellyfin.summary.version, address: address
-            ) : jellyfin.summary
+            let summary =
+                advertised
+                ? ServerSummary(
+                    id: jellyfin.summary.id, name: jellyfin.summary.name,
+                    version: capabilities?.serverVersion ?? jellyfin.summary.version, address: address
+                ) : jellyfin.summary
             return DetectedMusicServer(
-                summary: summary, kind: advertised || capabilities != nil || refusesUnsignedSession ? .allstarr : .jellyfin,
+                summary: summary,
+                kind: advertised || capabilities != nil || refusesUnsignedSession ? .allstarr : .jellyfin,
                 productName: jellyfin.productName
             )
         }
@@ -130,7 +137,8 @@ public struct ServerProbe: ServerProbing {
             if refused, !Task.isCancelled { throw ServerError.accessRefused }
             throw error
         }
-        let supportsAPIKey = info.isOpenSubsonic
+        let supportsAPIKey =
+            info.isOpenSubsonic
             ? await supportsSubsonicAPIKey(at: address, timeout: timeout, securityPolicy: securityPolicy) : false
         try Task.checkCancellation()
         return DetectedMusicServer(
@@ -193,14 +201,17 @@ public struct ServerProbe: ServerProbing {
         guard let http = response as? HTTPURLResponse else { throw ServerError.notJellyfin }
         // A protecting proxy (Cloudflare Access and the like) answers in the server's place: with 401 or 403, or
         // with its own sign-in page, which a redirect to another host ends at.
-        let refused = http.statusCode == 401 || http.statusCode == 403
+        let refused =
+            http.statusCode == 401 || http.statusCode == 403
             || (response.url.map { !RedirectHeaders.isSameHost($0, url) } ?? false)
         guard http.statusCode == 200, let info = try? JSONDecoder().decode(PublicInfo.self, from: data),
-              let id = info.Id, !id.isEmpty else {
+            let id = info.Id, !id.isEmpty
+        else {
             throw refused ? ServerError.accessRefused : ServerError.notJellyfin
         }
         return DetectedMusicServer(
-            summary: ServerSummary(id: id, name: info.ServerName ?? "Jellyfin", version: info.Version, address: address),
+            summary: ServerSummary(
+                id: id, name: info.ServerName ?? "Jellyfin", version: info.Version, address: address),
             kind: info.ProductName?.localizedCaseInsensitiveContains("allstarr") == true ? .allstarr : .jellyfin,
             productName: info.ProductName
         )
@@ -215,18 +226,20 @@ public struct ServerProbe: ServerProbing {
         components.path = prefix + "/rest/getOpenSubsonicExtensions.view"
         components.queryItems = [
             URLQueryItem(name: "f", value: "json"), URLQueryItem(name: "v", value: "1.16.1"),
-            URLQueryItem(name: "c", value: "Songbird")
+            URLQueryItem(name: "c", value: "Songbird"),
         ]
         components.fragment = nil
         guard let url = components.url else { return false }
         var request = URLRequest(url: url)
         request.timeoutInterval = max(1, timeout)
         request.setValue("application/json", forHTTPHeaderField: "Accept")
-        guard let (data, response) = try? await SubsonicSessionTransport(session: session, securityPolicy: securityPolicy)
-            .data(for: request), response.statusCode == 200,
-              let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let envelope = root["subsonic-response"] as? [String: Any], envelope["status"] as? String == "ok",
-              let extensions = envelope["openSubsonicExtensions"] as? [[String: Any]] else { return false }
+        guard
+            let (data, response) = try? await SubsonicSessionTransport(session: session, securityPolicy: securityPolicy)
+                .data(for: request), response.statusCode == 200,
+            let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+            let envelope = root["subsonic-response"] as? [String: Any], envelope["status"] as? String == "ok",
+            let extensions = envelope["openSubsonicExtensions"] as? [[String: Any]]
+        else { return false }
         return extensions.contains { item in
             item["name"] as? String == "apiKeyAuthentication"
                 && (item["versions"] as? [Int])?.contains(where: { $0 >= 1 }) == true
@@ -243,7 +256,8 @@ public struct ServerProbe: ServerProbing {
         return try await withThrowingTaskGroup(of: ServerSummary?.self) { group in
             for url in candidates {
                 group.addTask {
-                    try? await summary(at: url, timeout: timeout, securityPolicy: securityPolicy, reuseVerified: reuseVerified)
+                    try? await summary(
+                        at: url, timeout: timeout, securityPolicy: securityPolicy, reuseVerified: reuseVerified)
                 }
             }
             for try await result in group {
@@ -278,7 +292,8 @@ public enum ServerError: LocalizedError, Equatable {
         case .badAddress: "That doesn't look like a server address."
         case .unreachable: "Couldn't reach a music server at that address."
         case .notJellyfin: "That address answered, but it isn't a supported music server."
-        case .accessRefused: "This address answered, but not as a music server. If it's protected, add its headers under Advanced."
+        case .accessRefused:
+            "This address answered, but not as a music server. If it's protected, add its headers under Advanced."
         case .wrongCredentials: "That username and password didn't work."
         case .serverProblem: "The server is having trouble. Try again in a moment."
         case .quickConnectDisabled: "Quick Connect is turned off on this server."

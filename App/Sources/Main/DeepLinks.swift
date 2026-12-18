@@ -1,8 +1,8 @@
-import SongbirdModels
 import Foundation
 import Observation
 import Player
 import ServerKit
+import SongbirdModels
 import SwiftUI
 
 /// Tab identities used when a widget opens a browsing destination.
@@ -32,11 +32,15 @@ final class DeepLinks {
 
     func open(_ url: URL) {
         guard url.scheme?.lowercased() == "songbird", url.user == nil, url.password == nil,
-              url.port == nil, url.fragment == nil,
-              let link = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return }
+            url.port == nil, url.fragment == nil,
+            let link = URLComponents(url: url, resolvingAgainstBaseURL: false)
+        else { return }
         let query = link.queryItems ?? []
-        guard query.isEmpty || (query.count == 1 && query[0].name == "account"
-                               && query[0].value.flatMap(UUID.init(uuidString:)) != nil) else { return }
+        guard
+            query.isEmpty
+                || (query.count == 1 && query[0].name == "account"
+                    && query[0].value.flatMap(UUID.init(uuidString:)) != nil)
+        else { return }
         let accountID = query.first?.value.flatMap(UUID.init(uuidString:))
         let components = url.pathComponents.filter { $0 != "/" }
         switch url.host?.lowercased() {
@@ -69,10 +73,14 @@ final class DeepLinks {
 
 extension View {
     /// Connects incoming widget links to the existing tab stacks and Now Playing presentation.
-    func widgetDeepLinks(home: BrowseRouter, library: BrowseRouter, search: BrowseRouter,
-                         selectedTab: Binding<BrowseTab>, showsNowPlaying: Binding<Bool>) -> some View {
-        modifier(WidgetDeepLinkModifier(home: home, library: library, search: search,
-                                       selectedTab: selectedTab, showsNowPlaying: showsNowPlaying))
+    func widgetDeepLinks(
+        home: BrowseRouter, library: BrowseRouter, search: BrowseRouter,
+        selectedTab: Binding<BrowseTab>, showsNowPlaying: Binding<Bool>
+    ) -> some View {
+        modifier(
+            WidgetDeepLinkModifier(
+                home: home, library: library, search: search,
+                selectedTab: selectedTab, showsNowPlaying: showsNowPlaying))
     }
 }
 

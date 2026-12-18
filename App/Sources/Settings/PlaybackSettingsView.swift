@@ -149,94 +149,104 @@ private struct PlaybackSettingsContent: View {
             VStack(spacing: 18) {
                 BrowseContentTitle(title: page.title)
                 if page == .quality {
-                SettingsSection(
-                    title: String(localized: "Streaming quality"),
-                    footer: String(localized: "Lower settings ask your server to make a smaller copy while you listen.")
-                ) {
-                    qualityMenu(String(localized: "On Wi-Fi"), selection: $quality.onWiFi)
-                    SettingsDivider()
-                    qualityMenu(String(localized: "On cellular"), selection: $quality.onCellular)
-                }
-                if isAllstarrConnected {
                     SettingsSection(
-                        title: String(localized: "Play original files"),
-                        footer: String(localized: "For songs allstarr streams from a service: play the service's own file (like FLAC) instead of a converted copy.")
+                        title: String(localized: "Streaming quality"),
+                        footer: String(
+                            localized: "Lower settings ask your server to make a smaller copy while you listen.")
                     ) {
-                        SettingsSegmentedPicker(
-                            title: String(localized: "Play original files"), selection: $quality.originalFilePreference
+                        qualityMenu(String(localized: "On Wi-Fi"), selection: $quality.onWiFi)
+                        SettingsDivider()
+                        qualityMenu(String(localized: "On cellular"), selection: $quality.onCellular)
+                    }
+                    if isAllstarrConnected {
+                        SettingsSection(
+                            title: String(localized: "Play original files"),
+                            footer: String(
+                                localized:
+                                    "For songs allstarr streams from a service: play the service's own file (like FLAC) instead of a converted copy."
+                            )
                         ) {
-                            Text("Always").tag(OriginalFilePreference.always)
-                            Text("Wi-Fi only").tag(OriginalFilePreference.wiFiOnly)
-                            Text("Never").tag(OriginalFilePreference.never)
+                            SettingsSegmentedPicker(
+                                title: String(localized: "Play original files"),
+                                selection: $quality.originalFilePreference
+                            ) {
+                                Text("Always").tag(OriginalFilePreference.always)
+                                Text("Wi-Fi only").tag(OriginalFilePreference.wiFiOnly)
+                                Text("Never").tag(OriginalFilePreference.never)
+                            }
                         }
                     }
-                }
                 }
                 if page == .betweenSongs {
-                SettingsSection(title: String(localized: "Between songs")) {
-                    SettingsValueRow(title: String(localized: "Gapless playback"), value: String(localized: "Always on"))
-                    SettingsDivider()
-                    Toggle(isOn: $crossfadeIsOn) {
-                        SettingsRowText(text: String(localized: "Crossfade"))
-                    }
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 6)
-                    .frame(minHeight: 46)
-                    .accessibilityLabel("Crossfade")
-                    if crossfadeIsOn {
-                        VStack(spacing: 0) {
-                            SettingsDivider()
-                            crossfade
-                            SettingsDivider()
-                            Toggle(isOn: $dontCrossfadeInsideAlbums) {
-                                VStack(alignment: .leading, spacing: 0) {
-                                    SettingsRowText(text: String(localized: "Don't crossfade inside albums"))
-                                    Text("Keeps live and continuous albums seamless")
-                                        .font(.footnote)
-                                        .foregroundStyle(.secondary)
-                                        .fixedSize(horizontal: false, vertical: true)
-                                }
-                            }
-                            .padding(.horizontal, 14)
-                            .padding(.vertical, 6)
-                            .frame(minHeight: 46)
-                            .accessibilityLabel("Don't crossfade inside albums")
-                            .accessibilityHint("Keeps live and continuous albums seamless")
+                    SettingsSection(title: String(localized: "Between songs")) {
+                        SettingsValueRow(
+                            title: String(localized: "Gapless playback"), value: String(localized: "Always on"))
+                        SettingsDivider()
+                        Toggle(isOn: $crossfadeIsOn) {
+                            SettingsRowText(text: String(localized: "Crossfade"))
                         }
-                        .transition(.opacity.combined(with: .move(edge: .top)))
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 6)
+                        .frame(minHeight: 46)
+                        .accessibilityLabel("Crossfade")
+                        if crossfadeIsOn {
+                            VStack(spacing: 0) {
+                                SettingsDivider()
+                                crossfade
+                                SettingsDivider()
+                                Toggle(isOn: $dontCrossfadeInsideAlbums) {
+                                    VStack(alignment: .leading, spacing: 0) {
+                                        SettingsRowText(text: String(localized: "Don't crossfade inside albums"))
+                                        Text("Keeps live and continuous albums seamless")
+                                            .font(.footnote)
+                                            .foregroundStyle(.secondary)
+                                            .fixedSize(horizontal: false, vertical: true)
+                                    }
+                                }
+                                .padding(.horizontal, 14)
+                                .padding(.vertical, 6)
+                                .frame(minHeight: 46)
+                                .accessibilityLabel("Don't crossfade inside albums")
+                                .accessibilityHint("Keeps live and continuous albums seamless")
+                            }
+                            .transition(.opacity.combined(with: .move(edge: .top)))
+                        }
                     }
-                }
-                .animation(reduceMotion ? nil : SongbirdMotion.quick, value: crossfadeIsOn)
+                    .animation(reduceMotion ? nil : SongbirdMotion.quick, value: crossfadeIsOn)
                 }
                 if page == .loudness {
-                SettingsSection(title: String(localized: "Loudness")) {
-                    Toggle(isOn: $normalizationIsOn) {
-                        SettingsRowText(text: String(localized: "Volume normalization"))
-                    }
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 6)
-                    .frame(minHeight: 46)
-                    .accessibilityLabel("Volume normalization")
-                    if normalizationIsOn {
-                        SettingsDivider()
-                        SettingsSegmentedPicker(title: String(localized: "Normalize by"), selection: $normalization) {
-                            Text("By song").tag(PlaybackSettings.Normalization.track)
-                            Text("By album").tag(PlaybackSettings.Normalization.album)
+                    SettingsSection(title: String(localized: "Loudness")) {
+                        Toggle(isOn: $normalizationIsOn) {
+                            SettingsRowText(text: String(localized: "Volume normalization"))
+                        }
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 6)
+                        .frame(minHeight: 46)
+                        .accessibilityLabel("Volume normalization")
+                        if normalizationIsOn {
+                            SettingsDivider()
+                            SettingsSegmentedPicker(title: String(localized: "Normalize by"), selection: $normalization)
+                            {
+                                Text("By song").tag(PlaybackSettings.Normalization.track)
+                                Text("By album").tag(PlaybackSettings.Normalization.album)
+                            }
                         }
                     }
                 }
-                }
                 if page == .miniPlayer {
-                SettingsSection(
-                    title: String(localized: "Mini player"),
-                    footer: supportsLyrics && miniPlayerRows.needsLyrics
-                        ? String(localized: "When there's no timed lyric line to show, the rows show the song title and artist.")
-                        : nil
-                ) {
-                    miniPlayerRowMenu(.top)
-                    SettingsDivider()
-                    miniPlayerRowMenu(.bottom)
-                }
+                    SettingsSection(
+                        title: String(localized: "Mini player"),
+                        footer: supportsLyrics && miniPlayerRows.needsLyrics
+                            ? String(
+                                localized:
+                                    "When there's no timed lyric line to show, the rows show the song title and artist."
+                            )
+                            : nil
+                    ) {
+                        miniPlayerRowMenu(.top)
+                        SettingsDivider()
+                        miniPlayerRowMenu(.bottom)
+                    }
                 }
                 #if DEBUG
                 if page == .testTuning {
@@ -259,7 +269,8 @@ private struct PlaybackSettingsContent: View {
 
     private var crossfade: some View {
         VStack(spacing: 12) {
-            let layout = dynamicTypeSize.isAccessibilitySize
+            let layout =
+                dynamicTypeSize.isAccessibilitySize
                 ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
                 : AnyLayout(HStackLayout(alignment: .firstTextBaseline))
             layout {
@@ -332,18 +343,21 @@ private struct PlaybackSettingsContent: View {
 
     private func miniPlayerRowMenu(_ position: MiniPlayerRows.Position) -> some View {
         let title = position == .top ? String(localized: "Top row") : String(localized: "Bottom row")
-        let accessibilityTitle = position == .top
+        let accessibilityTitle =
+            position == .top
             ? String(localized: "Mini player top row")
             : String(localized: "Mini player bottom row")
         let selection = miniPlayerRows[position]
         return Menu {
             Picker(accessibilityTitle, selection: miniPlayerRow(position)) {
-                ForEach(miniPlayerRows.choices(for: position).filter { supportsLyrics || !$0.isLyric }, id: \.self) { row in
+                ForEach(miniPlayerRows.choices(for: position).filter { supportsLyrics || !$0.isLyric }, id: \.self) {
+                    row in
                     Text(row.name).tag(row)
                 }
             }
         } label: {
-            let layout = dynamicTypeSize.isAccessibilitySize
+            let layout =
+                dynamicTypeSize.isAccessibilitySize
                 ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
                 : AnyLayout(HStackLayout(spacing: 12))
             layout {
@@ -377,7 +391,8 @@ private struct QualityMenuLabel: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
-        let layout = dynamicTypeSize.isAccessibilitySize
+        let layout =
+            dynamicTypeSize.isAccessibilitySize
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
             : AnyLayout(HStackLayout(spacing: 12))
         layout {
@@ -413,7 +428,8 @@ private struct QueueSnapTuning: View {
     var body: some View {
         SettingsSection(
             title: "Queue snap",
-            footer: "Test builds only. Let go within this many songs of a section label in the queue and the list comes to rest on the label."
+            footer:
+                "Test builds only. Let go within this many songs of a section label in the queue and the list comes to rest on the label."
         ) {
             VStack(alignment: .leading, spacing: 4) {
                 HStack {
@@ -441,7 +457,8 @@ private struct BeatTimingTuning: View {
     var body: some View {
         SettingsSection(
             title: "Colors and the beat",
-            footer: "Test builds only. Colors on the beat: Clouds take turns swells one part of the cover more on each hit and hands the lead on every fourth; Loud parts richer deepens the colors in loud passages and softens them in quiet ones; Both does the two; Hits tint gives each hit a moment of the cover’s boldest color; Size and light only is how it was. Beat from queued audio, on: the colors read the beat from audio before it plays, so a hit can show as you hear it. Off: they hear it after it has played, about a tenth of a second late on the iPhone’s speaker. Lead: slide right if the colors still feel late, left if they jump early. A change takes a few seconds to show."
+            footer:
+                "Test builds only. Colors on the beat: Clouds take turns swells one part of the cover more on each hit and hands the lead on every fourth; Loud parts richer deepens the colors in loud passages and softens them in quiet ones; Both does the two; Hits tint gives each hit a moment of the cover’s boldest color; Size and light only is how it was. Beat from queued audio, on: the colors read the beat from audio before it plays, so a hit can show as you hear it. Off: they hear it after it has played, about a tenth of a second late on the iPhone’s speaker. Lead: slide right if the colors still feel late, left if they jump early. A change takes a few seconds to show."
         ) {
             Picker(selection: $colors) {
                 ForEach(AmbientBeatColors.allCases, id: \.self) { way in
@@ -483,7 +500,9 @@ private struct BeatTimingTuning: View {
         }
         .onChange(of: measuresAhead, initial: true) { NowPlayingBeatLevels.measuresAhead = measuresAhead }
         .onChange(of: lead, initial: true) { NowPlayingBeatLevels.lead = lead / 1_000 }
-        .onChange(of: colors, initial: true) { AmbientBeatColors.current = AmbientBeatColors(rawValue: colors) ?? .standard }
+        .onChange(of: colors, initial: true) {
+            AmbientBeatColors.current = AmbientBeatColors(rawValue: colors) ?? .standard
+        }
     }
 
     private static func name(of way: AmbientBeatColors) -> String {
@@ -507,11 +526,14 @@ private struct LyricsTimingTuning: View {
     var body: some View {
         SettingsSection(
             title: "Lyrics timing",
-            footer: "Test builds only. Timing: slide right if lyrics feel late, left if they feel early. Softness changes the highlight’s edge. Smoothing softens abrupt word timing; set it to zero for exact source timing."
+            footer:
+                "Test builds only. Timing: slide right if lyrics feel late, left if they feel early. Softness changes the highlight’s edge. Smoothing softens abrupt word timing; set it to zero for exact source timing."
         ) {
             VStack(alignment: .leading, spacing: 12) {
                 slider("Lyrics timing", value: $milliseconds, in: -150...300, step: 10, label: label)
-                slider("Sweep softness", value: $edge, in: 0.4...2.4, step: 0.1, label: edge.formatted(.number.precision(.fractionLength(1))) + " em")
+                slider(
+                    "Sweep softness", value: $edge, in: 0.4...2.4, step: 0.1,
+                    label: edge.formatted(.number.precision(.fractionLength(1))) + " em")
                 slider("Sweep smoothing", value: $smoothing, in: 0...240, step: 20, label: "\(Int(smoothing)) ms")
             }
             .padding(.horizontal, 14)

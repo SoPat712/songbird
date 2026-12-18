@@ -1,9 +1,9 @@
-import SongbirdModels
 import DesignSystem
 import Observation
 import PlaybackEngine
 import Player
 import ServerKit
+import SongbirdModels
 import SwiftUI
 
 /// The song library, paged in the listener's chosen order.
@@ -27,7 +27,8 @@ struct SongsView: View {
     var body: some View {
         let connection = accounts.currentMusicConnection
         let request = SongsRequest(source: currentSource, sort: sort.wrappedValue)
-        let isCurrent = model.request?.source.accountID == request.source.accountID && model.request?.sort == request.sort
+        let isCurrent =
+            model.request?.source.accountID == request.source.accountID && model.request?.sort == request.sort
         // Offline mode, or a server that doesn't answer: the list is what it last saved, and a song that isn't on
         // the phone keeps its row, dimmed, with its cover greyed.
         let isOffline = OfflinePages.isOffline(accounts: accounts, downloads: downloads)
@@ -136,7 +137,8 @@ struct SongsView: View {
             do {
                 try Task.checkCancellation()
                 guard request.source == currentSource, playbackRequest == operation,
-                      player.queue == previousQueue, player.playbackRequestToken == requestToken else { return }
+                    player.queue == previousQueue, player.playbackRequestToken == requestToken
+                else { return }
                 let library = connection.musicLibrary
                 let offset: Int
                 let total: Int
@@ -151,7 +153,8 @@ struct SongsView: View {
                     let first = try await library.shuffleStart(sort: request.sort)
                     try Task.checkCancellation()
                     guard request.source == currentSource, playbackRequest == operation,
-                          player.queue == previousQueue, player.playbackRequestToken == requestToken else { return }
+                        player.queue == previousQueue, player.playbackRequestToken == requestToken
+                    else { return }
                     guard !first.songs.isEmpty else { return }
                     let tracks = first.songs.map(\.track)
                     player.play(tracks, context: context, shuffle: shuffle, requestToken: requestToken)
@@ -165,12 +168,14 @@ struct SongsView: View {
                     seen: seen, context: context, accounts: accounts, player: player, requestToken: requestToken
                 ) {
                     guard request.source == currentSource, playbackRequest == operation,
-                          player.playbackRequestToken == requestToken else { return }
+                        player.playbackRequestToken == requestToken
+                    else { return }
                     showsPlaybackError = true
                 }
             } catch {
                 guard !Task.isCancelled, request.source == currentSource, playbackRequest == operation,
-                      player.playbackRequestToken == requestToken else { return }
+                    player.playbackRequestToken == requestToken
+                else { return }
                 showsPlaybackError = true
             }
         }
@@ -210,14 +215,22 @@ struct SongsContent: View {
             ScrollViewReader { proxy in
                 ScrollView {
                     VStack(spacing: 0) {
-                        LibraryPageHeader(title: String(localized: "Songs"), count: total, spokenCount: total.map { HomeFormatting.songCount($0) })
-                            .onGeometryChange(for: CGFloat.self) { header in
-                                max(52, header.frame(in: .global).maxY - geometry.frame(in: .global).minY)
-                            } action: { indexInset.top = $0 }
+                        LibraryPageHeader(
+                            title: String(localized: "Songs"), count: total,
+                            spokenCount: total.map { HomeFormatting.songCount($0) }
+                        )
+                        .onGeometryChange(for: CGFloat.self) { header in
+                            max(52, header.frame(in: .global).maxY - geometry.frame(in: .global).minY)
+                        } action: {
+                            indexInset.top = $0
+                        }
                         PlaceholderReveal(isPlaceholder: songs.isEmpty && isLoading, spacing: 8) {
                             if songs.isEmpty {
                                 emptyState
-                                    .frame(maxWidth: .infinity, minHeight: max(0, geometry.size.height - 60), alignment: .top)
+                                    .frame(
+                                        maxWidth: .infinity, minHeight: max(0, geometry.size.height - 60),
+                                        alignment: .top
+                                    )
                                     .revealSlot(0)
                             } else {
                                 let slots = revealSlots
@@ -320,14 +333,17 @@ struct SongsContent: View {
                     // `-SongbirdDebugIndexScrub <letter>`: drags the letter index like a fast finger, down to "#" and
                     // back up to the letter, and stays there, saying on stderr what the list holds afterwards.
                     guard !songs.isEmpty, !DebugIndexScrub.hasRun,
-                          let stop = UserDefaults.standard.string(forKey: "SongbirdDebugIndexScrub") else { return }
+                        let stop = UserDefaults.standard.string(forKey: "SongbirdDebugIndexScrub")
+                    else { return }
                     DebugIndexScrub.hasRun = true
                     try? await Task.sleep(for: .seconds(2))
                     let letters = SongLetterSection.index
                     let back = letters.reversed().drop { $0 != "#" }.dropFirst().prefix { $0 != stop } + [stop]
                     for letter in letters + back {
                         jump(to: letter, proxy: proxy, animated: false)
-                        try? await Task.sleep(for: .milliseconds(UserDefaults.standard.integer(forKey: "SongbirdDebugIndexScrubStep").nonZero ?? 25))
+                        try? await Task.sleep(
+                            for: .milliseconds(
+                                UserDefaults.standard.integer(forKey: "SongbirdDebugIndexScrubStep").nonZero ?? 25))
                     }
                 }
                 #endif
@@ -354,9 +370,14 @@ struct SongsContent: View {
     }
 
     private func row(_ song: LibraryTrack) -> some View {
-        SongsRow(song: song, subtitle: [MediaTitleFormatting.artist(song.track.artist), MediaTitleFormatting.knownAlbum(song.track.album)].compactMap { $0 }.joined(separator: " · "), showsContextMenu: showsSongContextMenus, play: { play(song) })
-            .equatable()
-            .onAppear { Task { await loadMore(song.id) } }
+        SongsRow(
+            song: song,
+            subtitle: [
+                MediaTitleFormatting.artist(song.track.artist), MediaTitleFormatting.knownAlbum(song.track.album),
+            ].compactMap { $0 }.joined(separator: " · "), showsContextMenu: showsSongContextMenus, play: { play(song) }
+        )
+        .equatable()
+        .onAppear { Task { await loadMore(song.id) } }
     }
 
     private static func headingSlotID(_ letter: String) -> String { "heading:\(letter)" }
@@ -366,9 +387,10 @@ struct SongsContent: View {
         let timing = PlaceholderRevealTiming.standard
         let visible = timing.lastStaggeredSlot + 1
         guard sort == .title else { return timing.slots(for: songs.prefix(visible).map(\.id)) }
-        return timing.slots(for: sections.lazy.flatMap { section in
-            [Self.headingSlotID(section.id)] + section.songs.prefix(visible).map(\.id)
-        })
+        return timing.slots(
+            for: sections.lazy.flatMap { section in
+                [Self.headingSlotID(section.id)] + section.songs.prefix(visible).map(\.id)
+            })
     }
 
     @ViewBuilder
@@ -419,7 +441,9 @@ struct SongsContent: View {
                 select: { letter, glides in jump(to: letter, proxy: proxy, animated: glides) },
                 step: { offset in
                     let current = SongLetterSection.index.firstIndex(of: indexedLetter) ?? 0
-                    jump(to: SongLetterSection.index[min(26, max(0, current + offset))], proxy: proxy, backwards: offset < 0)
+                    jump(
+                        to: SongLetterSection.index[min(26, max(0, current + offset))], proxy: proxy,
+                        backwards: offset < 0)
                 }
             )
         }
@@ -440,7 +464,9 @@ struct SongsContent: View {
                 pendingIndexJump = nil
                 let landed = await jump(next.letter, next.backwards)
                 #if DEBUG
-                DebugIndexScrub.trace("view asked \(next.letter) got \(landed?.letter ?? "nil") finger=\(indexedLetter) pending=\(pendingIndexJump?.letter ?? "-")")
+                DebugIndexScrub.trace(
+                    "view asked \(next.letter) got \(landed?.letter ?? "nil") finger=\(indexedLetter) pending=\(pendingIndexJump?.letter ?? "-")"
+                )
                 #endif
                 guard let target = landed, !Task.isCancelled else {
                     // A letter that didn't land (a newer load replaced it) must not end the scrub: stopping here left
@@ -472,7 +498,9 @@ struct SongsContent: View {
                 if pendingIndexJump == nil { indexedLetter = target.letter }
                 withAnimation(animated && !reduceMotion ? .smooth(duration: 0.25) : nil) {
                     // The first letter is the top of the page, title and chips included.
-                    proxy.scrollTo(target.usesHeaderAnchor ? AnyHashable(LibraryPageHeader.topID) : AnyHashable(target.letter), anchor: .top)
+                    proxy.scrollTo(
+                        target.usesHeaderAnchor ? AnyHashable(LibraryPageHeader.topID) : AnyHashable(target.letter),
+                        anchor: .top)
                 }
                 wanted = pendingIndexJump
             }
@@ -496,8 +524,8 @@ enum DebugIndexScrub {
     }
 }
 
-private extension Int {
-    var nonZero: Int? { self == 0 ? nil : self }
+extension Int {
+    fileprivate var nonZero: Int? { self == 0 ? nil : self }
 }
 #endif
 
@@ -521,8 +549,8 @@ private struct SongsRow: View, Equatable {
     }
 }
 
-private extension SongSort {
-    var libraryTitle: String {
+extension SongSort {
+    fileprivate var libraryTitle: String {
         switch self {
         case .title: String(localized: "Title", comment: "Library sort order.")
         case .artist: String(localized: "Artist", comment: "Library sort order.")
@@ -594,7 +622,8 @@ private final class SongsModel {
         pageTask = nil
         let requestID = UUID()
         generation = requestID
-        let sameRequest = self.request?.source.accountID == request.source.accountID && self.request?.sort == request.sort
+        let sameRequest =
+            self.request?.source.accountID == request.source.accountID && self.request?.sort == request.sort
         self.request = request
         self.isOffline = isOffline
         // Offline the model holds no way to the server, so nothing in it can ask.
@@ -622,9 +651,11 @@ private final class SongsModel {
         isRefreshing = total != nil
         isLoading = true
         defer { if generation == requestID { isLoading = false } }
-        if songs.isEmpty, let cached = await ScreenResponseCache.loadPage(
-            LibraryTrack.self, accountID: request.source.accountID, key: "songs:\(request.sort.rawValue)"
-        ) {
+        if songs.isEmpty,
+            let cached = await ScreenResponseCache.loadPage(
+                LibraryTrack.self, accountID: request.source.accountID, key: "songs:\(request.sort.rawValue)"
+            )
+        {
             guard generation == requestID, !Task.isCancelled else { return }
             insert(cached.items, backwards: false)
             total = cached.total
@@ -633,7 +664,10 @@ private final class SongsModel {
             hasMore = nextStartIndex < cached.total
         }
         guard generation == requestID, !Task.isCancelled else { return }
-        guard let library else { hasError = total == nil; return }
+        guard let library else {
+            hasError = total == nil
+            return
+        }
         do {
             let start = sameRequest ? firstStartIndex : 0
             let targetCount = showsSavedList ? 200 : max(200, songs.count)
@@ -667,8 +701,9 @@ private final class SongsModel {
             total = refreshedTotal
             hasMore = !refreshed.isEmpty && offset < refreshedTotal
             if start == 0 {
-                await ScreenResponseCache.savePage(firstSongs, total: first.total, nextStartIndex: first.songs.count,
-                                                   accountID: request.source.accountID, key: "songs:\(request.sort.rawValue)")
+                await ScreenResponseCache.savePage(
+                    firstSongs, total: first.total, nextStartIndex: first.songs.count,
+                    accountID: request.source.accountID, key: "songs:\(request.sort.rawValue)")
                 // Everything loaded, not the first page alone, is kept where iOS doesn't purge it, for offline.
                 await SavedPages.saveList(
                     refreshed, total: refreshedTotal, accountID: request.source.accountID,
@@ -687,7 +722,9 @@ private final class SongsModel {
         if songs.isEmpty {
             isLoading = true
             let key = SavedPages.key("songs:\(request.sort.rawValue)", libraries: request.source.musicLibraryIDs)
-            if case .saved(let saved) = await SavedPages.list(LibraryTrack.self, accountID: request.source.accountID, key: key) {
+            if case .saved(let saved) = await SavedPages.list(
+                LibraryTrack.self, accountID: request.source.accountID, key: key)
+            {
                 guard generation == requestID, !Task.isCancelled else { return }
                 insert(saved.items, backwards: false)
                 total = saved.total
@@ -720,7 +757,9 @@ private final class SongsModel {
     /// the first song (a jump by letter) isn't the list to show offline, and past the most rows a saved list keeps
     /// there is nothing new to save.
     private func keepLoadedList() {
-        guard let request, let total, firstStartIndex == 0, songs.count - 200 < SavedPages.longestListSaved else { return }
+        guard let request, let total, firstStartIndex == 0, songs.count - 200 < SavedPages.longestListSaved else {
+            return
+        }
         let kept = songs
         let accountID = request.source.accountID
         let key = SavedPages.key("songs:\(request.sort.rawValue)", libraries: request.source.musicLibraryIDs)
@@ -752,13 +791,15 @@ private final class SongsModel {
         if isOffline { return sectionTarget(for: letter, backwards: backwards) }
         // The letter's own section, loaded from its first song: a stray title that only files under the letter
         // doesn't count (see `holdsSection`). Without letter positions from the server there is only the title.
-        let holdsLetter = supportsLetterOffset
+        let holdsLetter =
+            supportsLetterOffset
             ? LetterIndexNavigation.holdsSection(
-                letter, titles: songs.map(\.track.title), windowStart: firstStartIndex, knownStart: letterOffsets[letter]
+                letter, titles: songs.map(\.track.title), windowStart: firstStartIndex,
+                knownStart: letterOffsets[letter]
             )
             : sections.contains(where: { $0.id == letter })
         if holdsLetter { return sectionTarget(for: letter, backwards: backwards) }
-        if (supportsLetterOffset || letter == "#"), let library {
+        if supportsLetterOffset || letter == "#", let library {
             pageTask?.cancel()
             pageTask = nil
             let requestID = UUID()
@@ -866,10 +907,15 @@ private final class SongsModel {
         if request?.sort == .title {
             let additions = Dictionary(grouping: added, by: SongLetterSection.letter)
             for (letter, songs) in additions {
-                if backwards { grouped[letter, default: []].insert(contentsOf: songs, at: 0) }
-                else { grouped[letter, default: []].append(contentsOf: songs) }
+                if backwards {
+                    grouped[letter, default: []].insert(contentsOf: songs, at: 0)
+                } else {
+                    grouped[letter, default: []].append(contentsOf: songs)
+                }
             }
-            sections = SongLetterSection.index.compactMap { key in grouped[key].map { SongLetterSection(id: key, songs: $0) } }
+            sections = SongLetterSection.index.compactMap { key in
+                grouped[key].map { SongLetterSection(id: key, songs: $0) }
+            }
         }
     }
 
@@ -910,8 +956,9 @@ private final class SongsModel {
             guard generation == requestID else { return }
             insert(page.songs, backwards: backwards)
             total = page.total
-            if backwards { firstStartIndex = page.songs.isEmpty ? 0 : start }
-            else {
+            if backwards {
+                firstStartIndex = page.songs.isEmpty ? 0 : start
+            } else {
                 nextStartIndex += page.songs.count
                 hasMore = !page.songs.isEmpty && nextStartIndex < page.total
                 keepLoadedList()
@@ -929,14 +976,30 @@ private struct SongsPreview: View {
             VStack(spacing: 0) {
                 SongsContent(
                     songs: [
-                        LibraryTrack(track: PlayableTrack(id: "cartographer", title: "Cartographer", artist: "Juno Reyes", album: "Paper Moons", duration: 224)),
-                        LibraryTrack(track: PlayableTrack(id: "fieldwork", title: "Fieldwork", artist: "Low Hum", album: "Fields", duration: 200)),
-                        LibraryTrack(track: PlayableTrack(id: "kindling", title: "Kindling", artist: "The Lantern Choir", album: "Ember Season", duration: 238), isExplicit: true),
+                        LibraryTrack(
+                            track: PlayableTrack(
+                                id: "cartographer", title: "Cartographer", artist: "Juno Reyes", album: "Paper Moons",
+                                duration: 224)),
+                        LibraryTrack(
+                            track: PlayableTrack(
+                                id: "fieldwork", title: "Fieldwork", artist: "Low Hum", album: "Fields", duration: 200)),
+                        LibraryTrack(
+                            track: PlayableTrack(
+                                id: "kindling", title: "Kindling", artist: "The Lantern Choir", album: "Ember Season",
+                                duration: 238), isExplicit: true),
                     ],
                     sections: SongLetterSection.group([
-                        LibraryTrack(track: PlayableTrack(id: "cartographer", title: "Cartographer", artist: "Juno Reyes", album: "Paper Moons", duration: 224)),
-                        LibraryTrack(track: PlayableTrack(id: "fieldwork", title: "Fieldwork", artist: "Low Hum", album: "Fields", duration: 200)),
-                        LibraryTrack(track: PlayableTrack(id: "kindling", title: "Kindling", artist: "The Lantern Choir", album: "Ember Season", duration: 238), isExplicit: true),
+                        LibraryTrack(
+                            track: PlayableTrack(
+                                id: "cartographer", title: "Cartographer", artist: "Juno Reyes", album: "Paper Moons",
+                                duration: 224)),
+                        LibraryTrack(
+                            track: PlayableTrack(
+                                id: "fieldwork", title: "Fieldwork", artist: "Low Hum", album: "Fields", duration: 200)),
+                        LibraryTrack(
+                            track: PlayableTrack(
+                                id: "kindling", title: "Kindling", artist: "The Lantern Choir", album: "Ember Season",
+                                duration: 238), isExplicit: true),
                     ]),
                     total: 1_284,
                     isLoading: false,
@@ -945,7 +1008,8 @@ private struct SongsPreview: View {
                     refresh: {},
                     loadMore: { _ in },
                     loadEarlier: {},
-                    jump: { letter, _ in LetterIndexNavigation.Target(letter: letter, usesHeaderAnchor: letter == "C") },
+                    jump: { letter, _ in LetterIndexNavigation.Target(letter: letter, usesHeaderAnchor: letter == "C")
+                    },
                     play: { _ in },
                     showsSongContextMenus: false
                 )

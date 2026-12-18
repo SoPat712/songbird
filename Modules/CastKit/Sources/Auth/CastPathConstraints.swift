@@ -29,11 +29,13 @@ enum CastPathConstraints {
             guard let constraints = try certificate.extensionNode("2.5.29.30") else { continue }
             try constraints.require(0x30)
             guard !constraints.children.isEmpty else { throw CastDERError.malformed }
-            var permitted: [Name] = [], excluded: [Name] = []
+            var permitted: [Name] = []
+            var excluded: [Name] = []
             var last: UInt8 = 0x9f
             for group in constraints.children {
-                guard (group.tag == 0xa0 || group.tag == 0xa1), group.tag > last,
-                      !group.children.isEmpty else { throw CastDERError.malformed }
+                guard group.tag == 0xa0 || group.tag == 0xa1, group.tag > last,
+                    !group.children.isEmpty
+                else { throw CastDERError.malformed }
                 last = group.tag
                 for subtree in group.children {
                     try subtree.require(0x30)
@@ -66,7 +68,8 @@ enum CastPathConstraints {
             return Name(tag: node.tag, bytes: Data(), directory: try directory(node.children[0]))
         case 0x81, 0x82, 0x86:
             guard let text = String(data: node.value, encoding: .ascii), !text.isEmpty,
-                  !node.value.contains(0) else { throw CastDERError.malformed }
+                !node.value.contains(0)
+            else { throw CastDERError.malformed }
         case 0x87:
             guard (constraint ? [8, 32] : [4, 16]).contains(node.value.count) else { throw CastDERError.malformed }
         case 0xa0, 0xa3, 0xa5, 0x88:
@@ -100,14 +103,16 @@ enum CastPathConstraints {
             return subject.count >= base.count && Array(subject.prefix(base.count)) == base
         }
         if name.tag == 0x87 {
-            let address = [UInt8](name.bytes), base = [UInt8](constraint.bytes)
+            let address = [UInt8](name.bytes)
+            let base = [UInt8](constraint.bytes)
             guard base.count == address.count * 2 else { return false }
             return address.indices.allSatisfy {
                 (address[$0] & base[$0 + address.count]) == (base[$0] & base[$0 + address.count])
             }
         }
         guard let candidate = String(data: name.bytes, encoding: .ascii)?.lowercased(),
-              let base = String(data: constraint.bytes, encoding: .ascii)?.lowercased() else {
+            let base = String(data: constraint.bytes, encoding: .ascii)?.lowercased()
+        else {
             throw CastAuthError.invalidNameConstraints
         }
         func domain(_ host: String, _ base: String, subdomains: Bool) -> Bool {
@@ -119,7 +124,8 @@ enum CastPathConstraints {
         case 0x81:
             if base.contains("@") { return candidate == base }
             guard let host = candidate.split(separator: "@", omittingEmptySubsequences: false).last,
-                  candidate.filter({ $0 == "@" }).count == 1 else { throw CastAuthError.invalidNameConstraints }
+                candidate.filter({ $0 == "@" }).count == 1
+            else { throw CastAuthError.invalidNameConstraints }
             return domain(String(host), base, subdomains: false)
         case 0x86:
             guard let host = URLComponents(string: candidate)?.host, !host.isEmpty else {
@@ -156,7 +162,9 @@ enum CastPathConstraints {
                         }
                     }
                     expected = next
-                } else { expected = [] }
+                } else {
+                    expected = []
+                }
                 if !selfIssued || isLeaf {
                     explicit = max(0, explicit - 1)
                     mapping = max(0, mapping - 1)
@@ -169,7 +177,8 @@ enum CastPathConstraints {
                 var table: [String: Set<String>] = [:]
                 for pair in mappings.children {
                     try pair.require(0x30, count: 2)
-                    let from = try pair.children[0].oid, to = try pair.children[1].oid
+                    let from = try pair.children[0].oid
+                    let to = try pair.children[1].oid
                     guard from != anyPolicy, to != anyPolicy else { throw CastAuthError.invalidCertificatePolicy }
                     table[from, default: []].insert(to)
                 }
@@ -185,7 +194,9 @@ enum CastPathConstraints {
                 guard !constraints.children.isEmpty else { throw CastDERError.malformed }
                 var previous: UInt8 = 0x7f
                 for field in constraints.children {
-                    guard field.tag > previous, field.tag == 0x80 || field.tag == 0x81 else { throw CastDERError.malformed }
+                    guard field.tag > previous, field.tag == 0x80 || field.tag == 0x81 else {
+                        throw CastDERError.malformed
+                    }
                     previous = field.tag
                     let value = try constraintInteger(field)
                     if field.tag == 0x80 { explicit = min(explicit, value) } else { mapping = min(mapping, value) }
@@ -202,7 +213,8 @@ enum CastPathConstraints {
     private static func constraintInteger(_ node: CastDERNode) throws -> Int {
         let bytes = [UInt8](node.value)
         guard let first = bytes.first, first & 0x80 == 0,
-              bytes.count == 1 || first != 0 || bytes[1] & 0x80 != 0 else { throw CastDERError.malformed }
+            bytes.count == 1 || first != 0 || bytes[1] & 0x80 != 0
+        else { throw CastDERError.malformed }
         if bytes.count > 8 { return Int.max }
         return Int(clamping: bytes.reduce(UInt64(0)) { ($0 << 8) | UInt64($1) })
     }

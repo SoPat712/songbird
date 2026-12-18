@@ -1,9 +1,10 @@
-import SongbirdModels
 import AVFAudio
 import Foundation
-@testable import PlaybackEngine
+import SongbirdModels
 import Synchronization
 import Testing
+
+@testable import PlaybackEngine
 
 @Suite(.serialized, .patientLimit)
 @MainActor
@@ -38,11 +39,12 @@ struct SeekWithoutBlockingTests {
         executor.runAll()
 
         let hostTime = executor.lastStartHostTime
-        #expect(Array(executor.events.dropFirst(previousCount)) == [
-            .stop(decks[0]), .stop(decks[1]), .reset,
-            .schedule(decks[0], 0, buffer.frameLength), .schedule(decks[1], 0, buffer.frameLength),
-            .play(decks[0], hostTime), .play(decks[1], hostTime),
-        ])
+        #expect(
+            Array(executor.events.dropFirst(previousCount)) == [
+                .stop(decks[0]), .stop(decks[1]), .reset,
+                .schedule(decks[0], 0, buffer.frameLength), .schedule(decks[1], 0, buffer.frameLength),
+                .play(decks[0], hostTime), .play(decks[1], hostTime),
+            ])
         #expect(graph.playing)
         #expect(executor.volumesAtStart == [1, 0.4])
     }

@@ -22,7 +22,10 @@ public final class KaraokeModelStores {
         let directory = Self.libraryDirectory.appending(path: "Accounts", directoryHint: .isDirectory)
         let scopes = await Task.detached(priority: .utility) {
             (try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil))?
-                .filter { FileManager.default.fileExists(atPath: $0.appending(path: "Transfer/pending.json").path(percentEncoded: false)) }
+                .filter {
+                    FileManager.default.fileExists(
+                        atPath: $0.appending(path: "Transfer/pending.json").path(percentEncoded: false))
+                }
                 .map(\.lastPathComponent) ?? []
         }.value
         for scope in scopes where Self.isScope(scope) { await store(scope: scope).restore() }
@@ -46,11 +49,14 @@ public final class KaraokeModelStores {
         await Task.detached(priority: .utility) { () -> InstalledKaraokeModel? in
             let root = libraryDirectory.standardizedFileURL.resolvingSymlinksInPath()
             guard let data = try? Data(contentsOf: root.appending(path: "active.json")),
-                  let active = try? JSONDecoder().decode(InstalledKaraokeModel.self, from: data) else { return nil }
+                let active = try? JSONDecoder().decode(InstalledKaraokeModel.self, from: data)
+            else { return nil }
             let directory = active.compiledURL.deletingLastPathComponent().deletingLastPathComponent()
                 .standardizedFileURL.resolvingSymlinksInPath()
-            guard directory.deletingLastPathComponent() == root.appending(path: "Accounts", directoryHint: .isDirectory),
-                  isScope(directory.lastPathComponent) else { return nil }
+            guard
+                directory.deletingLastPathComponent() == root.appending(path: "Accounts", directoryHint: .isDirectory),
+                isScope(directory.lastPathComponent)
+            else { return nil }
             // The installed record is authoritative if an update committed just before a process exit.
             return try? KaraokeModelInstaller.installed(in: directory)
         }.value
@@ -62,7 +68,9 @@ public final class KaraokeModelStores {
 
     private nonisolated static func isScope(_ scope: String) -> Bool {
         let parts = scope.split(separator: "-")
-        guard scope.count == 101, parts.count == 6, UUID(uuidString: String(scope.prefix(36))) != nil else { return false }
+        guard scope.count == 101, parts.count == 6, UUID(uuidString: String(scope.prefix(36))) != nil else {
+            return false
+        }
         return scope.suffix(64).allSatisfy { $0.isASCII && $0.isHexDigit }
     }
 
@@ -71,7 +79,8 @@ public final class KaraokeModelStores {
         let root = Self.libraryDirectory
         let directory = root.appending(path: "Accounts/\(scope)", directoryHint: .isDirectory)
         let transport = KaraokeModelDownload(
-            identifier: Self.backgroundPrefix + scope, directory: directory.appending(path: "Transfer", directoryHint: .isDirectory)
+            identifier: Self.backgroundPrefix + scope,
+            directory: directory.appending(path: "Transfer", directoryHint: .isDirectory)
         )
         let store = KaraokeModelStore(directory: directory, downloader: transport, libraryDirectory: root)
         stores[scope] = store

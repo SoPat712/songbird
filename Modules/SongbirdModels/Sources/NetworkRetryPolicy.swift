@@ -121,15 +121,20 @@ public struct NetworkRetryPolicy: Hashable, Sendable {
                 case .answer(let value):
                     return value
                 case .busy(let value, let retryAfter):
-                    guard !Task.isCancelled, let next = delay(
-                        afterAttempt: tries, elapsed: Self.seconds(since: start), retryAfter: retryAfter, random: random()
-                    ) else { return value }
+                    guard !Task.isCancelled,
+                        let next = delay(
+                            afterAttempt: tries, elapsed: Self.seconds(since: start), retryAfter: retryAfter,
+                            random: random()
+                        )
+                    else { return value }
                     pause = next
                 }
             } catch {
-                guard !Task.isCancelled, Self.isTransient(error), let next = delay(
-                    afterAttempt: tries, elapsed: Self.seconds(since: start), random: random()
-                ) else { throw error }
+                guard !Task.isCancelled, Self.isTransient(error),
+                    let next = delay(
+                        afterAttempt: tries, elapsed: Self.seconds(since: start), random: random()
+                    )
+                else { throw error }
                 pause = next
             }
             // A cancelled sleep throws, so a caller that went away never sends another try.

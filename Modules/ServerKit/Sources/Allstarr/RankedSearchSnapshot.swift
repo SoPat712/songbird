@@ -48,7 +48,9 @@ public struct RankedSearchSections: Sendable, Equatable {
     public var playlists: [SearchHit]
 
     /// Creates category orders, defaulting each category to empty.
-    public init(songs: [SearchHit] = [], albums: [SearchHit] = [], artists: [SearchHit] = [], playlists: [SearchHit] = []) {
+    public init(
+        songs: [SearchHit] = [], albums: [SearchHit] = [], artists: [SearchHit] = [], playlists: [SearchHit] = []
+    ) {
         self.songs = songs
         self.albums = albums
         self.artists = artists

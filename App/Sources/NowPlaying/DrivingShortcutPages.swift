@@ -1,7 +1,7 @@
-import SongbirdModels
 import DesignSystem
 import Player
 import ServerKit
+import SongbirdModels
 import SwiftUI
 
 enum DrivingShortcut: String, Identifiable {
@@ -55,7 +55,8 @@ private struct DrivingSavedPage: View {
                 LazyVStack(spacing: 0) {
                     ForEach(tracks) { track in
                         DrivingShortcutRow(
-                            title: MediaTitleFormatting.song(track.title), subtitle: MediaTitleFormatting.artist(track.artist), artworkURL: track.artworkURL,
+                            title: MediaTitleFormatting.song(track.title),
+                            subtitle: MediaTitleFormatting.artist(track.artist), artworkURL: track.artworkURL,
                             song: songs.first { $0.id == track.id }
                         ) {
                             play(startingAt: track.id, source: source)
@@ -82,7 +83,9 @@ private struct DrivingSavedPage: View {
         let tracks = savedTracks
         let index = songID.flatMap { id in tracks.firstIndex { $0.id == id } }
         guard !tracks.isEmpty, songID == nil || index != nil else { return }
-        player.play(tracks, startingAt: index, context: .init(kind: .songs, title: String(localized: "Favorites")), shuffle: shuffle)
+        player.play(
+            tracks, startingAt: index, context: .init(kind: .songs, title: String(localized: "Favorites")),
+            shuffle: shuffle)
         back()
     }
 
@@ -95,7 +98,10 @@ private struct DrivingSavedPage: View {
         isLoading = true
         hasError = false
         defer { if generation == request { isLoading = false } }
-        guard let connection else { hasError = true; return }
+        guard let connection else {
+            hasError = true
+            return
+        }
         do {
             let library = connection.musicLibrary
             var loaded: [LibraryTrack] = []
@@ -134,7 +140,8 @@ private struct DrivingMixesPage: View {
 
         DrivingShortcutPage(title: String(localized: "Mixes"), back: back) {
             DrivingShuffleButton { shuffleAll(source: source) }
-                .disabled(loadedSource != source || isLoading || hasError || !mixes.contains(where: { !$0.tracks.isEmpty }))
+                .disabled(
+                    loadedSource != source || isLoading || hasError || !mixes.contains(where: { !$0.tracks.isEmpty }))
             if loadedSource != source || isLoading {
                 LoadingDots()
                     .frame(maxWidth: .infinity, minHeight: 84)
@@ -152,7 +159,8 @@ private struct DrivingMixesPage: View {
                             title: mix.title, subtitle: mix.reason,
                             artworkURL: mix.coverURLs.first ?? mix.tracks.first?.artworkURL
                         ) {
-                            guard loadedSource == source, currentSource == source, !isLoading, !mix.tracks.isEmpty else { return }
+                            guard loadedSource == source, currentSource == source, !isLoading, !mix.tracks.isEmpty
+                            else { return }
                             player.play(mix.tracks, context: .init(kind: .mix, id: mix.id, title: mix.title))
                             back()
                         }
@@ -187,7 +195,10 @@ private struct DrivingMixesPage: View {
         isLoading = true
         hasError = false
         defer { if generation == request { isLoading = false } }
-        guard let connection else { hasError = true; return }
+        guard let connection else {
+            hasError = true
+            return
+        }
         do {
             let loaded = try await connection.musicLibrary.homeMixes()
             try Task.checkCancellation()
@@ -214,10 +225,13 @@ private struct DrivingQueuePage: View {
                 LazyVStack(spacing: 0) {
                     ForEach(entries) { entry in
                         DrivingShortcutRow(
-                            title: MediaTitleFormatting.song(entry.track.title), subtitle: MediaTitleFormatting.artist(entry.track.artist), artworkURL: entry.track.artworkURL,
+                            title: MediaTitleFormatting.song(entry.track.title),
+                            subtitle: MediaTitleFormatting.artist(entry.track.artist),
+                            artworkURL: entry.track.artworkURL,
                             song: LibraryTrack(track: entry.track), showsSongActions: false
                         ) {
-                            let upcoming = player.queue.playingNext + player.queue.continuePlaying + player.queue.autoplay
+                            let upcoming =
+                                player.queue.playingNext + player.queue.continuePlaying + player.queue.autoplay
                             guard upcoming.contains(where: { $0.id == entry.id }) else { return }
                             player.jump(to: entry.id)
                             back()
@@ -257,7 +271,8 @@ private struct DrivingShortcutPage<Content: View>: View {
     }
 
     private var header: some View {
-        let layout = dynamicTypeSize.isAccessibilitySize
+        let layout =
+            dynamicTypeSize.isAccessibilitySize
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
             : AnyLayout(HStackLayout(spacing: 12))
         return layout {
@@ -336,7 +351,8 @@ private struct DrivingShortcutRow: View {
 
     private var button: some View {
         Button(action: action) {
-            let layout = dynamicTypeSize.isAccessibilitySize
+            let layout =
+                dynamicTypeSize.isAccessibilitySize
                 ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
                 : AnyLayout(HStackLayout(spacing: 16))
             layout {
@@ -374,10 +390,11 @@ private struct DrivingShortcutRow: View {
         }
         .buttonStyle(DrivingButtonStyle())
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel([
-            String(localized: "Play \(title)"), song?.isExplicit == true ? String(localized: "Explicit") : nil,
-            SongRowFormatting.subtitle(subtitle, duration: song?.track.duration)
-        ].compactMap { $0 }.joined(separator: ", "))
+        .accessibilityLabel(
+            [
+                String(localized: "Play \(title)"), song?.isExplicit == true ? String(localized: "Explicit") : nil,
+                SongRowFormatting.subtitle(subtitle, duration: song?.track.duration),
+            ].compactMap { $0 }.joined(separator: ", "))
     }
 }
 
@@ -418,13 +435,19 @@ private struct DrivingShortcutPreview: View {
             if shortcut != .queue { DrivingShuffleButton(action: {}) }
             LazyVStack(spacing: 0) {
                 if shortcut == .mixes {
-                    DrivingShortcutRow(title: String(localized: "Heavy Rotation"), subtitle: String(localized: "Your most played, last 30 days"), artworkURL: nil, action: {})
-                    DrivingShortcutRow(title: String(localized: "Long Lost"), subtitle: String(localized: "Favorites worth another listen"), artworkURL: nil, action: {})
+                    DrivingShortcutRow(
+                        title: String(localized: "Heavy Rotation"),
+                        subtitle: String(localized: "Your most played, last 30 days"), artworkURL: nil, action: {})
+                    DrivingShortcutRow(
+                        title: String(localized: "Long Lost"),
+                        subtitle: String(localized: "Favorites worth another listen"), artworkURL: nil, action: {})
                 } else {
                     ForEach(tracks) { track in
                         DrivingShortcutRow(
-                            title: MediaTitleFormatting.song(track.title), subtitle: MediaTitleFormatting.artist(track.artist), artworkURL: track.artworkURL,
-                            song: LibraryTrack(track: track, isFavorite: shortcut == .saved), showsSongActions: shortcut != .queue, action: {}
+                            title: MediaTitleFormatting.song(track.title),
+                            subtitle: MediaTitleFormatting.artist(track.artist), artworkURL: track.artworkURL,
+                            song: LibraryTrack(track: track, isFavorite: shortcut == .saved),
+                            showsSongActions: shortcut != .queue, action: {}
                         )
                     }
                 }

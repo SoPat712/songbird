@@ -1,7 +1,7 @@
 import DesignSystem
 import Observation
-import Player
 import PlaybackEngine
+import Player
 import ServerKit
 import SongbirdModels
 import SwiftUI
@@ -103,10 +103,15 @@ private struct SongSelectionBar: View {
             .tint(SongbirdColor.accent)
             HStack(spacing: 6) {
                 action(String(localized: "Play"), systemImage: "play.fill", songs: songs) { songs in
-                    player.play(songs.map(\.track), startingAt: 0, context: QueueContext(kind: .songs, title: String(localized: "Selected songs")))
+                    player.play(
+                        songs.map(\.track), startingAt: 0,
+                        context: QueueContext(kind: .songs, title: String(localized: "Selected songs")))
                     selection.end()
                 }
-                action(String(localized: "Play Last"), systemImage: "text.line.last.and.arrowtriangle.forward", songs: songs) { songs in
+                action(
+                    String(localized: "Play Last"), systemImage: "text.line.last.and.arrowtriangle.forward",
+                    songs: songs
+                ) { songs in
                     player.playLast(songs.map(\.track))
                     confirm(AttributedString(localized: "Added to your queue"))
                 }
@@ -144,9 +149,12 @@ private struct SongSelectionBar: View {
     }
 
     private func action(
-        _ title: String, systemImage: String, songs: [LibraryTrack], perform: @escaping @MainActor ([LibraryTrack]) -> Void
+        _ title: String, systemImage: String, songs: [LibraryTrack],
+        perform: @escaping @MainActor ([LibraryTrack]) -> Void
     ) -> some View {
-        Button { perform(songs) } label: {
+        Button {
+            perform(songs)
+        } label: {
             VStack(spacing: 4) {
                 Image(systemName: systemImage)
                     .font(.body.weight(.semibold))
@@ -180,7 +188,8 @@ private struct SongSelectionBar: View {
             for song in toFavorite {
                 guard accounts.currentAccountId == accountId else { return }
                 do {
-                    try await SongFavorites.setFavorite(true, for: song.track, source: source, accounts: accounts, factsStore: factsStore)
+                    try await SongFavorites.setFavorite(
+                        true, for: song.track, source: source, accounts: accounts, factsStore: factsStore)
                 } catch {
                     failed = true
                 }

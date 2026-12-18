@@ -29,7 +29,8 @@ struct AdditionNotice: Equatable {
     init?(_ update: AllstarrAdditionUpdate, now: Date = .now) {
         let steps = update.steps
         let isAlbum = steps.unit == .album
-        let name = steps.title.flatMap { $0.isEmpty ? nil : $0 }
+        let name =
+            steps.title.flatMap { $0.isEmpty ? nil : $0 }
             ?? (isAlbum ? String(localized: "The album") : String(localized: "The song"))
         let reason = update.reason.flatMap { $0.isEmpty ? nil : $0 }
         switch update.state {
@@ -107,10 +108,13 @@ struct AdditionNotice: Equatable {
 
     /// "Waiting its turn to download · starts 4:10 PM", with the day when it isn't today.
     static func waitingForTurn(until start: Date, now: Date, calendar: Calendar = .current) -> String {
-        let time = calendar.isDate(start, inSameDayAs: now)
+        let time =
+            calendar.isDate(start, inSameDayAs: now)
             ? start.formatted(date: .omitted, time: .shortened)
             : start.formatted(.dateTime.weekday(.abbreviated).hour().minute())
-        return String(localized: "Waiting its turn to download · starts \(time)", comment: "A library add waiting for its download turn on a busy service account.")
+        return String(
+            localized: "Waiting its turn to download · starts \(time)",
+            comment: "A library add waiting for its download turn on a busy service account.")
     }
 
     static func words(for step: AllstarrAdditionSteps.Step) -> String {

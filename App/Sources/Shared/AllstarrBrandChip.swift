@@ -19,7 +19,8 @@ struct AllstarrBrandChip: View {
                 let pixels = Int((14 * displayScale).rounded(.up))
                 let provider = DetailServicesRow.serviceProvider(id: "allstarr", name: "allstarr")
                 guard let data = await factsStore.providerIcon(provider, glyph: true, pixelSize: pixels),
-                      let image = UIImage(data: data, scale: displayScale) else { return }
+                    let image = UIImage(data: data, scale: displayScale)
+                else { return }
                 mark = Image(uiImage: image.withRenderingMode(.alwaysTemplate))
             }
     }

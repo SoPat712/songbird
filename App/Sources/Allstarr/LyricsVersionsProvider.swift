@@ -1,7 +1,7 @@
-import SongbirdModels
 import Foundation
 import LyricsKit
 import ServerKit
+import SongbirdModels
 
 struct LyricsVersion: Identifiable, Sendable {
     let id: String
@@ -122,7 +122,9 @@ struct LyricsVersionTimeline: Sendable {
         var timed = lyrics
         for index in timed.lines.indices {
             guard let start = timed.lines[index].start,
-                  let gap = interludes.first(where: { $0.start >= start && $0.start < (timed.lines[index].end ?? .infinity) })
+                let gap = interludes.first(where: {
+                    $0.start >= start && $0.start < (timed.lines[index].end ?? .infinity)
+                })
             else { continue }
             // As in the full viewer: an inferred end never carries a line into an interlude.
             timed.lines[index].end = gap.start
@@ -200,7 +202,8 @@ struct LyricsVersionsSnapshot: Sendable {
         completedLyricsIDs: Set<String> = []
     ) -> LyricsVersionsSnapshot {
         LyricsVersionsSnapshot(
-            versions: LyricsVersionRanking.ordered(versions, chosenId: chosenId, songDuration: songDuration) { version in
+            versions: LyricsVersionRanking.ordered(versions, chosenId: chosenId, songDuration: songDuration) {
+                version in
                 let hasCompleted = completedLyricsIDs.contains(version.sourceId)
                 let lyrics = hasCompleted ? cachedLyrics[version.sourceId]?.lyrics : version.lyrics
                 let lastTimestamp = lyrics?.lines.flatMap { line in
@@ -208,7 +211,9 @@ struct LyricsVersionsSnapshot: Sendable {
                 }.filter { $0.isFinite && $0 >= 0 }.max()
                 return .init(
                     id: version.id, format: version.format, preview: version.preview, duration: version.duration,
-                    hasText: lyrics.map { $0.lines.contains { !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty } }
+                    hasText: lyrics.map {
+                        $0.lines.contains { !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+                    }
                         ?? (hasCompleted || version.isUnavailable ? false : nil),
                     actualTiming: lyrics.flatMap { AllstarrLyricsFormat(rawValue: $0.timing.rawValue) },
                     lastTimestamp: lastTimestamp, rank: version.rank, score: version.score
@@ -244,10 +249,14 @@ struct CurrentLyricsVersionsProvider: LyricsVersionsProvider {
             let lyrics = isChosen ? chosenLyrics : nil
             let detail: String
             if lyrics != nil {
-                detail = track.duration.map { String(localized: "Same length as your song · \(AllstarrPresentation.duration($0))") }
+                detail =
+                    track.duration.map {
+                        String(localized: "Same length as your song · \(AllstarrPresentation.duration($0))")
+                    }
                     ?? String(localized: "Same length as your song")
             } else {
-                detail = String(localized: "Preview only", comment: "Only a preview of this lyrics version is available.")
+                detail = String(
+                    localized: "Preview only", comment: "Only a preview of this lyrics version is available.")
             }
             return LyricsVersion(
                 id: source.id, sourceId: source.id,

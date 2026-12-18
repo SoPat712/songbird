@@ -8,9 +8,12 @@ struct ArtworkStandInTests {
     @Test func anAllstarrServersItemPicturesAreAskedWithoutItsStandIn() throws {
         let server = try #require(URL(string: "https://music.example.com/base/"))
         let allstarr = ArtworkAuthorization(serverURL: server, headers: [:], asksWithoutStandIns: true)
-        let cover = try #require(URL(string: "https://music.example.com/base/Items/abc/Images/Primary?fillWidth=600&quality=90&tag=t1"))
+        let cover = try #require(
+            URL(string: "https://music.example.com/base/Items/abc/Images/Primary?fillWidth=600&quality=90&tag=t1"))
         let asked = allstarr.asked(cover)
-        #expect(asked.absoluteString == "https://music.example.com/base/Items/abc/Images/Primary?standin=0&fillWidth=600&quality=90&tag=t1")
+        #expect(
+            asked.absoluteString
+                == "https://music.example.com/base/Items/abc/Images/Primary?standin=0&fillWidth=600&quality=90&tag=t1")
         #expect(allstarr.asked(asked) == asked)
         let bare = try #require(URL(string: "https://music.example.com/base/Items/abc/Images/Primary"))
         #expect(allstarr.asked(bare).query() == "standin=0")

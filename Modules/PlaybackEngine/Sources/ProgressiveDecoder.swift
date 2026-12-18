@@ -1,10 +1,11 @@
-import AudioToolbox
 import AVFAudio
+import AudioToolbox
+import Foundation
+import Synchronization
+
 #if DEBUG
 import SongbirdModels
 #endif
-import Foundation
-import Synchronization
 
 /// Decodes a server transcode without a content length or byte ranges.
 ///
@@ -93,14 +94,16 @@ public final class ProgressiveDecoder: PCMSource, LoadingReporting {
         let validateURL = validateURL ?? StreamCache.currentTransportValidation ?? StreamCache.validateTransportURL
         try validateURL(url)
         let shared = keepsDownload ? ProgressiveStream.shared(for: url) : nil
-        let stream = shared ?? ProgressiveStream(
-            url: url, headers: headers, container: container, configuration: configuration,
-            timeout: timeout, validateURL: validateURL,
-            expectedDuration: expectedDuration ?? StreamCache.currentPlaybackContext?.duration,
-            songID: StreamCache.currentPlaybackContext?.songID ?? StreamDiagnostics.songID(from: url),
-            reconnectPolicy: reconnectPolicy, clock: clock, keepsDownload: keepsDownload, directory: directory,
-            networkChanges: networkChanges, conversion: conversion
-        )
+        let stream =
+            shared
+            ?? ProgressiveStream(
+                url: url, headers: headers, container: container, configuration: configuration,
+                timeout: timeout, validateURL: validateURL,
+                expectedDuration: expectedDuration ?? StreamCache.currentPlaybackContext?.duration,
+                songID: StreamCache.currentPlaybackContext?.songID ?? StreamDiagnostics.songID(from: url),
+                reconnectPolicy: reconnectPolicy, clock: clock, keepsDownload: keepsDownload, directory: directory,
+                networkChanges: networkChanges, conversion: conversion
+            )
         let lease = stream.attach()
         self.stream = stream
         self.lease = lease

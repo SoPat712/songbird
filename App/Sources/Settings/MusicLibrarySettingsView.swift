@@ -1,6 +1,6 @@
-import SongbirdModels
 import DesignSystem
 import ServerKit
+import SongbirdModels
 import SwiftUI
 
 /// Which music libraries the account's lists come from, and the playlists hidden from them.
@@ -121,7 +121,9 @@ private struct MusicLibrarySettingsContent: View {
     private func row(_ library: MusicLibrary?) -> some View {
         let isSelected = library.map { library in selection.contains { $0.id == library.id } } ?? selection.isEmpty
         let name = library?.name ?? MusicLibraryChoices.name([])
-        return Button { choose(library) } label: {
+        return Button {
+            choose(library)
+        } label: {
             HStack(spacing: 12) {
                 SettingsRowText(text: name)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -189,7 +191,9 @@ struct MusicLibraryChoiceSheet: View {
         }
         .scrollBounceBehavior(.basedOnSize)
         .safeAreaInset(edge: .bottom) {
-            Button { choose(selection) } label: {
+            Button {
+                choose(selection)
+            } label: {
                 Text("Continue")
                     .frame(maxWidth: .infinity)
             }

@@ -9,38 +9,46 @@ import Testing
 struct LyricsTests {
     @Test func jellyfinCuesUseUTF16RangesAndAbsoluteTicks() {
         let lyrics = LyricsParser.jellyfin(lines: [
-            .init(text: "Hi 🌙 moon", startTicks: 100_000_000, cues: [
-                .init(position: 0, endPosition: 2, startTicks: 100_000_000, endTicks: 105_000_000),
-                .init(position: 3, endPosition: 5, startTicks: 105_000_000, endTicks: 110_000_000),
-                .init(position: 6, endPosition: 10, startTicks: 110_000_000, endTicks: 125_000_000),
-            ]),
+            .init(
+                text: "Hi 🌙 moon", startTicks: 100_000_000,
+                cues: [
+                    .init(position: 0, endPosition: 2, startTicks: 100_000_000, endTicks: 105_000_000),
+                    .init(position: 3, endPosition: 5, startTicks: 105_000_000, endTicks: 110_000_000),
+                    .init(position: 6, endPosition: 10, startTicks: 110_000_000, endTicks: 125_000_000),
+                ]),
             .init(text: "Next line", startTicks: 130_000_000),
         ])
         #expect(lyrics.timing == .word)
         #expect(lyrics.lines[0].start == 10)
         #expect(lyrics.lines[0].end == 13)
-        #expect(lyrics.lines[0].words == [
-            LyricWord(start: 10, end: 10.5, text: "Hi"),
-            LyricWord(start: 10.5, end: 11, text: "🌙"),
-            LyricWord(start: 11, end: 12.5, text: "moon"),
-        ])
+        #expect(
+            lyrics.lines[0].words == [
+                LyricWord(start: 10, end: 10.5, text: "Hi"),
+                LyricWord(start: 10.5, end: 11, text: "🌙"),
+                LyricWord(start: 11, end: 12.5, text: "moon"),
+            ])
     }
 
     @Test func jellyfinInfersMissingCueAndLineEndsAndRejectsInvalidRanges() {
         let lyrics = LyricsParser.jellyfin(lines: [
-            .init(text: "one two", cues: [
-                .init(position: 0, endPosition: nil, startTicks: 10_000_000, endTicks: nil),
-                .init(position: 4, endPosition: nil, startTicks: 20_000_000, endTicks: nil),
-                .init(position: -1, endPosition: 2, startTicks: 0, endTicks: nil),
-                .init(position: 100, endPosition: 110, startTicks: 0, endTicks: nil),
-            ]),
+            .init(
+                text: "one two",
+                cues: [
+                    .init(position: 0, endPosition: nil, startTicks: 10_000_000, endTicks: nil),
+                    .init(position: 4, endPosition: nil, startTicks: 20_000_000, endTicks: nil),
+                    .init(position: -1, endPosition: 2, startTicks: 0, endTicks: nil),
+                    .init(position: 100, endPosition: 110, startTicks: 0, endTicks: nil),
+                ]),
             .init(text: "next", startTicks: 40_000_000),
         ])
         #expect(lyrics.lines[0].start == 1)
         #expect(lyrics.lines[0].end == 4)
-        #expect(lyrics.lines[0].words == [LyricWord(start: 1, end: 2, text: "one "), LyricWord(start: 2, end: 4, text: "two")])
+        #expect(
+            lyrics.lines[0].words == [
+                LyricWord(start: 1, end: 2, text: "one "), LyricWord(start: 2, end: 4, text: "two"),
+            ])
         let splitSurrogate = LyricsParser.jellyfin(lines: [
-            .init(text: "🌙", startTicks: 0, cues: [.init(position: 0, endPosition: 1, startTicks: 0, endTicks: 1)]),
+            .init(text: "🌙", startTicks: 0, cues: [.init(position: 0, endPosition: 1, startTicks: 0, endTicks: 1)])
         ])
         #expect(splitSurrogate.lines[0].words.isEmpty)
     }
@@ -54,14 +62,15 @@ struct LyricsTests {
     }
 
     @Test func lrcSortsRepeatedTimesAndAppliesOffset() {
-        let lyrics = LyricsParser.lrc("""
-        [ar:Example]
-        [ti:Song]
-        [offset:-250]
-        [00:05.50][00:10.500]Again
-        [00:01.25]First
-        [00:08.00]Between
-        """, sourceName: "Library")
+        let lyrics = LyricsParser.lrc(
+            """
+            [ar:Example]
+            [ti:Song]
+            [offset:-250]
+            [00:05.50][00:10.500]Again
+            [00:01.25]First
+            [00:08.00]Between
+            """, sourceName: "Library")
         #expect(lyrics.timing == .line)
         #expect(lyrics.sourceName == "Library")
         #expect(lyrics.lines.map(\.text) == ["First", "Again", "Between", "Again"])
@@ -71,16 +80,23 @@ struct LyricsTests {
     }
 
     @Test func enhancedLRCMapsWordsAndTerminalTimestamp() {
-        let lyrics = LyricsParser.lrc("""
-        [offset:100]
-        [00:10.00][00:20.00]<00:10.00>Hello <00:10.50>world<00:11.00>
-        [00:25.00]Next
-        """)
+        let lyrics = LyricsParser.lrc(
+            """
+            [offset:100]
+            [00:10.00][00:20.00]<00:10.00>Hello <00:10.50>world<00:11.00>
+            [00:25.00]Next
+            """)
         #expect(lyrics.timing == .word)
         #expect(lyrics.lines[0].text == "Hello world")
-        #expect(lyrics.lines[0].words == [LyricWord(start: 10.1, end: 10.6, text: "Hello "), LyricWord(start: 10.6, end: 11.1, text: "world")])
+        #expect(
+            lyrics.lines[0].words == [
+                LyricWord(start: 10.1, end: 10.6, text: "Hello "), LyricWord(start: 10.6, end: 11.1, text: "world"),
+            ])
         #expect(lyrics.lines[0].end == 11.1)
-        #expect(lyrics.lines[1].words == [LyricWord(start: 20.1, end: 20.6, text: "Hello "), LyricWord(start: 20.6, end: 21.1, text: "world")])
+        #expect(
+            lyrics.lines[1].words == [
+                LyricWord(start: 20.1, end: 20.6, text: "Hello "), LyricWord(start: 20.6, end: 21.1, text: "world"),
+            ])
         #expect(lyrics.lines[1].end == 21.1)
     }
 
@@ -93,11 +109,14 @@ struct LyricsTests {
     }
 
     @Test func richLyricsPreserveBackgroundOverlapAndSinger() {
-        let lyrics = LyricsParser.rich(lines: [
-            .init(startMs: 1_000, text: "Lead", singer: "Juno", words: [.init(startMs: 1_000, text: "Lead")]),
-            .init(startMs: 1_500, endMs: 3_500, text: "Echo", part: .background, singer: "Ada", words: [.init(startMs: 1_500, endMs: 3_500, text: "Echo")]),
-            .init(startMs: 4_000, text: "Next", singer: "Ada"),
-        ], timing: .word, sourceName: "lrc.red")
+        let lyrics = LyricsParser.rich(
+            lines: [
+                .init(startMs: 1_000, text: "Lead", singer: "Juno", words: [.init(startMs: 1_000, text: "Lead")]),
+                .init(
+                    startMs: 1_500, endMs: 3_500, text: "Echo", part: .background, singer: "Ada",
+                    words: [.init(startMs: 1_500, endMs: 3_500, text: "Echo")]),
+                .init(startMs: 4_000, text: "Next", singer: "Ada"),
+            ], timing: .word, sourceName: "lrc.red")
         #expect(lyrics.sourceName == "lrc.red")
         #expect(lyrics.lines[0].end == 4)
         #expect(lyrics.lines[0].words[0].end == 4)
@@ -111,10 +130,14 @@ struct LyricsTests {
     }
 
     @Test func timelineUsesHalfOpenIntervalsAndClampsProgress() {
-        let lyrics = Lyrics(timing: .word, lines: [
-            LyricLine(id: 0, start: 1, end: 3, text: "One two", words: [LyricWord(start: 1, end: 2, text: "One"), LyricWord(start: 2, end: 3, text: "two")]),
-            LyricLine(id: 1, start: 4, end: 5, text: "Three", words: [LyricWord(start: 4, end: 4, text: "Three")]),
-        ])
+        let lyrics = Lyrics(
+            timing: .word,
+            lines: [
+                LyricLine(
+                    id: 0, start: 1, end: 3, text: "One two",
+                    words: [LyricWord(start: 1, end: 2, text: "One"), LyricWord(start: 2, end: 3, text: "two")]),
+                LyricLine(id: 1, start: 4, end: 5, text: "Three", words: [LyricWord(start: 4, end: 4, text: "Three")]),
+            ])
         let timeline = LyricsTimeline(lyrics: lyrics)
         #expect(timeline.currentLineIndex(at: 0.99) == nil)
         #expect(timeline.currentLineIndex(at: 1) == 0)
@@ -140,11 +163,14 @@ struct LyricsTests {
         #expect(timeline.currentLineIndex(at: 3) == nil)
         #expect(timeline.currentLineIndex(at: 4) == nil)
         #expect(timeline.currentLineIndex(at: 5) == 2)
-        let direct = LyricsTimeline(lyrics: Lyrics(timing: .line, lines: [
-            LyricLine(id: 0, start: 1, end: nil, text: "Lead"),
-            LyricLine(id: 1, start: 2, end: 4, text: "Echo", part: .background),
-            LyricLine(id: 2, start: 5, end: nil, text: "Next"),
-        ]))
+        let direct = LyricsTimeline(
+            lyrics: Lyrics(
+                timing: .line,
+                lines: [
+                    LyricLine(id: 0, start: 1, end: nil, text: "Lead"),
+                    LyricLine(id: 1, start: 2, end: 4, text: "Echo", part: .background),
+                    LyricLine(id: 2, start: 5, end: nil, text: "Next"),
+                ]))
         #expect(direct.lineProgress(lineIndex: 0, at: 3) == 0.5)
         #expect(direct.currentLineIndex(at: 4.5) == 0)
         #expect(direct.currentLineIndex(at: 100) == 2)
@@ -152,11 +178,14 @@ struct LyricsTests {
     }
 
     @Test func backgroundCanOutlastLeadAndLatestOverlappingLeadWins() {
-        let timeline = LyricsTimeline(lyrics: Lyrics(timing: .line, lines: [
-            LyricLine(id: 0, start: 1, end: 3, text: "Lead"),
-            LyricLine(id: 1, start: 1.5, end: 5, text: "Echo", part: .background),
-            LyricLine(id: 2, start: 2, end: 4, text: "Duet"),
-        ]))
+        let timeline = LyricsTimeline(
+            lyrics: Lyrics(
+                timing: .line,
+                lines: [
+                    LyricLine(id: 0, start: 1, end: 3, text: "Lead"),
+                    LyricLine(id: 1, start: 1.5, end: 5, text: "Echo", part: .background),
+                    LyricLine(id: 2, start: 2, end: 4, text: "Duet"),
+                ]))
         #expect(timeline.currentLineIndex(at: 1.5) == 0)
         #expect(timeline.currentLineIndex(at: 2) == 2)
         #expect(timeline.currentLineIndex(at: 4) == 1)
@@ -168,7 +197,8 @@ struct LyricsTests {
         let transport = LyricsTestTransport(replies: [.init(json: richLyricsFixture)])
         let connection = lyricsConnection()
         let library = JellyfinLibrary(connection: connection, transport: transport)
-        let lyrics = try #require(try await library.lyrics(itemId: "song-1", allstarrRich: true, richTransport: transport))
+        let lyrics = try #require(
+            try await library.lyrics(itemId: "song-1", allstarrRich: true, richTransport: transport))
         #expect(lyrics.sourceName == "lrc.red")
         #expect(lyrics.timing == .word)
         #expect(lyrics.lines[0].start == 1)
@@ -187,19 +217,28 @@ struct LyricsTests {
         #expect(requests[0].request.headerFields[titleMarkers] == "none")
     }
 
-    @Test(arguments: [LyricsTestReply(status: .notFound), .init(), .init(json: " \n\t"), .init(json: #"{"source":{"id":"library","name":"Library"},"format":"plain","lines":[]}"#)])
+    @Test(arguments: [
+        LyricsTestReply(status: .notFound), .init(), .init(json: " \n\t"),
+        .init(json: #"{"source":{"id":"library","name":"Library"},"format":"plain","lines":[]}"#),
+    ])
     func missingRichLyricsFallBackToJellyfin(reply: LyricsTestReply) async throws {
         let transport = LyricsTestTransport(replies: [reply, .init(json: jellyfinLyricsFixture)])
         let library = JellyfinLibrary(connection: lyricsConnection(), transport: transport)
-        let lyrics = try #require(try await library.lyrics(itemId: "song-1", allstarrRich: true, richTransport: transport))
+        let lyrics = try #require(
+            try await library.lyrics(itemId: "song-1", allstarrRich: true, richTransport: transport))
         #expect(lyrics.sourceName == "your server")
-        #expect(lyrics.lines[0].words == [LyricWord(start: 1, end: 2, text: "Hello"), LyricWord(start: 2, end: 3, text: "world")])
+        #expect(
+            lyrics.lines[0].words == [
+                LyricWord(start: 1, end: 2, text: "Hello"), LyricWord(start: 2, end: 3, text: "world"),
+            ])
         let requests = await transport.requests
         #expect(requests.map(\.operationID) == ["getItemLyrics", "GetLyrics"])
     }
 
     @Test func disablingRichRouteUsesOnlyJellyfinAndParsesRawLRC() async throws {
-        let transport = LyricsTestTransport(replies: [.init(json: #"{"Lyrics":[{"Text":"[00:01.00]<00:01.00>Hello <00:02.00>world"},{"Text":"[00:03.00]Next"}]}"#)])
+        let transport = LyricsTestTransport(replies: [
+            .init(json: #"{"Lyrics":[{"Text":"[00:01.00]<00:01.00>Hello <00:02.00>world"},{"Text":"[00:03.00]Next"}]}"#)
+        ])
         let library = JellyfinLibrary(connection: lyricsConnection(), transport: transport)
         let lyrics = try #require(try await library.lyrics(itemId: "song-1", allstarrRich: false))
         #expect(lyrics.timing == .word)
@@ -214,13 +253,17 @@ struct LyricsTests {
     @Test func withoutTheLyricsRouteOnlyJellyfinIsAsked() async throws {
         let transport = LyricsTestTransport(replies: [.init(json: jellyfinLyricsFixture)])
         let library = JellyfinLibrary(connection: lyricsConnection(trackLyrics: false), transport: transport)
-        let lyrics = try #require(try await library.lyrics(itemId: "song-1", allstarrRich: true, richTransport: transport))
+        let lyrics = try #require(
+            try await library.lyrics(itemId: "song-1", allstarrRich: true, richTransport: transport))
         #expect(lyrics.sourceName == "your server")
         let requests = await transport.requests
         #expect(requests.map(\.operationID) == ["GetLyrics"])
     }
 
-    @Test(arguments: [LyricsTestReply(status: .notFound), .init(json: #"{"Lyrics":[]}"#), .init(json: #"{"Lyrics":[{"Text":"   "}]}"#)])
+    @Test(arguments: [
+        LyricsTestReply(status: .notFound), .init(json: #"{"Lyrics":[]}"#),
+        .init(json: #"{"Lyrics":[{"Text":"   "}]}"#),
+    ])
     func noLyricsReturnsNil(reply: LyricsTestReply) async throws {
         let transport = LyricsTestTransport(replies: [.init(status: .notFound), reply])
         let library = JellyfinLibrary(connection: lyricsConnection(), transport: transport)
@@ -231,7 +274,9 @@ struct LyricsTests {
     }
 
     @Test func richAuthenticationErrorsDoNotFallBack() async throws {
-        let transport = LyricsTestTransport(replies: [.init(status: .unauthorized, json: #"{"code":"Unauthorized","error":"Sign in"}"#)])
+        let transport = LyricsTestTransport(replies: [
+            .init(status: .unauthorized, json: #"{"code":"Unauthorized","error":"Sign in"}"#)
+        ])
         let library = JellyfinLibrary(connection: lyricsConnection(), transport: transport)
         await #expect(throws: (any Error).self) {
             _ = try await library.lyrics(itemId: "song-1", allstarrRich: true, richTransport: transport)
@@ -244,7 +289,8 @@ struct LyricsTests {
 /// A connection to a server that announces a song's lyrics, unless `trackLyrics` is off.
 private func lyricsConnection(trackLyrics: Bool = true) -> JellyfinConnection {
     JellyfinConnection(
-        baseURL: URL(string: "https://music.example/jellyfin")!, authorization: "test-authorization", deviceId: "device-1",
+        baseURL: URL(string: "https://music.example/jellyfin")!, authorization: "test-authorization",
+        deviceId: "device-1",
         userId: "user-1", isAllstarr: true, allstarrTrackLyrics: trackLyrics
     )
 }
@@ -268,7 +314,9 @@ private actor LyricsTestTransport: ClientTransport {
         self.replies = replies
     }
 
-    func send(_ request: HTTPRequest, body: HTTPBody?, baseURL: URL, operationID: String) async throws -> (HTTPResponse, HTTPBody?) {
+    func send(
+        _ request: HTTPRequest, body: HTTPBody?, baseURL: URL, operationID: String
+    ) async throws -> (HTTPResponse, HTTPBody?) {
         requests.append(Request(request: request, baseURL: baseURL, operationID: operationID))
         guard !replies.isEmpty else { throw URLError(.badServerResponse) }
         let reply = replies.removeFirst()
@@ -282,22 +330,22 @@ private actor LyricsTestTransport: ClientTransport {
 }
 
 private let jellyfinLyricsFixture = #"""
-{"Metadata":{"Author":"Library"},"Lyrics":[
-  {"Text":"Hello world","Start":10000000,"Cues":[
-    {"Position":0,"EndPosition":5,"Start":10000000,"End":20000000},
-    {"Position":6,"EndPosition":11,"Start":20000000,"End":30000000}
-  ]},
-  {"Text":"Next","Start":40000000}
-]}
-"""#
+    {"Metadata":{"Author":"Library"},"Lyrics":[
+      {"Text":"Hello world","Start":10000000,"Cues":[
+        {"Position":0,"EndPosition":5,"Start":10000000,"End":20000000},
+        {"Position":6,"EndPosition":11,"Start":20000000,"End":30000000}
+      ]},
+      {"Text":"Next","Start":40000000}
+    ]}
+    """#
 
 private let richLyricsFixture = #"""
-{"source":{"id":"lrc-red","name":"lrc.red"},"format":"word","lines":[
-  {"startMs":1000,"text":"Hello world","part":"lead","singer":"Juno","words":[
-    {"startMs":1000,"endMs":2000,"text":"Hello"},
-    {"startMs":2000,"text":"world"}
-  ]},
-  {"startMs":1500,"endMs":3500,"text":"Echo","part":"background","singer":"Ada","words":[]},
-  {"startMs":4000,"endMs":5000,"text":"Next","part":"lead","voice":"second","words":[]}
-]}
-"""#
+    {"source":{"id":"lrc-red","name":"lrc.red"},"format":"word","lines":[
+      {"startMs":1000,"text":"Hello world","part":"lead","singer":"Juno","words":[
+        {"startMs":1000,"endMs":2000,"text":"Hello"},
+        {"startMs":2000,"text":"world"}
+      ]},
+      {"startMs":1500,"endMs":3500,"text":"Echo","part":"background","singer":"Ada","words":[]},
+      {"startMs":4000,"endMs":5000,"text":"Next","part":"lead","voice":"second","words":[]}
+    ]}
+    """#

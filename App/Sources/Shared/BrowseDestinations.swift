@@ -1,8 +1,8 @@
 import DesignSystem
-import SongbirdModels
 import Observation
 import PlaybackEngine
 import ServerKit
+import SongbirdModels
 import SwiftUI
 
 extension QueueContext {
@@ -123,9 +123,11 @@ private struct BrowseDestination: View {
     var body: some View {
         switch value.base {
         case let destination as SearchDetailDestination:
-            if destination.source == LibrarySourceID(
-                accountID: accounts.currentAccountId, musicConnection: accounts.currentMusicConnection
-            ) {
+            if destination.source
+                == LibrarySourceID(
+                    accountID: accounts.currentAccountId, musicConnection: accounts.currentMusicConnection
+                )
+            {
                 Group {
                     switch destination.hit {
                     case .album(let album): AlbumView(summary: album)
@@ -135,7 +137,9 @@ private struct BrowseDestination: View {
                 }
                 .environment(\.detailSearchOrigin, destination)
             } else {
-                ContentUnavailableView("Account changed", systemImage: "person.crop.circle", description: Text("Return to Search to see this account's results."))
+                ContentUnavailableView(
+                    "Account changed", systemImage: "person.crop.circle",
+                    description: Text("Return to Search to see this account's results."))
             }
         case let album as AlbumSummary: AlbumView(summary: album)
         case let artist as ArtistSummary: ArtistView(summary: artist)
@@ -149,46 +153,64 @@ private struct BrowseDestination: View {
         #endif
         case let page as ArtistAlbumsPage: ArtistAlbumsView(page: page)
         case let destination as MadeForYouDestination:
-            if destination.source == HomeSourceID(
-                accountID: accounts.currentAccountId, musicConnection: accounts.currentMusicConnection,
-                capabilities: accounts.currentCapabilities, musicCapabilities: accounts.currentMusicCapabilities
-            ) {
+            if destination.source
+                == HomeSourceID(
+                    accountID: accounts.currentAccountId, musicConnection: accounts.currentMusicConnection,
+                    capabilities: accounts.currentCapabilities, musicCapabilities: accounts.currentMusicCapabilities
+                )
+            {
                 MadeForYouView(destination: destination)
             } else {
-                ContentUnavailableView("Account changed", systemImage: "person.crop.circle", description: Text("Return to Home to see this account's mixes."))
+                ContentUnavailableView(
+                    "Account changed", systemImage: "person.crop.circle",
+                    description: Text("Return to Home to see this account's mixes."))
             }
         case let destination as JumpBackInDestination:
-            if destination.source == HomeSourceID(
-                accountID: accounts.currentAccountId, musicConnection: accounts.currentMusicConnection,
-                capabilities: accounts.currentCapabilities, musicCapabilities: accounts.currentMusicCapabilities
-            ) {
+            if destination.source
+                == HomeSourceID(
+                    accountID: accounts.currentAccountId, musicConnection: accounts.currentMusicConnection,
+                    capabilities: accounts.currentCapabilities, musicCapabilities: accounts.currentMusicCapabilities
+                )
+            {
                 JumpBackInView(destination: destination)
             } else {
-                ContentUnavailableView("Account changed", systemImage: "person.crop.circle", description: Text("Return to Home to see this account's recent listening."))
+                ContentUnavailableView(
+                    "Account changed", systemImage: "person.crop.circle",
+                    description: Text("Return to Home to see this account's recent listening."))
             }
         case let destination as AllstarrReleasesDestination:
-            if destination.source == HomeSourceID(
-                accountID: accounts.currentAccountId, musicConnection: accounts.currentMusicConnection,
-                capabilities: accounts.currentCapabilities, musicCapabilities: accounts.currentMusicCapabilities
-            ), AllstarrPresentation.supports(
-                .releases, isAllstarr: accounts.currentConnection?.isAllstarr == true,
-                capabilities: accounts.currentCapabilities
-            ) {
+            if destination.source
+                == HomeSourceID(
+                    accountID: accounts.currentAccountId, musicConnection: accounts.currentMusicConnection,
+                    capabilities: accounts.currentCapabilities, musicCapabilities: accounts.currentMusicCapabilities
+                ),
+                AllstarrPresentation.supports(
+                    .releases, isAllstarr: accounts.currentConnection?.isAllstarr == true,
+                    capabilities: accounts.currentCapabilities
+                )
+            {
                 ForYouReleasesView(releases: destination.releases)
             } else {
-                ContentUnavailableView("Account changed", systemImage: "person.crop.circle", description: Text("Return to Home to see this account's releases."))
+                ContentUnavailableView(
+                    "Account changed", systemImage: "person.crop.circle",
+                    description: Text("Return to Home to see this account's releases."))
             }
         case let destination as ListeningDestination:
-            if destination.source == HomeSourceID(
-                accountID: accounts.currentAccountId, connection: accounts.currentConnection,
-                capabilities: accounts.currentCapabilities
-            ), AllstarrPresentation.supports(
-                destination.page.feature, isAllstarr: accounts.currentConnection?.isAllstarr == true,
-                capabilities: accounts.currentCapabilities
-            ) {
+            if destination.source
+                == HomeSourceID(
+                    accountID: accounts.currentAccountId, connection: accounts.currentConnection,
+                    capabilities: accounts.currentCapabilities
+                ),
+                AllstarrPresentation.supports(
+                    destination.page.feature, isAllstarr: accounts.currentConnection?.isAllstarr == true,
+                    capabilities: accounts.currentCapabilities
+                )
+            {
                 ListeningPageView(page: destination.page)
             } else {
-                ContentUnavailableView("Account changed", systemImage: "person.crop.circle", description: Text("Return to For You to see this account's listening."))
+                ContentUnavailableView(
+                    "Account changed", systemImage: "person.crop.circle",
+                    description: Text("Return to For You to see this account's listening."))
             }
         default:
             ContentUnavailableView("Page unavailable", systemImage: "exclamationmark.triangle")

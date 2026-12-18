@@ -12,36 +12,51 @@ struct WatchLyricsExportTests {
         }
     }
 
-    static let lineTimed = Lyrics(timing: .line, lines: [
-        LyricLine(id: 1, start: 5, end: 8, text: "First line"),
-        LyricLine(id: 2, start: 9, end: 12, text: "Second line"),
-        LyricLine(id: 3, start: 18, end: 21, text: "Last line"),
-    ])
+    static let lineTimed = Lyrics(
+        timing: .line,
+        lines: [
+            LyricLine(id: 1, start: 5, end: 8, text: "First line"),
+            LyricLine(id: 2, start: 9, end: 12, text: "Second line"),
+            LyricLine(id: 3, start: 18, end: 21, text: "Last line"),
+        ])
 
     /// A short intro, back-to-back lines, background vocals, an interlude, a line that ends with punctuation.
-    static let wordTimed = Lyrics(timing: .word, lines: [
-        LyricLine(id: 0, start: 1, end: 4, text: "Opening echo", part: .background),
-        LyricLine(id: 1, start: 2, end: 4, text: "Meet me by the river", words: words(2, "Meet me by the river")),
-        LyricLine(id: 2, start: 4, end: 6.4, text: "Watch the evening, turn to gold", words: [
-            LyricWord(start: 4, end: 4.4, text: "Watch"), LyricWord(start: 4.4, end: 4.8, text: "the"),
-            LyricWord(start: 4.8, end: 5.2, text: "evening,"), LyricWord(start: 5.2, end: 5.6, text: "turn"),
-            LyricWord(start: 5.6, end: 6, text: "to"), LyricWord(start: 6, end: 6.6, text: "gold"),
-        ]),
-        LyricLine(id: 3, start: 6.5, end: 9, text: "Two moons over Ohio", part: .background),
-        LyricLine(id: 4, start: 12, end: 14, text: "We take the long way home", words: words(12, "We take the long way home", step: 0.3)),
-        LyricLine(id: 5, start: 14.2, end: 16, text: "Long lost.", words: [
-            LyricWord(start: 14.2, end: 15, text: "Long"), LyricWord(start: 15, end: 16, text: "lost"),
-        ]),
-    ])
+    static let wordTimed = Lyrics(
+        timing: .word,
+        lines: [
+            LyricLine(id: 0, start: 1, end: 4, text: "Opening echo", part: .background),
+            LyricLine(id: 1, start: 2, end: 4, text: "Meet me by the river", words: words(2, "Meet me by the river")),
+            LyricLine(
+                id: 2, start: 4, end: 6.4, text: "Watch the evening, turn to gold",
+                words: [
+                    LyricWord(start: 4, end: 4.4, text: "Watch"), LyricWord(start: 4.4, end: 4.8, text: "the"),
+                    LyricWord(start: 4.8, end: 5.2, text: "evening,"), LyricWord(start: 5.2, end: 5.6, text: "turn"),
+                    LyricWord(start: 5.6, end: 6, text: "to"), LyricWord(start: 6, end: 6.6, text: "gold"),
+                ]),
+            LyricLine(id: 3, start: 6.5, end: 9, text: "Two moons over Ohio", part: .background),
+            LyricLine(
+                id: 4, start: 12, end: 14, text: "We take the long way home",
+                words: words(12, "We take the long way home", step: 0.3)),
+            LyricLine(
+                id: 5, start: 14.2, end: 16, text: "Long lost.",
+                words: [
+                    LyricWord(start: 14.2, end: 15, text: "Long"), LyricWord(start: 15, end: 16, text: "lost"),
+                ]),
+        ])
 
     /// Lines with no gap between them and a long opening silence.
-    static let backToBack = Lyrics(timing: .word, lines: (0..<8).map { index in
-        let start = 10 + Double(index) * 2
-        return LyricLine(id: index, start: start, end: start + 2, text: "Paper moons \(index)", words: [
-            LyricWord(start: start, end: start + 1, text: "Paper"), LyricWord(start: start + 1, end: start + 2, text: "moons"),
-            LyricWord(start: start + 2, end: start + 2, text: "\(index)"),
-        ])
-    })
+    static let backToBack = Lyrics(
+        timing: .word,
+        lines: (0..<8).map { index in
+            let start = 10 + Double(index) * 2
+            return LyricLine(
+                id: index, start: start, end: start + 2, text: "Paper moons \(index)",
+                words: [
+                    LyricWord(start: start, end: start + 1, text: "Paper"),
+                    LyricWord(start: start + 1, end: start + 2, text: "moons"),
+                    LyricWord(start: start + 2, end: start + 2, text: "\(index)"),
+                ])
+        })
 
     private enum Shown: Equatable {
         case line(String, TimeInterval?)
@@ -49,7 +64,9 @@ struct WatchLyricsExportTests {
         case silent
     }
 
-    @Test(arguments: [WatchLyricsExportTests.lineTimed, WatchLyricsExportTests.wordTimed, WatchLyricsExportTests.backToBack])
+    @Test(arguments: [
+        WatchLyricsExportTests.lineTimed, WatchLyricsExportTests.wordTimed, WatchLyricsExportTests.backToBack,
+    ])
     func theScheduleMatchesTheMiniPlayerEverywhere(_ lyrics: Lyrics) {
         let timeline = MiniPlayerLyricsTimeline(lyrics: lyrics)
         let watch = WatchLyricsExport.lyrics(lyrics, songID: "s1")
@@ -57,18 +74,20 @@ struct WatchLyricsExportTests {
             let position = Double(step) / 100
             // At a boundary itself the phone's own result depends on rounding; either side is right there.
             guard !timeline.boundaries.contains(where: { abs($0 - position) < 1e-6 }) else { continue }
-            let phone: Shown = if let lines = timeline.lines(at: position) {
-                .line(lines.current.text, lines.current.start)
-            } else if let gap = timeline.gap(at: position) {
-                .gap(gap.next.text, gap.start, gap.end)
-            } else {
-                .silent
-            }
-            let shown: Shown = switch watch.moment(at: position) {
-            case .line(let index): .line(watch.lines[index].text, watch.lines[index].start)
-            case .gap(let gap): .gap(watch.lines[gap.next].text, gap.start, gap.end)
-            case .silent: .silent
-            }
+            let phone: Shown =
+                if let lines = timeline.lines(at: position) {
+                    .line(lines.current.text, lines.current.start)
+                } else if let gap = timeline.gap(at: position) {
+                    .gap(gap.next.text, gap.start, gap.end)
+                } else {
+                    .silent
+                }
+            let shown: Shown =
+                switch watch.moment(at: position) {
+                case .line(let index): .line(watch.lines[index].text, watch.lines[index].start)
+                case .gap(let gap): .gap(watch.lines[gap.next].text, gap.start, gap.end)
+                case .silent: .silent
+                }
             #expect(shown == phone, "at \(position)")
         }
     }
@@ -77,16 +96,19 @@ struct WatchLyricsExportTests {
         let timeline = MiniPlayerLyricsTimeline(lyrics: Self.wordTimed)
         let watch = WatchLyricsExport.lyrics(Self.wordTimed, songID: "s1")
         for position in stride(from: 0.05, through: 20, by: 0.1) {
-            guard let lines = timeline.lines(at: position), case .line(let index) = watch.moment(at: position) else { continue }
+            guard let lines = timeline.lines(at: position), case .line(let index) = watch.moment(at: position) else {
+                continue
+            }
             #expect(watch.line(after: index).map { watch.lines[$0].text } == lines.next?.text, "at \(position)")
         }
     }
 
     @Test func onlyLeadLinesCrossToTheWatch() {
         let watch = WatchLyricsExport.lyrics(Self.wordTimed, songID: "s1")
-        #expect(watch.lines.map(\.text) == [
-            "Meet me by the river", "Watch the evening, turn to gold", "We take the long way home", "Long lost.",
-        ])
+        #expect(
+            watch.lines.map(\.text) == [
+                "Meet me by the river", "Watch the evening, turn to gold", "We take the long way home", "Long lost.",
+            ])
         #expect(watch.timing == .word)
         #expect(watch.songID == "s1")
     }
@@ -145,11 +167,13 @@ struct WatchLyricsExportTests {
     }
 
     @Test func plainLyricsHaveNoSchedule() {
-        let plain = Lyrics(timing: .plain, lines: [
-            LyricLine(id: 0, start: nil, end: nil, text: "Two moons over Ohio"),
-            LyricLine(id: 1, start: nil, end: nil, text: "  "),
-            LyricLine(id: 2, start: nil, end: nil, text: "Paper moons"),
-        ])
+        let plain = Lyrics(
+            timing: .plain,
+            lines: [
+                LyricLine(id: 0, start: nil, end: nil, text: "Two moons over Ohio"),
+                LyricLine(id: 1, start: nil, end: nil, text: "  "),
+                LyricLine(id: 2, start: nil, end: nil, text: "Paper moons"),
+            ])
         let watch = WatchLyricsExport.lyrics(plain, songID: "s1")
         #expect(watch.timing == .plain)
         #expect(watch.cues.isEmpty)
@@ -161,7 +185,8 @@ struct WatchLyricsExportTests {
         let lines = (0..<120).map { index in
             let start = Double(index) * 3
             let text = "Line \(index) of a long song with ten words in it"
-            return LyricLine(id: index, start: start, end: start + 3, text: text, words: Self.words(start, text, step: 0.3))
+            return LyricLine(
+                id: index, start: start, end: start + 3, text: text, words: Self.words(start, text, step: 0.3))
         }
         let watch = WatchLyricsExport.lyrics(Lyrics(timing: .word, lines: lines), songID: "s1")
         #expect(try WatchWire.encode(WatchReply.lyrics(watch)).count < WatchLink.messageBudget)

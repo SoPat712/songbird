@@ -1,8 +1,9 @@
-import SongbirdModels
 import AVFAudio
 import Foundation
-@testable import PlaybackEngine
+import SongbirdModels
 import Testing
+
+@testable import PlaybackEngine
 
 @Suite(.serialized, .patientLimit)
 @MainActor
@@ -15,9 +16,14 @@ struct PlaybackTimingAnchorTests {
         var settings = PlaybackSettings()
         settings.crossfadeSeconds = 0
         settings.normalization = .off
-        let specifications = Dictionary(tracks.map {
-            ($0.id, EngineTestSourceSpec(frames: AVAudioFramePosition(($0.duration ?? 20) * 44_100), signal: .constant(0.2)))
-        }, uniquingKeysWith: { first, _ in first })
+        let specifications = Dictionary(
+            tracks.map {
+                (
+                    $0.id,
+                    EngineTestSourceSpec(
+                        frames: AVAudioFramePosition(($0.duration ?? 20) * 44_100), signal: .constant(0.2))
+                )
+            }, uniquingKeysWith: { first, _ in first })
         return AudioPlayer(
             resolver: EngineTestResolver(), settings: settings, sources: engineTestSources(specifications),
             rendering: .offline(sampleRate: 44_100)

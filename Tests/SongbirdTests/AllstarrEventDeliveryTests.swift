@@ -1,8 +1,9 @@
-import SongbirdModels
 import Foundation
+import SongbirdModels
 import Synchronization
-@testable import ServerKit
 import Testing
+
+@testable import ServerKit
 
 @MainActor
 struct AllstarrEventDeliveryTests {
@@ -35,33 +36,42 @@ struct AllstarrEventDeliveryTests {
                 return asked.count
             }
             let url = try #require(request.url)
-            let response = try #require(HTTPURLResponse(
-                url: url, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: ["Content-Type": "text/event-stream"]
-            ))
+            let response = try #require(
+                HTTPURLResponse(
+                    url: url, statusCode: 200, httpVersion: "HTTP/1.1",
+                    headerFields: ["Content-Type": "text/event-stream"]
+                ))
             let frames: String
             switch connection {
             case 1:
-                frames = "id: 7\nevent: ready\ndata: {}\n\n"
+                frames =
+                    "id: 7\nevent: ready\ndata: {}\n\n"
                     + "id: 8\nevent: match.updated\ndata: {\"trackId\":\"trk_1\",\"aliases\":[\"song\"],\"state\":\"matched\"}\n\n"
             case 2:
                 // What was missed while the connection was down, then the frame that says it is live again.
-                frames = "id: 9\nevent: keep.updated\ndata: {\"trackId\":\"trk_1\",\"aliases\":[],\"state\":\"kept\"}\n\n"
+                frames =
+                    "id: 9\nevent: keep.updated\ndata: {\"trackId\":\"trk_1\",\"aliases\":[],\"state\":\"kept\"}\n\n"
                     + "id: 10\nevent: ready\ndata: {}\n\n"
             default:
                 frames = "id: 11\nevent: resync\ndata: {}\n\nid: 12\nevent: ready\ndata: {}\n\n"
             }
-            return (response, AsyncThrowingStream { continuation in
-                continuation.yield(Data(frames.utf8))
-                continuation.finish()
-            })
+            return (
+                response,
+                AsyncThrowingStream { continuation in
+                    continuation.yield(Data(frames.utf8))
+                    continuation.finish()
+                }
+            )
         }
         defer { withExtendedLifetime(server) {} }
-        let events = AllstarrEvents(service: AllstarrService(
-            connection: JellyfinConnection(
-                baseURL: server.address, authorization: "test-token", deviceId: "device", userId: "listener", isAllstarr: true
-            ),
-            capabilities: AllstarrCapabilities(serverVersion: "2", apiVersion: 2, features: ["events": true])
-        ), session: server.session)
+        let events = AllstarrEvents(
+            service: AllstarrService(
+                connection: JellyfinConnection(
+                    baseURL: server.address, authorization: "test-token", deviceId: "device", userId: "listener",
+                    isAllstarr: true
+                ),
+                capabilities: AllstarrCapabilities(serverVersion: "2", apiVersion: 2, features: ["events": true])
+            ), session: server.session)
         let stream = events.events()
         events.start()
         defer { events.stop() }
@@ -73,11 +83,12 @@ struct AllstarrEventDeliveryTests {
         }
 
         // The song is told by each of its ids; the first two connections reload nothing.
-        #expect(received == [
-            .matchUpdated(itemId: "trk_1", state: "matched"), .matchUpdated(itemId: "song", state: "matched"),
-            .keepUpdated(itemId: "trk_1", state: .kept, progress: nil),
-            .resync,
-        ])
+        #expect(
+            received == [
+                .matchUpdated(itemId: "trk_1", state: "matched"), .matchUpdated(itemId: "song", state: "matched"),
+                .keepUpdated(itemId: "trk_1", state: .kept, progress: nil),
+                .resync,
+            ])
         let asked = cursors.withLock { $0 }
         #expect(asked.prefix(3) == [nil, "8", "10"])
     }
@@ -92,25 +103,32 @@ struct AllstarrEventDeliveryTests {
                 paths.append(url.path())
                 return paths.count == 1
             }
-            let response = try #require(HTTPURLResponse(
-                url: url, statusCode: refused ? 401 : 200, httpVersion: "HTTP/1.1",
-                headerFields: ["Content-Type": refused ? "application/json" : "text/event-stream"]
-            ))
-            let body = refused
+            let response = try #require(
+                HTTPURLResponse(
+                    url: url, statusCode: refused ? 401 : 200, httpVersion: "HTTP/1.1",
+                    headerFields: ["Content-Type": refused ? "application/json" : "text/event-stream"]
+                ))
+            let body =
+                refused
                 ? #"{"code":"unauthorized","error":"A valid Jellyfin user token is required."}"#
                 : "event: ready\ndata: {}\n\nevent: playback.updated\ndata: {\"itemId\":\"song\"}\n\n"
-            return (response, AsyncThrowingStream { continuation in
-                continuation.yield(Data(body.utf8))
-                continuation.finish()
-            })
+            return (
+                response,
+                AsyncThrowingStream { continuation in
+                    continuation.yield(Data(body.utf8))
+                    continuation.finish()
+                }
+            )
         }
         defer { withExtendedLifetime(server) {} }
-        let events = AllstarrEvents(service: AllstarrService(
-            connection: JellyfinConnection(
-                baseURL: server.address, authorization: "test-token", deviceId: "device", userId: "listener", isAllstarr: true
-            ),
-            capabilities: AllstarrCapabilities(serverVersion: "2", apiVersion: 2, features: ["events": true])
-        ), session: server.session)
+        let events = AllstarrEvents(
+            service: AllstarrService(
+                connection: JellyfinConnection(
+                    baseURL: server.address, authorization: "test-token", deviceId: "device", userId: "listener",
+                    isAllstarr: true
+                ),
+                capabilities: AllstarrCapabilities(serverVersion: "2", apiVersion: 2, features: ["events": true])
+            ), session: server.session)
         let stream = events.events()
         events.start()
         defer { events.stop() }
@@ -150,11 +168,12 @@ struct AllstarrEventDeliveryTests {
 
 @MainActor
 private func eventDeliverySource() -> AllstarrEvents {
-    AllstarrEvents(service: AllstarrService(
-        connection: JellyfinConnection(
-            baseURL: URL(string: "https://music.example")!, authorization: "test-token",
-            deviceId: "device", userId: "listener", isAllstarr: true
-        ),
-        capabilities: AllstarrCapabilities(serverVersion: "2", apiVersion: 2, features: ["events": true])
-    ))
+    AllstarrEvents(
+        service: AllstarrService(
+            connection: JellyfinConnection(
+                baseURL: URL(string: "https://music.example")!, authorization: "test-token",
+                deviceId: "device", userId: "listener", isAllstarr: true
+            ),
+            capabilities: AllstarrCapabilities(serverVersion: "2", apiVersion: 2, features: ["events": true])
+        ))
 }

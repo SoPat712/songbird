@@ -31,11 +31,12 @@ public struct DetectedMusicServer: Hashable, Sendable {
     ) {
         self.summary = summary
         self.kind = kind
-        let defaultProduct = switch kind {
-        case .jellyfin: "Jellyfin"
-        case .allstarr: "allstarr"
-        case .subsonic: isOpenSubsonic ? "OpenSubsonic" : "Subsonic"
-        }
+        let defaultProduct =
+            switch kind {
+            case .jellyfin: "Jellyfin"
+            case .allstarr: "allstarr"
+            case .subsonic: isOpenSubsonic ? "OpenSubsonic" : "Subsonic"
+            }
         let product = productName ?? defaultProduct
         self.productName = product.lowercased() == "navidrome" ? "Navidrome" : product
         self.isOpenSubsonic = isOpenSubsonic

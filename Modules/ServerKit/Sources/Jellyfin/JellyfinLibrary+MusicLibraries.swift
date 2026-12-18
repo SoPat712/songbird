@@ -1,14 +1,16 @@
-import SongbirdModels
 import Foundation
 import JellyfinAPI
+import SongbirdModels
 
-public extension JellyfinLibrary {
+extension JellyfinLibrary {
     /// The music libraries the server shares with the listener, in the server's order.
     /// Hidden ones count too: their songs still show up in "All music libraries".
-    func musicLibraries() async throws -> [MusicLibrary] {
-        let response = try await client.getUserViews(.init(query: .init(
-            userId: connection.userId, includeExternalContent: false, includeHidden: true
-        )))
+    public func musicLibraries() async throws -> [MusicLibrary] {
+        let response = try await client.getUserViews(
+            .init(
+                query: .init(
+                    userId: connection.userId, includeExternalContent: false, includeHidden: true
+                )))
         return (try response.ok.body.json.items ?? []).compactMap { item in
             guard item.collectionType?.value1 == .music, let id = item.id, !id.isEmpty else { return nil }
             return MusicLibrary(id: id, name: item.name ?? "")
@@ -19,7 +21,9 @@ public extension JellyfinLibrary {
     /// libraries" and a single library take one request, as they always have; several are read side by side
     /// and merged in the list's own order. A query with its own parent, and playlists, which live outside
     /// music libraries, keep every song.
-    func musicLibraryItems(_ query: Operations.GetItems.Input.Query) async throws -> Components.Schemas.BaseItemDtoQueryResult {
+    public func musicLibraryItems(
+        _ query: Operations.GetItems.Input.Query
+    ) async throws -> Components.Schemas.BaseItemDtoQueryResult {
         let client = client
         switch musicLibraryScope(parentId: query.parentId, isPlaylists: query.includeItemTypes == [.playlist]) {
         case .all:
@@ -29,20 +33,24 @@ public extension JellyfinLibrary {
             query.parentId = id
             return try await client.getItems(.init(query: query)).ok.body.json
         case .several(let ids):
-            return try await mergedList(query, libraries: ids) { try await client.getItems(.init(query: $0)).ok.body.json }
+            return try await mergedList(query, libraries: ids) {
+                try await client.getItems(.init(query: $0)).ok.body.json
+            }
         }
     }
 
     /// Counts the songs a count-only query matches in the chosen music libraries.
     /// Throws `SongOffsetError.unavailable` when the server can't count them.
-    func musicLibrarySongCount(_ query: Operations.GetItems.Input.Query) async throws -> Int {
+    public func musicLibrarySongCount(_ query: Operations.GetItems.Input.Query) async throws -> Int {
         try await musicLibrarySongCounts(query).reduce(0, +)
     }
 }
 
 extension JellyfinLibrary {
     /// The same rule for album artists, which come from their own endpoint.
-    func musicLibraryAlbumArtists(_ query: Operations.GetAlbumArtists.Input.Query) async throws -> Components.Schemas.BaseItemDtoQueryResult {
+    func musicLibraryAlbumArtists(
+        _ query: Operations.GetAlbumArtists.Input.Query
+    ) async throws -> Components.Schemas.BaseItemDtoQueryResult {
         let client = client
         switch musicLibraryScope(parentId: query.parentId, isPlaylists: false) {
         case .all:
@@ -52,13 +60,17 @@ extension JellyfinLibrary {
             query.parentId = id
             return try await client.getAlbumArtists(.init(query: query)).ok.body.json
         case .several(let ids):
-            return try await mergedList(query, libraries: ids) { try await client.getAlbumArtists(.init(query: $0)).ok.body.json }
+            return try await mergedList(query, libraries: ids) {
+                try await client.getAlbumArtists(.init(query: $0)).ok.body.json
+            }
         }
     }
 
     /// A list in the server's own order, such as search results, from each chosen library in turn: each one's
     /// first item, then each one's second, and so on, rather than one library's before the next.
-    func musicLibraryItemsInTurn(_ query: Operations.GetItems.Input.Query) async throws -> [Components.Schemas.BaseItemDto] {
+    func musicLibraryItemsInTurn(
+        _ query: Operations.GetItems.Input.Query
+    ) async throws -> [Components.Schemas.BaseItemDto] {
         guard case .several(let ids) = musicLibraryScope(parentId: query.parentId, isPlaylists: false) else {
             return try await musicLibraryItems(query).items ?? []
         }

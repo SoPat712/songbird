@@ -44,17 +44,20 @@ public actor CastNetworkTransport: CastTransport {
         self.certificate = certificate
         validEndpoint = device.port != 0 && !device.host.isEmpty
         sec_protocol_options_set_min_tls_protocol_version(tls.securityProtocolOptions, .TLSv12)
-        sec_protocol_options_set_verify_block(tls.securityProtocolOptions, { _, trust, complete in
-            let peerTrust = sec_trust_copy_ref(trust).takeRetainedValue()
-            guard let chain = SecTrustCopyCertificateChain(peerTrust) as? [SecCertificate],
-                  let leaf = chain.first else {
-                complete(false)
-                return
-            }
-            certificate.store(SecCertificateCopyData(leaf) as Data)
-            // This accepts the handshake only; no application traffic is allowed before device auth.
-            complete(true)
-        }, DispatchQueue(label: "castkit.tls"))
+        sec_protocol_options_set_verify_block(
+            tls.securityProtocolOptions,
+            { _, trust, complete in
+                let peerTrust = sec_trust_copy_ref(trust).takeRetainedValue()
+                guard let chain = SecTrustCopyCertificateChain(peerTrust) as? [SecCertificate],
+                    let leaf = chain.first
+                else {
+                    complete(false)
+                    return
+                }
+                certificate.store(SecCertificateCopyData(leaf) as Data)
+                // This accepts the handshake only; no application traffic is allowed before device auth.
+                complete(true)
+            }, DispatchQueue(label: "castkit.tls"))
         let parameters = NWParameters(tls: tls, tcp: NWProtocolTCP.Options())
         connection = NWConnection(
             host: NWEndpoint.Host(device.host), port: NWEndpoint.Port(rawValue: device.port) ?? .any, using: parameters
@@ -82,7 +85,8 @@ public actor CastNetworkTransport: CastTransport {
         guard reading == nil else { throw CastError.invalidState }
         return try await withCheckedThrowingContinuation { continuation in
             reading = continuation
-            connection.receive(minimumIncompleteLength: 1, maximumLength: 65_540) { [weak self] data, _, complete, error in
+            connection.receive(minimumIncompleteLength: 1, maximumLength: 65_540) {
+                [weak self] data, _, complete, error in
                 Task { await self?.received(data, complete: complete, error: error) }
             }
         }
@@ -94,9 +98,11 @@ public actor CastNetworkTransport: CastTransport {
         let id = UUID()
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, any Error>) in
             writes[id] = continuation
-            connection.send(content: data, completion: .contentProcessed { [weak self] error in
-                Task { await self?.sent(id, error: error) }
-            })
+            connection.send(
+                content: data,
+                completion: .contentProcessed { [weak self] error in
+                    Task { await self?.sent(id, error: error) }
+                })
         }
     }
 

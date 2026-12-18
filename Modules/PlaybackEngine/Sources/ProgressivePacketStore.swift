@@ -1,5 +1,5 @@
-import AudioToolbox
 import AVFAudio
+import AudioToolbox
 import Foundation
 
 /// The compressed packets of one stretch of a song. Without a file they're dropped once decoded;
@@ -52,18 +52,20 @@ final class ProgressivePacketStore {
         let count = Int(buffer.packetCount)
         let descriptions = buffer.packetDescriptions.map { Array(UnsafeBufferPointer(start: $0, count: count)) } ?? []
         guard let handle else {
-            runs.append(Run(
-                offset: 0, byteCount: Int(buffer.byteLength), packetCount: count, descriptions: descriptions,
-                maximumPacketSize: buffer.maximumPacketSize, encodedStart: encodedStart, buffer: buffer
-            ))
+            runs.append(
+                Run(
+                    offset: 0, byteCount: Int(buffer.byteLength), packetCount: count, descriptions: descriptions,
+                    maximumPacketSize: buffer.maximumPacketSize, encodedStart: encodedStart, buffer: buffer
+                ))
             return
         }
         try handle.seek(toOffset: UInt64(length))
         try handle.write(contentsOf: Data(bytes: buffer.data, count: Int(buffer.byteLength)))
-        runs.append(Run(
-            offset: length, byteCount: Int(buffer.byteLength), packetCount: count, descriptions: descriptions,
-            maximumPacketSize: buffer.maximumPacketSize, encodedStart: encodedStart, buffer: nil
-        ))
+        runs.append(
+            Run(
+                offset: length, byteCount: Int(buffer.byteLength), packetCount: count, descriptions: descriptions,
+                maximumPacketSize: buffer.maximumPacketSize, encodedStart: encodedStart, buffer: nil
+            ))
         length += Int64(buffer.byteLength)
     }
 
@@ -105,7 +107,8 @@ final class ProgressivePacketStore {
             throw ProgressiveDecoder.Failure.decode("The stored audio ended early")
         }
         let buffer = AVAudioCompressedBuffer(
-            format: format, packetCapacity: AVAudioPacketCount(run.packetCount), maximumPacketSize: run.maximumPacketSize
+            format: format, packetCapacity: AVAudioPacketCount(run.packetCount),
+            maximumPacketSize: run.maximumPacketSize
         )
         guard data.count <= Int(buffer.byteCapacity), run.packetCount <= Int(buffer.packetCapacity) else {
             throw ProgressiveDecoder.Failure.decode("The stored audio exceeds its packet buffer")
@@ -124,9 +127,10 @@ final class ProgressivePacketStore {
         guard buffer.packetCount <= buffer.packetCapacity, buffer.byteLength <= buffer.byteCapacity else {
             throw ProgressiveDecoder.Failure.decode("The audio exceeds its packet buffer")
         }
-        let descriptions = buffer.packetDescriptions.map {
-            Array(UnsafeBufferPointer(start: $0, count: Int(buffer.packetCount)))
-        } ?? []
+        let descriptions =
+            buffer.packetDescriptions.map {
+                Array(UnsafeBufferPointer(start: $0, count: Int(buffer.packetCount)))
+            } ?? []
         try validate(
             byteCount: Int(buffer.byteLength), packetCount: Int(buffer.packetCount),
             maximumPacketSize: buffer.maximumPacketSize, descriptions: descriptions, format: buffer.format
@@ -138,8 +142,9 @@ final class ProgressivePacketStore {
         descriptions: [AudioStreamPacketDescription], format: AVAudioFormat
     ) throws {
         guard packetCount > 0, byteCount > 0, maximumPacketSize > 0,
-              packetCount <= Int(UInt32.max), maximumPacketSize <= Int(UInt32.max) / packetCount,
-              byteCount <= packetCount * maximumPacketSize else {
+            packetCount <= Int(UInt32.max), maximumPacketSize <= Int(UInt32.max) / packetCount,
+            byteCount <= packetCount * maximumPacketSize
+        else {
             throw ProgressiveDecoder.Failure.decode("The stored audio has invalid packet sizes")
         }
         if format.streamDescription.pointee.mBytesPerPacket > 0 {
@@ -153,8 +158,9 @@ final class ProgressivePacketStore {
             }
             for packet in descriptions {
                 guard packet.mStartOffset >= 0, packet.mStartOffset <= Int64(byteCount),
-                      packet.mDataByteSize > 0, Int(packet.mDataByteSize) <= maximumPacketSize,
-                      Int64(packet.mDataByteSize) <= Int64(byteCount) - packet.mStartOffset else {
+                    packet.mDataByteSize > 0, Int(packet.mDataByteSize) <= maximumPacketSize,
+                    Int64(packet.mDataByteSize) <= Int64(byteCount) - packet.mStartOffset
+                else {
                     throw ProgressiveDecoder.Failure.decode("The stored audio has invalid packet offsets")
                 }
             }

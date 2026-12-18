@@ -1,6 +1,6 @@
-import SongbirdModels
 import Foundation
 import Observation
+import SongbirdModels
 
 /// Bytes received for a karaoke archive; totals come from its verified manifest.
 public struct KaraokeModelProgress: Equatable, Sendable {
@@ -68,7 +68,8 @@ public final class KaraokeModelStore {
     @ObservationIgnored private var backgroundCompletion: (@MainActor @Sendable () -> Void)?
 
     init(
-        directory: URL, downloader: any KaraokeModelDownloading, installer: any KaraokeModelInstalling = KaraokeModelInstaller(),
+        directory: URL, downloader: any KaraokeModelDownloading,
+        installer: any KaraokeModelInstalling = KaraokeModelInstaller(),
         libraryDirectory: URL? = nil
     ) {
         self.directory = directory
@@ -88,7 +89,8 @@ public final class KaraokeModelStore {
     /// Restores local state and reads only metadata from a server advertising the feature.
     public func refresh(service: AllstarrService?, session: URLSession = .api) async {
         self.service = service
-        supportsDownload = service?.connection.isAllstarr == true && service?.capabilities?.supports(.karaokeModel) == true
+        supportsDownload =
+            service?.connection.isAllstarr == true && service?.capabilities?.supports(.karaokeModel) == true
         await restore()
         guard supportsDownload, let service else {
             manifest = nil
@@ -110,7 +112,9 @@ public final class KaraokeModelStore {
     /// Starts or resumes only in response to the listener's Download, Resume, Update or Retry action.
     public func download() async {
         await restore()
-        guard !isChangingDownload, operationID == nil || isPaused, supportsDownload, let service, let manifest else { return }
+        guard !isChangingDownload, operationID == nil || isPaused, supportsDownload, let service, let manifest else {
+            return
+        }
         isChangingDownload = true
         defer { isChangingDownload = false }
         do {
@@ -159,8 +163,7 @@ public final class KaraokeModelStore {
         guard !isChangingDownload, allowsCellular != value else { return }
         if case .downloading = state { await stopDownload() }
         allowsCellular = value
-        do { try await files.saveAllowsCellular(value) }
-        catch { state = .failed(message: error.localizedDescription) }
+        do { try await files.saveAllowsCellular(value) } catch { state = .failed(message: error.localizedDescription) }
     }
 
     /// Removes the installed model and every partial file for this account server.
@@ -187,10 +190,16 @@ public final class KaraokeModelStore {
     }
 
     func restore() async {
-        if let loading { await loading.value; return }
+        if let loading {
+            await loading.value
+            return
+        }
         guard !isLoaded else { return }
         let task = Task {
-            defer { isLoaded = true; loading = nil }
+            defer {
+                isLoaded = true
+                loading = nil
+            }
             do {
                 let snapshot = try await files.load()
                 installed = snapshot.installed
@@ -205,7 +214,8 @@ public final class KaraokeModelStore {
                 if let archive = snapshot.archive, self.pending?.id == pending.id, operationID == pending.id {
                     await receive(.completed(pending.id, archive))
                 } else if operationID == pending.id, pending.isDownloading,
-                          state != .verifying, state != .installing, !hasRestoredTask {
+                    state != .verifying, state != .installing, !hasRestoredTask
+                {
                     // A terminated or failed transfer needs a listener's Resume tap to use the network again.
                     var paused = pending
                     paused.isDownloading = false
@@ -260,10 +270,10 @@ public final class KaraokeModelStore {
 
     private func receive(_ event: KaraokeModelDownloadEvent) async {
         switch event {
-        case let .progress(id, bytes, _):
+        case .progress(let id, let bytes, _):
             guard operationID == id, let pending else { return }
             state = .downloading(KaraokeModelProgress(bytes: bytes, total: pending.manifest.sizeBytes))
-        case let .completed(id, archive):
+        case .completed(let id, let archive):
             guard operationID == id, let pending else {
                 await files.removeArchive(archive)
                 return
@@ -276,7 +286,8 @@ public final class KaraokeModelStore {
                     try Task.checkCancellation()
                     guard operationID == id else { return }
                     state = .installing
-                    let model = try await installer.install(archive: archive, manifest: pending.manifest, directory: directory)
+                    let model = try await installer.install(
+                        archive: archive, manifest: pending.manifest, directory: directory)
                     guard operationID == id else { return }
                     installed = model
                     turnsOnNextLaunch = true
@@ -302,7 +313,7 @@ public final class KaraokeModelStore {
             processing = task
             await task.value
             processing = nil
-        case let .failed(id, message, resumeData):
+        case .failed(let id, let message, let resumeData):
             guard operationID == id else { return }
             operationID = nil
             do {
@@ -332,8 +343,12 @@ public final class KaraokeModelStore {
         if let installed {
             if let manifest, manifest.version != installed.manifest.version {
                 state = .updateAvailable(version: manifest.version)
-            } else { state = .ready(version: installed.manifest.version) }
-        } else { state = .notDownloaded }
+            } else {
+                state = .ready(version: installed.manifest.version)
+            }
+        } else {
+            state = .notDownloaded
+        }
     }
 
     private func modelURL(_ request: URLRequest) throws -> URL {
@@ -368,11 +383,14 @@ private actor KaraokeModelFiles {
 
     func load() throws -> Snapshot {
         // A process exit during extraction can leave its private staging directory behind.
-        let entries = (try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: [.isDirectoryKey, .isSymbolicLinkKey])) ?? []
+        let entries =
+            (try? FileManager.default.contentsOfDirectory(
+                at: directory, includingPropertiesForKeys: [.isDirectoryKey, .isSymbolicLinkKey])) ?? []
         for entry in entries where entry.lastPathComponent.hasPrefix(".install-") {
             guard UUID(uuidString: String(entry.lastPathComponent.dropFirst(9))) != nil,
-                  let values = try? entry.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey]),
-                  values.isDirectory == true, values.isSymbolicLink != true else { continue }
+                let values = try? entry.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey]),
+                values.isDirectory == true, values.isSymbolicLink != true
+            else { continue }
             try FileManager.default.removeItem(at: entry)
         }
         let installed = try KaraokeModelInstaller.installed(in: directory)
@@ -426,8 +444,10 @@ private actor KaraokeModelFiles {
         if let libraryDirectory {
             let activeURL = libraryDirectory.appending(path: "active.json")
             if let active = try read(InstalledKaraokeModel.self, at: activeURL),
-               active.compiledURL.deletingLastPathComponent().deletingLastPathComponent().standardizedFileURL.resolvingSymlinksInPath()
-                == directory.standardizedFileURL.resolvingSymlinksInPath() {
+                active.compiledURL.deletingLastPathComponent().deletingLastPathComponent().standardizedFileURL
+                    .resolvingSymlinksInPath()
+                    == directory.standardizedFileURL.resolvingSymlinksInPath()
+            {
                 try FileManager.default.removeItem(at: activeURL)
             }
         }

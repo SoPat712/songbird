@@ -1,8 +1,9 @@
-import SongbirdModels
 import Foundation
+import SongbirdModels
+import Testing
+
 @testable import PlaybackEngine
 @testable import Player
-import Testing
 
 /// Once allstarr adds a streaming song to the library, queued copies point at the library item.
 struct QueueLibraryIDTests {
@@ -91,8 +92,8 @@ struct PlayerQueueLibraryIDTests {
 
     @Test func resumeRebuildsTheEndedContextWithLibraryIDs() async throws {
         let tracks = [track("ext-a", seconds: 1), track("ext-b", seconds: 1)]
-        let specifications = Dictionary(uniqueKeysWithValues:
-            ["ext-a", "ext-b", "lib-a", "lib-b"].map { ($0, PlayerTestSourceSpec(seconds: 1)) }
+        let specifications = Dictionary(
+            uniqueKeysWithValues: ["ext-a", "ext-b", "lib-a", "lib-b"].map { ($0, PlayerTestSourceSpec(seconds: 1)) }
         )
         let fixture = try PlayerRegressionFixture(tracks: tracks, sources: playerTestSources(specifications))
         defer { fixture.cleanUp() }

@@ -110,7 +110,10 @@ final class LyricsLayerSweep {
     /// Follows the sink's latest line and moves the sweep for this frame. Returns whether it drew the line's poses,
     /// which costs a few milliseconds of main thread and counts as the frame's one snapshot.
     @discardableResult
-    func update(sink: LyricsLayerSweepSink, time: CFTimeInterval, maySnapshot: Bool, displayScale: CGFloat, isVisible: Bool = true) -> Bool {
+    func update(
+        sink: LyricsLayerSweepSink, time: CFTimeInterval, maySnapshot: Bool, displayScale: CGFloat,
+        isVisible: Bool = true
+    ) -> Bool {
         if sink.revision != revision {
             revision = sink.revision
             adopt(sink.model, time: time)
@@ -221,10 +224,11 @@ final class LyricsLayerSweep {
             layers.glow.opacity = 0
             built.append(layers)
             // In pose pixels.
-            glowSlices.append(CGRect(
-                x: (source.minX - canvas.minX) * scale, y: (source.minY - canvas.minY) * scale,
-                width: source.width * scale, height: source.height * scale
-            ))
+            glowSlices.append(
+                CGRect(
+                    x: (source.minX - canvas.minX) * scale, y: (source.minY - canvas.minY) * scale,
+                    width: source.width * scale, height: source.height * scale
+                ))
         }
         // Same order as the Canvas: the dim pass, the glow, then the lit pass.
         built.forEach { layer.addSublayer($0.dim) }
@@ -238,7 +242,9 @@ final class LyricsLayerSweep {
         guard !glowing.isEmpty else { return }
         let key = poseKey
         glowTask = Task.detached(priority: .userInitiated) { [glowSlices] in
-            let images = glowing.map { index in (index, Self.glowImage(from: lit, slice: glowSlices[index], scale: scale)) }
+            let images = glowing.map { index in
+                (index, Self.glowImage(from: lit, slice: glowSlices[index], scale: scale))
+            }
             await MainActor.run { [weak self] in
                 guard let self, self.poseKey == key, !Task.isCancelled else { return }
                 CATransaction.begin()
@@ -270,7 +276,8 @@ final class LyricsLayerSweep {
     private nonisolated static func glowImage(from lit: CGImage, slice: CGRect, scale: CGFloat) -> CGImage? {
         let input = CIImage(cgImage: lit)
         // Core Image's origin is the bottom left.
-        let flipped = CGRect(x: slice.minX, y: CGFloat(lit.height) - slice.maxY, width: slice.width, height: slice.height)
+        let flipped = CGRect(
+            x: slice.minX, y: CGFloat(lit.height) - slice.maxY, width: slice.width, height: slice.height)
         let letters = input.cropped(to: flipped.intersection(input.extent))
         let blurred = letters.applyingGaussianBlur(sigma: glowSigma * scale)
         let room = glowRoom * scale
@@ -290,10 +297,13 @@ final class LyricsLayerSweep {
         motion.advance(toward: targets, at: time)
         let values = motion.values
         // One edge for the whole line, shared by every timed run, so the sweep keeps one motion across words.
-        let lineMask = model.segments.isEmpty || LyricsSoftMotion.usesWordEdges ? nil : LyricsSoftMotion.lineMask(
-            at: position, segments: model.segments, lineWidth: model.width, edgeWidth: Double(model.edge),
-            smoothing: model.smoothing
-        )
+        let lineMask =
+            model.segments.isEmpty || LyricsSoftMotion.usesWordEdges
+            ? nil
+            : LyricsSoftMotion.lineMask(
+                at: position, segments: model.segments, lineWidth: model.width, edgeWidth: Double(model.edge),
+                smoothing: model.smoothing
+            )
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         for (run, layers) in zip(model.runs, runLayers) {
@@ -302,14 +312,18 @@ final class LyricsLayerSweep {
             if let timing = run.timing {
                 let isLetter = timing.letterIndex != nil
                 let value = values.indices.contains(timing.motionIndex) ? values[timing.motionIndex] : .unsung
-                let height = isLetter ? value.height
+                let height =
+                    isLetter
+                    ? value.height
                     : LyricsSoftMotion.wordHeight(start: timing.start, end: timing.end, at: position)
                 lift = height * model.fontSize
                 if isLetter { glow = Float(value.glow) }
             }
-            let mask = LyricsSoftMotion.usesWordEdges
+            let mask =
+                LyricsSoftMotion.usesWordEdges
                 ? run.segment.map {
-                    LyricsSoftMotion.sourceMask(at: position, segment: $0, edgeWidth: Double(model.edge), smoothing: model.smoothing)
+                    LyricsSoftMotion.sourceMask(
+                        at: position, segment: $0, edgeWidth: Double(model.edge), smoothing: model.smoothing)
                 }
                 : run.segment == nil ? nil : lineMask
             let lit = run.rect.minX + CGFloat(mask?.lowerBound ?? -Double(model.edge)) - run.advance

@@ -131,7 +131,8 @@ final class BackgroundDownloadTransport: NSObject, URLSessionDownloadDelegate, S
         let tasks = await knownTasks()
         return tasks.compactMap { task in
             guard let id = DownloadTaskID(description: task.taskDescription),
-                  let downloadTask = task as? URLSessionDownloadTask else {
+                let downloadTask = task as? URLSessionDownloadTask
+            else {
                 task.cancel()
                 return nil
             }
@@ -219,7 +220,9 @@ final class BackgroundDownloadTransport: NSObject, URLSessionDownloadDelegate, S
                 if value.suspended, task.state == .running {
                     task.suspend()
                 } else if !value.suspended, task.state == .suspended {
-                    if restarts, let download = task as? URLSessionDownloadTask, value.stalls[task.taskIdentifier] == nil {
+                    if restarts, let download = task as? URLSessionDownloadTask,
+                        value.stalls[task.taskIdentifier] == nil
+                    {
                         value.stalls[task.taskIdentifier] = Stall(id: id)
                         return download
                     }
@@ -233,9 +236,15 @@ final class BackgroundDownloadTransport: NSObject, URLSessionDownloadDelegate, S
         }
     }
 
-    func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didWriteData bytesWritten: Int64, totalBytesWritten: Int64, totalBytesExpectedToWrite: Int64) {
+    func urlSession(
+        _ session: URLSession, downloadTask: URLSessionDownloadTask, didWriteData bytesWritten: Int64,
+        totalBytesWritten: Int64, totalBytesExpectedToWrite: Int64
+    ) {
         guard let id = DownloadTaskID(description: downloadTask.taskDescription) else { return }
-        guard isAllowed(downloadTask, id: id) else { rejectSecurity(downloadTask); return }
+        guard isAllowed(downloadTask, id: id) else {
+            rejectSecurity(downloadTask)
+            return
+        }
         guard !isFinished(downloadTask) else { return }
         emit(.progress(id, bytes: totalBytesWritten, expected: totalBytesExpectedToWrite))
     }
@@ -259,8 +268,9 @@ final class BackgroundDownloadTransport: NSObject, URLSessionDownloadDelegate, S
         willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest
     ) async -> URLRequest? {
         guard let id = DownloadTaskID(description: task.taskDescription),
-              isAllowed(task, id: id), isAllowed([response.url, request.url], id: id),
-              !isFinished(task) else {
+            isAllowed(task, id: id), isAllowed([response.url, request.url], id: id),
+            !isFinished(task)
+        else {
             rejectSecurity(task)
             return nil
         }
@@ -306,7 +316,10 @@ final class BackgroundDownloadTransport: NSObject, URLSessionDownloadDelegate, S
     func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: (any Error)?) {
         #if DEBUG
         let (startedAt, hasMetrics) = state.withLock { value in
-            (value.networkStarts.removeValue(forKey: task.taskIdentifier), value.networkMetrics.remove(task.taskIdentifier) != nil)
+            (
+                value.networkStarts.removeValue(forKey: task.taskIdentifier),
+                value.networkMetrics.remove(task.taskIdentifier) != nil
+            )
         }
         if !hasMetrics { NetworkLog.record(task, startedAt: startedAt) }
         #endif
@@ -351,16 +364,21 @@ final class BackgroundDownloadTransport: NSObject, URLSessionDownloadDelegate, S
     /// A task that picks up where `resumeData` left off, when it asks for exactly `request` — the same address,
     /// account and network permissions — and its addresses pass the account's policy; otherwise nil, and nothing
     /// has been sent.
-    private func resumedTask(_ resumeData: Data?, for request: URLRequest, id: DownloadTaskID) -> URLSessionDownloadTask? {
-        guard let resumeData, Self.isResumeData(resumeData), let session = state.withLock({ $0.session }) else { return nil }
+    private func resumedTask(
+        _ resumeData: Data?, for request: URLRequest, id: DownloadTaskID
+    ) -> URLSessionDownloadTask? {
+        guard let resumeData, Self.isResumeData(resumeData), let session = state.withLock({ $0.session }) else {
+            return nil
+        }
         let task = session.downloadTask(withResumeData: resumeData)
         guard let original = task.originalRequest, original.url == request.url,
-              original.value(forHTTPHeaderField: "Authorization") == request.value(forHTTPHeaderField: "Authorization"),
-              // Custom headers the listener has since changed must not be sent again from the saved request.
-              (request.allHTTPHeaderFields ?? [:]).allSatisfy({ original.value(forHTTPHeaderField: $0.key) == $0.value }),
-              original.allowsCellularAccess == request.allowsCellularAccess,
-              original.allowsExpensiveNetworkAccess == request.allowsExpensiveNetworkAccess,
-              isAllowed(task, id: id) else {
+            original.value(forHTTPHeaderField: "Authorization") == request.value(forHTTPHeaderField: "Authorization"),
+            // Custom headers the listener has since changed must not be sent again from the saved request.
+            (request.allHTTPHeaderFields ?? [:]).allSatisfy({ original.value(forHTTPHeaderField: $0.key) == $0.value }),
+            original.allowsCellularAccess == request.allowsCellularAccess,
+            original.allowsExpensiveNetworkAccess == request.allowsExpensiveNetworkAccess,
+            isAllowed(task, id: id)
+        else {
             // Never resumed and without a description, so its cancellation reaches no download.
             task.cancel()
             return nil

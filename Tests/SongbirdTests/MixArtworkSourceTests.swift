@@ -1,7 +1,8 @@
-import SongbirdModels
 import Foundation
-@testable import ServerKit
+import SongbirdModels
 import Testing
+
+@testable import ServerKit
 
 struct MixArtworkSourceTests {
     @Test func renderedCoverWinsAndRetainsItsVersion() {

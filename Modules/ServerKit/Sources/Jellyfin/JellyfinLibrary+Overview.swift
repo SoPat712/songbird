@@ -1,6 +1,6 @@
-import SongbirdModels
 import Foundation
 import JellyfinAPI
+import SongbirdModels
 
 /// Independently loaded Library category totals; nil marks an unavailable count.
 public struct LibraryCategoryCounts: Sendable {
@@ -16,7 +16,9 @@ public struct LibraryCategoryCounts: Sendable {
     public let savedSongs: Int?
 
     /// Creates category totals, leaving unavailable categories unset.
-    public init(songs: Int? = nil, albums: Int? = nil, playlists: Int? = nil, artists: Int? = nil, savedSongs: Int? = nil) {
+    public init(
+        songs: Int? = nil, albums: Int? = nil, playlists: Int? = nil, artists: Int? = nil, savedSongs: Int? = nil
+    ) {
         self.songs = songs
         self.albums = albums
         self.playlists = playlists
@@ -49,9 +51,9 @@ public struct LibraryOverviewSections: Sendable {
     }
 }
 
-public extension JellyfinLibrary {
+extension JellyfinLibrary {
     /// Loads five category totals and six newest albums independently.
-    func libraryOverview() async -> LibraryOverviewSections {
+    public func libraryOverview() async -> LibraryOverviewSections {
         async let songs = try? overviewCount(of: .audio)
         async let albums = try? overviewCount(of: .musicAlbum)
         async let playlists = try? overviewPlaylistCount()
@@ -59,14 +61,17 @@ public extension JellyfinLibrary {
         async let savedSongs = try? overviewCount(of: .audio, isFavorite: true)
         async let recent = try? overviewRecentlyAdded()
         return await LibraryOverviewSections(
-            counts: LibraryCategoryCounts(songs: songs, albums: albums, playlists: playlists, artists: artists, savedSongs: savedSongs),
+            counts: LibraryCategoryCounts(
+                songs: songs, albums: albums, playlists: playlists, artists: artists, savedSongs: savedSongs),
             recentlyAdded: recent
         )
     }
 }
 
-private extension JellyfinLibrary {
-    func overviewCount(of type: Components.Schemas.BaseItemKind, isFavorite: Bool? = nil) async throws -> Int {
+extension JellyfinLibrary {
+    fileprivate func overviewCount(
+        of type: Components.Schemas.BaseItemKind, isFavorite: Bool? = nil
+    ) async throws -> Int {
         var query = Operations.GetItems.Input.Query()
         query.userId = connection.userId
         query.recursive = true
@@ -81,14 +86,14 @@ private extension JellyfinLibrary {
     }
 
     /// The playlists Library lists, counted by the server while nothing is filtered or hidden.
-    func overviewPlaylistCount() async throws -> Int {
+    fileprivate func overviewPlaylistCount() async throws -> Int {
         guard connection.musicLibraryIds.isEmpty, connection.hiddenPlaylistIds.isEmpty else {
             return try await playlists().count
         }
         return try await overviewCount(of: .playlist)
     }
 
-    func overviewArtistCount() async throws -> Int {
+    fileprivate func overviewArtistCount() async throws -> Int {
         var query = Operations.GetAlbumArtists.Input.Query()
         query.userId = connection.userId
         query.limit = 0
@@ -102,10 +107,12 @@ private extension JellyfinLibrary {
     /// Albums newly added to the Jellyfin library, from Jellyfin's own latest items. allstarr leaves that list
     /// alone, so songs from synced playlists, dated by their resync, never crowd it. Each chosen music library
     /// is asked on its own and the answers merged, newest first.
-    func overviewRecentlyAdded() async throws -> [AlbumSummary] {
+    fileprivate func overviewRecentlyAdded() async throws -> [AlbumSummary] {
         let libraries = connection.musicLibraryIds
         // One library keeps the server's own newest-first order.
-        guard libraries.count > 1 else { return Array(try await latestAlbums(in: libraries.first).prefix(6).map(\.album)) }
+        guard libraries.count > 1 else {
+            return Array(try await latestAlbums(in: libraries.first).prefix(6).map(\.album))
+        }
         let parents: [String?] = libraries
         var albums: [(album: AlbumSummary, added: Date?)] = []
         try await withThrowingTaskGroup(of: [(album: AlbumSummary, added: Date?)].self) { group in
@@ -118,7 +125,7 @@ private extension JellyfinLibrary {
         return Array(newestFirst.prefix(6).map(\.album))
     }
 
-    func latestAlbums(in parentId: String?) async throws -> [(album: AlbumSummary, added: Date?)] {
+    fileprivate func latestAlbums(in parentId: String?) async throws -> [(album: AlbumSummary, added: Date?)] {
         var query = Operations.GetLatestMedia.Input.Query()
         query.userId = connection.userId
         query.parentId = parentId

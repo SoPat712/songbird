@@ -1,9 +1,9 @@
-import SongbirdModels
 import Foundation
 import HTTPTypes
 import JellyfinAPI
 import OpenAPIRuntime
 import OpenAPIURLSession
+import SongbirdModels
 
 /// Loads the library independently of the services' ranked search snapshots.
 public struct AllstarrSearchStream: Sendable {
@@ -82,14 +82,16 @@ public struct AllstarrSearchStream: Sendable {
     }
 
     private func readLines(
-        _ term: String, limit: Int, librarySource: SearchResultSource?, receive: @escaping @Sendable (Update) async -> Void
+        _ term: String, limit: Int, librarySource: SearchResultSource?,
+        receive: @escaping @Sendable (Update) async -> Void
     ) async throws {
         let request = try AllstarrSearch.request(term: term, limit: limit, connection: connection)
         let (bytes, response) = try await connection.securityPolicy.bytes(for: request, session: session)
         defer { bytes.task.cancel() }
         // The policy's task delegate records API metrics when this stream completes or is cancelled.
         guard let http = response as? HTTPURLResponse, http.statusCode == 200,
-              http.value(forHTTPHeaderField: "Content-Type")?.lowercased().hasPrefix("application/x-ndjson") == true else {
+            http.value(forHTTPHeaderField: "Content-Type")?.lowercased().hasPrefix("application/x-ndjson") == true
+        else {
             throw URLError(.badServerResponse)
         }
         let task = bytes.task
@@ -98,7 +100,8 @@ public struct AllstarrSearchStream: Sendable {
             for try await line in bytes.lines {
                 try Task.checkCancellation()
                 guard !line.trimmingCharacters(in: .whitespaces).isEmpty else { continue }
-                let snapshot = try AllstarrSearch.snapshot(from: Data(line.utf8), connection: connection, library: librarySource)
+                let snapshot = try AllstarrSearch.snapshot(
+                    from: Data(line.utf8), connection: connection, library: librarySource)
                 if let lastRevision, snapshot.revision <= lastRevision { continue }
                 try Task.checkCancellation()
                 lastRevision = snapshot.revision
@@ -159,23 +162,26 @@ struct AllstarrLibrarySearchTransport: ClientTransport {
     ) async throws -> (HTTPResponse, HTTPBody?) {
         var request = request
         if operationID == Operations.GetItems.id {
-            request.path = (request.path ?? "/Items") + (request.path?.contains("?") == true ? "&" : "?") + "allstarrScope=library"
+            request.path =
+                (request.path ?? "/Items") + (request.path?.contains("?") == true ? "&" : "?") + "allstarrScope=library"
         }
         return try await transport.send(request, body: body, baseURL: baseURL, operationID: operationID)
     }
 }
 
-public extension SearchResultSource {
+extension SearchResultSource {
     /// The connected library as a search source; nil on plain Jellyfin and on servers that don't describe it.
-    static func library(connection: JellyfinConnection?, capabilities: AllstarrCapabilities?) -> SearchResultSource? {
+    public static func library(
+        connection: JellyfinConnection?, capabilities: AllstarrCapabilities?
+    ) -> SearchResultSource? {
         guard connection?.isAllstarr == true, let library = capabilities?.library else { return nil }
         return SearchResultSource(id: library.id, name: library.name)
     }
 }
 
-public extension SearchResults {
+extension SearchResults {
     /// Credits unattributed results outside allstarr's ext- range to the library; streamed ones stay unlabeled.
-    func labelingLibrary(_ library: SearchResultSource?) -> SearchResults {
+    public func labelingLibrary(_ library: SearchResultSource?) -> SearchResults {
         guard let library else { return self }
         var labeled = self
         for hit in [top].compactMap({ $0 }) + merged {
@@ -189,7 +195,8 @@ extension SearchResultSource {
     /// The one search source fallback: the server's own, else the library's for a non-ext- item. Linked services
     /// stay with the item even when its own source falls back to the library's.
     static func resolved(
-        _ source: SearchResultSource?, for hit: SearchHit, library: SearchResultSource?, alsoOn: [SearchResultSource] = [],
+        _ source: SearchResultSource?, for hit: SearchHit, library: SearchResultSource?,
+        alsoOn: [SearchResultSource] = [],
         namesakes: [SearchNamesake] = []
     ) -> SearchResultSource? {
         guard var result = source ?? (hit.rankedSearchID.hasPrefix("ext-") ? nil : library) else { return nil }

@@ -1,21 +1,28 @@
-import SongbirdModels
 import Foundation
 import HTTPTypes
 import LyricsKit
 import OpenAPIRuntime
-@testable import ServerKit
+import SongbirdModels
 import Testing
+
+@testable import ServerKit
 
 struct AllstarrComparisonTests {
     @Test func versionsFollowTheSamePositionAndSeekIndependently() {
-        let studio = LyricsTimeline(lyrics: Lyrics(timing: .line, lines: [
-            LyricLine(id: 0, start: 80, end: 94, text: "First line"),
-            LyricLine(id: 1, start: 94, end: 101, text: "Second line"),
-        ]))
-        let live = LyricsTimeline(lyrics: Lyrics(timing: .line, lines: [
-            LyricLine(id: 0, start: 90, end: 98, text: "First line"),
-            LyricLine(id: 1, start: 98, end: 106, text: "Second line"),
-        ]))
+        let studio = LyricsTimeline(
+            lyrics: Lyrics(
+                timing: .line,
+                lines: [
+                    LyricLine(id: 0, start: 80, end: 94, text: "First line"),
+                    LyricLine(id: 1, start: 94, end: 101, text: "Second line"),
+                ]))
+        let live = LyricsTimeline(
+            lyrics: Lyrics(
+                timing: .line,
+                lines: [
+                    LyricLine(id: 0, start: 90, end: 98, text: "First line"),
+                    LyricLine(id: 1, start: 98, end: 106, text: "Second line"),
+                ]))
         #expect(studio.currentLineIndex(at: 96) == 1)
         #expect(live.currentLineIndex(at: 96) == 0)
         #expect(studio.currentLineIndex(at: 86) == 0)
@@ -25,13 +32,18 @@ struct AllstarrComparisonTests {
     }
 
     @Test func comparisonHighlightsOverlappingVocalsAndTimedWords() {
-        let timeline = LyricsTimeline(lyrics: Lyrics(timing: .word, lines: [
-            LyricLine(id: 0, start: 94, end: 101, text: "Two moons", words: [
-                LyricWord(start: 94, end: 95, text: "Two"),
-                LyricWord(start: 95, end: 97, text: "moons"),
-            ]),
-            LyricLine(id: 1, start: 95, end: 99, text: "one for you", part: .background),
-        ]))
+        let timeline = LyricsTimeline(
+            lyrics: Lyrics(
+                timing: .word,
+                lines: [
+                    LyricLine(
+                        id: 0, start: 94, end: 101, text: "Two moons",
+                        words: [
+                            LyricWord(start: 94, end: 95, text: "Two"),
+                            LyricWord(start: 95, end: 97, text: "moons"),
+                        ]),
+                    LyricLine(id: 1, start: 95, end: 99, text: "one for you", part: .background),
+                ]))
         #expect(timeline.currentLineIndex(at: 96) == 0)
         #expect(timeline.isLineActive(lineIndex: 1, at: 96))
         #expect(timeline.wordProgress(lineIndex: 0, at: 96) == [1, 0.5])
@@ -40,18 +52,23 @@ struct AllstarrComparisonTests {
     }
 
     @Test func previewsWithoutTimingNeverInventAPosition() {
-        let timeline = LyricsTimeline(lyrics: Lyrics(timing: .plain, lines: [
-            LyricLine(id: 0, start: nil, end: nil, text: "Text preview"),
-        ]))
+        let timeline = LyricsTimeline(
+            lyrics: Lyrics(
+                timing: .plain,
+                lines: [
+                    LyricLine(id: 0, start: nil, end: nil, text: "Text preview")
+                ]))
         #expect(timeline.currentLineIndex(at: 96) == nil)
         #expect(!timeline.isLineActive(lineIndex: 0, at: 96))
     }
 
     @Test func optionalFeaturesRequireAllstarrAndAnAdvertisedCapability() {
-        let capabilities = AllstarrCapabilities(serverVersion: "1", apiVersion: 1, features: [
-            "fixesMatch": true, "lyricsSources": true, "reports": true,
-            "mixes": true, "releases": true, "follow": false,
-        ])
+        let capabilities = AllstarrCapabilities(
+            serverVersion: "1", apiVersion: 1,
+            features: [
+                "fixesMatch": true, "lyricsSources": true, "reports": true,
+                "mixes": true, "releases": true, "follow": false,
+            ])
         let enabled = comparisonService(isAllstarr: true, capabilities: capabilities)
         let plain = comparisonService(isAllstarr: false, capabilities: capabilities)
         let absent = comparisonService(isAllstarr: true, capabilities: nil)

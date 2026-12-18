@@ -89,9 +89,11 @@ struct NowPlayingCoverGeometry: Equatable, Sendable {
         expandedCover = CGPoint(x: (width - coverSide) / 2, y: inset + 34)
         compactCover = CGPoint(x: 24, y: (headerHeight - Self.compactSide) / 2)
         compactHeader = CGRect(
-            x: Self.compactHeaderLeading, y: 0, width: max(1, width - Self.compactHeaderLeading - 24), height: headerHeight
+            x: Self.compactHeaderLeading, y: 0, width: max(1, width - Self.compactHeaderLeading - 24),
+            height: headerHeight
         )
-        expandedHeader = CGRect(x: 28, y: inset + 34 + coverSide + 26, width: max(1, width - 56), height: expandedHeight)
+        expandedHeader = CGRect(
+            x: 28, y: inset + 34 + coverSide + 26, width: max(1, width - 56), height: expandedHeight)
     }
 }
 
@@ -238,8 +240,10 @@ final class NowPlayingPaneHostController: UIViewController {
             x: view.bounds.minX + view.bounds.width * anchor.x,
             y: view.bounds.minY + view.bounds.height * anchor.y
         )
-        guard surface.bounds != bounds || surface.layer.anchorPoint != anchor
-            || surface.layer.position != position || host.view.frame != bounds else { return }
+        guard
+            surface.bounds != bounds || surface.layer.anchorPoint != anchor
+                || surface.layer.position != position || host.view.frame != bounds
+        else { return }
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         surface.bounds = bounds
@@ -279,8 +283,9 @@ final class NowPlayingPaneHostController: UIViewController {
             setModel(transform: transform, opacity: opacity)
             let entering = coverTransition.isCompact && opacity > 0
             let movement = CABasicAnimation(keyPath: "transform")
-            movement.fromValue = NSValue(caTransform3D: entering && fromOpacity == 0
-                ? CATransform3DMakeTranslation(0, 28, 0) : fromTransform)
+            movement.fromValue = NSValue(
+                caTransform3D: entering && fromOpacity == 0
+                    ? CATransform3DMakeTranslation(0, 28, 0) : fromTransform)
             movement.toValue = NSValue(caTransform3D: CATransform3DMakeAffineTransform(transform))
             let fade = CABasicAnimation(keyPath: "opacity")
             fade.fromValue = fromOpacity

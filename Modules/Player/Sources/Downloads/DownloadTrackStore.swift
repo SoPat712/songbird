@@ -1,5 +1,5 @@
-import SongbirdModels
 import Foundation
+import SongbirdModels
 import Synchronization
 
 struct DownloadTrackKey: Hashable, Sendable {

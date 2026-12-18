@@ -1,5 +1,5 @@
-import SongbirdModels
 import Foundation
+import SongbirdModels
 
 /// Public server identity and protocol metadata available before sign-in.
 public struct ServerProbeResult: Hashable, Sendable {

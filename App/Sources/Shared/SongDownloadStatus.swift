@@ -1,6 +1,6 @@
-import SongbirdModels
 import Player
 import ServerKit
+import SongbirdModels
 import SwiftUI
 
 struct SongDownloadStatus: ViewModifier {
@@ -15,7 +15,9 @@ struct SongDownloadStatus: ViewModifier {
             .opacity(isUnavailable ? OfflineDim.rowOpacity : 1)
             .overlay {
                 if isUnavailable {
-                    Button { showsExplanation = true } label: {
+                    Button {
+                        showsExplanation = true
+                    } label: {
                         Color.clear.contentShape(.rect)
                     }
                     .buttonStyle(.plain)
@@ -40,27 +42,37 @@ struct AlbumDownloadMenuItems: View {
 
     private var isKept: Bool {
         guard downloads.accountId == accounts.currentAccountId,
-              let collection = downloads.collections.first(where: { $0.kind == .album && $0.itemId == album.id }) else { return false }
+            let collection = downloads.collections.first(where: { $0.kind == .album && $0.itemId == album.id })
+        else { return false }
         guard let detail else { return true }
         let ids = Set(collection.tracks.map(\.id))
         return !detail.tracks.isEmpty && detail.tracks.allSatisfy { ids.contains($0.id) }
     }
 
     var body: some View {
-        Button(isKept ? String(localized: "Remove Download") : String(localized: "Download Album"), systemImage: isKept ? "trash" : "arrow.down.circle") {
+        Button(
+            isKept ? String(localized: "Remove Download") : String(localized: "Download Album"),
+            systemImage: isKept ? "trash" : "arrow.down.circle"
+        ) {
             let remove = isKept
             let accountId = accounts.currentAccountId
             let connection = accounts.currentMusicConnection
             Task {
                 await downloads.activate(accountId: accountId, musicConnection: connection)
                 guard accounts.currentAccountId == accountId else { return }
-                if remove { await downloads.remove(albumId: album.id) }
-                else if let detail { await downloads.download(album: detail) }
-                else { await downloads.download(album: album) }
+                if remove {
+                    await downloads.remove(albumId: album.id)
+                } else if let detail {
+                    await downloads.download(album: detail)
+                } else {
+                    await downloads.download(album: album)
+                }
             }
         }
         // From a list the album's songs have to be asked for, which can't happen offline: the tap did nothing.
-        .disabled(accounts.currentAccountId == nil || (!isKept && detail == nil && OfflinePages.isOffline(accounts: accounts)))
+        .disabled(
+            accounts.currentAccountId == nil || (!isKept && detail == nil && OfflinePages.isOffline(accounts: accounts))
+        )
         .accessibilityLabel(isKept ? String(localized: "Remove Download") : String(localized: "Download Album"))
         if !isKept, detail != nil || !OfflinePages.isOffline(accounts: accounts) {
             DownloadQualityMenu(tracks: detail?.tracks.map(\.track)) { quality in
@@ -69,8 +81,11 @@ struct AlbumDownloadMenuItems: View {
                 Task {
                     await downloads.activate(accountId: accountId, musicConnection: connection)
                     guard accounts.currentAccountId == accountId else { return }
-                    if let detail { await downloads.download(album: detail, quality: quality) }
-                    else { await downloads.download(album: album, quality: quality) }
+                    if let detail {
+                        await downloads.download(album: detail, quality: quality)
+                    } else {
+                        await downloads.download(album: album, quality: quality)
+                    }
                 }
             }
         }

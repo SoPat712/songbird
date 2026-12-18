@@ -1,6 +1,6 @@
-import SongbirdModels
 import DesignSystem
 import ServerKit
+import SongbirdModels
 import SwiftUI
 
 struct QuickConnectView: View {
@@ -77,7 +77,9 @@ struct QuickConnectView: View {
                 .background(SongbirdColor.accent.opacity(0.09), in: .rect(cornerRadius: SongbirdRadius.cardLarge))
 
                 VStack(alignment: .leading, spacing: 14) {
-                    Step(number: 1, text: String(localized: "Open Jellyfin on a phone, computer or TV where you're signed in."))
+                    Step(
+                        number: 1,
+                        text: String(localized: "Open Jellyfin on a phone, computer or TV where you're signed in."))
                     Step(number: 2, text: String(localized: "Go to your profile, then Quick Connect."))
                     Step(number: 3, text: String(localized: "Enter this code. Songbird signs in by itself."))
                 }
@@ -113,7 +115,9 @@ struct QuickConnectView: View {
     }
 
     private var cancelButton: some View {
-        Button { dismiss() } label: {
+        Button {
+            dismiss()
+        } label: {
             Text("Cancel").fixedSize(horizontal: false, vertical: true)
         }
         .buttonStyle(.songbirdTinted)

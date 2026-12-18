@@ -87,9 +87,16 @@ private struct AlbumContextMenu: ViewModifier {
         guard !isLoading else { return }
         // Offline only the album's songs on this iPhone play, and the server isn't asked. Handled before the
         // connection is: opened offline the app has none, and Play did nothing.
-        if OfflinePages.isOffline(accounts: accounts), action == .play || action == .shuffle || action == .queue || action == .next {
-            let tracks = OnPhoneLibrary.shared.album(id: album.id, accountID: accounts.currentAccountId)?.tracks.map(\.track) ?? []
-            guard !tracks.isEmpty else { showsNotOnPhone = true; return }
+        if OfflinePages.isOffline(accounts: accounts),
+            action == .play || action == .shuffle || action == .queue || action == .next
+        {
+            let tracks =
+                OnPhoneLibrary.shared.album(id: album.id, accountID: accounts.currentAccountId)?.tracks.map(\.track)
+                ?? []
+            guard !tracks.isEmpty else {
+                showsNotOnPhone = true
+                return
+            }
             if action == .queue {
                 player.playLast(tracks)
                 QueueConfirmation.show(next: false)
@@ -138,8 +145,12 @@ private struct AlbumContextMenu: ViewModifier {
                         tracks, context: QueueContext(kind: .album, id: album.id, title: album.title),
                         shuffle: action == .shuffle
                     )
-                case .queue: player.playLast(tracks); QueueConfirmation.show(next: false)
-                case .next: player.playNext(tracks); QueueConfirmation.show(next: true)
+                case .queue:
+                    player.playLast(tracks)
+                    QueueConfirmation.show(next: false)
+                case .next:
+                    player.playNext(tracks)
+                    QueueConfirmation.show(next: true)
                 case .artist, .playlist: break
                 }
             } catch {
@@ -160,8 +171,10 @@ private struct AlbumContextMenu: ViewModifier {
             do {
                 guard let connection else { throw URLError(.notConnectedToInternet) }
                 try await connection.musicLibrary.setFavorite(isOn, itemId: album.id, kind: .album)
-                if let accountID { await KeptLibraryWrites.shared.forget(.album, itemId: album.id, accountId: accountID) }
-            } catch where KeptLibraryWrites.isUnreachable(error) && accountID != nil {
+                if let accountID {
+                    await KeptLibraryWrites.shared.forget(.album, itemId: album.id, accountId: accountID)
+                }
+            } catch  where KeptLibraryWrites.isUnreachable(error) && accountID != nil {
                 if let accountID {
                     await KeptLibraryWrites.shared.keep(.album, itemId: album.id, isOn: isOn, accountId: accountID)
                 }

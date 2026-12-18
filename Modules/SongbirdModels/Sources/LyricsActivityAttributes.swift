@@ -45,7 +45,8 @@ public enum LyricsActivityFiles {
     /// what was drawn, and what failed, to read after something looked wrong on the phone.
     public static func log(_ line: String, from origin: String) {
         guard let folder else { return }
-        let stamp = ISO8601DateFormatter.string(from: .now, timeZone: .current, formatOptions: [.withFullTime, .withFractionalSeconds])
+        let stamp = ISO8601DateFormatter.string(
+            from: .now, timeZone: .current, formatOptions: [.withFullTime, .withFractionalSeconds])
         guard let data = "\(stamp) \(origin) \(line)\n".data(using: .utf8) else { return }
         lock.lock()
         defer { lock.unlock() }

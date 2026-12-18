@@ -1,8 +1,8 @@
-import SongbirdModels
 import DesignSystem
 import PlaybackEngine
 import Player
 import ServerKit
+import SongbirdModels
 import SwiftUI
 
 enum OfflineDestination {
@@ -57,7 +57,8 @@ private struct OfflineContentModifier: ViewModifier {
             }
         }
         .task(id: source) {
-            await downloads.activate(accountId: accounts.currentAccountId, musicConnection: accounts.currentMusicConnection)
+            await downloads.activate(
+                accountId: accounts.currentAccountId, musicConnection: accounts.currentMusicConnection)
             if let accountID = accounts.currentAccountId, downloads.reachability.phase == .unknown {
                 downloads.useReachability(accounts.currentReachability, accountId: accountID)
             }
@@ -70,7 +71,8 @@ private struct OfflineContentModifier: ViewModifier {
         }
         .onChange(of: downloads.settings.offlineMode) {
             guard let accountID = accounts.currentAccountId, settledAccount == accountID,
-                  downloads.accountId == accountID else { return }
+                downloads.accountId == accountID
+            else { return }
             OfflineModeMemory.shared.remember(downloads.settings.offlineMode, for: accountID)
         }
         .onChange(of: downloads.isOffline) { pauseUnavailableSong() }
@@ -80,8 +82,10 @@ private struct OfflineContentModifier: ViewModifier {
     /// The page itself, which draws from what it saved while offline, with the notice above it. A phone on its
     /// side has no room for the notice; the server is still looked for by itself.
     private func savedPage(_ content: Content) -> some View {
-        let showsNotice = (isRetrying || OfflinePages.isOffline(accounts: accounts, downloads: downloads)) && !isPhoneLandscape
-        return content
+        let showsNotice =
+            (isRetrying || OfflinePages.isOffline(accounts: accounts, downloads: downloads)) && !isPhoneLandscape
+        return
+            content
             .safeAreaInset(edge: .top, spacing: 0) {
                 if showsNotice {
                     OfflineBanner(
@@ -133,7 +137,8 @@ private struct OfflineContentModifier: ViewModifier {
     }
 
     private var source: String {
-        (accounts.currentAccountId?.uuidString ?? "") + "|" + (accounts.currentMusicConnection?.baseURL.absoluteString ?? "")
+        (accounts.currentAccountId?.uuidString ?? "") + "|"
+            + (accounts.currentMusicConnection?.baseURL.absoluteString ?? "")
     }
 
     /// Whether the listener's own switch keeps the app offline, as far as is known this early in a launch. Then
@@ -149,7 +154,8 @@ private struct OfflineContentModifier: ViewModifier {
     private var showsOfflineContent: Bool {
         downloads.accountId == accounts.currentAccountId
             && (downloads.settings.offlineMode
-                || ((accounts.currentServerKind == .subsonic || accounts.currentReachability != .checking) && downloads.isOffline))
+                || ((accounts.currentServerKind == .subsonic || accounts.currentReachability != .checking)
+                    && downloads.isOffline))
     }
 
     private func retry() {
@@ -173,7 +179,8 @@ private struct OfflineContentModifier: ViewModifier {
     /// the server is looked for at once, with the notice saying so until it answers.
     private func turnOffOfflineMode() {
         guard let accountID = accounts.currentAccountId, downloads.accountId == accountID,
-              downloads.settings.offlineMode, !isRetrying else { return }
+            downloads.settings.offlineMode, !isRetrying
+        else { return }
         Task {
             var settings = downloads.settings
             settings.offlineMode = false
@@ -198,7 +205,8 @@ private struct OfflineContentModifier: ViewModifier {
     /// and the player waits for the connection by itself; pausing here left skipped songs sitting at 0:00.
     private func pauseUnavailableSong() {
         guard downloads.settings.offlineMode, downloads.accountId == accounts.currentAccountId,
-              let track = player.currentTrack, !player.playsWithoutConnection(track) else { return }
+            let track = player.currentTrack, !player.playsWithoutConnection(track)
+        else { return }
         if !(player.isPlaying && player.playOnFromThePhone()) { player.pause() }
     }
 }
@@ -220,7 +228,8 @@ struct OfflineBanner: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        let layout = dynamicTypeSize.isAccessibilitySize
+        let layout =
+            dynamicTypeSize.isAccessibilitySize
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
             : AnyLayout(HStackLayout(spacing: 12))
         layout {
@@ -253,7 +262,9 @@ struct OfflineBanner: View {
                 Button(action: retry) {
                     HStack(spacing: 5) {
                         Image(systemName: "arrow.clockwise")
-                            .symbolEffect(.rotate.clockwise.byLayer, options: .repeat(.continuous), isActive: isRetrying && !reduceMotion)
+                            .symbolEffect(
+                                .rotate.clockwise.byLayer, options: .repeat(.continuous),
+                                isActive: isRetrying && !reduceMotion)
                         Text("Try Again")
                     }
                     // With Reduce Motion nothing turns, so the button dims while it checks.

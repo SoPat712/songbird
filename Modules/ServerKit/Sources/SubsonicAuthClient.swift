@@ -25,16 +25,21 @@ public struct SubsonicAuthClient: ServerAuthenticating {
     /// Verifies a native signed ping before returning credentials for secure account storage.
     public func signIn(at address: URL, username: String, password: String) async throws -> SignInResult {
         let connection = try await authenticate(at: address, username: username, credentials: .password(password))
-        let summary = try await SubsonicServerProbe(transport: transport).summary(at: address, securityPolicy: securityPolicy)
+        let summary = try await SubsonicServerProbe(transport: transport).summary(
+            at: address, securityPolicy: securityPolicy)
         return SignInResult(
             serverId: summary.id, userId: connection.username, userName: connection.username,
             accessToken: try StoredSubsonicCredentials.encode(.password(password))
         )
     }
 
-    func authenticate(at address: URL, username: String, credentials: SubsonicCredentials) async throws -> SubsonicConnection {
+    func authenticate(
+        at address: URL, username: String, credentials: SubsonicCredentials
+    ) async throws -> SubsonicConnection {
         try securityPolicy.validate(address)
-        guard address.user == nil, address.password == nil, !username.isEmpty else { throw ServerError.wrongCredentials }
+        guard address.user == nil, address.password == nil, !username.isEmpty else {
+            throw ServerError.wrongCredentials
+        }
         let underlying = transport ?? SubsonicSessionTransport(session: .api, securityPolicy: securityPolicy)
         let connection = SubsonicConnection(
             baseURL: address, username: username, credentials: credentials, securityPolicy: securityPolicy,
@@ -77,10 +82,11 @@ enum StoredSubsonicCredentials {
         var bytes = Array(SHA256.hash(data: Data(namespace.utf8)).prefix(16))
         bytes[6] = (bytes[6] & 0x0f) | 0x50
         bytes[8] = (bytes[8] & 0x3f) | 0x80
-        return UUID(uuid: (
-            bytes[0], bytes[1], bytes[2], bytes[3], bytes[4], bytes[5], bytes[6], bytes[7],
-            bytes[8], bytes[9], bytes[10], bytes[11], bytes[12], bytes[13], bytes[14], bytes[15]
-        ))
+        return UUID(
+            uuid: (
+                bytes[0], bytes[1], bytes[2], bytes[3], bytes[4], bytes[5], bytes[6], bytes[7],
+                bytes[8], bytes[9], bytes[10], bytes[11], bytes[12], bytes[13], bytes[14], bytes[15]
+            ))
     }
 
     static func encode(_ credentials: SubsonicCredentials) throws -> String {
@@ -94,7 +100,8 @@ enum StoredSubsonicCredentials {
 
     static func decode(_ token: String?) -> SubsonicCredentials? {
         guard let token, token.hasPrefix(prefix), let data = Data(base64Encoded: String(token.dropFirst(prefix.count))),
-              let payload = try? JSONDecoder().decode(Payload.self, from: data), payload.version == 1 else { return nil }
+            let payload = try? JSONDecoder().decode(Payload.self, from: data), payload.version == 1
+        else { return nil }
         switch payload.kind {
         case "password": return .password(payload.secret)
         case "apiKey": return payload.secret.isEmpty ? nil : .apiKey(payload.secret)
@@ -119,11 +126,12 @@ struct AccountSubsonicTransport: HTTPTransport {
             throw URLError(.badServerResponse)
         }
         guard var root = try? JSONSerialization.jsonObject(with: result.0) as? [String: Any],
-              var response = root["subsonic-response"] as? [String: Any],
-              let failure = response["error"] as? [String: Any] else { return result }
+            var response = root["subsonic-response"] as? [String: Any],
+            let failure = response["error"] as? [String: Any]
+        else { return result }
         response["error"] = [
             "code": failure["code"] ?? 0,
-            "message": "The server could not complete this request."
+            "message": "The server could not complete this request.",
         ]
         root["subsonic-response"] = response
         return ((try? JSONSerialization.data(withJSONObject: root)) ?? result.0, result.1)

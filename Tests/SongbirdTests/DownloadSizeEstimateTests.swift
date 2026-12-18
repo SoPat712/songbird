@@ -1,8 +1,9 @@
 import Foundation
-@testable import Player
 import ServerKit
 import SongbirdModels
 import Testing
+
+@testable import Player
 
 struct DownloadSizeEstimateTests {
     private func song(_ id: String, minutes: Double?, bitrate: Int? = nil) -> PlayableTrack {
@@ -26,8 +27,9 @@ struct DownloadSizeEstimateTests {
         #expect(DownloadSizeEstimate.assumedOriginalBitrate == 900_000)
         #expect(DownloadSizeEstimate.estimate(for: [unknown], quality: .original).bytes == 33_750_000)
         #expect(DownloadSizeEstimate.estimate(for: [zero], quality: .original).bytes == 33_750_000)
-        #expect(DownloadSizeEstimate.estimate(for: [known, unknown, zero], quality: .original)
-            == DownloadSizeEstimate(bytes: 79_500_000))
+        #expect(
+            DownloadSizeEstimate.estimate(for: [known, unknown, zero], quality: .original)
+                == DownloadSizeEstimate(bytes: 79_500_000))
     }
 
     @Test func songsWithoutALengthAreLeftOutAndCounted() {
@@ -36,8 +38,9 @@ struct DownloadSizeEstimateTests {
             // The same song twice in a playlist is one file.
             song("timed", minutes: 3),
         ]
-        #expect(DownloadSizeEstimate.estimate(for: songs, quality: .small)
-            == DownloadSizeEstimate(bytes: 2_160_000, uncountedTracks: 2))
+        #expect(
+            DownloadSizeEstimate.estimate(for: songs, quality: .small)
+                == DownloadSizeEstimate(bytes: 2_160_000, uncountedTracks: 2))
         #expect(DownloadSizeEstimate.estimate(for: [], quality: .original) == DownloadSizeEstimate(bytes: 0))
         #expect(DownloadSizeEstimate.byteCount(duration: .infinity, bitrate: 96_000) == 0)
         #expect(DownloadSizeEstimate.byteCount(duration: 60, bitrate: 0) == 0)
@@ -48,10 +51,14 @@ struct DownloadSizeEstimateTests {
         let library = AllstarrLibrarySize(
             tracks: 12_000, durationMs: 2_880_000_000, bytes: 310_000_000_000, sizedTracks: 11_990
         )
-        #expect(DownloadSizeEstimate.estimate(for: library, quality: .original)
-            == DownloadSizeEstimate(bytes: 310_000_000_000, uncountedTracks: 10))
-        #expect(DownloadSizeEstimate.estimate(for: library, quality: .high) == DownloadSizeEstimate(bytes: 92_160_000_000))
-        #expect(DownloadSizeEstimate.estimate(for: library, quality: .smallest) == DownloadSizeEstimate(bytes: 23_040_000_000))
+        #expect(
+            DownloadSizeEstimate.estimate(for: library, quality: .original)
+                == DownloadSizeEstimate(bytes: 310_000_000_000, uncountedTracks: 10))
+        #expect(
+            DownloadSizeEstimate.estimate(for: library, quality: .high) == DownloadSizeEstimate(bytes: 92_160_000_000))
+        #expect(
+            DownloadSizeEstimate.estimate(for: library, quality: .smallest)
+                == DownloadSizeEstimate(bytes: 23_040_000_000))
     }
 
     /// Under each quality in Downloads settings: about what one song takes.
@@ -59,7 +66,8 @@ struct DownloadSizeEstimateTests {
         // 100 songs in 400 minutes: four minutes a song. 3 GB over the 100 files that have a size: 30 MB a file.
         let library = AllstarrLibrarySize(tracks: 100, durationMs: 400 * 60_000, bytes: 3_000_000_000, sizedTracks: 100)
         let high = try #require(DownloadQuality.high.bitrate(for: nil))
-        #expect(DownloadSizeEstimate.perSong(quality: .high, capabilities: nil, library: library) == Int64(240 * high / 8))
+        #expect(
+            DownloadSizeEstimate.perSong(quality: .high, capabilities: nil, library: library) == Int64(240 * high / 8))
         #expect(DownloadSizeEstimate.perSong(quality: .original, capabilities: nil, library: library) == 30_000_000)
         // No file sizes: a song of the library's length at the bitrate assumed for an original.
         let unsized = AllstarrLibrarySize(tracks: 100, durationMs: 400 * 60_000, bytes: 0, sizedTracks: 0)

@@ -1,9 +1,10 @@
-import SongbirdModels
 import Foundation
 import Observation
-@testable import ServerKit
+import SongbirdModels
 import Synchronization
 import Testing
+
+@testable import ServerKit
 
 @MainActor
 @Suite(.patientLimit)
@@ -13,8 +14,14 @@ struct ItemFactsObservationTests {
         let store = ItemFactsStore(service: service(transport))
         store.request(["first", "second"])
         try await waitUntil { store.facts(for: "first") != nil && store.facts(for: "second") != nil }
-        let first = observe { _ = store.facts(for: "first"); _ = store.isFavorite(for: "first") }
-        let second = observe { _ = store.facts(for: "second"); _ = store.isFavorite(for: "second") }
+        let first = observe {
+            _ = store.facts(for: "first")
+            _ = store.isFavorite(for: "first")
+        }
+        let second = observe {
+            _ = store.facts(for: "second")
+            _ = store.isFavorite(for: "second")
+        }
 
         store.setFavorite(false, for: "first")
         #expect(store.isFavorite(for: "first") == false)
@@ -232,13 +239,16 @@ private actor ObservedFactsState {
         waiters.removeAll { $0.0 <= ids.count }
         for (_, waiter) in ready { waiter.resume() }
         await gate?.wait()
-        return .tracks(requested.map { id in
-            AllstarrTestServer.track(id, [
-                "isExternal": true, "saved": true, "explicit": false,
-                "provider": ["id": "orbit", "name": "Orbit", "iconUrl": "/providers/orbit/icon"],
-                "keep": ["state": keep, "progress": NSNull()],
-            ])
-        })
+        return .tracks(
+            requested.map { id in
+                AllstarrTestServer.track(
+                    id,
+                    [
+                        "isExternal": true, "saved": true, "explicit": false,
+                        "provider": ["id": "orbit", "name": "Orbit", "iconUrl": "/providers/orbit/icon"],
+                        "keep": ["state": keep, "progress": NSNull()],
+                    ])
+            })
     }
 }
 

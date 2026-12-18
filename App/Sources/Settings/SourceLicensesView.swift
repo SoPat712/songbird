@@ -9,7 +9,10 @@ struct SourceLicensesView: View {
                 BrowseContentTitle(title: String(localized: "Source code & licenses"))
                 SettingsSection(
                     title: String(localized: "Songbird"),
-                    footer: String(localized: "Songbird is licensed under AGPL-3.0 with an app-store exception. The exception permits app-store distribution when the corresponding source is publicly available and no restrictions are added beyond the store’s own.")
+                    footer: String(
+                        localized:
+                            "Songbird is licensed under AGPL-3.0 with an app-store exception. The exception permits app-store distribution when the corresponding source is publicly available and no restrictions are added beyond the store’s own."
+                    )
                 ) {
                     Link(destination: URL(string: "https://github.com/SoPat712/songbird")!) {
                         SettingsValueRow(
@@ -140,11 +143,13 @@ private enum SongbirdLicenseDocument: Sendable {
         await Task.detached { () -> String? in
             let directories: [String?] = ["Licenses", "Resources/Licenses", nil]
             for directory in directories {
-                guard let url = bundle.url(
-                    forResource: resourceName,
-                    withExtension: resourceExtension,
-                    subdirectory: directory
-                ), let text = try? String(contentsOf: url, encoding: .utf8) else {
+                guard
+                    let url = bundle.url(
+                        forResource: resourceName,
+                        withExtension: resourceExtension,
+                        subdirectory: directory
+                    ), let text = try? String(contentsOf: url, encoding: .utf8)
+                else {
                     continue
                 }
                 return text
@@ -176,11 +181,13 @@ private struct SongbirdLicenseDocumentView: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(16)
                 } else {
-                    Text("This license text could not be loaded. You can also read it in Songbird’s source code repository.")
-                        .font(.body)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(16)
+                    Text(
+                        "This license text could not be loaded. You can also read it in Songbird’s source code repository."
+                    )
+                    .font(.body)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(16)
                 }
             }
         }

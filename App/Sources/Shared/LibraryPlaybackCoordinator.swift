@@ -1,9 +1,9 @@
-import SongbirdModels
 import Foundation
 import Observation
 import PlaybackEngine
 import Player
 import ServerKit
+import SongbirdModels
 
 /// Finishes paging a playing library queue independently of the screen that started it.
 @MainActor
@@ -57,7 +57,8 @@ final class LibraryPlaybackCoordinator {
                         offset = loadedRange.upperBound
                         continue
                     }
-                    let limit = loadedRange.map { offset < $0.lowerBound ? min(200, $0.lowerBound - offset) : 200 } ?? 200
+                    let limit =
+                        loadedRange.map { offset < $0.lowerBound ? min(200, $0.lowerBound - offset) : 200 } ?? 200
                     let entries: [(id: String, track: PlayableTrack)]
                     let pageTotal: Int
                     if let playlistID {
@@ -65,11 +66,12 @@ final class LibraryPlaybackCoordinator {
                         entries = page.entries.map { ($0.id, $0.song.track) }
                         pageTotal = page.total
                     } else {
-                        let page = if let artistID {
-                            try await library.artistSongs(id: artistID, startIndex: offset, limit: limit)
-                        } else {
-                            try await library.songs(sort: sort, startIndex: offset, limit: limit)
-                        }
+                        let page =
+                            if let artistID {
+                                try await library.artistSongs(id: artistID, startIndex: offset, limit: limit)
+                            } else {
+                                try await library.songs(sort: sort, startIndex: offset, limit: limit)
+                            }
                         entries = page.songs.map { ($0.id, $0.track) }
                         pageTotal = page.total
                     }
@@ -88,7 +90,8 @@ final class LibraryPlaybackCoordinator {
                 }
             } catch {
                 guard !Task.isCancelled,
-                      self?.isCurrent(request, accounts: accounts, player: player) == true else { return }
+                    self?.isCurrent(request, accounts: accounts, player: player) == true
+                else { return }
                 onFailure()
             }
         }

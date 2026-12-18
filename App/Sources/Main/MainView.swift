@@ -1,8 +1,8 @@
-import SongbirdModels
 import DesignSystem
 import PlaybackEngine
 import Player
 import ServerKit
+import SongbirdModels
 import SwiftUI
 import UIKit
 
@@ -64,8 +64,10 @@ struct MainView: View {
         let _ = NowPlayingDebugChanges.isOn ? Self._printChanges() : ()
         #endif
         tabsWithPlayer
-            .widgetDeepLinks(home: homeRouter, library: libraryRouter, search: searchRouter,
-                             selectedTab: selectedTab, showsNowPlaying: $showsNowPlaying)
+            .widgetDeepLinks(
+                home: homeRouter, library: libraryRouter, search: searchRouter,
+                selectedTab: selectedTab, showsNowPlaying: $showsNowPlaying
+            )
             // Inside `.environment(itemFacts)`, so they see the song facts: outside it they read none, so the lock
             // screen's love button always thought the song wasn't loved and Up next's facts never prefetched.
             .modifier(RemoteLoveSync())
@@ -78,10 +80,12 @@ struct MainView: View {
             .environment(subsonicLyricsLoader)
             .environment(playbackCoordinator)
             // Its own modifier, so only it reads the lyrics, their request and the lyrics clock.
-            .modifier(PlayingLyricsLoading(
-                itemFacts: itemFacts, lyricsPrefetcher: lyricsPrefetcher, lyricsLoader: lyricsLoader,
-                subsonicLyricsLoader: subsonicLyricsLoader
-            ))
+            .modifier(
+                PlayingLyricsLoading(
+                    itemFacts: itemFacts, lyricsPrefetcher: lyricsPrefetcher, lyricsLoader: lyricsLoader,
+                    subsonicLyricsLoader: subsonicLyricsLoader
+                )
+            )
             .onAppear {
                 WatchBridge.current?.share(lyrics: lyricsLoader, subsonicLyrics: subsonicLyricsLoader, facts: itemFacts)
                 // The Lock Screen's lyric reads the same lyrics, for the playing song only.
@@ -103,13 +107,17 @@ struct MainView: View {
             .modifier(LyricsPrefetchSync(itemFacts: itemFacts, prefetcher: lyricsPrefetcher))
             .modifier(KeptWritesSync(itemFacts: itemFacts))
             // Its own view, so only it reads the added songs' library ids.
-            .background { LibraryCopySwap(itemFacts: itemFacts, player: player) { selectedDestination = .tab(.search) } }
+            .background {
+                LibraryCopySwap(itemFacts: itemFacts, player: player) { selectedDestination = .tab(.search) }
+            }
             .onAppear { SongbirdIntentRuntime.shared.itemFacts = itemFacts }
-            .onChange(of: ItemFactsConnectionID(
-                accountId: accounts.currentAccountId,
-                connection: accounts.currentConnection,
-                capabilities: accounts.currentCapabilities
-            ), initial: true) {
+            .onChange(
+                of: ItemFactsConnectionID(
+                    accountId: accounts.currentAccountId,
+                    connection: accounts.currentConnection,
+                    capabilities: accounts.currentCapabilities
+                ), initial: true
+            ) {
                 itemFacts.use(
                     accountId: accounts.currentAccountId,
                     connection: accounts.currentConnection,
@@ -147,7 +155,8 @@ struct MainView: View {
                         compactLibraryRoot = .section(page.selection)
                         libraryRouter.path.removeFirst()
                     } else if case .playlist(let id) = compactLibraryRoot,
-                              let playlist = libraryRouter.path.first?.base as? PlaylistSummary, playlist.id == id {
+                        let playlist = libraryRouter.path.first?.base as? PlaylistSummary, playlist.id == id
+                    {
                         libraryRouter.path.removeFirst()
                     }
                     if case .playlist(let id) = compactLibraryRoot, !pins.playlists.contains(where: { $0.id == id }) {
@@ -182,16 +191,21 @@ struct MainView: View {
             }
             .modifier(PinPrompts(pins: pins))
             .additionNotice(itemFacts.additionUpdate, playback: player.playbackNotice)
-            .modifier(NowPlayingPresenceEffects(
-                isPresented: $showsNowPlaying, otherwiseBlocksPrompt: showsYou || playbackError != nil
-            ) { presented in
-                NowPlayingClosing.hasBegun = !presented
-                if !presented { opensNowPlayingInLyrics = false } else { playbackError = nil }
-            })
-            .alert(playbackErrorTitle, isPresented: Binding(
-                get: { playbackError != nil },
-                set: { if !$0 { playbackError = nil } }
-            )) {
+            .modifier(
+                NowPlayingPresenceEffects(
+                    isPresented: $showsNowPlaying, otherwiseBlocksPrompt: showsYou || playbackError != nil
+                ) { presented in
+                    NowPlayingClosing.hasBegun = !presented
+                    if !presented { opensNowPlayingInLyrics = false } else { playbackError = nil }
+                }
+            )
+            .alert(
+                playbackErrorTitle,
+                isPresented: Binding(
+                    get: { playbackError != nil },
+                    set: { if !$0 { playbackError = nil } }
+                )
+            ) {
                 Button("OK", role: .cancel) { playbackError = nil }
             } message: {
                 Text(playbackError ?? "")
@@ -200,245 +214,252 @@ struct MainView: View {
             .environment(\.usesTabletLayout, usesTabletLayout)
             .environment(\.isPadDevice, isPadDevice)
             #if DEBUG
-            // `-SongbirdDebugTabs`: switches from Home to Search and back four times, to time building Search the first
-            // time against switching to it once it exists. Needs no song and no server.
-            .task {
-                guard ProcessInfo.processInfo.arguments.contains("-SongbirdDebugTabs") else { return }
-                func pause(_ seconds: Double) async { try? await Task.sleep(for: .milliseconds(Int(seconds * 1000))) }
-                DebugHitchProbe.startIfRequested()
-                await pause(4)
-                for round in 1...4 {
-                    DebugHitchProbe.mark("search \(round)")
-                    selectedDestination = .tab(.search)
-                    await pause(1.5)
-                    DebugHitchProbe.mark("home \(round)")
-                    selectedDestination = .tab(.home)
-                    await pause(1.5)
+        // `-SongbirdDebugTabs`: switches from Home to Search and back four times, to time building Search the first
+        // time against switching to it once it exists. Needs no song and no server.
+        .task {
+            guard ProcessInfo.processInfo.arguments.contains("-SongbirdDebugTabs") else { return }
+            func pause(_ seconds: Double) async { try? await Task.sleep(for: .milliseconds(Int(seconds * 1000))) }
+            DebugHitchProbe.startIfRequested()
+            await pause(4)
+            for round in 1...4 {
+                DebugHitchProbe.mark("search \(round)")
+                selectedDestination = .tab(.search)
+                await pause(1.5)
+                DebugHitchProbe.mark("home \(round)")
+                selectedDestination = .tab(.home)
+                await pause(1.5)
+            }
+            DebugHitchProbe.mark("done")
+        }
+        // `-SongbirdDebugOpenLyrics`: resumes the restored song and opens it in lyrics, for hands-free device traces.
+        // `-SongbirdDebugTour`: Now Playing's own tour (see NowPlayingView), then closing it and opening a
+        // playlist and an album, for hands-free device traces.
+        .task {
+            guard ProcessInfo.processInfo.arguments.contains("-SongbirdDebugTour") else { return }
+            func pause(_ seconds: Double) async { try? await Task.sleep(for: .milliseconds(Int(seconds * 1000))) }
+            for _ in 0..<40 where player.currentTrack == nil { await pause(0.25) }
+            // Now Playing's part needs only the restored song, so it also runs while the server isn't answering.
+            guard player.currentTrack != nil else { return }
+            DebugHitchProbe.startIfRequested()
+            player.resume()
+            // `-SongbirdDebugOpenClose`: only opens and closes Now Playing, eight times, to time building it.
+            if ProcessInfo.processInfo.arguments.contains("-SongbirdDebugOpenClose") {
+                await pause(2)
+                for _ in 0..<8 {
+                    DebugHitchProbe.mark("open")
+                    showsNowPlaying = true
+                    await pause(1.4)
+                    DebugHitchProbe.mark("close")
+                    showsNowPlaying = false
+                    await pause(1.4)
                 }
                 DebugHitchProbe.mark("done")
+                return
             }
-            // `-SongbirdDebugOpenLyrics`: resumes the restored song and opens it in lyrics, for hands-free device traces.
-            // `-SongbirdDebugTour`: Now Playing's own tour (see NowPlayingView), then closing it and opening a
-            // playlist and an album, for hands-free device traces.
-            .task {
-                guard ProcessInfo.processInfo.arguments.contains("-SongbirdDebugTour") else { return }
-                func pause(_ seconds: Double) async { try? await Task.sleep(for: .milliseconds(Int(seconds * 1000))) }
-                for _ in 0..<40 where player.currentTrack == nil { await pause(0.25) }
-                // Now Playing's part needs only the restored song, so it also runs while the server isn't answering.
-                guard player.currentTrack != nil else { return }
-                DebugHitchProbe.startIfRequested()
-                player.resume()
-                // `-SongbirdDebugOpenClose`: only opens and closes Now Playing, eight times, to time building it.
-                if ProcessInfo.processInfo.arguments.contains("-SongbirdDebugOpenClose") {
-                    await pause(2)
-                    for _ in 0..<8 {
-                        DebugHitchProbe.mark("open")
-                        showsNowPlaying = true
-                        await pause(1.4)
-                        DebugHitchProbe.mark("close")
-                        showsNowPlaying = false
-                        await pause(1.4)
-                    }
-                    DebugHitchProbe.mark("done")
-                    return
-                }
-                DebugHitchProbe.mark("opening Now Playing")
-                showsNowPlaying = true
-                // The stress variant: Now Playing's own part (about 52 s), then the app around it.
-                if ProcessInfo.processInfo.arguments.contains("-SongbirdDebugStress") {
-                    await pause(54)
-                    DebugHitchProbe.mark("closing Now Playing")
-                    showsNowPlaying = false
-                    await pause(1.5)
-                    DebugHitchProbe.mark("Now Playing open and close")
-                    for _ in 0..<4 {
-                        showsNowPlaying = true
-                        await pause(0.9)
-                        showsNowPlaying = false
-                        await pause(0.9)
-                    }
-                    DebugHitchProbe.mark("tab switches")
-                    for tab in [BrowseTab.library, .search, .home, .library, .home, .search, .home] {
-                        selectedDestination = .tab(tab)
-                        await pause(0.5)
-                    }
-                    guard let connection = accounts.currentMusicConnection else {
-                        DebugHitchProbe.mark("stress done (offline: no pages)")
-                        return
-                    }
-                    let library = connection.musicLibrary
-                    selectedDestination = .tab(.library)
-                    await pause(1)
-                    DebugHitchProbe.mark("opening playlists")
-                    for playlist in ((try? await library.playlists()) ?? []).prefix(3) {
-                        libraryRouter.show(playlist)
-                        await pause(1.6)
-                        libraryRouter.path = []
-                        await pause(0.8)
-                    }
-                    DebugHitchProbe.mark("opening albums")
-                    for album in (try? await library.albums(startIndex: 0, limit: 3).albums) ?? [] {
-                        libraryRouter.show(album)
-                        await pause(1.6)
-                        libraryRouter.path = []
-                        await pause(0.8)
-                    }
-                    DebugHitchProbe.mark("opening artists")
-                    for artist in (try? await library.artists(startIndex: 0, limit: 2).artists) ?? [] {
-                        libraryRouter.show(artist)
-                        await pause(1.6)
-                        libraryRouter.path = []
-                        await pause(0.8)
-                    }
-                    DebugHitchProbe.mark("Songs list")
-                    libraryRouter.show(LibraryChipPage(selection: .songs))
-                    await pause(2.5)
-                    libraryRouter.path = []
-                    await pause(1)
-                    selectedDestination = .tab(.home)
-                    await pause(1.5)
-                    DebugHitchProbe.mark("stress done")
-                    return
-                }
-                // The mode-cycle variant runs 18 switches and 16 rapid toggles (about 37 s) and ends there.
-                if ProcessInfo.processInfo.arguments.contains("-SongbirdDebugModeCycle") {
-                    await pause(40)
-                    DebugHitchProbe.mark("done")
-                    return
-                }
-                await pause(36)
+            DebugHitchProbe.mark("opening Now Playing")
+            showsNowPlaying = true
+            // The stress variant: Now Playing's own part (about 52 s), then the app around it.
+            if ProcessInfo.processInfo.arguments.contains("-SongbirdDebugStress") {
+                await pause(54)
                 DebugHitchProbe.mark("closing Now Playing")
                 showsNowPlaying = false
-                await pause(2)
+                await pause(1.5)
+                DebugHitchProbe.mark("Now Playing open and close")
+                for _ in 0..<4 {
+                    showsNowPlaying = true
+                    await pause(0.9)
+                    showsNowPlaying = false
+                    await pause(0.9)
+                }
+                DebugHitchProbe.mark("tab switches")
+                for tab in [BrowseTab.library, .search, .home, .library, .home, .search, .home] {
+                    selectedDestination = .tab(tab)
+                    await pause(0.5)
+                }
                 guard let connection = accounts.currentMusicConnection else {
-                    DebugHitchProbe.mark("done (offline: no pages)")
+                    DebugHitchProbe.mark("stress done (offline: no pages)")
                     return
                 }
                 let library = connection.musicLibrary
-                DebugHitchProbe.mark("Library tab")
                 selectedDestination = .tab(.library)
-                await pause(2)
-                if let playlist = try? await library.playlists().first {
-                    DebugHitchProbe.mark("opening a playlist")
+                await pause(1)
+                DebugHitchProbe.mark("opening playlists")
+                for playlist in ((try? await library.playlists()) ?? []).prefix(3) {
                     libraryRouter.show(playlist)
-                    await pause(4)
-                    DebugHitchProbe.mark("closing the playlist")
+                    await pause(1.6)
                     libraryRouter.path = []
-                    await pause(2)
+                    await pause(0.8)
                 }
-                if let album = try? await library.albums(startIndex: 0, limit: 1).albums.first {
-                    DebugHitchProbe.mark("opening an album")
+                DebugHitchProbe.mark("opening albums")
+                for album in (try? await library.albums(startIndex: 0, limit: 3).albums) ?? [] {
                     libraryRouter.show(album)
-                    await pause(4)
-                    DebugHitchProbe.mark("closing the album")
+                    await pause(1.6)
                     libraryRouter.path = []
-                    await pause(2)
+                    await pause(0.8)
                 }
-                DebugHitchProbe.mark("Search tab")
-                selectedDestination = .tab(.search)
-                await pause(2)
-                DebugHitchProbe.mark("For You tab")
-                selectedDestination = .tab(.forYou)
-                await pause(3)
-                DebugHitchProbe.mark("Home tab")
+                DebugHitchProbe.mark("opening artists")
+                for artist in (try? await library.artists(startIndex: 0, limit: 2).artists) ?? [] {
+                    libraryRouter.show(artist)
+                    await pause(1.6)
+                    libraryRouter.path = []
+                    await pause(0.8)
+                }
+                DebugHitchProbe.mark("Songs list")
+                libraryRouter.show(LibraryChipPage(selection: .songs))
+                await pause(2.5)
+                libraryRouter.path = []
+                await pause(1)
                 selectedDestination = .tab(.home)
-                await pause(3)
-                DebugHitchProbe.mark("tour done")
+                await pause(1.5)
+                DebugHitchProbe.mark("stress done")
+                return
             }
-            .task {
-                // `-SongbirdDebugHeartAfter <seconds>`: that long after launch the playing song is hearted as its star
-                // does, or unhearted with `-SongbirdDebugHeartOff`. For hearts made with no server.
-                let arguments = ProcessInfo.processInfo.arguments
-                guard let flag = arguments.firstIndex(of: "-SongbirdDebugHeartAfter"), arguments.indices.contains(flag + 1),
-                      let seconds = TimeInterval(arguments[flag + 1]) else { return }
-                try? await Task.sleep(for: .seconds(seconds))
-                guard let track = player.currentTrack, let accountId = accounts.currentAccountId else {
-                    DebugProbeLine.write("HEARTPROBE nothing is playing")
-                    return
-                }
-                let favorite = !arguments.contains("-SongbirdDebugHeartOff")
-                let source = LibrarySourceID(accountID: accountId, musicConnection: accounts.currentMusicConnection)
-                do {
-                    try await SongFavorites.setFavorite(
-                        favorite, for: track, source: source, accounts: accounts, factsStore: itemFacts
-                    )
-                    let kept = await KeptLibraryWrites.shared.kept(.song, itemId: track.id, accountId: accountId)
-                    DebugProbeLine.write("HEARTPROBE \(track.id) heart \(favorite): shown \(itemFacts.isFavorite(for: track.id) == favorite), \(kept == nil ? "sent to the server" : "kept for later")")
-                } catch {
-                    DebugProbeLine.write("HEARTPROBE failed: \(error)")
-                }
+            // The mode-cycle variant runs 18 switches and 16 rapid toggles (about 37 s) and ends there.
+            if ProcessInfo.processInfo.arguments.contains("-SongbirdDebugModeCycle") {
+                await pause(40)
+                DebugHitchProbe.mark("done")
+                return
             }
-            .task {
-                guard ProcessInfo.processInfo.arguments.contains("-SongbirdDebugOpenLyrics") else { return }
-                for _ in 0..<40 where player.currentTrack == nil {
-                    try? await Task.sleep(for: .milliseconds(250))
-                }
-                guard player.currentTrack != nil else { return }
-                DebugHitchProbe.startIfRequested()
-                player.resume()
-                // `-SongbirdDebugStartAt <seconds>`: starts there, so a probe never runs into the song's end.
-                let arguments = ProcessInfo.processInfo.arguments
-                if let flag = arguments.firstIndex(of: "-SongbirdDebugStartAt"), arguments.indices.contains(flag + 1),
-                   let start = TimeInterval(arguments[flag + 1]) {
-                    player.seek(to: start)
-                }
-                opensNowPlayingInLyrics = true
-                showsNowPlaying = true
-                DebugHitchProbe.mark("lyrics")
-                // `-SongbirdDebugKaraokeOn`: karaoke (vocals removed) once its model is ready, for phone traces with
-                // `-SongbirdDebugKaraokeTrace -SongbirdDebugLyricJumps -SongbirdDebugSilent`.
-                guard ProcessInfo.processInfo.arguments.contains("-SongbirdDebugKaraokeOn") else { return }
-                player.warmUpKaraokeModel()
-                for _ in 0..<240 where player.karaokeModelState != .ready {
-                    try? await Task.sleep(for: .milliseconds(250))
-                }
-                guard player.karaokeModelState == .ready else { return }
-                player.karaoke = KaraokeSettings(vocals: 0)
+            await pause(36)
+            DebugHitchProbe.mark("closing Now Playing")
+            showsNowPlaying = false
+            await pause(2)
+            guard let connection = accounts.currentMusicConnection else {
+                DebugHitchProbe.mark("done (offline: no pages)")
+                return
             }
-            // What the player does after a lyric jump's seek, lined up with the late frames. Its own view, so only it
-            // reads the player's status and clock; hitch runs only.
-            .background {
-                if DebugHitchProbe.isRequested { DebugPlayerEvents(player: player) }
+            let library = connection.musicLibrary
+            DebugHitchProbe.mark("Library tab")
+            selectedDestination = .tab(.library)
+            await pause(2)
+            if let playlist = try? await library.playlists().first {
+                DebugHitchProbe.mark("opening a playlist")
+                libraryRouter.show(playlist)
+                await pause(4)
+                DebugHitchProbe.mark("closing the playlist")
+                libraryRouter.path = []
+                await pause(2)
             }
-            // The stall log's idea of where the listener is (`StallRecorder`), read in a view of its own.
-            .background {
-                StallContextWatcher(
-                    player: player, tab: selectedDestination.stallName,
-                    routers: [homeRouter, libraryRouter, searchRouter, forYouRouter], showsNowPlaying: showsNowPlaying
+            if let album = try? await library.albums(startIndex: 0, limit: 1).albums.first {
+                DebugHitchProbe.mark("opening an album")
+                libraryRouter.show(album)
+                await pause(4)
+                DebugHitchProbe.mark("closing the album")
+                libraryRouter.path = []
+                await pause(2)
+            }
+            DebugHitchProbe.mark("Search tab")
+            selectedDestination = .tab(.search)
+            await pause(2)
+            DebugHitchProbe.mark("For You tab")
+            selectedDestination = .tab(.forYou)
+            await pause(3)
+            DebugHitchProbe.mark("Home tab")
+            selectedDestination = .tab(.home)
+            await pause(3)
+            DebugHitchProbe.mark("tour done")
+        }
+        .task {
+            // `-SongbirdDebugHeartAfter <seconds>`: that long after launch the playing song is hearted as its star
+            // does, or unhearted with `-SongbirdDebugHeartOff`. For hearts made with no server.
+            let arguments = ProcessInfo.processInfo.arguments
+            guard let flag = arguments.firstIndex(of: "-SongbirdDebugHeartAfter"), arguments.indices.contains(flag + 1),
+                let seconds = TimeInterval(arguments[flag + 1])
+            else { return }
+            try? await Task.sleep(for: .seconds(seconds))
+            guard let track = player.currentTrack, let accountId = accounts.currentAccountId else {
+                DebugProbeLine.write("HEARTPROBE nothing is playing")
+                return
+            }
+            let favorite = !arguments.contains("-SongbirdDebugHeartOff")
+            let source = LibrarySourceID(accountID: accountId, musicConnection: accounts.currentMusicConnection)
+            do {
+                try await SongFavorites.setFavorite(
+                    favorite, for: track, source: source, accounts: accounts, factsStore: itemFacts
                 )
+                let kept = await KeptLibraryWrites.shared.kept(.song, itemId: track.id, accountId: accountId)
+                DebugProbeLine.write(
+                    "HEARTPROBE \(track.id) heart \(favorite): shown \(itemFacts.isFavorite(for: track.id) == favorite), \(kept == nil ? "sent to the server" : "kept for later")"
+                )
+            } catch {
+                DebugProbeLine.write("HEARTPROBE failed: \(error)")
             }
-            .task {
-                await UITestSupport.openRoute(
-                    accounts: accounts, player: player, libraryRouter: libraryRouter,
-                    usesTabletLayout: usesTabletLayout,
-                    selectTab: { selectedDestination = .tab($0) },
-                    showLibrary: { section in
-                        compactLibraryRoot = .section(section)
-                        libraryRouter.path = []
-                        if usesTabletLayout {
-                            selectedDestination = .section(section)
-                        } else {
-                            selectedDestination = .tab(.library)
-                            libraryRouter.show(LibraryChipPage(selection: section))
-                        }
-                    },
-                    showYou: { showsYou = true },
-                    showDetails: { debugSongDetails = $0 },
-                    showNowPlaying: {
-                        if UITestSupport.route?.name == "driving" { debugShowsDriving = true }
-                        else { showsNowPlaying = true }
+        }
+        .task {
+            guard ProcessInfo.processInfo.arguments.contains("-SongbirdDebugOpenLyrics") else { return }
+            for _ in 0..<40 where player.currentTrack == nil {
+                try? await Task.sleep(for: .milliseconds(250))
+            }
+            guard player.currentTrack != nil else { return }
+            DebugHitchProbe.startIfRequested()
+            player.resume()
+            // `-SongbirdDebugStartAt <seconds>`: starts there, so a probe never runs into the song's end.
+            let arguments = ProcessInfo.processInfo.arguments
+            if let flag = arguments.firstIndex(of: "-SongbirdDebugStartAt"), arguments.indices.contains(flag + 1),
+                let start = TimeInterval(arguments[flag + 1])
+            {
+                player.seek(to: start)
+            }
+            opensNowPlayingInLyrics = true
+            showsNowPlaying = true
+            DebugHitchProbe.mark("lyrics")
+            // `-SongbirdDebugKaraokeOn`: karaoke (vocals removed) once its model is ready, for phone traces with
+            // `-SongbirdDebugKaraokeTrace -SongbirdDebugLyricJumps -SongbirdDebugSilent`.
+            guard ProcessInfo.processInfo.arguments.contains("-SongbirdDebugKaraokeOn") else { return }
+            player.warmUpKaraokeModel()
+            for _ in 0..<240 where player.karaokeModelState != .ready {
+                try? await Task.sleep(for: .milliseconds(250))
+            }
+            guard player.karaokeModelState == .ready else { return }
+            player.karaoke = KaraokeSettings(vocals: 0)
+        }
+        // What the player does after a lyric jump's seek, lined up with the late frames. Its own view, so only it
+        // reads the player's status and clock; hitch runs only.
+        .background {
+            if DebugHitchProbe.isRequested { DebugPlayerEvents(player: player) }
+        }
+        // The stall log's idea of where the listener is (`StallRecorder`), read in a view of its own.
+        .background {
+            StallContextWatcher(
+                player: player, tab: selectedDestination.stallName,
+                routers: [homeRouter, libraryRouter, searchRouter, forYouRouter], showsNowPlaying: showsNowPlaying
+            )
+        }
+        .task {
+            await UITestSupport.openRoute(
+                accounts: accounts, player: player, libraryRouter: libraryRouter,
+                usesTabletLayout: usesTabletLayout,
+                selectTab: { selectedDestination = .tab($0) },
+                showLibrary: { section in
+                    compactLibraryRoot = .section(section)
+                    libraryRouter.path = []
+                    if usesTabletLayout {
+                        selectedDestination = .section(section)
+                    } else {
+                        selectedDestination = .tab(.library)
+                        libraryRouter.show(LibraryChipPage(selection: section))
                     }
-                )
-            }
-            .sheet(item: $debugSongDetails) { song in
-                SongDetailsSheet(song: song)
-                    .environment(libraryRouter)
-                    .environment(itemFacts)
-                    .environment(\.debugAllstarrFixDestination, UITestSupport.route?.fixDestination)
-            }
-            .fullScreenCover(isPresented: $debugShowsDriving) {
-                DrivingModeView().debugRouteLoaded("driving")
-            }
+                },
+                showYou: { showsYou = true },
+                showDetails: { debugSongDetails = $0 },
+                showNowPlaying: {
+                    if UITestSupport.route?.name == "driving" {
+                        debugShowsDriving = true
+                    } else {
+                        showsNowPlaying = true
+                    }
+                }
+            )
+        }
+        .sheet(item: $debugSongDetails) { song in
+            SongDetailsSheet(song: song)
+            .environment(libraryRouter)
+            .environment(itemFacts)
+            .environment(\.debugAllstarrFixDestination, UITestSupport.route?.fixDestination)
+        }
+        .fullScreenCover(isPresented: $debugShowsDriving) {
+            DrivingModeView().debugRouteLoaded("driving")
+        }
             #endif
     }
 
@@ -520,8 +541,10 @@ struct MainView: View {
                 }
                 TabSection("Library") {
                     ForEach(LibrarySection.allCases, id: \.self) { section in
-                        Tab(section == .onDevice ? String(localized: "On this iPad") : section.title,
-                            systemImage: sidebarSymbol(section), value: MainDestination.section(section)) {
+                        Tab(
+                            section == .onDevice ? String(localized: "On this iPad") : section.title,
+                            systemImage: sidebarSymbol(section), value: MainDestination.section(section)
+                        ) {
                             NavigationStack(path: $libraryRouter.path) {
                                 LibraryChipPageView(page: LibraryChipPage(selection: section))
                                     .offlineContent(.library)
@@ -608,7 +631,9 @@ struct MainView: View {
             .accessibilityLabel("Search")
         }
         .tabViewSidebarBottomBar {
-            Button { showsYou = true } label: {
+            Button {
+                showsYou = true
+            } label: {
                 HStack(spacing: 10) {
                     InitialAvatar(
                         name: accounts.currentAccount?.userName ?? "?",
@@ -663,7 +688,8 @@ struct MainView: View {
             selectedDestination.browseTab
         } set: { tab in
             guard selectedDestination.browseTab != tab else { return }
-            selectedDestination = usesTabletLayout && tab == .library
+            selectedDestination =
+                usesTabletLayout && tab == .library
                 ? .section(.playlists) : .tab(tab)
         }
     }
@@ -676,7 +702,7 @@ struct MainView: View {
                     .toolbar { mainTabActions }
                     .browseDestinations()
                     #if DEBUG
-                    .debugRouteLoaded("for-you")
+                .debugRouteLoaded("for-you")
                     #endif
             }
             .environment(forYouRouter)
@@ -760,7 +786,8 @@ private struct LyricsPrefetchSync: ViewModifier {
             isOffline: usesCurrentDownloads && downloads.isOffline,
             nextIsDownloaded: usesCurrentDownloads && target.map { downloads.isDownloaded($0.track.id) } == true,
             selection: target.flatMap { itemFacts.lyricsSources(for: $0.track.id)?.chosen },
-            followingIsDownloaded: usesCurrentDownloads && target?.following.map { downloads.isDownloaded($0.id) } == true,
+            followingIsDownloaded: usesCurrentDownloads
+                && target?.following.map { downloads.isDownloaded($0.id) } == true,
             followingSelection: target?.following.flatMap { itemFacts.lyricsSources(for: $0.id)?.chosen }
         )
     }
@@ -773,7 +800,9 @@ private struct CurrentItemFactsSync: ViewModifier {
     @Environment(AccountManager.self) private var accounts
 
     func body(content: Content) -> some View {
-        content.onChange(of: ItemFactsPlaybackID(itemId: player.currentTrack?.id, entryId: player.queue.current?.id), initial: true) {
+        content.onChange(
+            of: ItemFactsPlaybackID(itemId: player.currentTrack?.id, entryId: player.queue.current?.id), initial: true
+        ) {
             prepareNowPlayingBatch(player: player, accounts: accounts)
             itemFacts.setCurrentItem(player.currentTrack?.id)
         }
@@ -823,7 +852,8 @@ private struct PlayingLyricsLoading: ViewModifier {
     @AppStorage(MiniPlayerRows.bottomKey) private var miniPlayerBottomRow: MiniPlayerRow = MiniPlayerRows.initial.bottom
 
     private var miniPlayerShowsLyrics: Bool {
-        accounts.musicFeatures.showsLyrics && MiniPlayerRows(top: miniPlayerTopRow, bottom: miniPlayerBottomRow).needsLyrics
+        accounts.musicFeatures.showsLyrics
+            && MiniPlayerRows(top: miniPlayerTopRow, bottom: miniPlayerBottomRow).needsLyrics
     }
 
     private var lyricsRequest: NowPlayingLyricsRequest {
@@ -849,16 +879,19 @@ private struct PlayingLyricsLoading: ViewModifier {
             itemID: player.currentTrack?.id,
             source: accounts.currentLibrarySource,
             isEnabled: accounts.currentServerKind == .subsonic && accounts.musicFeatures.showsLyrics,
-            isOffline: DownloadManager.shared.accountId == accounts.currentAccountId && DownloadManager.shared.isOffline,
+            isOffline: DownloadManager.shared.accountId == accounts.currentAccountId
+                && DownloadManager.shared.isOffline,
             networkRevision: DownloadManager.shared.networkChanges
         )
     }
 
     func body(content: Content) -> some View {
         content
-            .modifier(LyricsTimingSync(
-                lyrics: accounts.currentServerKind == .subsonic ? subsonicLyricsLoader.lyrics : lyricsLoader.lyrics
-            ))
+            .modifier(
+                LyricsTimingSync(
+                    lyrics: accounts.currentServerKind == .subsonic ? subsonicLyricsLoader.lyrics : lyricsLoader.lyrics
+                )
+            )
             .task(id: lyricsRequest) {
                 guard !Task.isCancelled else { return }
                 prepareNowPlayingBatch(player: player, accounts: accounts)
@@ -867,10 +900,12 @@ private struct PlayingLyricsLoading: ViewModifier {
             .task(id: subsonicLyricsRequest) {
                 await subsonicLyricsLoader.load(subsonicLyricsRequest, connection: accounts.currentMusicConnection)
             }
-            .task(id: MainLyricsFactsRequest(
-                itemId: player.currentTrack?.id, generation: itemFacts.generation,
-                loadsSupplemental: miniPlayerShowsLyrics
-            )) {
+            .task(
+                id: MainLyricsFactsRequest(
+                    itemId: player.currentTrack?.id, generation: itemFacts.generation,
+                    loadsSupplemental: miniPlayerShowsLyrics
+                )
+            ) {
                 guard miniPlayerShowsLyrics, let itemId = player.currentTrack?.id else { return }
                 prepareNowPlayingBatch(player: player, accounts: accounts)
                 await itemFacts.loadSupplemental(for: itemId)
@@ -898,9 +933,9 @@ private enum MainDestination: Hashable {
 }
 
 #if DEBUG
-private extension MainDestination {
+extension MainDestination {
     /// The destination in a word or two, for the stall log.
-    var stallName: String {
+    fileprivate var stallName: String {
         switch self {
         case .tab(let tab): "\(tab)"
         case .section(let section): "library \(section)"
@@ -970,7 +1005,8 @@ private struct CoverRefresh: View {
             // its cover's newest version, which the player and every page then show.
             .onChange(of: scenePhase) {
                 guard scenePhase == .active, let track = player.currentTrack,
-                      let library = accounts.currentMusicConnection?.musicLibrary else { return }
+                    let library = accounts.currentMusicConnection?.musicLibrary
+                else { return }
                 let now = ContinuousClock.now
                 if let askedAt, !QuietRefreshRule.isDue(loadedAt: askedAt, now: now) { return }
                 askedAt = now

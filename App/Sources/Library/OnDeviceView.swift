@@ -1,9 +1,9 @@
-import SongbirdModels
 import DesignSystem
 import Foundation
 import PlaybackEngine
 import Player
 import ServerKit
+import SongbirdModels
 import SwiftUI
 
 struct OnDeviceView: View {
@@ -34,8 +34,9 @@ struct OnDeviceView: View {
             isPlaying: player.isPlaying,
             play: { tracks, selectedId, shuffle in
                 guard let accountId,
-                      accounts.currentAccountId == accountId,
-                      downloads.accountId == accountId else { return }
+                    accounts.currentAccountId == accountId,
+                    downloads.accountId == accountId
+                else { return }
                 let playable = tracks.filter { downloads.isDownloaded($0.id) || cachedSongs.contains($0.id) }
                 guard !playable.isEmpty else { return }
                 let index = selectedId.flatMap { id in playable.firstIndex { $0.id == id } }
@@ -62,7 +63,9 @@ struct OnDeviceView: View {
         Group {
             if showsNavigationTitle {
                 content
-                    .navigationTitle(isPadDevice ? String(localized: "On this iPad") : String(localized: "On this iPhone"))
+                    .navigationTitle(
+                        isPadDevice ? String(localized: "On this iPad") : String(localized: "On this iPhone")
+                    )
                     .hiddenNavigationTitle()
             } else {
                 content
@@ -111,152 +114,161 @@ private struct OnDeviceContent<Row: View>: View {
         let letterStarts = presentedAccountId == accountId ? library.letterStarts : [:]
         // The A–Z slider of Songs and Artists, for the list by title (the phone holds the whole list, so every
         // letter's place is known and the empty ones are faded).
-        let showsIndex = sort == .title && presentedSort == .title && tracks.count >= Self.indexMinimum
+        let showsIndex =
+            sort == .title && presentedSort == .title && tracks.count >= Self.indexMinimum
             && !dynamicTypeSize.isAccessibilitySize
         let rowInsets = EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: showsIndex ? 32 : 16)
 
         GeometryReader { geometry in
-        ScrollViewReader { proxy in
-        List {
-            LibraryPageHeader(
-                title: isPadDevice ? String(localized: "On this iPad") : String(localized: "On this iPhone"),
-                count: isReady && presentedAccountId == accountId ? tracks.count : nil,
-                spokenCount: HomeFormatting.songCount(tracks.count)
-            )
-            .onGeometryChange(for: CGFloat.self) { header in
-                max(52, header.frame(in: .global).maxY - geometry.frame(in: .global).minY)
-            } action: { indexInset.top = $0 }
-            .listRowInsets(EdgeInsets())
-            .listRowSeparator(.hidden)
-            .listRowBackground(Color.clear)
-
-            if isPhoneLandscape, let offlineRetry {
-                OfflineBanner(songCount: items.count, isRetrying: offlineIsRetrying, retry: offlineRetry)
-                    .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 18, trailing: 16))
+            ScrollViewReader { proxy in
+                List {
+                    LibraryPageHeader(
+                        title: isPadDevice ? String(localized: "On this iPad") : String(localized: "On this iPhone"),
+                        count: isReady && presentedAccountId == accountId ? tracks.count : nil,
+                        spokenCount: HomeFormatting.songCount(tracks.count)
+                    )
+                    .onGeometryChange(for: CGFloat.self) { header in
+                        max(52, header.frame(in: .global).maxY - geometry.frame(in: .global).minY)
+                    } action: {
+                        indexInset.top = $0
+                    }
+                    .listRowInsets(EdgeInsets())
                     .listRowSeparator(.hidden)
                     .listRowBackground(Color.clear)
-            }
 
-            if albums.isEmpty, isReady, presentedAccountId == accountId {
-                ContentUnavailableView(
-                    "No downloads yet",
-                    systemImage: "arrow.down.circle.fill",
-                    description: Text("Download an album or playlist from its ••• menu to listen offline.")
-                )
-                .padding(.vertical, 20)
-                .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
-                .listRowSeparator(.hidden)
-                .listRowBackground(Color.clear)
-            }
+                    if isPhoneLandscape, let offlineRetry {
+                        OfflineBanner(songCount: items.count, isRetrying: offlineIsRetrying, retry: offlineRetry)
+                            .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 18, trailing: 16))
+                            .listRowSeparator(.hidden)
+                            .listRowBackground(Color.clear)
+                    }
 
-            ForEach(albums) { album in
-                Section {
-                    ForEach(album.items) { item in
-                        // One view per song by its type alone, so the list needn't build every row to count
-                        // them each time the page updates (see the playlist page's rows).
-                        ZStack {
-                            rowContent(OnDeviceSongRow(
-                                track: item.track,
-                                namesAlbum: !album.showsHeader,
-                                isCurrent: currentTrackId == item.id,
-                                isPlaying: isPlaying,
-                                play: { play(tracks, item.id, false) }
-                            ))
-                        }
-                        .listRowInsets(rowInsets)
+                    if albums.isEmpty, isReady, presentedAccountId == accountId {
+                        ContentUnavailableView(
+                            "No downloads yet",
+                            systemImage: "arrow.down.circle.fill",
+                            description: Text("Download an album or playlist from its ••• menu to listen offline.")
+                        )
+                        .padding(.vertical, 20)
+                        .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
                         .listRowSeparator(.hidden)
                         .listRowBackground(Color.clear)
                     }
-                } header: {
-                    if let letter = album.letter {
-                        // The Songs page's letter headings, for the same list on the phone.
-                        Text(letter)
-                            .font(.footnote.bold())
-                            .foregroundStyle(.secondary)
-                            .textCase(nil)
-                            .accessibilityAddTraits(.isHeader)
-                            // As close to its songs as a letter is on the Songs page, not a list's roomy header.
-                            .listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 2, trailing: 16))
-                    } else if album.showsHeader {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(album.title)
-                                .font(.subheadline.weight(.semibold))
-                                .foregroundStyle(.primary)
-                            if !album.artist.isEmpty {
-                                Text(album.artist)
-                                    .font(.footnote)
+
+                    ForEach(albums) { album in
+                        Section {
+                            ForEach(album.items) { item in
+                                // One view per song by its type alone, so the list needn't build every row to count
+                                // them each time the page updates (see the playlist page's rows).
+                                ZStack {
+                                    rowContent(
+                                        OnDeviceSongRow(
+                                            track: item.track,
+                                            namesAlbum: !album.showsHeader,
+                                            isCurrent: currentTrackId == item.id,
+                                            isPlaying: isPlaying,
+                                            play: { play(tracks, item.id, false) }
+                                        ))
+                                }
+                                .listRowInsets(rowInsets)
+                                .listRowSeparator(.hidden)
+                                .listRowBackground(Color.clear)
+                            }
+                        } header: {
+                            if let letter = album.letter {
+                                // The Songs page's letter headings, for the same list on the phone.
+                                Text(letter)
+                                    .font(.footnote.bold())
                                     .foregroundStyle(.secondary)
+                                    .textCase(nil)
+                                    .accessibilityAddTraits(.isHeader)
+                                    // As close to its songs as a letter is on the Songs page, not a list's roomy header.
+                                    .listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 2, trailing: 16))
+                            } else if album.showsHeader {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(album.title)
+                                        .font(.subheadline.weight(.semibold))
+                                        .foregroundStyle(.primary)
+                                    if !album.artist.isEmpty {
+                                        Text(album.artist)
+                                            .font(.footnote)
+                                            .foregroundStyle(.secondary)
+                                    }
+                                }
+                                .fixedSize(horizontal: false, vertical: true)
+                                .textCase(nil)
+                                .accessibilityElement(children: .combine)
+                                .accessibilityAddTraits(.isHeader)
                             }
                         }
-                        .fixedSize(horizontal: false, vertical: true)
-                        .textCase(nil)
-                        .accessibilityElement(children: .combine)
-                        .accessibilityAddTraits(.isHeader)
                     }
                 }
-            }
-        }
-        .listStyle(.plain)
-        .frame(maxWidth: usesTabletLayout ? 900 : .infinity)
-        .phoneLandscapeReadingWidth()
-        .frame(maxWidth: .infinity)
-        .listRowSpacing(0)
-        .listSectionSpacing(0)
-        .environment(\.defaultMinListRowHeight, 0)
-        .environment(\.defaultMinListHeaderHeight, 0)
-        .scrollContentBackground(.hidden)
-        .background(Color(.systemBackground))
-        .tint(SongbirdColor.accent)
-        .toolbar {
-            // Sort and Shuffle in the top bar's pill, as on Songs and Albums, so every list page has the same
-            // top: the page's own large Play and Shuffle buttons are gone. A song's row plays from there.
-            ToolbarItemGroup(placement: .topBarTrailing) {
-                LibrarySortMenu("Sort downloaded songs", currentChoice: sort.title) {
-                    Picker("Sort downloaded songs", selection: $sort) {
-                        ForEach(OnDeviceSort.allCases, id: \.self) { sort in
-                            Text(sort.title).tag(sort)
-                        }
-                    }
-                }
-                Button {
-                    play(tracks, nil, true)
-                } label: {
-                    Image(systemName: "shuffle")
-                        .accessibilityHidden(true)
-                }
-                .disabled(tracks.isEmpty)
-                .accessibilityLabel("Shuffle downloaded songs")
-            }
-        }
-        .overlay(alignment: .topTrailing) {
-            if showsIndex {
-                let letter = indexedLetter
-                LetterIndexPlacement(inset: indexInset, availableHeight: geometry.size.height) { height in
-                    LetterIndexBar(
-                        height: height, current: letter, inset: indexInset, available: Set(letterStarts.keys),
-                        select: { letter, glides in
-                            jump(to: letter, starts: letterStarts, first: tracks.first?.id, proxy: proxy, animated: glides)
-                        },
-                        step: { offset in
-                            let held = LetterIndexNavigation.letters.filter { letterStarts[$0] != nil }
-                            guard !held.isEmpty else { return }
-                            let current = held.firstIndex(of: indexedLetter) ?? 0
-                            jump(
-                                to: held[min(held.count - 1, max(0, current + offset))], starts: letterStarts,
-                                first: tracks.first?.id, proxy: proxy
-                            )
-                        }
-                    )
-                }
-                .frame(maxWidth: usesTabletLayout ? 900 : .infinity, alignment: .trailing)
+                .listStyle(.plain)
+                .frame(maxWidth: usesTabletLayout ? 900 : .infinity)
                 .phoneLandscapeReadingWidth()
                 .frame(maxWidth: .infinity)
+                .listRowSpacing(0)
+                .listSectionSpacing(0)
+                .environment(\.defaultMinListRowHeight, 0)
+                .environment(\.defaultMinListHeaderHeight, 0)
+                .scrollContentBackground(.hidden)
+                .background(Color(.systemBackground))
+                .tint(SongbirdColor.accent)
+                .toolbar {
+                    // Sort and Shuffle in the top bar's pill, as on Songs and Albums, so every list page has the same
+                    // top: the page's own large Play and Shuffle buttons are gone. A song's row plays from there.
+                    ToolbarItemGroup(placement: .topBarTrailing) {
+                        LibrarySortMenu("Sort downloaded songs", currentChoice: sort.title) {
+                            Picker("Sort downloaded songs", selection: $sort) {
+                                ForEach(OnDeviceSort.allCases, id: \.self) { sort in
+                                    Text(sort.title).tag(sort)
+                                }
+                            }
+                        }
+                        Button {
+                            play(tracks, nil, true)
+                        } label: {
+                            Image(systemName: "shuffle")
+                                .accessibilityHidden(true)
+                        }
+                        .disabled(tracks.isEmpty)
+                        .accessibilityLabel("Shuffle downloaded songs")
+                    }
+                }
+                .overlay(alignment: .topTrailing) {
+                    if showsIndex {
+                        let letter = indexedLetter
+                        LetterIndexPlacement(inset: indexInset, availableHeight: geometry.size.height) { height in
+                            LetterIndexBar(
+                                height: height, current: letter, inset: indexInset, available: Set(letterStarts.keys),
+                                select: { letter, glides in
+                                    jump(
+                                        to: letter, starts: letterStarts, first: tracks.first?.id, proxy: proxy,
+                                        animated: glides)
+                                },
+                                step: { offset in
+                                    let held = LetterIndexNavigation.letters.filter { letterStarts[$0] != nil }
+                                    guard !held.isEmpty else { return }
+                                    let current = held.firstIndex(of: indexedLetter) ?? 0
+                                    jump(
+                                        to: held[min(held.count - 1, max(0, current + offset))], starts: letterStarts,
+                                        first: tracks.first?.id, proxy: proxy
+                                    )
+                                }
+                            )
+                        }
+                        .frame(maxWidth: usesTabletLayout ? 900 : .infinity, alignment: .trailing)
+                        .phoneLandscapeReadingWidth()
+                        .frame(maxWidth: .infinity)
+                    }
+                }
+                .onChange(of: sort) { indexedLetter = "A" }
             }
         }
-        .onChange(of: sort) { indexedLetter = "A" }
-        }
-        }
-        .task(id: OnDeviceLayoutID(accountId: accountId, itemsRevision: itemsRevision, cachedIDs: cachedIDs, sort: sort, isReady: isReady)) {
+        .task(
+            id: OnDeviceLayoutID(
+                accountId: accountId, itemsRevision: itemsRevision, cachedIDs: cachedIDs, sort: sort, isReady: isReady)
+        ) {
             guard isReady else { return }
             let accountId = accountId
             let items = items
@@ -294,7 +306,8 @@ private struct OnDeviceContent<Row: View>: View {
         let held = order.filter { starts[$0] != nil }
         let wanted = order.firstIndex(of: letter) ?? 26
         guard let target = held.first(where: { (order.firstIndex(of: $0) ?? 26) >= wanted }) ?? held.last,
-              let id = starts[target] else { return }
+            let id = starts[target]
+        else { return }
         indexedLetter = target
         withAnimation(animated && !reduceMotion ? .smooth(duration: 0.25) : nil) {
             // The list's first song is the top of the page, title included.
@@ -348,10 +361,16 @@ private struct OnDeviceLibrary: Sendable {
             }
             tracks = ordered.map(\.track)
             guard sort == .title else {
-                albums = ordered.isEmpty ? [] : [OnDeviceAlbum(
-                    id: OnDeviceAlbumID(albumId: nil, title: nil, artist: nil), title: "", artist: "", items: ordered,
-                    addedAt: .distantPast, showsHeader: false
-                )]
+                albums =
+                    ordered.isEmpty
+                    ? []
+                    : [
+                        OnDeviceAlbum(
+                            id: OnDeviceAlbumID(albumId: nil, title: nil, artist: nil), title: "", artist: "",
+                            items: ordered,
+                            addedAt: .distantPast, showsHeader: false
+                        )
+                    ]
                 return
             }
             // By title the list stands under letter headings, as the Songs page does: one group for each run of
@@ -362,10 +381,12 @@ private struct OnDeviceLibrary: Sendable {
                 if albums.last?.letter == letter {
                     albums[albums.count - 1].items.append(item)
                 } else {
-                    albums.append(OnDeviceAlbum(
-                        id: OnDeviceAlbumID(albumId: nil, title: "letter \(letter) \(albums.count)", artist: nil),
-                        title: "", artist: "", items: [item], addedAt: .distantPast, showsHeader: false, letter: letter
-                    ))
+                    albums.append(
+                        OnDeviceAlbum(
+                            id: OnDeviceAlbumID(albumId: nil, title: "letter \(letter) \(albums.count)", artist: nil),
+                            title: "", artist: "", items: [item], addedAt: .distantPast, showsHeader: false,
+                            letter: letter
+                        ))
                 }
             }
             return
@@ -475,7 +496,9 @@ private struct OnDeviceSongRow: View {
 
     private var byline: String {
         let artist = MediaTitleFormatting.artist(track.artist)
-        guard namesAlbum, let album = track.album.map({ MediaTitleFormatting.album($0) }), !album.isEmpty else { return artist }
+        guard namesAlbum, let album = track.album.map({ MediaTitleFormatting.album($0) }), !album.isEmpty else {
+            return artist
+        }
         return artist.isEmpty ? album : "\(artist)\u{00A0}·\u{00A0}\(album)"
     }
 
@@ -496,9 +519,11 @@ private struct OnDevicePreview: View {
         OnDeviceContent(
             accountId: nil,
             items: [
-                item("two-moons", title: "Two Moons Over Ohio", artist: "Juno Reyes", album: "Paper Moons", duration: 224),
+                item(
+                    "two-moons", title: "Two Moons Over Ohio", artist: "Juno Reyes", album: "Paper Moons", duration: 224
+                ),
                 item("lantern-hour", title: "Lantern Hour", artist: "Juno Reyes", album: "Paper Moons", duration: 198),
-                item("halcyon", title: "Halcyon Days", artist: "Marlowe Kane", album: "Halcyon Days", duration: 247)
+                item("halcyon", title: "Halcyon Days", artist: "Marlowe Kane", album: "Halcyon Days", duration: 247),
             ],
             itemsRevision: UUID(),
             cachedIDs: [],
@@ -512,9 +537,12 @@ private struct OnDevicePreview: View {
         .hiddenNavigationTitle()
     }
 
-    private func item(_ id: String, title: String, artist: String, album: String, duration: TimeInterval) -> DownloadItem {
+    private func item(
+        _ id: String, title: String, artist: String, album: String, duration: TimeInterval
+    ) -> DownloadItem {
         DownloadItem(
-            track: PlayableTrack(id: id, title: title, artist: artist, album: album, albumId: album, duration: duration),
+            track: PlayableTrack(
+                id: id, title: title, artist: artist, album: album, albumId: album, duration: duration),
             state: .downloaded(bytes: 28_000_000),
             quality: .original,
             addedAt: Date(timeIntervalSince1970: 1_793_620_800)

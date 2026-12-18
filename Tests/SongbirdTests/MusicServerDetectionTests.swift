@@ -9,10 +9,13 @@ struct MusicServerDetectionTests {
         let server = ServerTestSession { request in
             let url = try #require(request.url)
             if url.path(percentEncoded: false) == "/System/Info/Public" {
-                return try musicDetectionResponse(request, status: 200, body: #"{"Id":"server-1","ServerName":"Home Music","Version":"10.10.7","ProductName":"Jellyfin"}"#)
+                return try musicDetectionResponse(
+                    request, status: 200,
+                    body: #"{"Id":"server-1","ServerName":"Home Music","Version":"10.10.7","ProductName":"Jellyfin"}"#)
             }
             if url.path(percentEncoded: false) == "/allstarr/v1/session", allstarr {
-                return try musicDetectionResponse(request, status: 200, body: #"{"serverVersion":"1","features":{"tracksFacts":true}}"#)
+                return try musicDetectionResponse(
+                    request, status: 200, body: #"{"serverVersion":"1","features":{"tracksFacts":true}}"#)
             }
             return try musicDetectionResponse(request, status: 404, body: "")
         }
@@ -36,11 +39,16 @@ struct MusicServerDetectionTests {
         let server = ServerTestSession { request in
             let url = try #require(request.url)
             if url.path(percentEncoded: false) == "/System/Info/Public" {
-                return try musicDetectionResponse(request, status: 200, body: #"{"Id":"server-1","ServerName":"Home Music","Version":"10.10.7","ProductName":"Jellyfin Server"}"#)
+                return try musicDetectionResponse(
+                    request, status: 200,
+                    body:
+                        #"{"Id":"server-1","ServerName":"Home Music","Version":"10.10.7","ProductName":"Jellyfin Server"}"#
+                )
             }
             #expect(url.path(percentEncoded: false) == "/allstarr/v1/session")
             guard let status else { throw URLError(.timedOut) }
-            return try musicDetectionResponse(request, status: status, body: #"{"code":"unauthorized","error":"Sign in."}"#)
+            return try musicDetectionResponse(
+                request, status: status, body: #"{"code":"unauthorized","error":"Sign in."}"#)
         }
         defer { withExtendedLifetime(server) {} }
 
@@ -78,9 +86,17 @@ struct MusicServerDetectionTests {
             await requests.record(url.path(percentEncoded: false))
             switch url.lastPathComponent {
             case "ping.view":
-                return try musicDetectionResponse(request, status: 200, body: #"{"subsonic-response":{"status":"failed","version":"1.16.1","type":"navidrome","serverVersion":"0.54.4","openSubsonic":true,"error":{"code":40,"message":"Authentication required"}}}"#)
+                return try musicDetectionResponse(
+                    request, status: 200,
+                    body:
+                        #"{"subsonic-response":{"status":"failed","version":"1.16.1","type":"navidrome","serverVersion":"0.54.4","openSubsonic":true,"error":{"code":40,"message":"Authentication required"}}}"#
+                )
             case "getOpenSubsonicExtensions.view":
-                return try musicDetectionResponse(request, status: 200, body: #"{"subsonic-response":{"status":"ok","version":"1.16.1","openSubsonicExtensions":[{"name":"apiKeyAuthentication","versions":[1]}]}}"#)
+                return try musicDetectionResponse(
+                    request, status: 200,
+                    body:
+                        #"{"subsonic-response":{"status":"ok","version":"1.16.1","openSubsonicExtensions":[{"name":"apiKeyAuthentication","versions":[1]}]}}"#
+                )
             default:
                 return try musicDetectionResponse(request, status: 404, body: "")
             }
@@ -113,10 +129,12 @@ private actor MusicDetectionPaths {
     func record(_ path: String) { values.append(path) }
 }
 
-private func musicDetectionResponse(_ request: URLRequest, status: Int, body: String) throws -> (HTTPURLResponse, Data) {
+private func musicDetectionResponse(_ request: URLRequest, status: Int, body: String) throws -> (HTTPURLResponse, Data)
+{
     let url = try #require(request.url)
-    let response = try #require(HTTPURLResponse(
-        url: url, statusCode: status, httpVersion: nil, headerFields: ["Content-Type": "application/json"]
-    ))
+    let response = try #require(
+        HTTPURLResponse(
+            url: url, statusCode: status, httpVersion: nil, headerFields: ["Content-Type": "application/json"]
+        ))
     return (response, Data(body.utf8))
 }

@@ -6,14 +6,16 @@ import SongbirdModels
 /// which a queue or a page saved before the move still holds (`AllstarrMixID`).
 enum AllstarrMixes {
     static func listRequest(timeZoneId: String?, connection: JellyfinConnection) throws -> URLRequest {
-        request(try connection.url(
-            path: ["allstarr", "v1", "mixes"],
-            query: timeZoneId.map { [URLQueryItem(name: "timeZoneId", value: $0)] } ?? []
-        ), connection: connection)
+        request(
+            try connection.url(
+                path: ["allstarr", "v1", "mixes"],
+                query: timeZoneId.map { [URLQueryItem(name: "timeZoneId", value: $0)] } ?? []
+            ), connection: connection)
     }
 
     static func rowsRequest(mixId: String, connection: JellyfinConnection) throws -> URLRequest {
-        request(try connection.url(path: ["allstarr", "v1", "mixes", mixId, "rows"], query: []), connection: connection)
+        request(
+            try connection.url(path: ["allstarr", "v1", "mixes", mixId, "rows"], query: []), connection: connection)
     }
 
     /// The mixes in the server's order. A row this build can't read is left out instead of failing the list.
@@ -40,7 +42,8 @@ enum AllstarrMixes {
     static func rows(from data: Data, connection: JellyfinConnection) throws -> [PlayableTrack] {
         try JSONDecoder().decode(RowsAnswer.self, from: data).rows.compactMap(\.value).map { row in
             PlayableTrack(
-                id: row.libraryItemId ?? row.aliases.first(where: { $0.hasPrefix("ext-") }) ?? row.aliases.first ?? row.id,
+                id: row.libraryItemId ?? row.aliases.first(where: { $0.hasPrefix("ext-") }) ?? row.aliases.first
+                    ?? row.id,
                 title: row.title, artist: row.artists.map(\.name).joined(separator: ", "),
                 artistId: row.artists.first?.pageID, album: row.album?.name, albumId: row.album?.pageID,
                 duration: row.durationMs.map { Double($0) / 1_000 },
@@ -48,9 +51,12 @@ enum AllstarrMixes {
                     // A library song whose row names no cover has its album's, else its own, as the retired API's items
                     // did.
                     ?? (row.album?.libraryId ?? row.libraryItemId).flatMap {
-                        try? connection.url(path: ["Items", $0, "Images", "Primary"], query: [
-                            URLQueryItem(name: "fillWidth", value: "600"), URLQueryItem(name: "quality", value: "90"),
-                        ])
+                        try? connection.url(
+                            path: ["Items", $0, "Images", "Primary"],
+                            query: [
+                                URLQueryItem(name: "fillWidth", value: "600"),
+                                URLQueryItem(name: "quality", value: "90"),
+                            ])
                     }
             )
         }
@@ -121,7 +127,8 @@ extension AllstarrService {
     nonisolated func readData(for request: URLRequest, session: URLSession) async throws -> Data {
         try Task.checkCancellation()
         let policy = connection.securityPolicy
-        let (data, response) = try await NetworkRetryPolicy.standard.run { _ -> NetworkAttemptResult<(Data, URLResponse)> in
+        let (data, response) = try await NetworkRetryPolicy.standard.run {
+            _ -> NetworkAttemptResult<(Data, URLResponse)> in
             let (body, answer) = try await policy.data(for: request, session: session)
             return NetworkRetryPolicy.outcome(body, answer)
         }

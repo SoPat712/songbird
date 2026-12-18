@@ -1,9 +1,10 @@
-import SongbirdModels
 import Foundation
 import HTTPTypes
 import OpenAPIRuntime
-@testable import ServerKit
+import SongbirdModels
 import Testing
+
+@testable import ServerKit
 
 struct MusicLibraryMergeTests {
     @Test func forwardTakesTheFirstHeadAndTheEarlierLibraryOnATie() {
@@ -67,16 +68,19 @@ struct MusicLibraryMergedPagingTests {
         "family": ["banjo", "lullaby", "zephyr"].map { MergeSong(id: $0) },
         "audiobooks": [],
     ]
-    private static let merged = ["apple", "banjo", "cartographer", "delta", "harbor", "kindling", "lullaby", "meadow", "river", "zephyr"]
+    private static let merged = [
+        "apple", "banjo", "cartographer", "delta", "harbor", "kindling", "lullaby", "meadow", "river", "zephyr",
+    ]
 
     private func library(
         _ transport: MergeTestTransport, ids: [String] = ["music", "family", "audiobooks"],
         server: URL = MusicLibraryMergedPagingTests.freshServer()
     ) -> JellyfinLibrary {
-        JellyfinLibrary(connection: JellyfinConnection(
-            baseURL: server, authorization: "test-authorization",
-            deviceId: "device", userId: "listener", isAllstarr: false, musicLibraryIds: ids
-        ), transport: transport)
+        JellyfinLibrary(
+            connection: JellyfinConnection(
+                baseURL: server, authorization: "test-authorization",
+                deviceId: "device", userId: "listener", isAllstarr: false, musicLibraryIds: ids
+            ), transport: transport)
     }
 
     /// A fresh address per test keeps each list's positions to itself.
@@ -108,8 +112,14 @@ struct MusicLibraryMergedPagingTests {
 
     @Test func theServersSortNamesDecideCaseAndAccents() async throws {
         let transport = MergeTestTransport(libraries: [
-            "music": [MergeSong(id: "e", sortName: "emile", name: "Émile"), MergeSong(id: "z", sortName: "zebra", name: "zebra")],
-            "family": [MergeSong(id: "a", sortName: "apple", name: "Apple"), MergeSong(id: "o", sortName: "olfarbe", name: "Ölfarbe")],
+            "music": [
+                MergeSong(id: "e", sortName: "emile", name: "Émile"),
+                MergeSong(id: "z", sortName: "zebra", name: "zebra"),
+            ],
+            "family": [
+                MergeSong(id: "a", sortName: "apple", name: "Apple"),
+                MergeSong(id: "o", sortName: "olfarbe", name: "Ölfarbe"),
+            ],
         ])
         let page = try await library(transport, ids: ["music", "family"]).songs(sort: .title, startIndex: 0, limit: 10)
         #expect(page.songs.map(\.id) == ["a", "e", "o", "z"])

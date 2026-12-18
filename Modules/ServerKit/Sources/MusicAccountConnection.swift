@@ -110,7 +110,9 @@ public struct MusicAccountConnection: Sendable, CustomStringConvertible, CustomD
     }
 
     /// A description that never reflects backend credentials or signed resource URLs.
-    public var description: String { subsonic == nil ? "MusicAccountConnection(jellyfin)" : "MusicAccountConnection(subsonic)" }
+    public var description: String {
+        subsonic == nil ? "MusicAccountConnection(jellyfin)" : "MusicAccountConnection(subsonic)"
+    }
 
     /// The same credential-safe representation used by logs.
     public var debugDescription: String { description }

@@ -57,7 +57,8 @@ public struct PlaylistSummary: Identifiable, Hashable, Sendable {
     public var source: PlaylistSource?
 
     public init(
-        id: String, name: String, songCount: Int, duration: TimeInterval, artworkURL: URL? = nil, dateCreated: Date? = nil,
+        id: String, name: String, songCount: Int, duration: TimeInterval, artworkURL: URL? = nil,
+        dateCreated: Date? = nil,
         source: PlaylistSource? = nil
     ) {
         self.id = id
@@ -356,7 +357,8 @@ public struct SongDetail: Hashable, Sendable {
             case "mixer", "mixedby": label = String(localized: "Mixed by")
             case "engineer", "engineeredby": label = String(localized: "Engineered by")
             default:
-                label = role
+                label =
+                    role
                     .replacingOccurrences(of: "([a-z])([A-Z])", with: "$1 $2", options: .regularExpression)
                     .replacingOccurrences(of: "[_-]+", with: " ", options: .regularExpression)
                     .capitalized
@@ -367,12 +369,15 @@ public struct SongDetail: Hashable, Sendable {
             for name in credit.names {
                 let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
                 guard !name.isEmpty,
-                      !groups[index].names.contains(where: { $0.caseInsensitiveCompare(name) == .orderedSame }) else { continue }
+                    !groups[index].names.contains(where: { $0.caseInsensitiveCompare(name) == .orderedSame })
+                else { continue }
                 groups[index].names.append(name)
             }
         }
-        let priority = [String(localized: "Written by"), String(localized: "Produced by"),
-                        String(localized: "Mixed by"), String(localized: "Engineered by")]
+        let priority = [
+            String(localized: "Written by"), String(localized: "Produced by"),
+            String(localized: "Mixed by"), String(localized: "Engineered by"),
+        ]
         let populated = groups.filter { !$0.names.isEmpty }
         return priority.compactMap { label in populated.first { $0.role == label } }
             + populated.filter { !priority.contains($0.role) }

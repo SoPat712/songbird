@@ -1,10 +1,11 @@
-import SongbirdModels
 import Foundation
 import HTTPTypes
 import OpenAPIRuntime
-@testable import ServerKit
+import SongbirdModels
 import Synchronization
 import Testing
+
+@testable import ServerKit
 
 struct AllstarrHistoryTests {
     /// The light rows: each play carries the ids its song plays by and its pages open by.
@@ -15,7 +16,9 @@ struct AllstarrHistoryTests {
         // A play this build can't read is left out; the rest keep their order.
         #expect(plays.count == 3 && answer.next == "next cursor")
         #expect(plays[0].itemId == "library-song" && plays[0].artist == "Stonefox, Guest" && !plays[0].isExternal)
-        #expect(plays[0].artistId == "library-artist" && plays[0].albumId == "library-album" && plays[0].album == "Dreamstate")
+        #expect(
+            plays[0].artistId == "library-artist" && plays[0].albumId == "library-album"
+                && plays[0].album == "Dreamstate")
         #expect(plays[0].duration == 180.5 && plays[0].playedAt == Date(timeIntervalSince1970: 1_794_225_600.25))
         #expect(plays[0].artworkURL?.absoluteString == "https://music.example/jellyfin/allstarr/v1/artwork/one")
         #expect(plays[1].itemId == "ext-deezer-song-2" && plays[1].isExternal && plays[1].provider == "deezer")
@@ -27,7 +30,9 @@ struct AllstarrHistoryTests {
 
     @Test(arguments: [nil, false, true] as [Bool?], [false, true])
     func clientRequiresHistoryOnAnAllstarrConnection(feature: Bool?, isAllstarr: Bool) {
-        let capabilities = feature.map { AllstarrCapabilities(serverVersion: "2", apiVersion: 2, features: ["historyRows": $0]) }
+        let capabilities = feature.map {
+            AllstarrCapabilities(serverVersion: "2", apiVersion: 2, features: ["historyRows": $0])
+        }
         let client = AllstarrHistory(connection: historyConnection(isAllstarr: isAllstarr), capabilities: capabilities)
 
         #expect((client != nil) == (isAllstarr && feature == true))
@@ -66,10 +71,11 @@ struct AllstarrHistoryTests {
             return try historyResponse(request, body: Self.historyJSON)
         }
         defer { withExtendedLifetime(server) {} }
-        let client = try #require(AllstarrHistory(
-            connection: historyConnection(baseURL: server.address.appending(path: "jellyfin")),
-            capabilities: historyCapabilities, session: server.session
-        ))
+        let client = try #require(
+            AllstarrHistory(
+                connection: historyConnection(baseURL: server.address.appending(path: "jellyfin")),
+                capabilities: historyCapabilities, session: server.session
+            ))
 
         let result = try await client.recentPlays(limit: 200, before: "cursor +/=&")
 
@@ -83,9 +89,11 @@ struct AllstarrHistoryTests {
             return try historyResponse(request, body: #"{"plays":[]}"#)
         }
         defer { withExtendedLifetime(server) {} }
-        let client = try #require(AllstarrHistory(
-            connection: historyConnection(baseURL: server.address), capabilities: historyCapabilities, session: server.session
-        ))
+        let client = try #require(
+            AllstarrHistory(
+                connection: historyConnection(baseURL: server.address), capabilities: historyCapabilities,
+                session: server.session
+            ))
 
         await #expect(throws: AllstarrServiceError.self) { try await client.recentPlays(limit: limit) }
     }
@@ -110,10 +118,15 @@ struct AllstarrHistoryTests {
         var library = historyPlay(id: "library", at: 20)
         library.artworkURL = URL(string: "https://music.example/jellyfin/allstarr/v1/me/stats/art?artist=A&title=Song")
         var streamed = historyPlay(id: "ext-stream", at: 10)
-        streamed.artworkURL = URL(string: "https://music.example/jellyfin/allstarr/v1/me/stats/art?artist=A&title=Other")
-        let recent = try await JellyfinLibrary(connection: historyConnection()).homeRecentPlays(history: [library, streamed])
+        streamed.artworkURL = URL(
+            string: "https://music.example/jellyfin/allstarr/v1/me/stats/art?artist=A&title=Other")
+        let recent = try await JellyfinLibrary(connection: historyConnection()).homeRecentPlays(history: [
+            library, streamed,
+        ])
 
-        #expect(recent.first?.song.track.artworkURL?.path(percentEncoded: false) == "/jellyfin/Items/library/Images/Primary")
+        #expect(
+            recent.first?.song.track.artworkURL?.path(percentEncoded: false) == "/jellyfin/Items/library/Images/Primary"
+        )
         #expect(recent.last?.song.track.artworkURL == streamed.artworkURL)
     }
 
@@ -126,20 +139,23 @@ struct AllstarrHistoryTests {
 
     @Test func contextlessHistoryUsesJellyfinCollectionsAndKeepsAllstarrRecentSongs() async throws {
         let server = ServerTestSession { request in
-            try historyResponse(request, body: #"""
-            {"plays":[
-              {"trackId":"trk_1","aliases":["ext-stream"],"title":"Streaming song","artists":[{"id":null,"name":"Artist"}],
-               "playedAt":"2026-11-09T12:00:00Z","isExternal":true},
-              {"trackId":null,"aliases":[],"title":"Imported song","artists":[{"id":null,"name":"Artist"}],
-               "playedAt":"2026-11-09T11:00:00Z"}
-            ]}
-            """#)
+            try historyResponse(
+                request,
+                body: #"""
+                    {"plays":[
+                      {"trackId":"trk_1","aliases":["ext-stream"],"title":"Streaming song","artists":[{"id":null,"name":"Artist"}],
+                       "playedAt":"2026-11-09T12:00:00Z","isExternal":true},
+                      {"trackId":null,"aliases":[],"title":"Imported song","artists":[{"id":null,"name":"Artist"}],
+                       "playedAt":"2026-11-09T11:00:00Z"}
+                    ]}
+                    """#)
         }
         defer { withExtendedLifetime(server) {} }
         let connection = historyConnection(baseURL: server.address)
-        let history = try #require(AllstarrHistory(
-            connection: connection, capabilities: historyCapabilities, session: server.session
-        ))
+        let history = try #require(
+            AllstarrHistory(
+                connection: connection, capabilities: historyCapabilities, session: server.session
+            ))
         let transport = HistoryDiscoverTransport()
         let library = JellyfinLibrary(connection: connection, transport: transport)
 
@@ -152,16 +168,19 @@ struct AllstarrHistoryTests {
     }
 
     @Test func recentPlaysMapMatchedAndUnmatchedItemsWithoutContext() throws {
-        let answer = try JSONDecoder().decode(AllstarrHistoryRowsAnswer.self, from: Data(#"""
-        {"plays":[
-          {"trackId":"trk_1","aliases":[],"libraryItemId":"song","title":"Song","artists":[{"id":null,"name":"Artist"}],
-           "album":{"id":null,"name":"Album"},"durationMs":180500,"artwork":{"url":"/cover"},"playedAt":"2026-11-09T12:00:00Z"},
-          {"trackId":null,"aliases":[],"title":"Imported song","artists":[{"id":null,"name":"Artist"}],
-           "playedAt":"2026-11-09T11:00:00Z"},
-          {"trackId":null,"aliases":[],"libraryItemId":"","title":"Unmatched song","artists":[{"id":null,"name":"Artist"}],
-           "playedAt":"2026-11-09T10:00:00Z"}
-        ]}
-        """#.utf8))
+        let answer = try JSONDecoder().decode(
+            AllstarrHistoryRowsAnswer.self,
+            from: Data(
+                #"""
+                {"plays":[
+                  {"trackId":"trk_1","aliases":[],"libraryItemId":"song","title":"Song","artists":[{"id":null,"name":"Artist"}],
+                   "album":{"id":null,"name":"Album"},"durationMs":180500,"artwork":{"url":"/cover"},"playedAt":"2026-11-09T12:00:00Z"},
+                  {"trackId":null,"aliases":[],"title":"Imported song","artists":[{"id":null,"name":"Artist"}],
+                   "playedAt":"2026-11-09T11:00:00Z"},
+                  {"trackId":null,"aliases":[],"libraryItemId":"","title":"Unmatched song","artists":[{"id":null,"name":"Artist"}],
+                   "playedAt":"2026-11-09T10:00:00Z"}
+                ]}
+                """#.utf8))
         let plays = answer.plays.map { $0.play(connection: historyConnection()) }
         let track = try #require(plays.first?.playableTrack)
 
@@ -199,7 +218,8 @@ struct AllstarrHistoryTests {
         #expect(tiles.map(\.id) == ["album-album", "playlist-published-mix", "playlist-playlist"])
         #expect(tiles.map(\.playedAt) == [40, 30, 20].map { Date(timeIntervalSince1970: Double($0)) })
         guard case .album(let summary, _) = tiles[0], case .playlist(let mixSummary, _) = tiles[1],
-              case .playlist(let playlistSummary, _) = tiles[2] else {
+            case .playlist(let playlistSummary, _) = tiles[2]
+        else {
             Issue.record("Expected album, mix playlist and playlist tiles")
             return
         }
@@ -232,9 +252,10 @@ struct AllstarrHistoryTests {
         }
         defer { withExtendedLifetime(server) {} }
         let connection = historyConnection(baseURL: server.address)
-        let history = try #require(AllstarrHistory(
-            connection: connection, capabilities: historyCapabilities, session: server.session
-        ))
+        let history = try #require(
+            AllstarrHistory(
+                connection: connection, capabilities: historyCapabilities, session: server.session
+            ))
         let transport = HistoryDiscoverTransport()
         let library = JellyfinLibrary(connection: connection, transport: transport)
 
@@ -256,9 +277,10 @@ struct AllstarrHistoryTests {
         }
         defer { withExtendedLifetime(server) {} }
         let connection = historyConnection(baseURL: server.address)
-        let history = try #require(AllstarrHistory(
-            connection: connection, capabilities: historyCapabilities, session: server.session
-        ))
+        let history = try #require(
+            AllstarrHistory(
+                connection: connection, capabilities: historyCapabilities, session: server.session
+            ))
         let transport = HistoryDiscoverTransport()
 
         let result = await JellyfinLibrary(connection: connection, transport: transport).homeListeningHistory(history)
@@ -271,31 +293,34 @@ struct AllstarrHistoryTests {
     }
 
     private static let historyJSON = #"""
-    {"plays":[
-      {"trackId":"trk_1","aliases":["library-song","ext-allstarr-song-1"],"libraryItemId":"library-song","title":"In the Library",
-       "artists":[{"id":"art_1","name":"Stonefox","libraryId":"library-artist"},{"id":null,"name":"Guest"}],
-       "album":{"id":"alb_1","name":"Dreamstate","libraryId":"library-album"},"durationMs":180500,
-       "artwork":{"url":"/allstarr/v1/artwork/one"},"playedAt":"2026-11-09T12:00:00.2500000+00:00","isExternal":false,"provider":null},
-      {"trackId":"trk_2","aliases":["ext-deezer-song-2"],"libraryItemId":null,"title":"On a Service",
-       "artists":[{"id":"art_2","name":"Orbit","aliases":["ext-deezer-artist-7"]}],
-       "album":{"id":"alb_2","name":"Far","aliases":["ext-deezer-album-9"]},"durationMs":null,"artwork":null,
-       "playedAt":"2026-11-09T11:00:00Z","isExternal":true,"provider":"deezer"},
-      {"trackId":null,"aliases":[],"libraryItemId":null,"title":"Imported and gone",
-       "artists":[{"id":null,"name":"Someone"}],"album":{"id":null,"name":"Somewhere"},"durationMs":null,"artwork":null,
-       "playedAt":"2026-11-09T10:00:00Z","isExternal":false,"provider":null},
-      {"trackId":"trk_bad","title":"Bad date","artists":[],"playedAt":"invalid"},
-      null
-    ],"next":"next cursor"}
-    """#
+        {"plays":[
+          {"trackId":"trk_1","aliases":["library-song","ext-allstarr-song-1"],"libraryItemId":"library-song","title":"In the Library",
+           "artists":[{"id":"art_1","name":"Stonefox","libraryId":"library-artist"},{"id":null,"name":"Guest"}],
+           "album":{"id":"alb_1","name":"Dreamstate","libraryId":"library-album"},"durationMs":180500,
+           "artwork":{"url":"/allstarr/v1/artwork/one"},"playedAt":"2026-11-09T12:00:00.2500000+00:00","isExternal":false,"provider":null},
+          {"trackId":"trk_2","aliases":["ext-deezer-song-2"],"libraryItemId":null,"title":"On a Service",
+           "artists":[{"id":"art_2","name":"Orbit","aliases":["ext-deezer-artist-7"]}],
+           "album":{"id":"alb_2","name":"Far","aliases":["ext-deezer-album-9"]},"durationMs":null,"artwork":null,
+           "playedAt":"2026-11-09T11:00:00Z","isExternal":true,"provider":"deezer"},
+          {"trackId":null,"aliases":[],"libraryItemId":null,"title":"Imported and gone",
+           "artists":[{"id":null,"name":"Someone"}],"album":{"id":null,"name":"Somewhere"},"durationMs":null,"artwork":null,
+           "playedAt":"2026-11-09T10:00:00Z","isExternal":false,"provider":null},
+          {"trackId":"trk_bad","title":"Bad date","artists":[],"playedAt":"invalid"},
+          null
+        ],"next":"next cursor"}
+        """#
 }
 
 private let historyCapabilities = AllstarrCapabilities(
     serverVersion: "2", apiVersion: 2, features: ["history": true, "historyRows": true]
 )
 
-private func historyConnection(baseURL: URL = URL(string: "https://music.example/jellyfin")!, isAllstarr: Bool = true) -> JellyfinConnection {
+private func historyConnection(
+    baseURL: URL = URL(string: "https://music.example/jellyfin")!, isAllstarr: Bool = true
+) -> JellyfinConnection {
     JellyfinConnection(
-        baseURL: baseURL, authorization: "test-authorization", deviceId: "device", userId: "listener", isAllstarr: isAllstarr
+        baseURL: baseURL, authorization: "test-authorization", deviceId: "device", userId: "listener",
+        isAllstarr: isAllstarr
     )
 }
 
@@ -308,9 +333,10 @@ private func historyPlay(id: String?, at time: TimeInterval, context: AllstarrPl
 
 private func historyResponse(_ request: URLRequest, status: Int = 200, body: String) throws -> (HTTPURLResponse, Data) {
     let url = try #require(request.url)
-    let response = try #require(HTTPURLResponse(
-        url: url, statusCode: status, httpVersion: "HTTP/1.1", headerFields: ["Content-Type": "application/json"]
-    ))
+    let response = try #require(
+        HTTPURLResponse(
+            url: url, statusCode: status, httpVersion: "HTTP/1.1", headerFields: ["Content-Type": "application/json"]
+        ))
     return (response, Data(body.utf8))
 }
 
@@ -325,16 +351,19 @@ private actor HistoryDiscoverTransport: ClientTransport {
         let path = try #require(request.path)
         let components = try #require(URLComponents(string: "https://music.example" + path))
         let isSummary = components.queryItems?.contains { $0.name == "ids" } == true
-        let json = isSummary ? #"""
-        {"Items":[
-          {"Id":"album","Type":"MusicAlbum","Name":"Album from server","AlbumArtist":"Artist","ImageTags":{"Primary":"album-cover"}},
-          {"Id":"playlist","Type":"Playlist","Name":"Playlist from server","ChildCount":12,"RunTimeTicks":3600000000,"ImageTags":{"Primary":"playlist-cover"}},
-          {"Id":"published-mix","Type":"Playlist","Name":"Mix","ChildCount":8,"ImageTags":{"Primary":"mix-cover"}}
-        ]}
-        """# : #"""
-        {"Items":[{"Id":"jellyfin-song","Type":"Audio","Name":"Jellyfin song","Artists":["Artist"],
-          "AlbumId":"album","UserData":{"PlayCount":1,"LastPlayedDate":"2026-11-09T12:00:00Z"}}]}
-        """#
+        let json =
+            isSummary
+            ? #"""
+            {"Items":[
+              {"Id":"album","Type":"MusicAlbum","Name":"Album from server","AlbumArtist":"Artist","ImageTags":{"Primary":"album-cover"}},
+              {"Id":"playlist","Type":"Playlist","Name":"Playlist from server","ChildCount":12,"RunTimeTicks":3600000000,"ImageTags":{"Primary":"playlist-cover"}},
+              {"Id":"published-mix","Type":"Playlist","Name":"Mix","ChildCount":8,"ImageTags":{"Primary":"mix-cover"}}
+            ]}
+            """#
+            : #"""
+            {"Items":[{"Id":"jellyfin-song","Type":"Audio","Name":"Jellyfin song","Artists":["Artist"],
+              "AlbumId":"album","UserData":{"PlayCount":1,"LastPlayedDate":"2026-11-09T12:00:00Z"}}]}
+            """#
         var response = HTTPResponse(status: .ok)
         response.headerFields[.contentType] = "application/json"
         return (response, HTTPBody(Data(json.utf8)))

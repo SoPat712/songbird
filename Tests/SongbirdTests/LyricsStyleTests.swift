@@ -12,16 +12,19 @@ struct LyricsStyleTests {
         #expect(repaired[1].start == 10.7)
         #expect(repaired[1].end > 10.85 && repaired[1].end <= 11.02)
         #expect(line.words == words)
-        let segment = LyricsSweepSegment(start: repaired[1].start, end: repaired[1].end, lowerBound: 50, upperBound: 100)
+        let segment = LyricsSweepSegment(
+            start: repaired[1].start, end: repaired[1].end, lowerBound: 50, upperBound: 100)
         let mask = LyricsSoftMotion.sourceMask(at: 10.76, segment: segment, edgeWidth: 20, smoothing: 0.12)
         #expect(mask.upperBound > 50 && mask.lowerBound < 100)
     }
 
     @Test func duplicateWordStampsAreDistributedWithinTheirKnownInterval() {
-        let line = LyricLine(id: 0, start: 1, end: 2, text: "spell it out", words: [
-            LyricWord(start: 1, end: 2, text: "spell"), LyricWord(start: 1, end: 2, text: "it"),
-            LyricWord(start: 1, end: 2, text: "out")
-        ])
+        let line = LyricLine(
+            id: 0, start: 1, end: 2, text: "spell it out",
+            words: [
+                LyricWord(start: 1, end: 2, text: "spell"), LyricWord(start: 1, end: 2, text: "it"),
+                LyricWord(start: 1, end: 2, text: "out"),
+            ])
         let words = LyricsSoftMotion.presentationWords(in: line)
         #expect(words[0].start == 1 && words[2].end == 2)
         #expect(words[0].end == words[1].start && words[1].end == words[2].start)
@@ -31,11 +34,14 @@ struct LyricsStyleTests {
     /// A source that times words as short bursts with gaps (one test song: every word 12 to 300 ms long, then
     /// 25 to 450 ms of nothing) made the edge race and wait at every word.
     @Test func aWordRunsOnToTheNextOnsetAcrossAGapShorterThanAPause() {
-        let line = LyricLine(id: 0, start: 11.287, end: 14.462, text: "Two weeks and I wait", words: [
-            LyricWord(start: 11.287, end: 11.387, text: "Two "), LyricWord(start: 11.637, end: 11.962, text: "weeks "),
-            LyricWord(start: 12.087, end: 12.175, text: "and "), LyricWord(start: 12.8, end: 12.9, text: "I "),
-            LyricWord(start: 12.9, end: 13.4, text: "wait"),
-        ])
+        let line = LyricLine(
+            id: 0, start: 11.287, end: 14.462, text: "Two weeks and I wait",
+            words: [
+                LyricWord(start: 11.287, end: 11.387, text: "Two "),
+                LyricWord(start: 11.637, end: 11.962, text: "weeks "),
+                LyricWord(start: 12.087, end: 12.175, text: "and "), LyricWord(start: 12.8, end: 12.9, text: "I "),
+                LyricWord(start: 12.9, end: 13.4, text: "wait"),
+            ])
         let words = LyricsSoftMotion.presentationWords(in: line)
         #expect(words.map(\.start) == line.words.map(\.start))
         #expect(words[0].end == 11.637)
@@ -51,22 +57,28 @@ struct LyricsStyleTests {
         var advance = 0.0
         let segments = words.map { word -> LyricsSweepSegment in
             defer { advance += Double(word.text.count) * 15 }
-            return LyricsSweepSegment(start: word.start, end: word.end, lowerBound: advance, upperBound: advance + Double(word.text.count) * 15)
+            return LyricsSweepSegment(
+                start: word.start, end: word.end, lowerBound: advance,
+                upperBound: advance + Double(word.text.count) * 15)
         }
         var previous = -Double.infinity
         for step in 0...40 {
             let time = 11.3 + Double(step) * 0.0195
-            let left = LyricsSoftMotion.lineMask(at: time, segments: segments, lineWidth: advance, edgeWidth: 18, smoothing: 0.12).lowerBound
+            let left = LyricsSoftMotion.lineMask(
+                at: time, segments: segments, lineWidth: advance, edgeWidth: 18, smoothing: 0.12
+            ).lowerBound
             #expect(left > previous)
             previous = left
         }
     }
 
     @Test func timingRepairPreservesOverlapsPausesAndNextOnsets() {
-        let line = LyricLine(id: 0, start: 1, end: 6, text: "One two three four", words: [
-            LyricWord(start: 1, end: 2, text: "One"), LyricWord(start: 1.8, end: 2.2, text: "two"),
-            LyricWord(start: 4, end: 3.9, text: "three"), LyricWord(start: 4.1, end: 5, text: "four")
-        ])
+        let line = LyricLine(
+            id: 0, start: 1, end: 6, text: "One two three four",
+            words: [
+                LyricWord(start: 1, end: 2, text: "One"), LyricWord(start: 1.8, end: 2.2, text: "two"),
+                LyricWord(start: 4, end: 3.9, text: "three"), LyricWord(start: 4.1, end: 5, text: "four"),
+            ])
         let words = LyricsSoftMotion.presentationWords(in: line)
         #expect(words[0] == line.words[0] && words[1] == line.words[1])
         #expect(words[2].start == 4 && words[2].end == 4.1)
@@ -80,11 +92,13 @@ struct LyricsStyleTests {
         var rawSteps: [Double] = []
         var smoothSteps: [Double] = []
         var previousRaw = LyricsSoftMotion.sourceMask(at: 0.8, segment: word, edgeWidth: 20).lowerBound
-        var previousSmooth = LyricsSoftMotion.sourceMask(at: 0.8, segment: word, edgeWidth: 20, smoothing: window).lowerBound
+        var previousSmooth = LyricsSoftMotion.sourceMask(at: 0.8, segment: word, edgeWidth: 20, smoothing: window)
+            .lowerBound
         for frame in 1...72 {
             let time = 0.8 + Double(frame) / 120
             let raw = LyricsSoftMotion.sourceMask(at: time, segment: word, edgeWidth: 20).lowerBound
-            let smooth = LyricsSoftMotion.sourceMask(at: time, segment: word, edgeWidth: 20, smoothing: window).lowerBound
+            let smooth = LyricsSoftMotion.sourceMask(at: time, segment: word, edgeWidth: 20, smoothing: window)
+                .lowerBound
             #expect(smooth >= previousSmooth - 1e-9)
             rawSteps.append(raw - previousRaw)
             smoothSteps.append(smooth - previousSmooth)
@@ -103,9 +117,11 @@ struct LyricsStyleTests {
     @Test func smoothingSoftensInstantWordsButDoesNotFillRealPauses() {
         let instant = LyricsSweepSegment(start: 2, end: 2, lowerBound: 90, upperBound: 110)
         let half = LyricsStyle.softSweepSmoothing / 2
-        let before = LyricsSoftMotion.sourceMask(at: 2 - half - 0.001, segment: instant, edgeWidth: 20, smoothing: half * 2)
+        let before = LyricsSoftMotion.sourceMask(
+            at: 2 - half - 0.001, segment: instant, edgeWidth: 20, smoothing: half * 2)
         let middle = LyricsSoftMotion.sourceMask(at: 2, segment: instant, edgeWidth: 20, smoothing: half * 2)
-        let after = LyricsSoftMotion.sourceMask(at: 2 + half + 0.001, segment: instant, edgeWidth: 20, smoothing: half * 2)
+        let after = LyricsSoftMotion.sourceMask(
+            at: 2 + half + 0.001, segment: instant, edgeWidth: 20, smoothing: half * 2)
         #expect(before.upperBound == instant.lowerBound)
         #expect(middle.lowerBound > before.lowerBound && middle.lowerBound < after.lowerBound)
         #expect(after.lowerBound == instant.upperBound)
@@ -137,9 +153,11 @@ struct LyricsStyleTests {
         ]
         for word in words {
             for time in [word.start - 1, word.start - 0.001, word.start] {
-                #expect(LyricsSoftMotion.sourceMask(at: time, segment: word, edgeWidth: 20).upperBound <= word.lowerBound)
+                #expect(
+                    LyricsSoftMotion.sourceMask(at: time, segment: word, edgeWidth: 20).upperBound <= word.lowerBound)
             }
-            #expect(LyricsSoftMotion.sourceMask(at: word.end, segment: word, edgeWidth: 20).lowerBound >= word.upperBound)
+            #expect(
+                LyricsSoftMotion.sourceMask(at: word.end, segment: word, edgeWidth: 20).lowerBound >= word.upperBound)
             let middle = LyricsSoftMotion.sourceMask(at: (word.start + word.end) / 2, segment: word, edgeWidth: 20)
             #expect(abs((middle.lowerBound + middle.upperBound) / 2 - (word.lowerBound + word.upperBound) / 2) < 1e-9)
         }
@@ -196,7 +214,10 @@ struct LyricsStyleTests {
         #expect(LyricsStyle.launchStyle(arguments: []) == .soft)
         #expect(LyricsStyle.launchStyle(arguments: ["-SongbirdLyricStyle"]) == .soft)
         #expect(LyricsStyle.launchStyle(arguments: ["-SongbirdLyricStyle", "other"]) == .soft)
-        #expect(LyricsStyle.launchStyle(arguments: ["-SongbirdDebugRoute", "fixture-duet:96", "-SongbirdLyricStyle", "standard"]) == .standard)
+        #expect(
+            LyricsStyle.launchStyle(arguments: [
+                "-SongbirdDebugRoute", "fixture-duet:96", "-SongbirdLyricStyle", "standard",
+            ]) == .standard)
     }
     #else
     @Test func releaseAlwaysUsesTheSoftStyle() {
@@ -237,7 +258,8 @@ struct LyricsStyleTests {
         #expect(LyricsSoftMotion.brightEdge(at: 11, segments: segments, lineWidth: 200, edgeWidth: edge) == 80)
         // In the pause the edge waits at the finished word, then crosses the space just before the next.
         #expect(LyricsSoftMotion.brightEdge(at: 11.5, segments: segments, lineWidth: 200, edgeWidth: edge) == 80)
-        #expect(abs(LyricsSoftMotion.brightEdge(at: 11.9, segments: segments, lineWidth: 200, edgeWidth: edge) - 90) < 1e-9)
+        #expect(
+            abs(LyricsSoftMotion.brightEdge(at: 11.9, segments: segments, lineWidth: 200, edgeWidth: edge) - 90) < 1e-9)
         #expect(LyricsSoftMotion.brightEdge(at: 12, segments: segments, lineWidth: 200, edgeWidth: edge) == 100)
         #expect(LyricsSoftMotion.brightEdge(at: 13, segments: segments, lineWidth: 200, edgeWidth: edge) == 150)
         #expect(LyricsSoftMotion.brightEdge(at: 14, segments: segments, lineWidth: 200, edgeWidth: edge) == 200)
@@ -249,7 +271,8 @@ struct LyricsStyleTests {
         #expect(early == -20)
         let halfway = LyricsSoftMotion.brightEdge(at: 10 - 0.06, segments: segments, lineWidth: 80, edgeWidth: 20)
         #expect(abs(halfway + 10) < 1e-9)
-        let noPreroll = LyricsSoftMotion.brightEdge(at: 9.99, segments: segments, lineWidth: 80, edgeWidth: 20, preroll: 0)
+        let noPreroll = LyricsSoftMotion.brightEdge(
+            at: 9.99, segments: segments, lineWidth: 80, edgeWidth: 20, preroll: 0)
         #expect(noPreroll == -20)
     }
 
@@ -264,7 +287,8 @@ struct LyricsStyleTests {
         #expect(ending == 480)
         var previous = -Double.infinity
         for frame in -12...180 {
-            let edge = LyricsSoftMotion.brightEdge(at: Double(frame) / 60, segments: segments, lineWidth: 480, edgeWidth: 18)
+            let edge = LyricsSoftMotion.brightEdge(
+                at: Double(frame) / 60, segments: segments, lineWidth: 480, edgeWidth: 18)
             #expect(edge >= previous)
             previous = edge
         }
@@ -292,22 +316,28 @@ struct LyricsStyleTests {
                 let time = position - 0.15 + 0.3 * (Double(sample) + 0.5) / Double(samples)
                 sum += LyricsSoftMotion.brightEdge(at: time, segments: segments, lineWidth: 220, edgeWidth: 20)
             }
-            let smoothed = LyricsSoftMotion.smoothedBrightEdge(at: position, segments: segments, lineWidth: 220, edgeWidth: 20, window: 0.3)
+            let smoothed = LyricsSoftMotion.smoothedBrightEdge(
+                at: position, segments: segments, lineWidth: 220, edgeWidth: 20, window: 0.3)
             #expect(abs(smoothed - sum / Double(samples)) < 0.01)
         }
     }
 
     @Test func smoothingLeavesSteadySweepsAndTheEndsAlone() {
         let steady = [LyricsSweepSegment(start: 10, end: 12, lowerBound: 0, upperBound: 200)]
-        let middle = LyricsSoftMotion.smoothedBrightEdge(at: 11, segments: steady, lineWidth: 200, edgeWidth: 20, window: 0.3)
+        let middle = LyricsSoftMotion.smoothedBrightEdge(
+            at: 11, segments: steady, lineWidth: 200, edgeWidth: 20, window: 0.3)
         #expect(abs(middle - 100) < 1e-9)
-        let before = LyricsSoftMotion.smoothedBrightEdge(at: 9.7, segments: steady, lineWidth: 200, edgeWidth: 20, window: 0.3)
+        let before = LyricsSoftMotion.smoothedBrightEdge(
+            at: 9.7, segments: steady, lineWidth: 200, edgeWidth: 20, window: 0.3)
         #expect(abs(before + 20) < 1e-9)
-        let after = LyricsSoftMotion.smoothedBrightEdge(at: 12.15, segments: steady, lineWidth: 200, edgeWidth: 20, window: 0.3)
+        let after = LyricsSoftMotion.smoothedBrightEdge(
+            at: 12.15, segments: steady, lineWidth: 200, edgeWidth: 20, window: 0.3)
         #expect(abs(after - 200) < 1e-9)
         for position in [9.0, 10.05, 11.5, 12.5] {
             let raw = LyricsSoftMotion.brightEdge(at: position, segments: steady, lineWidth: 200, edgeWidth: 20)
-            #expect(LyricsSoftMotion.smoothedBrightEdge(at: position, segments: steady, lineWidth: 200, edgeWidth: 20, window: 0) == raw)
+            #expect(
+                LyricsSoftMotion.smoothedBrightEdge(
+                    at: position, segments: steady, lineWidth: 200, edgeWidth: 20, window: 0) == raw)
         }
     }
 
@@ -317,7 +347,10 @@ struct LyricsStyleTests {
             LyricsSweepSegment(start: 1, end: 1.25, lowerBound: 100, upperBound: 200),
             LyricsSweepSegment(start: 1.25, end: 3, lowerBound: 200, upperBound: 300),
         ]
-        #expect(abs(LyricsSoftMotion.smoothedBrightEdge(at: 1, segments: segments, lineWidth: 300, edgeWidth: 20, window: 0.3) - 111.25) < 1e-9)
+        #expect(
+            abs(
+                LyricsSoftMotion.smoothedBrightEdge(
+                    at: 1, segments: segments, lineWidth: 300, edgeWidth: 20, window: 0.3) - 111.25) < 1e-9)
         var previous = -Double.infinity
         var previousStep: Double?
         var largestRawChange = 0.0
@@ -326,7 +359,8 @@ struct LyricsStyleTests {
         var previousRawStep: Double?
         for frame in -60...480 {
             let time = Double(frame) / 120
-            let edge = LyricsSoftMotion.smoothedBrightEdge(at: time, segments: segments, lineWidth: 300, edgeWidth: 20, window: 0.3)
+            let edge = LyricsSoftMotion.smoothedBrightEdge(
+                at: time, segments: segments, lineWidth: 300, edgeWidth: 20, window: 0.3)
             #expect(edge >= previous - 1e-9)
             if previous.isFinite {
                 let step = edge - previous
@@ -370,7 +404,9 @@ struct LyricsStyleTests {
         // The fully lit side never runs backwards while words are being sung, and with smoothing its speed changes
         // far less from frame to frame than without.
         var largest = (raw: 0.0, smoothed: 0.0)
-        var previous: (raw: Double, smoothed: Double, rawStep: Double?, smoothedStep: Double?) = (mask(0.9).lowerBound, mask(0.9, smoothing: 0.12).lowerBound, nil, nil)
+        var previous: (raw: Double, smoothed: Double, rawStep: Double?, smoothedStep: Double?) = (
+            mask(0.9).lowerBound, mask(0.9, smoothing: 0.12).lowerBound, nil, nil
+        )
         for frame in 109...190 {
             let time = Double(frame) / 120
             let raw = mask(time).lowerBound

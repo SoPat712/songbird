@@ -1,7 +1,7 @@
-import SongbirdModels
 import DesignSystem
 import Player
 import ServerKit
+import SongbirdModels
 import SwiftUI
 
 struct ForYouReleasesView: View {
@@ -57,10 +57,11 @@ struct ForYouReleasesView: View {
                 isCurrentSource: { source == currentSource }
             )
         }
-        .modifier(ForYouReleasePresentation(
-            actions: releaseActions, source: source, connection: connection,
-            isCurrentSource: { source == currentSource }
-        ))
+        .modifier(
+            ForYouReleasePresentation(
+                actions: releaseActions, source: source, connection: connection,
+                isCurrentSource: { source == currentSource }
+            ))
     }
 
     private var currentSource: ForYouSourceID {
@@ -137,12 +138,22 @@ struct ForYouReleasesContent: View {
                         if !filtered.isEmpty {
                             LazyVStack(alignment: .leading, spacing: 0) {
                                 if !thisWeek.isEmpty {
-                                    releaseSection(String(localized: "THIS WEEK", comment: "Grouping new releases by release date."), releases: thisWeek, isNew: true, firstSlot: 0)
+                                    releaseSection(
+                                        String(
+                                            localized: "THIS WEEK", comment: "Grouping new releases by release date."),
+                                        releases: thisWeek, isNew: true, firstSlot: 0)
                                 }
                                 if !earlier.isEmpty {
                                     // With nothing from this week there is one group, which needs no label.
-                                    releaseSection(thisWeek.isEmpty ? nil : String(localized: "EARLIER", comment: "Grouping new releases by release date."), releases: earlier, isNew: false, firstSlot: thisWeek.isEmpty ? 0 : thisWeek.count + 1)
-                                        .padding(.top, thisWeek.isEmpty ? 0 : 20)
+                                    releaseSection(
+                                        thisWeek.isEmpty
+                                            ? nil
+                                            : String(
+                                                localized: "EARLIER", comment: "Grouping new releases by release date."),
+                                        releases: earlier, isNew: false,
+                                        firstSlot: thisWeek.isEmpty ? 0 : thisWeek.count + 1
+                                    )
+                                    .padding(.top, thisWeek.isEmpty ? 0 : 20)
                                 }
                             }
                             .padding(.horizontal, SongbirdSpacing.page)
@@ -158,7 +169,9 @@ struct ForYouReleasesContent: View {
                         }
                         if hasError {
                             ForYouSectionMessage(
-                                title: releases.isEmpty ? String(localized: "Couldn't load new releases") : String(localized: "Couldn't update new releases"),
+                                title: releases.isEmpty
+                                    ? String(localized: "Couldn't load new releases")
+                                    : String(localized: "Couldn't update new releases"),
                                 detail: String(localized: "Check your connection and try again."), retry: refresh
                             )
                             .padding(.horizontal, SongbirdSpacing.page)
@@ -219,14 +232,16 @@ struct ForYouReleasesContent: View {
 
     private var followingDescription: String {
         guard let followedArtistCount else { return String(localized: "From artists you follow") }
-        return String(AttributedString(localized: "From ^[\(followedArtistCount) artist](inflect: true) you follow").characters)
+        return String(
+            AttributedString(localized: "From ^[\(followedArtistCount) artist](inflect: true) you follow").characters)
     }
 
     private var filters: some View {
         FilterChips(options: ForYouReleaseFilter.allCases, selection: $filter, margin: 20) { $0.title }
     }
 
-    private func releaseSection(_ title: String?, releases: [AllstarrRelease], isNew: Bool, firstSlot: Int) -> some View {
+    private func releaseSection(_ title: String?, releases: [AllstarrRelease], isNew: Bool, firstSlot: Int) -> some View
+    {
         VStack(alignment: .leading, spacing: 0) {
             if let title {
                 Text(title)
@@ -241,7 +256,9 @@ struct ForYouReleasesContent: View {
                     release: release, isNew: isNew, isLoading: resolvingReleaseID == release.id,
                     open: { open(release) }, play: { play(release) }
                 )
-                .offlineDimmed(onPhone.map { !$0.holds(album: release.album) } ?? false, opening: AnyHashable(release.album))
+                .offlineDimmed(
+                    onPhone.map { !$0.holds(album: release.album) } ?? false, opening: AnyHashable(release.album)
+                )
                 .revealSlot(firstSlot + 1 + index)
                 .transition(.opacity)
             }
@@ -338,7 +355,9 @@ struct ForYouReleaseRow: View {
             .buttonStyle(.plain)
             .disabled(isLoading)
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel("\(isNew ? String(localized: "New, ", comment: "Prefix identifying a new release in an accessibility label.") : "")\(MediaTitleFormatting.album(release.title)), \(metadata)")
+            .accessibilityLabel(
+                "\(isNew ? String(localized: "New, ", comment: "Prefix identifying a new release in an accessibility label.") : "")\(MediaTitleFormatting.album(release.title)), \(metadata)"
+            )
             .accessibilityValue(isLoading ? String(localized: "Loading") : "")
             .accessibilityHint("Open release")
             // A release is an album like any other the app lists.
@@ -373,7 +392,7 @@ struct ForYouReleaseRow: View {
     private var metadata: String {
         [
             MediaTitleFormatting.artist(release.artist.name), ForYouFormatting.kind(release),
-            ForYouFormatting.date(release, locale: locale, timeZone: timeZone)
+            ForYouFormatting.date(release, locale: locale, timeZone: timeZone),
         ].compactMap { $0 }.joined(separator: " · ")
     }
 }

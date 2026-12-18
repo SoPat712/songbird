@@ -1,8 +1,8 @@
-import SongbirdModels
 import DesignSystem
 import LyricsKit
 import Player
 import ServerKit
+import SongbirdModels
 import SwiftUI
 
 /// The cover and its reverse-side liner notes.
@@ -80,29 +80,46 @@ private struct NowPlayingArtworkCover: View {
         let angle = flipAngle ?? (showsNotes ? 180.0 : 0)
         ZStack(alignment: .top) {
             NowPlayingSongArtwork(
-                track: track, side: side, cornerRadius: cornerRadius ?? (isTabletLayout ? SongbirdRadius.coverHeroLarge : SongbirdRadius.coverHero),
+                track: track, side: side,
+                cornerRadius: cornerRadius
+                    ?? (isTabletLayout ? SongbirdRadius.coverHeroLarge : SongbirdRadius.coverHero),
                 isEnabled: !showsNotes, followsSwipe: allowsSongSwipe && !showsNotes
             )
-                // One modifier turns a face and decides whether it shows, so the two can't come apart.
-                .modifier(SongArtworkFace(angle: angle, front: true, crossfade: reduceMotion))
-                .accessibilityHidden(showsNotes)
+            // One modifier turns a face and decides whether it shows, so the two can't come apart.
+            .modifier(SongArtworkFace(angle: angle, front: true, crossfade: reduceMotion))
+            .accessibilityHidden(showsNotes)
             notes(side: side)
                 .modifier(SongArtworkFace(angle: angle, front: false, crossfade: reduceMotion))
                 .allowsHitTesting(showsNotes && !isCompact)
                 .accessibilityHidden(!showsNotes)
         }
         .frame(width: side)
-        .shadow(color: .black.opacity(isTabletLayout ? 0.5 : 0.35), radius: isTabletLayout ? 30 : 27, y: isTabletLayout ? 30 : 26)
+        .shadow(
+            color: .black.opacity(isTabletLayout ? 0.5 : 0.35), radius: isTabletLayout ? 30 : 27,
+            y: isTabletLayout ? 30 : 26
+        )
         .contentShape(.rect(cornerRadius: isTabletLayout ? SongbirdRadius.coverHeroLarge : SongbirdRadius.coverHero))
         .onTapGesture { onFlip() }
         // The big cover goes with the finger; the small one beside the title shares the title's swipe.
-        .modifier(NowPlayingSongSwipeGesture(
-            travel: isCompact ? NowPlayingSongSwipe.titleTravel : side * NowPlayingSwipeCover.travel,
-            isEnabled: allowsSongSwipe && !showsNotes
-        ))
+        .modifier(
+            NowPlayingSongSwipeGesture(
+                travel: isCompact ? NowPlayingSongSwipe.titleTravel : side * NowPlayingSwipeCover.travel,
+                isEnabled: allowsSongSwipe && !showsNotes
+            )
+        )
         .accessibilityElement(children: showsNotes ? .contain : .ignore)
-        .accessibilityLabel(isCompact ? String(localized: "Show cover") : (showsNotes ? String(localized: "Liner notes") : String(localized: "\(MediaTitleFormatting.album(track.album ?? track.title)) artwork")))
-        .accessibilityHint(isCompact || showsNotes ? String(localized: "Double tap to show the cover") : String(localized: "Double tap to show liner notes"))
+        .accessibilityLabel(
+            isCompact
+                ? String(localized: "Show cover")
+                : (showsNotes
+                    ? String(localized: "Liner notes")
+                    : String(localized: "\(MediaTitleFormatting.album(track.album ?? track.title)) artwork"))
+        )
+        .accessibilityHint(
+            isCompact || showsNotes
+                ? String(localized: "Double tap to show the cover")
+                : String(localized: "Double tap to show liner notes")
+        )
         .accessibilityAddTraits(.isButton)
         .accessibilityAction { onFlip() }
         .hoverEffect(.highlight)
@@ -117,12 +134,18 @@ private struct NowPlayingArtworkCover: View {
 
     private func notes(side: CGFloat) -> some View {
         notesContent(side: side)
-        .background((palette?.background ?? ArtworkPalette.nowPlayingFallback.background).shadow(.inner(color: .black.opacity(0.2), radius: 30)), in: .rect(cornerRadius: isTabletLayout ? SongbirdRadius.coverHeroLarge : SongbirdRadius.coverHero))
-        .overlay {
-            RoundedRectangle(cornerRadius: isTabletLayout ? SongbirdRadius.coverHeroLarge : SongbirdRadius.coverHero)
+            .background(
+                (palette?.background ?? ArtworkPalette.nowPlayingFallback.background).shadow(
+                    .inner(color: .black.opacity(0.2), radius: 30)),
+                in: .rect(cornerRadius: isTabletLayout ? SongbirdRadius.coverHeroLarge : SongbirdRadius.coverHero)
+            )
+            .overlay {
+                RoundedRectangle(
+                    cornerRadius: isTabletLayout ? SongbirdRadius.coverHeroLarge : SongbirdRadius.coverHero
+                )
                 .strokeBorder((palette?.primaryText ?? .white).opacity(0.12), lineWidth: 1)
-        }
-        .clipShape(.rect(cornerRadius: isTabletLayout ? SongbirdRadius.coverHeroLarge : SongbirdRadius.coverHero))
+            }
+            .clipShape(.rect(cornerRadius: isTabletLayout ? SongbirdRadius.coverHeroLarge : SongbirdRadius.coverHero))
     }
 
     private func notesContent(side: CGFloat) -> some View {
@@ -173,13 +196,15 @@ private struct NowPlayingSongArtwork: View {
             }
             ZStack {
                 ArtworkImage(
-                    url: (frontTrack ?? track).artworkURL, item: (frontTrack ?? track).coverItem, cornerRadius: cornerRadius
+                    url: (frontTrack ?? track).artworkURL, item: (frontTrack ?? track).coverItem,
+                    cornerRadius: cornerRadius
                 )
-                    .modifier(SongArtworkFace(angle: angle, front: true, crossfade: reduceMotion))
+                .modifier(SongArtworkFace(angle: angle, front: true, crossfade: reduceMotion))
                 ArtworkImage(
-                    url: (backTrack ?? track).artworkURL, item: (backTrack ?? track).coverItem, cornerRadius: cornerRadius
+                    url: (backTrack ?? track).artworkURL, item: (backTrack ?? track).coverItem,
+                    cornerRadius: cornerRadius
                 )
-                    .modifier(SongArtworkFace(angle: angle, front: false, crossfade: reduceMotion))
+                .modifier(SongArtworkFace(angle: angle, front: false, crossfade: reduceMotion))
             }
             .opacity(NowPlayingSwipeCover.topOpacity(progress))
             .offset(x: progress * side * NowPlayingSwipeCover.travel)
@@ -208,7 +233,8 @@ private struct NowPlayingSongArtwork: View {
             setIncoming(newTrack)
             let id = UUID()
             transitionID = id
-            let isPrevious = player?.queue.history.last?.track.id != oldTrack.id
+            let isPrevious =
+                player?.queue.history.last?.track.id != oldTrack.id
                 && player?.queue.peekNext()?.id == oldTrack.id
             withAnimation(
                 reduceMotion ? SongbirdMotion.quick : .spring(duration: 0.55, bounce: 0.1),
@@ -319,12 +345,13 @@ private struct LinerNotesContent: View {
                     let height = max(1, geometry.size.height)
                     let end = max(0, (height - actionsHeight - 10) / height)
                     let start = max(0, end - bottomFadeHeight / height)
-                    LinearGradient(stops: [
-                        .init(color: .white, location: 0),
-                        .init(color: .white, location: start),
-                        .init(color: bottomFadeHeight > 0 ? .clear : .white, location: end),
-                        .init(color: bottomFadeHeight > 0 ? .clear : .white, location: 1),
-                    ], startPoint: .top, endPoint: .bottom)
+                    LinearGradient(
+                        stops: [
+                            .init(color: .white, location: 0),
+                            .init(color: .white, location: start),
+                            .init(color: bottomFadeHeight > 0 ? .clear : .white, location: end),
+                            .init(color: bottomFadeHeight > 0 ? .clear : .white, location: 1),
+                        ], startPoint: .top, endPoint: .bottom)
                 }
             }
             VStack(spacing: 8) {
@@ -334,7 +361,11 @@ private struct LinerNotesContent: View {
             .padding(.horizontal, 18)
             .padding(.bottom, 16)
             .fixedSize(horizontal: false, vertical: true)
-            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { actionsHeight = $0 }
+            .onGeometryChange(for: CGFloat.self) {
+                $0.size.height
+            } action: {
+                actionsHeight = $0
+            }
         }
     }
 
@@ -410,7 +441,9 @@ private struct LinerNotesContent: View {
     }
 
     private func sleeveFacts(_ detail: SongDetail) -> some View {
-        let facts = LinerNotesFacts(detail: detail.withAllstarrListening(factsStore), track: track, now: .now, calendar: calendar, locale: locale, lyrics: lyrics)
+        let facts = LinerNotesFacts(
+            detail: detail.withAllstarrListening(factsStore), track: track, now: .now, calendar: calendar,
+            locale: locale, lyrics: lyrics)
         let columns = Array(
             repeating: GridItem(.flexible(minimum: 0), spacing: 10, alignment: .topLeading),
             count: dynamicTypeSize.isAccessibilitySize ? 1 : 3
@@ -455,9 +488,11 @@ private struct LinerNotesContent: View {
             if !facts.credits.isEmpty {
                 VStack(alignment: .leading, spacing: 4) {
                     ForEach(Array(facts.credits.enumerated()), id: \.offset) { _, credit in
-                        Text("\(Text(credit.role).fontWeight(.semibold).foregroundStyle(color.opacity(0.55))) \(Text(credit.names).foregroundStyle(color.opacity(0.9)))")
-                            .font(.caption)
-                            .fixedSize(horizontal: false, vertical: true)
+                        Text(
+                            "\(Text(credit.role).fontWeight(.semibold).foregroundStyle(color.opacity(0.55))) \(Text(credit.names).foregroundStyle(color.opacity(0.9)))"
+                        )
+                        .font(.caption)
+                        .fixedSize(horizontal: false, vertical: true)
                     }
                 }
             }
@@ -500,7 +535,8 @@ struct NowPlayingTrackHeader<MenuItems: View>: View {
 
     var body: some View {
         let _ = DebugBodyCount.tick("NowPlayingTrackHeader")
-        let layout = dynamicTypeSize.isAccessibilitySize
+        let layout =
+            dynamicTypeSize.isAccessibilitySize
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
             : AnyLayout(HStackLayout(spacing: compact ? 12 : 10))
         layout {
@@ -508,9 +544,11 @@ struct NowPlayingTrackHeader<MenuItems: View>: View {
                 Button(action: onArtwork) {
                     Group {
                         if usesStaticArtwork {
-                            ArtworkImage(url: track.artworkURL, item: track.coverItem, cornerRadius: SongbirdRadius.coverRow)
+                            ArtworkImage(
+                                url: track.artworkURL, item: track.coverItem, cornerRadius: SongbirdRadius.coverRow)
                         } else {
-                            NowPlayingSongArtwork(track: track, side: artworkSide, cornerRadius: SongbirdRadius.coverRow)
+                            NowPlayingSongArtwork(
+                                track: track, side: artworkSide, cornerRadius: SongbirdRadius.coverRow)
                         }
                     }
                     .frame(width: artworkSide, height: artworkSide)
@@ -533,12 +571,17 @@ struct NowPlayingTrackHeader<MenuItems: View>: View {
                         badgeForeground: palette?.background ?? ArtworkPalette.nowPlayingFallback.background
                     )
                 }
-                    .buttonStyle(NowPlayingGlyphButtonStyle())
-                    .accessibilityLabel(keep?.state == .kept || keep?.state == .inProgress
-                        ? SongSaveGlyph.label(isSaved: isFavorite, keep: keep) : (isFavorite ? String(localized: "Remove from Favorites") : String(localized: "Favorite")))
-                    .accessibilityHint(isFavorite ? String(localized: "Remove from Favorites") : String(localized: "Favorite"))
-                    .disabled(favoriteIsUpdating)
-                    .hoverEffect(.highlight)
+                .buttonStyle(NowPlayingGlyphButtonStyle())
+                .accessibilityLabel(
+                    keep?.state == .kept || keep?.state == .inProgress
+                        ? SongSaveGlyph.label(isSaved: isFavorite, keep: keep)
+                        : (isFavorite ? String(localized: "Remove from Favorites") : String(localized: "Favorite"))
+                )
+                .accessibilityHint(
+                    isFavorite ? String(localized: "Remove from Favorites") : String(localized: "Favorite")
+                )
+                .disabled(favoriteIsUpdating)
+                .hoverEffect(.highlight)
                 Menu {
                     menuItems()
                 } label: {
@@ -565,15 +608,18 @@ struct NowPlayingTrackHeader<MenuItems: View>: View {
     /// The title and artist of the header's own song, or of the neighbour a swipe is bringing in.
     private func titles(_ neighbour: PlayableTrack?) -> some View {
         let shown = neighbour ?? track
-        let isExplicit = factsStore?.facts(for: shown.id)?.explicit
+        let isExplicit =
+            factsStore?.facts(for: shown.id)?.explicit
             ?? (neighbour == nil ? detail?.song.isExplicit : nil) ?? false
         return VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .firstTextBaseline, spacing: compact ? 6 : 7) {
                 Text(MediaTitleFormatting.song(shown.title))
-                    .modifier(NowPlayingHeaderFont(
-                        size: isTabletLayout ? tabletTitleSize : (compact ? compactTitleSize : titleSize),
-                        weight: compact ? .semibold : .heavy
-                    ))
+                    .modifier(
+                        NowPlayingHeaderFont(
+                            size: isTabletLayout ? tabletTitleSize : (compact ? compactTitleSize : titleSize),
+                            weight: compact ? .semibold : .heavy
+                        )
+                    )
                     .lineLimit(compact && !dynamicTypeSize.isAccessibilitySize ? 1 : nil)
                 if !isTabletLayout, isExplicit {
                     ExplicitBadge()
@@ -591,7 +637,11 @@ struct NowPlayingTrackHeader<MenuItems: View>: View {
                     )
                 }
             }
-            .modifier(NowPlayingHeaderFont(size: isTabletLayout ? tabletArtistSize : (compact ? compactArtistSize : artistSize), weight: .regular))
+            .modifier(
+                NowPlayingHeaderFont(
+                    size: isTabletLayout ? tabletArtistSize : (compact ? compactArtistSize : artistSize),
+                    weight: .regular)
+            )
             .lineLimit(compact && !dynamicTypeSize.isAccessibilitySize ? 1 : nil)
             .foregroundStyle(color.opacity(compact ? 0.72 : 0.75))
         }
@@ -627,7 +677,9 @@ struct NowPlayingArtistMenu: View {
             Menu {
                 if artistLinks.count > 1 {
                     ForEach(artistLinks.indices, id: \.self) { index in
-                        entry(String(localized: "Go to Artist"), artistLinks[index].name, "person", artistLinks[index].action)
+                        entry(
+                            String(localized: "Go to Artist"), artistLinks[index].name, "person",
+                            artistLinks[index].action)
                     }
                 } else if let onArtist {
                     entry(String(localized: "Go to Artist"), artist, "person", onArtist)
@@ -767,14 +819,17 @@ struct NowPlayingHeaderLayout: Layout, Sendable {
         )
     }
 
-    private func frames(width: CGFloat, subviews: Subviews) -> (cover: CGPoint, compactHeader: CGRect, expandedHeader: CGRect, height: CGFloat) {
+    private func frames(
+        width: CGFloat, subviews: Subviews
+    ) -> (cover: CGPoint, compactHeader: CGRect, expandedHeader: CGRect, height: CGFloat) {
         if isPhoneLandscape {
             let expandedWidth = max(1, width - landscapeColumnLeading)
             let expandedSize = subviews[2].sizeThatFits(ProposedViewSize(width: expandedWidth, height: nil))
             let compactWidth = max(1, width)
             let compactSize = subviews[1].sizeThatFits(ProposedViewSize(width: compactWidth, height: nil))
             return (
-                CGPoint(x: -(coverSide + 48) * landscapeHiddenProgress, y: max(0, (landscapeStageHeight - coverSide) / 2)),
+                CGPoint(
+                    x: -(coverSide + 48) * landscapeHiddenProgress, y: max(0, (landscapeStageHeight - coverSide) / 2)),
                 CGRect(x: 0, y: max(0, (52 - compactSize.height) / 2), width: compactWidth, height: compactSize.height),
                 CGRect(x: landscapeColumnLeading, y: 0, width: expandedWidth, height: expandedSize.height),
                 landscapeStageHeight
@@ -835,18 +890,29 @@ struct NowPlayingMetadata: View {
                 // One line (two at accessibility sizes): a long album name wrapped to three lines and pushed the
                 // next row of chips under the controls panel.
                 chip(
-                    detail?.year.map { "\(MediaTitleFormatting.album(album)) · \($0)" } ?? MediaTitleFormatting.album(album),
+                    detail?.year.map { "\(MediaTitleFormatting.album(album)) · \($0)" }
+                        ?? MediaTitleFormatting.album(album),
                     lineLimit: dynamicTypeSize.isAccessibilitySize ? 2 : 1
                 )
             }
             if let number = track.trackNumber {
                 if let albumTrackCount, albumTrackCount >= number {
-                    chip(String(localized: "Track \(number.formatted(.number.grouping(.never))) of \(albumTrackCount.formatted(.number.grouping(.never)))"))
+                    chip(
+                        String(
+                            localized:
+                                "Track \(number.formatted(.number.grouping(.never))) of \(albumTrackCount.formatted(.number.grouping(.never)))"
+                        ))
                 } else {
                     chip(String(localized: "Track \(number.formatted(.number.grouping(.never)))"))
                 }
             }
-            if let detail { chip(String(localized: "Played \(detail.withAllstarrListening(factsStore).song.playCount.formatted(.number.grouping(.never)))×")) }
+            if let detail {
+                chip(
+                    String(
+                        localized:
+                            "Played \(detail.withAllstarrListening(factsStore).song.playCount.formatted(.number.grouping(.never)))×"
+                    ))
+            }
         }
         .foregroundStyle(color)
     }
@@ -874,7 +940,9 @@ private struct NowPlayingTagLayout: Layout {
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
         let frames = arrangement(width: bounds.width, subviews: subviews).frames
         for (subview, frame) in zip(subviews, frames) {
-            subview.place(at: CGPoint(x: bounds.minX + frame.minX, y: bounds.minY + frame.minY), anchor: .topLeading, proposal: ProposedViewSize(frame.size))
+            subview.place(
+                at: CGPoint(x: bounds.minX + frame.minX, y: bounds.minY + frame.minY), anchor: .topLeading,
+                proposal: ProposedViewSize(frame.size))
         }
     }
 

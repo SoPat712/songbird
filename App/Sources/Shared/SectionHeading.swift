@@ -30,9 +30,11 @@ struct SectionHeading: View {
 
     var body: some View {
         if let opens {
-            Button(action: opens) { SectionHeadingLinkLabel(title: title, detail: detail, size: size, showsArrow: showsArrow) }
-                .buttonStyle(.plain)
-                .accessibilityLabel("\(title), see all")
+            Button(action: opens) {
+                SectionHeadingLinkLabel(title: title, detail: detail, size: size, showsArrow: showsArrow)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("\(title), see all")
         } else if detail != nil {
             VStack(alignment: .leading, spacing: 0) {
                 name

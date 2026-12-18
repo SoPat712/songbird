@@ -128,7 +128,9 @@ struct CollectionScreen: View {
                 Button {
                     model.play(collection, index: index, songID: song.id, shuffle: false)
                 } label: {
-                    SongRow(song: song, showsCover: collection.kind == .playlist, isPlaying: model.nowPlaying?.song.id == song.id)
+                    SongRow(
+                        song: song, showsCover: collection.kind == .playlist,
+                        isPlaying: model.nowPlaying?.song.id == song.id)
                 }
                 .disabled(!model.isReachable)
                 .task { await loader.loadMore(after: song.id, source: model.source) }
@@ -139,8 +141,11 @@ struct CollectionScreen: View {
                 }
                 .task { await loader.loadMore(after: item.id, source: model.source) }
             }
-            BrowseStatusRows(loader: loader, emptyText: collection.kind == .artist
-                ? String(localized: "No albums") : String(localized: "No songs")) {
+            BrowseStatusRows(
+                loader: loader,
+                emptyText: collection.kind == .artist
+                    ? String(localized: "No albums") : String(localized: "No songs")
+            ) {
                 await loader.loadMore(source: model.source)
             }
         }

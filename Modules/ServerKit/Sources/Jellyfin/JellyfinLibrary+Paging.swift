@@ -1,6 +1,6 @@
-import SongbirdModels
 import Foundation
 import JellyfinAPI
+import SongbirdModels
 
 /// The server cannot supply an offset for the song letter index.
 public enum SongOffsetError: Error, Equatable, Sendable {
@@ -8,10 +8,10 @@ public enum SongOffsetError: Error, Equatable, Sendable {
     case unavailable
 }
 
-public extension JellyfinLibrary {
+extension JellyfinLibrary {
     /// Counts title-sorted songs before a letter without downloading their records. With several music
     /// libraries it's the sum of each one's count, and the title list's next page starts each library at its own.
-    func songOffset(before letter: String) async throws -> Int {
+    public func songOffset(before letter: String) async throws -> Int {
         guard letter.count == 1, ("A"..."Z").contains(letter) else { throw LibraryPagingError.invalidLetter }
         let list = songsQuery(sort: .title)
         var query = list
@@ -26,7 +26,8 @@ public extension JellyfinLibrary {
     }
 
     /// Returns one page of an artist's songs in album, disc and track order.
-    func artistSongs(id: String, startIndex: Int, limit: Int) async throws -> (songs: [LibraryTrack], total: Int) {
+    public func artistSongs(id: String, startIndex: Int, limit: Int) async throws -> (songs: [LibraryTrack], total: Int)
+    {
         let (start, count) = try collectionPage(startIndex: startIndex, limit: limit)
         var query = collectionQuery(type: .audio)
         query.artistIds = [id]
@@ -38,11 +39,16 @@ public extension JellyfinLibrary {
         query.enableUserData = true
         let page = try await musicLibraryItems(query)
         let items = page.items ?? []
-        return (try items.map { try collectionTrack(from: $0) }, pagingTotal(page.totalRecordCount, startIndex: startIndex, count: items.count, limit: limit))
+        return (
+            try items.map { try collectionTrack(from: $0) },
+            pagingTotal(page.totalRecordCount, startIndex: startIndex, count: items.count, limit: limit)
+        )
     }
 
     /// Returns a page of favorites, advancing by raw records even if a record has an unknown type.
-    func savedItemsPage(startIndex: Int, limit: Int) async throws -> (items: [SearchHit], total: Int, nextStartIndex: Int) {
+    public func savedItemsPage(
+        startIndex: Int, limit: Int
+    ) async throws -> (items: [SearchHit], total: Int, nextStartIndex: Int) {
         let (start, count) = try collectionPage(startIndex: startIndex, limit: limit)
         var query = collectionQuery(type: .audio)
         query.includeItemTypes = [.audio, .musicAlbum, .musicArtist, .playlist]
@@ -63,16 +69,22 @@ public extension JellyfinLibrary {
             case .playlist:
                 var summary = try collectionPlaylistSummary(from: item)
                 summary.songCount = (item.childCount ?? item.songCount).map(Int.init) ?? 0
-                summary.duration = (item.runTimeTicks ?? item.cumulativeRunTimeTicks).map { Double($0) / 10_000_000 } ?? 0
+                summary.duration =
+                    (item.runTimeTicks ?? item.cumulativeRunTimeTicks).map { Double($0) / 10_000_000 } ?? 0
                 return .playlist(summary)
             default: return nil
             }
         }
-        return (items, pagingTotal(page.totalRecordCount, startIndex: startIndex, count: records.count, limit: limit), startIndex + records.count)
+        return (
+            items, pagingTotal(page.totalRecordCount, startIndex: startIndex, count: records.count, limit: limit),
+            startIndex + records.count
+        )
     }
 
     /// Returns playlist entries in server order, preserving duplicate songs by entry identity.
-    func playlistEntries(id: String, startIndex: Int, limit: Int) async throws -> (entries: [PlaylistDetail.Entry], total: Int) {
+    public func playlistEntries(
+        id: String, startIndex: Int, limit: Int
+    ) async throws -> (entries: [PlaylistDetail.Entry], total: Int) {
         let page = try await playlistEntryItems(id: id, startIndex: startIndex, limit: limit)
         let entries = try page.items.map { item in
             guard let entryID = item.playlistItemId, !entryID.isEmpty else { throw LibraryPagingError.missingEntryID }
@@ -82,7 +94,7 @@ public extension JellyfinLibrary {
     }
 
     /// Checks selected song IDs only after a playlist is chosen, stopping once all are found.
-    func playlistMembership(of songIDs: [String], inPlaylist id: String) async throws -> Set<String> {
+    public func playlistMembership(of songIDs: [String], inPlaylist id: String) async throws -> Set<String> {
         let wanted = Set(songIDs)
         guard !wanted.isEmpty else { return [] }
         var found: Set<String> = []
@@ -106,14 +118,18 @@ public extension JellyfinLibrary {
             if found == wanted || items.isEmpty { break }
             if let total = page.totalRecordCount {
                 if offset >= Int(total) { break }
-            } else if items.count < 200 { break }
+            } else if items.count < 200 {
+                break
+            }
         }
         return found
     }
 }
 
 extension JellyfinLibrary {
-    func playlistEntryItems(id: String, startIndex: Int, limit: Int) async throws -> (items: [Components.Schemas.BaseItemDto], total: Int) {
+    func playlistEntryItems(
+        id: String, startIndex: Int, limit: Int
+    ) async throws -> (items: [Components.Schemas.BaseItemDto], total: Int) {
         let (start, count) = try collectionPage(startIndex: startIndex, limit: limit)
         var query = Operations.GetPlaylistItems.Input.Query()
         query.userId = connection.userId

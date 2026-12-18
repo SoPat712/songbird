@@ -1,7 +1,7 @@
 import DesignSystem
-import SongbirdModels
 import Player
 import ServerKit
+import SongbirdModels
 import SwiftUI
 
 /// Marks a favorite song with a white star in the existing leading gutter without changing the row's layout.
@@ -30,17 +30,21 @@ struct LovedSongMark: ViewModifier {
                         .foregroundStyle(.primary)
                         .fixedSize()
                         .frame(width: gutterWidth)
-                        .offset(x: (contentInset - gutterWidth - selectionLead) * (layoutDirection == .rightToLeft ? -1 : 1))
+                        .offset(
+                            x: (contentInset - gutterWidth - selectionLead) * (layoutDirection == .rightToLeft ? -1 : 1)
+                        )
                         .opacity(isLoved ? 1 : 0)
                         .animation(reduceMotion ? nil : SongbirdMotion.quick, value: isLoved)
                         .allowsHitTesting(false)
                         .accessibilityHidden(true)
                 }
                 .accessibilityValue(accessibilityValue(for: song, isLoved: isLoved))
-                .task(id: LovedSongFactsRequest(
-                    itemId: song.id, generation: factsStore?.generation,
-                    isPlaceholder: redactionReasons.contains(.placeholder)
-                )) {
+                .task(
+                    id: LovedSongFactsRequest(
+                        itemId: song.id, generation: factsStore?.generation,
+                        isPlaceholder: redactionReasons.contains(.placeholder)
+                    )
+                ) {
                     // Stand-in rows of a loading screen name no song (`SongRowAccessories`).
                     guard !redactionReasons.contains(.placeholder) else { return }
                     factsStore?.request([song.id])
@@ -71,7 +75,8 @@ struct LovedSongMark: ViewModifier {
             if facts?.keep.state == .kept { parts.append(String(localized: "Copy kept on your server")) }
             if facts?.keep.state == .inProgress { parts.append(String(localized: "Keeping a copy on your server")) }
         }
-        if let accountId = accounts?.currentAccountId, downloads.accountId == accountId, downloads.isDownloaded(song.id) {
+        if let accountId = accounts?.currentAccountId, downloads.accountId == accountId, downloads.isDownloaded(song.id)
+        {
             parts.append(String(localized: "Downloaded"))
         }
         if facts?.explicit == true, song.isExplicit != true { parts.append(String(localized: "Explicit")) }
@@ -96,7 +101,8 @@ private struct LovedSongMarkPreview: View {
         VStack(spacing: 16) {
             LibrarySongRow(song: song, subtitle: song.track.artist, play: {}, showsContextMenu: false)
             LibrarySongRow(
-                song: LibraryTrack(track: PlayableTrack(id: "kindling", title: "Kindling", artist: "The Lantern Choir", duration: 238)),
+                song: LibraryTrack(
+                    track: PlayableTrack(id: "kindling", title: "Kindling", artist: "The Lantern Choir", duration: 238)),
                 subtitle: "The Lantern Choir", play: {}, showsContextMenu: false
             )
             Button("Toggle love") {

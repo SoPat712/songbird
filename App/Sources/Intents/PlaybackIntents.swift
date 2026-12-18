@@ -1,9 +1,9 @@
-import SongbirdModels
 import AppIntents
 import Foundation
 import PlaybackEngine
 import Player
 import ServerKit
+import SongbirdModels
 
 /// Connects background playback intents to the same player used by the app's screens.
 @MainActor
@@ -35,7 +35,9 @@ final class SongbirdIntentRuntime {
         }
     }
 
-    func configure(accounts: AccountManager, player: PlayerController, pins: PinnedPlaylists, writer: WidgetSnapshotWriter) {
+    func configure(
+        accounts: AccountManager, player: PlayerController, pins: PinnedPlaylists, writer: WidgetSnapshotWriter
+    ) {
         self.accounts = accounts
         self.player = player
         self.pins = pins
@@ -51,9 +53,11 @@ final class SongbirdIntentRuntime {
             if let accounts, let player {
                 if accounts.isLoaded {
                     guard let accountID = accounts.currentAccountId,
-                          !accounts.pendingSignOuts.contains(accountID) else { throw PlaybackIntentError.signedOut }
+                        !accounts.pendingSignOuts.contains(accountID)
+                    else { throw PlaybackIntentError.signedOut }
                     if player.accountId == accountID,
-                       accounts.currentMusicConnection != nil || accounts.currentReachability.isResolved {
+                        accounts.currentMusicConnection != nil || accounts.currentReachability.isResolved
+                    {
                         return (accounts, player)
                     }
                 } else if requestedAccounts !== accounts {
@@ -175,8 +179,11 @@ struct WhatsPlayingIntent: AudioPlaybackIntent {
         guard let track = player.currentTrack else {
             return .result(value: String(localized: "Nothing is playing."), dialog: "Nothing is playing in Songbird.")
         }
-        let description = String(localized: "\(MediaTitleFormatting.song(track.title)) by \(MediaTitleFormatting.artist(track.artist))")
-        return .result(value: description, dialog: "\(MediaTitleFormatting.song(track.title)) by \(MediaTitleFormatting.artist(track.artist)).")
+        let description = String(
+            localized: "\(MediaTitleFormatting.song(track.title)) by \(MediaTitleFormatting.artist(track.artist))")
+        return .result(
+            value: description,
+            dialog: "\(MediaTitleFormatting.song(track.title)) by \(MediaTitleFormatting.artist(track.artist)).")
     }
 }
 
@@ -194,9 +201,10 @@ struct ShuffleLibraryIntent: AudioPlaybackIntent {
 extension SongbirdIntentRuntime {
     /// Uses the same library shuffle for shortcuts and Siri, including downloaded songs while offline.
     func shuffleLibrary() async throws {
-        let result = await SiriMediaLibrary.shared.play(SiriPlayRequest(
-            items: [.media(.library)], query: nil, location: .now, shuffle: true, repeatMode: .unspecified
-        ))
+        let result = await SiriMediaLibrary.shared.play(
+            SiriPlayRequest(
+                items: [.media(.library)], query: nil, location: .now, shuffle: true, repeatMode: .unspecified
+            ))
         switch result {
         case .success: return
         case .failure(.signedOut): throw PlaybackIntentError.signedOut

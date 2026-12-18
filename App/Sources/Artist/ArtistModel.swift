@@ -1,7 +1,7 @@
-import SongbirdModels
 import Foundation
 import Observation
 import ServerKit
+import SongbirdModels
 
 @MainActor
 @Observable
@@ -41,8 +41,9 @@ final class ArtistModel {
         id: String, connection: MusicAccountConnection?, accountID: UUID?, isOffline: Bool = false,
         fromPhone: ArtistDetail? = nil
     ) async {
-        if cacheAccountID != accountID || cacheItemID != id { clear() }
-        else {
+        if cacheAccountID != accountID || cacheItemID != id {
+            clear()
+        } else {
             generation = UUID()
             hasError = false
             serviceDidNotAnswer = false
@@ -68,7 +69,9 @@ final class ArtistModel {
             if generation == request { isLoading = false }
         }
         if let release = detail?.latestRelease, latestReleaseDetail?.id != release.id,
-           let cached = await ScreenResponseCache.load(AlbumDetail.self, accountID: accountID, key: "album:\(release.id)") {
+            let cached = await ScreenResponseCache.load(
+                AlbumDetail.self, accountID: accountID, key: "album:\(release.id)")
+        {
             guard generation == request, !Task.isCancelled else { return }
             latestReleaseDetail = cached
             albums[release.id] = cached
@@ -104,7 +107,8 @@ final class ArtistModel {
         // Album summaries omit the release date and song count shown on the release card.
         if let release = detail?.latestRelease {
             do {
-                let cached = await ScreenResponseCache.load(AlbumDetail.self, accountID: accountID, key: "album:\(release.id)")
+                let cached = await ScreenResponseCache.load(
+                    AlbumDetail.self, accountID: accountID, key: "album:\(release.id)")
                 guard generation == request, !Task.isCancelled else { return }
                 if let cached { latestReleaseDetail = cached }
                 let loaded = try await library.album(id: release.id)
@@ -166,8 +170,10 @@ final class ArtistModel {
             try Task.checkCancellation()
             guard generation == request else { return }
             await showFavorite(favorite, id: id)
-        } catch where KeptLibraryWrites.isUnreachable(error) && accountID != nil {
-            if let accountID { await KeptLibraryWrites.shared.keep(.artist, itemId: id, isOn: favorite, accountId: accountID) }
+        } catch  where KeptLibraryWrites.isUnreachable(error) && accountID != nil {
+            if let accountID {
+                await KeptLibraryWrites.shared.keep(.artist, itemId: id, isOn: favorite, accountId: accountID)
+            }
             guard generation == request else { return }
             await showFavorite(favorite, id: id)
         } catch {

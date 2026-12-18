@@ -1,29 +1,30 @@
-import SongbirdModels
 import Foundation
 import HTTPTypes
 import OpenAPIRuntime
 import ServerKit
+import SongbirdModels
 import Testing
 
 struct SongDetailsTests {
     @Test func mapsReleaseLibraryAndFileMetadataFromOneItem() async throws {
-        let detail = try await load(#"""
-        {
-          "Id":"song","Type":"Audio","Name":"Northbound","Album":"Open Roads",
-          "ProductionYear":2021,"PremiereDate":"2021-06-25T00:00:00Z",
-          "DateCreated":"2026-10-12T13:00:00Z","IndexNumber":5,"ParentIndexNumber":2,
-          "RunTimeTicks":2102500000,"NormalizationGain":-6.1,
-          "Studios":[{"Name":"Kemosabe"},{"Name":" RCA "},{"Name":" "},{}],
-          "ProviderIds":{"ISRC":"USRC12101543"},
-          "MediaSources":[
-            {"Container":"flac","Bitrate":1411000,"Size":38200000,"MediaStreams":[
-              {"Type":"Video","Channels":8},
-              {"Type":"Audio","Codec":"flac","BitRate":1400000,"Channels":2,"BitDepth":24,"SampleRate":44100}
-            ]},
-            {"Bitrate":320000,"Size":10000000,"MediaStreams":[{"Type":"Audio","Channels":1}]}
-          ]
-        }
-        """#)
+        let detail = try await load(
+            #"""
+            {
+              "Id":"song","Type":"Audio","Name":"Northbound","Album":"Open Roads",
+              "ProductionYear":2021,"PremiereDate":"2021-06-25T00:00:00Z",
+              "DateCreated":"2026-10-12T13:00:00Z","IndexNumber":5,"ParentIndexNumber":2,
+              "RunTimeTicks":2102500000,"NormalizationGain":-6.1,
+              "Studios":[{"Name":"Kemosabe"},{"Name":" RCA "},{"Name":" "},{}],
+              "ProviderIds":{"ISRC":"USRC12101543"},
+              "MediaSources":[
+                {"Container":"flac","Bitrate":1411000,"Size":38200000,"MediaStreams":[
+                  {"Type":"Video","Channels":8},
+                  {"Type":"Audio","Codec":"flac","BitRate":1400000,"Channels":2,"BitDepth":24,"SampleRate":44100}
+                ]},
+                {"Bitrate":320000,"Size":10000000,"MediaStreams":[{"Type":"Audio","Channels":1}]}
+              ]
+            }
+            """#)
 
         let released = try date("2021-06-25T00:00:00Z")
         let added = try date("2026-10-12T13:00:00Z")
@@ -66,13 +67,14 @@ struct SongDetailsTests {
     }
 
     @Test func usesItemAudioStreamWhenSourceStreamsAreAbsent() async throws {
-        let detail = try await load(#"""
-        {
-          "Id":"song","Type":"Audio","ProviderIds":{"isrc":"USRC12101543"},
-          "MediaSources":[{"Size":42000000}],
-          "MediaStreams":[{"Type":"Audio","Codec":"flac","BitRate":1536000,"Channels":6}]
-        }
-        """#)
+        let detail = try await load(
+            #"""
+            {
+              "Id":"song","Type":"Audio","ProviderIds":{"isrc":"USRC12101543"},
+              "MediaSources":[{"Size":42000000}],
+              "MediaStreams":[{"Type":"Audio","Codec":"flac","BitRate":1536000,"Channels":6}]
+            }
+            """#)
 
         #expect(detail.bitrate == 1_536_000)
         #expect(detail.fileSize == 42_000_000)
@@ -81,32 +83,34 @@ struct SongDetailsTests {
     }
 
     @Test func groupsMappedCreditsWithReadableLabels() async throws {
-        let detail = try await load(#"""
-        {
-          "Id":"song","Type":"Audio","People":[
-            {"Name":"Header artist","Type":"Artist"},
-            {"Name":"Album artist","Type":"AlbumArtist"},
-            {"Name":"Amala","Type":"Composer"},
-            {"Name":"AMALA","Type":"Lyricist"},
-            {"Name":"Lukasz","Type":"Lyricist"},
-            {"Name":"Robin","Type":"Writer"},
-            {"Name":"Producer name","Type":"Producer"},
-            {"Name":"Mixer name","Type":"Mixer"},
-            {"Name":"Engineer name","Type":"Engineer"},
-            {"Name":"Arranger name","Type":"Arranger"},
-            {"Name":"Additional name","Type":"Unknown","Role":"stringArranger"}
-          ]
-        }
-        """#)
+        let detail = try await load(
+            #"""
+            {
+              "Id":"song","Type":"Audio","People":[
+                {"Name":"Header artist","Type":"Artist"},
+                {"Name":"Album artist","Type":"AlbumArtist"},
+                {"Name":"Amala","Type":"Composer"},
+                {"Name":"AMALA","Type":"Lyricist"},
+                {"Name":"Lukasz","Type":"Lyricist"},
+                {"Name":"Robin","Type":"Writer"},
+                {"Name":"Producer name","Type":"Producer"},
+                {"Name":"Mixer name","Type":"Mixer"},
+                {"Name":"Engineer name","Type":"Engineer"},
+                {"Name":"Arranger name","Type":"Arranger"},
+                {"Name":"Additional name","Type":"Unknown","Role":"stringArranger"}
+              ]
+            }
+            """#)
 
-        #expect(detail.groupedCredits == [
-            Credit(role: "Written by", names: ["Amala", "Lukasz", "Robin"]),
-            Credit(role: "Produced by", names: ["Producer name"]),
-            Credit(role: "Mixed by", names: ["Mixer name"]),
-            Credit(role: "Engineered by", names: ["Engineer name"]),
-            Credit(role: "Arranger", names: ["Arranger name"]),
-            Credit(role: "String Arranger", names: ["Additional name"]),
-        ])
+        #expect(
+            detail.groupedCredits == [
+                Credit(role: "Written by", names: ["Amala", "Lukasz", "Robin"]),
+                Credit(role: "Produced by", names: ["Producer name"]),
+                Credit(role: "Mixed by", names: ["Mixer name"]),
+                Credit(role: "Engineered by", names: ["Engineer name"]),
+                Credit(role: "Arranger", names: ["Arranger name"]),
+                Credit(role: "String Arranger", names: ["Additional name"]),
+            ])
     }
 
     @Test func groupsRawRolesAndOmitsEmptyNames() {
@@ -126,11 +130,12 @@ struct SongDetailsTests {
             ], genres: [], tags: []
         )
 
-        #expect(detail.groupedCredits == [
-            Credit(role: "Written by", names: ["Juno", "Ada", "Robin"]),
-            Credit(role: "String Arranger", names: ["Lee"]),
-            Credit(role: "Arranger", names: ["Pat"]),
-        ])
+        #expect(
+            detail.groupedCredits == [
+                Credit(role: "Written by", names: ["Juno", "Ada", "Robin"]),
+                Credit(role: "String Arranger", names: ["Lee"]),
+                Credit(role: "Arranger", names: ["Pat"]),
+            ])
         #expect(detail.releaseDate == nil && detail.labels.isEmpty)
         #expect(detail.trackNumber == nil && detail.trackCount == nil)
         #expect(detail.discNumber == nil && detail.discCount == nil)
@@ -163,7 +168,9 @@ private actor SongDetailsTransport: ClientTransport {
         self.fixture = fixture
     }
 
-    func send(_ request: HTTPRequest, body: HTTPBody?, baseURL: URL, operationID: String) async throws -> (HTTPResponse, HTTPBody?) {
+    func send(
+        _ request: HTTPRequest, body: HTTPBody?, baseURL: URL, operationID: String
+    ) async throws -> (HTTPResponse, HTTPBody?) {
         operations.append(operationID)
         var response = HTTPResponse(status: .ok)
         response.headerFields[.contentType] = "application/json"

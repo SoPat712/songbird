@@ -1,6 +1,6 @@
-import SongbirdModels
 import CryptoKit
 import Foundation
+import SongbirdModels
 import Synchronization
 
 actor ArtworkDiskCache {
@@ -103,7 +103,8 @@ actor ArtworkDiskCache {
     func keepOnly(_ urls: [URL]) async {
         guard let keptDirectory else { return }
         let wanted = Set(urls.compactMap { fileURL(for: $0, in: keptDirectory)?.lastPathComponent })
-        let files = (try? FileManager.default.contentsOfDirectory(at: keptDirectory, includingPropertiesForKeys: nil)) ?? []
+        let files =
+            (try? FileManager.default.contentsOfDirectory(at: keptDirectory, includingPropertiesForKeys: nil)) ?? []
         for file in files where !wanted.contains(file.lastPathComponent) {
             try? FileManager.default.removeItem(at: file)
         }
@@ -118,9 +119,10 @@ actor ArtworkDiskCache {
     /// Bytes of the covers kept for downloaded songs, which neither the limit nor Clear Cache removes.
     func keptByteCount() async -> Int64 {
         guard let keptDirectory else { return 0 }
-        let files = (try? FileManager.default.contentsOfDirectory(
-            at: keptDirectory, includingPropertiesForKeys: [.fileSizeKey]
-        )) ?? []
+        let files =
+            (try? FileManager.default.contentsOfDirectory(
+                at: keptDirectory, includingPropertiesForKeys: [.fileSizeKey]
+            )) ?? []
         return files.reduce(0) { $0 + Int64((try? $1.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0) }
     }
 
@@ -162,7 +164,8 @@ actor ArtworkDiskCache {
         }
         // A downloaded song's cover is kept apart, where neither iOS nor the cover limit removes it.
         if let kept = fileURL(for: url, in: keptDirectory),
-           let data = try? Data(contentsOf: kept, options: .mappedIfSafe), !data.isEmpty {
+            let data = try? Data(contentsOf: kept, options: .mappedIfSafe), !data.isEmpty
+        {
             return data
         }
         // Low data mode: a cover that isn't here is fetched at half its width, about a quarter of the bytes, and
@@ -171,7 +174,8 @@ actor ArtworkDiskCache {
         if let small = DataSaver.smallCover(url) {
             if DataSaver.isOn { return try await readOrDownload(small, authorizer: authorizer) }
             if OfflineGate.isClosed, let file = fileURL(for: small),
-               let data = try? Data(contentsOf: file, options: .mappedIfSafe), !data.isEmpty {
+                let data = try? Data(contentsOf: file, options: .mappedIfSafe), !data.isEmpty
+            {
                 return data
             }
         }
@@ -215,7 +219,8 @@ actor ArtworkDiskCache {
     /// allstarr's long-lived covers are saved. Jellyfin's covers are saved as before.
     static func keepsOnDisk(_ response: URLResponse) -> Bool {
         guard let http = response as? HTTPURLResponse, let url = http.url,
-              url.path(percentEncoded: false).contains("/allstarr/") else { return true }
+            url.path(percentEncoded: false).contains("/allstarr/")
+        else { return true }
         let directives = (http.value(forHTTPHeaderField: "Cache-Control") ?? "")
             .lowercased().split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }
         if directives.contains("no-store") || directives.contains("no-cache") { return false }
@@ -228,11 +233,13 @@ actor ArtworkDiskCache {
     /// Builds the folder's index the first time trimming, sizing or removal needs it.
     private func prepare() async {
         guard entries == nil else { return }
-        let startup = startup ?? Task.detached(priority: .utility) { [directory] in
-            guard let directory else { return [:] }
-            try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-            return (try? Self.loadEntries(directory)) ?? [:]
-        }
+        let startup =
+            startup
+            ?? Task.detached(priority: .utility) { [directory] in
+                guard let directory else { return [:] }
+                try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+                return (try? Self.loadEntries(directory)) ?? [:]
+            }
         self.startup = startup
         let loaded = await startup.value
         guard entries == nil else { return }
@@ -255,7 +262,9 @@ actor ArtworkDiskCache {
         var persisted = entries?[file]?.persistedAccess ?? .distantPast
         // Persist recency at most once a minute to avoid a write on every cache hit.
         if now.timeIntervalSince(persisted) >= 60 {
-            if (try? FileManager.default.setAttributes([.modificationDate: now], ofItemAtPath: file.path(percentEncoded: false))) != nil {
+            if (try? FileManager.default.setAttributes(
+                [.modificationDate: now], ofItemAtPath: file.path(percentEncoded: false))) != nil
+            {
                 persisted = now
             }
         }
@@ -322,8 +331,9 @@ actor ArtworkDiskCache {
         var entries: [URL: Entry] = [:]
         for file in files {
             guard file.pathExtension == "artwork",
-                  let values = try? file.resourceValues(forKeys: keys),
-                  values.isRegularFile == true else { continue }
+                let values = try? file.resourceValues(forKeys: keys),
+                values.isRegularFile == true
+            else { continue }
             let access = values.contentModificationDate ?? .distantPast
             entries[file] = Entry(bytes: values.fileSize ?? 0, lastAccess: access, persistedAccess: access)
         }
@@ -375,7 +385,8 @@ final class ArtworkRedirectDelegate: NSObject, URLSessionTaskDelegate {
 
     static func validate(_ url: URL, authorizer: ArtworkAuthorization? = nil) throws {
         guard let scheme = url.scheme?.lowercased(), url.host(percentEncoded: false) != nil,
-              scheme == "https" || scheme == "http" else { throw URLError(.badURL) }
+            scheme == "https" || scheme == "http"
+        else { throw URLError(.badURL) }
         if scheme == "http", !url.isPrivateNetworkAddress, authorizer?.allowsInsecureHTTP(for: url) != true {
             throw URLError(.appTransportSecurityRequiresSecureConnection)
         }

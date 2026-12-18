@@ -1,8 +1,8 @@
-import SongbirdModels
 import Foundation
 import PlaybackEngine
 import Player
 import ServerKit
+import SongbirdModels
 
 /// A media item Siri can say and show, and hand back to play.
 struct SiriMediaItem: Hashable, Sendable {
@@ -169,15 +169,17 @@ final class SiriMediaLibrary {
             let facts = SongbirdIntentRuntime.shared.itemFacts
             do {
                 if !liked {
-                    let isSaved = if let known = facts?.isFavorite(for: track.id) {
-                        known
-                    } else {
-                        try await connection.musicLibrary.songDetail(id: track.id).song.isFavorite
-                    }
+                    let isSaved =
+                        if let known = facts?.isFavorite(for: track.id) {
+                            known
+                        } else {
+                            try await connection.musicLibrary.songDetail(id: track.id).song.isFavorite
+                        }
                     guard isSaved else { return }
                 }
                 try await SongFavorites.setFavorite(
-                    liked, for: track, source: LibrarySourceID(accountID: session.accountID, musicConnection: connection),
+                    liked, for: track,
+                    source: LibrarySourceID(accountID: session.accountID, musicConnection: connection),
                     accounts: session.accounts, factsStore: facts
                 )
             } catch {
@@ -187,7 +189,9 @@ final class SiriMediaLibrary {
     }
 
     /// Adds the song to the named playlist as Add to Playlist does; one it already has counts as added.
-    func add(song identifier: SiriMediaIdentifier?, toPlaylistNamed name: String) async -> Result<Void, SiriMediaFailure> {
+    func add(
+        song identifier: SiriMediaIdentifier?, toPlaylistNamed name: String
+    ) async -> Result<Void, SiriMediaFailure> {
         await answer {
             let session = try await self.session()
             guard !session.isOffline, let connection = session.connection else { throw SiriMediaFailure.unavailable }
@@ -236,20 +240,25 @@ final class SiriMediaLibrary {
             downloads.useReachability(accounts.currentReachability, accountId: accountID)
         }
         guard let currentID = accounts.currentAccountId,
-              !accounts.pendingSignOuts.contains(currentID) else { throw SiriMediaFailure.signedOut }
+            !accounts.pendingSignOuts.contains(currentID)
+        else { throw SiriMediaFailure.signedOut }
         guard currentID == accountID else { throw SiriMediaFailure.unavailable }
-        let isOffline = connection == nil
+        let isOffline =
+            connection == nil
             || (downloads.accountId == accountID && (downloads.settings.offlineMode || downloads.isOffline))
-        return Session(accountID: accountID, accounts: accounts, player: player, connection: connection, isOffline: isOffline)
+        return Session(
+            accountID: accountID, accounts: accounts, player: player, connection: connection, isOffline: isOffline)
     }
 
     private func checkSession(_ session: Session) throws {
         try Task.checkCancellation()
         guard let accountID = session.accounts.currentAccountId,
-              !session.accounts.pendingSignOuts.contains(accountID) else { throw SiriMediaFailure.signedOut }
+            !session.accounts.pendingSignOuts.contains(accountID)
+        else { throw SiriMediaFailure.signedOut }
         guard accountID == session.accountID, session.player.accountId == accountID,
-              session.accounts.currentMusicConnection?.baseURL == session.connection?.baseURL,
-              session.accounts.currentMusicConnection?.userId == session.connection?.userId else {
+            session.accounts.currentMusicConnection?.baseURL == session.connection?.baseURL,
+            session.accounts.currentMusicConnection?.userId == session.connection?.userId
+        else {
             throw SiriMediaFailure.unavailable
         }
     }
@@ -260,7 +269,8 @@ final class SiriMediaLibrary {
     ) async -> Result<Value, SiriMediaFailure> {
         guard !Task.isCancelled else { return .failure(.unavailable) }
         // A task group would wait for database or launch work that doesn't observe cancellation.
-        let (answers, continuation) = AsyncStream<Result<Value, SiriMediaFailure>>.makeStream(bufferingPolicy: .bufferingNewest(1))
+        let (answers, continuation) = AsyncStream<Result<Value, SiriMediaFailure>>.makeStream(
+            bufferingPolicy: .bufferingNewest(1))
         let operation = Task {
             let result: Result<Value, SiriMediaFailure>
             do {
@@ -311,7 +321,9 @@ final class SiriMediaLibrary {
         guard let target = query.target else { throw SiriMediaFailure.notFound }
         if session.isOffline {
             guard target.kind != .genre,
-                  let hit = SiriMediaMatching.rank(downloadedHits(session.accountID), for: query, allowsAllstarr: true).first else {
+                let hit = SiriMediaMatching.rank(downloadedHits(session.accountID), for: query, allowsAllstarr: true)
+                    .first
+            else {
                 throw SiriMediaFailure.unavailable
             }
             return remember(hit)
@@ -342,7 +354,9 @@ final class SiriMediaLibrary {
         let name: String
         do {
             let genres = try await library.musicGenres(matching: spoken)
-            guard let best = SiriMediaMatching.bestGenre(genres, spoken: spoken) else { throw SiriMediaFailure.notFound }
+            guard let best = SiriMediaMatching.bestGenre(genres, spoken: spoken) else {
+                throw SiriMediaFailure.notFound
+            }
             name = best
         } catch let failure as SiriMediaFailure {
             throw failure
@@ -445,7 +459,8 @@ final class SiriMediaLibrary {
                         continueFavorites(rest, context: queue.context, in: session, requestToken: requestToken)
                     } else {
                         SongbirdIntentRuntime.shared.playbackCoordinator.continueLoading(
-                            library: rest.library, sort: rest.sort, artistID: rest.artistID, playlistID: rest.playlistID,
+                            library: rest.library, sort: rest.sort, artistID: rest.artistID,
+                            playlistID: rest.playlistID,
                             offset: rest.offset, total: rest.total, seen: rest.seen, context: queue.context,
                             accounts: session.accounts, player: player, requestToken: requestToken, onFailure: {}
                         )
@@ -471,7 +486,8 @@ final class SiriMediaLibrary {
             case .song(let id):
                 var track = foundSongs[id]
                 if track == nil { track = try await library.songDetail(id: id).song.track }
-                queue = SiriQueue(tracks: track.map { [$0] } ?? [], context: QueueContext(kind: .search, title: track?.title ?? ""))
+                queue = SiriQueue(
+                    tracks: track.map { [$0] } ?? [], context: QueueContext(kind: .search, title: track?.title ?? ""))
             case .album(let id):
                 let album = try await library.album(id: id)
                 queue = SiriQueue(
@@ -502,13 +518,18 @@ final class SiriMediaLibrary {
                 )
             case .genre(let name):
                 let songs = try await library.genreSongs(named: name)
-                queue = SiriQueue(tracks: songs.map(\.track), context: QueueContext(kind: .songs, title: name), shuffles: true)
+                queue = SiriQueue(
+                    tracks: songs.map(\.track), context: QueueContext(kind: .songs, title: name), shuffles: true)
             case .library:
-                let sort = UserDefaults.standard.string(forKey: "library.songs.sort").flatMap(SongSort.init(rawValue:)) ?? .title
+                let sort =
+                    UserDefaults.standard.string(forKey: "library.songs.sort").flatMap(SongSort.init(rawValue:))
+                    ?? .title
                 let page = try await library.shuffleStart(sort: sort)
                 queue = SiriQueue(
-                    tracks: page.songs.map(\.track), context: QueueContext(kind: .songs, title: String(localized: "Songs")),
-                    shuffles: true, continuation: Continuation(
+                    tracks: page.songs.map(\.track),
+                    context: QueueContext(kind: .songs, title: String(localized: "Songs")),
+                    shuffles: true,
+                    continuation: Continuation(
                         library: library, sort: sort, offset: page.nextStartIndex,
                         total: page.total, seen: Set(page.songs.map(\.id))
                     )
@@ -532,7 +553,9 @@ final class SiriMediaLibrary {
             guard downloads.accountId == session.accountID else { throw SiriMediaFailure.unavailable }
             var savedIDs = Set(downloads.collections.filter { $0.kind == .savedSongs }.flatMap(\.itemIds))
             await AccountResponseCache.shared.use(session.accounts)
-            if let cached = await ScreenResponseCache.loadPage(SearchHit.self, accountID: session.accountID, key: "saved-songs") {
+            if let cached = await ScreenResponseCache.loadPage(
+                SearchHit.self, accountID: session.accountID, key: "saved-songs")
+            {
                 for case .song(let song) in cached.items where song.isFavorite { savedIDs.insert(song.id) }
             }
             try checkSession(session)
@@ -557,7 +580,8 @@ final class SiriMediaLibrary {
     }
 
     /// Favorites have their own server filter; continuing with ordinary songs would fill the queue with the library.
-    private func continueFavorites(_ rest: Continuation, context: QueueContext, in session: Session, requestToken: UUID) {
+    private func continueFavorites(_ rest: Continuation, context: QueueContext, in session: Session, requestToken: UUID)
+    {
         let player = session.player
         guard player.playbackRequestToken == requestToken, rest.offset < rest.total else { return }
         let generation = player.playGeneration
@@ -606,10 +630,12 @@ final class SiriMediaLibrary {
             let tracks = downloaded.filter { $0.albumId == id }.sorted {
                 ($0.discNumber ?? 1, $0.trackNumber ?? 0) < ($1.discNumber ?? 1, $1.trackNumber ?? 0)
             }
-            queue = SiriQueue(tracks: tracks, context: QueueContext(kind: .album, id: id, title: tracks.first?.album ?? ""))
+            queue = SiriQueue(
+                tracks: tracks, context: QueueContext(kind: .album, id: id, title: tracks.first?.album ?? ""))
         case .artist(let id):
             let tracks = downloaded.filter { $0.artistId == id }
-            queue = SiriQueue(tracks: tracks, context: QueueContext(kind: .artist, id: id, title: tracks.first?.artist ?? ""))
+            queue = SiriQueue(
+                tracks: tracks, context: QueueContext(kind: .artist, id: id, title: tracks.first?.artist ?? ""))
         case .playlist(let id):
             let collection = downloads.collections.first { $0.kind == .playlist && $0.itemId == id }
             queue = SiriQueue(
@@ -681,7 +707,9 @@ final class SiriMediaLibrary {
 
     /// Playlists from this session or the Playlists screen's saved copy, newest first.
     private func knownPlaylists(in session: Session) async -> [PlaylistSummary]? {
-        if let playlists, playlists.accountID == session.accountID, ContinuousClock.now - playlists.loadedAt < .seconds(60) {
+        if let playlists, playlists.accountID == session.accountID,
+            ContinuousClock.now - playlists.loadedAt < .seconds(60)
+        {
             return playlists.values
         }
         await AccountResponseCache.shared.use(session.accounts)

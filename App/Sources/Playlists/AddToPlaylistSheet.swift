@@ -1,7 +1,7 @@
-import SongbirdModels
 import DesignSystem
 import Observation
 import ServerKit
+import SongbirdModels
 import SwiftUI
 
 /// Adds selected songs to a recent playlist, checking for existing entries before writing.
@@ -62,21 +62,31 @@ struct AddToPlaylistSheet: View {
                                     PlaylistSummaryRow(
                                         summary: playlist,
                                         subtitle: model.alreadyContains(songs, playlistID: playlist.id)
-                                            ? (songs.count == 1 ? String(localized: "Already has this song") : String(localized: "Already has these songs"))
+                                            ? (songs.count == 1
+                                                ? String(localized: "Already has this song")
+                                                : String(localized: "Already has these songs"))
                                             : PlaylistFormatting.songs(playlist.songCount),
                                         showsChevron: false,
                                         isAdded: model.alreadyContains(songs, playlistID: playlist.id)
                                     )
                                 }
                                 .buttonStyle(.plain)
-                                .disabled(model.isSaving || songs.isEmpty || model.alreadyContains(songs, playlistID: playlist.id))
-                                .accessibilityLabel("\(playlist.name), \(model.alreadyContains(songs, playlistID: playlist.id) ? (songs.count == 1 ? String(localized: "Already has this song") : String(localized: "Already has these songs")) : PlaylistFormatting.songs(playlist.songCount))")
+                                .disabled(
+                                    model.isSaving || songs.isEmpty
+                                        || model.alreadyContains(songs, playlistID: playlist.id)
+                                )
+                                .accessibilityLabel(
+                                    "\(playlist.name), \(model.alreadyContains(songs, playlistID: playlist.id) ? (songs.count == 1 ? String(localized: "Already has this song") : String(localized: "Already has these songs")) : PlaylistFormatting.songs(playlist.songCount))"
+                                )
                                 .revealSlot(slots[playlist.id])
                             }
                         }
                         if model.hasLoadError {
                             Button("Try Again") {
-                                Task { await model.load(connection: accounts.currentMusicConnection, accountID: source.accountID) }
+                                Task {
+                                    await model.load(
+                                        connection: accounts.currentMusicConnection, accountID: source.accountID)
+                                }
                             }
                             .frame(minHeight: 44)
                             .accessibilityLabel("Try loading recent playlists again")
@@ -114,10 +124,13 @@ struct AddToPlaylistSheet: View {
             }
             .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
         }
-        .alert("Couldn't update playlist", isPresented: Binding(
-            get: { model.errorMessage != nil },
-            set: { if !$0 { model.errorMessage = nil } }
-        )) {
+        .alert(
+            "Couldn't update playlist",
+            isPresented: Binding(
+                get: { model.errorMessage != nil },
+                set: { if !$0 { model.errorMessage = nil } }
+            )
+        ) {
             Button("OK", role: .cancel) {}
         } message: {
             Text(model.errorMessage ?? String(localized: "Please try again."))
@@ -134,7 +147,8 @@ struct AddToPlaylistSheet: View {
     }
 
     private var header: some View {
-        let layout = dynamicTypeSize.isAccessibilitySize
+        let layout =
+            dynamicTypeSize.isAccessibilitySize
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0))
             : AnyLayout(HStackLayout(spacing: 0))
         // A sheet to pick from: its name in the middle and the one ✕ at the right (`SheetCloseButton`).
@@ -166,13 +180,20 @@ private struct SelectedPlaylistSongsCard: View {
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 1) {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    Text(songs.count == 1 ? MediaTitleFormatting.song(songs.first?.track.title) : PlaylistFormatting.songs(songs.count))
-                        .font(.system(size: titleSize, weight: .semibold))
+                    Text(
+                        songs.count == 1
+                            ? MediaTitleFormatting.song(songs.first?.track.title)
+                            : PlaylistFormatting.songs(songs.count)
+                    )
+                    .font(.system(size: titleSize, weight: .semibold))
                     if songs.count == 1, songs.first?.isExplicit == true { ExplicitBadge() }
                 }
-                Text(songs.count == 1 ? MediaTitleFormatting.artist(songs.first?.track.artist) : String(localized: "Selected songs"))
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
+                Text(
+                    songs.count == 1
+                        ? MediaTitleFormatting.artist(songs.first?.track.artist) : String(localized: "Selected songs")
+                )
+                .font(.footnote)
+                .foregroundStyle(.secondary)
             }
             .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -227,21 +248,25 @@ private final class AddToPlaylistModel {
     }
 
     func load(connection: MusicAccountConnection?, accountID: UUID?) async {
-        if cacheAccountID != accountID { clear() }
-        else { generation = UUID() }
+        if cacheAccountID != accountID { clear() } else { generation = UUID() }
         cacheAccountID = accountID
         let request = generation
         library = connection.map { $0.musicLibrary }
         isLoading = true
         hasLoadError = false
         defer { if generation == request { isLoading = false } }
-        if !hasSnapshot, let cached = await ScreenResponseCache.load([PlaylistSummary].self, accountID: accountID, key: "playlists") {
+        if !hasSnapshot,
+            let cached = await ScreenResponseCache.load([PlaylistSummary].self, accountID: accountID, key: "playlists")
+        {
             guard generation == request, !Task.isCancelled else { return }
             apply(cached)
             hasSnapshot = true
         }
         guard generation == request, !Task.isCancelled else { return }
-        guard let library else { hasLoadError = !hasSnapshot; return }
+        guard let library else {
+            hasLoadError = !hasSnapshot
+            return
+        }
         do {
             // Every playlist but hidden ones: the music library filter doesn't apply here.
             let loaded = try await library.playlistsForAdding()
@@ -261,7 +286,9 @@ private final class AddToPlaylistModel {
 
     private func apply(_ summaries: [PlaylistSummary]) {
         let sorted = summaries.sorted {
-            if $0.dateCreated != $1.dateCreated { return ($0.dateCreated ?? .distantPast) > ($1.dateCreated ?? .distantPast) }
+            if $0.dateCreated != $1.dateCreated {
+                return ($0.dateCreated ?? .distantPast) > ($1.dateCreated ?? .distantPast)
+            }
             return $0.id < $1.id
         }
         if playlists != sorted { playlists = sorted }
@@ -278,7 +305,8 @@ private final class AddToPlaylistModel {
         isSaving = true
         defer { if generation == request { isSaving = false } }
         do {
-            let (membership, missing) = try await PlaylistAdditions.check(songs.map(\.id), in: playlist.id, library: library)
+            let (membership, missing) = try await PlaylistAdditions.check(
+                songs.map(\.id), in: playlist.id, library: library)
             try Task.checkCancellation()
             guard generation == request else { return nil }
             members[playlist.id] = membership
@@ -315,8 +343,11 @@ private final class AddToPlaylistModel {
 }
 
 #Preview("Selected song") {
-    SelectedPlaylistSongsCard(songs: [LibraryTrack(
-        track: PlayableTrack(id: "two-moons", title: "Two Moons Over Ohio", artist: "Juno Reyes & Ada Mirren"), isExplicit: true
-    )])
+    SelectedPlaylistSongsCard(songs: [
+        LibraryTrack(
+            track: PlayableTrack(id: "two-moons", title: "Two Moons Over Ohio", artist: "Juno Reyes & Ada Mirren"),
+            isExplicit: true
+        )
+    ])
     .padding(16)
 }

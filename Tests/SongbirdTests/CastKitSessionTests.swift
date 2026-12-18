@@ -1,12 +1,14 @@
 import Foundation
 import Testing
+
 @testable import CastKit
 
 struct CastKitSessionTests: Sendable {
     @Test func queueLoadAppendAndStreamVolumeSendExpectedJSON() async throws {
         try await withHarness { harness in
             try await harness.session.connect()
-            let media = CastMedia(contentID: "https://example.test/song.mp3", contentType: "audio/mpeg", customData: ["track": "same"])
+            let media = CastMedia(
+                contentID: "https://example.test/song.mp3", contentType: "audio/mpeg", customData: ["track": "same"])
             let first = CastQueueItem(media: media, autoplay: false, preloadTime: 10, customData: ["entry": "one"])
             let second = CastQueueItem(media: media, preloadTime: 20, customData: ["entry": "two"])
             let third = CastQueueItem(media: media, preloadTime: -1, customData: ["entry": "three"])
@@ -30,30 +32,39 @@ struct CastKitSessionTests: Sendable {
                 "metadata": .object(["metadataType": .number(3), "images": .array([])]),
             ])
             func item(_ entry: String, autoplay: Bool, preload: Double) -> CastJSON {
-                .object(["media": wireMedia, "autoplay": .bool(autoplay), "preloadTime": .number(preload),
-                         "customData": .object(["entry": .string(entry)])])
+                .object([
+                    "media": wireMedia, "autoplay": .bool(autoplay), "preloadTime": .number(preload),
+                    "customData": .object(["entry": .string(entry)]),
+                ])
             }
-            assertMessages(snapshot.written.filter { $0.namespace == CastNamespace.media }, expected: [
-                expectedMedia(["type": .string("GET_STATUS")]),
-                expectedMedia([
-                    "type": .string("QUEUE_LOAD"), "items": .array([item("one", autoplay: false, preload: 10), item("two", autoplay: true, preload: 20)]),
-                    "startIndex": .number(1), "repeatMode": .string("REPEAT_OFF"), "currentTime": .number(2.5),
-                ]),
-                expectedMedia([
-                    "type": .string("QUEUE_INSERT"), "mediaSessionId": .number(41),
-                    "items": .array([item("three", autoplay: true, preload: -1)]),
-                ]),
-                expectedMedia([
-                    "type": .string("SET_VOLUME"), "mediaSessionId": .number(41), "volume": .object(["level": .number(0.35)]),
-                ]),
-            ])
+            assertMessages(
+                snapshot.written.filter { $0.namespace == CastNamespace.media },
+                expected: [
+                    expectedMedia(["type": .string("GET_STATUS")]),
+                    expectedMedia([
+                        "type": .string("QUEUE_LOAD"),
+                        "items": .array([
+                            item("one", autoplay: false, preload: 10), item("two", autoplay: true, preload: 20),
+                        ]),
+                        "startIndex": .number(1), "repeatMode": .string("REPEAT_OFF"), "currentTime": .number(2.5),
+                    ]),
+                    expectedMedia([
+                        "type": .string("QUEUE_INSERT"), "mediaSessionId": .number(41),
+                        "items": .array([item("three", autoplay: true, preload: -1)]),
+                    ]),
+                    expectedMedia([
+                        "type": .string("SET_VOLUME"), "mediaSessionId": .number(41),
+                        "volume": .object(["level": .number(0.35)]),
+                    ]),
+                ])
         }
     }
 
     @Test func loadPreservesCustomDataOnTheWire() async throws {
         try await withHarness { harness in
             try await harness.session.connect()
-            let media = CastMedia(contentID: "https://example.test/song.mp3", contentType: "audio/mpeg", customData: ["entry": "one"])
+            let media = CastMedia(
+                contentID: "https://example.test/song.mp3", contentType: "audio/mpeg", customData: ["entry": "one"])
             try await harness.session.loadQueue([CastQueueItem(media: fixtureMedia())])
             try await harness.session.load(media)
             let status = await harness.session.mediaStatus
@@ -69,8 +80,10 @@ struct CastKitSessionTests: Sendable {
     @Test func queueStatusRetainsMediaPerItemAcrossHandoff() async throws {
         try await withHarness { harness in
             try await harness.session.connect()
-            let first = CastMedia(contentID: "https://example.test/song.mp3", contentType: "audio/mpeg", customData: ["entry": "one"])
-            let second = CastMedia(contentID: first.contentID, contentType: first.contentType, customData: ["entry": "two"])
+            let first = CastMedia(
+                contentID: "https://example.test/song.mp3", contentType: "audio/mpeg", customData: ["entry": "one"])
+            let second = CastMedia(
+                contentID: first.contentID, contentType: first.contentType, customData: ["entry": "two"])
             try await harness.session.loadQueue([
                 CastQueueItem(media: first, customData: ["entry": "one"]),
                 CastQueueItem(media: second, customData: ["entry": "two"]),
@@ -121,7 +134,11 @@ struct CastKitSessionTests: Sendable {
             try await harness.transport.broadcastStatus([
                 "mediaSessionId": .number(41), "playerState": .string("PLAYING"), "currentItemId": .number(101),
                 "media": media.json, "supportedMediaCommands": .number(4),
-                "items": .array([.object(["itemId": .number(101), "media": media.json, "customData": .object(["entry": .string("one")])])]),
+                "items": .array([
+                    .object([
+                        "itemId": .number(101), "media": media.json, "customData": .object(["entry": .string("one")]),
+                    ])
+                ]),
             ])
             try await waitUntil { await harness.session.mediaStatus?.media == media }
             try await harness.transport.broadcastStatus([
@@ -145,12 +162,16 @@ struct CastKitSessionTests: Sendable {
             try await harness.session.connect()
             let item = CastQueueItem(media: fixtureMedia())
             #expect(await captureError { try await harness.session.loadQueue([]) } == .invalidArgument)
-            #expect(await captureError { try await harness.session.loadQueue([item], startIndex: 1) } == .invalidArgument)
-            #expect(await captureError { try await harness.session.loadQueue([item], currentTime: .nan) } == .invalidArgument)
+            #expect(
+                await captureError { try await harness.session.loadQueue([item], startIndex: 1) } == .invalidArgument)
+            #expect(
+                await captureError { try await harness.session.loadQueue([item], currentTime: .nan) }
+                    == .invalidArgument)
             #expect(await captureError { try await harness.session.insertQueueItems([]) } == .invalidArgument)
-            #expect(await captureError {
-                try await harness.session.loadQueue([CastQueueItem(media: fixtureMedia(), preloadTime: .infinity)])
-            } == .invalidArgument)
+            #expect(
+                await captureError {
+                    try await harness.session.loadQueue([CastQueueItem(media: fixtureMedia(), preloadTime: .infinity)])
+                } == .invalidArgument)
             for level in [Double.nan, .infinity, -0.1, 1.1] {
                 #expect(await captureError { try await harness.session.setStreamVolume(level) } == .invalidArgument)
             }
@@ -198,7 +219,9 @@ struct CastKitSessionTests: Sendable {
             try await harness.transport.sendHeartbeatPing()
             try await waitUntil {
                 let snapshot = await harness.transport.snapshot()
-                return snapshot.written.contains { $0.namespace == CastNamespace.heartbeat && json($0)?["type"].string == "PONG" }
+                return snapshot.written.contains {
+                    $0.namespace == CastNamespace.heartbeat && json($0)?["type"].string == "PONG"
+                }
             }
             try await harness.session.setVolume(0.42)
             try await harness.session.setMuted(true)
@@ -217,30 +240,32 @@ struct CastKitSessionTests: Sendable {
             #expect(observed.states.contains(.connected))
 
             let snapshot = await harness.transport.snapshot()
-            assertMessages(snapshot.written, expected: [
-                expectedConnect(source: "sender-0", destination: "receiver-0"),
-                expectedReceiver(["type": .string("GET_STATUS")]),
-                expectedReceiver([
-                    "type": .string("LAUNCH"), "appId": .string("CC1AD845"),
-                    "language": .string("en-US"), "supportedAppTypes": .array([.string("WEB")]),
-                ]),
-                expectedConnect(source: appSender, destination: appTransport),
-                expectedMedia(["type": .string("GET_STATUS")]),
-                expectedMedia([
-                    "type": .string("LOAD"), "media": expectedMediaJSON,
-                    "autoplay": .bool(false), "currentTime": .number(5.25),
-                ]),
-                expectedMedia(["type": .string("PLAY"), "mediaSessionId": .number(41)]),
-                expectedMedia(["type": .string("PAUSE"), "mediaSessionId": .number(41)]),
-                expectedMedia([
-                    "type": .string("SEEK"), "mediaSessionId": .number(41),
-                    "currentTime": .number(37.5), "resumeState": .string("PLAYBACK_START"),
-                ]),
-                expectedReceiver(["type": .string("SET_VOLUME"), "volume": .object(["level": .number(0.42)])]),
-                expectedReceiver(["type": .string("SET_VOLUME"), "volume": .object(["muted": .bool(true)])]),
-                expectedMedia(["type": .string("STOP"), "mediaSessionId": .number(41)]),
-                expectedReceiver(["type": .string("STOP"), "sessionId": .string(appSession)]),
-            ])
+            assertMessages(
+                snapshot.written,
+                expected: [
+                    expectedConnect(source: "sender-0", destination: "receiver-0"),
+                    expectedReceiver(["type": .string("GET_STATUS")]),
+                    expectedReceiver([
+                        "type": .string("LAUNCH"), "appId": .string("CC1AD845"),
+                        "language": .string("en-US"), "supportedAppTypes": .array([.string("WEB")]),
+                    ]),
+                    expectedConnect(source: appSender, destination: appTransport),
+                    expectedMedia(["type": .string("GET_STATUS")]),
+                    expectedMedia([
+                        "type": .string("LOAD"), "media": expectedMediaJSON,
+                        "autoplay": .bool(false), "currentTime": .number(5.25),
+                    ]),
+                    expectedMedia(["type": .string("PLAY"), "mediaSessionId": .number(41)]),
+                    expectedMedia(["type": .string("PAUSE"), "mediaSessionId": .number(41)]),
+                    expectedMedia([
+                        "type": .string("SEEK"), "mediaSessionId": .number(41),
+                        "currentTime": .number(37.5), "resumeState": .string("PLAYBACK_START"),
+                    ]),
+                    expectedReceiver(["type": .string("SET_VOLUME"), "volume": .object(["level": .number(0.42)])]),
+                    expectedReceiver(["type": .string("SET_VOLUME"), "volume": .object(["muted": .bool(true)])]),
+                    expectedMedia(["type": .string("STOP"), "mediaSessionId": .number(41)]),
+                    expectedReceiver(["type": .string("STOP"), "sessionId": .string(appSession)]),
+                ])
             let pongs = snapshot.written.filter { $0.namespace == CastNamespace.heartbeat }
             #expect(pongs.count == 1)
             for pong in pongs {
@@ -301,7 +326,11 @@ struct CastKitSessionTests: Sendable {
             let snapshot = await harness.transport.snapshot()
             let replies = snapshot.delivered.filter { $0.namespace != CastNamespace.authentication }
             #expect(!replies.isEmpty)
-            #expect(replies.allSatisfy { $0.protocolVersion == 3 && $0.payloadType == .string && $0.payloadUTF8 == nil && $0.payloadBinary != nil })
+            #expect(
+                replies.allSatisfy {
+                    $0.protocolVersion == 3 && $0.payloadType == .string && $0.payloadUTF8 == nil
+                        && $0.payloadBinary != nil
+                })
             let receiverReplies = replies.filter { $0.namespace == CastNamespace.receiver }
             let initial = try #require(receiverReplies.first)
             #expect(json(initial)?["status"]["applications"] == .null)
@@ -315,12 +344,14 @@ struct CastKitSessionTests: Sendable {
         try await withHarness(options: ScriptOptions(initiallyRunning: true)) { harness in
             try await harness.session.connect()
             let snapshot = await harness.transport.snapshot()
-            assertMessages(snapshot.written, expected: [
-                expectedConnect(source: "sender-0", destination: "receiver-0"),
-                expectedReceiver(["type": .string("GET_STATUS")]),
-                expectedConnect(source: appSender, destination: appTransport),
-                expectedMedia(["type": .string("GET_STATUS")]),
-            ])
+            assertMessages(
+                snapshot.written,
+                expected: [
+                    expectedConnect(source: "sender-0", destination: "receiver-0"),
+                    expectedReceiver(["type": .string("GET_STATUS")]),
+                    expectedConnect(source: appSender, destination: appTransport),
+                    expectedMedia(["type": .string("GET_STATUS")]),
+                ])
             #expect(!snapshot.written.contains { json($0)?["type"].string == "LAUNCH" })
             let state = await harness.session.state
             #expect(state == .connected)
@@ -364,7 +395,10 @@ struct CastKitSessionTests: Sendable {
             ])
             try await waitUntil { await harness.session.state == .ended }
             let written = await harness.transport.snapshot().written
-            #expect(!written.dropFirst(before).contains { ["LOAD", "QUEUE_LOAD", "LAUNCH"].contains(json($0)?["type"].string ?? "") })
+            #expect(
+                !written.dropFirst(before).contains {
+                    ["LOAD", "QUEUE_LOAD", "LAUNCH"].contains(json($0)?["type"].string ?? "")
+                })
         }
     }
 
@@ -398,12 +432,16 @@ struct CastKitSessionTests: Sendable {
             let snapshot = await harness.transport.snapshot()
             #expect(snapshot.closed)
             let closes = snapshot.written.filter { json($0)?["type"].string == "CLOSE" }
-            assertMessages(closes, expected: [
-                ExpectedMessage(source: appSender, destination: appTransport, namespace: CastNamespace.connection,
-                                body: ["type": .string("CLOSE"), "reasonCode": .number(5)], request: false),
-                ExpectedMessage(source: "sender-0", destination: "receiver-0", namespace: CastNamespace.connection,
-                                body: ["type": .string("CLOSE"), "reasonCode": .number(5)], request: false),
-            ])
+            assertMessages(
+                closes,
+                expected: [
+                    ExpectedMessage(
+                        source: appSender, destination: appTransport, namespace: CastNamespace.connection,
+                        body: ["type": .string("CLOSE"), "reasonCode": .number(5)], request: false),
+                    ExpectedMessage(
+                        source: "sender-0", destination: "receiver-0", namespace: CastNamespace.connection,
+                        body: ["type": .string("CLOSE"), "reasonCode": .number(5)], request: false),
+                ])
             let state = await harness.session.state
             #expect(state == .disconnected)
         }
@@ -505,11 +543,15 @@ struct CastKitSessionTests: Sendable {
             host: "127.0.0.1", port: 32_041, isGroup: true, advertisesVideoOutput: true
         )
         let channel = CastChannel(device: device, authenticator: authenticator, transport: transport)
-        let session = CastSession(channel: channel, senderID: appSender, timing: timing ?? CastSessionTiming(
-            heartbeatInterval: .seconds(30), silenceTimeout: .seconds(60),
-            requestTimeout: .seconds(2), launchTimeout: .seconds(2)
-        ))
-        let harness = SessionHarness(session: session, channel: channel, transport: transport, authenticator: authenticator)
+        let session = CastSession(
+            channel: channel, senderID: appSender,
+            timing: timing
+                ?? CastSessionTiming(
+                    heartbeatInterval: .seconds(30), silenceTimeout: .seconds(60),
+                    requestTimeout: .seconds(2), launchTimeout: .seconds(2)
+                ))
+        let harness = SessionHarness(
+            session: session, channel: channel, transport: transport, authenticator: authenticator)
         do {
             let result = try await operation(harness)
             await session.disconnect()
@@ -523,9 +565,13 @@ struct CastKitSessionTests: Sendable {
     }
 
     private func captureError(_ operation: @Sendable () async throws -> Void) async -> CastError? {
-        do { try await operation(); return nil }
-        catch let error as CastError { return error }
-        catch { Issue.record("Unexpected error: \(error)"); return nil }
+        do {
+            try await operation()
+            return nil
+        } catch let error as CastError { return error } catch {
+            Issue.record("Unexpected error: \(error)")
+            return nil
+        }
     }
 
     private func waitUntil(_ predicate: @Sendable () async throws -> Bool) async throws {
@@ -549,7 +595,9 @@ struct CastKitSessionTests: Sendable {
     }
 
     private func assertMessages(_ messages: [CastMessage], expected: [ExpectedMessage]) {
-        let actual = messages.filter { $0.namespace != CastNamespace.authentication && $0.namespace != CastNamespace.heartbeat }
+        let actual = messages.filter {
+            $0.namespace != CastNamespace.authentication && $0.namespace != CastNamespace.heartbeat
+        }
         #expect(actual.count == expected.count)
         var requestIDs: [Int] = []
         for (message, expected) in zip(actual, expected) {
@@ -561,7 +609,10 @@ struct CastKitSessionTests: Sendable {
             #expect(message.payloadBinary == nil)
             #expect(message.continued == nil)
             #expect(message.remainingLength == nil)
-            guard var body = json(message)?.object else { Issue.record("Expected a JSON object"); continue }
+            guard var body = json(message)?.object else {
+                Issue.record("Expected a JSON object")
+                continue
+            }
             if expected.request {
                 let id = body.removeValue(forKey: "requestId")?.integer
                 #expect(id != nil)
@@ -573,22 +624,28 @@ struct CastKitSessionTests: Sendable {
     }
 
     private func expectedConnect(source: String, destination: String) -> ExpectedMessage {
-        ExpectedMessage(source: source, destination: destination, namespace: CastNamespace.connection, body: [
-            "type": .string("CONNECT"), "userAgent": .string("CastKit"), "connType": .number(0), "origin": .object([:]),
-            "senderInfo": .object([
-                "sdkType": .number(2), "version": .string("1.0"), "browserVersion": .string("1.0"),
-                "platform": .number(4), "systemVersion": .string(ProcessInfo.processInfo.operatingSystemVersionString),
-                "connectionType": .number(1),
-            ]),
-        ], request: false)
+        ExpectedMessage(
+            source: source, destination: destination, namespace: CastNamespace.connection,
+            body: [
+                "type": .string("CONNECT"), "userAgent": .string("CastKit"), "connType": .number(0),
+                "origin": .object([:]),
+                "senderInfo": .object([
+                    "sdkType": .number(2), "version": .string("1.0"), "browserVersion": .string("1.0"),
+                    "platform": .number(4),
+                    "systemVersion": .string(ProcessInfo.processInfo.operatingSystemVersionString),
+                    "connectionType": .number(1),
+                ]),
+            ], request: false)
     }
 
     private func expectedReceiver(_ body: [String: CastJSON]) -> ExpectedMessage {
-        ExpectedMessage(source: "sender-0", destination: "receiver-0", namespace: CastNamespace.receiver, body: body, request: true)
+        ExpectedMessage(
+            source: "sender-0", destination: "receiver-0", namespace: CastNamespace.receiver, body: body, request: true)
     }
 
     private func expectedMedia(_ body: [String: CastJSON]) -> ExpectedMessage {
-        ExpectedMessage(source: appSender, destination: appTransport, namespace: CastNamespace.media, body: body, request: true)
+        ExpectedMessage(
+            source: appSender, destination: appTransport, namespace: CastNamespace.media, body: body, request: true)
     }
 }
 
@@ -652,7 +709,10 @@ private final class SessionAuthenticator: CastDeviceAuthenticating, @unchecked S
     init(reject: Bool) { self.reject = reject }
 
     func verify(_ response: CastAuthResponse, context: CastAuthContext) throws -> CastDeviceIdentity {
-        lock.withLock { contexts.append(context); responses.append(response) }
+        lock.withLock {
+            contexts.append(context)
+            responses.append(response)
+        }
         if reject { throw CastError.authenticationFailed }
         return CastDeviceIdentity(commonName: "Fixture Cast device", isAudioOnly: false)
     }
@@ -678,7 +738,10 @@ private actor SessionObservations {
 private actor ChannelObservation {
     private(set) var finished = false
     private(set) var error: CastError?
-    func finish(error: CastError?) { self.error = error; finished = true }
+    func finish(error: CastError?) {
+        self.error = error
+        finished = true
+    }
 }
 
 private struct ScriptOptions: Sendable {
@@ -725,7 +788,10 @@ private actor ScriptedCastTransport: CastTransport {
     private var level: Double = 0.5
     private var muted = false
 
-    init(options: ScriptOptions) { self.options = options; running = options.initiallyRunning }
+    init(options: ScriptOptions) {
+        self.options = options
+        running = options.initiallyRunning
+    }
 
     // Open and write complete on this actor; read is the only suspended operation.
     func open() async throws -> Data {
@@ -746,8 +812,11 @@ private actor ScriptedCastTransport: CastTransport {
         let messages = try framer.append(data)
         for message in messages {
             written.append(message)
-            if message.namespace == CastNamespace.authentication { try respondToAuthentication(message) }
-            else { try respond(to: message) }
+            if message.namespace == CastNamespace.authentication {
+                try respondToAuthentication(message)
+            } else {
+                try respond(to: message)
+            }
         }
     }
 
@@ -760,15 +829,19 @@ private actor ScriptedCastTransport: CastTransport {
         continuation?.resume(returning: nil)
     }
 
-    func snapshot() -> Snapshot { Snapshot(written: written, delivered: delivered, challenge: challenge, closed: closed) }
+    func snapshot() -> Snapshot {
+        Snapshot(written: written, delivered: delivered, challenge: challenge, closed: closed)
+    }
     func inject(_ data: Data) { enqueue(data) }
 
     func broadcastMedia(time: Double, state: CastPlayerState, mediaSessionID: Int = 41) throws {
         currentTime = time
         mediaState = state
         try sendJSON(
-            ["type": .string("MEDIA_STATUS"), "requestId": .number(0),
-             "status": .array([mediaStatus(id: mediaSessionID, includeMedia: false)])],
+            [
+                "type": .string("MEDIA_STATUS"), "requestId": .number(0),
+                "status": .array([mediaStatus(id: mediaSessionID, includeMedia: false)]),
+            ],
             namespace: CastNamespace.media, source: appTransport, destination: "*"
         )
     }
@@ -787,7 +860,9 @@ private actor ScriptedCastTransport: CastTransport {
     }
 
     func sendHeartbeatPing() throws {
-        try sendJSON(["type": .string("PING")], namespace: CastNamespace.heartbeat, source: "receiver-0", destination: "sender-0")
+        try sendJSON(
+            ["type": .string("PING")], namespace: CastNamespace.heartbeat, source: "receiver-0", destination: "sender-0"
+        )
     }
 
     private func respondToAuthentication(_ message: CastMessage) throws {
@@ -807,10 +882,13 @@ private actor ScriptedCastTransport: CastTransport {
                     default: try body.skip(wire: item.wire)
                     }
                 }
-            } else { try envelope.skip(wire: field.wire) }
+            } else {
+                try envelope.skip(wire: field.wire)
+            }
         }
         guard let nonce, let hashAlgorithm else { throw CastError.invalidMessage }
-        challenge = Challenge(message: message, nonce: nonce, hashAlgorithm: hashAlgorithm, signatureAlgorithm: signatureAlgorithm)
+        challenge = Challenge(
+            message: message, nonce: nonce, hashAlgorithm: hashAlgorithm, signatureAlgorithm: signatureAlgorithm)
         switch options.authReply {
         case .silent: return
         case .nonAuth:
@@ -835,10 +913,11 @@ private actor ScriptedCastTransport: CastTransport {
     }
 
     private func sendAuth(_ payload: Data) throws {
-        try send(CastMessage(
-            sourceID: "receiver-0", destinationID: "sender-0", namespace: CastNamespace.authentication,
-            payloadType: .binary, payloadBinary: payload
-        ))
+        try send(
+            CastMessage(
+                sourceID: "receiver-0", destinationID: "sender-0", namespace: CastNamespace.authentication,
+                payloadType: .binary, payloadBinary: payload
+            ))
     }
 
     private func respond(to message: CastMessage) throws {
@@ -846,15 +925,21 @@ private actor ScriptedCastTransport: CastTransport {
         if message.namespace == CastNamespace.connection { return }
         if message.namespace == CastNamespace.heartbeat {
             if type == "PING", options.replyToHeartbeat {
-                try sendJSON(["type": .string("PONG")], namespace: CastNamespace.heartbeat, source: "receiver-0", destination: message.sourceID)
+                try sendJSON(
+                    ["type": .string("PONG")], namespace: CastNamespace.heartbeat, source: "receiver-0",
+                    destination: message.sourceID)
             }
             return
         }
         guard let id = body["requestId"].integer else { throw CastError.invalidMessage }
         if type == options.unmatchedRequestType {
-            try sendJSON(receiverResponse(id: id), namespace: CastNamespace.receiver, source: "receiver-0", destination: message.sourceID)
-            let status: [String: CastJSON] = ["type": .string("MEDIA_STATUS"), "requestId": .number(Double(id)),
-                                              "status": .array([mediaStatus(id: 41, includeMedia: false)])]
+            try sendJSON(
+                receiverResponse(id: id), namespace: CastNamespace.receiver, source: "receiver-0",
+                destination: message.sourceID)
+            let status: [String: CastJSON] = [
+                "type": .string("MEDIA_STATUS"), "requestId": .number(Double(id)),
+                "status": .array([mediaStatus(id: 41, includeMedia: false)]),
+            ]
             try sendJSON(status, namespace: CastNamespace.media, source: "web-other", destination: message.sourceID)
             try sendJSON(status, namespace: CastNamespace.media, source: appTransport, destination: "another-sender")
             var wrongID = status
@@ -867,7 +952,9 @@ private actor ScriptedCastTransport: CastTransport {
             if type == "STOP" { running = false }
             if let value = body["volume"]["level"].number { level = value }
             if let value = body["volume"]["muted"].bool { muted = value }
-            try sendJSON(receiverResponse(id: id), namespace: CastNamespace.receiver, source: "receiver-0", destination: message.sourceID)
+            try sendJSON(
+                receiverResponse(id: id), namespace: CastNamespace.receiver, source: "receiver-0",
+                destination: message.sourceID)
         } else if message.namespace == CastNamespace.media {
             if type == "LOAD" {
                 loaded = true
@@ -897,17 +984,23 @@ private actor ScriptedCastTransport: CastTransport {
                 }
             } else if type == "SET_VOLUME" {
                 streamLevel = body["volume"]["level"].number ?? streamLevel
-            } else if type == "PLAY" { mediaState = .playing }
-            else if type == "PAUSE" { mediaState = .paused }
-            else if type == "SEEK" {
+            } else if type == "PLAY" {
+                mediaState = .playing
+            } else if type == "PAUSE" {
+                mediaState = .paused
+            } else if type == "SEEK" {
                 currentTime = body["currentTime"].number ?? currentTime
                 if body["resumeState"].string == "PLAYBACK_START" { mediaState = .playing }
                 if body["resumeState"].string == "PLAYBACK_PAUSE" { mediaState = .paused }
-            } else if type == "STOP" { loaded = false }
-            try sendJSON([
-                "type": .string("MEDIA_STATUS"), "requestId": .number(Double(id)),
-                "status": .array(loaded ? [mediaStatus(id: 41, includeMedia: type == "LOAD" || type == "QUEUE_LOAD")] : []),
-            ], namespace: CastNamespace.media, source: appTransport, destination: message.sourceID)
+            } else if type == "STOP" {
+                loaded = false
+            }
+            try sendJSON(
+                [
+                    "type": .string("MEDIA_STATUS"), "requestId": .number(Double(id)),
+                    "status": .array(
+                        loaded ? [mediaStatus(id: 41, includeMedia: type == "LOAD" || type == "QUEUE_LOAD")] : []),
+                ], namespace: CastNamespace.media, source: appTransport, destination: message.sourceID)
         }
     }
 
@@ -917,11 +1010,16 @@ private actor ScriptedCastTransport: CastTransport {
             "isActiveInput": .bool(true), "isStandBy": .bool(false),
         ]
         if running {
-            status["applications"] = .array([.object([
-                "appId": .string("CC1AD845"), "sessionId": .string(appSession), "transportId": .string(appTransport),
-                "displayName": .string("Default Media Receiver"), "isIdleScreen": .bool(false),
-                "namespaces": .array([.object(["name": .string(CastNamespace.media)]), .string("urn:x-cast:example")]),
-            ])])
+            status["applications"] = .array([
+                .object([
+                    "appId": .string("CC1AD845"), "sessionId": .string(appSession),
+                    "transportId": .string(appTransport),
+                    "displayName": .string("Default Media Receiver"), "isIdleScreen": .bool(false),
+                    "namespaces": .array([
+                        .object(["name": .string(CastNamespace.media)]), .string("urn:x-cast:example"),
+                    ]),
+                ])
+            ])
         }
         return ["type": .string("RECEIVER_STATUS"), "requestId": .number(Double(id)), "status": .object(status)]
     }
@@ -929,7 +1027,8 @@ private actor ScriptedCastTransport: CastTransport {
     private func mediaStatus(id: Int, includeMedia: Bool) -> CastJSON {
         var status: [String: CastJSON] = [
             "mediaSessionId": .number(Double(id)), "playerState": .string(mediaState.rawValue),
-            "currentTime": .number(currentTime), "volume": .object(["level": .number(streamLevel), "muted": .bool(false)]),
+            "currentTime": .number(currentTime),
+            "volume": .object(["level": .number(streamLevel), "muted": .bool(false)]),
             "supportedMediaCommands": .number(7),
         ]
         if includeMedia { status["media"] = media }
@@ -940,9 +1039,14 @@ private actor ScriptedCastTransport: CastTransport {
 
     private func sendJSON(_ object: [String: CastJSON], namespace: String, source: String, destination: String) throws {
         let data = try JSONEncoder().encode(CastJSON.object(object))
-        let message = options.binaryJSON
-            ? CastMessage(protocolVersion: 3, sourceID: source, destinationID: destination, namespace: namespace, payloadBinary: data)
-            : CastMessage(sourceID: source, destinationID: destination, namespace: namespace, payloadUTF8: String(decoding: data, as: UTF8.self))
+        let message =
+            options.binaryJSON
+            ? CastMessage(
+                protocolVersion: 3, sourceID: source, destinationID: destination, namespace: namespace,
+                payloadBinary: data)
+            : CastMessage(
+                sourceID: source, destinationID: destination, namespace: namespace,
+                payloadUTF8: String(decoding: data, as: UTF8.self))
         try send(message)
     }
 
@@ -958,6 +1062,8 @@ private actor ScriptedCastTransport: CastTransport {
         if let continuation = reading {
             reading = nil
             continuation.resume(returning: data)
-        } else { incoming.append(data) }
+        } else {
+            incoming.append(data)
+        }
     }
 }

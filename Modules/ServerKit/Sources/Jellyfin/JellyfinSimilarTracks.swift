@@ -1,24 +1,28 @@
-import SongbirdModels
 import Foundation
 import JellyfinAPI
+import SongbirdModels
 
-public extension JellyfinLibrary {
+extension JellyfinLibrary {
     /// Returns playable recommendations, falling back to Similar Items when Instant Mix is unavailable or empty.
     /// Songs without genres often get nothing from either, so Autoplay then mixes from the song's artist and
     /// album, and finally shuffles the artist's songs, rather than letting the queue run dry.
-    func similarTracks(to itemId: String, limit: Int = 20) async throws -> [PlayableTrack] {
+    public func similarTracks(to itemId: String, limit: Int = 20) async throws -> [PlayableTrack] {
         guard limit > 0, let count = Int32(exactly: limit) else { return [] }
         if connection.isAllstarr {
             return try await freshAllstarrAutoplay(to: itemId, limit: limit)
         }
-        if let tracks = try? await instantMix(from: itemId, count: count, excluding: itemId, limit: limit), !tracks.isEmpty {
+        if let tracks = try? await instantMix(from: itemId, count: count, excluding: itemId, limit: limit),
+            !tracks.isEmpty
+        {
             return tracks
         }
         try Task.checkCancellation()
-        if let response = try? await client.getSimilarItems(.init(
-            path: .init(itemId: itemId),
-            query: .init(userId: connection.userId, limit: count, fields: [.mediaSources, .mediaStreams])
-        )) {
+        if let response = try? await client.getSimilarItems(
+            .init(
+                path: .init(itemId: itemId),
+                query: .init(userId: connection.userId, limit: count, fields: [.mediaSources, .mediaStreams])
+            ))
+        {
             let tracks = recommendationTracks(try response.ok.body.json.items ?? [], excluding: itemId, limit: limit)
             if !tracks.isEmpty { return tracks }
         }
@@ -28,7 +32,9 @@ public extension JellyfinLibrary {
         let artistId = item.albumArtists?.first?.id ?? item.artistItems?.first?.id
         for seed in [artistId, item.albumId].compactMap({ $0 }) where !seed.isEmpty {
             try Task.checkCancellation()
-            if let tracks = try? await instantMix(from: seed, count: count, excluding: itemId, limit: limit), !tracks.isEmpty {
+            if let tracks = try? await instantMix(from: seed, count: count, excluding: itemId, limit: limit),
+                !tracks.isEmpty
+            {
                 return tracks
             }
         }
@@ -45,7 +51,9 @@ public extension JellyfinLibrary {
         return recommendationTracks(try response.ok.body.json.items ?? [], excluding: itemId, limit: limit)
     }
 
-    func autoplayTracks(to itemId: String, limit: Int, seeds: [String], exclude: [String]) async throws -> [PlayableTrack] {
+    public func autoplayTracks(
+        to itemId: String, limit: Int, seeds: [String], exclude: [String]
+    ) async throws -> [PlayableTrack] {
         guard connection.isAllstarr else { return try await similarTracks(to: itemId, limit: limit) }
         return try await freshAllstarrAutoplay(to: itemId, limit: limit, seeds: seeds, exclude: exclude)
     }
@@ -53,10 +61,11 @@ public extension JellyfinLibrary {
     private func instantMix(
         from seed: String, count: Int32, excluding itemId: String, limit: Int
     ) async throws -> [PlayableTrack] {
-        let response = try await client.getInstantMixFromItem(.init(
-            path: .init(itemId: seed),
-            query: .init(userId: connection.userId, limit: count, fields: [.mediaSources, .mediaStreams])
-        ))
+        let response = try await client.getInstantMixFromItem(
+            .init(
+                path: .init(itemId: seed),
+                query: .init(userId: connection.userId, limit: count, fields: [.mediaSources, .mediaStreams])
+            ))
         return recommendationTracks(try response.ok.body.json.items ?? [], excluding: itemId, limit: limit)
     }
 
@@ -66,7 +75,8 @@ public extension JellyfinLibrary {
         var seen: Set<String> = [itemId]
         return items.compactMap { item -> PlayableTrack? in
             guard item._type == nil || item._type?.value1 == .audio,
-                  let track = try? playableTrack(from: item), seen.insert(track.id).inserted else { return nil }
+                let track = try? playableTrack(from: item), seen.insert(track.id).inserted
+            else { return nil }
             return track
         }.prefix(limit).map { $0 }
     }

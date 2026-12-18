@@ -1,7 +1,7 @@
-import SongbirdModels
 import Observation
 import Player
 import ServerKit
+import SongbirdModels
 import SwiftUI
 import UIKit
 
@@ -18,10 +18,11 @@ extension View {
         _ song: LibraryTrack, showsDownloadStatus: Bool = true, loadsFavorite: Bool = false,
         swipes: Set<SongSwipeSettings.Side> = [.leading, .trailing], swipeGutter: CGFloat = 0
     ) -> some View {
-        modifier(SongContextMenuModifier(
-            song: song, showsDownloadStatus: showsDownloadStatus, loadsFavorite: loadsFavorite, swipes: swipes,
-            swipeGutter: swipeGutter
-        ))
+        modifier(
+            SongContextMenuModifier(
+                song: song, showsDownloadStatus: showsDownloadStatus, loadsFavorite: loadsFavorite, swipes: swipes,
+                swipeGutter: swipeGutter
+            ))
     }
 
     /// The swipes alone, for a row whose long-press menu sits on its button and not on the whole row: this goes on
@@ -32,10 +33,11 @@ extension View {
         _ song: LibraryTrack, loadsFavorite: Bool = false, isEnabled: Bool = true, gutter: CGFloat = 0
     ) -> some View {
         if isEnabled {
-            modifier(SongContextMenuModifier(
-                song: song, showsDownloadStatus: false, loadsFavorite: loadsFavorite, swipesOnly: true,
-                swipeGutter: gutter
-            ))
+            modifier(
+                SongContextMenuModifier(
+                    song: song, showsDownloadStatus: false, loadsFavorite: loadsFavorite, swipesOnly: true,
+                    swipeGutter: gutter
+                ))
         } else {
             self
         }
@@ -44,7 +46,9 @@ extension View {
     /// Opens the song's actions from a persistent menu label, sharing the long-press behavior. `loadsFavorite` asks
     /// the server whether the song is a favorite when the row's song doesn't say (as the long-press menu does).
     func songMenu(_ song: LibraryTrack, loadsFavorite: Bool = false) -> some View {
-        modifier(SongContextMenuModifier(song: song, showsDownloadStatus: false, loadsFavorite: loadsFavorite, presentsAsMenu: true))
+        modifier(
+            SongContextMenuModifier(
+                song: song, showsDownloadStatus: false, loadsFavorite: loadsFavorite, presentsAsMenu: true))
     }
 }
 
@@ -87,9 +91,14 @@ private struct SongContextMenuModifier: ViewModifier {
     private var isFavorite: Bool {
         favoriteOverride ?? factsStore?.isFavorite(for: song.id) ?? loadedFavorite ?? song.isFavorite
     }
-    private var knowsFavorite: Bool { !loadsFavorite || loadedFavorite != nil || factsStore?.isFavorite(for: song.id) != nil }
+    private var knowsFavorite: Bool {
+        !loadsFavorite || loadedFavorite != nil || factsStore?.isFavorite(for: song.id) != nil
+    }
     private var favoriteTitle: String {
-        guard knowsFavorite else { return favoriteLoadFailed ? String(localized: "Favorite unavailable") : String(localized: "Loading favorite…") }
+        guard knowsFavorite else {
+            return favoriteLoadFailed
+                ? String(localized: "Favorite unavailable") : String(localized: "Loading favorite…")
+        }
         return isFavorite ? String(localized: "Unfavorite") : String(localized: "Favorite")
     }
     private var keep: ItemFacts.Keep? { facts?.isExternal == true ? facts?.keep : nil }
@@ -122,10 +131,13 @@ private struct SongContextMenuModifier: ViewModifier {
     /// How far an add or request for this streaming song has got, for VoiceOver, whose actions offer only the
     /// action itself.
     private var libraryStatus: String? {
-        guard LibraryAdditionPresentation.isAvailable(
-            isAllstarr: accounts.currentMusicConnection?.isAllstarr == true, capabilities: accounts.currentCapabilities
-        ), LibraryAdditionPresentation.isStreaming(song.id),
-              let state = factsStore?.libraryState(for: song.id) else { return nil }
+        guard
+            LibraryAdditionPresentation.isAvailable(
+                isAllstarr: accounts.currentMusicConnection?.isAllstarr == true,
+                capabilities: accounts.currentCapabilities
+            ), LibraryAdditionPresentation.isStreaming(song.id),
+            let state = factsStore?.libraryState(for: song.id)
+        else { return nil }
         return LibraryAdditionPresentation.libraryStatus(state)?.title
     }
 
@@ -181,7 +193,10 @@ private struct SongContextMenuModifier: ViewModifier {
             .onChange(of: facts?.saved) {
                 if favoriteRequest == nil, favoriteOverride == facts?.saved { favoriteOverride = nil }
             }
-            .task(id: SongMenuFactsRequest(itemId: song.id, generation: factsStore?.generation, voiceOver: voiceOverEnabled)) {
+            .task(
+                id: SongMenuFactsRequest(
+                    itemId: song.id, generation: factsStore?.generation, voiceOver: voiceOverEnabled)
+            ) {
                 factsStore?.request([song.id])
                 // VoiceOver lists the menu's actions with the row, so the favorite loads when the row shows.
                 if voiceOverEnabled, !swipesOnly { loadFavorite() }
@@ -192,7 +207,8 @@ private struct SongContextMenuModifier: ViewModifier {
     /// it. Rows don't ask as they scroll by, and offline the menu says so at once instead of timing out.
     private func loadFavorite() {
         guard loadsFavorite, favoriteLoad == nil, loadedFavorite == nil,
-              factsStore?.isFavorite(for: song.id) == nil, let connection = accounts.currentMusicConnection else { return }
+            factsStore?.isFavorite(for: song.id) == nil, let connection = accounts.currentMusicConnection
+        else { return }
         guard downloads.accountId != accounts.currentAccountId || !downloads.isOffline else {
             favoriteLoadFailed = true
             return
@@ -207,7 +223,8 @@ private struct SongContextMenuModifier: ViewModifier {
             guard favoriteLoad == request else { return }
             favoriteLoad = nil
             guard generation == factsStore?.generation,
-                  source == accounts.currentLibrarySource else { return }
+                source == accounts.currentLibrarySource
+            else { return }
             loadedFavorite = detail?.song.isFavorite
             favoriteLoadFailed = detail == nil
         }
@@ -232,7 +249,11 @@ private struct SongContextMenuModifier: ViewModifier {
             SelectableSongRow(content: content, song: currentSong, selection: selection)
         } else {
             content
-                .modifier(SongDownloadStatus(title: song.track.title, isDownloaded: isDownloaded && showsDownloadStatus, isUnavailable: isUnavailable))
+                .modifier(
+                    SongDownloadStatus(
+                        title: song.track.title, isDownloaded: isDownloaded && showsDownloadStatus,
+                        isUnavailable: isUnavailable)
+                )
                 .modifier(SongRowFactsAccessibility(song: song))
                 .contextMenu {
                     menuItems()
@@ -287,14 +308,17 @@ private struct SongContextMenuModifier: ViewModifier {
 
         Task { @MainActor in
             do {
-                try await SongFavorites.setFavorite(favorite, for: song.track, source: source, accounts: accounts, factsStore: factsStore)
+                try await SongFavorites.setFavorite(
+                    favorite, for: song.track, source: source, accounts: accounts, factsStore: factsStore)
                 guard favoriteRequest == request, accounts.currentAccountId == accountId,
-                      factsStore?.generation == factsGeneration else { return }
+                    factsStore?.generation == factsGeneration
+                else { return }
                 favoriteRequest = nil
                 if factsStore?.isFavorite(for: song.id) != nil { favoriteOverride = nil }
             } catch {
                 guard favoriteRequest == request, accounts.currentAccountId == accountId,
-                      factsStore?.generation == factsGeneration else { return }
+                    factsStore?.generation == factsGeneration
+                else { return }
                 favoriteOverride = previous
                 favoriteRequest = nil
                 showsFavoriteError = true
@@ -355,13 +379,16 @@ extension SongContextMenuModifier {
             return libraryPill
         case .addToPlaylist:
             guard accounts.musicFeatures.showsPlaylistEditing else { return nil }
-            return SongRowSwipeButton(action, isEnabled: !OfflinePages.isOffline(accounts: accounts, downloads: downloads)) {
+            return SongRowSwipeButton(
+                action, isEnabled: !OfflinePages.isOffline(accounts: accounts, downloads: downloads)
+            ) {
                 presentation = .playlist
             }
         case .goToAlbum:
             // Left out on that album's own page, as in the menu.
             guard let router, let albumID = track.albumId,
-                  (router.path.last as? AlbumSummary)?.id != albumID else { return nil }
+                (router.path.last as? AlbumSummary)?.id != albumID
+            else { return nil }
             return SongRowSwipeButton(action) {
                 router.show(AlbumSummary(id: albumID, title: track.album ?? "", artist: track.artist))
             }
@@ -388,9 +415,11 @@ extension SongContextMenuModifier {
     /// Nil on plain Jellyfin, where nothing is added from the app.
     private var libraryPill: SongRowSwipeButton? {
         let capabilities = accounts.currentCapabilities
-        guard let factsStore, LibraryAdditionPresentation.isAvailable(
-            isAllstarr: accounts.currentMusicConnection?.isAllstarr == true, capabilities: capabilities
-        ) else { return nil }
+        guard let factsStore,
+            LibraryAdditionPresentation.isAvailable(
+                isAllstarr: accounts.currentMusicConnection?.isAllstarr == true, capabilities: capabilities
+            )
+        else { return nil }
         let inLibrary = SongRowSwipeButton(
             .addToLibrary, title: String(localized: "In Your Library"), symbol: "checkmark", isEnabled: false
         ) {}
@@ -403,7 +432,7 @@ extension SongContextMenuModifier {
             albumState: albumState, capabilities: capabilities, unit: LibraryAdditionPresentation.songUnit(capabilities)
         )
         switch item {
-        case let .action(action, unit, _)?:
+        case .action(let action, let unit, _)?:
             let itemId = song.id
             let title = MediaTitleFormatting.song(song.track.title)
             let feedbackGeneration = downloadFeedbackGeneration
@@ -419,8 +448,9 @@ extension SongContextMenuModifier {
                     return true
                 }
             }
-        case let .status(status)?:
-            return SongRowSwipeButton(.addToLibrary, title: status.title, symbol: status.systemImage, isEnabled: false) {}
+        case .status(let status)?:
+            return SongRowSwipeButton(.addToLibrary, title: status.title, symbol: status.systemImage, isEnabled: false)
+            {}
         case nil:
             // A streaming id the server says is the library's own song; otherwise nothing can be added here.
             return facts?.isExternal == false ? inLibrary : nil
@@ -431,7 +461,8 @@ extension SongContextMenuModifier {
     /// on the pill: a long swipe never removes.
     private var downloadPill: SongRowSwipeButton {
         let track = song.track
-        let isQueued = downloads.accountId == accounts.currentAccountId
+        let isQueued =
+            downloads.accountId == accounts.currentAccountId
             && downloads.state(for: song.id).map { $0 != .failed } == true
         let feedbackGeneration = downloadFeedbackGeneration
         return SongRowSwipeButton(
@@ -535,7 +566,10 @@ struct SongMenuItems: View {
     @ViewBuilder
     private var selectButton: some View {
         if let selection, !selection.isSelecting {
-            menuButton(String(localized: "Select", comment: "Song menu: start picking several songs to act on together."), systemImage: "checkmark.circle") {
+            menuButton(
+                String(localized: "Select", comment: "Song menu: start picking several songs to act on together."),
+                systemImage: "checkmark.circle"
+            ) {
                 selection.begin(with: song)
             }
         }
@@ -598,9 +632,11 @@ struct SongMenuItems: View {
     /// Nil on plain Jellyfin, on an allstarr without library additions, and for songs already in the library.
     private var libraryMenuItem: LibraryAdditionPresentation.MenuItem? {
         let capabilities = accounts.currentCapabilities
-        guard let factsStore, LibraryAdditionPresentation.isAvailable(
-            isAllstarr: accounts.currentMusicConnection?.isAllstarr == true, capabilities: capabilities
-        ), LibraryAdditionPresentation.isStreaming(song.id) else { return nil }
+        guard let factsStore,
+            LibraryAdditionPresentation.isAvailable(
+                isAllstarr: accounts.currentMusicConnection?.isAllstarr == true, capabilities: capabilities
+            ), LibraryAdditionPresentation.isStreaming(song.id)
+        else { return nil }
         // An add of the song's whole album shows on the song too, until the song has a state of its own.
         let albumState = song.track.albumId.flatMap { albumId in
             LibraryAdditionPresentation.isStreaming(albumId) ? factsStore.libraryState(for: albumId) : nil
@@ -625,7 +661,8 @@ struct SongMenuItems: View {
     @ViewBuilder
     private var albumButton: some View {
         if let albumID = song.track.albumId,
-           (router.path.last as? AlbumSummary)?.id != albumID {
+            (router.path.last as? AlbumSummary)?.id != albumID
+        {
             menuButton(String(localized: "Go to Album"), systemImage: "square.stack") {
                 router.show(AlbumSummary(id: albumID, title: song.track.album ?? "", artist: song.track.artist))
             }
@@ -644,8 +681,13 @@ struct SongMenuItems: View {
 
     @ViewBuilder
     private var downloadButton: some View {
-        let isQueued = downloads.accountId == accounts.currentAccountId && downloads.state(for: song.id).map { $0 != .failed } == true
-        menuButton(isQueued ? String(localized: "Remove Download") : String(localized: "Download"), systemImage: isQueued ? "trash" : "arrow.down.circle") {
+        let isQueued =
+            downloads.accountId == accounts.currentAccountId
+            && downloads.state(for: song.id).map { $0 != .failed } == true
+        menuButton(
+            isQueued ? String(localized: "Remove Download") : String(localized: "Download"),
+            systemImage: isQueued ? "trash" : "arrow.down.circle"
+        ) {
             guard let accountId = accounts.currentAccountId else { return }
             let connection = accounts.currentMusicConnection
             if isQueued {
@@ -663,8 +705,9 @@ struct SongMenuItems: View {
         }
         .disabled(accounts.currentAccountId == nil)
         .accessibilityLabel(isQueued ? String(localized: "Remove Download") : String(localized: "Download"))
-        .accessibilityValue(downloads.accountId == accounts.currentAccountId
-            ? SongDownloadFeedback.status(downloads.state(for: song.id), error: downloads.lastError) ?? "" : "")
+        .accessibilityValue(
+            downloads.accountId == accounts.currentAccountId
+                ? SongDownloadFeedback.status(downloads.state(for: song.id), error: downloads.lastError) ?? "" : "")
         if !isQueued {
             DownloadQualityMenu(tracks: [song.track]) { quality in
                 guard let accountId = accounts.currentAccountId else { return }
@@ -694,10 +737,15 @@ struct SongMenuItems: View {
         if AllstarrPresentation.supports(
             .fixesMatch, isAllstarr: accounts.currentMusicConnection?.isAllstarr == true,
             capabilities: accounts.currentCapabilities
-        ), AllstarrPresentation.canRematch(
-            itemId: song.id, facts: facts, playback: factsStore?.playback(for: song.id)
-        ) {
-            menuButton(String(localized: "Wrong Song?", comment: "Action to choose the correct recording."), systemImage: "arrow.left.arrow.right") {
+        ),
+            AllstarrPresentation.canRematch(
+                itemId: song.id, facts: facts, playback: factsStore?.playback(for: song.id)
+            )
+        {
+            menuButton(
+                String(localized: "Wrong Song?", comment: "Action to choose the correct recording."),
+                systemImage: "arrow.left.arrow.right"
+            ) {
                 present(.wrongSong)
             }
             .accessibilityLabel(String(localized: "Wrong Song?", comment: "Action to choose the correct recording."))
@@ -726,20 +774,27 @@ struct SongMenuItems: View {
     @ViewBuilder
     private var shareButton: some View {
         if let isrc = facts?.isrc?.trimmingCharacters(in: .whitespacesAndNewlines), !isrc.isEmpty,
-           let base = URL(string: "https://song.link/i") {
+            let base = URL(string: "https://song.link/i")
+        {
             ShareLink(item: base.appendingPathComponent(isrc)) {
                 Label("Share…", systemImage: "square.and.arrow.up")
             }
             .accessibilityLabel("Share song")
         } else {
-            ShareLink(item: String(localized: "\(MediaTitleFormatting.song(song.track.title)) by \(MediaTitleFormatting.artist(song.track.artist))")) {
+            ShareLink(
+                item: String(
+                    localized:
+                        "\(MediaTitleFormatting.song(song.track.title)) by \(MediaTitleFormatting.artist(song.track.artist))"
+                )
+            ) {
                 Label("Share…", systemImage: "square.and.arrow.up")
             }
             .accessibilityLabel("Share song")
         }
     }
 
-    private func menuButton(_ title: String, systemImage: String, action: @escaping @MainActor () -> Void) -> some View {
+    private func menuButton(_ title: String, systemImage: String, action: @escaping @MainActor () -> Void) -> some View
+    {
         Button(action: action) {
             Label {
                 Text(title)
@@ -803,7 +858,9 @@ private final class SongDownloadFeedback {
             return
         case .downloaded:
             requests[id] = nil
-            UIAccessibility.post(notification: .announcement, argument: String(localized: "Downloaded \(MediaTitleFormatting.song(request.track.title))."))
+            UIAccessibility.post(
+                notification: .announcement,
+                argument: String(localized: "Downloaded \(MediaTitleFormatting.song(request.track.title))."))
         case .failed:
             finishFailure(id, request: request, error: snapshot.2)
         case nil:
@@ -816,7 +873,8 @@ private final class SongDownloadFeedback {
     private func finishFailure(_ id: UUID, request: Request, error: String?) {
         requests[id] = nil
         let reason = error ?? String(localized: "Please try downloading it again.")
-        let message = String(localized: "Couldn't download \(MediaTitleFormatting.song(request.track.title)). \(reason)")
+        let message = String(
+            localized: "Couldn't download \(MediaTitleFormatting.song(request.track.title)). \(reason)")
         // A presented alert supplies its own spoken feedback; offscreen requests still announce.
         if !request.reportError(message) {
             UIAccessibility.post(notification: .announcement, argument: message)

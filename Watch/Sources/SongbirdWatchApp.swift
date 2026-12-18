@@ -64,7 +64,8 @@ struct WatchRootView: View {
         } else {
             UnavailableView(
                 title: String(localized: "Open Songbird on your iPhone"),
-                message: String(localized: "Songbird on your Watch plays through your iPhone. Keep it nearby with Songbird set up.")
+                message: String(
+                    localized: "Songbird on your Watch plays through your iPhone. Keep it nearby with Songbird set up.")
             )
         }
     }

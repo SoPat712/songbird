@@ -1,7 +1,7 @@
-import SongbirdModels
 import CarPlay
 import CarPlayContent
 import ServerKit
+import SongbirdModels
 import UIKit
 
 /// For You (allstarr only): the phone tab's daily mixes, Made for you and New releases, from its own model
@@ -94,7 +94,8 @@ final class CarPlayForYouTab: CarPlayTabContent {
         let daily = display.showsMixes ? display.mixes.filter(\.isDaily) : []
         let releases = display.showsReleases ? display.releases : []
         // The phone's Made for you order: the freshest ready mixes first, locked ones last.
-        let personal = display.showsMixes
+        let personal =
+            display.showsMixes
             ? MixPresentation.madeForYou(
                 display.mixes.filter { !$0.isDaily }, showsNewReleases: !releases.isEmpty
             ) { $0.summary }
@@ -116,23 +117,25 @@ final class CarPlayForYouTab: CarPlayTabContent {
         let releaseRows = releases.prefix(counts[2]).map { release in
             context.row(
                 MediaTitleFormatting.album(release.title), detail: MediaTitleFormatting.artist(release.artist.name),
-                image: .artwork([release.coverURL].compactMap { $0 }), key: .collection(.album, release.albumId), opens: true
+                image: .artwork([release.coverURL].compactMap { $0 }), key: .collection(.album, release.albumId),
+                opens: true
             ) { [weak context] done in
                 guard let context else { return done() }
                 context.openAlbum(id: release.albumId, title: release.title, then: done)
             }
         }
-        list.show([
-            CarPlayListSection(
-                header: String(localized: "Your daily mixes").carPlayHeader,
-                rows: daily.prefix(counts[0]).map { mixRow($0, detail: $0.subtitle, context: context) }
-            ),
-            CarPlayListSection(
-                header: String(localized: "Made for you").carPlayHeader,
-                rows: personal.prefix(counts[1]).map { mixRow($0, detail: $0.tileSubtitle, context: context) }
-            ),
-            CarPlayListSection(header: String(localized: "New releases").carPlayHeader, rows: releaseRows),
-        ], version: version, ifEmpty: CarPlayMessage(.loading))
+        list.show(
+            [
+                CarPlayListSection(
+                    header: String(localized: "Your daily mixes").carPlayHeader,
+                    rows: daily.prefix(counts[0]).map { mixRow($0, detail: $0.subtitle, context: context) }
+                ),
+                CarPlayListSection(
+                    header: String(localized: "Made for you").carPlayHeader,
+                    rows: personal.prefix(counts[1]).map { mixRow($0, detail: $0.tileSubtitle, context: context) }
+                ),
+                CarPlayListSection(header: String(localized: "New releases").carPlayHeader, rows: releaseRows),
+            ], version: version, ifEmpty: CarPlayMessage(.loading))
     }
 
     /// A stored mix; one still being made shows why and can't be opened yet.
@@ -154,9 +157,10 @@ final class CarPlayForYouTab: CarPlayTabContent {
             } catch {
                 done()
                 guard !(error is CancellationError) else { return }
-                context?.showAlert(error is ForYouMixError
-                    ? String(localized: "There aren't any playable songs in this mix yet. Try again later.")
-                    : String(localized: "Couldn't open this mix. Try again."))
+                context?.showAlert(
+                    error is ForYouMixError
+                        ? String(localized: "There aren't any playable songs in this mix yet. Try again later.")
+                        : String(localized: "Couldn't open this mix. Try again."))
             }
         }
     }

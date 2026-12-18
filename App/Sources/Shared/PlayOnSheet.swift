@@ -1,10 +1,10 @@
-import SongbirdModels
 import AVFAudio
 import AVKit
 import Casting
 import DesignSystem
 import Player
 import ServerKit
+import SongbirdModels
 import SwiftUI
 import UIKit
 
@@ -29,7 +29,9 @@ struct PlayOnButton: View {
     }
 
     var body: some View {
-        Button { showsPlayOn = true } label: {
+        Button {
+            showsPlayOn = true
+        } label: {
             HStack(spacing: 6) {
                 // A Cast session keeps the AirPlay glyph, tinted; the phone's own speaker shows it too, as Apple Music does.
                 Image(systemName: remoteDeviceName == nil ? route.buttonSymbol : "airplay.audio")
@@ -49,13 +51,15 @@ struct PlayOnButton: View {
         .buttonStyle(.plain)
         .accessibilityLabel(label)
         .accessibilityValue(remoteDeviceName == nil && !route.isBuiltIn ? route.name : "")
-        .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.routeChangeNotification).receive(on: RunLoop.main)) { _ in
+        .onReceive(
+            NotificationCenter.default.publisher(for: AVAudioSession.routeChangeNotification).receive(on: RunLoop.main)
+        ) { _ in
             route = PlayOnAudioRoute.current
         }
         .sheet(isPresented: $showsPlayOn) {
             PlayOnSheet(track: track ?? player?.currentTrack, palette: palette)
                 #if DEBUG
-                .onAppear { UITestRouteSession.shared.loaded("play-on") }
+            .onAppear { UITestRouteSession.shared.loaded("play-on") }
                 #endif
         }
         #if DEBUG
@@ -105,10 +109,17 @@ struct PlayOnSheet: View {
                         .accessibilityAddTraits(.isHeader)
                     if devices.isEmpty {
                         HStack(spacing: 12) {
-                            if cast != nil { LoadingDots(size: .small, color: foreground).accessibilityLabel("Looking for Cast devices") }
-                            Text(cast == nil ? String(localized: "No Cast devices found") : String(localized: "Looking for Cast devices…"))
-                                .font(.subheadline)
-                                .foregroundStyle(foreground.opacity(0.65))
+                            if cast != nil {
+                                LoadingDots(size: .small, color: foreground).accessibilityLabel(
+                                    "Looking for Cast devices")
+                            }
+                            Text(
+                                cast == nil
+                                    ? String(localized: "No Cast devices found")
+                                    : String(localized: "Looking for Cast devices…")
+                            )
+                            .font(.subheadline)
+                            .foregroundStyle(foreground.opacity(0.65))
                         }
                         .frame(minHeight: 44)
                     } else {
@@ -120,12 +131,18 @@ struct PlayOnSheet: View {
                 }
                 // Devices found on the network join the list instead of popping in.
                 .animation(reduceMotion ? nil : SongbirdMotion.list, value: devices.map(\.id))
-                Text(isOffline
-                     ? LocalizedStringKey("You're offline. Cast devices stream straight from your server, so they work again once it answers.")
-                     : LocalizedStringKey("Cast devices stream straight from your server, so they need to reach it (home network or a public HTTPS address)."))
-                    .font(.footnote)
-                    .foregroundStyle(foreground.opacity(0.6))
-                    .fixedSize(horizontal: false, vertical: true)
+                Text(
+                    isOffline
+                        ? LocalizedStringKey(
+                            "You're offline. Cast devices stream straight from your server, so they work again once it answers."
+                        )
+                        : LocalizedStringKey(
+                            "Cast devices stream straight from your server, so they need to reach it (home network or a public HTTPS address)."
+                        )
+                )
+                .font(.footnote)
+                .foregroundStyle(foreground.opacity(0.6))
+                .fixedSize(horizontal: false, vertical: true)
             }
             .padding(24)
             .padding(.top, 12)
@@ -134,7 +151,9 @@ struct PlayOnSheet: View {
         .scrollIndicators(.hidden)
         .scrollBounceBehavior(.basedOnSize)
         .foregroundStyle(foreground)
-        .presentationDetents(dynamicTypeSize.isAccessibilitySize || isPhoneLandscape ? [.large] : [.height(620), .large])
+        .presentationDetents(
+            dynamicTypeSize.isAccessibilitySize || isPhoneLandscape ? [.large] : [.height(620), .large]
+        )
         .presentationDragIndicator(.visible)
         .presentationCornerRadius(36)
         .presentationBackground {
@@ -158,7 +177,9 @@ struct PlayOnSheet: View {
         } message: { failure in
             Text(failure.message)
         }
-        .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.routeChangeNotification).receive(on: RunLoop.main)) { _ in
+        .onReceive(
+            NotificationCenter.default.publisher(for: AVAudioSession.routeChangeNotification).receive(on: RunLoop.main)
+        ) { _ in
             audioRoute = .current
         }
     }
@@ -187,7 +208,9 @@ struct PlayOnSheet: View {
     }
 
     private var localRoute: some View {
-        Button { cast?.disconnect() } label: {
+        Button {
+            cast?.disconnect()
+        } label: {
             routeLabel(
                 name: audioRoute.name,
                 subtitle: isLocal ? String(localized: "Current audio output") : nil,
@@ -227,7 +250,9 @@ struct PlayOnSheet: View {
         let selected = cast?.connectedDevice?.id == device.id
         let connecting = cast?.connectingDevice?.id == device.id
         return VStack(spacing: 0) {
-            Button { cast?.connect(to: device) } label: {
+            Button {
+                cast?.connect(to: device)
+            } label: {
                 routeLabel(
                     name: device.name,
                     subtitle: connecting ? String(localized: "Connecting…") : device.model,
@@ -254,7 +279,9 @@ struct PlayOnSheet: View {
         .background(rowBackground(selected: selected))
     }
 
-    private func routeLabel(name: String, subtitle: String?, symbol: String, selected: Bool, connecting: Bool = false) -> some View {
+    private func routeLabel(
+        name: String, subtitle: String?, symbol: String, selected: Bool, connecting: Bool = false
+    ) -> some View {
         HStack(spacing: 14) {
             Image(systemName: symbol)
                 .font(.title3)
@@ -335,27 +362,39 @@ struct PlayOnAudioRoute {
     /// iOS names the device but not its kind, so the name decides between AirPods models, HomePods and speakers.
     static func symbol(port: AVAudioSession.Port?, name: String) -> String {
         let name = name.lowercased()
-        let candidate: String = switch port {
-        case .some(.carAudio): "car"
-        case .some(.headphones), .some(.usbAudio) where name.contains("headphone"): "headphones"
-        case .some(.HDMI): "tv"
-        case .some(.airPlay):
-            name.contains("homepod mini") ? "homepod.mini"
-                : name.contains("homepod") ? "homepod"
-                : name.contains("apple tv") ? "appletv"
-                : name.contains("tv") ? "tv"
-                : "hifispeaker"
-        case .some(.bluetoothA2DP), .some(.bluetoothHFP), .some(.bluetoothLE):
-            name.contains("airpods max") ? "airpods.max"
-                : name.contains("airpods pro") ? "airpods.pro"
-                : name.contains("airpods") ? "airpods"
-                : name.contains("beats") ? "beats.headphones"
-                : ["speaker", "soundlink", "boom", "jbl", "sonos", "flip", "charge", "bose home"].contains(where: name.contains)
-                    ? "hifispeaker"
-                : "headphones"
-        case .some(.headphones): "headphones"
-        default: "hifispeaker"
-        }
+        let candidate: String =
+            switch port {
+            case .some(.carAudio): "car"
+            case .some(.headphones),
+                .some(.usbAudio) where name.contains("headphone"):
+                "headphones"
+            case .some(.HDMI): "tv"
+            case .some(.airPlay):
+                name.contains("homepod mini")
+                    ? "homepod.mini"
+                    : name.contains("homepod")
+                        ? "homepod"
+                        : name.contains("apple tv")
+                            ? "appletv"
+                            : name.contains("tv")
+                                ? "tv"
+                                : "hifispeaker"
+            case .some(.bluetoothA2DP), .some(.bluetoothHFP), .some(.bluetoothLE):
+                name.contains("airpods max")
+                    ? "airpods.max"
+                    : name.contains("airpods pro")
+                        ? "airpods.pro"
+                        : name.contains("airpods")
+                            ? "airpods"
+                            : name.contains("beats")
+                                ? "beats.headphones"
+                                : ["speaker", "soundlink", "boom", "jbl", "sonos", "flip", "charge", "bose home"]
+                                    .contains(where: name.contains)
+                                    ? "hifispeaker"
+                                    : "headphones"
+            case .some(.headphones): "headphones"
+            default: "hifispeaker"
+            }
         // A glyph this iOS doesn't have would draw nothing.
         return UIImage(systemName: candidate) == nil ? "headphones" : candidate
     }

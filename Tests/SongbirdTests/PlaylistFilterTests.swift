@@ -1,10 +1,11 @@
-import SongbirdModels
 import Foundation
 import HTTPTypes
 import JellyfinAPI
 import OpenAPIRuntime
-@testable import ServerKit
+import SongbirdModels
 import Testing
+
+@testable import ServerKit
 
 /// Whose a playlist is, as the server tells it.
 struct PlaylistOwnerRuleTests {
@@ -17,9 +18,11 @@ struct PlaylistOwnerRuleTests {
         #expect(PlaylistFilterRules.owner(shares: ["listener"], isPublic: false, userId: "listener") == .someoneElses)
         #expect(PlaylistFilterRules.owner(shares: ["listener"], isPublic: true, userId: "listener") == .someoneElses)
         // Jellyfin writes ids with or without dashes, in either case.
-        #expect(PlaylistFilterRules.owner(
-            shares: ["4F1A2B3C-4D5E-6F70-8192-A3B4C5D6E7F8"], isPublic: false, userId: "4f1a2b3c4d5e6f708192a3b4c5d6e7f8"
-        ) == .someoneElses)
+        #expect(
+            PlaylistFilterRules.owner(
+                shares: ["4F1A2B3C-4D5E-6F70-8192-A3B4C5D6E7F8"], isPublic: false,
+                userId: "4f1a2b3c4d5e6f708192a3b4c5d6e7f8"
+            ) == .someoneElses)
     }
 
     @Test func onlyItsOwnerCanSayWhoseAPublicPlaylistIs() {
@@ -58,12 +61,13 @@ struct PlaylistOwnerRuleTests {
 /// The music library filter end to end, against a server that answers like Jellyfin 10.10.
 struct PlaylistFilterTests {
     @Test func otherPeoplesPlaylistsLeaveAndTheListenersStay() async throws {
-        let server = FakePlaylistServer(playlists: [
-            .init(id: "mine", songs: [song(1)]),
-            .init(id: "shared-with-me", shares: ["listener"], songs: [song(1)]),
-            .init(id: "public-mine", isPublic: true, songs: [song(1)]),
-            .init(id: "public-theirs", owner: "friend", isPublic: true, songs: [song(1)]),
-        ], libraries: ["music": [song(1)]])
+        let server = FakePlaylistServer(
+            playlists: [
+                .init(id: "mine", songs: [song(1)]),
+                .init(id: "shared-with-me", shares: ["listener"], songs: [song(1)]),
+                .init(id: "public-mine", isPublic: true, songs: [song(1)]),
+                .init(id: "public-theirs", owner: "friend", isPublic: true, songs: [song(1)]),
+            ], libraries: ["music": [song(1)]])
         let result = try await server.library(["music"]).libraryPlaylists()
         #expect(result.shown.map(\.id) == ["mine", "public-mine"])
         #expect(result.shown.allSatisfy { $0.kind == .yours })
@@ -76,13 +80,14 @@ struct PlaylistFilterTests {
     }
 
     @Test func aPlaylistShowsWithOneSongFromAChosenLibrary() async throws {
-        let server = FakePlaylistServer(playlists: [
-            .init(id: "some", songs: [song(9), song(1)]),
-            .init(id: "none", songs: [song(8), song(9)]),
-            .init(id: "other-library", songs: [song(2)]),
-            .init(id: "empty", songs: []),
-            .init(id: "allstarr", songs: ["ext-spotify-song-1", song(9)]),
-        ], libraries: ["music": [song(1)], "family": [song(2)], "kids": [song(3)]])
+        let server = FakePlaylistServer(
+            playlists: [
+                .init(id: "some", songs: [song(9), song(1)]),
+                .init(id: "none", songs: [song(8), song(9)]),
+                .init(id: "other-library", songs: [song(2)]),
+                .init(id: "empty", songs: []),
+                .init(id: "allstarr", songs: ["ext-spotify-song-1", song(9)]),
+            ], libraries: ["music": [song(1)], "family": [song(2)], "kids": [song(3)]])
         let shown = try await server.library(["music", "kids"]).playlists()
         #expect(shown.map(\.id) == ["some", "empty", "allstarr"])
     }
@@ -90,14 +95,15 @@ struct PlaylistFilterTests {
     /// allstarr's playlist kinds come through on each playlist: feeds and followed playlists for their own
     /// sections, mixes for For You; "Yours", anything unknown and plain Jellyfin are the listener's own.
     @Test func allstarrPlaylistKindsBecomeEachPlaylistsSource() async throws {
-        let server = FakePlaylistServer(playlists: [
-            .init(id: "mine", songs: [song(1)]),
-            .init(id: "synced-mine", songs: [song(1)], allstarrKind: "Yours"),
-            .init(id: "discover", songs: [song(1)], allstarrKind: "Feed"),
-            .init(id: "friend", songs: [song(1)], allstarrKind: "Followed"),
-            .init(id: "daily", songs: [song(1)], allstarrKind: "Mix"),
-            .init(id: "future", songs: [song(1)], allstarrKind: "SomethingNew"),
-        ], libraries: ["music": [song(1)]])
+        let server = FakePlaylistServer(
+            playlists: [
+                .init(id: "mine", songs: [song(1)]),
+                .init(id: "synced-mine", songs: [song(1)], allstarrKind: "Yours"),
+                .init(id: "discover", songs: [song(1)], allstarrKind: "Feed"),
+                .init(id: "friend", songs: [song(1)], allstarrKind: "Followed"),
+                .init(id: "daily", songs: [song(1)], allstarrKind: "Mix"),
+                .init(id: "future", songs: [song(1)], allstarrKind: "SomethingNew"),
+            ], libraries: ["music": [song(1)]])
         let shown = try await server.library([]).playlists()
         #expect(shown.map(\.source) == [nil, nil, .feed, .followed, .mix, nil])
     }
@@ -111,10 +117,11 @@ struct PlaylistFilterTests {
     }
 
     @Test func allMusicLibrariesCheckNothing() async throws {
-        let server = FakePlaylistServer(playlists: [
-            .init(id: "theirs", shares: ["listener"], songs: [song(9)]),
-            .init(id: "mine", songs: [song(9)]),
-        ], libraries: ["music": [song(1)]])
+        let server = FakePlaylistServer(
+            playlists: [
+                .init(id: "theirs", shares: ["listener"], songs: [song(9)]),
+                .init(id: "mine", songs: [song(9)]),
+            ], libraries: ["music": [song(1)]])
         let shown = try await server.library([]).playlists()
         #expect(shown.map(\.id) == ["theirs", "mine"])
         let requests = await server.requests
@@ -124,10 +131,11 @@ struct PlaylistFilterTests {
 
     @Test func longPlaylistsAreCountedAHundredSongsAtATime() async throws {
         let songs = (100..<350).map(song)
-        let server = FakePlaylistServer(playlists: [
-            .init(id: "last-song", songs: songs),
-            .init(id: "first-song", songs: Array(songs.reversed())),
-        ], libraries: ["music": [songs.last!]])
+        let server = FakePlaylistServer(
+            playlists: [
+                .init(id: "last-song", songs: songs),
+                .init(id: "first-song", songs: Array(songs.reversed())),
+            ], libraries: ["music": [songs.last!]])
         let shown = try await server.library(["music"]).playlists()
         #expect(shown.map(\.id) == ["last-song", "first-song"])
         let counts = await server.requests.filter(\.isCount)
@@ -135,14 +143,18 @@ struct PlaylistFilterTests {
         // One total, then three chunks for the playlist whose song comes last and one for the other.
         #expect(excluding.filter { $0 == 0 }.count == 1)
         #expect(excluding.filter { $0 > 0 }.sorted() == [50, 100, 100, 100])
-        #expect(counts.allSatisfy { $0.parentId == "music" && $0.values("includeItemTypes") == ["Audio"] && $0.values("limit") == ["0"] })
+        #expect(
+            counts.allSatisfy {
+                $0.parentId == "music" && $0.values("includeItemTypes") == ["Audio"] && $0.values("limit") == ["0"]
+            })
     }
 
     @Test func checksHoldUntilThePlaylistOrTheLibrariesChange() async throws {
-        let server = FakePlaylistServer(playlists: [
-            .init(id: "kept", songs: [song(1)]),
-            .init(id: "dropped", songs: [song(2)]),
-        ], libraries: ["music": [song(1)], "family": [song(2)]])
+        let server = FakePlaylistServer(
+            playlists: [
+                .init(id: "kept", songs: [song(1)]),
+                .init(id: "dropped", songs: [song(2)]),
+            ], libraries: ["music": [song(1)], "family": [song(2)]])
         _ = try await server.library(["music"]).playlists()
         await server.reset()
 
@@ -161,7 +173,8 @@ struct PlaylistFilterTests {
     }
 
     @Test func withoutEtagsUnchangedSongsAreNotCountedAgain() async throws {
-        let server = FakePlaylistServer(playlists: [.init(id: "plain", songs: [song(1)])], libraries: ["music": [song(1)]], sendsEtags: false)
+        let server = FakePlaylistServer(
+            playlists: [.init(id: "plain", songs: [song(1)])], libraries: ["music": [song(1)]], sendsEtags: false)
         _ = try await server.library(["music"]).playlists()
         await server.reset()
         #expect(try await server.library(["music"]).playlists().map(\.id) == ["plain"])
@@ -171,17 +184,19 @@ struct PlaylistFilterTests {
     }
 
     @Test func olderServersReadSongsFromThePlaylistAndCountEveryPlaylistAsTheListeners() async throws {
-        let server = FakePlaylistServer(playlists: [
-            .init(id: "shared", shares: ["listener"], songs: [song(1)]),
-            .init(id: "elsewhere", songs: [song(2)]),
-        ], libraries: ["music": [song(1)]], hasDefinitions: false)
+        let server = FakePlaylistServer(
+            playlists: [
+                .init(id: "shared", shares: ["listener"], songs: [song(1)]),
+                .init(id: "elsewhere", songs: [song(2)]),
+            ], libraries: ["music": [song(1)]], hasDefinitions: false)
         let result = try await server.library(["music"]).libraryPlaylists()
         #expect(result.shown.map(\.id) == ["shared"])
         #expect(await server.requests.filter { $0.operation == "GetPlaylistItems" }.count == 2)
     }
 
     @Test func aPlaylistThatCantBeCheckedShowsAndIsCheckedAgain() async throws {
-        let server = FakePlaylistServer(playlists: [.init(id: "flaky", songs: [song(2)])], libraries: ["music": [song(1)]])
+        let server = FakePlaylistServer(
+            playlists: [.init(id: "flaky", songs: [song(2)])], libraries: ["music": [song(1)]])
         await server.failDefinitions(true)
         #expect(try await server.library(["music"]).playlists().map(\.id) == ["flaky"])
         await server.failDefinitions(false)
@@ -189,10 +204,11 @@ struct PlaylistFilterTests {
     }
 
     @Test func progressShowsUncheckedPlaylistsFirst() async throws {
-        let server = FakePlaylistServer(playlists: [
-            .init(id: "kept", songs: [song(1)]),
-            .init(id: "dropped", songs: [song(2)]),
-        ], libraries: ["music": [song(1)]])
+        let server = FakePlaylistServer(
+            playlists: [
+                .init(id: "kept", songs: [song(1)]),
+                .init(id: "dropped", songs: [song(2)]),
+            ], libraries: ["music": [song(1)]])
         let seen = ProgressLog()
         let final = try await server.library(["music"]).playlists { await seen.append($0.map(\.id)) }
         #expect(await seen.lists == [["kept", "dropped"]])
@@ -203,11 +219,12 @@ struct PlaylistFilterTests {
     }
 
     @Test func everyPlaylistListGetsTheSameList() async throws {
-        let server = FakePlaylistServer(playlists: [
-            .init(id: "kept", name: "North kept", songs: [song(1)]),
-            .init(id: "theirs", name: "North theirs", shares: ["listener"], songs: [song(1)]),
-            .init(id: "elsewhere", name: "North elsewhere", songs: [song(2)]),
-        ], libraries: ["music": [song(1)]])
+        let server = FakePlaylistServer(
+            playlists: [
+                .init(id: "kept", name: "North kept", songs: [song(1)]),
+                .init(id: "theirs", name: "North theirs", shares: ["listener"], songs: [song(1)]),
+                .init(id: "elsewhere", name: "North elsewhere", songs: [song(2)]),
+            ], libraries: ["music": [song(1)]])
         let library = server.library(["music"])
         #expect(try await library.playlists().map(\.id) == ["kept"])
         #expect(try await library.libraryPlaylists().shown.map(\.id) == ["kept"])
@@ -225,13 +242,14 @@ struct PlaylistFilterTests {
     /// allstarr refuses new songs in its mixes and smart playlists (409), so Add to Playlist leaves them out:
     /// by the explicit flag, and by kind for mixes on servers from before it.
     @Test func addToPlaylistLeavesOutAllstarrsReadOnlyPlaylists() async throws {
-        let server = FakePlaylistServer(playlists: [
-            .init(id: "mine", songs: [song(1)]),
-            .init(id: "feed", songs: [song(1)], allstarrKind: "Feed"),
-            .init(id: "smart", songs: [song(1)], allstarrKind: "Smart", readOnly: true),
-            .init(id: "flagged", songs: [song(1)], readOnly: true),
-            .init(id: "older-mix", songs: [song(1)], allstarrKind: "Mix"),
-        ], libraries: ["music": [song(1)]])
+        let server = FakePlaylistServer(
+            playlists: [
+                .init(id: "mine", songs: [song(1)]),
+                .init(id: "feed", songs: [song(1)], allstarrKind: "Feed"),
+                .init(id: "smart", songs: [song(1)], allstarrKind: "Smart", readOnly: true),
+                .init(id: "flagged", songs: [song(1)], readOnly: true),
+                .init(id: "older-mix", songs: [song(1)], allstarrKind: "Mix"),
+            ], libraries: ["music": [song(1)]])
         for libraries in [[], ["music"]] {
             let library = server.library(libraries)
             #expect(try await library.playlistsForAdding().map(\.id) == ["mine", "feed"])
@@ -242,14 +260,18 @@ struct PlaylistFilterTests {
 
     @Test func allstarrsReadOnlyPlaylistsCantBeEditedWhateverCanDeleteSays() throws {
         func item(_ fields: [String: Any]) throws -> Components.Schemas.BaseItemDto {
-            try JSONDecoder().decode(Components.Schemas.BaseItemDto.self, from: JSONSerialization.data(withJSONObject: fields))
+            try JSONDecoder().decode(
+                Components.Schemas.BaseItemDto.self, from: JSONSerialization.data(withJSONObject: fields))
         }
         #expect(JellyfinLibrary.canEditPlaylist(try item(["Id": "a", "CanDelete": true])))
         #expect(!JellyfinLibrary.canEditPlaylist(try item(["Id": "a"])))
         #expect(!JellyfinLibrary.canEditPlaylist(try item(["Id": "a", "CanDelete": true, "AllstarrReadOnly": true])))
-        #expect(!JellyfinLibrary.canEditPlaylist(try item(["Id": "a", "CanDelete": true, "AllstarrPlaylistKind": "Mix"])))
-        #expect(!JellyfinLibrary.canEditPlaylist(try item(["Id": "a", "CanDelete": true, "AllstarrPlaylistKind": "smart"])))
-        #expect(JellyfinLibrary.canEditPlaylist(try item(["Id": "a", "CanDelete": true, "AllstarrPlaylistKind": "Yours"])))
+        #expect(
+            !JellyfinLibrary.canEditPlaylist(try item(["Id": "a", "CanDelete": true, "AllstarrPlaylistKind": "Mix"])))
+        #expect(
+            !JellyfinLibrary.canEditPlaylist(try item(["Id": "a", "CanDelete": true, "AllstarrPlaylistKind": "smart"])))
+        #expect(
+            JellyfinLibrary.canEditPlaylist(try item(["Id": "a", "CanDelete": true, "AllstarrPlaylistKind": "Yours"])))
     }
 }
 
@@ -283,10 +305,11 @@ struct HiddenPlaylistTests {
     }
 
     @Test func hiddenPlaylistsLeaveEveryListButSearch() async throws {
-        let server = FakePlaylistServer(playlists: [
-            .init(id: "kept", name: "North kept", songs: [song(1)]),
-            .init(id: "hidden", name: "North hidden", songs: [song(1)]),
-        ], libraries: ["music": [song(1)]])
+        let server = FakePlaylistServer(
+            playlists: [
+                .init(id: "kept", name: "North kept", songs: [song(1)]),
+                .init(id: "hidden", name: "North hidden", songs: [song(1)]),
+            ], libraries: ["music": [song(1)]])
         for libraries in [[], ["music"]] {
             let library = server.library(libraries, hidden: ["hidden"])
             #expect(try await library.playlists().map(\.id) == ["kept"])
@@ -306,11 +329,12 @@ struct HiddenPlaylistTests {
         let suite = "hidden-pins.\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
-        let server = FakePlaylistServer(playlists: [
-            .init(id: "kept", songs: [song(1)]),
-            .init(id: "hidden", songs: [song(1)]),
-            .init(id: "elsewhere", songs: [song(2)]),
-        ], libraries: ["music": [song(1)]], pins: "elsewhere,hidden,kept")
+        let server = FakePlaylistServer(
+            playlists: [
+                .init(id: "kept", songs: [song(1)]),
+                .init(id: "hidden", songs: [song(1)]),
+                .init(id: "elsewhere", songs: [song(2)]),
+            ], libraries: ["music": [song(1)]], pins: "elsewhere,hidden,kept")
         let store = PlaylistPinStore(defaults: defaults)
         store.use(accountID: UUID(), library: server.library(["music"], hidden: ["hidden"]))
         await store.refresh()
@@ -417,11 +441,12 @@ private actor FakePlaylistServer: ClientTransport {
     }
 
     nonisolated func library(_ musicLibraryIds: [String], hidden: Set<String> = []) -> JellyfinLibrary {
-        JellyfinLibrary(connection: JellyfinConnection(
-            baseURL: baseURL, authorization: "test-authorization", deviceId: "device", userId: "listener",
-            isAllstarr: false, musicLibraryIds: musicLibraryIds, hiddenPlaylistIds: hidden
-        // Each call stands for a visit after the shared few-second reuse window, so it reads the server again.
-        ), transport: self, reads: JellyfinReadCache())
+        JellyfinLibrary(
+            connection: JellyfinConnection(
+                baseURL: baseURL, authorization: "test-authorization", deviceId: "device", userId: "listener",
+                isAllstarr: false, musicLibraryIds: musicLibraryIds, hiddenPlaylistIds: hidden
+                    // Each call stands for a visit after the shared few-second reuse window, so it reads the server again.
+            ), transport: self, reads: JellyfinReadCache())
     }
 
     func reset() { requests = [] }
@@ -434,7 +459,9 @@ private actor FakePlaylistServer: ClientTransport {
         playlists[index].revision += 1
     }
 
-    func send(_ request: HTTPRequest, body: HTTPBody?, baseURL: URL, operationID: String) async throws -> (HTTPResponse, HTTPBody?) {
+    func send(
+        _ request: HTTPRequest, body: HTTPBody?, baseURL: URL, operationID: String
+    ) async throws -> (HTTPResponse, HTTPBody?) {
         let components = URLComponents(string: request.path ?? "")
         let path = components?.path ?? ""
         let query = (components?.queryItems ?? []).map { ($0.name, $0.value ?? "") }
@@ -447,8 +474,13 @@ private actor FakePlaylistServer: ClientTransport {
                 let term = recorded.values("searchTerm").first?.lowercased()
                 let listed = playlists.filter { term == nil || $0.name.lowercased().contains(term!) }
                 let items = listed.map { playlist in
-                    var item: [String: Any] = ["Id": playlist.id, "Name": playlist.name, "Type": "Playlist", "ChildCount": playlist.songs.count]
-                    if sendsEtags, recorded.values("fields").contains("Etag") { item["Etag"] = "\(playlist.id)-\(playlist.revision)" }
+                    var item: [String: Any] = [
+                        "Id": playlist.id, "Name": playlist.name, "Type": "Playlist",
+                        "ChildCount": playlist.songs.count,
+                    ]
+                    if sendsEtags, recorded.values("fields").contains("Etag") {
+                        item["Etag"] = "\(playlist.id)-\(playlist.revision)"
+                    }
                     if let kind = playlist.allstarrKind { item["AllstarrPlaylistKind"] = kind }
                     if playlist.readOnly { item["AllstarrReadOnly"] = true }
                     return item
@@ -512,8 +544,8 @@ private actor FakePlaylistServer: ClientTransport {
     }
 }
 
-private extension Array {
-    subscript(safe index: Int) -> Element? {
+extension Array {
+    fileprivate subscript(safe index: Int) -> Element? {
         indices.contains(index) ? self[index] : nil
     }
 }

@@ -1,11 +1,11 @@
-import SongbirdModels
 import CoreML
 import Foundation
-import Observation
 import OSLog
+import Observation
 import Persistence
 import PlaybackEngine
 import ServerKit
+import SongbirdModels
 
 /// The app's one playback brain: the queue, the engine, play reporting, the Lock Screen and the
 /// remote buttons, for the current account. Views read its state and call its methods; nothing
@@ -115,7 +115,8 @@ public final class PlayerController {
     public var karaokeAhead: TimeInterval { audio.karaokeAhead }
 
     /// Passes the app's compiled model URLs to the local engine; the vocals-only model is optional.
-    public func setKaraokeModel(at url: URL?, vocalsAt vocalsURL: URL? = nil, computeUnits: MLComputeUnits = .cpuAndGPU) {
+    public func setKaraokeModel(at url: URL?, vocalsAt vocalsURL: URL? = nil, computeUnits: MLComputeUnits = .cpuAndGPU)
+    {
         audio.setKaraokeModel(at: url, vocalsAt: vocalsURL, computeUnits: computeUnits)
     }
 
@@ -170,7 +171,8 @@ public final class PlayerController {
     @ObservationIgnored private var reporter: (any PlaybackReporting)?
     @ObservationIgnored private var similarTracks: (@Sendable (String, Int) async throws -> [PlayableTrack])?
     /// Autoplay with the listener's recent songs as extra seeds and songs never to return, for a server that takes them.
-    @ObservationIgnored private var autoplayTracks: (@Sendable (String, Int, [String], [String]) async throws -> [PlayableTrack])?
+    @ObservationIgnored private var autoplayTracks:
+        (@Sendable (String, Int, [String], [String]) async throws -> [PlayableTrack])?
     @ObservationIgnored private var reportSession: PlayerReportSession?
     @ObservationIgnored private var reportTask: Task<Void, Never>?
     @ObservationIgnored private var persistenceTask: Task<Void, Never>?
@@ -203,7 +205,8 @@ public final class PlayerController {
     @ObservationIgnored private var contextTracks: [PlayableTrack] = []
     @ObservationIgnored private var preloadedNext: PlayableTrack?
     @ObservationIgnored private var observedStreamAccount: StreamAccount?
-    @ObservationIgnored private var resolvedCover: (song: String, given: URL?, item: String, revision: UInt64, url: URL?)?
+    @ObservationIgnored private var resolvedCover:
+        (song: String, given: URL?, item: String, revision: UInt64, url: URL?)?
     /// Where the newest version of each cover is known. The app's players share the one the library's answers
     /// feed; a player made for a test has its own, so songs named alike in another test don't lend it a cover.
     @ObservationIgnored private let covers: CoverVersions
@@ -254,7 +257,9 @@ public final class PlayerController {
     @ObservationIgnored private var audioSystemError: (any Error)?
     @ObservationIgnored var activateSession: (@MainActor () async throws -> Void)?
     @ObservationIgnored var playEngine: (@MainActor (AudioPlayer) throws -> Void)?
-    @ObservationIgnored var audioSystemRetryDelays: [Duration] = [.zero, .milliseconds(250), .milliseconds(750), .seconds(2)]
+    @ObservationIgnored var audioSystemRetryDelays: [Duration] = [
+        .zero, .milliseconds(250), .milliseconds(750), .seconds(2),
+    ]
 
     private struct AutoplayRequest: Equatable {
         let entryId: UUID
@@ -281,7 +286,9 @@ public final class PlayerController {
     }
 
     static let connectionRetryDelays: [Duration] = [.seconds(2), .seconds(4), .seconds(8), .seconds(15), .seconds(30)]
-    static let onlineConnectionRetryDelays: [Duration] = [.seconds(1), .seconds(2), .seconds(4), .seconds(8), .seconds(15), .seconds(20)]
+    static let onlineConnectionRetryDelays: [Duration] = [
+        .seconds(1), .seconds(2), .seconds(4), .seconds(8), .seconds(15), .seconds(20),
+    ]
     private static let onlineConnectionWaitLimit = Duration.seconds(120)
     private static let connectionWaitLimit = Duration.seconds(600)
     /// How long a song waits for the connection before the player plays on with what is on the phone.
@@ -455,8 +462,7 @@ public final class PlayerController {
             updateSystemControls()
             return
         }
-        if queue.current != nil { loadCurrent(at: seconds) }
-        else { stopEngine() }
+        if queue.current != nil { loadCurrent(at: seconds) } else { stopEngine() }
     }
 
     private func releaseRemoteTarget() {
@@ -501,11 +507,14 @@ public final class PlayerController {
 
     private func receiveRemoteState(_ state: RemotePlaybackState) {
         guard state.revision == remoteRevision, remoteTarget != nil,
-              !isWaitingForContext, pendingAutoplayContinuation == nil else { return }
+            !isWaitingForContext, pendingAutoplayContinuation == nil
+        else { return }
         let previousEntryID = queue.current?.id
         if previousEntryID != state.entryID {
-            guard (queue.history + queue.playingNext + queue.continuePlaying + queue.autoplay)
-                .contains(where: { $0.id == state.entryID }) else { return }
+            guard
+                (queue.history + queue.playingNext + queue.continuePlaying + queue.autoplay)
+                    .contains(where: { $0.id == state.entryID })
+            else { return }
             stopReporting(at: duration ?? position)
             queue.jump(to: state.entryID)
             currentTrack = queue.current?.track
@@ -545,8 +554,9 @@ public final class PlayerController {
             if previousEntryID != state.entryID { remoteTarget?.updateQueue(remoteQueue) }
             requestAutoplay()
         }
-        if isPlaying { startProgressUpdates() }
-        else {
+        if isPlaying {
+            startProgressUpdates()
+        } else {
             progressTask?.cancel()
             progressTask = nil
         }
@@ -718,7 +728,8 @@ public final class PlayerController {
         let revision = covers.revision
         let item = track.coverItem
         if resolvedCover?.song != track.id || resolvedCover?.given != track.artworkURL || resolvedCover?.item != item
-            || resolvedCover?.revision != revision {
+            || resolvedCover?.revision != revision
+        {
             resolvedCover = (track.id, track.artworkURL, item, revision, newestCover(of: track))
         }
         // What was resolved is what shows: an address the server no longer has gives way to none, which the app
@@ -805,8 +816,7 @@ public final class PlayerController {
 
     /// Toggles the listener's play intent, including while loading or buffering.
     public func togglePlayPause() {
-        if isPlaying { pause() }
-        else { resume() }
+        if isPlaying { pause() } else { resume() }
     }
 
     /// Resumes playback, opening a restored queue only when requested.
@@ -828,7 +838,8 @@ public final class PlayerController {
         let restartsQueue = queueHasEnded
         if queueHasEnded {
             beginPlaybackRequest()
-            let tracks = contextTracks.isEmpty
+            let tracks =
+                contextTracks.isEmpty
                 ? (queue.history + (queue.current.map { [$0] } ?? [])).map(\.track)
                 : contextTracks
             playGeneration = UUID()
@@ -1129,7 +1140,8 @@ public final class PlayerController {
 
     func remove(_ entryIDs: Set<UUID>) {
         if deferUntilQueueRestored({ $0.remove(entryIDs) }) { return }
-        guard (queue.playingNext + queue.continuePlaying + queue.autoplay).contains(where: { entryIDs.contains($0.id) }) else { return }
+        guard (queue.playingNext + queue.continuePlaying + queue.autoplay).contains(where: { entryIDs.contains($0.id) })
+        else { return }
         // A song taken out of Autoplay comes back only after the rest until playback starts from something new, and
         // shapes the next fresh list; the rest of the list stays as it is.
         for entry in queue.autoplay where entryIDs.contains(entry.id) {
@@ -1142,7 +1154,9 @@ public final class PlayerController {
 
     func move(_ entryID: UUID, to section: PlayQueue.Section, at index: Int) {
         if deferUntilQueueRestored({ $0.move(entryID, to: section, at: index) }) { return }
-        guard (queue.playingNext + queue.continuePlaying + queue.autoplay).contains(where: { $0.id == entryID }) else { return }
+        guard (queue.playingNext + queue.continuePlaying + queue.autoplay).contains(where: { $0.id == entryID }) else {
+            return
+        }
         queue.move(entryID, to: section, at: index)
         lastAutoplayRequest = nil
         queueDidChange()
@@ -1179,15 +1193,18 @@ public final class PlayerController {
         cancelAudioSystemRecovery()
         // Loaded again partway through (a smaller stream on a weak line, a retry after the connection dropped), the
         // song is still the same play. From its start it is a new one, as when it is repeated or played again.
-        let continued = seconds > 1 ? reportedPlay.flatMap { $0.entryId == queue.current?.id ? $0.playSessionId : nil } : nil
+        let continued =
+            seconds > 1 ? reportedPlay.flatMap { $0.entryId == queue.current?.id ? $0.playSessionId : nil } : nil
         // The same play is reported on without a stop and a second start: the server read that stop as a skip at
         // the reload's position for a song that kept playing (Allstarr). Its reports go on as progress,
         // which carries the new way of playing. A start that hadn't gone out yet still goes out, once.
         var reportsOn: PlayerReportEvent?
         if let continued, let session = reportSession, session.resolution.playSessionId == continued {
             let startIsWaiting = session.pending.contains { if case .started = $0 { true } else { false } }
-            reportsOn = startIsWaiting
-                ? .started(position: playbackPosition, paused: !isPlaying) : .progress(position: playbackPosition, paused: !isPlaying)
+            reportsOn =
+                startIsWaiting
+                ? .started(position: playbackPosition, paused: !isPlaying)
+                : .progress(position: playbackPosition, paused: !isPlaying)
             reportSession = nil
         } else {
             stopReporting(at: playbackPosition)
@@ -1223,7 +1240,8 @@ public final class PlayerController {
             guard let self else { return }
             // A failed preload can become current without an advance callback from the engine.
             let sessionId = (error as? PlayerStreamFailure)?.sessionId
-            let failedPreload = sessionId.map { $0 == self.streamResolver?.next?.id }
+            let failedPreload =
+                sessionId.map { $0 == self.streamResolver?.next?.id }
                 ?? (self.queue.current?.track.id != track.id && self.preloadedNext?.id == track.id)
             if failedPreload {
                 self.engineAdvanced(to: track)
@@ -1241,7 +1259,8 @@ public final class PlayerController {
 
     private func handlePlaybackFailure(of track: PlayableTrack, error: any Error) {
         guard engineLoaded, let entry = queue.current, entry.track.id == track.id,
-              failedEntryId != entry.id else { return }
+            failedEntryId != entry.id
+        else { return }
         let underlying = (error as? PlayerStreamFailure)?.underlying ?? error
         if playbackErrorCategory(for: underlying) == .audioSystem {
             let shouldPlay = isPlaying || resumeAfterAudioSystemRecovery
@@ -1270,14 +1289,16 @@ public final class PlayerController {
         // line failed every song in turn, each skipped with "Couldn't play" (seen at 256 kbps).
         var steppedDown = false
         if weakLineEntryId != entry.id, PlaybackFailureCause.isSlowLine(underlying), isConnected(),
-           streamResolver?.noteWeakLine() == true {
+            streamResolver?.noteWeakLine() == true
+        {
             weakLineEntryId = entry.id
             steppedDown = true
             // The listener hears the difference; the pill says why.
             playbackNotice = PlaybackNotice(kind: .smallerOnAWeakLine)
         }
         if !steppedDown, let wait = connectionWait, wait.entryId == entry.id, wait.serverAnswered,
-           PlaybackFailureCause(error) == .connection, underlying as? DownloadPlaybackError != .noConnection {
+            PlaybackFailureCause(error) == .connection, underlying as? DownloadPlaybackError != .noConnection
+        {
             endConnectionWait()
             skipAfterPlaybackFailure(countsAsSongFailure: true)
             return
@@ -1295,10 +1316,12 @@ public final class PlayerController {
     /// runs dry too.
     private func engineRanDry(on track: PlayableTrack) {
         guard engineLoaded, isPlaying, remoteTarget == nil, let entry = queue.current, entry.track.id == track.id,
-              let resolver = streamResolver, let session = resolver.current, session.track.id == track.id,
-              session.source?.isLocalFile == false, !session.isFullyLoaded, isConnected() else { return }
+            let resolver = streamResolver, let session = resolver.current, session.track.id == track.id,
+            session.source?.isLocalFile == false, !session.isFullyLoaded, isConnected()
+        else { return }
         let now = connectionRetryNow()
-        var seen = underruns.flatMap { $0.entryId == entry.id && $0.first.duration(to: now) < Self.underrunWindow ? $0 : nil }
+        var seen =
+            underruns.flatMap { $0.entryId == entry.id && $0.first.duration(to: now) < Self.underrunWindow ? $0 : nil }
             ?? (entryId: entry.id, count: 0, first: now)
         seen.count += 1
         underruns = seen
@@ -1323,14 +1346,18 @@ public final class PlayerController {
             stopEngine()
             queueHasEnded = false
             status = .paused
-            publishPlaybackFailure("Couldn't play \(firstFailedTrackTitle ?? track.title) and the next 2 songs. Check your connection or try again later.")
+            publishPlaybackFailure(
+                "Couldn't play \(firstFailedTrackTitle ?? track.title) and the next 2 songs. Check your connection or try again later."
+            )
             queueDidChange()
             return
         }
 
-        let failedSongs = countsAsSongFailure && consecutivePlaybackFailures > 1
+        let failedSongs =
+            countsAsSongFailure && consecutivePlaybackFailures > 1
             ? "\(firstFailedTrackTitle ?? track.title) and the next song" : track.title
-        let next = queue.repeatMode == .one
+        let next =
+            queue.repeatMode == .one
             ? (queue.playingNext.first ?? queue.continuePlaying.first ?? queue.autoplay.first)?.track
             : queue.peekNext()
         guard let next else {
@@ -1362,7 +1389,8 @@ public final class PlayerController {
 
     private func retryDecodeFailure(of track: PlayableTrack, error: any Error, entry entryId: UUID) -> Bool {
         guard isPlaying, decodeRetryEntryId != entryId, PlaybackFailureCause.isDecodeFailure(error),
-              playedEntryId == entryId || streamResolver?.playsLocalCopy(of: track) == true else { return false }
+            playedEntryId == entryId || streamResolver?.playsLocalCopy(of: track) == true
+        else { return false }
         decodeRetryEntryId = entryId
         let seconds = playbackPosition
         let discarded = streamResolver?.discardFailedSource(of: track)
@@ -1389,10 +1417,12 @@ public final class PlayerController {
     private func waitForConnection(after error: any Error, entry entryId: UUID) -> Bool {
         guard PlaybackFailureCause(error) == .connection else { return false }
         let now = connectionRetryNow()
-        var wait = connectionWait.flatMap { $0.entryId == entryId ? $0 : nil }
+        var wait =
+            connectionWait.flatMap { $0.entryId == entryId ? $0 : nil }
             ?? ConnectionWait(entryId: entryId, began: now)
         // The resolver's "no connection" can come from a stale server check while the phone is connected.
-        wait.resolverWasOffline = ((error as? PlayerStreamFailure)?.underlying ?? error) as? DownloadPlaybackError == .noConnection
+        wait.resolverWasOffline =
+            ((error as? PlayerStreamFailure)?.underlying ?? error) as? DownloadPlaybackError == .noConnection
         wait.updateConnection(online: isConnected() && !wait.resolverWasOffline, now: now)
         guard wait.onlineElapsed < Self.onlineConnectionWaitLimit else { return false }
         let seconds = playbackPosition
@@ -1424,8 +1454,9 @@ public final class PlayerController {
         var delay: Duration
         if wait.onlineBegan != nil {
             let delays = Self.onlineConnectionRetryDelays
-            delay = min(delays[min(wait.onlineRetries, delays.count - 1)],
-                        max(.zero, Self.onlineConnectionWaitLimit - wait.onlineElapsed))
+            delay = min(
+                delays[min(wait.onlineRetries, delays.count - 1)],
+                max(.zero, Self.onlineConnectionWaitLimit - wait.onlineElapsed))
             wait.onlineRetries += 1
         } else {
             delay = connectionRetryDelays[min(wait.retries, connectionRetryDelays.count - 1)]
@@ -1566,8 +1597,11 @@ public final class PlayerController {
     private func observeEngine() {
         let engine = audio
         let snapshot = withObservationTracking {
-            (engine.status, engine.currentTrack, engine.position, engine.duration, engine.timingAnchor, engine.crossfade,
-             engine.loadedRanges, engine.isFullyLoaded)
+            (
+                engine.status, engine.currentTrack, engine.position, engine.duration, engine.timingAnchor,
+                engine.crossfade,
+                engine.loadedRanges, engine.isFullyLoaded
+            )
         } onChange: { [weak self, weak engine] in
             Task { @MainActor [weak self, weak engine] in
                 guard let self, let engine, self.audio === engine else { return }
@@ -1581,7 +1615,8 @@ public final class PlayerController {
         mirror(status: audio.status, track: audio.currentTrack, position: audio.position, duration: audio.duration)
     }
 
-    private func mirror(status: PlaybackStatus, track: PlayableTrack?, position: TimeInterval, duration: TimeInterval?) {
+    private func mirror(status: PlaybackStatus, track: PlayableTrack?, position: TimeInterval, duration: TimeInterval?)
+    {
         let track = track.map(withNewestCover)
         let onDevice = engineLoaded && remoteTarget == nil
         let crossfade = onDevice ? audio.crossfade : nil
@@ -1591,7 +1626,9 @@ public final class PlayerController {
         let isFullyLoaded = onDevice && audio.isFullyLoaded
         if self.isFullyLoaded != isFullyLoaded { self.isFullyLoaded = isFullyLoaded }
         guard engineLoaded else { return }
-        let status: PlaybackStatus = audioSystemRecoveryPending || interruptionInProgress ? .paused
+        let status: PlaybackStatus =
+            audioSystemRecoveryPending || interruptionInProgress
+            ? .paused
             : (status == .loading ? (isPlaying ? .buffering : .paused) : status)
         let metadataChanged = self.status != status || currentTrack != track || self.duration != duration
         self.status = status
@@ -1638,13 +1675,15 @@ public final class PlayerController {
             // A natural handoff can precede the progress observer's first update.
             resetPlaybackFailures()
         }
-        let stopPosition = skipPosition ?? (failedEntryId == engineEntryId ? reportSession?.position : reportSession?.resolution.track.duration)
+        let stopPosition =
+            skipPosition
+            ?? (failedEntryId == engineEntryId ? reportSession?.position : reportSession?.resolution.track.duration)
         stopReporting(at: stopPosition ?? reportSession?.position ?? position)
         if skipPosition == nil { queue.advance() }
         guard let queuedTrack = queue.current?.track,
-              queuedTrack.id == track.id || replacedTrackIDs[track.id] == queuedTrack.id else {
-            if queue.current != nil { loadCurrent(at: 0) }
-            else { stopEngine() }
+            queuedTrack.id == track.id || replacedTrackIDs[track.id] == queuedTrack.id
+        else {
+            if queue.current != nil { loadCurrent(at: 0) } else { stopEngine() }
             return
         }
         streamResolver?.advance(to: track)
@@ -1670,7 +1709,8 @@ public final class PlayerController {
         engineLoaded = false
         isWaitingForContext = contextIsLoading && isPlaying
         if !isWaitingForContext, isPlaying, failedEntryId == nil, queue.upcomingCount == 0,
-           queue.needsAutoplay, autoplayTask != nil, similarTracks != nil {
+            queue.needsAutoplay, autoplayTask != nil, similarTracks != nil
+        {
             pendingAutoplayContinuation = queue.current?.id
         }
         let isWaiting = isWaitingForContext || pendingAutoplayContinuation != nil
@@ -1698,7 +1738,8 @@ public final class PlayerController {
     private func continueLoadedContext() -> Bool {
         let waitsForAutoplay = pendingAutoplayContinuation.map { $0 == queue.current?.id } ?? false
         guard isWaitingForContext || waitsForAutoplay,
-              queue.upcomingCount > 0 else { return false }
+            queue.upcomingCount > 0
+        else { return false }
         isWaitingForContext = false
         pendingAutoplayContinuation = nil
         queueHasEnded = false
@@ -1789,8 +1830,7 @@ public final class PlayerController {
     }
 
     private func activateAndPlay() {
-        if requiresAudioSystemActivation { retryAudioSystem(shouldPlay: true) }
-        else { audio.play() }
+        if requiresAudioSystemActivation { retryAudioSystem(shouldPlay: true) } else { audio.play() }
     }
 
     private func holdForAudioSystemFailure(_ error: any Error, shouldPlay: Bool) {
@@ -1830,34 +1870,37 @@ public final class PlayerController {
                     do { try await Task.sleep(for: delay) } catch { return }
                 }
                 guard !Task.isCancelled, self.activationRevision == revision,
-                      self.audio === engine, self.engineLoaded, self.engineRevision == engineRevision,
-                      self.queue.current?.id == entryId else { return }
+                    self.audio === engine, self.engineLoaded, self.engineRevision == engineRevision,
+                    self.queue.current?.id == entryId
+                else { return }
                 do {
                     try await self.activateSession?()
                     try Task.checkCancellation()
                     try await engine.prepareForPlayback()
                     guard !Task.isCancelled, self.activationRevision == revision,
-                          self.audio === engine, self.engineLoaded, self.engineRevision == engineRevision,
-                          self.queue.current?.id == entryId else { return }
+                        self.audio === engine, self.engineLoaded, self.engineRevision == engineRevision,
+                        self.queue.current?.id == entryId
+                    else { return }
                     self.audioSystemRecoveryPending = false
                     self.audioSystemError = nil
                     self.interruptionInProgress = false
                     self.isPlaying = shouldPlay
                     if shouldPlay {
-                        if let play = self.playEngine { try play(engine) }
-                        else { engine.play() }
-                    } else { engine.pause() }
+                        if let play = self.playEngine { try play(engine) } else { engine.play() }
+                    } else {
+                        engine.pause()
+                    }
                     if let error = self.audioSystemError { throw error }
                     guard !Task.isCancelled, self.activationRevision == revision,
-                          self.engineRevision == engineRevision, self.queue.current?.id == entryId else { return }
+                        self.engineRevision == engineRevision, self.queue.current?.id == entryId
+                    else { return }
                     self.resumeAfterAudioSystemRecovery = false
                     self.synchronizeEngine()
                     if shouldPlay { self.startProgressUpdates() }
                     self.reportProgress()
                     self.updateSystemControls()
                     return
-                } catch is CancellationError { return }
-                catch {
+                } catch is CancellationError { return } catch {
                     guard !Task.isCancelled, self.activationRevision == revision else { return }
                     self.holdForAudioSystemFailure(AudioSystemError(error), shouldPlay: shouldPlay)
                 }
@@ -1889,8 +1932,9 @@ public final class PlayerController {
     private func requestAutoplay() {
         let replacing = renewingAutoplay && queue.isAutoplayOn && queue.repeatMode == .off
         guard engineLoaded || remoteTarget != nil || pendingAutoplayContinuation != nil,
-              !contextIsLoading, queue.needsAutoplay || replacing, autoplayTask == nil,
-              let entry = queue.current, let similarTracks else { return }
+            !contextIsLoading, queue.needsAutoplay || replacing, autoplayTask == nil,
+            let entry = queue.current, let similarTracks
+        else { return }
         let request = AutoplayRequest(
             entryId: entry.id,
             upcomingIds: Set((queue.playingNext + queue.continuePlaying + queue.autoplay).map(\.id))
@@ -1909,25 +1953,27 @@ public final class PlayerController {
         let recent = recentAutoplaySeeds(after: entry)
         // A server that takes seeds blends the last few songs itself and leaves out what the listener removed, in
         // one request. Elsewhere a fresh list the listener asked for blends them here, one request per song.
-        let serverAutoplay = accounts?.currentServerKind == .allstarr
-            && accounts?.currentCapabilities?.supports(.autoplaySeeds) == true ? autoplayTracks : nil
+        let serverAutoplay =
+            accounts?.currentServerKind == .allstarr
+                && accounts?.currentCapabilities?.supports(.autoplaySeeds) == true ? autoplayTracks : nil
         let seeds = serverAutoplay == nil && renewing ? recent : [entry.track.id]
         let exclude = serverAutoplay == nil ? [] : autoplayExclusionHints(replacing: exclusions)
         autoplayTask = Task { [weak self] in
             // A renewed list asks for more, so enough are left once the songs it replaces are taken out.
             let limit = renewing ? 40 : 20
-            let lists: [[PlayableTrack]?] = if let serverAutoplay {
-                [try? await serverAutoplay(entry.track.id, limit, Array(recent.dropFirst()), exclude)]
-            } else {
-                await withTaskGroup(of: (Int, [PlayableTrack]?).self) { group in
-                    for (index, seed) in seeds.enumerated() {
-                        group.addTask { (index, try? await similarTracks(seed, limit)) }
+            let lists: [[PlayableTrack]?] =
+                if let serverAutoplay {
+                    [try? await serverAutoplay(entry.track.id, limit, Array(recent.dropFirst()), exclude)]
+                } else {
+                    await withTaskGroup(of: (Int, [PlayableTrack]?).self) { group in
+                        for (index, seed) in seeds.enumerated() {
+                            group.addTask { (index, try? await similarTracks(seed, limit)) }
+                        }
+                        var lists = [[PlayableTrack]?](repeating: nil, count: seeds.count)
+                        for await (index, list) in group { lists[index] = list }
+                        return lists
                     }
-                    var lists = [[PlayableTrack]?](repeating: nil, count: seeds.count)
-                    for await (index, list) in group { lists[index] = list }
-                    return lists
                 }
-            }
             guard let self, self.autoplayRequestId == requestId else { return }
             self.autoplayTask = nil
             self.autoplayRequestId = nil
@@ -1947,8 +1993,9 @@ public final class PlayerController {
                 self.finishAutoplayContinuation()
                 return
             }
-            let excludedIDs = Set([entry.track.id, self.queue.current?.track.id].compactMap { $0 }
-                .map { self.libraryTrackIDs[$0] ?? $0 })
+            let excludedIDs = Set(
+                [entry.track.id, self.queue.current?.track.id].compactMap { $0 }
+                    .map { self.libraryTrackIDs[$0] ?? $0 })
             // Refill compares library identities too, so a moved suggestion cannot return under its streaming ID.
             let suggestions = lists.map { list in
                 (list ?? []).compactMap { track -> PlayableTrack? in
@@ -2067,9 +2114,10 @@ public final class PlayerController {
             do {
                 let mix = try await similarTracks(itemId, 50)
                 guard !Task.isCancelled, let self, self.radioRequestId == requestId,
-                      self.playbackRequestToken == requestToken,
-                      self.accountId == accountId,
-                      self.accounts == nil || self.accounts?.currentAccountId == accountId else { return }
+                    self.playbackRequestToken == requestToken,
+                    self.accountId == accountId,
+                    self.accounts == nil || self.accounts?.currentAccountId == accountId
+                else { return }
                 var seen: Set<String> = []
                 let tracks = ((seed.map { [$0] } ?? []) + mix).filter { seen.insert($0.id).inserted }
                 guard !tracks.isEmpty else {
@@ -2078,12 +2126,14 @@ public final class PlayerController {
                     return
                 }
                 self.queue.clearPlayingNext()
-                self.play(tracks, context: QueueContext(kind: .mix, id: itemId, title: title), requestToken: requestToken)
+                self.play(
+                    tracks, context: QueueContext(kind: .mix, id: itemId, title: title), requestToken: requestToken)
             } catch {
                 guard !Task.isCancelled, let self, self.radioRequestId == requestId,
-                      self.playbackRequestToken == requestToken,
-                      self.accountId == accountId,
-                      self.accounts == nil || self.accounts?.currentAccountId == accountId else { return }
+                    self.playbackRequestToken == requestToken,
+                    self.accountId == accountId,
+                    self.accounts == nil || self.accounts?.currentAccountId == accountId
+                else { return }
                 self.cancelRadio()
                 self.radioFailed(title: title)
             }
@@ -2161,9 +2211,11 @@ public final class PlayerController {
             for event in events {
                 switch event {
                 case .started(let position, let paused):
-                    await reporter.started(track: track, playSessionId: id, positionSeconds: position, isPaused: paused, method: method)
+                    await reporter.started(
+                        track: track, playSessionId: id, positionSeconds: position, isPaused: paused, method: method)
                 case .progress(let position, let paused):
-                    await reporter.progress(track: track, playSessionId: id, positionSeconds: position, isPaused: paused, method: method)
+                    await reporter.progress(
+                        track: track, playSessionId: id, positionSeconds: position, isPaused: paused, method: method)
                 case .stopped(let position):
                     await reporter.stopped(track: track, playSessionId: id, positionSeconds: position)
                 }
@@ -2176,8 +2228,7 @@ public final class PlayerController {
         let interval = progressInterval
         progressTask = Task { [weak self] in
             while !Task.isCancelled {
-                do { try await Task.sleep(for: interval) }
-                catch { return }
+                do { try await Task.sleep(for: interval) } catch { return }
                 guard let self, self.isPlaying else { return }
                 self.synchronizeEngine()
                 self.reportProgress()
@@ -2213,29 +2264,37 @@ public final class PlayerController {
             if let saved = accountSettings[id] {
                 values = saved
             } else {
-                let preferences = (try? database.setting(
-                    PlayerPlaybackPreferences.self, forKey: "playback", accountId: id,
-                    defaultValue: PlayerPlaybackPreferences(playback: defaultPlaybackSettings)
-                )) ?? PlayerPlaybackPreferences(playback: defaultPlaybackSettings)
+                let preferences =
+                    (try? database.setting(
+                        PlayerPlaybackPreferences.self, forKey: "playback", accountId: id,
+                        defaultValue: PlayerPlaybackPreferences(playback: defaultPlaybackSettings)
+                    )) ?? PlayerPlaybackPreferences(playback: defaultPlaybackSettings)
                 let playback = preferences.playback
                 let equalizer = PlayerEqualizerState(defaults: defaults, playback: playback)
                 values = PlayerAccountSettings(
                     playback: playback,
                     lastCrossfadeLength: preferences.lastCrossfadeLength,
-                    quality: (try? database.setting(StreamingQualitySettings.self, forKey: "streamingQuality", accountId: id, defaultValue: StreamingQualitySettings()))
+                    quality: (try? database.setting(
+                        StreamingQualitySettings.self, forKey: "streamingQuality", accountId: id,
+                        defaultValue: StreamingQualitySettings()))
                         ?? StreamingQualitySettings(),
-                    equalizer: (try? database.setting(PlayerEqualizerState.self, forKey: "equalizer", accountId: id, defaultValue: equalizer)) ?? equalizer,
-                    sleepTimerFadeEnabled: (try? database.setting(Bool.self, forKey: "sleepTimer.fade", accountId: id, defaultValue: true)) ?? true
+                    equalizer: (try? database.setting(
+                        PlayerEqualizerState.self, forKey: "equalizer", accountId: id, defaultValue: equalizer))
+                        ?? equalizer,
+                    sleepTimerFadeEnabled: (try? database.setting(
+                        Bool.self, forKey: "sleepTimer.fade", accountId: id, defaultValue: true)) ?? true
                 )
             }
         } else {
             values = PlayerAccountSettings(
                 playback: defaultPlaybackSettings,
-                lastCrossfadeLength: defaultPlaybackSettings.crossfadeSeconds > 0 ? defaultPlaybackSettings.crossfadeSeconds : 4,
+                lastCrossfadeLength: defaultPlaybackSettings.crossfadeSeconds > 0
+                    ? defaultPlaybackSettings.crossfadeSeconds : 4,
                 quality: StreamingQualitySettings(), equalizer: PlayerEqualizerState(), sleepTimerFadeEnabled: true
             )
         }
-        lastCrossfadeLength = values.lastCrossfadeLength.isFinite
+        lastCrossfadeLength =
+            values.lastCrossfadeLength.isFinite
             ? min(12, max(1, values.lastCrossfadeLength)) : 4
         equalizerState = values.equalizer
         sleepTimerFadeEnabled = values.sleepTimerFadeEnabled
@@ -2323,11 +2382,14 @@ public final class PlayerController {
             let sameAccount = streams.id == observedStreamAccount?.id
             observedStreamAccount = streams
             // A next song prepared from its copy on this iPhone needs no server, found or lost.
-            if !(sameAccount && streamResolver?.next?.source?.isLocalFile == true) { invalidatePreload(reason: "account") }
+            if !(sameAccount && streamResolver?.next?.source?.isLocalFile == true) {
+                invalidatePreload(reason: "account")
+            }
         }
         if let connection = snapshot.1 {
             // Plays made offline queue durably and flush when the network returns.
-            reporter = DownloadManager.shared.playbackReporter(accountId: snapshot.0, musicConnection: connection)
+            reporter =
+                DownloadManager.shared.playbackReporter(accountId: snapshot.0, musicConnection: connection)
                 ?? connection.musicPlaybackReporter()
             let library = connection.musicLibrary
             similarTracks = { itemId, limit in try await library.similarTracks(to: itemId, limit: limit) }
@@ -2369,8 +2431,9 @@ public final class PlayerController {
                 return load(accountId)
             }.value
             guard !Task.isCancelled, let self, self.queueRestoreId == requestId,
-                  self.accountId == accountId,
-                  self.accounts == nil || self.accounts?.currentAccountId == accountId else { return }
+                self.accountId == accountId,
+                self.accounts == nil || self.accounts?.currentAccountId == accountId
+            else { return }
             self.queueRestoreTask = nil
             self.queueRestoreId = nil
             self.installQueue(saved)
@@ -2440,21 +2503,23 @@ public final class PlayerController {
         guard queueRestoreId == nil else { return }
         saveTask?.cancel()
         saveTask = Task { [weak self] in
-            do { try await Task.sleep(for: .milliseconds(300)) }
-            catch { return }
+            do { try await Task.sleep(for: .milliseconds(300)) } catch { return }
             self?.persistQueue()
         }
     }
 
     private func persistQueue() {
         guard let accountId, queueRestoreId == nil else { return }
-        let saved = PlayerSavedQueue(queue: queue, position: playbackPosition, contextTracks: contextTracks, hasEnded: queueHasEnded)
+        let saved = PlayerSavedQueue(
+            queue: queue, position: playbackPosition, contextTracks: contextTracks, hasEnded: queueHasEnded)
         let previousQueue = savedQueues[accountId]
-        let structureChanged = queueStructureDirty
+        let structureChanged =
+            queueStructureDirty
             && (previousQueue?.queue != queue || previousQueue?.contextTracks != contextTracks)
         queueStructureDirty = false
         savedQueues[accountId] = saved
-        let checkpoint = PlayerQueueCheckpoint(entryId: queue.current?.id, position: saved.position, hasEnded: queueHasEnded)
+        let checkpoint = PlayerQueueCheckpoint(
+            entryId: queue.current?.id, position: saved.position, hasEnded: queueHasEnded)
         let writer = queueWriter
         let structure = structureChanged ? saved : nil
         let previous = persistenceTask
@@ -2489,15 +2554,16 @@ public final class PlayerController {
         nowPlaying?.artworkHeaders = { [weak self] url in
             self?.accounts?.currentMusicConnection?.jellyfin?.customHeaderFields(for: url) ?? [:]
         }
-        remoteCommands = RemoteCommandBinder(handlers: RemoteCommandHandlers(
-            play: { [weak self] in self?.resume() },
-            pause: { [weak self] in self?.pause() },
-            toggle: { [weak self] in self?.togglePlayPause() },
-            next: { [weak self] in self?.next() },
-            previous: { [weak self] in self?.previous() },
-            seek: { [weak self] in self?.seek(to: $0) },
-            toggleLove: { [weak self] in self?.onRemoteLove?() }
-        ))
+        remoteCommands = RemoteCommandBinder(
+            handlers: RemoteCommandHandlers(
+                play: { [weak self] in self?.resume() },
+                pause: { [weak self] in self?.pause() },
+                toggle: { [weak self] in self?.togglePlayPause() },
+                next: { [weak self] in self?.next() },
+                previous: { [weak self] in self?.previous() },
+                seek: { [weak self] in self?.seek(to: $0) },
+                toggleLove: { [weak self] in self?.onRemoteLove?() }
+            ))
         #if os(iOS)
         let session = AudioSessionController()
         audioSession = session
@@ -2539,7 +2605,8 @@ public final class PlayerController {
         guard remoteTarget == nil else { return }
         switch event {
         case .interruptionBegan:
-            let wasPlaying = isPlaying || resumeAfterAudioSystemRecovery
+            let wasPlaying =
+                isPlaying || resumeAfterAudioSystemRecovery
                 || (interruptionInProgress && wasPlayingBeforeInterruption)
             pause()
             audio.suspendForInterruption()
@@ -2579,7 +2646,9 @@ public final class PlayerController {
                 bindEngine()
                 updateLevelMetering()
                 if queue.current != nil { loadCurrent(at: seconds) }
-            } else { audio.seek(to: seconds) }
+            } else {
+                audio.seek(to: seconds)
+            }
             #else
             audio.seek(to: seconds)
             #endif

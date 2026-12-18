@@ -1,6 +1,6 @@
-import SongbirdModels
 import Foundation
 import ServerKit
+import SongbirdModels
 import Testing
 
 struct LyricsVersionRankingTests {
@@ -74,9 +74,10 @@ struct LyricsVersionRankingTests {
             .init(id: "rank-one", format: .plain, rank: 1),
             .init(id: "line", format: .line),
         ]
-        #expect(ordered(versions).map(\.id) == [
-            "word-match", "word-far", "rank-two", "line", "rank-one", "plain", "missing",
-        ])
+        #expect(
+            ordered(versions).map(\.id) == [
+                "word-match", "word-far", "rank-two", "line", "rank-one", "plain", "missing",
+            ])
     }
 
     @Test func absentServerRanksPreserveLoadedContentAndMetadataRanking() {
@@ -88,9 +89,10 @@ struct LyricsVersionRankingTests {
             .init(id: "empty", hasText: false),
             .init(id: "chosen", format: nil, hasText: false),
         ]
-        #expect(ordered(versions, chosenId: "chosen").map(\.id) == [
-            "chosen", "fit", "late", "pending", "plain", "empty",
-        ])
+        #expect(
+            ordered(versions, chosenId: "chosen").map(\.id) == [
+                "chosen", "fit", "late", "pending", "plain", "empty",
+            ])
     }
 
     @Test func chosenVersionStaysFirstEvenWhenUnavailable() {
@@ -164,7 +166,10 @@ struct LyricsVersionRankingTests {
             .init(id: "negative", duration: -1),
             .init(id: "nan", duration: .nan),
         ]
-        #expect(ordered(versions, songDuration: songDuration).map(\.id) == ["long", "short", "unknown", "infinite", "negative", "nan"])
+        #expect(
+            ordered(versions, songDuration: songDuration).map(\.id) == [
+                "long", "short", "unknown", "infinite", "negative", "nan",
+            ])
     }
 
     @Test func invalidVersionLengthsFollowKnownLengths() {
@@ -210,10 +215,12 @@ struct LyricsVersionRankingTests {
 
     @Test func loadedContentTiesKeepServerOrderAndProviderNumbers() {
         let versions: [RankingVersion] = [
-            .init(id: "first", format: .plain, hasText: true, actualTiming: .word,
-                  lastTimestamp: 180, providerVersion: 1, providerCount: 2),
-            .init(id: "second", hasText: true, actualTiming: .word,
-                  lastTimestamp: 190, providerVersion: 2, providerCount: 2),
+            .init(
+                id: "first", format: .plain, hasText: true, actualTiming: .word,
+                lastTimestamp: 180, providerVersion: 1, providerCount: 2),
+            .init(
+                id: "second", hasText: true, actualTiming: .word,
+                lastTimestamp: 190, providerVersion: 2, providerCount: 2),
         ]
         let result = ordered(versions)
         #expect(result == versions)
@@ -285,7 +292,8 @@ struct LyricsVersionRankingTests {
     @Test func providerLabelsStayWithTheirServerVersions() {
         let formats: [AllstarrLyricsFormat] = [.plain, .word, .line]
         let versions = formats.enumerated().map { index, format in
-            RankingVersion(id: "lrclib:\(index)", format: format, providerVersion: index + 1, providerCount: formats.count)
+            RankingVersion(
+                id: "lrclib:\(index)", format: format, providerVersion: index + 1, providerCount: formats.count)
         }
         let result = ordered(versions)
         #expect(result == [versions[1], versions[2], versions[0]])

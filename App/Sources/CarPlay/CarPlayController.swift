@@ -1,9 +1,9 @@
-import SongbirdModels
 import CarPlay
 import CarPlayContent
 import DesignSystem
 import Player
 import ServerKit
+import SongbirdModels
 import UIKit
 
 /// The car screen: its root and tabs, rebuilt when the account or its allstarr features change. CarPlay can start
@@ -73,7 +73,8 @@ final class CarPlayController: NSObject, CPTabBarTemplateDelegate {
             let capabilities = accounts.currentCapabilities
             // CarPlay's For You has mixes and followed releases only; the phone's also shows stats and taste, so a
             // server with only those has the tab on the phone and not in the car.
-            let supportsForYou = accounts.currentServerKind == .allstarr
+            let supportsForYou =
+                accounts.currentServerKind == .allstarr
                 && ((accounts.currentMusicCapabilities?.mixes == true && capabilities?.supports(.mixes) == true)
                     || capabilities?.supports(.releases) == true)
             return CarPlayTabState(

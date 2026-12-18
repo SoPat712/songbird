@@ -23,14 +23,16 @@ enum LyricsTranslationDetection {
         }
         let songLanguages = languageHypotheses(for: distinct.map(\.element).joined(separator: "\n"))
         if let song = songLanguages.first, song.language != .undetermined, song.probability >= 0.6,
-           Locale.Language(identifier: song.language.rawValue).languageCode != target.languageCode {
+            Locale.Language(identifier: song.language.rawValue).languageCode != target.languageCode
+        {
             let translatable = distinct.compactMap { index, text -> LyricsTranslationPlan.Line? in
                 if !foreignLetters(in: text, targetLanguage: target).isEmpty {
                     return translationLine(text, index: index, targetLanguage: target)
                 }
                 if isLongEnoughToJudge(text), let line = languageHypotheses(for: text).first,
-                   line.probability >= 0.8,
-                   Locale.Language(identifier: line.language.rawValue).languageCode == target.languageCode {
+                    line.probability >= 0.8,
+                    Locale.Language(identifier: line.language.rawValue).languageCode == target.languageCode
+                {
                     return nil
                 }
                 return .init(index: index, text: text, sourceLanguage: song.language.rawValue)
@@ -46,9 +48,12 @@ enum LyricsTranslationDetection {
         // A line in another script always counts. In the listener's own script, a song needs a real share of
         // other-language lines, so one stray "Oh là là" in an English song shows no translate button.
         let sameScriptLines = translatable.count - otherScriptLines
-        let isWorthTranslating = otherScriptLines > 0
+        let isWorthTranslating =
+            otherScriptLines > 0
             || sameScriptLines >= max(2, Int((Double(distinct.count) * 0.1).rounded(.up)))
-        guard isWorthTranslating else { return LyricsTranslationPlan(targetLanguage: target.minimalIdentifier, lines: []) }
+        guard isWorthTranslating else {
+            return LyricsTranslationPlan(targetLanguage: target.minimalIdentifier, lines: [])
+        }
         return LyricsTranslationPlan(
             targetLanguage: target.minimalIdentifier,
             lines: expanding(translatable, over: distinct, targetLanguage: target)
@@ -62,22 +67,27 @@ enum LyricsTranslationDetection {
     /// unchanged is dropped, while a missed line ("O mere pin code ka number") shows no translation at all. A line in the listener's script then translates from the song's main
     /// foreign language unless its own guess is confident, since a one-line guess is often a neighbor ("ca", "fi").
     private static func expanding(
-        _ seeds: [LyricsTranslationPlan.Line], over distinct: [(offset: Int, element: String)], targetLanguage target: Locale.Language
+        _ seeds: [LyricsTranslationPlan.Line], over distinct: [(offset: Int, element: String)],
+        targetLanguage target: Locale.Language
     ) -> [LyricsTranslationPlan.Line] {
         let sameScriptSeeds = seeds.filter { foreignLetters(in: $0.text, targetLanguage: target).isEmpty }
         let seedLanguages = sameScriptSeeds.compactMap(\.sourceLanguage)
         let languageCounts = seedLanguages.reduce(into: [String: Int]()) { $0[$1, default: 0] += 1 }
-        guard let mainLanguage = seedLanguages.first(where: { languageCounts[$0] == languageCounts.values.max() }) else {
+        guard let mainLanguage = seedLanguages.first(where: { languageCounts[$0] == languageCounts.values.max() })
+        else {
             return seeds
         }
 
         let seedsByIndex = Dictionary(uniqueKeysWithValues: seeds.map { ($0.index, $0) })
         let candidates = distinct.filter { seedsByIndex[$0.offset] == nil && $0.element.contains(where: \.isLetter) }
-        let hypotheses = Dictionary(uniqueKeysWithValues: candidates.map { ($0.offset, languageHypotheses(for: $0.element)) })
-        let nativeLines = Set(candidates.filter { line in
-            guard isLongEnoughToJudge(line.element), let top = hypotheses[line.offset]?.first else { return false }
-            return Locale.Language(identifier: top.language.rawValue).languageCode == target.languageCode && top.probability >= 0.6
-        }.map(\.offset))
+        let hypotheses = Dictionary(
+            uniqueKeysWithValues: candidates.map { ($0.offset, languageHypotheses(for: $0.element)) })
+        let nativeLines = Set(
+            candidates.filter { line in
+                guard isLongEnoughToJudge(line.element), let top = hypotheses[line.offset]?.first else { return false }
+                return Locale.Language(identifier: top.language.rawValue).languageCode == target.languageCode
+                    && top.probability >= 0.6
+            }.map(\.offset))
         let nativeWords = candidates.filter { nativeLines.contains($0.offset) }.reduce(into: Set<String>()) {
             $0.formUnion(words(in: $1.element))
         }
@@ -93,12 +103,14 @@ enum LyricsTranslationDetection {
                 let foreignCount = lineWords.intersection(foreignWords).count
                 if foreignCount > 0 { return true }
                 if target.languageCode == .english, hasMarksForeignToEnglish(line.element) { return true }
-                guard isLongEnoughToJudge(line.element), let ranked = hypotheses[line.offset], let top = ranked.first else {
+                guard isLongEnoughToJudge(line.element), let ranked = hypotheses[line.offset], let top = ranked.first
+                else {
                     return false
                 }
-                let nativeProbability = ranked.first {
-                    Locale.Language(identifier: $0.language.rawValue).languageCode == target.languageCode
-                }?.probability ?? 0
+                let nativeProbability =
+                    ranked.first {
+                        Locale.Language(identifier: $0.language.rawValue).languageCode == target.languageCode
+                    }?.probability ?? 0
                 return top.language.rawValue == mainLanguage && top.probability >= 0.4 && nativeProbability < 0.2
             }
             guard !found.isEmpty else { break }
@@ -112,9 +124,11 @@ enum LyricsTranslationDetection {
             if let seed = seedsByIndex[index], !foreignLetters(in: text, targetLanguage: target).isEmpty { return seed }
             guard foreign.contains(index) else { return nil }
             let own = seedsByIndex[index]?.sourceLanguage
-            let ownIsConfident = own.map { own in
-                languageHypotheses(for: text).first.map { $0.language.rawValue == own && $0.probability >= 0.9 } ?? false
-            } ?? false
+            let ownIsConfident =
+                own.map { own in
+                    languageHypotheses(for: text).first.map { $0.language.rawValue == own && $0.probability >= 0.9 }
+                        ?? false
+                } ?? false
             return .init(index: index, text: text, sourceLanguage: ownIsConfident ? own : mainLanguage)
         }
     }
@@ -126,7 +140,9 @@ enum LyricsTranslationDetection {
     /// Accented Latin letters, "¿" and "¡" never appear in plain English words.
     private static func hasMarksForeignToEnglish(_ text: String) -> Bool {
         text.contains { $0 == "¿" || $0 == "¡" }
-            || text.decomposedStringWithCanonicalMapping.unicodeScalars.contains { (0x0300...0x036F).contains($0.value) }
+            || text.decomposedStringWithCanonicalMapping.unicodeScalars.contains {
+                (0x0300...0x036F).contains($0.value)
+            }
     }
 
     private static func isLongEnoughToJudge(_ text: String) -> Bool {
@@ -172,11 +188,14 @@ enum LyricsTranslationDetection {
         let hasForeignScript = !foreignLetters.isEmpty
         if !hasForeignScript {
             guard let dominant, dominant != .undetermined,
-                  source?.languageCode != targetLanguage.languageCode,
-                  (hypotheses[dominant] ?? 0) >= 0.65,
-                  (ranked.first?.value ?? 0) - (ranked.dropFirst().first?.value ?? 0) >= 0.2 else { return nil }
+                source?.languageCode != targetLanguage.languageCode,
+                (hypotheses[dominant] ?? 0) >= 0.65,
+                (ranked.first?.value ?? 0) - (ranked.dropFirst().first?.value ?? 0) >= 0.2
+            else { return nil }
         }
-        let scriptLanguage: String? = foreignLetters.contains { script(of: $0) == "Hang" } ? "ko"
+        let scriptLanguage: String? =
+            foreignLetters.contains { script(of: $0) == "Hang" }
+            ? "ko"
             : foreignLetters.contains { script(of: $0) == "Kana" } ? "ja" : nil
         let sourceIdentifier = scriptLanguage ?? (dominant == .undetermined ? nil : source?.minimalIdentifier)
         return LyricsTranslationPlan.Line(index: index, text: text, sourceLanguage: sourceIdentifier)
@@ -285,8 +304,9 @@ struct LyricsTranslationPlan: Codable, Equatable, Sendable {
         var translations: [Int: String] = [:]
         for response in responses {
             guard let identifier = response.clientIdentifier, let index = Int(identifier), let source = sources[index],
-                  !response.targetText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-                  !Self.isNearlyUnchanged(source, response.targetText) else { continue }
+                !response.targetText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                !Self.isNearlyUnchanged(source, response.targetText)
+            else { continue }
             translations[index] = response.targetText
         }
         return translations
@@ -309,7 +329,8 @@ struct LyricsTranslationPlan: Codable, Equatable, Sendable {
     }
 
     private static func letterDistance(_ word: String, _ other: String) -> Int {
-        let from = Array(word), to = Array(other)
+        let from = Array(word)
+        let to = Array(other)
         var previous = Array(0...to.count)
         for (i, letter) in from.enumerated() {
             var current = [i + 1]
@@ -328,12 +349,14 @@ struct LyricsTranslationPlan: Codable, Equatable, Sendable {
 
     // One request per distinct text still supplies every occurrence of a repeated chorus.
     func expanding(_ translations: [Int: String], over sourceLines: [String]) -> [Int: String] {
-        let values = Dictionary(uniqueKeysWithValues: lines.compactMap { line in
-            translations[line.index].map { (line.text, $0) }
-        })
-        return Dictionary(uniqueKeysWithValues: sourceLines.enumerated().compactMap { index, text in
-            values[text].map { (index, $0) }
-        })
+        let values = Dictionary(
+            uniqueKeysWithValues: lines.compactMap { line in
+                translations[line.index].map { (line.text, $0) }
+            })
+        return Dictionary(
+            uniqueKeysWithValues: sourceLines.enumerated().compactMap { index, text in
+                values[text].map { (index, $0) }
+            })
     }
 
     /// A repeated line still needs a device request when only another occurrence has a server result.
@@ -348,10 +371,14 @@ struct LyricsTranslationPlan: Codable, Equatable, Sendable {
     }
 
     private static func normalized(_ text: String) -> String {
-        let folded = text.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: Locale(identifier: "en_US_POSIX"))
-        return String(String.UnicodeScalarView(folded.unicodeScalars.filter {
-            !CharacterSet.punctuationCharacters.contains($0) && !CharacterSet.whitespacesAndNewlines.contains($0)
-        }))
+        let folded = text.folding(
+            options: [.caseInsensitive, .diacriticInsensitive], locale: Locale(identifier: "en_US_POSIX"))
+        return String(
+            String.UnicodeScalarView(
+                folded.unicodeScalars.filter {
+                    !CharacterSet.punctuationCharacters.contains($0)
+                        && !CharacterSet.whitespacesAndNewlines.contains($0)
+                }))
     }
 }
 
@@ -423,7 +450,8 @@ actor LyricsTranslationCache {
 
     func preparation(for key: LyricsTranslationCacheKey, lines: [String]) -> Preparation {
         let entry = cachedEntry(for: key, lines: lines)
-        return Preparation(plan: entry.plan, translations: entry.translations, serverTranslations: entry.serverTranslations)
+        return Preparation(
+            plan: entry.plan, translations: entry.translations, serverTranslations: entry.serverTranslations)
     }
 
     /// Shares an in-flight server request across view restarts; cached results need no connection.
@@ -482,7 +510,8 @@ actor LyricsTranslationCache {
         }
         let file = directory.appendingPathComponent(key.fileName)
         if let data = try? Data(contentsOf: file),
-           let entry = try? JSONDecoder().decode(Entry.self, from: data), entry.key == key, entry.sourceLines == lines {
+            let entry = try? JSONDecoder().decode(Entry.self, from: data), entry.key == key, entry.sourceLines == lines
+        {
             remember(entry)
             return entry
         }
@@ -494,7 +523,8 @@ actor LyricsTranslationCache {
 
     func store(_ translations: [Int: String], for key: LyricsTranslationCacheKey, lines: [String]) throws {
         var entry = cachedEntry(for: key, lines: lines)
-        let differing = entry.plan.translations(from: translations.map { (clientIdentifier: String($0.key), targetText: $0.value) })
+        let differing = entry.plan.translations(
+            from: translations.map { (clientIdentifier: String($0.key), targetText: $0.value) })
         entry.translations = entry.plan.expanding(differing, over: lines)
         try write(entry)
     }
@@ -513,7 +543,8 @@ actor LyricsTranslationCache {
     private func write(_ entry: Entry) throws {
         remember(entry)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        try JSONEncoder().encode(entry).write(to: directory.appendingPathComponent(entry.key.fileName), options: .atomic)
+        try JSONEncoder().encode(entry).write(
+            to: directory.appendingPathComponent(entry.key.fileName), options: .atomic)
     }
 
     private func remember(_ entry: Entry) {

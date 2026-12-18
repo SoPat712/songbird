@@ -1,5 +1,5 @@
-import SongbirdModels
 import ServerKit
+import SongbirdModels
 import SwiftUI
 
 /// Asks once per account which music libraries to show, when its server shares more than one.
@@ -17,7 +17,9 @@ struct MusicLibraryPrompt: ViewModifier {
                 await check()
             }
             .onChange(of: MusicLibraryPromptState(question: pending?.id, isBlocked: isBlocked), initial: true) {
-                guard !isBlocked, shown == nil, let pending, pending.accountID == accounts.currentAccountId else { return }
+                guard !isBlocked, shown == nil, let pending, pending.accountID == accounts.currentAccountId else {
+                    return
+                }
                 answer = []
                 shown = pending
             }
@@ -37,12 +39,16 @@ struct MusicLibraryPrompt: ViewModifier {
         if UITestSupport.route != nil { return }
         #endif
         if shown == nil, pending?.accountID != accounts.currentAccountId { pending = nil }
-        guard accounts.musicFeatures.showsMusicFolders else { pending = nil; return }
+        guard accounts.musicFeatures.showsMusicFolders else {
+            pending = nil
+            return
+        }
         guard let accountId = accounts.currentAccountId, let account = accounts.currentAccount,
-              let connection = accounts.currentMusicConnection,
-              !account.hasAskedForMusicLibrary || !account.musicLibraries.isEmpty,
-              let libraries = try? await connection.musicLibrary.musicLibraries(),
-              !Task.isCancelled, accounts.currentAccountId == accountId else { return }
+            let connection = accounts.currentMusicConnection,
+            !account.hasAskedForMusicLibrary || !account.musicLibraries.isEmpty,
+            let libraries = try? await connection.musicLibrary.musicLibraries(),
+            !Task.isCancelled, accounts.currentAccountId == accountId
+        else { return }
         if await accounts.reconcileMusicLibraries(with: libraries, for: accountId), shown == nil {
             pending = MusicLibraryQuestion(accountID: accountId, libraries: libraries)
         }

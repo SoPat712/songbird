@@ -1,14 +1,17 @@
 import Foundation
 import Testing
+
 @testable import CastKit
 
 struct CastKitDiscoveryTests {
     @Test func parsesUsefulTXTAndPreservesGroupPort() throws {
-        let device = try #require(CastDevice(txt: [
-            "id": "97F763F8-24B6-4865-AFA1-F6D29237F1B2", "fn": "Whole Home",
-            "md": "Google Cast Group", "ca": "199204", "ve": "05", "st": "1",
-            "rs": "Music", "ic": "/setup/icon.png", "cd": "unknown", "bs": "unknown"
-        ], host: "192.168.1.20", port: 32041))
+        let device = try #require(
+            CastDevice(
+                txt: [
+                    "id": "97F763F8-24B6-4865-AFA1-F6D29237F1B2", "fn": "Whole Home",
+                    "md": "Google Cast Group", "ca": "199204", "ve": "05", "st": "1",
+                    "rs": "Music", "ic": "/setup/icon.png", "cd": "unknown", "bs": "unknown",
+                ], host: "192.168.1.20", port: 32041))
         #expect(device.id == "97F763F8-24B6-4865-AFA1-F6D29237F1B2")
         #expect(device.name == "Whole Home")
         #expect(device.model == "Google Cast Group")
@@ -24,15 +27,17 @@ struct CastKitDiscoveryTests {
     }
 
     @Test func videoCapabilityIgnoresUnknownHighBits() throws {
-        let device = try #require(CastDevice(
-            txt: ["id": "tv", "fn": "Living Room", "ca": "268805"], host: "tv.local", port: 8009
-        ))
+        let device = try #require(
+            CastDevice(
+                txt: ["id": "tv", "fn": "Living Room", "ca": "268805"], host: "tv.local", port: 8009
+            ))
         #expect(device.advertisesVideoOutput)
         #expect(!device.isGroup)
         #expect(device.capabilities == 268805)
-        let group = try #require(CastDevice(
-            txt: ["id": "group", "fn": "Rooms", "ca": "32"], host: "leader.local", port: 8009
-        ))
+        let group = try #require(
+            CastDevice(
+                txt: ["id": "group", "fn": "Rooms", "ca": "32"], host: "leader.local", port: 8009
+            ))
         #expect(group.isGroup)
     }
 

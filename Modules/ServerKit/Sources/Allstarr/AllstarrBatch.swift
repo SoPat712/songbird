@@ -54,12 +54,15 @@ public struct AllstarrBatchResponse: Decodable, Sendable {
     }
 }
 
-public extension AllstarrService {
+extension AllstarrService {
     /// Runs supported allstarr reads together; a missing endpoint returns nil for individual fallbacks.
-    func batch(_ requests: [AllstarrBatchRequest], session: URLSession = .api) async throws -> AllstarrBatchResponse? {
+    public func batch(
+        _ requests: [AllstarrBatchRequest], session: URLSession = .api
+    ) async throws -> AllstarrBatchResponse? {
         guard supports(.tracks), supports(.batch) else { return nil }
         guard (1...20).contains(requests.count), Set(requests.map(\.id)).count == requests.count,
-              requests.allSatisfy({ !$0.id.isEmpty && $0.id.count <= 64 && $0.path.hasPrefix("/allstarr/v1/") }) else {
+            requests.allSatisfy({ !$0.id.isEmpty && $0.id.count <= 64 && $0.path.hasPrefix("/allstarr/v1/") })
+        else {
             throw AllstarrServiceError.invalidRequest("A batch requires 1–20 distinct allstarr reads.")
         }
         struct Body: Encodable { let requests: [AllstarrBatchRequest] }
@@ -84,17 +87,31 @@ public extension AllstarrService {
 
 /// Preserves each body independently, including unknown fields, for ETag reuse and tolerant view decoding.
 indirect enum BatchJSON: Codable, Sendable {
-    case object([String: BatchJSON]), array([BatchJSON]), string(String), integer(Int64), number(Double), bool(Bool), null
+    case object([String: BatchJSON])
+    case array([BatchJSON])
+    case string(String)
+    case integer(Int64)
+    case number(Double)
+    case bool(Bool)
+    case null
 
     init(from decoder: any Decoder) throws {
         let value = try decoder.singleValueContainer()
-        if value.decodeNil() { self = .null }
-        else if let object = try? value.decode([String: BatchJSON].self) { self = .object(object) }
-        else if let array = try? value.decode([BatchJSON].self) { self = .array(array) }
-        else if let string = try? value.decode(String.self) { self = .string(string) }
-        else if let bool = try? value.decode(Bool.self) { self = .bool(bool) }
-        else if let integer = try? value.decode(Int64.self) { self = .integer(integer) }
-        else { self = .number(try value.decode(Double.self)) }
+        if value.decodeNil() {
+            self = .null
+        } else if let object = try? value.decode([String: BatchJSON].self) {
+            self = .object(object)
+        } else if let array = try? value.decode([BatchJSON].self) {
+            self = .array(array)
+        } else if let string = try? value.decode(String.self) {
+            self = .string(string)
+        } else if let bool = try? value.decode(Bool.self) {
+            self = .bool(bool)
+        } else if let integer = try? value.decode(Int64.self) {
+            self = .integer(integer)
+        } else {
+            self = .number(try value.decode(Double.self))
+        }
     }
 
     func encode(to encoder: any Encoder) throws {

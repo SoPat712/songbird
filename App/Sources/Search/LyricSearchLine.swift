@@ -1,7 +1,7 @@
-import SongbirdModels
 import Foundation
 import LyricsKit
 import ServerKit
+import SongbirdModels
 
 enum LyricSearchLine {
     /// A lyrics service's match as a library match with no start time, so its line is found the same way: in the
@@ -36,8 +36,10 @@ enum LyricSearchLine {
         guard readsAsLine(query) else { return [] }
         var seen: Set<String> = []
         return Array(
-            hits.filter { isStrong($0, for: query) && seen.insert(songKey(title: $0.title, artist: $0.artist)).inserted }
-                .prefix(allTabMatches)
+            hits.filter {
+                isStrong($0, for: query) && seen.insert(songKey(title: $0.title, artist: $0.artist)).inserted
+            }
+            .prefix(allTabMatches)
         )
     }
 
@@ -85,7 +87,9 @@ enum LyricSearchLine {
         let stored = rest.filter(\.isExternal)
         let libraryTotal = hits.count { !$0.isExternal }
         guard !showsAll else {
-            return Listing(card: card, library: library, stored: stored, hiddenLibrary: 0, libraryTotal: libraryTotal, hiddenStored: 0)
+            return Listing(
+                card: card, library: library, stored: stored, hiddenLibrary: 0, libraryTotal: libraryTotal,
+                hiddenStored: 0)
         }
         let room = libraryPreview - (card.map { $0.isExternal ? 0 : 1 } ?? 0)
         var shownLibrary = Array(library.prefix { isStrong($0, for: query) }.prefix(room))
@@ -133,8 +137,9 @@ enum LyricSearchLine {
         let textLength = hit.text.utf16.count
         let highlightRanges = hit.highlights.compactMap { highlight -> Range<String.Index>? in
             guard highlight.location >= 0, highlight.length > 0,
-                  highlight.location <= textLength, highlight.length <= textLength - highlight.location,
-                  let range = Range(highlight, in: hit.text) else { return nil }
+                highlight.location <= textLength, highlight.length <= textLength - highlight.location,
+                let range = Range(highlight, in: hit.text)
+            else { return nil }
             return range
         }
         let highlights = highlightRanges.map { String(hit.text[$0]) }
@@ -152,13 +157,16 @@ enum LyricSearchLine {
         let context = normalized(hit.text)
         // In a multi-line quote, the highlight's position distinguishes repeated words.
         let highlightedLine = candidates.first { line in
-            guard let range = hit.text.range(of: line.text, options: [.caseInsensitive, .diacriticInsensitive]) else { return false }
+            guard let range = hit.text.range(of: line.text, options: [.caseInsensitive, .diacriticInsensitive]) else {
+                return false
+            }
             return highlightRanges.contains { $0.overlaps(range) }
         }
-        let line = highlightedLine ?? candidates.first { line in
-            let text = normalized(line.text)
-            return context.contains(text) || text.contains(context)
-        } ?? candidates.first
+        let line =
+            highlightedLine ?? candidates.first { line in
+                let text = normalized(line.text)
+                return context.contains(text) || text.contains(context)
+            } ?? candidates.first
         guard let start = line?.start else { return nil }
         let milliseconds = (start * 1_000).rounded()
         guard milliseconds.isFinite, milliseconds < Double(Int64.max) else { return nil }

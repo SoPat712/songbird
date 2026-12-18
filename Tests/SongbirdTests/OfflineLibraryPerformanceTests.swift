@@ -1,13 +1,16 @@
-import SongbirdModels
 import Foundation
-@testable import Player
+import SongbirdModels
 import Testing
+
+@testable import Player
 
 @Suite(.patientLimit)
 struct OfflineLibraryPerformanceTests {
     @Test func largePlaylistIntersectionsUseCompletedMembership() {
         let items = (0..<30_000).map { index in
-            item(PlayableTrack(id: "downloaded-\(index)", title: "Song", artist: "Artist", albumId: "album-\(index / 10)"))
+            item(
+                PlayableTrack(
+                    id: "downloaded-\(index)", title: "Song", artist: "Artist", albumId: "album-\(index / 10)"))
         }
         let unfinished = (0..<5_000).map { PlayableTrack(id: "unfinished-\($0)", title: "Song", artist: "Artist") }
         let library = OfflineHomeLibrary(items: items)
@@ -22,8 +25,12 @@ struct OfflineLibraryPerformanceTests {
 
     @Test func offlineAlbumsKeepTitleDiscAndTrackOrdering() {
         let tracks = [
-            PlayableTrack(id: "disc-2", title: "First", artist: "Artist", album: "Zulu", albumId: "z", discNumber: 2, trackNumber: 1),
-            PlayableTrack(id: "track-2", title: "Second", artist: "Artist", album: "Zulu", albumId: "z", discNumber: 1, trackNumber: 2),
+            PlayableTrack(
+                id: "disc-2", title: "First", artist: "Artist", album: "Zulu", albumId: "z", discNumber: 2,
+                trackNumber: 1),
+            PlayableTrack(
+                id: "track-2", title: "Second", artist: "Artist", album: "Zulu", albumId: "z", discNumber: 1,
+                trackNumber: 2),
             PlayableTrack(id: "track-1", title: "First", artist: "Artist", album: "Zulu", albumId: "z", trackNumber: 1),
             PlayableTrack(id: "alpha", title: "Alpha", artist: "Artist", album: "Alpha", albumId: "a"),
             PlayableTrack(id: "fallback", title: "Fallback", artist: "Other", album: "Zulu"),
@@ -42,7 +49,8 @@ struct OfflineLibraryPerformanceTests {
         let track = PlayableTrack(id: "shared", title: "Original", artist: "Artist")
         let key = DownloadTrackKey(accountId: accountId, itemId: track.id)
         store[key] = track
-        store[DownloadTrackKey(accountId: otherAccountId, itemId: track.id)] = PlayableTrack(id: track.id, title: "Other account", artist: "Other")
+        store[DownloadTrackKey(accountId: otherAccountId, itemId: track.id)] = PlayableTrack(
+            id: track.id, title: "Other account", artist: "Other")
         let snapshot = DownloadCollection(
             itemId: "playlist", kind: .playlist, title: "Playlist", subtitle: "Playlist", artworkURL: nil,
             itemIds: [track.id], bytes: 0, accountId: accountId, trackStore: store
@@ -84,6 +92,8 @@ struct OfflineLibraryPerformanceTests {
     }
 
     private func collection(_ tracks: [PlayableTrack]) -> DownloadCollection {
-        DownloadCollection(itemId: "playlist", kind: .playlist, title: "Playlist", subtitle: "Playlist", artworkURL: nil, tracks: tracks, bytes: 0)
+        DownloadCollection(
+            itemId: "playlist", kind: .playlist, title: "Playlist", subtitle: "Playlist", artworkURL: nil,
+            tracks: tracks, bytes: 0)
     }
 }

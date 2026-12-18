@@ -1,24 +1,25 @@
 import Foundation
 import SongbirdModels
 import Synchronization
-@testable import ServerKit
 import Testing
+
+@testable import ServerKit
 
 struct AllstarrDetectorSessionTests {
     /// The session says everything the app asks about: its features under their own names, and each older name
     /// the app still asks about from the feature that carries the same thing.
     @Test func theSessionAnswersTheOlderFeatureNames() throws {
         let json = #"""
-        {"listener":{"id":"l","name":"L"},"serverVersion":"2.4.0","build":"git-827f1058",
-         "features":{"tracks":true,"batch":true,"playback":true,"events":true,"tracksFacts":true,"trackFacts":true,
-                     "lyricsSources":true,"trackLyrics":true,"trackMatch":true,"reports":true,"mixes":true,"mixRows":true,
-                     "releases":true,"artistFollow":true,"lyricsSearch":false,"search":true,"appearances":true,
-                     "similarAlbums":true,"libraryAdditions":true,"stats":true,"taste":true,"sound":true,"history":true,
-                     "historyImports":true,"historyRecheck":false,"preferences":true,"karaokeModel":false},
-         "dashboard":{"url":"https://music.test/dashboard"},
-         "library":{"id":"jellyfin","name":"Jellyfin","iconUrl":"/allstarr/v1/providers/jellyfin/icon","glyphUrl":null},
-         "libraryAdditions":{"canAddDirectly":true,"requiresApproval":false,"defaultUnit":"album"}}
-        """#
+            {"listener":{"id":"l","name":"L"},"serverVersion":"2.4.0","build":"git-827f1058",
+             "features":{"tracks":true,"batch":true,"playback":true,"events":true,"tracksFacts":true,"trackFacts":true,
+                         "lyricsSources":true,"trackLyrics":true,"trackMatch":true,"reports":true,"mixes":true,"mixRows":true,
+                         "releases":true,"artistFollow":true,"lyricsSearch":false,"search":true,"appearances":true,
+                         "similarAlbums":true,"libraryAdditions":true,"stats":true,"taste":true,"sound":true,"history":true,
+                         "historyImports":true,"historyRecheck":false,"preferences":true,"karaokeModel":false},
+             "dashboard":{"url":"https://music.test/dashboard"},
+             "library":{"id":"jellyfin","name":"Jellyfin","iconUrl":"/allstarr/v1/providers/jellyfin/icon","glyphUrl":null},
+             "libraryAdditions":{"canAddDirectly":true,"requiresApproval":false,"defaultUnit":"album"}}
+            """#
         let session = try JSONDecoder().decode(AllstarrSession.self, from: Data(json.utf8))
         let capabilities = session.capabilities
 
@@ -38,7 +39,8 @@ struct AllstarrDetectorSessionTests {
         #expect(capabilities.serverVersion == "2.4.0" && capabilities.build == "git-827f1058")
         #expect(capabilities.dashboard?.url == "https://music.test/dashboard")
         #expect(capabilities.library?.id == "jellyfin" && capabilities.library?.glyphUrl == nil)
-        #expect(capabilities.libraryAdditions == .init(canAddDirectly: true, requiresApproval: false, defaultUnit: "album"))
+        #expect(
+            capabilities.libraryAdditions == .init(canAddDirectly: true, requiresApproval: false, defaultUnit: "album"))
     }
 
     /// The session is the one request a sign-in makes: allstarr has no older list to ask any more.
@@ -46,13 +48,15 @@ struct AllstarrDetectorSessionTests {
         let requests = Mutex<[URLRequest]>([])
         let server = ServerTestSession { request in
             requests.withLock { $0.append(request) }
-            let body = #"{"listener":{"id":"l","name":"L"},"serverVersion":"2.5.0","build":"git-1e4d7ef8","features":{"tracks":true,"mixes":true,"lyricsSearch":true,"myLibraries":true,"artists":false},"library":{"id":"jellyfin","name":"Jellyfin","iconUrl":null,"glyphUrl":null},"libraryAdditions":null}"#
+            let body =
+                #"{"listener":{"id":"l","name":"L"},"serverVersion":"2.5.0","build":"git-1e4d7ef8","features":{"tracks":true,"mixes":true,"lyricsSearch":true,"myLibraries":true,"artists":false},"library":{"id":"jellyfin","name":"Jellyfin","iconUrl":null,"glyphUrl":null},"libraryAdditions":null}"#
             return (try sessionResponse(request), Data(body.utf8))
         }
         defer { withExtendedLifetime(server) {} }
 
         let found = try await AllstarrDetector(session: server.session).capabilities(
-            at: server.address, authorization: "token", customHeaders: CustomHeaders([CustomHeader(name: "X-Gate", value: "open")])
+            at: server.address, authorization: "token",
+            customHeaders: CustomHeaders([CustomHeader(name: "X-Gate", value: "open")])
         )
         let capabilities = try #require(found)
 
@@ -72,12 +76,14 @@ struct AllstarrDetectorSessionTests {
     /// under the session's names, so a phone that starts offline keeps what its server announced, and saves that way.
     @Test func aCopySavedUnderTheOlderKeysReadsUnderTheSessionsNames() throws {
         let saved = #"""
-        {"serverVersion":"2.5.0","apiVersion":2,"build":"git-1e4d7ef8",
-         "features":{"mixes":true,"v2Mixes":true,"v2MixRows":true,"v2MyLibraries":true,"v2Artists":false,
-                     "lyricsSearch":false,"v2LyricsSearch":false,"titleMarkers":true,"itemDetails":true,"v2TracksFacts":true}}
-        """#
+            {"serverVersion":"2.5.0","apiVersion":2,"build":"git-1e4d7ef8",
+             "features":{"mixes":true,"v2Mixes":true,"v2MixRows":true,"v2MyLibraries":true,"v2Artists":false,
+                         "lyricsSearch":false,"v2LyricsSearch":false,"titleMarkers":true,"itemDetails":true,"v2TracksFacts":true}}
+            """#
         let capabilities = try JSONDecoder().decode(AllstarrCapabilities.self, from: Data(saved.utf8))
-        let on: [AllstarrCapabilities.Feature] = [.mixes, .mixRows, .myLibraries, .titleMarkers, .itemDetails, .tracksFacts]
+        let on: [AllstarrCapabilities.Feature] = [
+            .mixes, .mixRows, .myLibraries, .titleMarkers, .itemDetails, .tracksFacts,
+        ]
         for feature in on { #expect(capabilities.supports(feature), "\(feature.rawValue)") }
         #expect(!capabilities.supports(.artists) && !capabilities.supports(.lyricsSearch))
         #expect(!capabilities.features.keys.contains { $0.hasPrefix("v2") })
@@ -90,7 +96,8 @@ struct AllstarrDetectorSessionTests {
 
 private func sessionResponse(_ request: URLRequest, status: Int = 200) throws -> HTTPURLResponse {
     let url = try #require(request.url)
-    return try #require(HTTPURLResponse(
-        url: url, statusCode: status, httpVersion: "HTTP/1.1", headerFields: ["Content-Type": "application/json"]
-    ))
+    return try #require(
+        HTTPURLResponse(
+            url: url, statusCode: status, httpVersion: "HTTP/1.1", headerFields: ["Content-Type": "application/json"]
+        ))
 }

@@ -1,5 +1,5 @@
-import SongbirdModels
 import Foundation
+import SongbirdModels
 import Synchronization
 
 /// The URL session songs' streams make their requests on, and which stream each request's answer goes to.

@@ -25,7 +25,8 @@ final class PlayerTestRetryClock: Sendable {
             try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, any Error>) in
                 let cancelled = state.withLock { state in
                     guard !Task.isCancelled else { return true }
-                    state.sleepers[id] = Sleeper(deadline: state.now.advanced(by: delay), delay: delay, continuation: continuation)
+                    state.sleepers[id] = Sleeper(
+                        deadline: state.now.advanced(by: delay), delay: delay, continuation: continuation)
                     return false
                 }
                 if cancelled { continuation.resume(throwing: CancellationError()) }

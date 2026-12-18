@@ -42,7 +42,9 @@ struct LyricsTranslationWaveTests {
 
         #expect(wave.hide(at: leaving) == LyricsTranslationWave.fadeOut)
         #expect(!wave.isShown)
-        #expect(wave.pose(row: 3, at: leaving) == .init(opacity: partway.opacity, offset: partway.offset, isAnimating: true))
+        #expect(
+            wave.pose(row: 3, at: leaving) == .init(opacity: partway.opacity, offset: partway.offset, isAnimating: true)
+        )
         let half = wave.pose(row: 3, at: leaving + LyricsTranslationWave.fadeOut / 2)
         #expect(abs(half.opacity - partway.opacity / 2) < 0.001)
         let gone = leaving + LyricsTranslationWave.fadeOut + 0.001
@@ -67,7 +69,9 @@ struct LyricsTranslationWaveTests {
         #expect(wave.pose(row: 2, at: half) == wave.pose(row: 40, at: half))
         #expect(wave.pose(row: 40, at: half).offset == 0)
         #expect(abs(wave.pose(row: 40, at: half).opacity - 0.5) < 0.001)
-        #expect(wave.pose(row: 40, at: 50.001 + LyricsTranslationWave.plainFade) == .init(opacity: 1, offset: 0, isAnimating: false))
+        #expect(
+            wave.pose(row: 40, at: 50.001 + LyricsTranslationWave.plainFade)
+                == .init(opacity: 1, offset: 0, isAnimating: false))
     }
 
     @Test func aResetHidesAtOnce() {

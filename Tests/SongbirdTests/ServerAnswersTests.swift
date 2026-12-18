@@ -1,6 +1,7 @@
 import Foundation
-@testable import ServerKit
 import Testing
+
+@testable import ServerKit
 
 struct ServerAnswersTests {
     private func response(_ address: String, status: Int) -> HTTPURLResponse {

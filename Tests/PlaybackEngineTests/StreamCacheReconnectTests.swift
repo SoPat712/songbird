@@ -1,8 +1,9 @@
-import SongbirdModels
 import Foundation
-@testable import PlaybackEngine
+import SongbirdModels
 import Synchronization
 import Testing
+
+@testable import PlaybackEngine
 
 @Suite
 struct StreamCacheReconnectTests {
@@ -29,7 +30,9 @@ struct StreamCacheReconnectTests {
     /// doesn't explain, so the song is reported as failed on the server.
     @Test func errorAnswersBeforeAnyAudioAreTheServersFailure() async throws {
         let fixture = try CacheReconnectFixture(
-            replies: [.init(bytes: 0, statusCode: 503), .init(bytes: 0, statusCode: 502), .init(bytes: 0, statusCode: 503)],
+            replies: [
+                .init(bytes: 0, statusCode: 503), .init(bytes: 0, statusCode: 502), .init(bytes: 0, statusCode: 503),
+            ],
             policy: StreamReconnectPolicy(delays: [0.01, 0.01], stallTimeout: 8)
         )
         defer { fixture.close() }
@@ -556,8 +559,10 @@ private final class CacheReconnectServer: URLProtocol, @unchecked Sendable {
         loadingLock.lock()
         defer { loadingLock.unlock() }
         guard !stopped, let url = request.url,
-              let attempt = request.value(forHTTPHeaderField: "X-Songbird-Attempt") else { return }
-        offset = request.value(forHTTPHeaderField: "Range")?
+            let attempt = request.value(forHTTPHeaderField: "X-Songbird-Attempt")
+        else { return }
+        offset =
+            request.value(forHTTPHeaderField: "Range")?
             .split(separator: "=").last?.split(separator: "-").first.flatMap { Int($0) } ?? 0
         let registered = Self.registry.withLock { entries -> (Data, CacheReconnectReply)? in
             guard var entry = entries[url.path(percentEncoded: false)], !entry.replies.isEmpty else { return nil }
@@ -607,7 +612,8 @@ private final class CacheReconnectServer: URLProtocol, @unchecked Sendable {
                 httpVersion: "HTTP/1.1", headerFields: headers
             )!
         } else {
-            response = URLResponse(url: url, mimeType: "audio/mpeg", expectedContentLength: body.count, textEncodingName: nil)
+            response = URLResponse(
+                url: url, mimeType: "audio/mpeg", expectedContentLength: body.count, textEncodingName: nil)
         }
         client.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
         let prefix = min(reply.corruptPrefix, body.count)
@@ -621,8 +627,9 @@ private final class CacheReconnectServer: URLProtocol, @unchecked Sendable {
             removeActive(cancelled: false)
             client.urlProtocolDidFinishLoading(self)
         case .reset:
-            if start >= end { finishReset() }
-            else {
+            if start >= end {
+                finishReset()
+            } else {
                 let path = url.path(percentEncoded: false)
                 let range = Int64(start)..<Int64(end)
                 // An immediate failure lets URLSession discard body callbacks still awaiting delivery.
@@ -633,8 +640,7 @@ private final class CacheReconnectServer: URLProtocol, @unchecked Sendable {
                             finishReset()
                             return
                         }
-                        do { try await Task.sleep(for: .milliseconds(1)) }
-                        catch { return }
+                        do { try await Task.sleep(for: .milliseconds(1)) } catch { return }
                     }
                 }
             }

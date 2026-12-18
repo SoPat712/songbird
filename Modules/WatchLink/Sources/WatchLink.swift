@@ -41,8 +41,9 @@ public enum WatchWire {
         encoder.outputFormat = .binary
         let plist = try encoder.encode(value)
         if plist.count >= compressionThreshold,
-           let compressed = try? (plist as NSData).compressed(using: .lzfse) as Data,
-           compressed.count < plist.count {
+            let compressed = try? (plist as NSData).compressed(using: .lzfse) as Data,
+            compressed.count < plist.count
+        {
             return header(.compressed) + compressed
         }
         return header(.plist) + plist

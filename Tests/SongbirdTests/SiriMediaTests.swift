@@ -1,7 +1,7 @@
-import SongbirdModels
 import Foundation
 import PlaybackEngine
 import ServerKit
+import SongbirdModels
 import Testing
 
 struct SiriMediaTests {
@@ -20,7 +20,9 @@ struct SiriMediaTests {
         #expect(SiriMediaQuery(kind: .artist, name: "Juno Reyes").target == .init(kind: .artist, term: "Juno Reyes"))
         #expect(SiriMediaQuery(kind: .artist, artist: "Juno Reyes").target == .init(kind: .artist, term: "Juno Reyes"))
         #expect(SiriMediaQuery(kind: .album, album: "Open Roads").target == .init(kind: .album, term: "Open Roads"))
-        #expect(SiriMediaQuery(kind: .song, name: "Northbound", artist: "Juno Reyes").target == .init(kind: .song, term: "Northbound"))
+        #expect(
+            SiriMediaQuery(kind: .song, name: "Northbound", artist: "Juno Reyes").target
+                == .init(kind: .song, term: "Northbound"))
         // "Play songs from Open Roads", "play music by Juno Reyes", "play some jazz".
         #expect(SiriMediaQuery(kind: .song, album: "Open Roads").target == .init(kind: .album, term: "Open Roads"))
         #expect(SiriMediaQuery(artist: "Juno Reyes").target == .init(kind: .artist, term: "Juno Reyes"))
@@ -39,8 +41,12 @@ struct SiriMediaTests {
 
     @Test func identifiersEncodeKindAndID() {
         #expect(SiriMediaIdentifier.album("album-1").rawValue == "album:album-1")
-        #expect(SiriMediaIdentifier(.playlist(PlaylistSummary(id: "gym", name: "Gym", songCount: 3, duration: 0))) == .playlist("gym"))
-        #expect(SiriMediaIdentifier(.song(LibraryTrack(track: PlayableTrack(id: "s", title: "S", artist: "A")))) == .song("s"))
+        #expect(
+            SiriMediaIdentifier(.playlist(PlaylistSummary(id: "gym", name: "Gym", songCount: 3, duration: 0)))
+                == .playlist("gym"))
+        #expect(
+            SiriMediaIdentifier(.song(LibraryTrack(track: PlayableTrack(id: "s", title: "S", artist: "A"))))
+                == .song("s"))
         for invalid in [nil, "", "song", "song:", "station:1", "apple-music:123"] {
             #expect(SiriMediaIdentifier(invalid) == nil)
         }
@@ -92,7 +98,8 @@ struct SiriMediaTests {
             song("ext-provider-song-1", "Northbound", "Juno Reyes"),
             song("lib-exact", "Northbound", "Juno Reyes"),
         ]
-        let ranked = SiriMediaMatching.rank(results, for: SiriMediaQuery(kind: .song, name: "northbound"), allowsAllstarr: true)
+        let ranked = SiriMediaMatching.rank(
+            results, for: SiriMediaQuery(kind: .song, name: "northbound"), allowsAllstarr: true)
         #expect(ranked.map(\.id) == ["song-lib-exact", "song-ext-provider-song-1", "song-lib-loose"])
     }
 
@@ -102,7 +109,8 @@ struct SiriMediaTests {
             song("ext-provider-song-1", "Northbound", "Juno Reyes"),
         ]
         let query = SiriMediaQuery(kind: .song, name: "Northbound")
-        #expect(SiriMediaMatching.rank(results, for: query, allowsAllstarr: true).first?.id == "song-ext-provider-song-1")
+        #expect(
+            SiriMediaMatching.rank(results, for: query, allowsAllstarr: true).first?.id == "song-ext-provider-song-1")
     }
 
     @Test func plainServersNeverOfferAllstarrSources() {
@@ -122,9 +130,10 @@ struct SiriMediaTests {
             song("ext-provider-song-2", "Two Moons", "Juno Reyes"),
         ]
         let query = SiriMediaQuery(kind: .song, name: "Two Moons", artist: "Juno Reyes")
-        #expect(SiriMediaMatching.rank(results, for: query, allowsAllstarr: true).map(\.id) == [
-            "song-live", "song-ext-provider-song-2", "song-other",
-        ])
+        #expect(
+            SiriMediaMatching.rank(results, for: query, allowsAllstarr: true).map(\.id) == [
+                "song-live", "song-ext-provider-song-2", "song-other",
+            ])
     }
 
     @Test func theNamedAlbumPicksAmongSongsOfOneTitle() {
@@ -142,9 +151,11 @@ struct SiriMediaTests {
             .album(AlbumSummary(id: "album", title: "Open Roads Deluxe", artist: "Juno Reyes")),
             .playlist(PlaylistSummary(id: "playlist", name: "Open Roads", songCount: 4, duration: 0)),
         ]
-        let album = SiriMediaMatching.rank(results, for: SiriMediaQuery(kind: .album, name: "Open Roads"), allowsAllstarr: false)
+        let album = SiriMediaMatching.rank(
+            results, for: SiriMediaQuery(kind: .album, name: "Open Roads"), allowsAllstarr: false)
         #expect(album.first?.id == "album-album")
-        let playlist = SiriMediaMatching.rank(results, for: SiriMediaQuery(kind: .playlist, name: "open roads"), allowsAllstarr: false)
+        let playlist = SiriMediaMatching.rank(
+            results, for: SiriMediaQuery(kind: .playlist, name: "open roads"), allowsAllstarr: false)
         #expect(playlist.first?.id == "playlist-playlist")
         // Without a kind, exact names tie and Search's order decides: artists, albums, songs, playlists.
         let any = SiriMediaMatching.rank(results, for: SiriMediaQuery(name: "Open Roads"), allowsAllstarr: false)
@@ -156,7 +167,8 @@ struct SiriMediaTests {
             .album(AlbumSummary(id: "album", title: "The Tidelines Live", artist: "The Tidelines")),
             .artist(ArtistSummary(id: "artist", name: "The Tidelines")),
         ]
-        let ranked = SiriMediaMatching.rank(results, for: SiriMediaQuery(kind: .artist, artist: "tidelines"), allowsAllstarr: false)
+        let ranked = SiriMediaMatching.rank(
+            results, for: SiriMediaQuery(kind: .artist, artist: "tidelines"), allowsAllstarr: false)
         #expect(ranked.first?.id == "artist-artist")
     }
 

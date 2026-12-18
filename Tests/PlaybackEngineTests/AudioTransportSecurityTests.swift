@@ -1,7 +1,8 @@
 import Foundation
-@testable import PlaybackEngine
 import Synchronization
 import Testing
+
+@testable import PlaybackEngine
 
 @Suite(.patientLimit)
 struct AudioTransportSecurityTests {
@@ -75,7 +76,8 @@ struct AudioTransportSecurityTests {
 
     @Test func decoderThreadPermissionsAreCapturedAndRestored() throws {
         let url = try #require(URL(string: "http://audio.example.com/audio"))
-        let directory = FileManager.default.temporaryDirectory.appending(path: "captured audio security \(UUID().uuidString)")
+        let directory = FileManager.default.temporaryDirectory.appending(
+            path: "captured audio security \(UUID().uuidString)")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
         let cache = try StreamCache.withTransportValidation(validator(approvedHost: "audio.example.com")) {
@@ -127,21 +129,26 @@ private final class AudioSecurityProtocol: URLProtocol, @unchecked Sendable {
     override class func canInit(with request: URLRequest) -> Bool { true }
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
     override func startLoading() {
-        guard let url = request.url, let id = url.path(percentEncoded: false).split(separator: "/").first.map(String.init),
-              let entry = Self.entries.withLock({ values -> Entry? in
-                  if url.lastPathComponent == "target" { values[id]?.targetRequests += 1 }
-                  return values[id]
-              }), let client else { return }
+        guard let url = request.url,
+            let id = url.path(percentEncoded: false).split(separator: "/").first.map(String.init),
+            let entry = Self.entries.withLock({ values -> Entry? in
+                if url.lastPathComponent == "target" { values[id]?.targetRequests += 1 }
+                return values[id]
+            }), let client
+        else { return }
         if entry.redirect, url.lastPathComponent == "source" {
             let target = URL(string: "http://audio.example.com/\(id)/target")!
-            let response = HTTPURLResponse(url: url, statusCode: 307, httpVersion: nil, headerFields: ["Location": target.absoluteString])!
+            let response = HTTPURLResponse(
+                url: url, statusCode: 307, httpVersion: nil, headerFields: ["Location": target.absoluteString])!
             client.urlProtocol(self, wasRedirectedTo: URLRequest(url: target), redirectResponse: response)
             return
         }
-        let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: ["Content-Length": String(entry.data.count), "Content-Type": "audio/mpeg"])!
+        let response = HTTPURLResponse(
+            url: url, statusCode: 200, httpVersion: nil,
+            headerFields: ["Content-Length": String(entry.data.count), "Content-Type": "audio/mpeg"])!
         client.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
         client.urlProtocol(self, didLoad: entry.data)
         client.urlProtocolDidFinishLoading(self)
     }
-    override func stopLoading() { }
+    override func stopLoading() {}
 }

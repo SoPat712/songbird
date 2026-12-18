@@ -36,11 +36,13 @@ public struct SubsonicServerProbe: ServerProbing {
         let (data, response) = try await secured.data(for: request)
         try Task.checkCancellation()
         guard [200, 401, 403].contains(response.statusCode),
-              let ping = try? JSONDecoder().decode(SubsonicPingEnvelope.self, from: data).response,
-              !ping.version.isEmpty else { throw SubsonicLibraryError.notSubsonic }
+            let ping = try? JSONDecoder().decode(SubsonicPingEnvelope.self, from: data).response,
+            !ping.version.isEmpty
+        else { throw SubsonicLibraryError.notSubsonic }
         if ping.status != "ok" {
             guard ping.status == "failed", let code = ping.error?.code,
-                  [10, 40, 41, 42, 43, 44, 50].contains(code) else { throw SubsonicLibraryError.notSubsonic }
+                [10, 40, 41, 42, 43, 44, 50].contains(code)
+            else { throw SubsonicLibraryError.notSubsonic }
         }
         let summary = ServerSummary(
             id: try Self.identity(address), name: ping.type ?? "Subsonic",
@@ -60,7 +62,8 @@ public struct SubsonicServerProbe: ServerProbing {
         let info = try await details(at: address, timeout: timeout, securityPolicy: securityPolicy)
         let extensions: [String: [Int]]
         if info.isOpenSubsonic {
-            extensions = (try? await advertisedExtensions(at: address, timeout: timeout, securityPolicy: securityPolicy)) ?? [:]
+            extensions =
+                (try? await advertisedExtensions(at: address, timeout: timeout, securityPolicy: securityPolicy)) ?? [:]
         } else {
             extensions = [:]
         }
@@ -100,7 +103,8 @@ public struct SubsonicServerProbe: ServerProbing {
 
     private static func request(at address: URL, endpoint: String, timeout: TimeInterval) throws -> URLRequest {
         guard address.user == nil, address.password == nil,
-              var components = URLComponents(url: address, resolvingAgainstBaseURL: false) else {
+            var components = URLComponents(url: address, resolvingAgainstBaseURL: false)
+        else {
             throw URLError(.badURL)
         }
         var prefix = address.path(percentEncoded: false)
@@ -108,7 +112,7 @@ public struct SubsonicServerProbe: ServerProbing {
         components.path = prefix + "/rest/" + endpoint + ".view"
         components.queryItems = [
             URLQueryItem(name: "f", value: "json"), URLQueryItem(name: "v", value: "1.16.1"),
-            URLQueryItem(name: "c", value: "Songbird")
+            URLQueryItem(name: "c", value: "Songbird"),
         ]
         components.fragment = nil
         guard let url = components.url else { throw URLError(.badURL) }
@@ -128,7 +132,8 @@ public struct SubsonicServerProbe: ServerProbing {
         return try await withThrowingTaskGroup(of: ServerSummary?.self) { group in
             for candidate in candidates {
                 group.addTask {
-                    try? await summary(at: candidate, timeout: timeout, securityPolicy: securityPolicy, reuseVerified: reuseVerified)
+                    try? await summary(
+                        at: candidate, timeout: timeout, securityPolicy: securityPolicy, reuseVerified: reuseVerified)
                 }
             }
             for try await result in group {
@@ -144,10 +149,14 @@ public struct SubsonicServerProbe: ServerProbing {
     }
 
     private static func identity(_ address: URL) throws -> String {
-        guard var components = URLComponents(url: address, resolvingAgainstBaseURL: false) else { throw URLError(.badURL) }
+        guard var components = URLComponents(url: address, resolvingAgainstBaseURL: false) else {
+            throw URLError(.badURL)
+        }
         components.scheme = components.scheme?.lowercased()
         components.host = components.host?.lowercased()
-        if (components.scheme == "https" && components.port == 443) || (components.scheme == "http" && components.port == 80) {
+        if (components.scheme == "https" && components.port == 443)
+            || (components.scheme == "http" && components.port == 80)
+        {
             components.port = nil
         }
         while components.path.hasSuffix("/") { components.path.removeLast() }

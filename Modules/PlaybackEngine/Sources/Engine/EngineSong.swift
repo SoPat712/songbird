@@ -1,6 +1,6 @@
-import SongbirdModels
 import AVFAudio
 import Foundation
+import SongbirdModels
 
 @MainActor
 final class EngineSong {
@@ -49,7 +49,9 @@ final class EngineSong {
     /// Whether the song's audio ended with under half a second where the library promised more than five. The
     /// library's duration, not the file's: a broken file can claim to be empty.
     func isEmptyAtEnd(rate: Double) -> Bool {
-        guard snapshot.ended, let promised = track.duration ?? duration, promised.isFinite, rate > 0 else { return false }
+        guard snapshot.ended, let promised = track.duration ?? duration, promised.isFinite, rate > 0 else {
+            return false
+        }
         return promised - basePosition > 5 && Double(snapshot.generated) / rate < 0.5
     }
 

@@ -6,7 +6,8 @@ extension AllstarrService {
     /// what was delivered and by which service, kept from the playback's start, so it answers after the stream has
     /// closed. Nil when the server no longer knows the playback.
     func playbackStatus(requestId: String, session: URLSession = .api) async throws -> PlaybackFacts? {
-        var request = URLRequest(url: try connection.url(path: Self.playbackStatusPath(requestId: requestId), query: []))
+        var request = URLRequest(
+            url: try connection.url(path: Self.playbackStatusPath(requestId: requestId), query: []))
         for (name, value) in connection.headers { request.setValue(value, forHTTPHeaderField: name) }
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         let (data, response) = try await connection.securityPolicy.data(for: request, session: session)
@@ -45,7 +46,8 @@ extension PlaybackFacts {
             // The label reads the codec ("MP3", "FLAC"); a container such as m4a says less.
             delivered: status.delivered.map {
                 AllstarrAudioFacts(
-                    codec: $0.codec ?? $0.container, bitDepth: $0.bitDepth, sampleRate: $0.sampleRate, bitrate: $0.bitrate
+                    codec: $0.codec ?? $0.container, bitDepth: $0.bitDepth, sampleRate: $0.sampleRate,
+                    bitrate: $0.bitrate
                 )
             },
             routeReason: status.routeReason, itemId: status.trackId, startedAt: status.startedAt ?? .distantPast

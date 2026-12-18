@@ -65,7 +65,10 @@ enum PlaybackFailureCause: Equatable {
     }
 
     private init(_ error: any Error, depth: Int) {
-        guard depth < 8 else { self = .song; return }
+        guard depth < 8 else {
+            self = .song
+            return
+        }
         let error = (error as? PlayerStreamFailure)?.underlying ?? error
         switch error {
         case DownloadPlaybackError.noConnection:

@@ -1,7 +1,7 @@
-import SongbirdModels
 import Foundation
 import Network
 import ServerKit
+import SongbirdModels
 
 /// Warms visible streaming albums and shares their work with an album page and its retries.
 @MainActor
@@ -114,7 +114,8 @@ final class ExternalAlbumPrefetcher {
     /// Queued work belongs to visible cards; a started request stays available to a later tap.
     func disappear(_ token: UUID?) {
         guard let token, let request = visible.removeValue(forKey: token),
-              !visible.values.contains(where: { $0.key == request.key }) else { return }
+            !visible.values.contains(where: { $0.key == request.key })
+        else { return }
         removePending(request.key)
     }
 
@@ -189,7 +190,8 @@ final class ExternalAlbumPrefetcher {
         attempted = attempted.filter { $0.value.duration(to: instant) < lifetime }
         completed = completed.filter { $0.value.savedAt.duration(to: instant) < lifetime }
         guard networkAllowed, !DataSaver.isOn, attempted[key] == nil, completed[key] == nil,
-              loads[key] == nil, pending[key] == nil else { return }
+            loads[key] == nil, pending[key] == nil
+        else { return }
         pending[key] = Pending(request: request)
         pending[key]?.delay = Task { [weak self, wait, delay] in
             do { try await wait(delay) } catch { return }
@@ -290,7 +292,10 @@ private struct ExternalAlbumPrefetchVisibility: ViewModifier {
                     token = nil
                 }
             }
-            .task(id: Identity(id: id, source: source, credentials: connection?.credentialGeneration, isVisible: isVisible)) {
+            .task(
+                id: Identity(
+                    id: id, source: source, credentials: connection?.credentialGeneration, isVisible: isVisible)
+            ) {
                 ExternalAlbumPrefetcher.shared.disappear(token)
                 token = nil
                 guard let accounts else { return }
@@ -299,7 +304,8 @@ private struct ExternalAlbumPrefetchVisibility: ViewModifier {
                 let prefetcher = ExternalAlbumPrefetcher.shared
                 prefetcher.retainAccounts(Set(accounts.accounts.map(\.id)))
                 guard isVisible, let id, id.hasPrefix("ext-"),
-                      let accountID = source.accountID, let connection, connection.isAllstarr else { return }
+                    let accountID = source.accountID, let connection, connection.isAllstarr
+                else { return }
                 token = prefetcher.appear(.init(id: id, accountID: accountID, connection: connection))
             }
             .onChange(of: accounts?.accounts.map(\.id)) {

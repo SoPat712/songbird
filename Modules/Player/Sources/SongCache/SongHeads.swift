@@ -1,6 +1,6 @@
-import SongbirdModels
 import Foundation
 import PlaybackEngine
+import SongbirdModels
 import Synchronization
 
 /// The first seconds of the next two songs, kept in memory so a skip to either, or a second skip right after the
@@ -44,7 +44,10 @@ final class SongHeads {
     /// The loop that fetches the upcoming songs' heads one at a time, which tests can await.
     private(set) var task: Task<Void, Never>?
 
-    init(cache: SongCache, fetch: @escaping Fetch = SongHeads.download, wait: @escaping Wait = { try await Task.sleep(for: $0) }) {
+    init(
+        cache: SongCache, fetch: @escaping Fetch = SongHeads.download,
+        wait: @escaping Wait = { try await Task.sleep(for: $0) }
+    ) {
         self.cache = cache
         self.fetch = fetch
         self.wait = wait
@@ -90,10 +93,11 @@ final class SongHeads {
         let fetch = fetch
         return Task { [weak self] in
             guard let request = try? await plan(track), !Task.isCancelled,
-                  case .file(let url, _, _) = request.source, !url.isFileURL,
-                  await !cache.contains(request.key), !Task.isCancelled,
-                  let head = try? await fetch(request, Self.byteCount(for: track)),
-                  !Task.isCancelled, let self, self.kept.contains(track.id) else { return }
+                case .file(let url, _, _) = request.source, !url.isFileURL,
+                await !cache.contains(request.key), !Task.isCancelled,
+                let head = try? await fetch(request, Self.byteCount(for: track)),
+                !Task.isCancelled, let self, self.kept.contains(track.id)
+            else { return }
             self.store.put(head, for: request.key)
         }
     }

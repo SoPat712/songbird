@@ -1,5 +1,5 @@
-import SongbirdModels
 import DesignSystem
+import SongbirdModels
 import SwiftUI
 
 struct AllstarrReleasesDestination: Hashable, Sendable {
@@ -16,10 +16,13 @@ struct AllstarrReleasesView: View {
                 .listRowSeparator(.hidden)
                 .listRowBackground(Color.clear)
             ForEach(releases) { release in
-                NavigationLink(value: AnyHashable(AlbumSummary(
-                    id: release.albumId, title: release.title, artist: release.artist.name,
-                    artworkURL: release.coverURL
-                ))) {
+                NavigationLink(
+                    value: AnyHashable(
+                        AlbumSummary(
+                            id: release.albumId, title: release.title, artist: release.artist.name,
+                            artworkURL: release.coverURL
+                        ))
+                ) {
                     HStack(spacing: 12) {
                         ArtworkImage(url: release.coverURL, cornerRadius: SongbirdRadius.coverRow, placeholder: .album)
                             .frame(width: 52, height: 52)
@@ -37,7 +40,9 @@ struct AllstarrReleasesView: View {
                     }
                     .frame(minHeight: 44)
                 }
-                .accessibilityLabel("\(MediaTitleFormatting.album(release.title)), \(MediaTitleFormatting.artist(release.artist.name)), \(release.kind)")
+                .accessibilityLabel(
+                    "\(MediaTitleFormatting.album(release.title)), \(MediaTitleFormatting.artist(release.artist.name)), \(release.kind)"
+                )
                 .accessibilityHint("Open album")
                 .prefetchExternalAlbum(id: release.albumId)
             }
@@ -48,7 +53,9 @@ struct AllstarrReleasesView: View {
         .hiddenNavigationTitle()
         .overlay {
             if releases.isEmpty {
-                ContentUnavailableView("No new releases", systemImage: "music.note.list", description: Text("New music from artists you follow will appear here."))
+                ContentUnavailableView(
+                    "No new releases", systemImage: "music.note.list",
+                    description: Text("New music from artists you follow will appear here."))
             }
         }
         .tint(SongbirdColor.accent)
@@ -144,7 +151,8 @@ private struct HomeReleasesCard: View {
     }
 
     private var infoPanel: some View {
-        let layout = dynamicTypeSize.isAccessibilitySize
+        let layout =
+            dynamicTypeSize.isAccessibilitySize
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
             : AnyLayout(HStackLayout(alignment: .center, spacing: 10))
         return layout {

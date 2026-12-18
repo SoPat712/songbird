@@ -1,5 +1,5 @@
-import SongbirdModels
 import DesignSystem
+import SongbirdModels
 import SwiftUI
 
 struct ForYouDailyMixCard: View {
@@ -69,7 +69,10 @@ struct ForYouMixTile: View {
                     labels
                 }
                 .padding(.trailing, 8)
-                .frame(maxWidth: .infinity, minHeight: height, maxHeight: mix.isFromYourServices ? nil : height, alignment: .leading)
+                .frame(
+                    maxWidth: .infinity, minHeight: height, maxHeight: mix.isFromYourServices ? nil : height,
+                    alignment: .leading
+                )
                 .background(Color(.secondarySystemBackground))
                 .clipShape(.rect(cornerRadius: SongbirdRadius.control))
                 .contentShape(.rect(cornerRadius: SongbirdRadius.control))
@@ -78,7 +81,9 @@ struct ForYouMixTile: View {
         .buttonStyle(.plain)
         .disabled(!mix.isReady || isLoading)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(mix.isFromYourServices ? mix.serviceAccessibilityLabel : "\(mix.summary.name), \(mix.subtitle)")
+        .accessibilityLabel(
+            mix.isFromYourServices ? mix.serviceAccessibilityLabel : "\(mix.summary.name), \(mix.subtitle)"
+        )
         .accessibilityValue(isLoading ? String(localized: "Loading") : "")
         .accessibilityHint(mix.isReady ? String(localized: "Open mix") : "")
     }
@@ -280,7 +285,8 @@ struct ForYouReleaseCard: View {
                     .overlay {
                         if isLoading {
                             Group {
-                                RoundedRectangle(cornerRadius: SongbirdRadius.cover).fill(Color(.secondarySystemBackground))
+                                RoundedRectangle(cornerRadius: SongbirdRadius.cover).fill(
+                                    Color(.secondarySystemBackground))
                                 LoadingDots(size: .small)
                             }
                             .transition(.opacity)
@@ -304,7 +310,9 @@ struct ForYouReleaseCard: View {
         .buttonStyle(.plain)
         .disabled(isLoading)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(MediaTitleFormatting.album(release.title)), \(MediaTitleFormatting.artist(release.artist.name)), \(ForYouFormatting.kind(release))")
+        .accessibilityLabel(
+            "\(MediaTitleFormatting.album(release.title)), \(MediaTitleFormatting.artist(release.artist.name)), \(ForYouFormatting.kind(release))"
+        )
         .accessibilityValue(isLoading ? String(localized: "Loading") : "")
         .accessibilityHint("Open release")
         .albumContextMenu(release.album)

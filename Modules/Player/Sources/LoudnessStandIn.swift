@@ -39,7 +39,8 @@ public struct LoudnessStandIn: Codable, Equatable, Sendable {
 
     static func load(from defaults: UserDefaults = .standard) -> LoudnessStandIn {
         guard let data = defaults.data(forKey: defaultsKey),
-              let saved = try? JSONDecoder().decode(LoudnessStandIn.self, from: data) else { return LoudnessStandIn() }
+            let saved = try? JSONDecoder().decode(LoudnessStandIn.self, from: data)
+        else { return LoudnessStandIn() }
         return saved
     }
 

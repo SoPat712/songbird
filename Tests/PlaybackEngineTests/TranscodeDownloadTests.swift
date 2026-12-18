@@ -1,8 +1,9 @@
 import AVFAudio
 import Foundation
-@testable import PlaybackEngine
 import Synchronization
 import Testing
+
+@testable import PlaybackEngine
 
 /// A transcode downloads whole into a file, plays and seeks from it, and rides out dropped connections.
 @Suite(.patientLimit)
@@ -28,7 +29,10 @@ struct TranscodeDownloadTests {
             }
             #expect(await completion.first() == body)
             #expect(completion.count == 1)
-            #expect(completion.files.allSatisfy { $0?.deletingLastPathComponent().lastPathComponent == directory.lastPathComponent })
+            #expect(
+                completion.files.allSatisfy {
+                    $0?.deletingLastPathComponent().lastPathComponent == directory.lastPathComponent
+                })
             #expect(source.position == 0)
             #expect(ChunkedServer.requests(path).count == 1)
             withExtendedLifetime(source) {}
@@ -101,7 +105,8 @@ struct TranscodeDownloadTests {
         let directory = try directory()
         defer { try? FileManager.default.removeItem(at: directory) }
         let path = "/Audio/\(UUID().uuidString)/stream.mp3"
-        let url = ControlledStreamServer.register(try ProgressiveDecoderTests.fixture(), path: path, initialBytes: 48 * 1024)
+        let url = ControlledStreamServer.register(
+            try ProgressiveDecoderTests.fixture(), path: path, initialBytes: 48 * 1024)
         defer { ControlledStreamServer.finish(path) }
         let clock = ReconnectTestClock()
         let decoder = try decoder(
@@ -121,9 +126,10 @@ struct TranscodeDownloadTests {
         ControlledStreamServer.finish(path)
         let samples = try await seeking.value
         for channel in 0..<2 {
-            let worst = samples[channel].indices.map {
-                abs(samples[channel][$0] - StreamDecoderTests.tone(frame: Int(target) + $0, channel: channel))
-            }.max() ?? 1
+            let worst =
+                samples[channel].indices.map {
+                    abs(samples[channel][$0] - StreamDecoderTests.tone(frame: Int(target) + $0, channel: channel))
+                }.max() ?? 1
             #expect(worst < 0.05, "channel \(channel) does not start at frame \(target): \(worst)")
         }
         #expect(ControlledStreamServer.requests(path).count == 1)
@@ -134,10 +140,11 @@ struct TranscodeDownloadTests {
         defer { try? FileManager.default.removeItem(at: directory) }
         let audio = try ProgressiveDecoderTests.fixture()
         let path = "/Audio/\(UUID().uuidString)/stream.mp3"
-        let url = TranscodeScriptServer.register([
-            .init(data: Data(audio.prefix(96 * 1024)), end: .open),
-            .init(data: audio, end: .held),
-        ], path: path)
+        let url = TranscodeScriptServer.register(
+            [
+                .init(data: Data(audio.prefix(96 * 1024)), end: .open),
+                .init(data: audio, end: .held),
+            ], path: path)
         defer { TranscodeScriptServer.release(path) }
         let decoder = try decoder(url: url, directory: directory, configuration: TranscodeScriptServer.configuration)
         let received = await waitForReconnectEvent { decoder.receivedByteCount == 96 * 1024 }
@@ -287,10 +294,14 @@ struct TranscodeDownloadTests {
         ProgressiveStream.nameConversion(in: &later, startTicks: 115_000_000)
         #expect(later.first { $0.name == "playSessionId" }?.value == "play-115000000-128000")
         // The same play asked from its start is another conversion, and so is another bitrate.
-        var leadIn = [URLQueryItem(name: "audioBitRate", value: "128000"), URLQueryItem(name: "playSessionId", value: "play")]
+        var leadIn = [
+            URLQueryItem(name: "audioBitRate", value: "128000"), URLQueryItem(name: "playSessionId", value: "play"),
+        ]
         ProgressiveStream.nameConversion(in: &leadIn, startTicks: 0)
         #expect(leadIn.last?.value == "play-0-128000")
-        var smaller = [URLQueryItem(name: "AudioBitRate", value: "64000"), URLQueryItem(name: "PlaySessionId", value: "play")]
+        var smaller = [
+            URLQueryItem(name: "AudioBitRate", value: "64000"), URLQueryItem(name: "PlaySessionId", value: "play"),
+        ]
         ProgressiveStream.nameConversion(in: &smaller, startTicks: 0)
         #expect(smaller.last?.value == "play-0-64000")
         // An address with no play session, as a Subsonic stream's, is left as it is.
@@ -350,7 +361,9 @@ struct TranscodeDownloadTests {
         }
         #expect(frame >= from + 4 * 44_100)
         while try decoder?.read() != nil {}
-        #expect(endedConversions.withLock { $0 == 2 }, "Only the complete later stretch may be flushed, before and after the seek")
+        #expect(
+            endedConversions.withLock { $0 == 2 },
+            "Only the complete later stretch may be flushed, before and after the seek")
         #expect(ControlledStreamServer.requests(path).count == 2)
         decoder = nil
         #expect(try storedFiles(in: directory).isEmpty)
@@ -361,7 +374,8 @@ struct TranscodeDownloadTests {
         defer { try? FileManager.default.removeItem(at: directory) }
         let path = "/Audio/\(UUID().uuidString)/stream.mp3"
         // Each response sends about 1.2 seconds of audio, then waits to be finished.
-        let url = ControlledStreamServer.register(try ProgressiveDecoderTests.fixture(), path: path, initialBytes: 48 * 1024)
+        let url = ControlledStreamServer.register(
+            try ProgressiveDecoderTests.fixture(), path: path, initialBytes: 48 * 1024)
         defer { ControlledStreamServer.finish(path) }
         let decoder = try decoder(
             url: url, directory: directory, startTime: 3, configuration: ControlledStreamServer.configuration
@@ -389,7 +403,8 @@ struct TranscodeDownloadTests {
         let directory = try directory()
         defer { try? FileManager.default.removeItem(at: directory) }
         let body = Data((0..<(300 * 1024)).map { UInt8(truncatingIfNeeded: $0 &* 11) })
-        let url = RangeServer.register(body, path: "/loaded-\(UUID().uuidString)", stallAfter: stalls ? 100 * 1024 : nil)
+        let url = RangeServer.register(
+            body, path: "/loaded-\(UUID().uuidString)", stallAfter: stalls ? 100 * 1024 : nil)
         let cache = try StreamCache(url: url, directory: directory, configuration: RangeServer.configuration)
         defer { cache.cancel() }
         cache.start()
@@ -421,10 +436,12 @@ struct TranscodeDownloadTests {
 
     private func expectTone(_ buffer: AVAudioPCMBuffer, at frame: AVAudioFramePosition, gain: Float = 1) {
         for channel in 0..<2 {
-            let worst = (0..<min(64, Int(buffer.frameLength))).map {
-                abs(buffer.floatChannelData![channel][$0]
-                    - StreamDecoderTests.tone(frame: Int(frame) + $0, channel: channel) * gain)
-            }.max() ?? 1
+            let worst =
+                (0..<min(64, Int(buffer.frameLength))).map {
+                    abs(
+                        buffer.floatChannelData![channel][$0]
+                            - StreamDecoderTests.tone(frame: Int(frame) + $0, channel: channel) * gain)
+                }.max() ?? 1
             #expect(worst < 0.05 * gain, "channel \(channel) does not start at frame \(frame): \(worst)")
         }
     }

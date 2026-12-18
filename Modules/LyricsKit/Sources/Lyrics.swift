@@ -43,7 +43,10 @@ public struct LyricLine: Hashable, Sendable, Identifiable, Codable {
     public var singer: String?
     public var words: [LyricWord]
 
-    public init(id: Int, start: TimeInterval?, end: TimeInterval?, text: String, part: Part = .lead, singer: String? = nil, words: [LyricWord] = []) {
+    public init(
+        id: Int, start: TimeInterval?, end: TimeInterval?, text: String, part: Part = .lead, singer: String? = nil,
+        words: [LyricWord] = []
+    ) {
         self.id = id
         self.start = start
         self.end = end

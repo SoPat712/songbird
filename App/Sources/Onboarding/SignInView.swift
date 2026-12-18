@@ -1,6 +1,6 @@
-import SongbirdModels
 import DesignSystem
 import ServerKit
+import SongbirdModels
 import SwiftUI
 import UIKit
 
@@ -63,8 +63,10 @@ struct SignInView: View {
                                                 size: 60
                                             )
                                             .overlay {
-                                                Circle().strokeBorder(SongbirdColor.accent, lineWidth: username == user.name ? 3 : 0)
-                                                    .padding(-5)
+                                                Circle().strokeBorder(
+                                                    SongbirdColor.accent, lineWidth: username == user.name ? 3 : 0
+                                                )
+                                                .padding(-5)
                                             }
                                             Text(user.name)
                                                 .font(.footnote.weight(.semibold))
@@ -95,12 +97,14 @@ struct SignInView: View {
                             .onSubmit { focusedField = .password }
                     }
                     LabeledField(title: usesAPIKey ? String(localized: "API KEY") : String(localized: "PASSWORD")) {
-                        SecureField(usesAPIKey ? String(localized: "API key") : String(localized: "Password"), text: $password)
-                            .textContentType(usesAPIKey ? nil : .password)
-                            .focused($focusedField, equals: .password)
-                            .accessibilityLabel(usesAPIKey ? String(localized: "API key") : String(localized: "Password"))
-                            .submitLabel(.go)
-                            .onSubmit { signIn() }
+                        SecureField(
+                            usesAPIKey ? String(localized: "API key") : String(localized: "Password"), text: $password
+                        )
+                        .textContentType(usesAPIKey ? nil : .password)
+                        .focused($focusedField, equals: .password)
+                        .accessibilityLabel(usesAPIKey ? String(localized: "API key") : String(localized: "Password"))
+                        .submitLabel(.go)
+                        .onSubmit { signIn() }
                     }
                     if detection?.supportsAPIKey == true {
                         Toggle("Use API key", isOn: $usesAPIKey)
@@ -118,8 +122,11 @@ struct SignInView: View {
                 }
 
                 Button(action: signIn) {
-                    if isSigningIn { LoadingDots(size: .small, color: SongbirdColor.onAccent) }
-                    else { Text("Sign In").fixedSize(horizontal: false, vertical: true) }
+                    if isSigningIn {
+                        LoadingDots(size: .small, color: SongbirdColor.onAccent)
+                    } else {
+                        Text("Sign In").fixedSize(horizontal: false, vertical: true)
+                    }
                 }
                 .buttonStyle(.songbirdPrimary)
                 .accessibilityLabel("Sign In")
@@ -199,9 +206,11 @@ struct SignInView: View {
         .font(.footnote.weight(.semibold))
         .foregroundStyle(isInsecure ? InsecureConnectionStyle.red : Color.secondary)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(isInsecure
-            ? String(localized: "\(server.address.host() ?? server.name), Not secure")
-            : server.address.host() ?? server.name)
+        .accessibilityLabel(
+            isInsecure
+                ? String(localized: "\(server.address.host() ?? server.name), Not secure")
+                : server.address.host() ?? server.name
+        )
         .accessibilityValue(detection.map(serverDescription) ?? "")
     }
 
@@ -214,7 +223,8 @@ struct SignInView: View {
         switch detection.kind {
         case .jellyfin: return product
         case .allstarr:
-            return detection.productName.localizedCaseInsensitiveContains("allstarr") ? product : "\(product) · allstarr"
+            return detection.productName.localizedCaseInsensitiveContains("allstarr")
+                ? product : "\(product) · allstarr"
         case .subsonic:
             let kind = detection.isOpenSubsonic ? "OpenSubsonic" : "Subsonic"
             return detection.productName.caseInsensitiveCompare(kind) == .orderedSame ? product : "\(product) · \(kind)"
@@ -222,11 +232,13 @@ struct SignInView: View {
     }
 
     private var authentication: any ServerAuthenticating {
-        accounts.authentication(at: server.address, allowsInsecureHTTP: allowsInsecureHTTP, customHeaders: customHeaders)
+        accounts.authentication(
+            at: server.address, allowsInsecureHTTP: allowsInsecureHTTP, customHeaders: customHeaders)
     }
 
     private var publicConnection: JellyfinConnection {
-        accounts.signInConnection(at: server.address, allowsInsecureHTTP: allowsInsecureHTTP, customHeaders: customHeaders)
+        accounts.signInConnection(
+            at: server.address, allowsInsecureHTTP: allowsInsecureHTTP, customHeaders: customHeaders)
     }
 
     private func signIn() {
@@ -260,7 +272,8 @@ struct SignInView: View {
                         )
                     }
                 } else {
-                    let result = try await authentication.signIn(at: server.address, username: username, password: password)
+                    let result = try await authentication.signIn(
+                        at: server.address, username: username, password: password)
                     try Task.checkCancellation()
                     guard signInRequest == request else { return }
                     try await accounts.addAccount(
@@ -277,7 +290,9 @@ struct SignInView: View {
                 if let transportError = error as? TransportSecurityError {
                     reportError(transportError.localizedDescription)
                 } else {
-                    reportError((error as? ServerError)?.localizedDescription ?? ServerError.wrongCredentials.localizedDescription)
+                    reportError(
+                        (error as? ServerError)?.localizedDescription
+                            ?? ServerError.wrongCredentials.localizedDescription)
                 }
             }
         }

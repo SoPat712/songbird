@@ -1,20 +1,22 @@
-import SongbirdModels
-import AudioToolbox
 import AVFAudio
+import AudioToolbox
 import Foundation
+import ServerKit
+import SongbirdModels
+import Synchronization
+import Testing
+
 @testable import Persistence
 @testable import PlaybackEngine
 @testable import Player
-import ServerKit
-import Synchronization
-import Testing
 
 @Suite(.patientLimit)
 struct SongCacheTests {
     @Test func onlyAFileThatPlaysAsTheWholeSongCountsAsComplete() throws {
         let fixture = try SongCacheFixture()
         defer { fixture.cleanUp() }
-        #expect(SongPrefetcher.isComplete(try WholeSongFixture.write(in: fixture.root), container: "flac", duration: 180))
+        #expect(
+            SongPrefetcher.isComplete(try WholeSongFixture.write(in: fixture.root), container: "flac", duration: 180))
         // A server can end a stream early without saying so.
         let cutOff = try WholeSongFixture.write(WholeSongFixture.cutOffFLAC, in: fixture.root)
         #expect(!SongPrefetcher.isComplete(cutOff, container: "flac", duration: 180))
@@ -23,19 +25,35 @@ struct SongCacheTests {
         var streaming = [UInt8](WholeSongFixture.flac)
         streaming[21] &= 0xf0
         for index in 22..<42 { streaming[index] = 0 }
-        #expect(SongPrefetcher.isComplete(try WholeSongFixture.write(Data(streaming), in: fixture.root), container: "flac", duration: 180))
+        #expect(
+            SongPrefetcher.isComplete(
+                try WholeSongFixture.write(Data(streaming), in: fixture.root), container: "flac", duration: 180))
         let streamingCutOff = Data(streaming.prefix(streaming.count / 3))
-        #expect(!SongPrefetcher.isComplete(try WholeSongFixture.write(streamingCutOff, in: fixture.root), container: "flac", duration: 180))
+        #expect(
+            !SongPrefetcher.isComplete(
+                try WholeSongFixture.write(streamingCutOff, in: fixture.root), container: "flac", duration: 180))
     }
 
     @Test func variantLeavesOutSessionDetails() throws {
-        let first = try #require(URL(string: "https://music.example/Audio/song/stream.mp3?container=mp3&audioBitRate=320000&deviceId=one&playSessionId=a&api_key=secret"))
-        let second = try #require(URL(string: "https://music.example/Audio/song/stream.mp3?audioBitRate=320000&container=mp3&deviceId=two&playSessionId=b"))
-        let lower = try #require(URL(string: "https://music.example/Audio/song/stream.mp3?audioBitRate=192000&playSessionId=a"))
+        let first = try #require(
+            URL(
+                string:
+                    "https://music.example/Audio/song/stream.mp3?container=mp3&audioBitRate=320000&deviceId=one&playSessionId=a&api_key=secret"
+            ))
+        let second = try #require(
+            URL(
+                string:
+                    "https://music.example/Audio/song/stream.mp3?audioBitRate=320000&container=mp3&deviceId=two&playSessionId=b"
+            ))
+        let lower = try #require(
+            URL(string: "https://music.example/Audio/song/stream.mp3?audioBitRate=192000&playSessionId=a"))
         let original = try #require(URL(string: "https://music.example/Audio/song/stream?static=true&deviceId=one"))
-        #expect(SongCacheVariant(source: .transcode(url: first, headers: ["Authorization": "one"], container: "mp3"))
-            == SongCacheVariant(source: .transcode(url: second, headers: [:], container: "MP3")))
-        #expect(SongCacheVariant(source: .transcode(url: lower, headers: [:], container: "mp3")) == .transcode(container: "mp3", bitrate: 192_000))
+        #expect(
+            SongCacheVariant(source: .transcode(url: first, headers: ["Authorization": "one"], container: "mp3"))
+                == SongCacheVariant(source: .transcode(url: second, headers: [:], container: "MP3")))
+        #expect(
+            SongCacheVariant(source: .transcode(url: lower, headers: [:], container: "mp3"))
+                == .transcode(container: "mp3", bitrate: 192_000))
         #expect(SongCacheVariant(source: .file(url: original, headers: [:], container: "flac")) == .original)
     }
 
@@ -68,7 +86,8 @@ struct SongCacheTests {
         #expect(url.path().hasPrefix(fixture.directory.path()))
         #expect(headers.isEmpty)
         #expect(container == "flac")
-        #expect(await fixture.cache.source(for: fixture.key("song", .transcode(container: "mp3", bitrate: 320_000))) == nil)
+        #expect(
+            await fixture.cache.source(for: fixture.key("song", .transcode(container: "mp3", bitrate: 320_000))) == nil)
         #expect(await fixture.cache.source(for: fixture.key("other")) == nil)
         let any = try #require(await fixture.cache.anySource(accountId: fixture.account, itemId: "song"))
         #expect(any.key == original)
@@ -151,7 +170,8 @@ struct SongCacheTests {
         defer { fixture.cleanUp() }
         await fixture.cache.setActive(playing: "a", held: ["a", "b"])
         await fixture.cache.insert(try fixture.file(1_000), for: fixture.key("b"), container: "flac", prefetched: true)
-        await fixture.cache.insert(try fixture.file(1_000), for: fixture.key("elsewhere"), container: "flac", prefetched: true)
+        await fixture.cache.insert(
+            try fixture.file(1_000), for: fixture.key("elsewhere"), container: "flac", prefetched: true)
         #expect(await fixture.cache.contains(fixture.key("b")))
         #expect(await !fixture.cache.contains(fixture.key("elsewhere")))
 
@@ -203,16 +223,19 @@ struct SongCacheTests {
     @Test func cachedSongsListOncePerSongMostRecentlyPlayedFirstWithTheirDetails() async throws {
         let fixture = try SongCacheFixture()
         defer { fixture.cleanUp() }
-        await fixture.cache.insert(try fixture.file(1_000), for: fixture.key("first"), container: "flac", track: songTrack("first"))
+        await fixture.cache.insert(
+            try fixture.file(1_000), for: fixture.key("first"), container: "flac", track: songTrack("first"))
         await fixture.cache.insert(
             try fixture.file(1_000), for: fixture.key("second", .transcode(container: "mp3", bitrate: 320_000)),
             container: "mp3", track: songTrack("second")
         )
-        await fixture.cache.insert(try fixture.file(1_000), for: fixture.key("second"), container: "flac", track: songTrack("second"))
+        await fixture.cache.insert(
+            try fixture.file(1_000), for: fixture.key("second"), container: "flac", track: songTrack("second"))
         // Cached before details were kept: not listed.
         await fixture.cache.insert(try fixture.file(1_000), for: fixture.key("unknown"), container: "flac")
         await fixture.cache.insert(
-            try fixture.file(1_000), for: fixture.key("elsewhere", account: UUID()), container: "flac", track: songTrack("elsewhere")
+            try fixture.file(1_000), for: fixture.key("elsewhere", account: UUID()), container: "flac",
+            track: songTrack("elsewhere")
         )
         // Playing "first" from the cache makes it the most recent.
         #expect(await fixture.cache.source(for: fixture.key("first")) != nil)
@@ -227,7 +250,8 @@ struct SongCacheTests {
         defer { fixture.cleanUp() }
         let mp3 = fixture.key("song", .transcode(container: "mp3", bitrate: 320_000))
         await fixture.cache.insert(try fixture.file(1_000), for: mp3, container: "mp3", track: songTrack("song"))
-        await fixture.cache.insert(try fixture.file(1_000), for: fixture.key("song"), container: "flac", track: songTrack("song"))
+        await fixture.cache.insert(
+            try fixture.file(1_000), for: fixture.key("song"), container: "flac", track: songTrack("song"))
 
         await fixture.cache.discard(mp3)
         #expect(await fixture.cache.cachedSongs(accountId: fixture.account).map(\.track.id) == ["song"])
@@ -242,9 +266,11 @@ struct SongCacheTests {
         let fixture = try SongCacheFixture()
         defer { fixture.cleanUp() }
         let other = UUID()
-        await fixture.cache.insert(try fixture.file(1_000), for: fixture.key("kept"), container: "flac", track: songTrack("kept"))
         await fixture.cache.insert(
-            try fixture.file(1_000), for: fixture.key("gone", account: other), container: "flac", track: songTrack("gone")
+            try fixture.file(1_000), for: fixture.key("kept"), container: "flac", track: songTrack("kept"))
+        await fixture.cache.insert(
+            try fixture.file(1_000), for: fixture.key("gone", account: other), container: "flac",
+            track: songTrack("gone")
         )
 
         let relaunched = fixture.makeCache()
@@ -263,7 +289,8 @@ struct SongCacheTests {
         defer { fixture.cleanUp() }
         await fixture.cache.setActive(playing: nil, held: ["next"])
         await fixture.cache.insert(
-            try fixture.file(1_000), for: fixture.key("next"), container: "flac", prefetched: true, track: songTrack("next")
+            try fixture.file(1_000), for: fixture.key("next"), container: "flac", prefetched: true,
+            track: songTrack("next")
         )
         #expect(await fixture.cache.contains(fixture.key("next")))
         #expect(await fixture.cache.cachedSongs(accountId: fixture.account).isEmpty)
@@ -273,7 +300,8 @@ struct SongCacheTests {
     @Test func songsCachedWithoutDetailsStillPlayOfflineAndFilesTheSystemRemovedLeave() async throws {
         let fixture = try SongCacheFixture()
         defer { fixture.cleanUp() }
-        await fixture.cache.insert(try fixture.file(1_000), for: fixture.key("listed"), container: "flac", track: songTrack("listed"))
+        await fixture.cache.insert(
+            try fixture.file(1_000), for: fixture.key("listed"), container: "flac", track: songTrack("listed"))
         await fixture.cache.insert(try fixture.file(1_000), for: fixture.key("older"), container: "flac")
         let index = CachedSongsIndex(cache: fixture.cache)
         await index.activate(accountId: fixture.account)
@@ -292,12 +320,14 @@ struct SongCacheTests {
     @Test func theIndexFollowsTheAccountsCachedSongsAsTheyComeAndGo() async throws {
         let fixture = try SongCacheFixture()
         defer { fixture.cleanUp() }
-        await fixture.cache.insert(try fixture.file(1_000), for: fixture.key("first"), container: "flac", track: songTrack("first"))
+        await fixture.cache.insert(
+            try fixture.file(1_000), for: fixture.key("first"), container: "flac", track: songTrack("first"))
         let index = CachedSongsIndex(cache: fixture.cache)
         await index.activate(accountId: fixture.account)
         #expect(index.contains("first"))
 
-        await fixture.cache.insert(try fixture.file(1_000), for: fixture.key("second"), container: "flac", track: songTrack("second"))
+        await fixture.cache.insert(
+            try fixture.file(1_000), for: fixture.key("second"), container: "flac", track: songTrack("second"))
         try await playerEventually { index.contains("second") }
         #expect(index.songs.map(\.track.id) == ["second", "first"])
         await fixture.cache.discard(fixture.key("first"))
@@ -334,7 +364,10 @@ struct SongCacheTests {
         #expect(CoverCacheLimit.saved(in: defaults) == .gigabytes1)
         defaults.set("lots", forKey: SongCacheLimit.defaultsKey)
         #expect(SongCacheLimit.saved(in: defaults) == .gigabytes2)
-        #expect(SongCacheLimit.allCases.map(\.bytes) == [0, 500_000_000, 1_000_000_000, 2_000_000_000, 5_000_000_000, 10_000_000_000])
+        #expect(
+            SongCacheLimit.allCases.map(\.bytes) == [
+                0, 500_000_000, 1_000_000_000, 2_000_000_000, 5_000_000_000, 10_000_000_000,
+            ])
         #expect(CoverCacheLimit.allCases.map(\.bytes) == [150_000_000, 300_000_000, 500_000_000, 1_000_000_000])
         // Lowering the covers limit trims below it, so the next few covers don't start another trim.
         #expect(CoverCacheLimit.megabytes300.trimmedBytes == 240_000_000)
@@ -475,7 +508,8 @@ struct SongCacheResolverTests {
         defer { fixture.cleanUp() }
         await fixture.prepare()
         let song = songTrack("cached")
-        await fixture.files.cache.insert(try WholeSongFixture.write(in: fixture.files.root), for: fixture.files.key(song.id), container: "flac")
+        await fixture.files.cache.insert(
+            try WholeSongFixture.write(in: fixture.files.root), for: fixture.files.key(song.id), container: "flac")
 
         fixture.resolver.prepare(song, next: nil)
         let cached = try await fixture.resolver.source(for: song)
@@ -524,7 +558,8 @@ struct SongCacheResolverTests {
         await fixture.prepare()
         let song = songTrack("broken")
         let key = fixture.files.key(song.id)
-        await fixture.files.cache.insert(try WholeSongFixture.write(in: fixture.files.root), for: key, container: "flac")
+        await fixture.files.cache.insert(
+            try WholeSongFixture.write(in: fixture.files.root), for: key, container: "flac")
         fixture.resolver.prepare(song, next: nil)
         #expect(try await fixture.resolver.source(for: song).isLocalFile)
 
@@ -542,11 +577,14 @@ struct SongCacheResolverTests {
         let song = songTrack("broken")
         let next = songTrack("next")
         let key = fixture.files.key(song.id)
-        await fixture.files.cache.insert(try WholeSongFixture.write(in: fixture.files.root), for: key, container: "flac")
+        await fixture.files.cache.insert(
+            try WholeSongFixture.write(in: fixture.files.root), for: key, container: "flac")
         let openings = Mutex<[Bool]>([])
         let sources = PCMSourceFactory { source, _ in
             let url = source.url
-            let isBroken = url.isFileURL ? SongCacheKey(file: url)?.itemId == song.id
+            let isBroken =
+                url.isFileURL
+                ? SongCacheKey(file: url)?.itemId == song.id
                 : url.deletingLastPathComponent().lastPathComponent == song.id
             if isBroken {
                 openings.withLock { $0.append(url.isFileURL) }
@@ -577,7 +615,8 @@ struct SongCacheResolverTests {
         fixture.resolver.prepare(song, next: nil)
         let source = try await fixture.resolver.source(for: song)
         #expect(!source.isLocalFile)
-        await fixture.files.cache.insert(try WholeSongFixture.write(in: fixture.files.root), for: key, container: "flac")
+        await fixture.files.cache.insert(
+            try WholeSongFixture.write(in: fixture.files.root), for: key, container: "flac")
 
         let discarded = fixture.resolver.discardFailedSource(of: song)
         fixture.resolver.clear()
@@ -594,7 +633,8 @@ struct SongCacheResolverTests {
         await fixture.prepare()
         let playing = songTrack("playing")
         let following = songTrack("ext-provider-following")
-        await fixture.files.cache.insert(try WholeSongFixture.write(in: fixture.files.root), for: fixture.files.key(playing.id), container: "flac")
+        await fixture.files.cache.insert(
+            try WholeSongFixture.write(in: fixture.files.root), for: fixture.files.key(playing.id), container: "flac")
 
         fixture.resolver.prepare(playing, next: following)
         _ = try await fixture.resolver.source(for: playing)
@@ -618,7 +658,8 @@ struct SongCacheResolverTests {
         await fixture.prepare()
         let playing = songTrack("playing")
         let downloaded = songTrack("downloaded")
-        await fixture.files.cache.insert(try WholeSongFixture.write(in: fixture.files.root), for: fixture.files.key(playing.id), container: "flac")
+        await fixture.files.cache.insert(
+            try WholeSongFixture.write(in: fixture.files.root), for: fixture.files.key(playing.id), container: "flac")
         await fixture.downloads.download(downloaded)
         // Switching accounts can hold the queue for a moment, so wait for the transfer itself.
         let id = await fixture.transport.firstStart()
@@ -740,11 +781,16 @@ enum WholeSongFixture {
     static let flac: Data = {
         let url = FileManager.default.temporaryDirectory.appending(path: "whole-song-\(UUID().uuidString).flac")
         defer { try? FileManager.default.removeItem(at: url) }
-        guard let file = try? AVAudioFile(
-            forWriting: url,
-            settings: [AVFormatIDKey: kAudioFormatFLAC, AVSampleRateKey: 44_100, AVNumberOfChannelsKey: 2, AVEncoderBitDepthHintKey: 16],
-            commonFormat: .pcmFormatFloat32, interleaved: false
-        ), let second = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: 44_100) else { return Data() }
+        guard
+            let file = try? AVAudioFile(
+                forWriting: url,
+                settings: [
+                    AVFormatIDKey: kAudioFormatFLAC, AVSampleRateKey: 44_100, AVNumberOfChannelsKey: 2,
+                    AVEncoderBitDepthHintKey: 16,
+                ],
+                commonFormat: .pcmFormatFloat32, interleaved: false
+            ), let second = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: 44_100)
+        else { return Data() }
         second.frameLength = 44_100
         for channel in 0..<2 { second.floatChannelData![channel].initialize(repeating: 0, count: 44_100) }
         for _ in 0..<180 { try? file.write(from: second) }
@@ -774,7 +820,8 @@ struct SongHeadsTests {
         let first = songTrack("first")
         let second = songTrack("second")
         let third = songTrack("third")
-        await fixture.files.cache.insert(try WholeSongFixture.write(in: fixture.files.root), for: fixture.files.key(second.id), container: "flac")
+        await fixture.files.cache.insert(
+            try WholeSongFixture.write(in: fixture.files.root), for: fixture.files.key(second.id), container: "flac")
 
         fixture.resolver.prepare(playing, next: first)
         fixture.resolver.setUpcoming([first, second, third])
@@ -804,10 +851,11 @@ struct SongHeadsTests {
         fixture.resolver.setUpcoming([second, later])
         #expect(fixture.resolver.headKeys.contains(fixture.files.key(first.id)))
         let opened = Mutex<[StreamHead?]>([])
-        let factory = fixture.resolver.sourceFactory(using: PCMSourceFactory { _, _ in
-            opened.withLock { $0.append(StreamCache.currentHead) }
-            throw CancellationError()
-        })
+        let factory = fixture.resolver.sourceFactory(
+            using: PCMSourceFactory { _, _ in
+                opened.withLock { $0.append(StreamCache.currentHead) }
+                throw CancellationError()
+            })
         let source = try await fixture.resolver.source(for: first)
         // The stream takes it as it opens, not when the song is prepared: the engine prepares the next song early.
         #expect(fixture.resolver.headKeys.contains(fixture.files.key(first.id)))
@@ -838,10 +886,11 @@ struct SongHeadsTests {
         fixture.resolver.setUpcoming([next])
         await fixture.resolver.headFetches?.value
         let opened = Mutex<[StreamHead?]>([])
-        let factory = fixture.resolver.sourceFactory(using: PCMSourceFactory { _, _ in
-            opened.withLock { $0.append(StreamCache.currentHead) }
-            throw CancellationError()
-        })
+        let factory = fixture.resolver.sourceFactory(
+            using: PCMSourceFactory { _, _ in
+                opened.withLock { $0.append(StreamCache.currentHead) }
+                throw CancellationError()
+            })
         _ = try? factory.open(source, 0)
         #expect(opened.withLock { $0 } == [fixture.heads.head])
     }
@@ -937,7 +986,8 @@ private final class HeadNetwork: Sendable {
 }
 
 private func songTrack(_ id: String) -> PlayableTrack {
-    PlayableTrack(id: id, title: id, artist: "Artist", album: "Album", albumId: "album", duration: 180, container: "flac")
+    PlayableTrack(
+        id: id, title: id, artist: "Artist", album: "Album", albumId: "album", duration: 180, container: "flac")
 }
 
 /// A song as long as the transcode fixture, which is about six seconds.
@@ -1007,7 +1057,8 @@ private final class SongCacheFixture: Sendable {
     let cache: SongCache
 
     init(limit: SongCacheLimit = .gigabytes2, account: UUID = UUID()) throws {
-        root = FileManager.default.temporaryDirectory.appending(path: "song cache \(UUID().uuidString)", directoryHint: .isDirectory)
+        root = FileManager.default.temporaryDirectory.appending(
+            path: "song cache \(UUID().uuidString)", directoryHint: .isDirectory)
         directory = root.appending(path: "Songs", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         self.account = account
@@ -1167,9 +1218,11 @@ private final class SongCacheResolverFixture {
     init(heads: HeadNetwork = HeadNetwork()) throws {
         self.heads = heads
         database = try AppDatabase.makeInMemory()
-        let account = try database.save(Account(
-            serverId: "server", serverName: "Music", userId: "user", userName: "Listener", addresses: [connection.baseURL]
-        ))
+        let account = try database.save(
+            Account(
+                serverId: "server", serverName: "Music", userId: "user", userName: "Listener",
+                addresses: [connection.baseURL]
+            ))
         try database.setCurrentAccountId(account.id)
         files = try SongCacheFixture(account: account.id)
         network = PrefetchNetwork(files: files)
@@ -1191,11 +1244,13 @@ private final class SongCacheResolverFixture {
     func transcodeFactory() throws -> PCMSourceFactory {
         let directory = files.root.appending(path: "Playback", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        return resolver.sourceFactory(using: PCMSourceFactory { source, startTime in
-            try PCMSourceFactory.openNetworkSource(
-                source, startTime: startTime, configuration: TranscodeFixtureServer.configuration, directory: directory
-            )
-        })
+        return resolver.sourceFactory(
+            using: PCMSourceFactory { source, startTime in
+                try PCMSourceFactory.openNetworkSource(
+                    source, startTime: startTime, configuration: TranscodeFixtureServer.configuration,
+                    directory: directory
+                )
+            })
     }
 
     func playbackFiles() throws -> [URL] {
@@ -1208,8 +1263,7 @@ private final class SongCacheResolverFixture {
     func waitFor(_ condition: () async -> Bool) async -> Bool {
         let deadline = ContinuousClock.now + .seconds(5)
         while await !condition(), ContinuousClock.now < deadline {
-            do { try await Task.sleep(for: .milliseconds(5)) }
-            catch { return false }
+            do { try await Task.sleep(for: .milliseconds(5)) } catch { return false }
         }
         return await condition()
     }
@@ -1222,7 +1276,9 @@ private actor SongCacheDownloadTransport: DownloadTransport {
     private var started: [DownloadTaskID] = []
     private var startWaiters: [CheckedContinuation<DownloadTaskID, Never>] = []
 
-    func setHandler(_ handler: @escaping @Sendable (DownloadTransportEvent) async -> Void) async { self.handler = handler }
+    func setHandler(_ handler: @escaping @Sendable (DownloadTransportEvent) async -> Void) async {
+        self.handler = handler
+    }
     func restore() async -> [DownloadTaskID] { [] }
 
     func start(_ request: URLRequest, id: DownloadTaskID, resumeData: Data?) async {

@@ -1,6 +1,6 @@
-import SongbirdModels
 import Foundation
 import LyricsKit
+import SongbirdModels
 import Testing
 
 struct LinerNotesFactsTests {
@@ -30,7 +30,8 @@ struct LinerNotesFactsTests {
         #expect(facts.items.map(\.label) == ["Length", "Genre", "Released", "Your plays", "Last played", "Added"])
         #expect(facts.items.map(\.value) == ["3:43", "Funk · Pop", "Jun 30, 2017", "70", "Nov 6", "Oct 12, 2026"])
         #expect(facts.credits.map(\.role) == ["Written by", "Produced by"])
-        #expect(facts.credits.map(\.names) == ["Calvin Harris, Pharrell Williams, Katy Perry, Big Sean", "Calvin Harris"])
+        #expect(
+            facts.credits.map(\.names) == ["Calvin Harris, Pharrell Williams, Katy Perry, Big Sean", "Calvin Harris"])
     }
 
     @Test func creditsUseReadableRolesWithoutTheHeaderArtists() throws {
@@ -55,7 +56,8 @@ struct LinerNotesFactsTests {
         lyrics.sourceName = "lrc.red"
         let now = try date(2026, 11, 7)
 
-        let facts = LinerNotesFacts(detail: detail, track: detail.song.track, now: now, calendar: calendar, locale: locale, lyrics: lyrics)
+        let facts = LinerNotesFacts(
+            detail: detail, track: detail.song.track, now: now, calendar: calendar, locale: locale, lyrics: lyrics)
 
         #expect(facts.items.suffix(3).map(\.id) == [.sound, .loudness, .lyrics])
         #expect(facts.items.suffix(3).map(\.value) == ["FLAC 24/44.1", "-7.2 LUFS", "lrc.red · Word-timed"])
@@ -190,7 +192,8 @@ struct LinerNotesFactsTests {
         var detail = makeDetail()
         detail.lastPlayed = try #require(ISO8601DateFormatter().date(from: "2026-01-01T01:00:00Z"))
 
-        let facts = LinerNotesFacts(detail: detail, track: detail.song.track, now: now, calendar: calendar, locale: locale)
+        let facts = LinerNotesFacts(
+            detail: detail, track: detail.song.track, now: now, calendar: calendar, locale: locale)
 
         #expect(facts.items.first { $0.id == .lastPlayed }?.value == "Dec 31, 2025")
     }
@@ -268,6 +271,7 @@ struct LinerNotesFactsTests {
 
     private func makeFacts(_ detail: SongDetail, track: PlayableTrack? = nil) throws -> LinerNotesFacts {
         let now = try date(2026, 11, 7)
-        return LinerNotesFacts(detail: detail, track: track ?? detail.song.track, now: now, calendar: calendar, locale: locale)
+        return LinerNotesFacts(
+            detail: detail, track: track ?? detail.song.track, now: now, calendar: calendar, locale: locale)
     }
 }

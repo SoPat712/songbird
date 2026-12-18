@@ -118,7 +118,8 @@ public final class CastController {
     /// Connects to a device and moves playback to it.
     public func connect(to device: Device) {
         guard connectedDevice?.id != device.id, connectingDevice == nil,
-              let player, let connection = accounts?.currentMusicConnection else { return }
+            let player, let connection = accounts?.currentMusicConnection
+        else { return }
         if session != nil || endingDeviceID != nil {
             pendingDevice = device
             disconnect()
@@ -138,13 +139,17 @@ public final class CastController {
         connectTask = Task { [weak self] in
             guard let self else { return }
             let session = await self.makeSession(device: receiver)
-            guard !Task.isCancelled, self.generation == token else { await session.disconnect(); return }
+            guard !Task.isCancelled, self.generation == token else {
+                await session.disconnect()
+                return
+            }
             self.session = session
             do {
                 try await session.connect()
                 guard !Task.isCancelled, self.generation == token,
-                      self.player?.accountId == self.chosenAccountID,
-                      self.accounts?.currentAccountId == self.chosenAccountID else {
+                    self.player?.accountId == self.chosenAccountID,
+                    self.accounts?.currentAccountId == self.chosenAccountID
+                else {
                     await session.disconnect()
                     return
                 }
@@ -160,8 +165,9 @@ public final class CastController {
                         let state = await current.state
                         guard let self, let target, self.remote === target else { return }
                         guard self.session === current else { return }
-                        if state == .ended { self.sessionEnded() }
-                        else if case .failed = state {
+                        if state == .ended {
+                            self.sessionEnded()
+                        } else if case .failed = state {
                             self.connectionDropped = true
                             target.suspendConnection()
                             if self.applicationActive { self.reconnect() }
@@ -179,7 +185,9 @@ public final class CastController {
                 self.updateDiscovery()
             } catch {
                 guard self.generation == token, !Task.isCancelled else { return }
-                self.publishFailure(for: device, reason: error as? CastError == .authenticationFailed ? .authentication : .speakerUnreachable)
+                self.publishFailure(
+                    for: device,
+                    reason: error as? CastError == .authenticationFailed ? .authentication : .speakerUnreachable)
                 self.finishSession()
             }
         }
@@ -195,7 +203,9 @@ public final class CastController {
             target.onDisconnect?()
             target.stop()
             updateDiscovery()
-        } else { finishSession() }
+        } else {
+            finishSession()
+        }
     }
 
     /// Sets device or group volume, independently of the stream level used by sleep fades.
@@ -228,8 +238,7 @@ public final class CastController {
                 do {
                     _ = try await session.refreshReceiverStatus()
                     if self.session === session { self.resumeDeadline = nil }
-                }
-                catch {
+                } catch {
                     guard self.session === session else { return }
                     self.connectionDropped = true
                     self.remote?.suspendConnection()
@@ -264,8 +273,9 @@ public final class CastController {
             if shouldRun {
                 guard self?.discoveryRunning == true else { return }
                 await discovery.start()
+            } else {
+                await discovery.stop()
             }
-            else { await discovery.stop() }
         }
     }
 
@@ -309,7 +319,8 @@ public final class CastController {
 
     private func reconnect() {
         guard !reconnecting, connectionDropped, let old = session,
-              let receiver = selectedReceiver, let device = connectedDevice else { return }
+            let receiver = selectedReceiver, let device = connectedDevice
+        else { return }
         reconnecting = true
         stateTask?.cancel()
         receiverTask?.cancel()
@@ -323,16 +334,21 @@ public final class CastController {
             // Give Bonjour a chance to resolve a group's current leader before the single retry.
             for _ in 0..<10 {
                 if self.resolvedDevices.contains(where: { $0.id == device.id }) { break }
-                do { try await Task.sleep(for: .milliseconds(100)) }
-                catch { return }
+                do { try await Task.sleep(for: .milliseconds(100)) } catch { return }
             }
             let endpoint = self.resolvedDevices.first { $0.id == device.id } ?? receiver
             let replacement = await self.makeSession(device: endpoint, senderID: old.senderID)
-            guard !Task.isCancelled, self.generation == token else { await replacement.disconnect(); return }
+            guard !Task.isCancelled, self.generation == token else {
+                await replacement.disconnect()
+                return
+            }
             self.session = replacement
             do {
                 try await Self.connectForResume(replacement, deadline: deadline)
-                guard !Task.isCancelled, self.generation == token else { await replacement.disconnect(); return }
+                guard !Task.isCancelled, self.generation == token else {
+                    await replacement.disconnect()
+                    return
+                }
                 let status = await replacement.mediaStatus
                 guard let status, self.remote?.canResume(status) == true else {
                     self.sessionEnded()
@@ -367,8 +383,10 @@ public final class CastController {
                 throw CastError.timedOut
             }
             defer { group.cancelAll() }
-            do { try await group.next() }
-            catch { await session.disconnect(); throw error }
+            do { try await group.next() } catch {
+                await session.disconnect()
+                throw error
+            }
         }
     }
 
@@ -421,14 +439,20 @@ public final class CastController {
     }
 
     private func publishFailure(for device: Device, reason: FailureReason = .serverUnreachable) {
-        let message = switch reason {
-        case .serverUnreachable:
-            String(localized: "\(device.name) couldn't reach your server. Cast works on your home network or with a public HTTPS server address.")
-        case .speakerUnreachable:
-            String(localized: "Couldn't connect to \(device.name). Make sure it's on and on the same Wi-Fi as this device.")
-        case .authentication:
-            String(localized: "\(device.name) couldn't prove it's a genuine Google Cast device.")
-        }
+        let message =
+            switch reason {
+            case .serverUnreachable:
+                String(
+                    localized:
+                        "\(device.name) couldn't reach your server. Cast works on your home network or with a public HTTPS server address."
+                )
+            case .speakerUnreachable:
+                String(
+                    localized:
+                        "Couldn't connect to \(device.name). Make sure it's on and on the same Wi-Fi as this device.")
+            case .authentication:
+                String(localized: "\(device.name) couldn't prove it's a genuine Google Cast device.")
+            }
         failure = Failure(title: String(localized: "Couldn't play on \(device.name)"), message: message)
     }
 
@@ -442,6 +466,7 @@ public final class CastController {
     }
 
     private static func description(_ device: CastDevice) -> Device {
-        Device(id: device.id, name: device.name, model: device.model.isEmpty ? nil : device.model, isGroup: device.isGroup)
+        Device(
+            id: device.id, name: device.name, model: device.model.isEmpty ? nil : device.model, isGroup: device.isGroup)
     }
 }

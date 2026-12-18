@@ -1,10 +1,11 @@
-import AudioToolbox
 import AVFAudio
+import AudioToolbox
+import Foundation
+import Synchronization
+
 #if DEBUG
 import SongbirdModels
 #endif
-import Foundation
-import Synchronization
 
 // The decoding thread owns the threadDictionary binding; `state` guards data shared with URLSession.
 private final class ProgressiveOffsetMemory: Sendable {
@@ -136,7 +137,8 @@ final class ProgressiveStream: NSObject, @unchecked Sendable, StreamNetworkChang
 
     static func shared(for url: URL) -> ProgressiveStream? {
         guard let entry = Thread.current.threadDictionary[sharedKey] as? SharedDownload, entry.url == url,
-              let stream = entry.stream, stream.isOpen else { return nil }
+            let stream = entry.stream, stream.isOpen
+        else { return nil }
         return stream
     }
 
@@ -153,7 +155,8 @@ final class ProgressiveStream: NSObject, @unchecked Sendable, StreamNetworkChang
     // An interrupted initializer has no reader to keep the download alive until its replacement opens.
     static func keepForReopening(_ stream: ProgressiveStream, for url: URL) {
         guard let entry = Thread.current.threadDictionary[sharedKey] as? SharedDownload, entry.url == url,
-              entry.stream === stream, entry.interruptedOpening == nil, stream.isOpen else { return }
+            entry.stream === stream, entry.interruptedOpening == nil, stream.isOpen
+        else { return }
         entry.interruptedOpening = (stream, stream.attach())
     }
 
@@ -284,7 +287,8 @@ final class ProgressiveStream: NSObject, @unchecked Sendable, StreamNetworkChang
         default: typeHint = 0
         }
         // The extension lets Core Audio identify a finished file in the song cache.
-        let name = String(container.lowercased().unicodeScalars.filter { $0.isASCII && CharacterSet.alphanumerics.contains($0) })
+        let name = String(
+            container.lowercased().unicodeScalars.filter { $0.isASCII && CharacterSet.alphanumerics.contains($0) })
         fileExtension = name.isEmpty ? "audio" : name
         super.init()
         clock.observeAdvances? { [weak self] in
@@ -402,7 +406,9 @@ final class ProgressiveStream: NSObject, @unchecked Sendable, StreamNetworkChang
             cache?.cancel()
             // A decoder reopened on a running download continues it from its own position.
             let frame = (time * outputFormat.sampleRate).rounded()
-            guard time >= 0, frame.isFinite, frame < Double(AVAudioFramePosition.max) else { throw Failure.invalidPosition }
+            guard time >= 0, frame.isFinite, frame < Double(AVAudioFramePosition.max) else {
+                throw Failure.invalidPosition
+            }
             try seekLocked(to: AVAudioFramePosition(frame), lease: lease)
             return
         }
@@ -458,7 +464,7 @@ final class ProgressiveStream: NSObject, @unchecked Sendable, StreamNetworkChang
         defer { activeReaders -= 1 }
         try checkLease(lease)
         guard let outputFormat,
-              let output = AVAudioPCMBuffer(pcmFormat: outputFormat, frameCapacity: maxFrames)
+            let output = AVAudioPCMBuffer(pcmFormat: outputFormat, frameCapacity: maxFrames)
         else { throw Failure.property(kAudioFormatUnsupportedDataFormatError) }
         var count = 0
         var readGeneration = generation
@@ -528,7 +534,8 @@ final class ProgressiveStream: NSObject, @unchecked Sendable, StreamNetworkChang
     /// than a new transcode starts, and keeps the song in one piece for the song cache.
     private func waitForDownload(to frame: AVAudioFramePosition, lease: UInt64) throws -> (spare: Bool, piece: Int)? {
         guard let outputFormat, let index = pieces.indices.last, isDownloading, !downloadEnded, !reconnectPending,
-              let end = pieces[index].endFrame, frame >= end, let startedAt = responseStartedAt else { return nil }
+            let end = pieces[index].endFrame, frame >= end, let startedAt = responseStartedAt
+        else { return nil }
         let started = clock.now()
         let elapsed = started - startedAt
         let received = Double(pieces[index].encodedFrames)
@@ -552,7 +559,8 @@ final class ProgressiveStream: NSObject, @unchecked Sendable, StreamNetworkChang
 
     /// Seeks inside the stored packets: no request, and the download carries on.
     private func playStored(from frame: AVAudioFramePosition, in piece: Int, fromSpare: Bool) {
-        StreamDiagnostics.recordStoredSeek(songID: songID, position: outputFormat.map { Double(frame) / $0.sampleRate } ?? 0)
+        StreamDiagnostics.recordStoredSeek(
+            songID: songID, position: outputFormat.map { Double(frame) / $0.sampleRate } ?? 0)
         chunks.removeAll()
         chunkHead = 0
         bufferedFrames = 0
@@ -587,12 +595,15 @@ final class ProgressiveStream: NSObject, @unchecked Sendable, StreamNetworkChang
     /// Jellyfin's own apps use a new id for every conversion. The play's reports keep the play's own id.
     static func nameConversion(in query: inout [URLQueryItem], startTicks: Int64) {
         guard let index = query.firstIndex(where: { $0.name.caseInsensitiveCompare("playSessionId") == .orderedSame }),
-              let play = query[index].value, !play.isEmpty else { return }
+            let play = query[index].value, !play.isEmpty
+        else { return }
         let bitrate = query.first { $0.name.caseInsensitiveCompare("audioBitRate") == .orderedSame }?.value ?? ""
         query[index].value = "\(play)-\(startTicks)-\(bitrate)"
     }
 
-    private func request(at time: TimeInterval, frame: AVAudioFramePosition?, kind: RequestKind, reason: String = "request") throws {
+    private func request(
+        at time: TimeInterval, frame: AVAudioFramePosition?, kind: RequestKind, reason: String = "request"
+    ) throws {
         let ticks = time * 10_000_000
         guard time >= 0, time.isFinite, ticks < Double(Int.max), timeout > 0, timeout.isFinite else {
             throw Failure.invalidPosition
@@ -624,7 +635,8 @@ final class ProgressiveStream: NSObject, @unchecked Sendable, StreamNetworkChang
         try validateURL(updatedURL)
         let next = session.dataTask(with: request)
         task = next
-        StreamDiagnostics.recordRequest(songID: songID, route: "transcode", offset: requestTicks, attempt: requestCount, reason: reason)
+        StreamDiagnostics.recordRequest(
+            songID: songID, route: "transcode", offset: requestTicks, attempt: requestCount, reason: reason)
         if ignoresStartTime && time > 0 {
             StreamDiagnostics.recordOffsetFallback(songID: songID, position: time, reason: "remembered")
         }
@@ -676,9 +688,10 @@ final class ProgressiveStream: NSObject, @unchecked Sendable, StreamNetworkChang
             generation &+= 1
         }
         let runs = store?.runs.count ?? 0
-        pieces.append(Piece(
-            time: time, frame: frame, discards: ignoresStartTime && time > 0, firstRun: runs, endRun: runs
-        ))
+        pieces.append(
+            Piece(
+                time: time, frame: frame, discards: ignoresStartTime && time > 0, firstRun: runs, endRun: runs
+            ))
         // Until the stretch's first packet, the bytes are kept to find where the header ends.
         headerBytes = keepsDownload && runs == 0 ? Data() : nil
         downloadEnded = false
@@ -693,7 +706,8 @@ final class ProgressiveStream: NSObject, @unchecked Sendable, StreamNetworkChang
         let status = AudioFileStreamOpen(
             Unmanaged.passUnretained(self).toOpaque(),
             { client, stream, property, _ in
-                Unmanaged<ProgressiveStream>.fromOpaque(client).takeUnretainedValue().receive(property: property, from: stream)
+                Unmanaged<ProgressiveStream>.fromOpaque(client).takeUnretainedValue().receive(
+                    property: property, from: stream)
             },
             { client, byteCount, packetCount, data, descriptions in
                 Unmanaged<ProgressiveStream>.fromOpaque(client).takeUnretainedValue().receive(
@@ -714,7 +728,8 @@ final class ProgressiveStream: NSObject, @unchecked Sendable, StreamNetworkChang
 
     /// Starts a new stretch of the song, in a new file so a finished one handed to the cache never changes.
     private func startStretch() throws {
-        let file = keepsDownload
+        let file =
+            keepsDownload
             ? directory.appending(path: "transcode-\(UUID().uuidString).\(fileExtension)") : nil
         let next = try ProgressivePacketStore(file: file)
         close(store)
@@ -984,7 +999,8 @@ final class ProgressiveStream: NSObject, @unchecked Sendable, StreamNetworkChang
     }
 
     private func log(event: String, reason: String, position: TimeInterval? = nil) {
-        let position = position ?? outputFormat.map { Double(nextFrame + AVAudioFramePosition(bufferedFrames)) / $0.sampleRate }
+        let position =
+            position ?? outputFormat.map { Double(nextFrame + AVAudioFramePosition(bufferedFrames)) / $0.sampleRate }
             ?? pieces.last?.time ?? 0
         StreamDiagnostics.record(
             songID: songID, route: "transcode", event: event, bytes: receivedBytes,
@@ -993,7 +1009,9 @@ final class ProgressiveStream: NSObject, @unchecked Sendable, StreamNetworkChang
         )
     }
 
-    private func scheduleReconnect(error: Failure, reason: String, kind: RequestKind = .reconnect, immediately: Bool = false) {
+    private func scheduleReconnect(
+        error: Failure, reason: String, kind: RequestKind = .reconnect, immediately: Bool = false
+    ) {
         guard failure == nil, !reconnectPending else { return }
         if !hasAudio, clock.now() >= openingDeadline {
             recordStartupRetry(reason: reason, decision: "startup-timeout")
@@ -1012,7 +1030,8 @@ final class ProgressiveStream: NSObject, @unchecked Sendable, StreamNetworkChang
         } else if let delay = reconnectPolicy.nextDelay() {
             backoff = delay
         } else if kind == .reconnect, let outputFormat, let frame,
-                  decodesSpare || Double(frame - nextFrame) > 10 * outputFormat.sampleRate {
+            decodesSpare || Double(frame - nextFrame) > 10 * outputFormat.sampleRate
+        {
             // While the file still holds a good part of the song, or playback reads the stretch beside
             // the lead-in, keep trying for the rest.
             backoff = reconnectPolicy.delays.last ?? 1
@@ -1031,8 +1050,7 @@ final class ProgressiveStream: NSObject, @unchecked Sendable, StreamNetworkChang
         let work = DispatchWorkItem { [weak self] in
             self?.reconnect(at: time, frame: frame, id: id, reason: reason, kind: kind)
         }
-        if immediately { reconnectQueue.async(execute: work) }
-        else { clock.schedule(backoff, reconnectQueue, work) }
+        if immediately { reconnectQueue.async(execute: work) } else { clock.schedule(backoff, reconnectQueue, work) }
         condition.broadcast()
     }
 
@@ -1069,8 +1087,9 @@ final class ProgressiveStream: NSObject, @unchecked Sendable, StreamNetworkChang
             return
         }
         log(event: "reconnect", reason: reason, position: time)
-        do { try request(at: time, frame: outputFormat == nil ? nil : frame, kind: kind, reason: reason) }
-        catch { terminalFailure((error as? Failure) ?? .network("Could not reopen the stream"), reason: "reset") }
+        do { try request(at: time, frame: outputFormat == nil ? nil : frame, kind: kind, reason: reason) } catch {
+            terminalFailure((error as? Failure) ?? .network("Could not reopen the stream"), reason: "reset")
+        }
     }
 
     private func startWatchdog() {
@@ -1099,7 +1118,8 @@ final class ProgressiveStream: NSObject, @unchecked Sendable, StreamNetworkChang
             self.condition.lock()
             defer { self.condition.unlock() }
             guard self.failure == nil, self.isDownloading, !self.downloadEnded,
-                  self.clock.now() - self.lastDataAt >= 0.75 else { return }
+                self.clock.now() - self.lastDataAt >= 0.75
+            else { return }
             if let feed = self.feed {
                 // The cache owns the adopted response and can resume at its exact byte offset.
                 feed.cache.networkDidChange()
@@ -1146,7 +1166,8 @@ final class ProgressiveStream: NSObject, @unchecked Sendable, StreamNetworkChang
             return nil
         }
         if !reportedFile, headerPiece == index, pieces[index].firstRun == 0, pieces[index].origin == 0,
-           let file = store?.file {
+            let file = store?.file
+        {
             reportedFile = true
             reportedEnd = true
             handingOver = file
@@ -1167,8 +1188,9 @@ final class ProgressiveStream: NSObject, @unchecked Sendable, StreamNetworkChang
     /// plays on, so seeks back play from the phone. Never two downloads at once: this one
     /// starts only after that stretch is whole.
     private func startLeadIn() {
-        do { try request(at: 0, frame: 0, kind: .leadIn) }
-        catch { terminalFailure((error as? Failure) ?? .network("Could not open the lead-in"), reason: "reset") }
+        do { try request(at: 0, frame: 0, kind: .leadIn) } catch {
+            terminalFailure((error as? Failure) ?? .network("Could not open the lead-in"), reason: "reset")
+        }
     }
 
     /// Downloads a second beyond the join so decoding has real trailing packets instead of
@@ -1212,17 +1234,24 @@ final class ProgressiveStream: NSObject, @unchecked Sendable, StreamNetworkChang
         var size = UInt32(MemoryLayout<AudioStreamBasicDescription>.size)
         let status = AudioFileStreamGetProperty(stream, kAudioFileStreamProperty_DataFormat, &size, &description)
         if status == kAudioFileStreamError_DataUnavailable { return }
-        guard status == noErr else { fail(.property(status)); return }
+        guard status == noErr else {
+            fail(.property(status))
+            return
+        }
         guard description.mSampleRate > 0, description.mSampleRate.isFinite,
-              description.mChannelsPerFrame > 0, description.mFormatID != kAudioFormatLinearPCM,
-              let input = AVAudioFormat(streamDescription: &description),
-              let output = AVAudioFormat(
+            description.mChannelsPerFrame > 0, description.mFormatID != kAudioFormatLinearPCM,
+            let input = AVAudioFormat(streamDescription: &description),
+            let output = AVAudioFormat(
                 commonFormat: .pcmFormatFloat32, sampleRate: description.mSampleRate,
                 channels: description.mChannelsPerFrame, interleaved: false
-              )
-        else { fail(.property(kAudioFormatUnsupportedDataFormatError)); return }
+            )
+        else {
+            fail(.property(kAudioFormatUnsupportedDataFormatError))
+            return
+        }
         if let outputFormat,
-           outputFormat.sampleRate != output.sampleRate || outputFormat.channelCount != output.channelCount {
+            outputFormat.sampleRate != output.sampleRate || outputFormat.channelCount != output.channelCount
+        {
             fail(.property(kAudioFormatUnsupportedDataFormatError))
             return
         }
@@ -1232,7 +1261,10 @@ final class ProgressiveStream: NSObject, @unchecked Sendable, StreamNetworkChang
             return
         }
         let frame = (pieces[index].time * output.sampleRate).rounded()
-        guard frame.isFinite, frame < Double(AVAudioFramePosition.max) else { fail(.invalidPosition); return }
+        guard frame.isFinite, frame < Double(AVAudioFramePosition.max) else {
+            fail(.invalidPosition)
+            return
+        }
         if outputFormat == nil {
             outputFormat = output
             bufferLimit = max(remainderFrames + 8192, Int(capacity))
@@ -1252,7 +1284,8 @@ final class ProgressiveStream: NSObject, @unchecked Sendable, StreamNetworkChang
         guard let index = pieces.indices.last else { return }
         var size: UInt32 = 0
         guard AudioFileStreamGetPropertyInfo(stream, kAudioFileStreamProperty_MagicCookieData, &size, nil) == noErr,
-              size > 0 else { return }
+            size > 0
+        else { return }
         var cookie = Data(count: Int(size))
         let status = cookie.withUnsafeMutableBytes {
             AudioFileStreamGetProperty(stream, kAudioFileStreamProperty_MagicCookieData, &size, $0.baseAddress!)
@@ -1266,7 +1299,8 @@ final class ProgressiveStream: NSObject, @unchecked Sendable, StreamNetworkChang
         var table = AudioFilePacketTableInfo()
         var size = UInt32(MemoryLayout<AudioFilePacketTableInfo>.size)
         guard AudioFileStreamGetProperty(stream, kAudioFileStreamProperty_PacketTableInfo, &size, &table) == noErr,
-              table.mPrimingFrames >= 0, table.mRemainderFrames >= 0 else { return }
+            table.mPrimingFrames >= 0, table.mRemainderFrames >= 0
+        else { return }
         pieces[index].hasPacketTable = true
         pieces[index].primingFrames = Int(table.mPrimingFrames)
         pieces[index].remainderFrames = Int(table.mRemainderFrames)
@@ -1282,7 +1316,10 @@ final class ProgressiveStream: NSObject, @unchecked Sendable, StreamNetworkChang
         descriptions: UnsafeMutablePointer<AudioStreamPacketDescription>?
     ) {
         guard failure == nil, packetCount > 0, let piece = pieces.indices.last, let store else { return }
-        guard let inputFormat = pieces[piece].inputFormat else { fail(.property(kAudioFormatUnsupportedDataFormatError)); return }
+        guard let inputFormat = pieces[piece].inputFormat else {
+            fail(.property(kAudioFormatUnsupportedDataFormatError))
+            return
+        }
         let count = Int(packetCount)
         let constantSize = Int(inputFormat.streamDescription.pointee.mBytesPerPacket)
         let framesPerPacket = AVAudioFramePosition(inputFormat.streamDescription.pointee.mFramesPerPacket)
@@ -1292,15 +1329,21 @@ final class ProgressiveStream: NSObject, @unchecked Sendable, StreamNetworkChang
             for index in 0..<count {
                 let packet = descriptions[index]
                 guard packet.mStartOffset >= 0, packet.mStartOffset <= Int64(byteCount),
-                      packet.mDataByteSize > 0,
-                      Int64(packet.mDataByteSize) <= Int64(byteCount) - packet.mStartOffset else {
+                    packet.mDataByteSize > 0,
+                    Int64(packet.mDataByteSize) <= Int64(byteCount) - packet.mStartOffset
+                else {
                     fail(.parse(kAudioFileStreamError_InvalidPacketOffset))
                     return
                 }
                 maximumSize = max(maximumSize, Int(packet.mDataByteSize))
-                let packetFrames = packet.mVariableFramesInPacket > 0 ? AVAudioFramePosition(packet.mVariableFramesInPacket) : framesPerPacket
+                let packetFrames =
+                    packet.mVariableFramesInPacket > 0
+                    ? AVAudioFramePosition(packet.mVariableFramesInPacket) : framesPerPacket
                 let sum = frames.addingReportingOverflow(packetFrames)
-                guard packetFrames > 0, !sum.overflow else { fail(.parse(kAudioFileStreamError_InvalidPacketOffset)); return }
+                guard packetFrames > 0, !sum.overflow else {
+                    fail(.parse(kAudioFileStreamError_InvalidPacketOffset))
+                    return
+                }
                 frames = sum.partialValue
             }
         } else if constantSize == 0 || count != Int(byteCount) / constantSize || Int(byteCount) % constantSize != 0 {
@@ -1308,7 +1351,10 @@ final class ProgressiveStream: NSObject, @unchecked Sendable, StreamNetworkChang
             return
         } else {
             let product = framesPerPacket.multipliedReportingOverflow(by: AVAudioFramePosition(count))
-            guard !product.overflow else { fail(.parse(kAudioFileStreamError_InvalidPacketOffset)); return }
+            guard !product.overflow else {
+                fail(.parse(kAudioFileStreamError_InvalidPacketOffset))
+                return
+            }
             frames = product.partialValue
         }
         // Positions in the song come from counting packets, so each must say how long it is.
@@ -1317,19 +1363,27 @@ final class ProgressiveStream: NSObject, @unchecked Sendable, StreamNetworkChang
             return
         }
         let encodedFrames = pieces[piece].encodedFrames.addingReportingOverflow(frames)
-        guard !encodedFrames.overflow else { fail(.parse(kAudioFileStreamError_InvalidPacketOffset)); return }
-        let buffer = AVAudioCompressedBuffer(format: inputFormat, packetCapacity: packetCount, maximumPacketSize: maximumSize)
+        guard !encodedFrames.overflow else {
+            fail(.parse(kAudioFileStreamError_InvalidPacketOffset))
+            return
+        }
+        let buffer = AVAudioCompressedBuffer(
+            format: inputFormat, packetCapacity: packetCount, maximumPacketSize: maximumSize)
         guard packetCount <= buffer.packetCapacity, count * maximumSize <= Int(buffer.byteCapacity) else {
             decodeFailed(.decode("The audio exceeds its packet buffer"))
             return
         }
         var offset = 0
         for index in 0..<count {
-            var packet = descriptions?[index] ?? AudioStreamPacketDescription(
-                mStartOffset: Int64(index * constantSize), mVariableFramesInPacket: 0, mDataByteSize: UInt32(constantSize)
-            )
+            var packet =
+                descriptions?[index]
+                ?? AudioStreamPacketDescription(
+                    mStartOffset: Int64(index * constantSize), mVariableFramesInPacket: 0,
+                    mDataByteSize: UInt32(constantSize)
+                )
             let size = Int(packet.mDataByteSize)
-            buffer.data.advanced(by: offset).copyMemory(from: data.advanced(by: Int(packet.mStartOffset)), byteCount: size)
+            buffer.data.advanced(by: offset).copyMemory(
+                from: data.advanced(by: Int(packet.mStartOffset)), byteCount: size)
             packet.mStartOffset = Int64(offset)
             buffer.packetDescriptions?[index] = packet
             offset += size
@@ -1340,7 +1394,8 @@ final class ProgressiveStream: NSObject, @unchecked Sendable, StreamNetworkChang
             if let header = headerBytes {
                 // The stretch's first packet shows where the response's own header ends.
                 headerBytes = nil
-                let first = Data(bytes: buffer.data, count: Int(buffer.packetDescriptions?[0].mDataByteSize ?? UInt32(constantSize)))
+                let first = Data(
+                    bytes: buffer.data, count: Int(buffer.packetDescriptions?[0].mDataByteSize ?? UInt32(constantSize)))
                 if let range = header.range(of: first) {
                     try store.writeHeader(header[..<range.lowerBound])
                     headerPiece = piece
@@ -1428,7 +1483,8 @@ final class ProgressiveStream: NSObject, @unchecked Sendable, StreamNetworkChang
                     self.condition.lock()
                     defer { self.condition.unlock() }
                     guard self.failure == nil, self.converter === converter, self.decodedStore === store,
-                          self.decodePiece == pieceIndex else {
+                        self.decodePiece == pieceIndex
+                    else {
                         inputStatus.pointee = .noDataNow
                         return nil
                     }
@@ -1615,14 +1671,18 @@ extension ProgressiveStream: URLSessionDataDelegate {
     ) {
         condition.lock()
         defer { condition.unlock() }
-        guard redirected === task, failure == nil else { completionHandler(nil); return }
+        guard redirected === task, failure == nil else {
+            completionHandler(nil)
+            return
+        }
         do {
             guard let url = request.url else { throw URLError(.badURL) }
             try validateURL(url)
             // A redirect that leaves the server's host goes on without the account's headers.
-            completionHandler(RedirectHeaders.request(
-                request, from: redirected.originalRequest?.url ?? self.url, withholding: headers.keys
-            ))
+            completionHandler(
+                RedirectHeaders.request(
+                    request, from: redirected.originalRequest?.url ?? self.url, withholding: headers.keys
+                ))
         } catch {
             terminalFailure(.network(error.localizedDescription), reason: "reset")
             completionHandler(nil)
@@ -1637,7 +1697,10 @@ extension ProgressiveStream: URLSessionDataDelegate {
     ) {
         condition.lock()
         defer { condition.unlock() }
-        guard dataTask === task, failure == nil else { completionHandler(.cancel); return }
+        guard dataTask === task, failure == nil else {
+            completionHandler(.cancel)
+            return
+        }
         do {
             guard let url = response.url else { throw URLError(.badURL) }
             try validateURL(url)
@@ -1674,11 +1737,14 @@ extension ProgressiveStream: URLSessionDataDelegate {
         // Chunked transcodes have no fixed length. A byte-addressable response, or the
         // same length as the earlier response from zero, is the original file again.
         if http.statusCode == 200, let index = pieces.indices.last,
-           http.value(forHTTPHeaderField: "Transfer-Encoding")?.lowercased().contains("chunked") != true,
-           let value = http.value(forHTTPHeaderField: "Content-Length"),
-           let length = Int64(value), length > 0 {
-            let acceptsRanges = http.value(forHTTPHeaderField: "Accept-Ranges")?
-                .lowercased().split(separator: ",").contains { $0.trimmingCharacters(in: .whitespaces) == "bytes" } == true
+            http.value(forHTTPHeaderField: "Transfer-Encoding")?.lowercased().contains("chunked") != true,
+            let value = http.value(forHTTPHeaderField: "Content-Length"),
+            let length = Int64(value), length > 0
+        {
+            let acceptsRanges =
+                http.value(forHTTPHeaderField: "Accept-Ranges")?
+                .lowercased().split(separator: ",").contains { $0.trimmingCharacters(in: .whitespaces) == "bytes" }
+                == true
             let time = pieces[index].time
             if time > 0, !pieces[index].discards, acceptsRanges || fullFileLength == length {
                 ignoresStartTime = true
@@ -1693,7 +1759,8 @@ extension ProgressiveStream: URLSessionDataDelegate {
         // A declared size (decoded bytes only arrive as sent) tells when the response is over.
         let encoding = http.value(forHTTPHeaderField: "Content-Encoding")?.lowercased()
         if http.expectedContentLength > 0, encoding == nil || encoding == "identity",
-           http.value(forHTTPHeaderField: "Transfer-Encoding")?.lowercased().contains("chunked") != true {
+            http.value(forHTTPHeaderField: "Transfer-Encoding")?.lowercased().contains("chunked") != true
+        {
             responseLength = http.expectedContentLength
         }
         completionHandler(.allow)

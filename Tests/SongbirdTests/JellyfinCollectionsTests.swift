@@ -1,9 +1,9 @@
-import SongbirdModels
 import Foundation
 import HTTPTypes
 import JellyfinAPI
 import OpenAPIRuntime
 import ServerKit
+import SongbirdModels
 import Testing
 
 struct JellyfinCollectionsTests {
@@ -20,10 +20,13 @@ struct JellyfinCollectionsTests {
     @Test func artistAvatarLoadsOnlyTheHeaderForALargeCatalog() async throws {
         let transport = JellyfinCollectionsTransport { _, operationID in
             #expect(operationID == "GetItem")
-            return .json(#"{"Id":"artist-1","Name":"Juno Reyes","AlbumCount":100,"SongCount":2000,"ImageTags":{"Primary":"portrait"}}"#)
+            return .json(
+                #"{"Id":"artist-1","Name":"Juno Reyes","AlbumCount":100,"SongCount":2000,"ImageTags":{"Primary":"portrait"}}"#
+            )
         }
 
-        let artist = try await JellyfinLibrary(connection: connection(), transport: transport).artistSummary(id: "artist-1")
+        let artist = try await JellyfinLibrary(connection: connection(), transport: transport).artistSummary(
+            id: "artist-1")
 
         #expect(artist.name == "Juno Reyes")
         #expect(artist.albumCount == 100)
@@ -41,7 +44,8 @@ struct JellyfinCollectionsTests {
 
     @Test func largeLibraryStartsWithOnePageAndKeepsTheTotalForContinuation() async throws {
         let transport = JellyfinCollectionsTransport { _, _ in
-            .json(#"{"Items":[{"Id":"first","Name":"First"},{"Id":"second","Name":"Second"}],"TotalRecordCount":60000}"#)
+            .json(
+                #"{"Items":[{"Id":"first","Name":"First"},{"Id":"second","Name":"Second"}],"TotalRecordCount":60000}"#)
         }
 
         let page = try await JellyfinLibrary(connection: connection(), transport: transport)
@@ -58,9 +62,11 @@ struct JellyfinCollectionsTests {
 
     @Test func largePlaylistPlaybackAndArtworkLoadOnlyTheFirstEntryPage() async throws {
         let transport = JellyfinCollectionsTransport { _, operationID in
-            .json(operationID == "GetItem"
-                ? #"{"Id":"playlist-1","Name":"Roads","ChildCount":0}"#
-                : #"{"Items":[{"Id":"song","PlaylistItemId":"entry-a","ImageTags":{"Primary":"cover-a"}},{"Id":"song","PlaylistItemId":"entry-b","ImageTags":{"Primary":"cover-b"}}],"TotalRecordCount":5000}"#)
+            .json(
+                operationID == "GetItem"
+                    ? #"{"Id":"playlist-1","Name":"Roads","ChildCount":0}"#
+                    : #"{"Items":[{"Id":"song","PlaylistItemId":"entry-a","ImageTags":{"Primary":"cover-a"}},{"Id":"song","PlaylistItemId":"entry-b","ImageTags":{"Primary":"cover-b"}}],"TotalRecordCount":5000}"#
+            )
         }
 
         let detail = try await JellyfinLibrary(connection: connection(), transport: transport)
@@ -80,9 +86,12 @@ struct JellyfinCollectionsTests {
     @Test(arguments: ArtistSort.allCases)
     func artistsSendSortAndMapOptionalCounts(sort: ArtistSort) async throws {
         let transport = JellyfinCollectionsTransport { _, _ in
-            .json(#"{"Items":[{"Id":"artist-1","Name":"Juno Reyes","AlbumCount":3,"ChildCount":8,"SongCount":27,"ImageTags":{"Primary":"artist-cover"}},{"Id":"artist-2","Name":"Ada Mirren","ChildCount":4},{"Id":"artist-3","Name":"No Counts"}],"TotalRecordCount":93}"#)
+            .json(
+                #"{"Items":[{"Id":"artist-1","Name":"Juno Reyes","AlbumCount":3,"ChildCount":8,"SongCount":27,"ImageTags":{"Primary":"artist-cover"}},{"Id":"artist-2","Name":"Ada Mirren","ChildCount":4},{"Id":"artist-3","Name":"No Counts"}],"TotalRecordCount":93}"#
+            )
         }
-        let result = try await JellyfinLibrary(connection: connection(), transport: transport).artists(sort: sort, startIndex: 10, limit: 25)
+        let result = try await JellyfinLibrary(connection: connection(), transport: transport).artists(
+            sort: sort, startIndex: 10, limit: 25)
         #expect(result.total == 93)
         #expect(result.artists.map(\.name) == ["Juno Reyes", "Ada Mirren", "No Counts"])
         let artist = try #require(result.artists.first)
@@ -117,7 +126,9 @@ struct JellyfinCollectionsTests {
         let transport = JellyfinCollectionsTransport { request, operationID in
             if operationID == "GetItem" {
                 let genres = hasArtistGenres ? #", "Genres":["Indie Folk"]"# : ""
-                return .json(#"{"Id":"artist-1","Name":"Juno Reyes","AlbumCount":3,"SongCount":12,"UserData":{"IsFavorite":true}"# + genres + "}")
+                return .json(
+                    #"{"Id":"artist-1","Name":"Juno Reyes","AlbumCount":3,"SongCount":12,"UserData":{"IsFavorite":true}"#
+                        + genres + "}")
             }
             let query = try collectionQuery(request)
             if query["includeItemTypes"] == ["MusicAlbum"] {
@@ -136,10 +147,11 @@ struct JellyfinCollectionsTests {
         #expect(detail.latestRelease?.id == "new")
         #expect(detail.latestRelease?.year == 2026)
         #expect(detail.latestRelease?.artworkURL?.path == "/jellyfin/Items/new/Images/Primary")
-        #expect(detail.topSongs.map(\.id) == [
-            "most", "rated", "new-first", "new-second", "new-disc", "old-tie",
-            "unplayed-rated", "unplayed-new1", "unplayed-new2", "unplayed-old",
-        ])
+        #expect(
+            detail.topSongs.map(\.id) == [
+                "most", "rated", "new-first", "new-second", "new-disc", "old-tie",
+                "unplayed-rated", "unplayed-new1", "unplayed-new2", "unplayed-old",
+            ])
         #expect(detail.topSongs.first?.playCount == 20)
         #expect(detail.topSongs.first?.isFavorite == true)
         #expect(detail.topSongs.first?.track.artistId == "artist-1")
@@ -151,7 +163,8 @@ struct JellyfinCollectionsTests {
         }
         let item = try #require(requests.first { $0.operationID == "GetItem" })
         #expect(try collectionPath(item.request) == "/Items/artist-1")
-        let albums = try #require(requests.first { (try? collectionQuery($0.request)["albumArtistIds"]) == ["artist-1"] })
+        let albums = try #require(
+            requests.first { (try? collectionQuery($0.request)["albumArtistIds"]) == ["artist-1"] })
         #expect(try collectionPath(albums.request) == "/Items")
         let albumQuery = try collectionQuery(albums.request)
         #expect(albumQuery["includeItemTypes"] == ["MusicAlbum"])
@@ -174,13 +187,15 @@ struct JellyfinCollectionsTests {
             let query = try collectionQuery(request)
             let secondPage = query["startIndex"] == ["1"]
             if query["includeItemTypes"] == ["MusicAlbum"] {
-                return .json(secondPage
-                    ? #"{"Items":[{"Id":"old","Genres":["Folk"]}],"TotalRecordCount":2}"#
-                    : #"{"Items":[{"Id":"new","Genres":["Folk"]}],"TotalRecordCount":2}"#)
+                return .json(
+                    secondPage
+                        ? #"{"Items":[{"Id":"old","Genres":["Folk"]}],"TotalRecordCount":2}"#
+                        : #"{"Items":[{"Id":"new","Genres":["Folk"]}],"TotalRecordCount":2}"#)
             }
-            return .json(secondPage
-                ? #"{"Items":[{"Id":"second","UserData":{"PlayCount":8}}],"TotalRecordCount":2}"#
-                : #"{"Items":[{"Id":"first","UserData":{"PlayCount":2}}],"TotalRecordCount":2}"#)
+            return .json(
+                secondPage
+                    ? #"{"Items":[{"Id":"second","UserData":{"PlayCount":8}}],"TotalRecordCount":2}"#
+                    : #"{"Items":[{"Id":"first","UserData":{"PlayCount":2}}],"TotalRecordCount":2}"#)
         }
         let detail = try await JellyfinLibrary(connection: connection(), transport: transport).artist(id: "artist-1")
         #expect(detail.playCount == 10)
@@ -197,7 +212,9 @@ struct JellyfinCollectionsTests {
             if try collectionQuery(request)["startIndex"] == ["0"] {
                 return .json("{\"Items\":[\(collectionPlaylistFixture)],\"TotalRecordCount\":2}")
             }
-            return .json(#"{"Items":[{"Id":"playlist-2","Name":"Empty"},{"Id":"playlist-3","Name":"Cumulative","ChildCount":3,"CumulativeRunTimeTicks":6000000000}],"TotalRecordCount":3}"#)
+            return .json(
+                #"{"Items":[{"Id":"playlist-2","Name":"Empty"},{"Id":"playlist-3","Name":"Cumulative","ChildCount":3,"CumulativeRunTimeTicks":6000000000}],"TotalRecordCount":3}"#
+            )
         }
         let playlists = try await JellyfinLibrary(connection: connection(), transport: transport).playlists()
         #expect(playlists.map(\.id) == ["playlist-1", "playlist-2", "playlist-3"])
@@ -236,11 +253,14 @@ struct JellyfinCollectionsTests {
                 return .json("{\"Id\":\"playlist-1\",\"Name\":\"Roads\",\"ChildCount\":2,\"CanDelete\":\(canDelete)}")
             }
             if try collectionQuery(request)["startIndex"] == ["0"] {
-                return .json(#"{"Items":[{"Id":"song-1","PlaylistItemId":"entry-a","Name":"Song","UserData":{"PlayCount":7,"IsFavorite":true},"MediaSources":[{"Container":"flac","Bitrate":900000}]}],"TotalRecordCount":2}"#)
+                return .json(
+                    #"{"Items":[{"Id":"song-1","PlaylistItemId":"entry-a","Name":"Song","UserData":{"PlayCount":7,"IsFavorite":true},"MediaSources":[{"Container":"flac","Bitrate":900000}]}],"TotalRecordCount":2}"#
+                )
             }
             return .json(#"{"Items":[{"Id":"song-1","PlaylistItemId":"entry-b","Name":"Song"}],"TotalRecordCount":2}"#)
         }
-        let detail = try await JellyfinLibrary(connection: connection(), transport: transport).playlist(id: "playlist-1")
+        let detail = try await JellyfinLibrary(connection: connection(), transport: transport).playlist(
+            id: "playlist-1")
         #expect(detail.summary.id == "playlist-1")
         #expect(detail.entries.map(\.id) == ["entry-a", "entry-b"])
         #expect(detail.entries.map(\.song.id) == ["song-1", "song-1"])
@@ -269,14 +289,17 @@ struct JellyfinCollectionsTests {
         let transport = JellyfinCollectionsTransport { _, operationID in
             .json(operationID == "GetItem" ? #"{"Id":"playlist-1"}"# : #"{"Items":[],"TotalRecordCount":0}"#)
         }
-        let playlist = try await JellyfinLibrary(connection: connection(), transport: transport).playlist(id: "playlist-1")
+        let playlist = try await JellyfinLibrary(connection: connection(), transport: transport).playlist(
+            id: "playlist-1")
         #expect(!playlist.canEdit)
         #expect(playlist.entries.isEmpty)
     }
 
     @Test func playlistRejectsMissingEntryIds() async throws {
         let transport = JellyfinCollectionsTransport { _, operationID in
-            .json(operationID == "GetItem" ? #"{"Id":"playlist-1"}"# : #"{"Items":[{"Id":"song-1"}],"TotalRecordCount":1}"#)
+            .json(
+                operationID == "GetItem"
+                    ? #"{"Id":"playlist-1"}"# : #"{"Items":[{"Id":"song-1"}],"TotalRecordCount":1}"#)
         }
         await #expect(throws: (any Error).self) {
             _ = try await JellyfinLibrary(connection: connection(), transport: transport).playlist(id: "playlist-1")
@@ -286,9 +309,12 @@ struct JellyfinCollectionsTests {
     @Test(arguments: SongSort.allCases)
     func songsSendEverySortAndMapListenerMetadata(sort: SongSort) async throws {
         let transport = JellyfinCollectionsTransport { _, _ in
-            .json(#"{"Items":[{"Id":"song-1","Name":"Northbound","Artists":["Juno Reyes","Ada Mirren"],"ArtistItems":[{"Id":"artist-1"}],"AlbumArtists":[{"Id":"album-artist","Name":"Juno Reyes"}],"AlbumArtist":"Juno Reyes","Album":"Open Roads","AlbumId":"album-1","AlbumPrimaryImageTag":"cover","ParentIndexNumber":2,"IndexNumber":3,"RunTimeTicks":2052500000,"NormalizationGain":-3.25,"UserData":{"PlayCount":14,"IsFavorite":true},"MediaSources":[{"Container":"flac","Bitrate":2304000}]}],"TotalRecordCount":98}"#)
+            .json(
+                #"{"Items":[{"Id":"song-1","Name":"Northbound","Artists":["Juno Reyes","Ada Mirren"],"ArtistItems":[{"Id":"artist-1"}],"AlbumArtists":[{"Id":"album-artist","Name":"Juno Reyes"}],"AlbumArtist":"Juno Reyes","Album":"Open Roads","AlbumId":"album-1","AlbumPrimaryImageTag":"cover","ParentIndexNumber":2,"IndexNumber":3,"RunTimeTicks":2052500000,"NormalizationGain":-3.25,"UserData":{"PlayCount":14,"IsFavorite":true},"MediaSources":[{"Container":"flac","Bitrate":2304000}]}],"TotalRecordCount":98}"#
+            )
         }
-        let result = try await JellyfinLibrary(connection: connection(), transport: transport).songs(sort: sort, startIndex: 20, limit: 40)
+        let result = try await JellyfinLibrary(connection: connection(), transport: transport).songs(
+            sort: sort, startIndex: 20, limit: 40)
         #expect(result.total == 98)
         let song = try #require(result.songs.first)
         #expect(song.id == "song-1")
@@ -331,16 +357,21 @@ struct JellyfinCollectionsTests {
     }
 
     @Test func playableTrackFallsBackToAlbumArtistIdentity() throws {
-        let item = try JSONDecoder().decode(Components.Schemas.BaseItemDto.self, from: Data(#"{"Id":"song-1","AlbumArtists":[{"Id":"album-artist"}]}"#.utf8))
+        let item = try JSONDecoder().decode(
+            Components.Schemas.BaseItemDto.self,
+            from: Data(#"{"Id":"song-1","AlbumArtists":[{"Id":"album-artist"}]}"#.utf8))
         let track = try JellyfinLibrary(connection: connection()).playableTrack(from: item)
         #expect(track.artistId == "album-artist")
     }
 
     @Test func decadeSendsAllTenYearsAndMapsAlbums() async throws {
         let transport = JellyfinCollectionsTransport { _, _ in
-            .json(#"{"Items":[{"Id":"album-1","Name":"Open Roads","AlbumArtists":[{"Name":"Juno Reyes"}],"ProductionYear":1997,"DateCreated":"2026-10-01T12:00:00Z","ImageTags":{"Primary":"album-cover"}}],"TotalRecordCount":41}"#)
+            .json(
+                #"{"Items":[{"Id":"album-1","Name":"Open Roads","AlbumArtists":[{"Name":"Juno Reyes"}],"ProductionYear":1997,"DateCreated":"2026-10-01T12:00:00Z","ImageTags":{"Primary":"album-cover"}}],"TotalRecordCount":41}"#
+            )
         }
-        let result = try await JellyfinLibrary(connection: connection(), transport: transport).albums(in: Decade(startYear: 1990), startIndex: 15, limit: 30)
+        let result = try await JellyfinLibrary(connection: connection(), transport: transport).albums(
+            in: Decade(startYear: 1990), startIndex: 15, limit: 30)
         #expect(result.total == 41)
         let album = try #require(result.albums.first)
         #expect(album.title == "Open Roads")
@@ -375,9 +406,15 @@ struct JellyfinCollectionsTests {
         let transport = JellyfinCollectionsTransport { _, _ in .json(#"{"Items":[]}"#) }
         let library = JellyfinLibrary(connection: connection(), transport: transport)
         for (startIndex, limit) in [(-1, 10), (0, 0), (Int.max, 10), (0, Int.max)] {
-            await #expect(throws: (any Error).self) { _ = try await library.artists(startIndex: startIndex, limit: limit) }
-            await #expect(throws: (any Error).self) { _ = try await library.songs(startIndex: startIndex, limit: limit) }
-            await #expect(throws: (any Error).self) { _ = try await library.albums(in: Decade(startYear: 1990), startIndex: startIndex, limit: limit) }
+            await #expect(throws: (any Error).self) {
+                _ = try await library.artists(startIndex: startIndex, limit: limit)
+            }
+            await #expect(throws: (any Error).self) {
+                _ = try await library.songs(startIndex: startIndex, limit: limit)
+            }
+            await #expect(throws: (any Error).self) {
+                _ = try await library.albums(in: Decade(startYear: 1990), startIndex: startIndex, limit: limit)
+            }
         }
         await #expect(throws: (any Error).self) {
             _ = try await library.albums(in: Decade(startYear: Int.max), startIndex: 0, limit: 10)
@@ -425,7 +462,8 @@ struct JellyfinCollectionsTests {
         let transport = JellyfinCollectionsTransport { _, operationID in
             .json(operationID == "CreatePlaylist" ? #"{"Id":"playlist-1"}"# : collectionPlaylistFixture)
         }
-        let summary = try await JellyfinLibrary(connection: connection(), transport: transport).createPlaylist(named: "Open Roads", itemIds: ["song-1", "song-2"])
+        let summary = try await JellyfinLibrary(connection: connection(), transport: transport).createPlaylist(
+            named: "Open Roads", itemIds: ["song-1", "song-2"])
         #expect(summary.id == "playlist-1")
         #expect(summary.name == "Open Roads")
         #expect(summary.songCount == 2)
@@ -450,7 +488,8 @@ struct JellyfinCollectionsTests {
     @Test func createPlaylistRejectsMissingResultId() async throws {
         let transport = JellyfinCollectionsTransport { _, _ in .json(#"{}"#) }
         await #expect(throws: (any Error).self) {
-            _ = try await JellyfinLibrary(connection: connection(), transport: transport).createPlaylist(named: "Roads", itemIds: [])
+            _ = try await JellyfinLibrary(connection: connection(), transport: transport).createPlaylist(
+                named: "Roads", itemIds: [])
         }
         let requests = await transport.requests
         #expect(requests.map(\.operationID) == ["CreatePlaylist"])
@@ -462,7 +501,9 @@ struct JellyfinCollectionsTests {
         await #expect(throws: (any Error).self) { try await library.setFavorite(true, itemId: "song-1") }
         await #expect(throws: (any Error).self) { try await library.setFavorite(false, itemId: "song-1") }
         await #expect(throws: (any Error).self) { try await library.add(["song-1"], toPlaylist: "playlist-1") }
-        await #expect(throws: (any Error).self) { try await library.remove(entryIds: ["entry-a"], fromPlaylist: "playlist-1") }
+        await #expect(throws: (any Error).self) {
+            try await library.remove(entryIds: ["entry-a"], fromPlaylist: "playlist-1")
+        }
         await #expect(throws: (any Error).self) { _ = try await library.createPlaylist(named: "Roads", itemIds: []) }
     }
 }
@@ -510,7 +551,9 @@ private actor JellyfinCollectionsTransport: ClientTransport {
         self.reply = reply
     }
 
-    func send(_ request: HTTPRequest, body: HTTPBody?, baseURL: URL, operationID: String) async throws -> (HTTPResponse, HTTPBody?) {
+    func send(
+        _ request: HTTPRequest, body: HTTPBody?, baseURL: URL, operationID: String
+    ) async throws -> (HTTPResponse, HTTPBody?) {
         let data: Data
         if let body {
             data = try await Data(collecting: body, upTo: 1_000_000)
@@ -528,29 +571,30 @@ private actor JellyfinCollectionsTransport: ClientTransport {
     }
 }
 
-private let collectionPlaylistFixture = #"{"Id":"playlist-1","Name":"Open Roads","ChildCount":2,"RunTimeTicks":2152500000,"DateCreated":"2026-10-01T12:00:00Z","ImageTags":{"Primary":"playlist-cover"}}"#
+private let collectionPlaylistFixture =
+    #"{"Id":"playlist-1","Name":"Open Roads","ChildCount":2,"RunTimeTicks":2152500000,"DateCreated":"2026-10-01T12:00:00Z","ImageTags":{"Primary":"playlist-cover"}}"#
 
 private let collectionArtistAlbumsFixture = #"""
-{"Items":[
-  {"Id":"new","Name":"New Roads","ProductionYear":2026,"PremiereDate":"2026-03-06T00:00:00Z","Genres":["Folk","Folk","Rock"],"ImageTags":{"Primary":"new-cover"}},
-  {"Id":"old","Name":"Old Roads","ProductionYear":2025,"Genres":["Folk","Ambient"]},
-  {"Id":"older","Name":"Older Roads","ProductionYear":2024,"Genres":["Folk"]}
-],"TotalRecordCount":3}
-"""#
+    {"Items":[
+      {"Id":"new","Name":"New Roads","ProductionYear":2026,"PremiereDate":"2026-03-06T00:00:00Z","Genres":["Folk","Folk","Rock"],"ImageTags":{"Primary":"new-cover"}},
+      {"Id":"old","Name":"Old Roads","ProductionYear":2025,"Genres":["Folk","Ambient"]},
+      {"Id":"older","Name":"Older Roads","ProductionYear":2024,"Genres":["Folk"]}
+    ],"TotalRecordCount":3}
+    """#
 
 private let collectionArtistSongsFixture = #"""
-{"Items":[
-  {"Id":"missing-rating","AlbumId":"new","IndexNumber":1},
-  {"Id":"unplayed-low","AlbumId":"new","IndexNumber":1,"CommunityRating":2},
-  {"Id":"unplayed-old","AlbumId":"old","IndexNumber":1,"CommunityRating":5},
-  {"Id":"old-tie","AlbumId":"old","IndexNumber":1,"CommunityRating":8,"UserData":{"PlayCount":4}},
-  {"Id":"new-disc","AlbumId":"new","ParentIndexNumber":2,"IndexNumber":1,"CommunityRating":8,"UserData":{"PlayCount":4}},
-  {"Id":"new-second","AlbumId":"new","ParentIndexNumber":1,"IndexNumber":2,"CommunityRating":8,"UserData":{"PlayCount":4}},
-  {"Id":"unplayed-new2","AlbumId":"new","IndexNumber":2,"CommunityRating":5,"UserData":{"PlayCount":0}},
-  {"Id":"unplayed-new1","AlbumId":"new","IndexNumber":1,"CommunityRating":5},
-  {"Id":"most","AlbumId":"old","IndexNumber":8,"CommunityRating":1,"ArtistItems":[{"Id":"artist-1"}],"UserData":{"PlayCount":20,"IsFavorite":true}},
-  {"Id":"new-first","AlbumId":"new","ParentIndexNumber":1,"IndexNumber":1,"CommunityRating":8,"UserData":{"PlayCount":4}},
-  {"Id":"unplayed-rated","AlbumId":"old","IndexNumber":3,"CommunityRating":7},
-  {"Id":"rated","AlbumId":"new","IndexNumber":5,"CommunityRating":9,"UserData":{"PlayCount":4}}
-],"TotalRecordCount":12}
-"""#
+    {"Items":[
+      {"Id":"missing-rating","AlbumId":"new","IndexNumber":1},
+      {"Id":"unplayed-low","AlbumId":"new","IndexNumber":1,"CommunityRating":2},
+      {"Id":"unplayed-old","AlbumId":"old","IndexNumber":1,"CommunityRating":5},
+      {"Id":"old-tie","AlbumId":"old","IndexNumber":1,"CommunityRating":8,"UserData":{"PlayCount":4}},
+      {"Id":"new-disc","AlbumId":"new","ParentIndexNumber":2,"IndexNumber":1,"CommunityRating":8,"UserData":{"PlayCount":4}},
+      {"Id":"new-second","AlbumId":"new","ParentIndexNumber":1,"IndexNumber":2,"CommunityRating":8,"UserData":{"PlayCount":4}},
+      {"Id":"unplayed-new2","AlbumId":"new","IndexNumber":2,"CommunityRating":5,"UserData":{"PlayCount":0}},
+      {"Id":"unplayed-new1","AlbumId":"new","IndexNumber":1,"CommunityRating":5},
+      {"Id":"most","AlbumId":"old","IndexNumber":8,"CommunityRating":1,"ArtistItems":[{"Id":"artist-1"}],"UserData":{"PlayCount":20,"IsFavorite":true}},
+      {"Id":"new-first","AlbumId":"new","ParentIndexNumber":1,"IndexNumber":1,"CommunityRating":8,"UserData":{"PlayCount":4}},
+      {"Id":"unplayed-rated","AlbumId":"old","IndexNumber":3,"CommunityRating":7},
+      {"Id":"rated","AlbumId":"new","IndexNumber":5,"CommunityRating":9,"UserData":{"PlayCount":4}}
+    ],"TotalRecordCount":12}
+    """#

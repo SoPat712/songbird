@@ -105,10 +105,11 @@ final class PlaybackLog {
 
     private nonisolated static func messages(since: Date) -> ([(Date, String)], Date?) {
         guard let store = try? OSLogStore(scope: .currentProcessIdentifier),
-              let entries = try? store.getEntries(
+            let entries = try? store.getEntries(
                 at: store.position(date: since),
                 matching: NSPredicate(format: "subsystem == %@", "me.joshpatra.songbird")
-              ) else { return ([], nil) }
+            )
+        else { return ([], nil) }
         var lines: [(Date, String)] = []
         var newest: Date?
         for case let entry as OSLogEntryLog in entries where entry.date > since {
@@ -129,7 +130,8 @@ enum PlaybackLogFile {
     static var url: URL { DiagnosticsFolder.url.appendingPathComponent("playback.log") }
 
     static func append(_ lines: [(Date, String)]) {
-        let text = lines.map { "\($0.0.formatted(style))\t\($0.1.replacingOccurrences(of: "\n", with: " "))\n" }.joined()
+        let text = lines.map { "\($0.0.formatted(style))\t\($0.1.replacingOccurrences(of: "\n", with: " "))\n" }
+            .joined()
         queue.async {
             try? FileManager.default.createDirectory(at: DiagnosticsFolder.url, withIntermediateDirectories: true)
             guard let data = text.data(using: .utf8) else { return }

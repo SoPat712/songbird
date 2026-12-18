@@ -1,6 +1,6 @@
-import SongbirdModels
 import DesignSystem
 import ServerKit
+import SongbirdModels
 import SwiftUI
 
 enum SearchFilter: String, CaseIterable {
@@ -143,15 +143,17 @@ struct SearchResultsContent: View {
             }
             // Nothing on screen moves under a finger. Watched without taking part: a SwiftUI drag gesture here
             // let a song's tap through beside its touch-and-hold menu (`PassiveTouchObserver`).
-            .gesture(PassiveTouchObserver { touching in
-                if isTouchingResults != touching { isTouchingResults = touching }
-                #if DEBUG
-                // `-SongbirdDebugSearchTouch`: says on stderr when a finger lands on the results and leaves.
-                if ProcessInfo.processInfo.arguments.contains("-SongbirdDebugSearchTouch") {
-                    FileHandle.standardError.write(Data("SEARCHTOUCH \(touching)\n".utf8))
+            .gesture(
+                PassiveTouchObserver { touching in
+                    if isTouchingResults != touching { isTouchingResults = touching }
+                    #if DEBUG
+                    // `-SongbirdDebugSearchTouch`: says on stderr when a finger lands on the results and leaves.
+                    if ProcessInfo.processInfo.arguments.contains("-SongbirdDebugSearchTouch") {
+                        FileHandle.standardError.write(Data("SEARCHTOUCH \(touching)\n".utf8))
+                    }
+                    #endif
                 }
-                #endif
-            })
+            )
             .onScrollPhaseChange { _, phase in
                 isScrollingResults = phase == .tracking || phase == .interacting || phase == .decelerating
             }
@@ -304,7 +306,8 @@ private struct RankedSearchRows: View {
                 } else if let line = lead?.lyric {
                     // The song whose lyrics hold the typed line leads, as it does on the Lyrics tab.
                     LyricSearchBestMatch(
-                        hit: line, artworkURL: lyricArtworkURLs[line.id], isPreparingPlayback: lyricPlayingID == line.id,
+                        hit: line, artworkURL: lyricArtworkURLs[line.id],
+                        isPreparingPlayback: lyricPlayingID == line.id,
                         play: { playLyric(line, $0) }
                     )
                     .padding(.horizontal, 16)
@@ -358,7 +361,9 @@ private struct RankedSearchRows: View {
                 songRows(shown, firstSlot: 0)
             case .albums:
                 LazyVGrid(
-                    columns: Array(repeating: GridItem(.flexible(), spacing: AlbumGrid.columnSpacing, alignment: .top), count: dynamicTypeSize.isAccessibilitySize ? 1 : 2),
+                    columns: Array(
+                        repeating: GridItem(.flexible(), spacing: AlbumGrid.columnSpacing, alignment: .top),
+                        count: dynamicTypeSize.isAccessibilitySize ? 1 : 2),
                     alignment: .leading, spacing: AlbumGrid.rowSpacing
                 ) {
                     ForEach(shown) { hit in
@@ -421,7 +426,8 @@ private struct RankedSearchRows: View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             // Under the item a pasted link names, the rest are other versions of it.
             SectionHeading(
-                title: searchIsLink(query) && filter == .all && scope == .songs ? String(localized: "Other versions") : scope.title,
+                title: searchIsLink(query) && filter == .all && scope == .songs
+                    ? String(localized: "Other versions") : scope.title,
                 size: .detail
             )
             Spacer(minLength: 0)
@@ -460,9 +466,9 @@ private struct RankedSearchRows: View {
     }
 }
 
-private extension SearchSectionKind {
+extension SearchSectionKind {
     /// The tab that shows all of a section.
-    var filter: SearchFilter {
+    fileprivate var filter: SearchFilter {
         switch self {
         case .songs: .songs
         case .albums: .albums

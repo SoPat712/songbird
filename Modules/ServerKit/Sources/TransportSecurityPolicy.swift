@@ -1,5 +1,5 @@
-import SongbirdModels
 import Foundation
+import SongbirdModels
 import Synchronization
 
 /// Enforces HTTPS for remote servers, with consent scoped to an account's exact hosts.
@@ -30,7 +30,8 @@ public struct TransportSecurityPolicy: Hashable, Sendable {
     /// Throws before a remote HTTP request can send credentials or other data without consent.
     public func validate(_ url: URL) throws {
         guard let scheme = url.scheme?.lowercased(), ["https", "http"].contains(scheme),
-              let host = Self.host(for: url) else { throw URLError(.badURL) }
+            let host = Self.host(for: url)
+        else { throw URLError(.badURL) }
         guard Self.requiresInsecureHTTPApproval(url), !approvedHosts.contains(host) else { return }
         throw TransportSecurityError.insecureHTTP(host: host)
     }
@@ -125,7 +126,9 @@ public final class TransportSecurityRedirectDelegate: NSObject, URLSessionTaskDe
 
     #if DEBUG
     /// Records policy-controlled requests, including downloads made by the song prefetcher.
-    public func urlSession(_ session: URLSession, task: URLSessionTask, didFinishCollecting metrics: URLSessionTaskMetrics) {
+    public func urlSession(
+        _ session: URLSession, task: URLSessionTask, didFinishCollecting metrics: URLSessionTaskMetrics
+    ) {
         if FullNetworkLog.isEnabled {
             if let url = task.originalRequest?.url { FullNetworkLog.registerServer(url) }
             NetworkLog.record(metrics, source: task is URLSessionDownloadTask ? .download : .api)

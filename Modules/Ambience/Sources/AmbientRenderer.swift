@@ -81,9 +81,11 @@ struct AmbientRenderer: View {
             if let grain {
                 context.opacity = 0.012
                 context.blendMode = .softLight
-                context.fill(Path(bounds), with: .tiledImage(
-                    Image(decorative: grain, scale: 1), scale: 1 / max(1, displayScale)
-                ))
+                context.fill(
+                    Path(bounds),
+                    with: .tiledImage(
+                        Image(decorative: grain, scale: 1), scale: 1 / max(1, displayScale)
+                    ))
             }
         }
     }
@@ -121,7 +123,8 @@ enum AmbientDrawing {
         guard size.width > 0, size.height > 0 else { return }
         let center = CGPoint(x: origin.midX, y: origin.midY)
         let corners = [
-            CGPoint.zero, CGPoint(x: size.width, y: 0), CGPoint(x: 0, y: size.height), CGPoint(x: size.width, y: size.height),
+            CGPoint.zero, CGPoint(x: size.width, y: 0), CGPoint(x: 0, y: size.height),
+            CGPoint(x: size.width, y: size.height),
         ]
         let farthest = corners.map { hypot($0.x - center.x, $0.y - center.y) }.max() ?? max(size.width, size.height)
         let eased = 1 - pow(1 - min(1, max(0, fraction)), 1.5)
@@ -140,13 +143,15 @@ enum AmbientDrawing {
         let field = CGRect(
             x: -center.x / stretch, y: -center.y, width: size.width / stretch, height: size.height
         ).insetBy(dx: -2, dy: -2)
-        mask.fill(Path(field), with: .radialGradient(
-            Gradient(stops: [
-                .init(color: .black, location: 0),
-                .init(color: .black, location: 0.7),
-                .init(color: .clear, location: 1),
-            ]), center: .zero, startRadius: 0, endRadius: height
-        ))
+        mask.fill(
+            Path(field),
+            with: .radialGradient(
+                Gradient(stops: [
+                    .init(color: .black, location: 0),
+                    .init(color: .black, location: 0.7),
+                    .init(color: .clear, location: 1),
+                ]), center: .zero, startRadius: 0, endRadius: height
+            ))
     }
 
     /// - Parameter look: What the beat does to this frame.
@@ -191,7 +196,8 @@ enum AmbientDrawing {
         let bounds = CGRect(origin: .zero, size: size)
         context.fill(Path(bounds), with: .color(appearance.shade.opacity(appearance.dimming)))
         let opacity = scrimOpacity(contributions, appearance: appearance, brightness: brightness)
-        drawScrim(in: &context, size: size, region: appearance.legibilityRegion, shade: appearance.shade, opacity: opacity)
+        drawScrim(
+            in: &context, size: size, region: appearance.legibilityRegion, shade: appearance.shade, opacity: opacity)
         if appearance.legibilityRegion.minX > 0 {
             drawScrim(
                 in: &context, size: size,
@@ -213,14 +219,16 @@ enum AmbientDrawing {
                 let layer = layers[index % layers.count]
                 // The base crop grows half as much, so a hit swells the clouds rather than zooming the frame. At its
                 // turn to lead only its hits grow more: it covers every corner and never changes size for long.
-                let side = index == 0
+                let side =
+                    index == 0
                     ? AmbientFieldMotion.baseSide(size: size) * (1 + look.grow / 2 * (1 + max(0, look.emphasis(of: 0))))
                     : max(size.width, size.height) * layer.scale * look.scale(of: index)
                 let rect = CGRect(x: -side / 2, y: -side / 2, width: side, height: side)
                 let center = AmbientFieldMotion.position(of: layer, size: size, phase: phase)
                 var copy = contents
                 copy.translateBy(x: center.x, y: center.y)
-                copy.rotate(by: .radians(phase * 2 * .pi / layer.period + layer.angle + AmbientFieldMotion.rotation(at: phase)))
+                copy.rotate(
+                    by: .radians(phase * 2 * .pi / layer.period + layer.angle + AmbientFieldMotion.rotation(at: phase)))
                 let image = Image(decorative: patch, scale: 1)
                 if index == 0 {
                     // The base crop covers every corner throughout its orbit and rotation.
@@ -230,15 +238,17 @@ enum AmbientDrawing {
                         cloud.draw(image, in: rect)
                         cloud.blendMode = .destinationIn
                         // Apply clear alpha across the image edges, beyond the mask path's antialiasing.
-                        cloud.fill(Path(rect.insetBy(dx: -side, dy: -side)), with: .radialGradient(
-                            Gradient(stops: [
-                                .init(color: .black, location: 0),
-                                .init(color: .black, location: 0.28),
-                                .init(color: .black.opacity(0.78), location: 0.5),
-                                .init(color: .black.opacity(0.3), location: 0.76),
-                                .init(color: .clear, location: 1),
-                            ]), center: .zero, startRadius: 0, endRadius: side / 2
-                        ))
+                        cloud.fill(
+                            Path(rect.insetBy(dx: -side, dy: -side)),
+                            with: .radialGradient(
+                                Gradient(stops: [
+                                    .init(color: .black, location: 0),
+                                    .init(color: .black, location: 0.28),
+                                    .init(color: .black.opacity(0.78), location: 0.5),
+                                    .init(color: .black.opacity(0.3), location: 0.76),
+                                    .init(color: .clear, location: 1),
+                                ]), center: .zero, startRadius: 0, endRadius: side / 2
+                            ))
                     }
                 }
             }
@@ -255,13 +265,16 @@ enum AmbientDrawing {
         context.fill(Path(bounds), with: .color(base.color))
         for index in colors.indices.dropFirst() {
             let center = AmbientFieldMotion.position(of: layers[index], size: size, phase: phase)
-            context.fill(Path(bounds), with: .radialGradient(
-                Gradient(stops: [
-                    .init(color: colors[index].color, location: 0),
-                    .init(color: colors[index].color.opacity(0.85), location: 0.3),
-                    .init(color: .clear, location: 1),
-                ]), center: center, startRadius: 0, endRadius: max(size.width, size.height) * 0.8 * look.scale(of: index)
-            ))
+            context.fill(
+                Path(bounds),
+                with: .radialGradient(
+                    Gradient(stops: [
+                        .init(color: colors[index].color, location: 0),
+                        .init(color: colors[index].color.opacity(0.85), location: 0.3),
+                        .init(color: .clear, location: 1),
+                    ]), center: center, startRadius: 0,
+                    endRadius: max(size.width, size.height) * 0.8 * look.scale(of: index)
+                ))
         }
     }
 
@@ -292,19 +305,25 @@ enum AmbientDrawing {
         return min(1, max(0, (floor - darkest) / max(0.0001, shade - darkest)))
     }
 
-    private static func drawScrim(in context: inout GraphicsContext, size: CGSize, region: CGRect, shade: Color, opacity: Double) {
+    private static func drawScrim(
+        in context: inout GraphicsContext, size: CGSize, region: CGRect, shade: Color, opacity: Double
+    ) {
         guard opacity > 0 else { return }
         let bounds = CGRect(origin: .zero, size: size)
         context.drawLayer { layer in
-            layer.fill(Path(bounds), with: .linearGradient(
-                featheredGradient(start: region.minY, end: region.maxY, color: shade.opacity(opacity)),
-                startPoint: .zero, endPoint: CGPoint(x: 0, y: size.height)
-            ))
+            layer.fill(
+                Path(bounds),
+                with: .linearGradient(
+                    featheredGradient(start: region.minY, end: region.maxY, color: shade.opacity(opacity)),
+                    startPoint: .zero, endPoint: CGPoint(x: 0, y: size.height)
+                ))
             layer.blendMode = .destinationIn
-            layer.fill(Path(bounds), with: .linearGradient(
-                featheredGradient(start: region.minX, end: region.maxX, color: .black),
-                startPoint: .zero, endPoint: CGPoint(x: size.width, y: 0)
-            ))
+            layer.fill(
+                Path(bounds),
+                with: .linearGradient(
+                    featheredGradient(start: region.minX, end: region.maxX, color: .black),
+                    startPoint: .zero, endPoint: CGPoint(x: size.width, y: 0)
+                ))
         }
     }
 
@@ -328,6 +347,6 @@ enum AmbientDrawing {
     }
 }
 
-private extension AmbientColorTreatment.RGB {
-    var color: Color { Color(.sRGB, red: red, green: green, blue: blue) }
+extension AmbientColorTreatment.RGB {
+    fileprivate var color: Color { Color(.sRGB, red: red, green: green, blue: blue) }
 }

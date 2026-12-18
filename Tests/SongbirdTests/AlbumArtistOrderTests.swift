@@ -20,9 +20,11 @@ struct AlbumArtistOrderTests {
 
         let ordered = AlbumArtistOrder.sorted(server)
 
-        #expect(ordered.map(\.title) == [
-            "Issa Album", "Savage Mode II", "Brat", "Her Loss", "Views", "Take Care", "Carte Blanche", "After Hours",
-        ])
+        #expect(
+            ordered.map(\.title) == [
+                "Issa Album", "Savage Mode II", "Brat", "Her Loss", "Views", "Take Care", "Carte Blanche",
+                "After Hours",
+            ])
         #expect(AlbumArtistOrder.sorted([]).isEmpty)
     }
 

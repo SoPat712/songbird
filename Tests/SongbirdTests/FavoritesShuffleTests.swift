@@ -21,7 +21,9 @@ struct FavoritesShuffleTests {
 
     @Test func aPageThatFailsOrIsEmptyEndsTheFetchWithWhatThereIs() async {
         struct Failure: Error {}
-        let failed = await FavoritesShuffle.tracks(loaded: [track("a")], nextStartIndex: 1, total: 400) { _ in throw Failure() }
+        let failed = await FavoritesShuffle.tracks(loaded: [track("a")], nextStartIndex: 1, total: 400) { _ in
+            throw Failure()
+        }
         #expect(failed.map(\.id) == ["a"])
         let empty = await FavoritesShuffle.tracks(loaded: [track("a")], nextStartIndex: 1, total: 400) { _ in [] }
         #expect(empty.map(\.id) == ["a"])
@@ -34,11 +36,13 @@ struct FavoritesShuffleTests {
     }
 
     private func song(
-        _ id: String, _ title: String, artist: String = "Artist", album: String? = nil, disc: Int? = nil, number: Int? = nil,
+        _ id: String, _ title: String, artist: String = "Artist", album: String? = nil, disc: Int? = nil,
+        number: Int? = nil,
         favorited: Date? = nil, added: Date? = nil
     ) -> LibraryTrack {
         LibraryTrack(
-            track: PlayableTrack(id: id, title: title, artist: artist, album: album, discNumber: disc, trackNumber: number),
+            track: PlayableTrack(
+                id: id, title: title, artist: artist, album: album, discNumber: disc, trackNumber: number),
             favoritedAt: favorited, dateAdded: added
         )
     }
@@ -90,11 +94,14 @@ struct FavoritesShuffleTests {
             song("no-dates-z", "Zed"),
             song("no-dates-a", "Able"),
         ]
-        #expect(FavoritesSort.recent.ordered(songs) { $0 }.map(\.id) == [
-            "starred-last", "starred-first", "old-star-new-file", "old-star-old-file", "no-dates-a", "no-dates-z",
-        ])
+        #expect(
+            FavoritesSort.recent.ordered(songs) { $0 }.map(\.id) == [
+                "starred-last", "starred-first", "old-star-new-file", "old-star-old-file", "no-dates-a", "no-dates-z",
+            ])
         // Two stars set at the same moment go by title, not by their files' days.
-        let together = [song("b", "Beta", favorited: day(5), added: day(9)), song("a", "Alpha", favorited: day(5), added: day(1))]
+        let together = [
+            song("b", "Beta", favorited: day(5), added: day(9)), song("a", "Alpha", favorited: day(5), added: day(1)),
+        ]
         #expect(FavoritesSort.recent.ordered(together) { $0 }.map(\.id) == ["a", "b"])
     }
 
@@ -122,7 +129,8 @@ struct FavoritesShuffleTests {
         var fields = try #require(JSONSerialization.jsonObject(with: saved) as? [String: Any])
         fields["favoritedAt"] = nil
         fields["dateAdded"] = nil
-        let older = LibraryTrack(snapshot: try JSONDecoder().decode(CachedSong.self, from: JSONSerialization.data(withJSONObject: fields)))
+        let older = LibraryTrack(
+            snapshot: try JSONDecoder().decode(CachedSong.self, from: JSONSerialization.data(withJSONObject: fields)))
         #expect(older.id == "a")
         #expect(older.favoritedAt == nil && older.dateAdded == nil)
     }

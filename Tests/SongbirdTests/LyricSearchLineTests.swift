@@ -1,15 +1,17 @@
-import SongbirdModels
 import Foundation
 import LyricsKit
 import ServerKit
+import SongbirdModels
 import Testing
 
 struct LyricSearchLineTests {
-    private let lyrics = Lyrics(timing: .line, lines: [
-        LyricLine(id: 0, start: 10, end: 20, text: "The lights are low"),
-        LyricLine(id: 1, start: 20.125, end: 30, text: "Floating above the café"),
-        LyricLine(id: 2, start: 30, end: 40, text: "Until the morning comes"),
-    ])
+    private let lyrics = Lyrics(
+        timing: .line,
+        lines: [
+            LyricLine(id: 0, start: 10, end: 20, text: "The lights are low"),
+            LyricLine(id: 1, start: 20.125, end: 30, text: "Floating above the café"),
+            LyricLine(id: 2, start: 30, end: 40, text: "Until the morning comes"),
+        ])
 
     @Test func matchInsideSecondLineUsesItsStart() {
         let hit = hit(text: "Floating above the café", highlight: "Floating")
@@ -49,10 +51,12 @@ struct LyricSearchLineTests {
     }
 
     @Test func quoteContextDistinguishesRepeatedWords() {
-        let lyrics = Lyrics(timing: .line, lines: [
-            LyricLine(id: 0, start: 5, end: 10, text: "Floating out to sea"),
-            LyricLine(id: 1, start: 20, end: 30, text: "Floating above the café"),
-        ])
+        let lyrics = Lyrics(
+            timing: .line,
+            lines: [
+                LyricLine(id: 0, start: 5, end: 10, text: "Floating out to sea"),
+                LyricLine(id: 1, start: 20, end: 30, text: "Floating above the café"),
+            ])
         let hit = hit(text: "Floating above the café", highlight: "Floating")
 
         #expect(LyricSearchLine.startMs(for: hit, in: lyrics) == 20_000)
@@ -60,10 +64,12 @@ struct LyricSearchLineTests {
 
     @Test(arguments: ["\n", " "])
     func repeatedWordUsesItsHighlightedOccurrence(separator: String) throws {
-        let lyrics = Lyrics(timing: .line, lines: [
-            LyricLine(id: 0, start: 5, end: 10, text: "Floating out to sea"),
-            LyricLine(id: 1, start: 20, end: 30, text: "Floating above the café"),
-        ])
+        let lyrics = Lyrics(
+            timing: .line,
+            lines: [
+                LyricLine(id: 0, start: 5, end: 10, text: "Floating out to sea"),
+                LyricLine(id: 1, start: 20, end: 30, text: "Floating above the café"),
+            ])
         let text = "Floating out to sea\(separator)Floating above the café"
         let range = try #require(text.range(of: "Floating", options: .backwards))
         var hit = hit(text: text, highlight: "Floating")
@@ -81,23 +87,30 @@ struct LyricSearchLineTests {
         // Every match strong (one word typed): the card and two rows, the rest under Show all.
         let strong = LyricSearchLine.listing(hits, for: "line", showsAll: false, hasOtherMatches: false)
         #expect(strong.card?.itemId == "song-1" && strong.cardIsLibrary)
-        #expect(strong.library.map(\.itemId) == ["song-2", "song-3"] && strong.hiddenLibrary == 5 && strong.libraryTotal == 8)
+        #expect(
+            strong.library.map(\.itemId) == ["song-2", "song-3"] && strong.hiddenLibrary == 5
+                && strong.libraryTotal == 8)
         #expect(LyricSearchLine.listing(hits, for: "line", showsAll: true, hasOtherMatches: false).library.count == 7)
-        #expect(LyricSearchLine.listing(Array(hits.prefix(3)), for: "line", showsAll: false, hasOtherMatches: false).hidden == 0)
+        #expect(
+            LyricSearchLine.listing(Array(hits.prefix(3)), for: "line", showsAll: false, hasOtherMatches: false).hidden
+                == 0)
 
         // One real match and loose ones after it: only the real one shows.
         var mixed = hits
         for index in mixed.indices.dropFirst() { mixed[index].score = 0.48 }
-        let one = LyricSearchLine.listing(mixed, for: "a phrase that isn't in them", showsAll: false, hasOtherMatches: false)
+        let one = LyricSearchLine.listing(
+            mixed, for: "a phrase that isn't in them", showsAll: false, hasOtherMatches: false)
         #expect(one.card?.itemId == "song-1" && one.library.isEmpty && one.hidden == 7)
 
         // Nothing strong anywhere: no card, the first three, the rest under Show all.
         mixed[0].score = 0.6
-        let loose = LyricSearchLine.listing(mixed, for: "a phrase that isn't in them", showsAll: false, hasOtherMatches: false)
+        let loose = LyricSearchLine.listing(
+            mixed, for: "a phrase that isn't in them", showsAll: false, hasOtherMatches: false)
         #expect(loose.card == nil)
         #expect(loose.library.map(\.itemId) == ["song-1", "song-2", "song-3"] && loose.hiddenLibrary == 5)
         // Nothing strong in the library while the services have matches: the loose ones wait, all of them.
-        let waiting = LyricSearchLine.listing(mixed, for: "a phrase that isn't in them", showsAll: false, hasOtherMatches: true)
+        let waiting = LyricSearchLine.listing(
+            mixed, for: "a phrase that isn't in them", showsAll: false, hasOtherMatches: true)
         #expect(waiting.library.isEmpty && waiting.hiddenLibrary == 8)
     }
 
@@ -116,15 +129,19 @@ struct LyricSearchLineTests {
             found("ext-walk", external: true, score: 1), found("ext-dreamstate", external: true, score: 1),
             found("ext-next", external: true, score: 0.7), found("library-loose", external: false, score: 0.65),
         ]
-        let listing = LyricSearchLine.listing(hits, for: "something in the way that you walk", showsAll: false, hasOtherMatches: true)
+        let listing = LyricSearchLine.listing(
+            hits, for: "something in the way that you walk", showsAll: false, hasOtherMatches: true)
         // The best match keeps the card, wherever it is from, and says so by the group it stands in.
         #expect(listing.card?.itemId == "ext-walk" && !listing.cardIsLibrary)
         #expect(listing.stored.map(\.itemId) == ["ext-dreamstate"])
         #expect(listing.library.isEmpty)
         #expect(listing.hiddenLibrary == 1 && listing.libraryTotal == 1 && listing.hiddenStored == 1)
 
-        let all = LyricSearchLine.listing(hits, for: "something in the way that you walk", showsAll: true, hasOtherMatches: true)
-        #expect(all.stored.map(\.itemId) == ["ext-dreamstate", "ext-next"] && all.library.map(\.itemId) == ["library-loose"])
+        let all = LyricSearchLine.listing(
+            hits, for: "something in the way that you walk", showsAll: true, hasOtherMatches: true)
+        #expect(
+            all.stored.map(\.itemId) == ["ext-dreamstate", "ext-next"] && all.library.map(\.itemId) == ["library-loose"]
+        )
         #expect(all.hidden == 0)
     }
 
@@ -146,7 +163,8 @@ struct LyricSearchLineTests {
 
         #expect(LyricSearchLine.readsAsLine("something in the way") && !LyricSearchLine.readsAsLine("charli xcx"))
         // Two at most, the strong ones, in the server's order.
-        let shown = LyricSearchLine.allTabSection([real, loose, second, third], for: "something in the way that you walk")
+        let shown = LyricSearchLine.allTabSection(
+            [real, loose, second, third], for: "something in the way that you walk")
         #expect(shown.map(\.itemId) == ["walk", "dreamstate"])
         // A name-sized search asks for nothing, whatever the lyrics hold.
         #expect(LyricSearchLine.allTabSection([real], for: "walk").isEmpty)
@@ -156,8 +174,12 @@ struct LyricSearchLineTests {
         var again = real
         again.itemId = "walk-again"
         again.artist = real.artist.uppercased()
-        #expect(LyricSearchLine.allTabSection([real, again, second], for: "something in the way that you walk").map(\.itemId) == ["walk", "dreamstate"])
-        #expect(LyricSearchLine.readsAsSentence("i just wanna make a lot") && !LyricSearchLine.readsAsSentence("taylor swift cruel summer"))
+        #expect(
+            LyricSearchLine.allTabSection([real, again, second], for: "something in the way that you walk").map(
+                \.itemId) == ["walk", "dreamstate"])
+        #expect(
+            LyricSearchLine.readsAsSentence("i just wanna make a lot")
+                && !LyricSearchLine.readsAsSentence("taylor swift cruel summer"))
     }
 
     @Test func theLargeCardIsForALineThatHoldsTheWholePhrase() {

@@ -1,6 +1,6 @@
-import SongbirdModels
 import Foundation
 import ServerKit
+import SongbirdModels
 import WatchLink
 
 /// Answers the Watch's library pages with the loaders and saved copies the phone's own screens use, in the order
@@ -54,25 +54,32 @@ final class WatchBrowseResponder {
                 let hidden = connection.hiddenPlaylistIds
                 page = WatchPaging.page(items: items.filter { !hidden.contains($0.collection.id) }, offset: offset)
             case .albums:
-                let sort = AlbumSort(rawValue: UserDefaults.standard.string(forKey: "library.albums.sort") ?? "") ?? .recentlyAdded
+                let sort =
+                    AlbumSort(rawValue: UserDefaults.standard.string(forKey: "library.albums.sort") ?? "")
+                    ?? .recentlyAdded
                 do {
                     let loaded = try await library.albums(sort: sort, startIndex: offset, limit: WatchLink.pageSize)
                     page = WatchBrowsePage(items: loaded.albums.map(Self.item), offset: offset, total: loaded.total)
                 } catch {
-                    guard offset == 0, let saved = await ScreenResponseCache.loadPage(
-                        AlbumSummary.self, accountID: accountID, key: "albums:\(sort.rawValue)"
-                    ) else { throw error }
+                    guard offset == 0,
+                        let saved = await ScreenResponseCache.loadPage(
+                            AlbumSummary.self, accountID: accountID, key: "albums:\(sort.rawValue)"
+                        )
+                    else { throw error }
                     page = WatchPaging.page(items: saved.items.map(Self.item), offset: 0)
                 }
             case .artists:
-                let sort = ArtistSort(rawValue: UserDefaults.standard.string(forKey: "library.artists.sort") ?? "") ?? .name
+                let sort =
+                    ArtistSort(rawValue: UserDefaults.standard.string(forKey: "library.artists.sort") ?? "") ?? .name
                 do {
                     let loaded = try await library.artists(sort: sort, startIndex: offset, limit: WatchLink.pageSize)
                     page = WatchBrowsePage(items: loaded.artists.map(Self.item), offset: offset, total: loaded.total)
                 } catch {
-                    guard offset == 0, let saved = await ScreenResponseCache.loadPage(
-                        ArtistSummary.self, accountID: accountID, key: "artists:\(sort.rawValue)"
-                    ) else { throw error }
+                    guard offset == 0,
+                        let saved = await ScreenResponseCache.loadPage(
+                            ArtistSummary.self, accountID: accountID, key: "artists:\(sort.rawValue)"
+                        )
+                    else { throw error }
                     page = WatchPaging.page(items: saved.items.map(Self.item), offset: 0)
                 }
             case .album(let id, _):
@@ -108,7 +115,8 @@ final class WatchBrowseResponder {
         let accountID = accounts.currentAccountId
         let source = LibrarySourceID(accountID: accountID, musicConnection: accounts.currentMusicConnection)
         if let recent, recent.key == "album:\(id)", recent.source == source, let album = recent.album,
-           recent.loadedAt.duration(to: .now) < Self.freshness {
+            recent.loadedAt.duration(to: .now) < Self.freshness
+        {
             return album
         }
         do {
@@ -117,7 +125,8 @@ final class WatchBrowseResponder {
             await ScreenResponseCache.save(detail, accountID: accountID, key: "album:\(id)")
             return detail
         } catch {
-            guard let saved = await ScreenResponseCache.load(AlbumDetail.self, accountID: accountID, key: "album:\(id)") else {
+            guard let saved = await ScreenResponseCache.load(AlbumDetail.self, accountID: accountID, key: "album:\(id)")
+            else {
                 throw error
             }
             return saved
@@ -150,7 +159,8 @@ final class WatchBrowseResponder {
         let page: WatchBrowsePage
         switch request {
         case .playlists:
-            page = WatchPaging.page(items: items(for: pinnedFirst(here.playlists(accountID: accountID))), offset: offset)
+            page = WatchPaging.page(
+                items: items(for: pinnedFirst(here.playlists(accountID: accountID))), offset: offset)
         case .albums:
             page = WatchPaging.page(items: here.albums(accountID: accountID).map(Self.item), offset: offset)
         case .artists:
@@ -159,12 +169,15 @@ final class WatchBrowseResponder {
             guard let album = here.album(id: id, accountID: accountID) else { return .failed(.offline) }
             page = WatchPaging.page(songs: album.tracks.map { WatchBridge.song($0.track) }, offset: offset)
         case .playlist(let id, _):
-            guard let playlist = here.playlist(id: id, summary: nil, accountID: accountID) else { return .failed(.offline) }
+            guard let playlist = here.playlist(id: id, summary: nil, accountID: accountID) else {
+                return .failed(.offline)
+            }
             page = WatchPaging.page(songs: playlist.entries.map { WatchBridge.song($0.song.track) }, offset: offset)
         case .artist(let id, _):
             let albumIDs = Set(here.tracks(accountID: accountID).filter { $0.artistId == id }.compactMap(\.albumId))
             page = WatchPaging.page(
-                items: here.albums(accountID: accountID).filter { albumIDs.contains($0.id) }.map(Self.item), offset: offset
+                items: here.albums(accountID: accountID).filter { albumIDs.contains($0.id) }.map(Self.item),
+                offset: offset
             )
         }
         return .page(page)
@@ -182,7 +195,8 @@ final class WatchBrowseResponder {
         playlists.map { playlist in
             WatchBrowseItem(
                 collection: WatchCollection(kind: .playlist, id: playlist.id, title: playlist.name),
-                subtitle: String(AttributedString(localized: "^[\(playlist.songCount) song](inflect: true)").characters),
+                subtitle: String(
+                    AttributedString(localized: "^[\(playlist.songCount) song](inflect: true)").characters),
                 artwork: playlist.artworkURL?.absoluteString
             )
         }
@@ -198,7 +212,9 @@ final class WatchBrowseResponder {
     private static func item(_ artist: ArtistSummary) -> WatchBrowseItem {
         WatchBrowseItem(
             collection: WatchCollection(kind: .artist, id: artist.id, title: MediaTitleFormatting.artist(artist.name)),
-            subtitle: artist.albumCount.map { String(AttributedString(localized: "^[\($0) album](inflect: true)").characters) },
+            subtitle: artist.albumCount.map {
+                String(AttributedString(localized: "^[\($0) album](inflect: true)").characters)
+            },
             artwork: artist.artworkURL?.absoluteString
         )
     }

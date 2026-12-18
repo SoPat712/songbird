@@ -32,16 +32,17 @@ public struct SubsonicStreamResolver: MusicStreamResolving {
         let container = track.container?.lowercased()
         let supported = ["flac", "m4a", "mp4", "alac", "aac", "mp3", "wav", "aiff", "aif", "caf"]
         let canPlayOriginal = container.map { supported.contains($0) } ?? true
-        let fitsTarget = quality.bitrate.map { target in
-            ["mp3", "aac", "m4a"].contains(container ?? "")
-                && (track.bitrate ?? 0) > 0 && (track.bitrate ?? Int.max) <= target
-        } ?? false
+        let fitsTarget =
+            quality.bitrate.map { target in
+                ["mp3", "aac", "m4a"].contains(container ?? "")
+                    && (track.bitrate ?? 0) > 0 && (track.bitrate ?? Int.max) <= target
+            } ?? false
         if (quality == .original && canPlayOriginal) || fitsTarget {
             let url = try connection.mediaURL(endpoint: "stream", parameters: ["id": track.id, "format": "raw"])
             return .file(url: url, headers: [:], container: track.container)
         }
         var parameters = [
-            "id": track.id, "format": "mp3", "maxBitRate": String((quality.bitrate ?? 320_000) / 1_000)
+            "id": track.id, "format": "mp3", "maxBitRate": String((quality.bitrate ?? 320_000) / 1_000),
         ]
         if startOffset > 0 {
             if SubsonicConnection.supports("transcodeOffset", in: connection.serverCapabilities) {
@@ -58,7 +59,8 @@ public struct SubsonicStreamResolver: MusicStreamResolving {
     private func negotiatedSource(
         for track: PlayableTrack, quality: StreamingQuality, startOffset: TimeInterval
     ) async throws -> StreamSource {
-        let url = try connection.mediaURL(endpoint: "getTranscodeDecision", parameters: ["mediaId": track.id, "mediaType": "song"])
+        let url = try connection.mediaURL(
+            endpoint: "getTranscodeDecision", parameters: ["mediaId": track.id, "mediaType": "song"])
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
         request.timeoutInterval = connection.configuration.requestTimeout
@@ -69,20 +71,25 @@ public struct SubsonicStreamResolver: MusicStreamResolving {
         try Task.checkCancellation()
         guard response.statusCode == 200 else { throw URLError(.badServerResponse) }
         let result = try JSONDecoder().decode(SubsonicTranscodeEnvelope.self, from: data).response
-        guard result.status == "ok", let decision = result.transcodeDecision else { throw SubsonicLibraryError.unsupportedOperation }
+        guard result.status == "ok", let decision = result.transcodeDecision else {
+            throw SubsonicLibraryError.unsupportedOperation
+        }
         if decision.canDirectPlay {
             let url = try connection.mediaURL(endpoint: "stream", parameters: ["id": track.id, "format": "raw"])
             return .file(url: url, headers: [:], container: decision.sourceStream?.container ?? track.container)
         }
         guard decision.canTranscode, let parameters = decision.transcodeParams, !parameters.isEmpty,
-              let stream = decision.transcodeStream, stream.transportProtocol == "http",
-              ["mp3", "flac", "wav", "m4a", "mp4", "aac"].contains(stream.container.lowercased()) else {
+            let stream = decision.transcodeStream, stream.transportProtocol == "http",
+            ["mp3", "flac", "wav", "m4a", "mp4", "aac"].contains(stream.container.lowercased())
+        else {
             throw SubsonicLibraryError.unsupportedOperation
         }
-        let streamURL = try connection.mediaURL(endpoint: "getTranscodeStream", parameters: [
-            "mediaId": track.id, "mediaType": "song", "offset": startOffset == 0 ? "0" : String(startOffset),
-            "transcodeParams": parameters.removingPercentEncoding ?? parameters
-        ])
+        let streamURL = try connection.mediaURL(
+            endpoint: "getTranscodeStream",
+            parameters: [
+                "mediaId": track.id, "mediaType": "song", "offset": startOffset == 0 ? "0" : String(startOffset),
+                "transcodeParams": parameters.removingPercentEncoding ?? parameters,
+            ])
         return .transcode(url: streamURL, headers: [:], container: stream.container)
     }
 }
@@ -103,7 +110,7 @@ private struct SubsonicTranscodeProfile: Encodable {
             DirectProfile(containers: ["m4a", "mp4"], audioCodecs: ["aac", "alac"]),
             DirectProfile(containers: ["aac"], audioCodecs: ["aac"]),
             DirectProfile(containers: ["flac"], audioCodecs: ["flac"]),
-            DirectProfile(containers: ["wav", "aiff", "aif", "caf"], audioCodecs: ["pcm"])
+            DirectProfile(containers: ["wav", "aiff", "aif", "caf"], audioCodecs: ["pcm"]),
         ]
     }
 

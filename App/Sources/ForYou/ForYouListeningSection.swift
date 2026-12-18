@@ -1,5 +1,5 @@
-import SongbirdModels
 import DesignSystem
+import SongbirdModels
 import SwiftUI
 
 /// What For You's listening section shows; nil hides the section, as on a server without stats or taste.
@@ -26,15 +26,17 @@ struct ForYouListeningSection: View {
     var body: some View {
         section
             #if DEBUG
-            // The `for-you-listening` and `for-you-recap` routes open Your listening or this year's Recap from
-            // here, for a screenshot.
-            .task {
-                guard let name = UITestSupport.route?.name, ["for-you-listening", "for-you-recap"].contains(name),
-                      !UITestRouteSession.shared.isFinished, card.showsStats, let router else { return }
-                router.show(ListeningDestination(
+        // The `for-you-listening` and `for-you-recap` routes open Your listening or this year's Recap from
+        // here, for a screenshot.
+        .task {
+            guard let name = UITestSupport.route?.name, ["for-you-listening", "for-you-recap"].contains(name),
+                !UITestRouteSession.shared.isFinished, card.showsStats, let router
+            else { return }
+            router.show(
+                ListeningDestination(
                     source: card.source, page: name == "for-you-recap" ? .recap(year: card.recapYear) : .stats
                 ))
-            }
+        }
             #endif
     }
 
@@ -47,7 +49,8 @@ struct ForYouListeningSection: View {
                     ListeningPageLink(page: .stats) { summary }
                         .accessibilityHint("Opens your listening")
                 }
-                let layout = dynamicTypeSize.isAccessibilitySize
+                let layout =
+                    dynamicTypeSize.isAccessibilitySize
                     ? AnyLayout(VStackLayout(spacing: 12))
                     : AnyLayout(HStackLayout(alignment: .top, spacing: 12))
                 layout {
@@ -111,13 +114,15 @@ struct ForYouListeningSection: View {
                             .revealSlot(2)
                     }
                 } else {
-                    Text(card.summary == nil
-                        ? String(localized: "See your top songs, artists and albums, and when you listen.")
-                        : String(localized: "Nothing played in the last 30 days yet."))
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .revealSlot(0)
+                    Text(
+                        card.summary == nil
+                            ? String(localized: "See your top songs, artists and albums, and when you listen.")
+                            : String(localized: "Nothing played in the last 30 days yet.")
+                    )
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .revealSlot(0)
                 }
             } placeholder: {
                 VStack(alignment: .leading, spacing: 10) {
@@ -143,7 +148,8 @@ struct ForYouListeningSection: View {
     }
 
     private func figures(_ stats: ListeningStats) -> some View {
-        let layout = dynamicTypeSize.isAccessibilitySize
+        let layout =
+            dynamicTypeSize.isAccessibilitySize
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
             : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 24))
         return layout {

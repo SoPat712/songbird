@@ -1,23 +1,24 @@
 import AllstarrAPI
-import SongbirdModels
 import Foundation
 import HTTPTypes
 import LyricsKit
 import OpenAPIRuntime
-@testable import ServerKit
+import SongbirdModels
 import Testing
+
+@testable import ServerKit
 
 struct AllstarrVersionLyricsTests {
     @Test func sourceResponsesPreserveOptionalRankingAcrossBothSourceAPIs() async throws {
         let text = #"""
-        {"sources":[
-          {"sourceId":"ranked","format":"line","preview":"A line",
-           "score":0.85,"rank":2,"reasons":["synced_lines","duration_fits","future_reason"]},
-          {"sourceId":"manual","format":"word","preview":"Manual source",
-           "score":null,"rank":null,"reasons":null},
-          {"sourceId":"older","format":"plain","preview":"Older source"}
-        ],"chosen":null,"revision":{"personal":null,"household":null}}
-        """#
+            {"sources":[
+              {"sourceId":"ranked","format":"line","preview":"A line",
+               "score":0.85,"rank":2,"reasons":["synced_lines","duration_fits","future_reason"]},
+              {"sourceId":"manual","format":"word","preview":"Manual source",
+               "score":null,"rank":null,"reasons":null},
+              {"sourceId":"older","format":"plain","preview":"Older source"}
+            ],"chosen":null,"revision":{"personal":null,"household":null}}
+            """#
         let transport = VersionLyricsTransport(replies: [.init(text: text), .init(text: text)])
         let service = versionLyricsService(transport, features: versionLyricsFeatures)
         let versions = try #require(try await service.lyricsVersionSources(itemId: "song"))
@@ -32,30 +33,36 @@ struct AllstarrVersionLyricsTests {
     }
 
     @Test func versionSourcesCarryTheServerStateAndIgnoreUnknownStates() async throws {
-        let transport = VersionLyricsTransport(replies: [.init(text: #"""
-        {"sources":[
-          {"sourceId":"ready","format":"word","preview":"A line","state":"ready"},
-          {"sourceId":"pending","format":null,"preview":null,"state":"pending"},
-          {"sourceId":"missing","format":null,"preview":null,"state":"unavailable"},
-          {"sourceId":"future","format":null,"preview":null,"state":"queued"},
-          {"sourceId":"older","format":"plain","preview":"Older source"}
-        ],"chosen":null,"revision":{"personal":null,"household":null}}
-        """#)])
+        let transport = VersionLyricsTransport(replies: [
+            .init(
+                text: #"""
+                    {"sources":[
+                      {"sourceId":"ready","format":"word","preview":"A line","state":"ready"},
+                      {"sourceId":"pending","format":null,"preview":null,"state":"pending"},
+                      {"sourceId":"missing","format":null,"preview":null,"state":"unavailable"},
+                      {"sourceId":"future","format":null,"preview":null,"state":"queued"},
+                      {"sourceId":"older","format":"plain","preview":"Older source"}
+                    ],"chosen":null,"revision":{"personal":null,"household":null}}
+                    """#)
+        ])
         let service = versionLyricsService(transport, features: versionLyricsFeatures)
         let result = try #require(try await service.lyricsVersionSources(itemId: "song"))
         #expect(result.sources.map(\.state) == [.ready, .pending, .unavailable, nil, nil])
     }
 
     @Test func versionSourcesPreserveRecordingMetadataAndServerOrder() async throws {
-        let transport = VersionLyricsTransport(replies: [.init(text: #"""
-        {"sources":[
-          {"sourceId":"lrclib:23076259","format":"line","preview":"Two moons",
-           "providerId":"lrclib","providerName":"LRCLIB","title":"Two Moons Over Ohio (Live)",
-           "artist":"Juno Reyes","album":"Night Drive (Live)","durationMs":271234},
-          {"sourceId":"lrclib:23076260","format":"plain","preview":"Another version"}
-        ],"chosen":{"sourceId":"lrclib:23076260","layer":"personal"},
-         "revision":{"personal":{"id":"pin","revision":7},"household":{"id":"home","revision":12}}}
-        """#)])
+        let transport = VersionLyricsTransport(replies: [
+            .init(
+                text: #"""
+                    {"sources":[
+                      {"sourceId":"lrclib:23076259","format":"line","preview":"Two moons",
+                       "providerId":"lrclib","providerName":"LRCLIB","title":"Two Moons Over Ohio (Live)",
+                       "artist":"Juno Reyes","album":"Night Drive (Live)","durationMs":271234},
+                      {"sourceId":"lrclib:23076260","format":"plain","preview":"Another version"}
+                    ],"chosen":{"sourceId":"lrclib:23076260","layer":"personal"},
+                     "revision":{"personal":{"id":"pin","revision":7},"household":{"id":"home","revision":12}}}
+                    """#)
+        ])
         let service = versionLyricsService(transport, features: versionLyricsFeatures)
         let result = try #require(try await service.lyricsVersionSources(itemId: "song"))
         #expect(result.sources.map(\.id) == ["lrclib:23076259", "lrclib:23076260"])
@@ -72,45 +79,57 @@ struct AllstarrVersionLyricsTests {
     }
 
     @Test func versionListAsksForEveryVersionsLyricsAndFetchesOnlyTheOnesMissing() async throws {
-        let transport = VersionLyricsTransport(replies: [.init(text: #"""
-        {"sources":[
-          {"sourceId":"lrclib:1","format":"word","preview":"Hello world","state":"ready",
-           "lyrics":{"source":{"id":"lrclib:1","name":"LRCLIB"},"format":"word","lines":[
-             {"startMs":1000,"endMs":2000,"text":"Hello world","part":"lead","words":[
-               {"startMs":1000,"endMs":1500,"text":"Hello"},{"startMs":1500,"endMs":2000,"text":"world"}]}]}},
-          {"sourceId":"lrclib:2","format":"line","preview":"Hello","state":"ready","lyrics":null},
-          {"sourceId":"lrc.red","format":null,"preview":null,"state":"pending","lyrics":null},
-          {"sourceId":"genius","format":null,"preview":null,"state":"unavailable"},
-          {"sourceId":"blank","format":"plain","preview":" ","state":"ready",
-           "lyrics":{"source":{"id":"blank","name":"Blank"},"format":"plain","lines":[{"text":" ","part":"lead","words":[]}]}},
-          {"sourceId":"older","format":"plain","preview":"Older source"}
-        ],"chosen":{"sourceId":"lrclib:1","layer":"automatic"},"revision":{"personal":null,"household":null}}
-        """#)])
+        let transport = VersionLyricsTransport(replies: [
+            .init(
+                text: #"""
+                    {"sources":[
+                      {"sourceId":"lrclib:1","format":"word","preview":"Hello world","state":"ready",
+                       "lyrics":{"source":{"id":"lrclib:1","name":"LRCLIB"},"format":"word","lines":[
+                         {"startMs":1000,"endMs":2000,"text":"Hello world","part":"lead","words":[
+                           {"startMs":1000,"endMs":1500,"text":"Hello"},{"startMs":1500,"endMs":2000,"text":"world"}]}]}},
+                      {"sourceId":"lrclib:2","format":"line","preview":"Hello","state":"ready","lyrics":null},
+                      {"sourceId":"lrc.red","format":null,"preview":null,"state":"pending","lyrics":null},
+                      {"sourceId":"genius","format":null,"preview":null,"state":"unavailable"},
+                      {"sourceId":"blank","format":"plain","preview":" ","state":"ready",
+                       "lyrics":{"source":{"id":"blank","name":"Blank"},"format":"plain","lines":[{"text":" ","part":"lead","words":[]}]}},
+                      {"sourceId":"older","format":"plain","preview":"Older source"}
+                    ],"chosen":{"sourceId":"lrclib:1","layer":"automatic"},"revision":{"personal":null,"household":null}}
+                    """#)
+        ])
         let service = versionLyricsService(transport, features: versionLyricsFeatures)
         let result = try #require(try await service.lyricsVersionSources(itemId: "song"))
 
         let request = try #require(await transport.requests.first)
         let url = try #require(URL(string: "https://music.example" + (request.request.path ?? "")))
         #expect(url.path(percentEncoded: false) == "/allstarr/v1/tracks/song/lyrics/sources")
-        #expect(URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems == [URLQueryItem(name: "includeLyrics", value: "true")])
+        #expect(
+            URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems == [
+                URLQueryItem(name: "includeLyrics", value: "true")
+            ])
 
         #expect(Set(result.lyrics.keys) == ["lrclib:1"])
         let inline = try #require(result.lyrics["lrclib:1"])
         #expect(inline.timing == .word && inline.sourceName == "LRCLIB")
-        #expect(inline.lines.first?.words == [LyricWord(start: 1, end: 1.5, text: "Hello"), LyricWord(start: 1.5, end: 2, text: "world")])
+        #expect(
+            inline.lines.first?.words == [
+                LyricWord(start: 1, end: 1.5, text: "Hello"), LyricWord(start: 1.5, end: 2, text: "world"),
+            ])
         // Ready versions that came without lyrics (or with nothing readable) fall back to their own request;
         // pending and unavailable ones have nothing to fetch yet.
         #expect(result.idsNeedingLyrics == ["lrclib:2", "blank", "older"])
     }
 
     @Test func olderServersWithoutInlineLyricsFetchEveryReadyVersion() async throws {
-        let transport = VersionLyricsTransport(replies: [.init(text: #"""
-        {"sources":[
-          {"sourceId":"lrclib:1","format":"word","preview":"Hello","state":"ready"},
-          {"sourceId":"lrc.red","format":"line","preview":"Hello"},
-          {"sourceId":"genius","format":null,"preview":null,"state":"unavailable"}
-        ],"chosen":null,"revision":{"personal":null,"household":null}}
-        """#)])
+        let transport = VersionLyricsTransport(replies: [
+            .init(
+                text: #"""
+                    {"sources":[
+                      {"sourceId":"lrclib:1","format":"word","preview":"Hello","state":"ready"},
+                      {"sourceId":"lrc.red","format":"line","preview":"Hello"},
+                      {"sourceId":"genius","format":null,"preview":null,"state":"unavailable"}
+                    ],"chosen":null,"revision":{"personal":null,"household":null}}
+                    """#)
+        ])
         let service = versionLyricsService(transport, features: versionLyricsFeatures)
         let result = try #require(try await service.lyricsVersionSources(itemId: "song"))
         #expect(result.lyrics.isEmpty)
@@ -137,12 +156,19 @@ struct AllstarrVersionLyricsTests {
 
     @Test func versionIdentifiersAndRevisionsPassUnchangedThroughPinAndClear() async throws {
         let transport = VersionLyricsTransport(replies: [
-            .init(text: #"{"chosen":{"sourceId":"lrclib:23076259","layer":"personal"},"revision":{"personal":{"id":"pin","revision":8},"household":null}}"#),
-            .init(text: #"{"chosen":{"sourceId":"backend","layer":"automatic"},"revision":{"personal":null,"household":null}}"#),
+            .init(
+                text:
+                    #"{"chosen":{"sourceId":"lrclib:23076259","layer":"personal"},"revision":{"personal":{"id":"pin","revision":8},"household":null}}"#
+            ),
+            .init(
+                text:
+                    #"{"chosen":{"sourceId":"backend","layer":"automatic"},"revision":{"personal":null,"household":null}}"#
+            ),
         ])
         let service = versionLyricsService(transport, features: versionLyricsFeatures)
         let revision = AllstarrLyricsRevision(personal: .init(id: "pin", revision: 7), household: nil)
-        let pinned = try #require(try await service.pinLyricsSource(itemId: "song", sourceId: "lrclib:23076259", revision: revision))
+        let pinned = try #require(
+            try await service.pinLyricsSource(itemId: "song", sourceId: "lrclib:23076259", revision: revision))
         _ = try await service.clearLyricsSource(itemId: "song", revision: pinned.revision)
         let requests = await transport.requests
         #expect(requests.map(\.operationID) == ["setLyricsSource", "clearLyricsSource"])
@@ -178,17 +204,19 @@ struct AllstarrVersionLyricsTests {
 
     @Test func richVersionPreservesTimingWordsAndOverlappingSingers() async throws {
         let transport = VersionLyricsTransport(replies: [.init(text: versionLyricsFixture)])
-        let lyrics = try #require(try await versionLyricsService(transport).lyrics(itemId: "song", sourceId: "version-42"))
+        let lyrics = try #require(
+            try await versionLyricsService(transport).lyrics(itemId: "song", sourceId: "version-42"))
         #expect(lyrics.timing == .word)
         #expect(lyrics.sourceName == "lrc.red")
         #expect(lyrics.lines.count == 3)
         #expect(lyrics.lines[0].text == "Hello world")
         #expect(lyrics.lines[0].start == 1 && lyrics.lines[0].end == 4)
         #expect(lyrics.lines[0].part == .lead && lyrics.lines[0].singer == "Juno")
-        #expect(lyrics.lines[0].words == [
-            LyricWord(start: 1, end: 2, text: "Hello"),
-            LyricWord(start: 2, end: 4, text: "world"),
-        ])
+        #expect(
+            lyrics.lines[0].words == [
+                LyricWord(start: 1, end: 2, text: "Hello"),
+                LyricWord(start: 2, end: 4, text: "world"),
+            ])
         #expect(lyrics.lines[1].start == 1.5 && lyrics.lines[1].end == 3.5)
         #expect(lyrics.lines[1].part == .background && lyrics.lines[1].singer == "Ada")
         #expect(lyrics.lines[2].start == 4 && lyrics.lines[2].end == 5)
@@ -199,11 +227,14 @@ struct AllstarrVersionLyricsTests {
     }
 
     @Test func unknownFormatInfersTimingAndEmptySourceNameUsesServerLabel() async throws {
-        let transport = VersionLyricsTransport(replies: [.init(text: #"""
-        {"source":{"id":"version","name":" \n "},"format":"future-format","lines":[
-          {"startMs":1250,"endMs":2750,"text":"A line","part":"lead","singer":" ","voice":" first ","words":[]}
-        ]}
-        """#)])
+        let transport = VersionLyricsTransport(replies: [
+            .init(
+                text: #"""
+                    {"source":{"id":"version","name":" \n "},"format":"future-format","lines":[
+                      {"startMs":1250,"endMs":2750,"text":"A line","part":"lead","singer":" ","voice":" first ","words":[]}
+                    ]}
+                    """#)
+        ])
         let lyrics = try #require(try await versionLyricsService(transport).lyrics(itemId: "song", sourceId: "version"))
         #expect(lyrics.timing == .line)
         #expect(lyrics.sourceName == "your server")
@@ -221,27 +252,32 @@ struct AllstarrVersionLyricsTests {
         #expect(await transport.requests.count == 1)
     }
 
-    @Test(arguments: [
-        nil,
-        #"{"code":"not_found","error":"Unknown version."}"#,
-        "",
-        "<html><body>Not found</body></html>",
-    ] as [String?])
+    @Test(
+        arguments: [
+            nil,
+            #"{"code":"not_found","error":"Unknown version."}"#,
+            "",
+            "<html><body>Not found</body></html>",
+        ] as [String?])
     func missingVersionReturnsNilWithoutFetchingTheChosenVersion(text: String?) async throws {
-        let transport = VersionLyricsTransport(replies: [.init(
-            status: .notFound, text: text, contentType: text?.hasPrefix("<") == true ? "text/html" : "application/json"
-        )])
+        let transport = VersionLyricsTransport(replies: [
+            .init(
+                status: .notFound, text: text,
+                contentType: text?.hasPrefix("<") == true ? "text/html" : "application/json"
+            )
+        ])
         #expect(try await versionLyricsService(transport).lyrics(itemId: "song", sourceId: "missing-version") == nil)
         let requests = await transport.requests
         #expect(requests.map(\.operationID) == ["getItemLyrics"])
     }
 
-    @Test(arguments: [
-        nil,
-        #"{"code":"not_found","error":"Unknown streamed item."}"#,
-        "",
-        "<html><body>Not found</body></html>",
-    ] as [String?])
+    @Test(
+        arguments: [
+            nil,
+            #"{"code":"not_found","error":"Unknown streamed item."}"#,
+            "",
+            "<html><body>Not found</body></html>",
+        ] as [String?])
     func missingSourcesMeanNoAlternativesForBothSourceAPIs(text: String?) async throws {
         let reply = VersionLyricsTransport.Reply(
             status: .notFound, text: text, contentType: text?.hasPrefix("<") == true ? "text/html" : "application/json"
@@ -259,10 +295,14 @@ struct AllstarrVersionLyricsTests {
     }
 
     @Test func versionErrorsUseTheServiceErrorFlowWithoutFallback() async throws {
-        let transport = VersionLyricsTransport(replies: [.init(
-            status: .forbidden, text: #"{"code":"forbidden","error":"Listener token required."}"#
-        )])
-        await #expect(throws: AllstarrServiceError.server(statusCode: 403, code: "forbidden", message: "Listener token required.")) {
+        let transport = VersionLyricsTransport(replies: [
+            .init(
+                status: .forbidden, text: #"{"code":"forbidden","error":"Listener token required."}"#
+            )
+        ])
+        await #expect(
+            throws: AllstarrServiceError.server(statusCode: 403, code: "forbidden", message: "Listener token required.")
+        ) {
             try await versionLyricsService(transport).lyrics(itemId: "song", sourceId: "version")
         }
         #expect(await transport.requests.count == 1)
@@ -336,7 +376,9 @@ private actor VersionLyricsTransport: ClientTransport {
         self.replies = replies
     }
 
-    func send(_ request: HTTPRequest, body: HTTPBody?, baseURL: URL, operationID: String) async throws -> (HTTPResponse, HTTPBody?) {
+    func send(
+        _ request: HTTPRequest, body: HTTPBody?, baseURL: URL, operationID: String
+    ) async throws -> (HTTPResponse, HTTPBody?) {
         let data = if let body { try await Data(collecting: body, upTo: 64 * 1024) } else { Data() }
         requests.append(Request(request: request, body: data, baseURL: baseURL, operationID: operationID))
         guard !replies.isEmpty else { throw URLError(.badServerResponse) }
@@ -348,12 +390,12 @@ private actor VersionLyricsTransport: ClientTransport {
 }
 
 private let versionLyricsFixture = #"""
-{"source":{"id":"version-42","name":" lrc.red "},"format":"word","lines":[
-  {"startMs":1000,"text":"Hello world","part":"lead","singer":" Juno ","voice":"ignored","words":[
-    {"startMs":1000,"endMs":2000,"text":"Hello"},
-    {"startMs":2000,"text":"world"}
-  ]},
-  {"startMs":1500,"endMs":3500,"text":"Echo","part":"background","singer":"Ada","words":[]},
-  {"startMs":4000,"endMs":5000,"text":"Next","part":"lead","singer":"  ","voice":" second ","words":[]}
-]}
-"""#
+    {"source":{"id":"version-42","name":" lrc.red "},"format":"word","lines":[
+      {"startMs":1000,"text":"Hello world","part":"lead","singer":" Juno ","voice":"ignored","words":[
+        {"startMs":1000,"endMs":2000,"text":"Hello"},
+        {"startMs":2000,"text":"world"}
+      ]},
+      {"startMs":1500,"endMs":3500,"text":"Echo","part":"background","singer":"Ada","words":[]},
+      {"startMs":4000,"endMs":5000,"text":"Next","part":"lead","singer":"  ","voice":" second ","words":[]}
+    ]}
+    """#

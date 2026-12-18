@@ -1,5 +1,5 @@
-import SongbirdModels
 import Foundation
+import SongbirdModels
 
 enum ArtistFormatting {
     static func counts(_ artist: ArtistSummary) -> String {
@@ -32,11 +32,13 @@ enum ArtistFormatting {
     static func releaseHeading(_ album: AlbumSummary, detail: AlbumDetail?, locale: Locale) -> String {
         let date: String?
         if let releaseDate = detail?.releaseDate {
-            date = CachedFormatting.string(from: releaseDate, template: "MMM d", locale: locale).uppercased(with: locale)
+            date = CachedFormatting.string(from: releaseDate, template: "MMM d", locale: locale).uppercased(
+                with: locale)
         } else {
             date = album.year.map { $0.formatted(.number.grouping(.never)) }
         }
-        return [String(localized: "LATEST RELEASE", comment: "Heading for an artist's latest album."), date].compactMap { $0 }.joined(separator: " · ")
+        return [String(localized: "LATEST RELEASE", comment: "Heading for an artist's latest album."), date].compactMap
+        { $0 }.joined(separator: " · ")
     }
 
     static func albumLine(for song: LibraryTrack, detail: ArtistDetail) -> String? {
@@ -45,6 +47,7 @@ enum ArtistFormatting {
         }
         let title = MediaTitleFormatting.album(album.title)
         if album.id == detail.latestRelease?.id { return title }
-        return [title, album.year.map { $0.formatted(.number.grouping(.never)) }].compactMap { $0 }.joined(separator: " · ")
+        return [title, album.year.map { $0.formatted(.number.grouping(.never)) }].compactMap { $0 }.joined(
+            separator: " · ")
     }
 }

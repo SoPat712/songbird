@@ -1,8 +1,9 @@
-import SongbirdModels
 import AVFAudio
 import Foundation
-@testable import PlaybackEngine
+import SongbirdModels
 import Testing
+
+@testable import PlaybackEngine
 
 struct AudioLevelMeterTests {
     private static let sampleRate = 48_000.0

@@ -8,9 +8,11 @@ struct FullNetworkLogTests {
     private let server = URL(string: "https://music.example")!
 
     @Test func preservesTheRequestTargetWhileRemovingEveryTokenValue() throws {
-        let url = try #require(URL(string:
-            "https://listener:password@music.example/Items/a%2Fb?SearchTerm=a+b%20c&api_key=one&ApiKey=two&token=three&X-Emby-Token=four&%74oken=five&token=six&empty=&bare&&Limit=20#fragment"
-        ))
+        let url = try #require(
+            URL(
+                string:
+                    "https://listener:password@music.example/Items/a%2Fb?SearchTerm=a+b%20c&api_key=one&ApiKey=two&token=three&X-Emby-Token=four&%74oken=five&token=six&empty=&bare&&Limit=20#fragment"
+            ))
         var transaction = sample(url)
         transaction.request.httpMethod = "POST"
         transaction.request.setValue("private authorization", forHTTPHeaderField: "Authorization")
@@ -20,7 +22,10 @@ struct FullNetworkLogTests {
 
         let object = try jsonObject(transaction, screen: "search:overnight")
         #expect(object["method"] as? String == "POST")
-        #expect(object["path"] as? String == "/Items/a%2Fb?SearchTerm=a+b%20c&api_key=REDACTED&ApiKey=REDACTED&token=REDACTED&X-Emby-Token=REDACTED&%74oken=REDACTED&token=REDACTED&empty=&bare&&Limit=20")
+        #expect(
+            object["path"] as? String
+                == "/Items/a%2Fb?SearchTerm=a+b%20c&api_key=REDACTED&ApiKey=REDACTED&token=REDACTED&X-Emby-Token=REDACTED&%74oken=REDACTED&token=REDACTED&empty=&bare&&Limit=20"
+        )
         #expect(object["host"] as? String == "jellyfin")
         #expect(object["status"] as? Int == 206)
         #expect(object["bytes"] as? Int == 8_192)
@@ -34,10 +39,12 @@ struct FullNetworkLogTests {
         #expect(object["source"] as? String == "api")
         #expect(object["server_timing"] as? String == transaction.serverTiming)
         #expect(object["screen"] as? String == "search:overnight")
-        #expect(Set(object.keys) == [
-            "method", "path", "host", "status", "bytes", "ttfb_ms", "request_ms", "connect_ms", "total_ms", "start_ms",
-            "reused", "cached", "source", "server_timing", "screen",
-        ])
+        #expect(
+            Set(object.keys) == [
+                "method", "path", "host", "status", "bytes", "ttfb_ms", "request_ms", "connect_ms", "total_ms",
+                "start_ms",
+                "reused", "cached", "source", "server_timing", "screen",
+            ])
     }
 
     @Test func classifiesTheServerOriginAndAllstarrOverrides() throws {
@@ -109,9 +116,10 @@ struct FullNetworkLogTests {
     }
 
     private func jsonObject(_ transaction: FullNetworkLog.Transaction, screen: String? = nil) throws -> [String: Any] {
-        let line = try #require(FullNetworkLog.makeLine(
-            transaction, serverURLs: [server], launchDate: start.addingTimeInterval(-2), screen: screen
-        ))
+        let line = try #require(
+            FullNetworkLog.makeLine(
+                transaction, serverURLs: [server], launchDate: start.addingTimeInterval(-2), screen: screen
+            ))
         #expect(line.hasPrefix("NETFULL "))
         #expect(!line.contains("\n"))
         let data = Data(line.dropFirst("NETFULL ".count).utf8)

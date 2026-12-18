@@ -30,8 +30,10 @@ private enum ListeningPreviewData {
     static let hours = [0, 0, 0, 0, 0, 0, 1, 4, 9, 12, 10, 8, 7, 9, 11, 14, 18, 25, 30, 22, 15, 9, 4, 1]
 
     static let songs: [ListeningStats.Song] = [
-        .init(id: "s1", title: "Harbor Lights", artist: "The Tidelines", album: "Tidewater", albumId: "a1", playCount: 87),
-        .init(id: "s2", title: "Salt & Static", artist: "Low Hum", album: "Salt & Static", albumId: "a2", playCount: 64),
+        .init(
+            id: "s1", title: "Harbor Lights", artist: "The Tidelines", album: "Tidewater", albumId: "a1", playCount: 87),
+        .init(
+            id: "s2", title: "Salt & Static", artist: "Low Hum", album: "Salt & Static", albumId: "a2", playCount: 64),
         .init(id: "s3", title: "Nightshift", artist: "Marlowe Kane", album: "Nightshift", albumId: "a3", playCount: 51),
         .init(id: "s4", title: "Paper Lanterns", artist: "The Lantern Choir", playCount: 40),
         .init(id: "s5", title: "Slow Tide", artist: "Harbor & Vale", playCount: 33),
@@ -70,7 +72,8 @@ private enum ListeningPreviewData {
         observedSince: now.addingTimeInterval(-86_400 * 400), coverage: 1, importedCount: 0, shortPlayCount: 14,
         topSongs: songs, topArtists: artists, topAlbums: albums, topGenres: genres, newArtists: newArtists,
         newArtistCount: 9, timeline: days(30), timelineUnit: .day, byHour: hours,
-        biggestDay: ListeningStats.Bucket(start: now.addingTimeInterval(-86_400 * 6), playCount: 41), longestStreakDays: 12
+        biggestDay: ListeningStats.Bucket(start: now.addingTimeInterval(-86_400 * 6), playCount: 41),
+        longestStreakDays: 12
     )
 
     static let thisYear = ListeningStats(
@@ -78,7 +81,8 @@ private enum ListeningPreviewData {
         estimatedTime: 266_400, observedSince: now.addingTimeInterval(-86_400 * 400), coverage: 1,
         topSongs: songs, topArtists: artists, topAlbums: albums, topGenres: genres, newArtists: newArtists,
         newArtistCount: 31, timeline: months(in: year), timelineUnit: .month, byHour: hours,
-        biggestDay: ListeningStats.Bucket(start: now.addingTimeInterval(-86_400 * 28), playCount: 88), longestStreakDays: 19
+        biggestDay: ListeningStats.Bucket(start: now.addingTimeInterval(-86_400 * 28), playCount: 88),
+        longestStreakDays: 19
     )
 
     static let lastYear = ListeningStats(
@@ -99,11 +103,19 @@ private enum ListeningPreviewData {
             ]
         ),
         usually: .init(
-            tags: [.init(name: "indie pop", strength: 92), .init(name: "folk", strength: 66), .init(name: "dream pop", strength: 50)],
-            artists: [.init(name: "The Tidelines", strength: 95, id: "r1"), .init(name: "Low Hum", strength: 70, id: "r2")]
+            tags: [
+                .init(name: "indie pop", strength: 92), .init(name: "folk", strength: 66),
+                .init(name: "dream pop", strength: 50),
+            ],
+            artists: [
+                .init(name: "The Tidelines", strength: 95, id: "r1"), .init(name: "Low Hum", strength: 70, id: "r2"),
+            ]
         ),
         latelyWeight: 0.35, usesImportedHistory: true,
-        nudges: [.init(name: "jazz", kind: "tag", direction: .less), .init(name: "Vesper Lane", kind: "artist", direction: .more)]
+        nudges: [
+            .init(name: "jazz", kind: "tag", direction: .less),
+            .init(name: "Vesper Lane", kind: "artist", direction: .more),
+        ]
     )
 
     static let sound = ListeningSound(
@@ -135,16 +147,18 @@ struct ListeningFixtureScreen: View {
             ListeningStatsContent(
                 period: .constant(.month), stats: hasError ? nil : ListeningPreviewData.lastMonth,
                 hasError: hasError, showsTaste: true, showsHistory: true,
-                recentPlays: hasError ? nil : [
-                    AllstarrPlay(
-                        itemId: "harbor-lights", title: "Harbor Lights", artist: "The Tidelines",
-                        playedAt: .now.addingTimeInterval(-7_200)
-                    ),
-                    AllstarrPlay(
-                        itemId: nil, title: "Paper Lanterns", artist: "The Lantern Choir",
-                        playedAt: .now.addingTimeInterval(-10_800)
-                    ),
-                ],
+                recentPlays: hasError
+                    ? nil
+                    : [
+                        AllstarrPlay(
+                            itemId: "harbor-lights", title: "Harbor Lights", artist: "The Tidelines",
+                            playedAt: .now.addingTimeInterval(-7_200)
+                        ),
+                        AllstarrPlay(
+                            itemId: nil, title: "Paper Lanterns", artist: "The Lantern Choir",
+                            playedAt: .now.addingTimeInterval(-10_800)
+                        ),
+                    ],
                 historyFailed: hasError, refresh: {}
             )
             .defaultScrollAnchor(opensAtEnd ? .bottom : .top)
@@ -160,7 +174,8 @@ struct ListeningFixtureScreen: View {
 
 #Preview("Your listening") {
     NavigationStack {
-        ListeningStatsContent(period: .constant(.month), stats: ListeningPreviewData.lastMonth, showsTaste: true, refresh: {})
+        ListeningStatsContent(
+            period: .constant(.month), stats: ListeningPreviewData.lastMonth, showsTaste: true, refresh: {})
     }
 }
 
@@ -179,7 +194,8 @@ struct ListeningFixtureScreen: View {
 
 #Preview("Your listening · You sheet") {
     NavigationStack {
-        ListeningStatsContent(period: .constant(.year), stats: ListeningPreviewData.thisYear, showsTaste: true, refresh: {})
+        ListeningStatsContent(
+            period: .constant(.year), stats: ListeningPreviewData.thisYear, showsTaste: true, refresh: {})
     }
     .environment(\.listeningContext, .settings)
 }
@@ -194,7 +210,8 @@ struct ListeningFixtureScreen: View {
 #Preview("Recap") {
     NavigationStack {
         ListeningRecapContent(
-            year: .constant(ListeningPreviewData.year), years: [ListeningPreviewData.year, ListeningPreviewData.year - 1],
+            year: .constant(ListeningPreviewData.year),
+            years: [ListeningPreviewData.year, ListeningPreviewData.year - 1],
             stats: ListeningPreviewData.thisYear, previous: ListeningPreviewData.lastYear,
             now: ListeningPreviewData.now, refresh: {}
         )
@@ -204,7 +221,8 @@ struct ListeningFixtureScreen: View {
 #Preview("Recap · Dark") {
     NavigationStack {
         ListeningRecapContent(
-            year: .constant(ListeningPreviewData.year - 1), years: [ListeningPreviewData.year, ListeningPreviewData.year - 1],
+            year: .constant(ListeningPreviewData.year - 1),
+            years: [ListeningPreviewData.year, ListeningPreviewData.year - 1],
             stats: ListeningPreviewData.lastYear, now: ListeningPreviewData.now, refresh: {}
         )
     }
@@ -226,12 +244,16 @@ struct ListeningFixtureScreen: View {
 
 #Preview("For You · Your listening") {
     ScrollView {
-        ForYouListeningSection(card: ForYouListeningCard(
-            source: ListeningPreviewData.source, summary: ListeningPreviewData.lastMonth, showsStats: true, showsTaste: true
-        ))
-        ForYouListeningSection(card: ForYouListeningCard(
-            source: ListeningPreviewData.source, isLoading: true, showsStats: true, showsTaste: false
-        ))
+        ForYouListeningSection(
+            card: ForYouListeningCard(
+                source: ListeningPreviewData.source, summary: ListeningPreviewData.lastMonth, showsStats: true,
+                showsTaste: true
+            ))
+        ForYouListeningSection(
+            card: ForYouListeningCard(
+                source: ListeningPreviewData.source, isLoading: true, showsStats: true, showsTaste: false
+            )
+        )
         .padding(.top, 24)
     }
 }

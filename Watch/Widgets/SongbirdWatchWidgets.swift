@@ -43,11 +43,15 @@ private struct SnapshotEntry: TimelineEntry {
 /// The app reloads the timelines when the song or play state changes; nothing here polls.
 private struct SnapshotProvider: TimelineProvider {
     func placeholder(in context: Context) -> SnapshotEntry {
-        SnapshotEntry(date: .now, snapshot: WatchWidgetSnapshot(title: "Two Moons Over Ohio", artist: "Juno Reyes", isPlaying: true))
+        SnapshotEntry(
+            date: .now,
+            snapshot: WatchWidgetSnapshot(title: "Two Moons Over Ohio", artist: "Juno Reyes", isPlaying: true))
     }
 
     func getSnapshot(in context: Context, completion: @escaping (SnapshotEntry) -> Void) {
-        completion(context.isPreview ? placeholder(in: context) : SnapshotEntry(date: .now, snapshot: WatchWidgetSnapshot.read()))
+        completion(
+            context.isPreview
+                ? placeholder(in: context) : SnapshotEntry(date: .now, snapshot: WatchWidgetSnapshot.read()))
     }
 
     func getTimeline(in context: Context, completion: @escaping (Timeline<SnapshotEntry>) -> Void) {

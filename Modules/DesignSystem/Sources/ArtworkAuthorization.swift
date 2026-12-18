@@ -1,5 +1,5 @@
-import SongbirdModels
 import Foundation
+import SongbirdModels
 
 /// Transport permission for a verified server and listener headers restricted to its own images.
 public struct ArtworkAuthorization: Equatable, Sendable {
@@ -21,7 +21,8 @@ public struct ArtworkAuthorization: Equatable, Sendable {
         requestHeaders = headers
         self.asksWithoutStandIns = asksWithoutStandIns
         self.otherAddresses = otherAddresses
-        insecureHTTPHost = serverURL.scheme?.lowercased() == "http" && !serverURL.isPrivateNetworkAddress
+        insecureHTTPHost =
+            serverURL.scheme?.lowercased() == "http" && !serverURL.isPrivateNetworkAddress
             ? Self.host(for: serverURL) : nil
     }
 
@@ -35,7 +36,8 @@ public struct ArtworkAuthorization: Equatable, Sendable {
     /// them, and so do item images of songs only allstarr knows, such as a ListenBrainz mix's recordings.
     public func headers(for url: URL) -> [String: String]? {
         guard let origin = Self.origin(for: serverURL), let target = Self.origin(for: url),
-              origin.scheme == target.scheme, origin.host == target.host, origin.port == target.port else { return nil }
+            origin.scheme == target.scheme, origin.host == target.host, origin.port == target.port
+        else { return nil }
         return requestHeaders
     }
 
@@ -46,9 +48,10 @@ public struct ArtworkAuthorization: Equatable, Sendable {
     /// address has one spelling whether its tag was there from the start or set later (`CoverVersions`).
     public func asked(_ url: URL) -> URL {
         guard asksWithoutStandIns, isOnServer(url),
-              url.path(percentEncoded: false).hasSuffix("/Images/Primary"),
-              var components = URLComponents(url: url, resolvingAgainstBaseURL: false),
-              components.queryItems?.contains(where: { $0.name == Self.standInMarker }) != true else { return url }
+            url.path(percentEncoded: false).hasSuffix("/Images/Primary"),
+            var components = URLComponents(url: url, resolvingAgainstBaseURL: false),
+            components.queryItems?.contains(where: { $0.name == Self.standInMarker }) != true
+        else { return url }
         components.queryItems = [URLQueryItem(name: Self.standInMarker, value: "0")] + (components.queryItems ?? [])
         return components.url ?? url
     }
@@ -81,7 +84,8 @@ public struct ArtworkAuthorization: Equatable, Sendable {
 
     private static func origin(for url: URL) -> (scheme: String, host: String, port: Int)? {
         guard let scheme = url.scheme?.lowercased(), scheme == "https" || scheme == "http",
-              let host = url.host(percentEncoded: false), !host.isEmpty else { return nil }
+            let host = url.host(percentEncoded: false), !host.isEmpty
+        else { return nil }
         return (scheme, host.lowercased(), url.port ?? (scheme == "https" ? 443 : 80))
     }
 }
@@ -91,10 +95,11 @@ public enum ArtworkCacheIdentity {
     /// Keys Subsonic covers by server, cover ID and size, preserving every other artwork URL exactly.
     public static func url(for url: URL) -> URL {
         guard url.deletingLastPathComponent().lastPathComponent == "rest",
-              ["getCoverArt", "getCoverArt.view"].contains(url.lastPathComponent),
-              var components = URLComponents(url: url, resolvingAgainstBaseURL: false),
-              let id = components.queryItems?.first(where: { $0.name == "id" }),
-              let value = id.value, !value.isEmpty else { return url }
+            ["getCoverArt", "getCoverArt.view"].contains(url.lastPathComponent),
+            var components = URLComponents(url: url, resolvingAgainstBaseURL: false),
+            let id = components.queryItems?.first(where: { $0.name == "id" }),
+            let value = id.value, !value.isEmpty
+        else { return url }
         let size = components.queryItems?.first(where: { $0.name == "size" })
         components.queryItems = [id] + (size.map { [$0] } ?? [])
         components.fragment = nil

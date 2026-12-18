@@ -1,7 +1,8 @@
 import AVFAudio
 import Foundation
-@testable import PlaybackEngine
 import Testing
+
+@testable import PlaybackEngine
 
 /// Levels measured from audio as it is queued, looked up by the song's position.
 struct AudioLevelsAheadTests {
@@ -48,7 +49,9 @@ struct AudioLevelsAheadTests {
     }
 
     /// When the pulse is at its highest within `window` of the song.
-    private func peak(_ levels: AudioLevelsAhead, in window: ClosedRange<TimeInterval>) -> (time: TimeInterval, pulse: Float) {
+    private func peak(
+        _ levels: AudioLevelsAhead, in window: ClosedRange<TimeInterval>
+    ) -> (time: TimeInterval, pulse: Float) {
         var best = (time: window.lowerBound, pulse: Float(0))
         for time in stride(from: window.lowerBound, through: window.upperBound, by: 0.002) {
             let pulse = levels.levels(at: time)?.pulse ?? 0

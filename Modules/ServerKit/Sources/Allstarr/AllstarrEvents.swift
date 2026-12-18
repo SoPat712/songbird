@@ -1,6 +1,6 @@
-import SongbirdModels
 import Foundation
 import Observation
+import SongbirdModels
 import Synchronization
 
 /// Owns an account's foreground event connection. The app calls start/stop for scene and account changes.
@@ -104,14 +104,14 @@ public final class AllstarrEvents {
         case .connected:
             isConnected = true
             lastError = nil
-        case let .disconnected(error):
+        case .disconnected(let error):
             isConnected = false
             lastError = error
         case .stopped:
             stop()
-        case let .ready(missedEvents):
+        case .ready(let missedEvents):
             if missedEvents { publish(.resync) }
-        case let .event(event):
+        case .event(let event):
             publish(event)
         }
     }
@@ -200,7 +200,9 @@ private enum AllstarrEventReader {
                     }
                     throw AllstarrServiceError.response(status: http.statusCode, data: data)
                 }
-                guard http.value(forHTTPHeaderField: "Content-Type")?.lowercased().hasPrefix("text/event-stream") == true else {
+                guard
+                    http.value(forHTTPHeaderField: "Content-Type")?.lowercased().hasPrefix("text/event-stream") == true
+                else {
                     throw URLError(.badServerResponse)
                 }
                 await receive(.connected)
@@ -220,13 +222,15 @@ private enum AllstarrEventReader {
                             let gap = heard.gap()
                             isReady = true
                             try Task.checkCancellation()
-                            trace("ready (id \(parser.lastEventID ?? "none"))\(!resumes && gap >= threshold ? ", reloading" : "")")
+                            trace(
+                                "ready (id \(parser.lastEventID ?? "none"))\(!resumes && gap >= threshold ? ", reloading" : "")"
+                            )
                             await receive(.ready(missedEvents: resumes ? false : gap >= threshold))
                         case .resync:
                             try Task.checkCancellation()
                             trace("resync")
                             await receive(.ready(missedEvents: true))
-                        case let .event(event):
+                        case .event(let event):
                             trace("\(event)")
                             await invalidate(event, service: service)
                             try Task.checkCancellation()
@@ -269,11 +273,12 @@ private enum AllstarrEventReader {
 
     private static func invalidate(_ event: AllstarrEvent, service: AllstarrService) async {
         switch event {
-        case let .keepUpdated(id, _, _), let .matchUpdated(id, _), let .lyricsUpdated(id, _), let .playbackUpdated(id),
-             let .trackLoudnessUpdated(id, _):
+        case .keepUpdated(let id, _, _), .matchUpdated(let id, _), .lyricsUpdated(let id, _), .playbackUpdated(let id),
+            .trackLoudnessUpdated(let id, _):
             await service.invalidateDetails(for: [id])
         // A library add sends many progress events; the facts store drops an item's details itself once it's in.
-        case .resync, .mixUpdated, .releasesUpdated, .libraryAdditionUpdated, .libraryRequestUpdated, .preferencesUpdated:
+        case .resync, .mixUpdated, .releasesUpdated, .libraryAdditionUpdated, .libraryRequestUpdated,
+            .preferencesUpdated:
             break
         }
     }

@@ -1,10 +1,10 @@
-import SongbirdModels
 import CryptoKit
 import Foundation
 import Observation
-import os
 import Persistence
 import PlaybackEngine
+import SongbirdModels
+import os
 
 /// Account-scoped song facts shared by rows, song details and Now Playing.
 @MainActor
@@ -114,7 +114,9 @@ public final class ItemFactsStore {
     @ObservationIgnored private var currentItemId: String?
     @ObservationIgnored private var playbackRequest = UUID()
     /// The id allstarr gave a song's stream (`X-Allstarr-Playback-Request`), when the player has opened one.
-    @ObservationIgnored var streamRequestID: @MainActor (String) -> String? = { AllstarrPlaybackRequests.latest(for: $0) }
+    @ObservationIgnored var streamRequestID: @MainActor (String) -> String? = {
+        AllstarrPlaybackRequests.latest(for: $0)
+    }
     /// Where each streaming song or album stands with the library. Readers use `libraryState(for:)`,
     /// which observes that one item, so an add's progress events redraw only that item's menus.
     @ObservationIgnored private(set) var libraryStates: [String: AllstarrLibraryState] = [:]
@@ -254,7 +256,8 @@ public final class ItemFactsStore {
     public func lastPlayedAt(for itemId: String, fallback: Date?) -> Date? {
         _ = generation
         guard service?.supports(.playCounts) == true, let facts = facts(for: itemId),
-              facts.playCount != nil || facts.lastPlayedAt != nil else { return fallback }
+            facts.playCount != nil || facts.lastPlayedAt != nil
+        else { return fallback }
         return facts.lastPlayedAt
     }
 
@@ -307,7 +310,8 @@ public final class ItemFactsStore {
     /// Resolves a song's source using the connected server's library brand as a fallback.
     /// With the song's id, a library song shows the library's brand while its details load (a slow details call
     /// used to leave Now Playing with no source at all).
-    public func source(for facts: ItemFacts?, playback: PlaybackFacts? = nil, itemId: String? = nil) -> ItemFactsSource {
+    public func source(for facts: ItemFacts?, playback: PlaybackFacts? = nil, itemId: String? = nil) -> ItemFactsSource
+    {
         _ = generation
         return ItemFactsSource(
             facts: facts, playback: playback, isAllstarr: isEnabled,
@@ -326,14 +330,17 @@ public final class ItemFactsStore {
     public func use(accountId: UUID?, connection: JellyfinConnection?, capabilities: AllstarrCapabilities?) {
         let previous = service?.connection
         if self.accountId == accountId,
-           previous?.baseURL == connection?.baseURL,
-           previous?.userId == connection?.userId,
-           previous?.deviceId == connection?.deviceId,
-           previous?.authorization == connection?.authorization,
-           previous?.credentialGeneration == connection?.credentialGeneration,
-           previous?.isAllstarr == connection?.isAllstarr,
-           previous?.securityPolicy == connection?.securityPolicy,
-           service?.capabilities == capabilities { return }
+            previous?.baseURL == connection?.baseURL,
+            previous?.userId == connection?.userId,
+            previous?.deviceId == connection?.deviceId,
+            previous?.authorization == connection?.authorization,
+            previous?.credentialGeneration == connection?.credentialGeneration,
+            previous?.isAllstarr == connection?.isAllstarr,
+            previous?.securityPolicy == connection?.securityPolicy,
+            service?.capabilities == capabilities
+        {
+            return
+        }
 
         AllstarrNowPlayingLoader.shared.reset(accountId: self.accountId, connection: previous)
         if self.accountId != accountId {
@@ -359,7 +366,8 @@ public final class ItemFactsStore {
             eventsStopTask?.cancel()
             eventsStopTask = nil
             if !wasActive, let inactiveSince, inactiveSince.duration(to: .now) >= eventsStopDelay,
-               let events, events.isRunning {
+                let events, events.isRunning
+            {
                 // The stream should have closed while Songbird was away but didn't, so Songbird was suspended with it
                 // open and may not have read everything allstarr sent. A fresh connection's ready frame reloads.
                 events.stop()
@@ -494,7 +502,9 @@ public final class ItemFactsStore {
             revalidateIcon(key, storedKey: storedKey, stored: stored)
             return stored
         }
-        let task = Task { try? await service.providerIcon(id: provider.id, glyph: glyph, pixelSize: glyph ? pixelSize : nil) }
+        let task = Task {
+            try? await service.providerIcon(id: provider.id, glyph: glyph, pixelSize: glyph ? pixelSize : nil)
+        }
         iconTasks[key] = task
         let data = await task.value
         guard version == generation else { return nil }
@@ -543,7 +553,7 @@ public final class ItemFactsStore {
         let parts = [
             accountId?.uuidString ?? "", service.connection.baseURL.absoluteString, service.connection.userId,
             provider.id, (glyph ? provider.glyphURL : provider.iconURL)?.absoluteString ?? "",
-            glyph ? "glyph" : "icon", String(pixelSize)
+            glyph ? "glyph" : "icon", String(pixelSize),
         ]
         return Self.hex(SHA256.hash(data: Data(parts.joined(separator: "\n").utf8)))
     }
@@ -586,7 +596,8 @@ public final class ItemFactsStore {
                 if let match = snapshot?.match { return match }
                 return try await service.match(itemId: itemId)
             }
-            async let lyrics = Self.supplementalResult(needed: needsSources) { () async throws -> AllstarrLyricsSources? in
+            async let lyrics = Self.supplementalResult(needed: needsSources) {
+                () async throws -> AllstarrLyricsSources? in
                 if let sources = snapshot?.sources { return sources }
                 return try await service.lyricsSources(itemId: itemId)
             }
@@ -598,11 +609,11 @@ public final class ItemFactsStore {
                 self.matches[itemId] = match
                 self.matchesLoaded.insert(itemId)
             }
-            if case let .success(value)? = loadedMatch {
+            if case .success(let value)? = loadedMatch {
                 self.matches[itemId] = value
                 self.matchesLoaded.insert(itemId)
             }
-            if case let .success(value)? = loadedLyrics {
+            if case .success(let value)? = loadedLyrics {
                 self.sources[itemId] = value
                 self.sourcesLoaded.insert(itemId)
             }
@@ -618,8 +629,7 @@ public final class ItemFactsStore {
         needed: Bool, load: @Sendable () async throws -> Value
     ) async -> Result<Value, any Error>? {
         guard needed else { return nil }
-        do { return .success(try await load()) }
-        catch { return .failure(error) }
+        do { return .success(try await load()) } catch { return .failure(error) }
     }
 
     /// Handles both live events and a resync: a reconnect after a gap long enough to have missed events, whose
@@ -639,13 +649,15 @@ public final class ItemFactsStore {
             // Allstarr may have new provider artwork after a resync; check the icons on screen again.
             revalidatedIcons = []
             for (key, data) in icons {
-                guard let storedKey = storedIconKey(key.provider, glyph: key.glyph, pixelSize: key.pixelSize) else { continue }
+                guard let storedKey = storedIconKey(key.provider, glyph: key.glyph, pixelSize: key.pixelSize) else {
+                    continue
+                }
                 revalidateIcon(key, storedKey: storedKey, stored: data)
             }
             await service.invalidateAllDetails()
             guard generation == version else { return }
             reloadAfterGap()
-        case let .keepUpdated(id, state, progress):
+        case .keepUpdated(let id, let state, let progress):
             await service.invalidateDetails(for: [id])
             guard generation == version else { return }
             if var facts = items[id] {
@@ -661,19 +673,19 @@ public final class ItemFactsStore {
             keepRevision &+= 1
             invalidate([id])
             if neededIDs.contains(id) { request([id]) }
-        case let .matchUpdated(id, _), let .lyricsUpdated(id, _):
+        case .matchUpdated(let id, _), .lyricsUpdated(let id, _):
             await service.invalidateDetails(for: [id])
             guard generation == version else { return }
             invalidate([id])
             if neededIDs.contains(id) { request([id]) }
-        case let .playbackUpdated(id):
+        case .playbackUpdated(let id):
             if id == currentItemId { refreshPlayback() }
-        case let .trackLoudnessUpdated(id, gain):
+        case .trackLoudnessUpdated(let id, let gain):
             // Kept small: the player takes each as it comes, and a later play reads the value with the song.
             if measuredGains.count >= 256, measuredGains[id] == nil { measuredGains.removeAll(keepingCapacity: true) }
             measuredGains[id] = gain
             measuredGainsRevision &+= 1
-        case let .mixUpdated(mixId, playlistId):
+        case .mixUpdated(let mixId, let playlistId):
             // A mix page or its playlist page that's open reloads now, not when it's next opened. allstarr names a
             // mix `mix_<hex>` and the retired API by the same hex as a dashed id; a page may hold either.
             for id in AllstarrMixID.spellings(of: mixId) { mixChanges[id, default: 0] &+= 1 }
@@ -688,7 +700,8 @@ public final class ItemFactsStore {
             resyncRefreshTask = nil
             libraryRevisionIsAfterGap = false
             libraryRevision = UUID()
-        case let .libraryAdditionUpdated(id, itemId, state, progress, libraryItemId, reason, steps):
+        case .libraryAdditionUpdated(
+            let id, let itemId, let state, let progress, let libraryItemId, let reason, let steps):
             // What a notice about the add is drawn from: each step as it comes, on a server that says them.
             if let steps {
                 additionUpdate = AllstarrAdditionUpdate(
@@ -706,7 +719,7 @@ public final class ItemFactsStore {
             guard generation == version else { return }
             invalidate([itemId])
             if neededIDs.contains(itemId) { request([itemId]) }
-        case let .libraryRequestUpdated(id, itemId, state):
+        case .libraryRequestUpdated(let id, let itemId, let state):
             scheduleLibraryListRefresh()
             let arrived = updateLibrary(itemId: itemId, entryId: id, kind: .request, state: state)
             guard arrived else { return }
@@ -714,7 +727,7 @@ public final class ItemFactsStore {
             guard generation == version else { return }
             invalidate([itemId])
             if neededIDs.contains(itemId) { request([itemId]) }
-        case let .preferencesUpdated(field):
+        case .preferencesUpdated(let field):
             // The listener's choice of music libraries, made in another app or the web page, is read again now.
             if field == "libraries" { librariesPreferenceRevision &+= 1 }
         }
@@ -889,7 +902,8 @@ public final class ItemFactsStore {
                     }
                     let received = values[id]
                     let retainsCorrection = self.playbackCorrections[id]?.isConfirmed == false
-                    let facts = received.map { self.applyingPlaybackProvider(to: $0) }
+                    let facts =
+                        received.map { self.applyingPlaybackProvider(to: $0) }
                         ?? (retainsCorrection ? self.items[id] ?? self.restoredRows[id] : nil)
                     if let facts {
                         saved.append(facts)
@@ -1152,15 +1166,19 @@ public final class ItemFactsStore {
             await previous?.value
             let database: AppDatabase? = if let supplied { supplied } else { await Self.sharedDatabase.value }
             guard !Task.isCancelled, let database,
-                  let rows = try? await database.itemFacts(accountId: accountId),
-                  let self, self.generation == version, !Task.isCancelled else { return }
+                let rows = try? await database.itemFacts(accountId: accountId),
+                let self, self.generation == version, !Task.isCancelled
+            else { return }
             var corrected: [ItemFacts] = []
-            self.restoredRows = Dictionary(uniqueKeysWithValues: rows.compactMap { facts in
-                guard self.items[facts.id] == nil, !self.restorationInvalidated.contains(facts.id) else { return nil }
-                let value = self.applyingPlaybackProvider(to: facts)
-                if value.provider != facts.provider { corrected.append(value) }
-                return (facts.id, value)
-            })
+            self.restoredRows = Dictionary(
+                uniqueKeysWithValues: rows.compactMap { facts in
+                    guard self.items[facts.id] == nil, !self.restorationInvalidated.contains(facts.id) else {
+                        return nil
+                    }
+                    let value = self.applyingPlaybackProvider(to: facts)
+                    if value.provider != facts.provider { corrected.append(value) }
+                    return (facts.id, value)
+                })
             self.publishAll()
             self.persist(corrected)
             for facts in corrected { self.refreshPlaybackDetails(for: facts.id) }
@@ -1190,7 +1208,8 @@ public final class ItemFactsStore {
         }
     }
 
-    private nonisolated static func loadDetails(_ ids: [String], service: AllstarrService) async -> [String: ItemFacts] {
+    private nonisolated static func loadDetails(_ ids: [String], service: AllstarrService) async -> [String: ItemFacts]
+    {
         await withTaskGroup(of: [String: ItemFacts].self) { group in
             for offset in stride(from: 0, to: ids.count, by: 100) {
                 let batch = Array(ids[offset..<min(offset + 100, ids.count)])
@@ -1201,7 +1220,8 @@ public final class ItemFactsStore {
                     var values: [String: ItemFacts] = [:]
                     if service.supports(.tracks), service.supports(.batch) {
                         for id in batch {
-                            let snapshot = await AllstarrNowPlayingLoader.shared.snapshot(for: id, connection: service.connection)
+                            let snapshot = await AllstarrNowPlayingLoader.shared.snapshot(
+                                for: id, connection: service.connection)
                             values[id] = snapshot?.facts
                         }
                     }
@@ -1213,7 +1233,9 @@ public final class ItemFactsStore {
                     #if DEBUG
                     let elapsed = start.duration(to: .now).components
                     let milliseconds = Double(elapsed.seconds) * 1_000 + Double(elapsed.attoseconds) / 1e15
-                    logger.debug("Details batch: \(batch.count) items, \(milliseconds, format: .fixed(precision: 1)) ms including coalescing")
+                    logger.debug(
+                        "Details batch: \(batch.count) items, \(milliseconds, format: .fixed(precision: 1)) ms including coalescing"
+                    )
                     #endif
                     return values
                 }
@@ -1226,7 +1248,8 @@ public final class ItemFactsStore {
 
     private func applyingPlaybackProvider(to facts: ItemFacts) -> ItemFacts {
         let correction = playbackCorrections[facts.id]
-        let currentProvider = facts.id == currentItemId && currentPlayback?.itemId == facts.id
+        let currentProvider =
+            facts.id == currentItemId && currentPlayback?.itemId == facts.id
             ? currentPlayback?.provider : nil
         let provider = currentProvider ?? (correction?.isConfirmed == false ? correction?.provider : nil)
         guard let provider, facts.provider != provider else { return facts }
@@ -1237,9 +1260,12 @@ public final class ItemFactsStore {
 
     private func reconcilePlaybackProvider() {
         guard let itemId = currentItemId, let playback = currentPlayback, playback.itemId == itemId,
-              let provider = playback.provider else { return }
+            let provider = playback.provider
+        else { return }
         retain(itemId)
-        if playbackCorrections[itemId]?.provider != provider || playbackCorrections[itemId]?.startedAt != playback.startedAt {
+        if playbackCorrections[itemId]?.provider != provider
+            || playbackCorrections[itemId]?.startedAt != playback.startedAt
+        {
             playbackCorrections[itemId] = PlaybackProviderCorrection(provider: provider, startedAt: playback.startedAt)
         }
         guard let facts = items[itemId] ?? restoredRows[itemId], facts.provider != provider else { return }
@@ -1288,12 +1314,15 @@ public final class ItemFactsStore {
                     do { try await Task.sleep(for: .milliseconds(wait)) } catch { return }
                 }
                 guard !Task.isCancelled, let self, self.generation == version,
-                      self.playbackRequest == request, self.currentItemId == itemId else { return }
+                    self.playbackRequest == request, self.currentItemId == itemId
+                else { return }
                 var playback: PlaybackFacts?
                 if let stream = self.streamRequestID(itemId),
-                   var served = try? await service.playback(requestId: stream, session: session) {
+                    var served = try? await service.playback(requestId: stream, session: session)
+                {
                     guard !Task.isCancelled, self.generation == version,
-                          self.playbackRequest == request, self.currentItemId == itemId else { return }
+                        self.playbackRequest == request, self.currentItemId == itemId
+                    else { return }
                     served.itemId = itemId
                     playback = served
                 }
@@ -1360,7 +1389,7 @@ extension ItemFactsStore {
         let changedJobs = libraryAdditionsChangedJobs
         libraryAdditionsChangedJobs = [:]
         switch result {
-        case let .success(additions):
+        case .success(let additions):
             libraryAdditionsRequested = true
             applyLibraryAdditions(additions, preserving: changedJobs)
             #if DEBUG
@@ -1368,9 +1397,11 @@ extension ItemFactsStore {
             if ProcessInfo.processInfo.arguments.contains("-SongbirdDebugAdditionsProbe") {
                 let rows = additions.map { addition in
                     let held = addition.itemIds.filter { $0.hasPrefix("ext-") }.sorted().joined(separator: ",")
-                    return "\(addition.id)|\(addition.unit.rawValue)|\(addition.state.rawValue)|\(addition.libraryItemId ?? "-")|\(held)"
+                    return
+                        "\(addition.id)|\(addition.unit.rawValue)|\(addition.state.rawValue)|\(addition.libraryItemId ?? "-")|\(held)"
                 }.sorted()
-                let line = "ADDITIONSPROBE \(additions.count) rows, \(additions.filter { !$0.aliases.isEmpty }.count) with aliases, "
+                let line =
+                    "ADDITIONSPROBE \(additions.count) rows, \(additions.filter { !$0.aliases.isEmpty }.count) with aliases, "
                     + "\(libraryStates.count) item states; " + rows.joined(separator: ";") + "\n"
                 FileHandle.standardError.write(Data(line.utf8))
             }
@@ -1394,8 +1425,10 @@ extension ItemFactsStore {
         guard let service, service.supports(.libraryAdditions), !itemId.isEmpty else { return nil }
         // While adding isn't set up the server refuses every add with this sentence, so none is sent: the listener
         // is told what to do instead (adds failed all day on an unconfirmed naming pattern).
-        if let setup = service.capabilities?.libraryAdditions?.setupNeeded?.trimmingCharacters(in: .whitespacesAndNewlines),
-           !setup.isEmpty {
+        if let setup = service.capabilities?.libraryAdditions?.setupNeeded?.trimmingCharacters(
+            in: .whitespacesAndNewlines),
+            !setup.isEmpty
+        {
             throw AllstarrServiceError.server(statusCode: 409, code: Self.setupNeededCode, message: setup)
         }
         let key = LibraryAddKey(itemId: itemId, unit: unit)
@@ -1432,10 +1465,12 @@ extension ItemFactsStore {
                 )
             }
         } else if let state = receipt.resultingState {
-            setLibraryState(AllstarrLibraryState(state: state, reason: receipt.reason, progress: receipt.progress), for: itemId)
+            setLibraryState(
+                AllstarrLibraryState(state: state, reason: receipt.reason, progress: receipt.progress), for: itemId)
         }
         if let note = note?.trimmingCharacters(in: .whitespacesAndNewlines), !note.isEmpty,
-           var value = libraryStates[itemId] {
+            var value = libraryStates[itemId]
+        {
             value.note = note
             setLibraryState(value, for: itemId)
         }
@@ -1473,7 +1508,8 @@ extension ItemFactsStore {
             libraryAdditions?.removeAll { $0.id == addition.id }
             for song in addition.songs {
                 guard var value = libraryStates[song.itemId], value.state != .added, value.state != .inLibrary,
-                      value.state != .needsLook else { continue }
+                    value.state != .needsLook
+                else { continue }
                 value.state = .notAdded
                 value.progress = nil
                 value.additionId = nil
@@ -1494,7 +1530,7 @@ extension ItemFactsStore {
         func newestFirst(_ additions: [AllstarrLibraryAddition]) -> [AllstarrLibraryAddition] {
             additions.enumerated().sorted { first, second in
                 switch (first.element.createdAt, second.element.createdAt) {
-                case let (a?, b?) where a != b: return a > b
+                case (let a?, let b?) where a != b: return a > b
                 case (_?, nil): return true
                 case (nil, _?): return false
                 default: return first.offset < second.offset
@@ -1534,11 +1570,16 @@ extension ItemFactsStore {
             addition.songs = addition.songs.compactMap { song in
                 guard changedItems.contains(song.itemId) else { return song }
                 if let oldSong = old?.songs.first(where: { $0.itemId == song.itemId }) { return oldSong }
-                guard changedJobs[song.itemId] == addition.id, let value = libraryStates[song.itemId] else { return nil }
-                return .init(itemId: song.itemId, state: value.state, libraryItemId: value.libraryItemId, reason: value.reason)
+                guard changedJobs[song.itemId] == addition.id, let value = libraryStates[song.itemId] else {
+                    return nil
+                }
+                return .init(
+                    itemId: song.itemId, state: value.state, libraryItemId: value.libraryItemId, reason: value.reason)
             }
             let songIds = Set(addition.songs.map(\.itemId))
-            addition.songs += (old?.songs ?? []).filter { changedItems.contains($0.itemId) && !songIds.contains($0.itemId) }
+            addition.songs += (old?.songs ?? []).filter {
+                changedItems.contains($0.itemId) && !songIds.contains($0.itemId)
+            }
             return addition
         }
         let reconciledIds = Set(reconciled.map(\.id))
@@ -1568,7 +1609,8 @@ extension ItemFactsStore {
             }
             for song in addition.songs {
                 listed.insert(song.itemId)
-                var songValue = states[song.itemId] ?? libraryStates[song.itemId] ?? AllstarrLibraryState(state: song.state)
+                var songValue =
+                    states[song.itemId] ?? libraryStates[song.itemId] ?? AllstarrLibraryState(state: song.state)
                 songValue.state = song.state
                 songValue.progress = nil
                 songValue.reason = song.reason
@@ -1583,7 +1625,8 @@ extension ItemFactsStore {
         let sending = Set(librarySending.map(\.itemId))
         for itemId in listedLibraryIds.subtracting(listed).subtracting(changedItems) where !sending.contains(itemId) {
             guard let state = libraryStates[itemId]?.state,
-                  state != .added, state != .inLibrary, state != .needsLook else { continue }
+                state != .added, state != .inLibrary, state != .needsLook
+            else { continue }
             setLibraryState(nil, for: itemId)
         }
         listedLibraryIds = listed.union(changedItems)
@@ -1646,7 +1689,8 @@ extension ItemFactsStore {
         libraryItemId: String?, reason: String?
     ) {
         guard var additions = libraryAdditions,
-              let index = additions.firstIndex(where: { $0.id == entryId }) else { return }
+            let index = additions.firstIndex(where: { $0.id == entryId })
+        else { return }
         if additions[index].itemId == itemId || libraryAdditionIds[itemId] == entryId {
             additions[index].kind = kind
             additions[index].state = state
@@ -1659,7 +1703,8 @@ extension ItemFactsStore {
             if let reason { additions[index].songs[song].reason = reason }
         } else {
             // One of an album add's songs the list didn't name yet.
-            additions[index].songs.append(.init(itemId: itemId, state: state, libraryItemId: libraryItemId, reason: reason))
+            additions[index].songs.append(
+                .init(itemId: itemId, state: state, libraryItemId: libraryItemId, reason: reason))
         }
         libraryAdditions = additions
     }
@@ -1678,8 +1723,9 @@ extension ItemFactsStore {
 
     /// allstarr's refusal codes mean the item can't be added at all, so its menus stop offering to.
     private func noteLibraryRefusal(_ error: any Error, for itemId: String) {
-        guard case let .server(_, code?, _)? = error as? AllstarrServiceError,
-              ["noSource", "notPermitted"].contains(code) else { return }
+        guard case .server(_, let code?, _)? = error as? AllstarrServiceError,
+            ["noSource", "notPermitted"].contains(code)
+        else { return }
         var value = libraryStates[itemId] ?? AllstarrLibraryState(state: .notAdded)
         value.allowed = .notAllowed
         value.reason = code
@@ -1734,7 +1780,9 @@ extension ItemFactsStore {
                 for alias in self.libraryAdditionItems[entryId] ?? [] where !changedIds.contains(alias) {
                     self.setLibraryState(value, for: alias)
                     self.listedLibraryIds.insert(alias)
-                    if let libraryItemId = value?.libraryItemId { self.recordLibraryItem(alias, becomes: libraryItemId) }
+                    if let libraryItemId = value?.libraryItemId {
+                        self.recordLibraryItem(alias, becomes: libraryItemId)
+                    }
                 }
             }
             for (itemId, entryId) in self.libraryAdditionIds where self.libraryRequestIds.contains(entryId) {
@@ -1754,7 +1802,8 @@ extension ItemFactsStore {
 
     private func persistLibraryState() {
         guard let accountId, isEnabled else { return }
-        let snapshot = LibrarySnapshot(states: libraryStates, additionIds: libraryAdditionIds, requestIds: libraryRequestIds)
+        let snapshot = LibrarySnapshot(
+            states: libraryStates, additionIds: libraryAdditionIds, requestIds: libraryRequestIds)
         let previous = libraryPersistenceTask
         let restoration = libraryRestorationTask
         let cache = libraryCache

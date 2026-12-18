@@ -57,7 +57,9 @@ private struct CastDeviceAuthTests {
         let verifier = CastDeviceVerifier(trustedRoots: [fixture.crlRoot.der], crlRoot: fixture.root.der)
         expectAuthFailure(.untrustedDeviceChain) { try verifier.verify(fixture.response(), context: fixture.context()) }
         let wrongCRLRoot = CastDeviceVerifier(trustedRoots: [fixture.root.der], crlRoot: fixture.root.der)
-        expectAuthFailure(.untrustedCRLSigner) { try wrongCRLRoot.verify(fixture.response(), context: fixture.context()) }
+        expectAuthFailure(.untrustedCRLSigner) {
+            try wrongCRLRoot.verify(fixture.response(), context: fixture.context())
+        }
     }
 
     @Test(arguments: CastTLSWindowFailure.allCases)
@@ -85,7 +87,9 @@ private struct CastDeviceAuthTests {
 
     @Test func rejectsExpiredShortLifetimeDeviceCertificate() throws {
         let fixture = try CastAuthFixture(deviceNotBefore: -365 * CastAuthFixture.day, deviceNotAfter: -1)
-        expectAuthFailure(.certificateExpired) { try fixture.verifier().verify(fixture.response(), context: fixture.context()) }
+        expectAuthFailure(.certificateExpired) {
+            try fixture.verifier().verify(fixture.response(), context: fixture.context())
+        }
     }
 
     @Test func longLivedChainExpiredMoreThanSevenDaysAgoUsesGraceTime() throws {
@@ -100,7 +104,9 @@ private struct CastDeviceAuthTests {
         let fixture = try CastAuthFixture(
             deviceNotBefore: -25 * CastAuthFixture.year, deviceNotAfter: -16 * CastAuthFixture.year
         )
-        expectAuthFailure(.certificateExpired) { try fixture.verifier().verify(fixture.response(), context: fixture.context()) }
+        expectAuthFailure(.certificateExpired) {
+            try fixture.verifier().verify(fixture.response(), context: fixture.context())
+        }
     }
 
     @Test func unusedShortLivedIntermediateDisablesExpiryGrace() throws {
@@ -139,12 +145,16 @@ private struct CastDeviceAuthTests {
     @Test(arguments: CastLeafConstraintFailure.allCases)
     func enforcesDeviceCertificateConstraints(_ failure: CastLeafConstraintFailure) throws {
         let fixture = try CastAuthFixture(leafConstraintFailure: failure)
-        expectAuthFailure(failure.expected) { try fixture.verifier().verify(fixture.response(), context: fixture.context()) }
+        expectAuthFailure(failure.expected) {
+            try fixture.verifier().verify(fixture.response(), context: fixture.context())
+        }
     }
 
     @Test func enforcesAnchorPathLengthConstraint() throws {
         let fixture = try CastAuthFixture(rootPathLength: 0)
-        expectAuthFailure(.pathLengthExceeded) { try fixture.verifier().verify(fixture.response(), context: fixture.context()) }
+        expectAuthFailure(.pathLengthExceeded) {
+            try fixture.verifier().verify(fixture.response(), context: fixture.context())
+        }
     }
 
     @Test func acceptsIntermediateWithoutKeyUsage() throws {
@@ -157,11 +167,12 @@ private struct CastDeviceAuthTests {
         let fingerprints = (CastTrustRoots.device + [CastTrustRoots.crl]).map {
             SHA256.hash(data: $0).map { String(format: "%02x", $0) }.joined()
         }
-        #expect(fingerprints == [
-            "809af14700b3fe2611ad597eb1584d6354313b64ccdb3390f097fa3e5826d6ca",
-            "caf6d1e37b532203e01a76bf07187bb731ccd38801565ab2211a2c0ab7f3bc46",
-            "8b77c60291f9d62764613083f49750b1c5caac2d9efbe5a28edf301f9d84831d",
-        ])
+        #expect(
+            fingerprints == [
+                "809af14700b3fe2611ad597eb1584d6354313b64ccdb3390f097fa3e5826d6ca",
+                "caf6d1e37b532203e01a76bf07187bb731ccd38801565ab2211a2c0ab7f3bc46",
+                "8b77c60291f9d62764613083f49750b1c5caac2d9efbe5a28edf301f9d84831d",
+            ])
     }
 
     @Test func buildsPathFromUnorderedIntermediates() throws {
@@ -257,7 +268,9 @@ private struct CastDeviceAuthTests {
         let revokedFallback = try fixture.crl(revokedSerial: fixture.leaf.serial)
         cache.store(revokedFallback, issuedAt: fixture.now.addingTimeInterval(-120))
         let response = try fixture.response()
-        expectAuthFailure(.revokedSerialNumber) { try fixture.verifier(cache: cache).verify(response, context: fixture.context()) }
+        expectAuthFailure(.revokedSerialNumber) {
+            try fixture.verifier(cache: cache).verify(response, context: fixture.context())
+        }
     }
 
     @Test func cachedCleanCRLDoesNotOverrideDeviceRevocation() throws {
@@ -266,7 +279,9 @@ private struct CastDeviceAuthTests {
         cache.store(try fixture.crl(), issuedAt: fixture.now.addingTimeInterval(-60))
         var response = try fixture.response()
         response.crl = try fixture.crl(revokedSerial: fixture.leaf.serial)
-        expectAuthFailure(.revokedSerialNumber) { try fixture.verifier(cache: cache).verify(response, context: fixture.context()) }
+        expectAuthFailure(.revokedSerialNumber) {
+            try fixture.verifier(cache: cache).verify(response, context: fixture.context())
+        }
     }
 
     @Test func expiredCachedCRLCannotReplaceMissingDeviceCRL() throws {
@@ -275,13 +290,16 @@ private struct CastDeviceAuthTests {
         cache.store(try fixture.crl(notBefore: -100, notAfter: -1), issuedAt: fixture.now.addingTimeInterval(-100))
         var response = try fixture.response()
         response.crl = nil
-        expectAuthFailure(.crlExpired) { try fixture.verifier(cache: cache).verify(response, context: fixture.context()) }
+        expectAuthFailure(.crlExpired) {
+            try fixture.verifier(cache: cache).verify(response, context: fixture.context())
+        }
     }
 
     @Test(arguments: CastSkippedCRLEntry.allCases)
     func skipsUnparseableAndUnsupportedCRLEntriesBeforeFirstVersionZero(_ skipped: CastSkippedCRLEntry) throws {
         let fixture = try CastAuthFixture()
-        let skippedBundle = try fixture.crl(version: skipped == .unsupportedVersion ? 1 : 0, malformedTBS: skipped == .malformed)
+        let skippedBundle = try fixture.crl(
+            version: skipped == .unsupportedVersion ? 1 : 0, malformedTBS: skipped == .malformed)
         var response = try fixture.response()
         response.crl = skippedBundle + (try fixture.crl())
         let identity = try fixture.verifier().verify(response, context: fixture.context())
@@ -399,7 +417,8 @@ private final class CastAuthFixture {
         if twoIntermediates {
             let upper = try Self.certificate(
                 name: "Upper device issuer", key: Self.key(role: "upper"), issuerName: root.name, issuerKey: root.key,
-                serial: 2, before: now.addingTimeInterval(deviceNotBefore), after: now.addingTimeInterval(deviceNotAfter),
+                serial: 2, before: now.addingTimeInterval(deviceNotBefore),
+                after: now.addingTimeInterval(deviceNotAfter),
                 caPathLength: 1
             )
             upperIssuer = upper
@@ -414,7 +433,8 @@ private final class CastAuthFixture {
             caPathLength: 0, audioOnly: audioOnlyLocation == .intermediate, omitKeyUsage: omitIssuerKeyUsage
         )
         leaf = try Self.certificate(
-            name: "Cast test device", key: Self.key(leafKeyKind, role: "leaf"), issuerName: issuer.name, issuerKey: issuer.key,
+            name: "Cast test device", key: Self.key(leafKeyKind, role: "leaf"), issuerName: issuer.name,
+            issuerKey: issuer.key,
             serial: 42, before: now.addingTimeInterval(deviceNotBefore), after: now.addingTimeInterval(deviceNotAfter),
             caPathLength: nil, audioOnly: audioOnly || audioOnlyLocation == .leaf, keyKind: leafKeyKind,
             omitKeyUsage: leafConstraintFailure == .missingKeyUsage,
@@ -469,7 +489,8 @@ private final class CastAuthFixture {
     }
 
     func tlsCertificate(
-        notBefore: TimeInterval = -CastAuthFixture.day, notAfter: TimeInterval = CastAuthFixture.day, serial: UInt64 = 101
+        notBefore: TimeInterval = -CastAuthFixture.day, notAfter: TimeInterval = CastAuthFixture.day,
+        serial: UInt64 = 101
     ) throws -> Certificate {
         try Self.certificate(
             name: "TLS test device", key: root.key, issuerName: "TLS test device", issuerKey: root.key,
@@ -498,7 +519,8 @@ private final class CastAuthFixture {
             tbs += Self.protoBytes(4, Data(SHA256.hash(data: revokedSPKI)))
         }
         if let revokedSerial {
-            let range = Self.protoBytes(1, Data(SHA256.hash(data: issuer.spki)))
+            let range =
+                Self.protoBytes(1, Data(SHA256.hash(data: issuer.spki)))
                 + Self.protoInteger(2, revokedSerial) + Self.protoInteger(3, revokedSerial)
             tbs += Self.protoBytes(5, range)
         }
@@ -554,7 +576,8 @@ private final class CastAuthFixture {
             if let error { throw error.takeRetainedValue() as Error }
             throw FixtureError.publicKey
         }
-        let publicKeyAlgorithm = keyKind == .ec256
+        let publicKeyAlgorithm =
+            keyKind == .ec256
             ? DER.sequence(DER.oid("1.2.840.10045.2.1") + DER.oid("1.2.840.10045.3.1.7"))
             : DER.sequence(DER.oid("1.2.840.113549.1.1.1") + DER.value(0x05, Data()))
         let spki = DER.sequence(publicKeyAlgorithm + DER.bitString(rawKey as Data))
@@ -566,7 +589,8 @@ private final class CastAuthFixture {
                 bytes: DER.sequence(DER.value(0x01, Data([0xff])) + DER.integer(caPathLength))
             )
             if !omitKeyUsage {
-                extensions += DER.extensionValue("2.5.29.15", critical: true, bytes: DER.bitString(Data([0x06]), unused: 1))
+                extensions += DER.extensionValue(
+                    "2.5.29.15", critical: true, bytes: DER.bitString(Data([0x06]), unused: 1))
             }
         } else {
             extensions += DER.extensionValue("2.5.29.19", critical: true, bytes: DER.sequence(Data()))

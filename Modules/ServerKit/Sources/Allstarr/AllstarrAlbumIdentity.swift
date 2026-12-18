@@ -23,7 +23,9 @@ public struct AllstarrAlbumIdentity: Equatable, Sendable {
         /// is this list's length.
         public var ownedTracks: [OwnedTrack]
 
-        private enum CodingKeys: String, CodingKey { case libraryId, title, artwork, year, songCount, by, reason, ownedTracks }
+        private enum CodingKeys: String, CodingKey {
+            case libraryId, title, artwork, year, songCount, by, reason, ownedTracks
+        }
         private struct Artwork: Decodable { let url: String }
 
         public init(
@@ -49,7 +51,8 @@ public struct AllstarrAlbumIdentity: Equatable, Sendable {
             songCount = (try? fields.decodeIfPresent(Int.self, forKey: .songCount)) ?? nil
             by = (try? fields.decodeIfPresent(String.self, forKey: .by)) ?? nil
             reason = (try? fields.decodeIfPresent(String.self, forKey: .reason)) ?? nil
-            ownedTracks = ((try? fields.decodeIfPresent([Lossy<OwnedTrack>].self, forKey: .ownedTracks)) ?? nil)?
+            ownedTracks =
+                ((try? fields.decodeIfPresent([Lossy<OwnedTrack>].self, forKey: .ownedTracks)) ?? nil)?
                 .compactMap(\.value) ?? []
         }
     }
@@ -132,16 +135,19 @@ public struct AllstarrAlbumIdentity: Equatable, Sendable {
     }
 }
 
-public extension AllstarrService {
+extension AllstarrService {
     /// What a service album is to the listener's library and which of its rows are theirs, or nil where the server
     /// doesn't say: an older server, an album it doesn't know, or one with no library album and no owned row.
     /// The first read of an album opened from search asks its service (260–760 ms on a real library, 140–330 after),
     /// so it belongs after the page is up, never before it.
-    func albumIdentity(serviceAlbumID: String, session: URLSession = .api) async throws -> AllstarrAlbumIdentity? {
+    public func albumIdentity(serviceAlbumID: String, session: URLSession = .api) async throws -> AllstarrAlbumIdentity?
+    {
         guard supports(.albumIdentity) else { return nil }
-        var request = URLRequest(url: try connection.url(
-            path: ["allstarr", "v1", "albums", serviceAlbumID], query: [URLQueryItem(name: "include", value: "tracks")]
-        ))
+        var request = URLRequest(
+            url: try connection.url(
+                path: ["allstarr", "v1", "albums", serviceAlbumID],
+                query: [URLQueryItem(name: "include", value: "tracks")]
+            ))
         for (name, value) in connection.headers { request.setValue(value, forHTTPHeaderField: name) }
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         let (data, response) = try await connection.securityPolicy.data(for: request, session: session)
@@ -149,7 +155,8 @@ public extension AllstarrService {
         switch response.statusCode {
         case 200:
             let identity = try AllstarrAlbumIdentity(answer: data)
-            return identity.libraryAlbum == nil && identity.couldBe.isEmpty && identity.ownedRows.isEmpty ? nil : identity
+            return identity.libraryAlbum == nil && identity.couldBe.isEmpty && identity.ownedRows.isEmpty
+                ? nil : identity
         case 404: return nil
         default: throw AllstarrServiceError.response(status: response.statusCode, data: data)
         }

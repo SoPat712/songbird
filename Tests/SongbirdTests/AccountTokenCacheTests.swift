@@ -1,9 +1,10 @@
-import SongbirdModels
 import Foundation
 import Persistence
-@testable import ServerKit
+import SongbirdModels
 import Synchronization
 import Testing
+
+@testable import ServerKit
 
 @Suite(.patientLimit)
 @MainActor
@@ -39,7 +40,8 @@ struct AccountTokenCacheTests {
         let summary = ServerSummary(id: "server", name: "Music", version: nil, address: fixture.server.address)
         let updated = try await fixture.manager.addAccount(
             server: summary,
-            result: SignInResult(serverId: "server", userId: "listener", userName: "Listener", accessToken: "refreshed-token")
+            result: SignInResult(
+                serverId: "server", userId: "listener", userName: "Listener", accessToken: "refreshed-token")
         )
         #expect(updated.id == fixture.account.id)
         let current = try #require(fixture.manager.currentConnection)
@@ -80,22 +82,28 @@ struct AccountTokenCacheTests {
 }
 
 @MainActor
-private func tokenCacheFixture(token: String?) throws -> (
+private func tokenCacheFixture(
+    token: String?
+) throws -> (
     manager: AccountManager, account: Account, tokens: TokenCacheCountingStore, server: ServerTestSession
 ) {
     let server = ServerTestSession { request in
         let url = try #require(request.url)
-        let body = url.path(percentEncoded: false) == "/System/Info/Public"
+        let body =
+            url.path(percentEncoded: false) == "/System/Info/Public"
             ? #"{"Id":"server"}"# : #"{"serverVersion":"1","features":{"tracksFacts":true}}"#
-        let response = try #require(HTTPURLResponse(
-            url: url, statusCode: 200, httpVersion: nil, headerFields: ["Content-Type": "application/json"]
-        ))
+        let response = try #require(
+            HTTPURLResponse(
+                url: url, statusCode: 200, httpVersion: nil, headerFields: ["Content-Type": "application/json"]
+            ))
         return (response, Data(body.utf8))
     }
     let database = try AppDatabase.makeInMemory()
-    let account = try database.save(Account(
-        serverId: "server", serverName: "Music", userId: "listener", userName: "Listener", addresses: [server.address]
-    ))
+    let account = try database.save(
+        Account(
+            serverId: "server", serverName: "Music", userId: "listener", userName: "Listener",
+            addresses: [server.address]
+        ))
     let tokens = TokenCacheCountingStore(accountId: account.id, token: token)
     let identity = ClientIdentity(version: "test", deviceName: "Tests", deviceId: "device")
     let manager = AccountManager(

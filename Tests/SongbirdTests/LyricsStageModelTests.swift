@@ -40,9 +40,11 @@ struct LyricsStageModelTests {
     }
 
     @Test func lineSelectionInvalidatesOnlyTheOutgoingAndIncomingRows() {
-        let lyrics = Lyrics(timing: .line, lines: (0..<12).map { index in
-            LyricLine(id: index, start: Double(index * 4), end: Double((index + 1) * 4), text: "Line \(index)")
-        })
+        let lyrics = Lyrics(
+            timing: .line,
+            lines: (0..<12).map { index in
+                LyricLine(id: index, start: Double(index * 4), end: Double((index + 1) * 4), text: "Line \(index)")
+            })
         let timeline = LyricsTimeline(lyrics: lyrics)
         let rows = makeRowStates(lyrics)
         updateRows(rows, current: 4, groupID: 4, position: 17, timeline: timeline)
@@ -59,12 +61,14 @@ struct LyricsStageModelTests {
     }
 
     @Test func backgroundRowsChangeWithTheirLeadAndStayLitAfterTheirWordsEnd() {
-        let lyrics = Lyrics(timing: .word, lines: [
-            LyricLine(id: 0, start: 0, end: 6, text: "First lead"),
-            LyricLine(id: 1, start: 1, end: 2, text: "First harmony", part: .background),
-            LyricLine(id: 2, start: 6, end: 10, text: "Second lead"),
-            LyricLine(id: 3, start: 6, end: 7, text: "Second harmony", part: .background),
-        ])
+        let lyrics = Lyrics(
+            timing: .word,
+            lines: [
+                LyricLine(id: 0, start: 0, end: 6, text: "First lead"),
+                LyricLine(id: 1, start: 1, end: 2, text: "First harmony", part: .background),
+                LyricLine(id: 2, start: 6, end: 10, text: "Second lead"),
+                LyricLine(id: 3, start: 6, end: 7, text: "Second harmony", part: .background),
+            ])
         let timeline = LyricsTimeline(lyrics: lyrics)
         let rows = makeRowStates(lyrics, groupIDs: [0, 0, 2, 2])
         updateRows(rows, current: 0, groupID: 0, position: 5, timeline: timeline)
@@ -85,11 +89,13 @@ struct LyricsStageModelTests {
     }
 
     @Test func overlappingBackgroundsRemainLitAcrossALeadChange() {
-        let lyrics = Lyrics(timing: .line, lines: [
-            LyricLine(id: 0, start: 0, end: 6, text: "First voice"),
-            LyricLine(id: 1, start: 1, end: 8, text: "Overlapping harmony", part: .background),
-            LyricLine(id: 2, start: 6, end: 10, text: "Second voice"),
-        ])
+        let lyrics = Lyrics(
+            timing: .line,
+            lines: [
+                LyricLine(id: 0, start: 0, end: 6, text: "First voice"),
+                LyricLine(id: 1, start: 1, end: 8, text: "Overlapping harmony", part: .background),
+                LyricLine(id: 2, start: 6, end: 10, text: "Second voice"),
+            ])
         let timeline = LyricsTimeline(lyrics: lyrics)
         let rows = makeRowStates(lyrics, groupIDs: [0, 0, 2])
         updateRows(rows, current: 0, groupID: 0, position: 5, timeline: timeline)
@@ -284,7 +290,8 @@ struct LyricsStageModelTests {
         model.advance(to: 1.18)
         let before = (0..<model.rowCount).map { model.frame(at: $0) }
         let response = LyricsLineTransition.springResponse(after: 0.18)
-        model.follow(firstRow: 5, lastRow: 5, at: 1.18, motion: .wave(currentRow: 5, firstVisibleRow: 2, response: response))
+        model.follow(
+            firstRow: 5, lastRow: 5, at: 1.18, motion: .wave(currentRow: 5, firstVisibleRow: 2, response: response))
 
         #expect(response == LyricsLineTransition.rapidResponse)
         for index in before.indices { #expect(model.frame(at: index) == before[index]) }
@@ -311,10 +318,12 @@ struct LyricsStageModelTests {
         let retargeted = makeModel()
         for model in [continuing, retargeted] {
             model.follow(firstRow: 3, lastRow: 3, at: 0, motion: .immediate)
-            model.follow(firstRow: 4, lastRow: 4, at: 1, motion: .wave(currentRow: 4, firstVisibleRow: 2, response: 0.4))
+            model.follow(
+                firstRow: 4, lastRow: 4, at: 1, motion: .wave(currentRow: 4, firstVisibleRow: 2, response: 0.4))
             model.advance(to: 1.18)
         }
-        retargeted.follow(firstRow: 5, lastRow: 5, at: 1.18, motion: .wave(currentRow: 5, firstVisibleRow: 2, response: 0.34))
+        retargeted.follow(
+            firstRow: 5, lastRow: 5, at: 1.18, motion: .wave(currentRow: 5, firstVisibleRow: 2, response: 0.34))
         continuing.advance(to: 1.20)
         retargeted.advance(to: 1.20)
 
@@ -349,10 +358,12 @@ struct LyricsStageModelTests {
         // A seek, the first presentation, Reduce Motion: nothing eases, and the current line is never left blurred.
         let model = makeModel()
         model.setAppearance(.init(blur: 5, opacity: 0.22, scale: 0.97), for: 4, at: 0, style: .soft, immediate: true)
-        model.setAppearance(.init(blur: 5, opacity: 0.85, scale: 1), for: 4, at: 0.1, style: .soft, isActive: true, immediate: true)
+        model.setAppearance(
+            .init(blur: 5, opacity: 0.85, scale: 1), for: 4, at: 0.1, style: .soft, isActive: true, immediate: true)
         #expect(model.appearance(at: 4).blur == 0)
         model.setAppearance(.init(blur: 5, opacity: 0.22, scale: 0.97), for: 3, at: 0.1, style: .soft, immediate: true)
-        model.setAppearance(.init(blur: 0, opacity: 0.85, scale: 1), for: 3, at: 0.2, style: .soft, isActive: true, reduceMotion: true)
+        model.setAppearance(
+            .init(blur: 0, opacity: 0.85, scale: 1), for: 3, at: 0.2, style: .soft, isActive: true, reduceMotion: true)
         #expect(model.appearance(at: 3).blur == 0)
     }
 
@@ -458,7 +469,8 @@ struct LyricsStageModelTests {
         let before = indices.map { model.frame(at: $0).minY }
         model.follow(firstRow: 4, lastRow: 4, at: 1, motion: .wave(currentRow: 4, firstVisibleRow: 2, response: 0.4))
         for index in indices {
-            model.setAppearance(.init(blur: 0, opacity: 0.85, scale: 1), for: index, at: 1, style: .soft, isActive: true)
+            model.setAppearance(
+                .init(blur: 0, opacity: 0.85, scale: 1), for: index, at: 1, style: .soft, isActive: true)
         }
         model.advance(to: 1.01)
         let appearance = model.appearance(at: 2)
@@ -679,7 +691,9 @@ struct LyricsStageModelTests {
     }
 
     @Test func blurAndOpacityRespectBrowsingMotionContrastAndTextSize() {
-        func target(browsing: Bool = false, reduced: Bool = false, contrast: Bool = false, accessible: Bool = false) -> LyricsStageModel.Appearance {
+        func target(
+            browsing: Bool = false, reduced: Bool = false, contrast: Bool = false, accessible: Bool = false
+        ) -> LyricsStageModel.Appearance {
             LyricsStageModel.targets(
                 distance: 3, isActive: false, isBackground: false, isBrowsing: browsing,
                 reduceMotion: reduced, increasedContrast: contrast, isAccessibilitySize: accessible, style: .soft
@@ -703,7 +717,9 @@ struct LyricsStageModelTests {
                         distance: 20, isActive: active, isBackground: background, isBrowsing: false,
                         reduceMotion: false, increasedContrast: false, isAccessibilitySize: false, style: style
                     )
-                    let opacity = style == .soft ? (active ? 0.85 : 0.22)
+                    let opacity =
+                        style == .soft
+                        ? (active ? 0.85 : 0.22)
                         : active ? (background ? 0.8 : 1) : (background ? 0.3 : LyricsStyle.inactiveOpacity)
                     #expect(target.blur == (active ? 0 : 5))
                     #expect(target.opacity == opacity)
@@ -713,7 +729,10 @@ struct LyricsStageModelTests {
     }
 
     @Test func backgroundVocalsRemainLitWithTheirLeadAfterTheirWordsEnd() {
-        func lit(active: Bool = false, start: TimeInterval? = 1, position: TimeInterval = 4, sameGroup: Bool = true, hasCurrent: Bool = true) -> Bool {
+        func lit(
+            active: Bool = false, start: TimeInterval? = 1, position: TimeInterval = 4, sameGroup: Bool = true,
+            hasCurrent: Bool = true
+        ) -> Bool {
             LyricsStageModel.backgroundIsLit(
                 isBackground: true, hasCurrentLine: hasCurrent, timelineIsActive: active,
                 start: start, position: position, sharesCurrentGroup: sameGroup

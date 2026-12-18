@@ -1,8 +1,8 @@
-import SongbirdModels
 import DesignSystem
 import PlaybackEngine
 import Player
 import ServerKit
+import SongbirdModels
 import SwiftUI
 
 struct ReportProblemSheet: View {
@@ -22,7 +22,10 @@ struct ReportProblemSheet: View {
     @State private var feedback: AllstarrFeedback?
     @State private var sendTask: Task<Void, Never>?
 
-    init(track: PlayableTrack, service: AllstarrService, source: ItemFactsConnectionID, kind: AllstarrReportKind = .wontPlay, playbackRequestId: String? = nil) {
+    init(
+        track: PlayableTrack, service: AllstarrService, source: ItemFactsConnectionID,
+        kind: AllstarrReportKind = .wontPlay, playbackRequestId: String? = nil
+    ) {
         self.track = track
         self.service = service
         self.source = source
@@ -38,7 +41,8 @@ struct ReportProblemSheet: View {
     var body: some View {
         ReportProblemContent(
             track: track,
-            provider: SongFormatting.provider(facts: factsStore?.facts(for: track.id), playback: factsStore?.playback(for: track.id)),
+            provider: SongFormatting.provider(
+                facts: factsStore?.facts(for: track.id), playback: factsStore?.playback(for: track.id)),
             kind: $kind, details: $details, isSending: isSending, isSent: sent,
             cancel: { dismiss() }, send: send
         )
@@ -46,9 +50,12 @@ struct ReportProblemSheet: View {
         .debugRouteLoaded("report-problem")
         #endif
         .interactiveDismissDisabled(isSending)
-        .alert(feedback?.title ?? "", isPresented: Binding(
-            get: { feedback != nil }, set: { if !$0 { feedback = nil } }
-        )) {
+        .alert(
+            feedback?.title ?? "",
+            isPresented: Binding(
+                get: { feedback != nil }, set: { if !$0 { feedback = nil } }
+            )
+        ) {
             Button("OK", role: .cancel) { feedback = nil }
         } message: {
             Text(feedback?.message ?? "")
@@ -59,9 +66,11 @@ struct ReportProblemSheet: View {
 
     private func send() {
         guard !isSending, !sent, allstarrRequestIsCurrent(source, accounts: accounts),
-              let note = AllstarrPresentation.reportNote(details: details, kind: kind) else { return }
+            let note = AllstarrPresentation.reportNote(details: details, kind: kind)
+        else { return }
         isSending = true
-        let suppliedId = player?.accountId == source.accountId && player?.currentTrack?.id == track.id ? playbackRequestId : nil
+        let suppliedId =
+            player?.accountId == source.accountId && player?.currentTrack?.id == track.id ? playbackRequestId : nil
         // The song's latest stream answer carries allstarr's trace id, even when it failed to play.
         let requestId = suppliedId ?? AllstarrPlaybackRequests.latest(for: track.id)
         let selectedKind = kind
@@ -85,7 +94,10 @@ struct ReportProblemSheet: View {
                 return
             } catch {
                 guard !Task.isCancelled, allstarrRequestIsCurrent(source, accounts: accounts) else { return }
-                feedback = AllstarrFeedback(title: String(localized: "Couldn't send report"), message: String(localized: "Your report wasn't sent. Your details are still here so you can try again."))
+                feedback = AllstarrFeedback(
+                    title: String(localized: "Couldn't send report"),
+                    message: String(
+                        localized: "Your report wasn't sent. Your details are still here so you can try again."))
             }
         }
     }
@@ -115,7 +127,9 @@ private struct ReportProblemContent: View {
                     sectionTitle(String(localized: "WHAT'S WRONG?"))
                     VStack(spacing: 0) {
                         ForEach(AllstarrReportKind.allCases, id: \.rawValue) { option in
-                            Button { kind = option } label: {
+                            Button {
+                                kind = option
+                            } label: {
                                 HStack(spacing: 12) {
                                     Image(systemName: kind == option ? "largecircle.fill.circle" : "circle")
                                         .font(.title3)
@@ -148,18 +162,19 @@ private struct ReportProblemContent: View {
                     sectionTitle(String(localized: "DETAILS (OPTIONAL)"))
                     TextField(
                         "Stops after 20 seconds every time", text: $details,
-                        prompt: Text("Stops after 20 seconds every time").foregroundStyle(palette.primaryText.opacity(0.5)),
+                        prompt: Text("Stops after 20 seconds every time").foregroundStyle(
+                            palette.primaryText.opacity(0.5)),
                         axis: .vertical
                     )
-                        .font(.body)
-                        .foregroundStyle(palette.primaryText)
-                        .lineLimit(3...6)
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 12)
-                        .allstarrGlassCard(cornerRadius: SongbirdRadius.control)
-                        .padding(.horizontal, 16)
-                        .disabled(isSending)
-                        .accessibilityLabel("Details, optional")
+                    .font(.body)
+                    .foregroundStyle(palette.primaryText)
+                    .lineLimit(3...6)
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 12)
+                    .allstarrGlassCard(cornerRadius: SongbirdRadius.control)
+                    .padding(.horizontal, 16)
+                    .disabled(isSending)
+                    .accessibilityLabel("Details, optional")
                     if !noteIsValid {
                         Text("Use no more than 2,000 characters after trimming spaces.")
                             .font(.footnote)
@@ -190,17 +205,18 @@ private struct ReportProblemContent: View {
                     Button(action: send) {
                         AllstarrSavingLabel(title: String(localized: "Send"), isSaving: isSending, isSaved: isSent)
                     }
-                        .disabled(!noteIsValid)
-                        .allowsHitTesting(!isSending && !isSent)
-                        .accessibilityLabel(isSent ? String(localized: "Report sent") : String(localized: "Send report"))
-                        .accessibilityValue(isSending && !isSent ? String(localized: "Sending") : "")
+                    .disabled(!noteIsValid)
+                    .allowsHitTesting(!isSending && !isSent)
+                    .accessibilityLabel(isSent ? String(localized: "Report sent") : String(localized: "Send report"))
+                    .accessibilityValue(isSending && !isSent ? String(localized: "Sending") : "")
                 }
             }
         }
     }
 
     private var songStrip: some View {
-        let layout = dynamicTypeSize.isAccessibilitySize
+        let layout =
+            dynamicTypeSize.isAccessibilitySize
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
             : AnyLayout(HStackLayout(spacing: 12))
         return layout {
@@ -209,9 +225,12 @@ private struct ReportProblemContent: View {
             VStack(alignment: .leading, spacing: 1) {
                 Text(MediaTitleFormatting.song(track.title))
                     .font(.system(size: titleSize, weight: .semibold))
-                Text([MediaTitleFormatting.artist(track.artist), provider.map { String(localized: "from \($0.name)") }].compactMap { $0 }.joined(separator: " · "))
-                    .font(.footnote)
-                    .foregroundStyle(palette.primaryText.opacity(0.65))
+                Text(
+                    [MediaTitleFormatting.artist(track.artist), provider.map { String(localized: "from \($0.name)") }]
+                        .compactMap { $0 }.joined(separator: " · ")
+                )
+                .font(.footnote)
+                .foregroundStyle(palette.primaryText.opacity(0.65))
             }
             .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity, alignment: .leading)

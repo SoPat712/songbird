@@ -1,11 +1,12 @@
 import AllstarrAPI
-import SongbirdModels
 import Foundation
 import HTTPTypes
 import OpenAPIRuntime
+import SongbirdModels
 import Synchronization
-@testable import ServerKit
 import Testing
+
+@testable import ServerKit
 
 struct AllstarrServiceTests {
     @Test func concurrentDetailsCoalesceAndCache() async throws {
@@ -55,14 +56,16 @@ struct AllstarrServiceTests {
     /// again: nothing is cached and no other route is tried.
     @Test func aRefusedBatchIsAskedAgainLater() async throws {
         let server = AllstarrTestServer { request in
-            request.number == 1 ? .init(status: 400, body: #"{"code":"bad_request","error":"Unreadable id."}"#) : .facts(request.ids)
+            request.number == 1
+                ? .init(status: 400, body: #"{"code":"bad_request","error":"Unreadable id."}"#) : .facts(request.ids)
         }
         let service = server.service()
         #expect(await service.details(for: ["song"]).isEmpty)
         #expect(await service.details(for: ["song"])["song"]?.saved == true)
-        #expect(server.requests.map { $0.request.url?.path(percentEncoded: false) } == [
-            "/jellyfin/allstarr/v1/tracks/facts", "/jellyfin/allstarr/v1/tracks/facts",
-        ])
+        #expect(
+            server.requests.map { $0.request.url?.path(percentEncoded: false) } == [
+                "/jellyfin/allstarr/v1/tracks/facts", "/jellyfin/allstarr/v1/tracks/facts",
+            ])
     }
 
     @Test func invalidationDuringFetchDiscardsStaleFacts() async throws {
@@ -137,7 +140,8 @@ struct AllstarrServiceTests {
             .searchStreamRanked, .searchStreamRankedLibrary, .playCounts, .playActivity, .dashboardLink,
         ]
         let older = AllstarrCapabilities(
-            serverVersion: "2", apiVersion: 2, features: Dictionary(uniqueKeysWithValues: olderNames.map { ($0.rawValue, true) })
+            serverVersion: "2", apiVersion: 2,
+            features: Dictionary(uniqueKeysWithValues: olderNames.map { ($0.rawValue, true) })
         )
         let service = AllstarrService(
             connection: server.connection, capabilities: older, transport: transport, session: server.session
@@ -183,7 +187,8 @@ struct AllstarrServiceTests {
             baseURL: connection.baseURL, authorization: connection.authorization,
             deviceId: connection.deviceId, userId: connection.userId, isAllstarr: false
         )
-        let plain = AllstarrService(connection: connection, capabilities: allstarrTestCapabilities, transport: transport)
+        let plain = AllstarrService(
+            connection: connection, capabilities: allstarrTestCapabilities, transport: transport)
         #expect(try await plain.match(itemId: "song") == nil)
         #expect(await transport.requests.isEmpty)
     }
@@ -215,13 +220,14 @@ struct AllstarrServiceTests {
     @Test func currentMatchCanBeRejectedWithoutAlternativeCandidates() async throws {
         let transport = AllstarrTestTransport { request in
             if request.operationID == "getItemMatch" {
-                return .json(#"""
-                {"state":"matched","confidence":0.71,"authority":"automatic",
-                 "current":{"candidateId":"current","title":"Live version","artist":"Artist","album":null,
-                            "durationMs":null,"isrc":null,"provider":{"id":"orbit","name":"Orbit","iconUrl":null},
-                            "isExternal":true,"confidence":0.71,"reasons":[]},
-                 "candidates":[],"revision":"current-revision"}
-                """#)
+                return .json(
+                    #"""
+                    {"state":"matched","confidence":0.71,"authority":"automatic",
+                     "current":{"candidateId":"current","title":"Live version","artist":"Artist","album":null,
+                                "durationMs":null,"isrc":null,"provider":{"id":"orbit","name":"Orbit","iconUrl":null},
+                                "isExternal":true,"confidence":0.71,"reasons":[]},
+                     "candidates":[],"revision":"current-revision"}
+                    """#)
             }
             #expect(request.operationID == "rejectItemMatch")
             #expect(request.request.method == .post)
@@ -229,7 +235,9 @@ struct AllstarrServiceTests {
             #expect(request.request.path == "/allstarr/v1/tracks/song/match/reject")
             let body = try JSONDecoder().decode([String: String].self, from: request.body)
             #expect(body == ["expectedRevision": "current-revision"])
-            return .json(#"{"state":"unmatched","confidence":null,"authority":"personal","current":null,"candidates":[],"revision":"rejected-revision"}"#)
+            return .json(
+                #"{"state":"unmatched","confidence":null,"authority":"personal","current":null,"candidates":[],"revision":"rejected-revision"}"#
+            )
         }
         let service = service(transport)
         let review = try #require(try await service.match(itemId: "song"))
@@ -245,18 +253,23 @@ struct AllstarrServiceTests {
     }
 
     @Test func errorsDecodeAndNotFoundReturnsNil() async throws {
-        let missing = service(AllstarrTestTransport { _ in
-            .json(#"{"code":"not_found","error":"Unknown occurrence."}"#, status: .notFound)
-        })
+        let missing = service(
+            AllstarrTestTransport { _ in
+                .json(#"{"code":"not_found","error":"Unknown occurrence."}"#, status: .notFound)
+            })
         #expect(try await missing.match(itemId: "song") == nil)
-        let unavailable = service(AllstarrTestTransport { _ in
-            .json(#"{"code":"unavailable","error":"Try later."}"#, status: .serviceUnavailable)
-        })
+        let unavailable = service(
+            AllstarrTestTransport { _ in
+                .json(#"{"code":"unavailable","error":"Try later."}"#, status: .serviceUnavailable)
+            })
         await #expect(throws: AllstarrServiceError.unavailable) { try await unavailable.match(itemId: "song") }
-        let forbidden = service(AllstarrTestTransport { _ in
-            .json(#"{"code":"forbidden","error":"Listener token required."}"#, status: .forbidden)
-        })
-        await #expect(throws: AllstarrServiceError.server(statusCode: 403, code: "forbidden", message: "Listener token required.")) {
+        let forbidden = service(
+            AllstarrTestTransport { _ in
+                .json(#"{"code":"forbidden","error":"Listener token required."}"#, status: .forbidden)
+            })
+        await #expect(
+            throws: AllstarrServiceError.server(statusCode: 403, code: "forbidden", message: "Listener token required.")
+        ) {
             try await forbidden.match(itemId: "song")
         }
     }
@@ -264,13 +277,17 @@ struct AllstarrServiceTests {
     @Test func lyricsRevisionRoundTripsBothLayersAsNumbers() async throws {
         let transport = AllstarrTestTransport { request in
             if request.operationID == "getLyricsSources" {
-                return .json(#"{"sources":[{"sourceId":"local","format":null,"preview":null}],"chosen":null,"revision":{"personal":{"id":"p","revision":7},"household":{"id":"h","revision":12}}}"#)
+                return .json(
+                    #"{"sources":[{"sourceId":"local","format":null,"preview":null}],"chosen":null,"revision":{"personal":{"id":"p","revision":7},"household":{"id":"h","revision":12}}}"#
+                )
             }
             let body = try JSONDecoder().decode(LyricsWrite.self, from: request.body)
             #expect(body.sourceId == "local")
             #expect(body.expectedRevision.personal == .init(id: "p", revision: 7))
             #expect(body.expectedRevision.household == .init(id: "h", revision: 12))
-            return .json(#"{"chosen":{"sourceId":"local","layer":"personal"},"revision":{"personal":{"id":"p","revision":8},"household":{"id":"h","revision":12}}}"#)
+            return .json(
+                #"{"chosen":{"sourceId":"local","layer":"personal"},"revision":{"personal":{"id":"p","revision":8},"household":{"id":"h","revision":12}}}"#
+            )
         }
         let service = service(transport)
         let review = try #require(try await service.lyricsSources(itemId: "song"))
@@ -293,19 +310,28 @@ struct AllstarrServiceTests {
             #expect(request.request.headerFields[.ifNoneMatch] == "\"v1\"")
             return .init(status: .notModified, data: nil, contentType: nil, etag: "\"v1\"")
         }
-        let first = AllstarrService(connection: allstarrTestConnection, capabilities: allstarrTestCapabilities, transport: transport, iconCacheDirectory: directory)
+        let first = AllstarrService(
+            connection: allstarrTestConnection, capabilities: allstarrTestCapabilities, transport: transport,
+            iconCacheDirectory: directory)
         #expect(try await first.providerIcon(id: "source") == bytes)
-        let next = AllstarrService(connection: allstarrTestConnection, capabilities: allstarrTestCapabilities, transport: transport, iconCacheDirectory: directory)
+        let next = AllstarrService(
+            connection: allstarrTestConnection, capabilities: allstarrTestCapabilities, transport: transport,
+            iconCacheDirectory: directory)
         #expect(try await next.providerIcon(id: "source") == bytes)
         #expect(await transport.requests.count == 2)
     }
 
     @Test func providerURLsAreAbsoluteAndPreserveTheServerMount() async throws {
         let server = AllstarrTestServer { _ in
-            .init(body: #"{"tracks":[{"id":"trk_song","aliases":["song"],"isExternal":true,"provider":{"id":"source","name":"Source","iconUrl":"/allstarr/v1/providers/source/icon","glyphUrl":null},"format":{"codec":"flac","bitDepth":24,"sampleRate":96000,"bitrate":2304000},"explicit":null,"saved":false,"keep":{"state":"inProgress","progress":0.4},"match":{"state":"matched","confidence":0.9,"authority":"personal"},"lyrics":{"available":true,"format":"word","source":"local"}}],"missing":[]}"#)
+            .init(
+                body:
+                    #"{"tracks":[{"id":"trk_song","aliases":["song"],"isExternal":true,"provider":{"id":"source","name":"Source","iconUrl":"/allstarr/v1/providers/source/icon","glyphUrl":null},"format":{"codec":"flac","bitDepth":24,"sampleRate":96000,"bitrate":2304000},"explicit":null,"saved":false,"keep":{"state":"inProgress","progress":0.4},"match":{"state":"matched","confidence":0.9,"authority":"personal"},"lyrics":{"available":true,"format":"word","source":"local"}}],"missing":[]}"#
+            )
         }
         let value = try #require(await server.service().details(for: ["song"])["song"])
-        #expect(value.provider?.iconURL?.absoluteString == server.connection.baseURL.absoluteString + "/allstarr/v1/providers/source/icon")
+        #expect(
+            value.provider?.iconURL?.absoluteString == server.connection.baseURL.absoluteString
+                + "/allstarr/v1/providers/source/icon")
         #expect(value.audio?.sampleRate == 96_000 && value.audio?.bitDepth == 24 && value.audio?.bitrate == 2_304_000)
         #expect(value.explicit == nil && value.isExternal)
         #expect(value.keep.state == .inProgress && value.keep.progress == 0.4)
@@ -321,8 +347,9 @@ struct AllstarrServiceTests {
     ])
     func artistPicturesResolveAsAllstarrResources(path: String) {
         let version = path.contains("/v2/") ? "v2" : "v1"
-        #expect(allstarrTestConnection.allstarrArtistImageURL(path)
-            == URL(string: "https://music.example/jellyfin/allstarr/\(version)/artists/service-artist/image"))
+        #expect(
+            allstarrTestConnection.allstarrArtistImageURL(path)
+                == URL(string: "https://music.example/jellyfin/allstarr/\(version)/artists/service-artist/image"))
     }
 
     @Test(arguments: [nil, "", "https://elsewhere.example/image.jpg"] as [String?])
@@ -332,28 +359,34 @@ struct AllstarrServiceTests {
 
     @Test func oldReleaseArtistSnapshotsStillRestoreFollowsAndReleases() throws {
         let follows = try JSONDecoder().decode(
-            [CachedReleaseArtist].self, from: Data(#"[{"artistId":"abc","name":"The Tidelines"},{"name":"Low Hum"}]"#.utf8)
+            [CachedReleaseArtist].self,
+            from: Data(#"[{"artistId":"abc","name":"The Tidelines"},{"name":"Low Hum"}]"#.utf8)
         )
         let artists = [AllstarrReleaseArtist](snapshot: follows)
-        #expect(artists == [
-            AllstarrReleaseArtist(artistId: "abc", name: "The Tidelines"),
-            AllstarrReleaseArtist(artistId: nil, name: "Low Hum"),
-        ])
+        #expect(
+            artists == [
+                AllstarrReleaseArtist(artistId: "abc", name: "The Tidelines"),
+                AllstarrReleaseArtist(artistId: nil, name: "Low Hum"),
+            ])
         #expect(artists.allSatisfy { $0.imageURL == nil })
 
-        let release = try JSONDecoder().decode(CachedRelease.self, from: Data(#"""
-        {
-          "id":"release-1","title":"Tidewater","kind":"album","date":"2026-11-09",
-          "artist":{"artistId":"abc","name":"The Tidelines"},"albumId":"album-1","coverURL":null
-        }
-        """#.utf8))
+        let release = try JSONDecoder().decode(
+            CachedRelease.self,
+            from: Data(
+                #"""
+                {
+                  "id":"release-1","title":"Tidewater","kind":"album","date":"2026-11-09",
+                  "artist":{"artistId":"abc","name":"The Tidelines"},"albumId":"album-1","coverURL":null
+                }
+                """#.utf8))
         #expect(AllstarrRelease(snapshot: release).artist == artists.first)
     }
 
     @Test func releaseArtistSnapshotsPreservePicturesInFollowsAndReleases() throws {
         let artist = AllstarrReleaseArtist(
             artistId: "abc", name: "The Tidelines",
-            imageURL: URL(string: "https://music.example/jellyfin/Items/abc/Images/Primary?fillWidth=600&quality=90&tag=t1")
+            imageURL: URL(
+                string: "https://music.example/jellyfin/Items/abc/Images/Primary?fillWidth=600&quality=90&tag=t1")
         )
         let follows = try JSONDecoder().decode(
             [CachedReleaseArtist].self, from: JSONEncoder().encode([artist].snapshot)
@@ -376,13 +409,15 @@ struct AllstarrServiceTests {
         events.stop()
     }
 
-    private func service(_ transport: AllstarrTestTransport, capabilities: AllstarrCapabilities? = allstarrTestCapabilities) -> AllstarrService {
+    private func service(
+        _ transport: AllstarrTestTransport, capabilities: AllstarrCapabilities? = allstarrTestCapabilities
+    ) -> AllstarrService {
         AllstarrService(connection: allstarrTestConnection, capabilities: capabilities, transport: transport)
     }
 }
 
-private extension AllstarrEventParser {
-    mutating func frames(for text: String) -> [Output] {
+extension AllstarrEventParser {
+    fileprivate mutating func frames(for text: String) -> [Output] {
         var frames: [Output] = []
         for byte in Data(text.utf8) { frames += self.frames(byte) }
         return frames
@@ -391,7 +426,8 @@ private extension AllstarrEventParser {
 
 struct AllstarrEventParserTests {
     @Test func chunkBoundariesCommentsAndMultilineData() {
-        let text = "\u{feff}: ping\r\nevent: ready\r\ndata: {}\r\n\r\n"
+        let text =
+            "\u{feff}: ping\r\nevent: ready\r\ndata: {}\r\n\r\n"
             + "event: keep.updated\ndata: {\"itemId\":\"café🎵\",\ndata: \"state\":\"inProgress\",\"progress\":0.5}\n\n"
             + ": ping\n\nevent: match.updated\ndata: {\"itemId\":\"song\",\"state\":\"matched\"}\n\n"
         let bytes = Data(text.utf8)
@@ -401,77 +437,81 @@ struct AllstarrEventParserTests {
             for start in stride(from: 0, to: bytes.count, by: chunkSize) {
                 events += parser.append(bytes.subdata(in: start..<min(start + chunkSize, bytes.count)))
             }
-            #expect(events == [
-                .resync, .keepUpdated(itemId: "café🎵", state: .inProgress, progress: 0.5),
-                .matchUpdated(itemId: "song", state: "matched"),
-            ])
+            #expect(
+                events == [
+                    .resync, .keepUpdated(itemId: "café🎵", state: .inProgress, progress: 0.5),
+                    .matchUpdated(itemId: "song", state: "matched"),
+                ])
         }
     }
 
     @Test func allEventTypesAndEveryReadyProduceResync() {
         var parser = AllstarrEventParser()
         let text = """
-        event: ready
-        data: {}
+            event: ready
+            data: {}
 
-        event: lyrics.updated
-        data: {"itemId":"song","revision":{"personal":{"id":"pin","revision":2},"household":null}}
+            event: lyrics.updated
+            data: {"itemId":"song","revision":{"personal":{"id":"pin","revision":2},"household":null}}
 
-        event: mix.updated
-        data: {"mixId":"daily-1","playlistId":"playlist-daily-1"}
+            event: mix.updated
+            data: {"mixId":"daily-1","playlistId":"playlist-daily-1"}
 
-        event: releases.updated
-        data: {"count":4}
+            event: releases.updated
+            data: {"count":4}
 
-        event: playback.updated
-        data: {"itemId":"song"}
+            event: playback.updated
+            data: {"itemId":"song"}
 
-        event: ready
-        data: {}
+            event: ready
+            data: {}
 
 
-        """
-        #expect(parser.append(Data(text.utf8)) == [
-            .resync,
-            .lyricsUpdated(itemId: "song", revision: .init(personal: .init(id: "pin", revision: 2), household: nil)),
-            .mixUpdated(mixId: "daily-1", playlistId: "playlist-daily-1"), .releasesUpdated(count: 4),
-            .playbackUpdated(itemId: "song"), .resync,
-        ])
+            """
+        #expect(
+            parser.append(Data(text.utf8)) == [
+                .resync,
+                .lyricsUpdated(
+                    itemId: "song", revision: .init(personal: .init(id: "pin", revision: 2), household: nil)),
+                .mixUpdated(mixId: "daily-1", playlistId: "playlist-daily-1"), .releasesUpdated(count: 4),
+                .playbackUpdated(itemId: "song"), .resync,
+            ])
     }
 
     @Test func libraryEventsCarryStateProgressAndTheLibraryId() {
         var parser = AllstarrEventParser()
         let text = """
-        event: library.addition.updated
-        data: {"id":"add-1","itemId":"ext-song","state":"adding","progress":0.4}
+            event: library.addition.updated
+            data: {"id":"add-1","itemId":"ext-song","state":"adding","progress":0.4}
 
-        event: library.addition.updated
-        data: {"id":"add-1","itemId":"ext-song","state":"added","libraryItemId":"jf-song"}
+            event: library.addition.updated
+            data: {"id":"add-1","itemId":"ext-song","state":"added","libraryItemId":"jf-song"}
 
-        event: library.request.updated
-        data: {"id":"req-1","itemId":"ext-album","state":"declined"}
+            event: library.request.updated
+            data: {"id":"req-1","itemId":"ext-album","state":"declined"}
 
-        event: library.request.updated
-        data: {"id":"req-2","itemId":"ext-album","state":"none"}
+            event: library.request.updated
+            data: {"id":"req-2","itemId":"ext-album","state":"none"}
 
-        event: library.addition.updated
-        data: {"id":7,"itemId":"ext-other","state":"failed","reason":"noSource"}
+            event: library.addition.updated
+            data: {"id":7,"itemId":"ext-other","state":"failed","reason":"noSource"}
 
-        event: library.addition.updated
-        data: {"id":"add-2","itemId":"ext-song","state":"somethingNew"}
+            event: library.addition.updated
+            data: {"id":"add-2","itemId":"ext-song","state":"somethingNew"}
 
-        event: library.request.updated
-        data: {"itemId":"ext-album","state":"requested"}
+            event: library.request.updated
+            data: {"itemId":"ext-album","state":"requested"}
 
 
-        """
-        #expect(parser.append(Data(text.utf8)) == [
-            .libraryAdditionUpdated(id: "add-1", itemId: "ext-song", state: .adding, progress: 0.4),
-            .libraryAdditionUpdated(id: "add-1", itemId: "ext-song", state: .added, libraryItemId: "jf-song"),
-            .libraryRequestUpdated(id: "req-1", itemId: "ext-album", state: .declined),
-            .libraryRequestUpdated(id: "req-2", itemId: "ext-album", state: .notAdded),
-            .libraryAdditionUpdated(id: "7", itemId: "ext-other", state: .failed, reason: "noSource"),
-        ])
+            """
+        #expect(
+            parser.append(Data(text.utf8)) == [
+                .libraryAdditionUpdated(id: "add-1", itemId: "ext-song", state: .adding, progress: 0.4),
+                .libraryAdditionUpdated(id: "add-1", itemId: "ext-song", state: .added, libraryItemId: "jf-song"),
+                .libraryRequestUpdated(id: "req-1", itemId: "ext-album", state: .declined),
+                .libraryRequestUpdated(id: "req-2", itemId: "ext-album", state: .notAdded),
+                .libraryAdditionUpdated(id: "7", itemId: "ext-other", state: .failed, reason: "noSource"),
+            ])
     }
 
     /// The names and states allstarr shipped (b066f17b): libraryAddition.updated / libraryRequest.updated, with
@@ -479,26 +519,27 @@ struct AllstarrEventParserTests {
     @Test func shippedLibraryEventNamesAndStates() {
         var parser = AllstarrEventParser()
         let text = """
-        event: libraryAddition.updated
-        data: {"id":"add-1","itemId":"ext-allstarr-song-1","unit":"song","state":"adding","reason":""}
+            event: libraryAddition.updated
+            data: {"id":"add-1","itemId":"ext-allstarr-song-1","unit":"song","state":"adding","reason":""}
 
-        event: libraryAddition.updated
-        data: {"id":"add-1","itemId":"ext-allstarr-song-1","unit":"song","state":"done","reason":""}
+            event: libraryAddition.updated
+            data: {"id":"add-1","itemId":"ext-allstarr-song-1","unit":"song","state":"done","reason":""}
 
-        event: libraryRequest.updated
-        data: {"id":"req-1","itemId":"ext-allstarr-song-2","unit":"album","state":"waitingForApproval","reason":""}
+            event: libraryRequest.updated
+            data: {"id":"req-1","itemId":"ext-allstarr-song-2","unit":"album","state":"waitingForApproval","reason":""}
 
-        event: libraryRequest.updated
-        data: {"id":"req-1","itemId":"ext-allstarr-song-2","unit":"album","state":"cancelled","reason":""}
+            event: libraryRequest.updated
+            data: {"id":"req-1","itemId":"ext-allstarr-song-2","unit":"album","state":"cancelled","reason":""}
 
 
-        """
-        #expect(parser.append(Data(text.utf8)) == [
-            .libraryAdditionUpdated(id: "add-1", itemId: "ext-allstarr-song-1", state: .adding, reason: ""),
-            .libraryAdditionUpdated(id: "add-1", itemId: "ext-allstarr-song-1", state: .added, reason: ""),
-            .libraryRequestUpdated(id: "req-1", itemId: "ext-allstarr-song-2", state: .requested),
-            .libraryRequestUpdated(id: "req-1", itemId: "ext-allstarr-song-2", state: .notAdded),
-        ])
+            """
+        #expect(
+            parser.append(Data(text.utf8)) == [
+                .libraryAdditionUpdated(id: "add-1", itemId: "ext-allstarr-song-1", state: .adding, reason: ""),
+                .libraryAdditionUpdated(id: "add-1", itemId: "ext-allstarr-song-1", state: .added, reason: ""),
+                .libraryRequestUpdated(id: "req-1", itemId: "ext-allstarr-song-2", state: .requested),
+                .libraryRequestUpdated(id: "req-1", itemId: "ext-allstarr-song-2", state: .notAdded),
+            ])
     }
 
     /// A streamed song's loudness, measured while it plays: the event carries the song with its new value,
@@ -506,24 +547,25 @@ struct AllstarrEventParserTests {
     @Test func aMeasuredLoudnessReachesTheSongByEveryIdItIsKnownBy() {
         var parser = AllstarrEventParser()
         let text = """
-        id: 7
-        event: track.updated
-        data: {"track":{"id":"trk_1","aliases":["ext-deezer-song-1"],"libraryItemId":null,"title":"Walk","trackGainDb":-9.4},"changed":["loudness"]}
+            id: 7
+            event: track.updated
+            data: {"track":{"id":"trk_1","aliases":["ext-deezer-song-1"],"libraryItemId":null,"title":"Walk","trackGainDb":-9.4},"changed":["loudness"]}
 
-        id: 8
-        event: track.updated
-        data: {"track":{"id":"trk_2","aliases":[],"trackGainDb":-3},"changed":["artwork"]}
+            id: 8
+            event: track.updated
+            data: {"track":{"id":"trk_2","aliases":[],"trackGainDb":-3},"changed":["artwork"]}
 
-        id: 9
-        event: track.updated
-        data: {"track":{"id":"trk_3","aliases":[],"trackGainDb":null},"changed":["loudness"]}
+            id: 9
+            event: track.updated
+            data: {"track":{"id":"trk_3","aliases":[],"trackGainDb":null},"changed":["loudness"]}
 
-        """
+            """
         let outputs = Data(text.utf8).flatMap { parser.frames($0) }
-        #expect(outputs == [
-            .event(.trackLoudnessUpdated(itemId: "trk_1", trackGain: -9.4)),
-            .event(.trackLoudnessUpdated(itemId: "ext-deezer-song-1", trackGain: -9.4)),
-        ])
+        #expect(
+            outputs == [
+                .event(.trackLoudnessUpdated(itemId: "trk_1", trackGain: -9.4)),
+                .event(.trackLoudnessUpdated(itemId: "ext-deezer-song-1", trackGain: -9.4)),
+            ])
     }
 
     /// The event stream: a song comes with every id it answers to, frames carry ids, and "ready" and "resync" are
@@ -531,65 +573,69 @@ struct AllstarrEventParserTests {
     @Test func eventsReachTheSongByEveryIdItIsKnownBy() {
         var parser = AllstarrEventParser()
         let text = """
-        id: 41
-        event: keep.updated
-        data: {"trackId":"trk_1","aliases":["ext-deezer-song-1","library-1"],"state":"inProgress","progress":0.25}
+            id: 41
+            event: keep.updated
+            data: {"trackId":"trk_1","aliases":["ext-deezer-song-1","library-1"],"state":"inProgress","progress":0.25}
 
-        id: 42
-        event: match.updated
-        data: {"trackId":"trk_1","aliases":["ext-deezer-song-1"],"state":"matched"}
+            id: 42
+            event: match.updated
+            data: {"trackId":"trk_1","aliases":["ext-deezer-song-1"],"state":"matched"}
 
-        id: 43
-        event: lyrics.updated
-        data: {"trackId":"trk_2","aliases":[],"revision":{"personal":null,"household":null}}
+            id: 43
+            event: lyrics.updated
+            data: {"trackId":"trk_2","aliases":[],"revision":{"personal":null,"household":null}}
 
-        id: 44
-        event: playback.updated
-        data: {"trackId":"trk_1","aliases":["ext-deezer-song-1"]}
+            id: 44
+            event: playback.updated
+            data: {"trackId":"trk_1","aliases":["ext-deezer-song-1"]}
 
-        id: 45
-        event: mix.updated
-        data: {"mixId":"mix_c5c69af052e24d07a5d39c1c1d6f0f11","playlistId":"pl_1","playlistLibraryId":"jellyfin-playlist"}
+            id: 45
+            event: mix.updated
+            data: {"mixId":"mix_c5c69af052e24d07a5d39c1c1d6f0f11","playlistId":"pl_1","playlistLibraryId":"jellyfin-playlist"}
 
-        id: 46
-        event: libraryAddition.updated
-        data: {"row":{"id":"add-1","itemId":"ext-deezer-song-1","unit":"song","state":"done","reason":"","libraryItemId":"library-1"}}
+            id: 46
+            event: libraryAddition.updated
+            data: {"row":{"id":"add-1","itemId":"ext-deezer-song-1","unit":"song","state":"done","reason":"","libraryItemId":"library-1"}}
 
-        id: 47
-        event: libraryRequest.updated
-        data: {"row":{"id":"req-1","itemId":"ext-deezer-album-2","unit":"album","state":"waitingForApproval","reason":""}}
+            id: 47
+            event: libraryRequest.updated
+            data: {"row":{"id":"req-1","itemId":"ext-deezer-album-2","unit":"album","state":"waitingForApproval","reason":""}}
 
-        id: 48
-        event: preferences.updated
-        data: {"field":"libraries"}
+            id: 48
+            event: preferences.updated
+            data: {"field":"libraries"}
 
-        id: 49
-        event: track.updated
-        data: {"track":{"id":"trk_1"}}
+            id: 49
+            event: track.updated
+            data: {"track":{"id":"trk_1"}}
 
-        id: 50
-        event: ready
-        data: {}
+            id: 50
+            event: ready
+            data: {}
 
 
-        """
+            """
         var frames: [AllstarrEventParser.Output] = []
         for byte in Data(text.utf8) { frames += parser.frames(byte) }
-        #expect(frames == [
-            .event(.keepUpdated(itemId: "trk_1", state: .inProgress, progress: 0.25)),
-            .event(.keepUpdated(itemId: "ext-deezer-song-1", state: .inProgress, progress: 0.25)),
-            .event(.keepUpdated(itemId: "library-1", state: .inProgress, progress: 0.25)),
-            .event(.matchUpdated(itemId: "trk_1", state: "matched")),
-            .event(.matchUpdated(itemId: "ext-deezer-song-1", state: "matched")),
-            .event(.lyricsUpdated(itemId: "trk_2", revision: .init(personal: nil, household: nil))),
-            .event(.playbackUpdated(itemId: "trk_1")), .event(.playbackUpdated(itemId: "ext-deezer-song-1")),
-            // The playlist page opens by the media server's id, not allstarr's own.
-            .event(.mixUpdated(mixId: "mix_c5c69af052e24d07a5d39c1c1d6f0f11", playlistId: "jellyfin-playlist")),
-            .event(.libraryAdditionUpdated(id: "add-1", itemId: "ext-deezer-song-1", state: .added, libraryItemId: "library-1", reason: "")),
-            .event(.libraryRequestUpdated(id: "req-1", itemId: "ext-deezer-album-2", state: .requested)),
-            .event(.preferencesUpdated(field: "libraries")),
-            .ready,
-        ])
+        #expect(
+            frames == [
+                .event(.keepUpdated(itemId: "trk_1", state: .inProgress, progress: 0.25)),
+                .event(.keepUpdated(itemId: "ext-deezer-song-1", state: .inProgress, progress: 0.25)),
+                .event(.keepUpdated(itemId: "library-1", state: .inProgress, progress: 0.25)),
+                .event(.matchUpdated(itemId: "trk_1", state: "matched")),
+                .event(.matchUpdated(itemId: "ext-deezer-song-1", state: "matched")),
+                .event(.lyricsUpdated(itemId: "trk_2", revision: .init(personal: nil, household: nil))),
+                .event(.playbackUpdated(itemId: "trk_1")), .event(.playbackUpdated(itemId: "ext-deezer-song-1")),
+                // The playlist page opens by the media server's id, not allstarr's own.
+                .event(.mixUpdated(mixId: "mix_c5c69af052e24d07a5d39c1c1d6f0f11", playlistId: "jellyfin-playlist")),
+                .event(
+                    .libraryAdditionUpdated(
+                        id: "add-1", itemId: "ext-deezer-song-1", state: .added, libraryItemId: "library-1", reason: "")
+                ),
+                .event(.libraryRequestUpdated(id: "req-1", itemId: "ext-deezer-album-2", state: .requested)),
+                .event(.preferencesUpdated(field: "libraries")),
+                .ready,
+            ])
         // The cursor is the last frame's id, whether or not its event was one this build reads.
         #expect(parser.lastEventID == "50")
 
@@ -600,11 +646,11 @@ struct AllstarrEventParserTests {
     @Test func anAddWaitingItsTurnSaysUntilWhen() throws {
         var parser = AllstarrEventParser()
         let text = """
-        event: libraryAddition.updated
-        data: {"row":{"id":"add-1","itemId":"trk_1","unit":"song","state":"adding","title":"Glown Up","step":"fetching","stepsDone":0,"stepsTotal":8,"waitingUntil":"2026-12-08T10:40:00Z"}}
+            event: libraryAddition.updated
+            data: {"row":{"id":"add-1","itemId":"trk_1","unit":"song","state":"adding","title":"Glown Up","step":"fetching","stepsDone":0,"stepsTotal":8,"waitingUntil":"2026-12-08T10:40:00Z"}}
 
 
-        """
+            """
         let events = parser.append(Data(text.utf8))
         guard case .libraryAdditionUpdated(_, _, _, _, _, _, let steps)? = events.first else {
             Issue.record("Expected a library add, got \(events)")
@@ -615,10 +661,12 @@ struct AllstarrEventParserTests {
     }
 
     @Test func aMixIsTheSameMixInEitherSpelling() {
-        #expect(AllstarrMixID.spellings(of: "mix_c5c69af052e24d07a5d39c1c1d6f0f11")
-            == ["mix_c5c69af052e24d07a5d39c1c1d6f0f11", "c5c69af0-52e2-4d07-a5d3-9c1c1d6f0f11"])
-        #expect(AllstarrMixID.spellings(of: "C5C69AF0-52E2-4D07-A5D3-9C1C1D6F0F11")
-            == ["C5C69AF0-52E2-4D07-A5D3-9C1C1D6F0F11", "mix_c5c69af052e24d07a5d39c1c1d6f0f11"])
+        #expect(
+            AllstarrMixID.spellings(of: "mix_c5c69af052e24d07a5d39c1c1d6f0f11")
+                == ["mix_c5c69af052e24d07a5d39c1c1d6f0f11", "c5c69af0-52e2-4d07-a5d3-9c1c1d6f0f11"])
+        #expect(
+            AllstarrMixID.spellings(of: "C5C69AF0-52E2-4D07-A5D3-9C1C1D6F0F11")
+                == ["C5C69AF0-52E2-4D07-A5D3-9C1C1D6F0F11", "mix_c5c69af052e24d07a5d39c1c1d6f0f11"])
         // Anything else is itself alone.
         #expect(AllstarrMixID.spellings(of: "daily-1") == ["daily-1"])
     }
@@ -631,7 +679,8 @@ struct AllstarrEventParserTests {
 
     @Test func malformedUnknownAndIncompleteFramesDoNotPublish() {
         var parser = AllstarrEventParser()
-        let ignored = "event: unknown\ndata: {}\n\nevent: keep.updated\ndata: invalid\n\n"
+        let ignored =
+            "event: unknown\ndata: {}\n\nevent: keep.updated\ndata: invalid\n\n"
             + "event: match.updated\ndata: {}\n\nevent: playback.updated\ndata: {\"itemId\":\"song\"}"
         #expect(parser.append(Data(ignored.utf8)).isEmpty)
         #expect(parser.append(Data("\n\n".utf8)) == [.playbackUpdated(itemId: "song")])
@@ -645,7 +694,8 @@ struct AllstarrEventParserTests {
 
     @Test func oversizedFramesAreDiscardedUntilTheirBlankLine() {
         var parser = AllstarrEventParser()
-        let oversized = "event: keep.updated\ndata: " + String(repeating: "x", count: 256 * 1024)
+        let oversized =
+            "event: keep.updated\ndata: " + String(repeating: "x", count: 256 * 1024)
             + "\nevent: ready\ndata: {}\n\n"
         #expect(parser.append(Data(oversized.utf8)).isEmpty)
         #expect(parser.append(Data("event: ready\ndata: {}\n\n".utf8)) == [.resync])
@@ -662,8 +712,9 @@ private let allstarrTestConnection = JellyfinConnection(
 // transport (AllstarrTestServer, AllstarrMixesTests and AllstarrDiscoveryTests cover the others).
 private let allstarrTestCapabilities = AllstarrCapabilities(
     serverVersion: "1", apiVersion: 1,
-    features: Dictionary(uniqueKeysWithValues: AllstarrCapabilities.Feature.allCases
-        .filter { !allstarrOwnReaderFeatures.contains($0) }.map { ($0.rawValue, true) })
+    features: Dictionary(
+        uniqueKeysWithValues: AllstarrCapabilities.Feature.allCases
+            .filter { !allstarrOwnReaderFeatures.contains($0) }.map { ($0.rawValue, true) })
 )
 
 private struct LyricsWrite: Decodable {
@@ -671,17 +722,18 @@ private struct LyricsWrite: Decodable {
     let expectedRevision: AllstarrLyricsRevision
 }
 
-private extension AllstarrTestServer {
-    var connection: JellyfinConnection {
+extension AllstarrTestServer {
+    fileprivate var connection: JellyfinConnection {
         JellyfinConnection(
             baseURL: address.appending(path: "jellyfin"), authorization: allstarrTestConnection.authorization,
             deviceId: allstarrTestConnection.deviceId, userId: allstarrTestConnection.userId, isAllstarr: true
         )
     }
 
-    func service() -> AllstarrService {
+    fileprivate func service() -> AllstarrService {
         AllstarrService(
-            connection: connection, capabilities: AllstarrCapabilities(
+            connection: connection,
+            capabilities: AllstarrCapabilities(
                 serverVersion: "2", apiVersion: 2, features: ["tracksFacts": true]
             ),
             transport: AllstarrTestTransport { request in
@@ -737,9 +789,12 @@ private actor AllstarrTestTransport: ClientTransport {
         self.reply = reply
     }
 
-    func send(_ request: HTTPRequest, body: HTTPBody?, baseURL: URL, operationID: String) async throws -> (HTTPResponse, HTTPBody?) {
+    func send(
+        _ request: HTTPRequest, body: HTTPBody?, baseURL: URL, operationID: String
+    ) async throws -> (HTTPResponse, HTTPBody?) {
         let data = if let body { try await Data(collecting: body, upTo: 1_000_000) } else { Data() }
-        let recorded = RecordedRequest(request: request, body: data, baseURL: baseURL, operationID: operationID, number: requests.count + 1)
+        let recorded = RecordedRequest(
+            request: request, body: data, baseURL: baseURL, operationID: operationID, number: requests.count + 1)
         requests.append(recorded)
         let result = try await reply(recorded)
         var response = HTTPResponse(status: result.status)

@@ -64,9 +64,11 @@ final class AllstarrTestServer: Sendable {
             }
             let answer = try await reply(numbered)
             let url = try #require(request.url)
-            let response = try #require(HTTPURLResponse(
-                url: url, statusCode: answer.status, httpVersion: "HTTP/1.1", headerFields: ["Content-Type": "application/json"]
-            ))
+            let response = try #require(
+                HTTPURLResponse(
+                    url: url, statusCode: answer.status, httpVersion: "HTTP/1.1",
+                    headerFields: ["Content-Type": "application/json"]
+                ))
             return (response, Data(answer.body.utf8))
         }
     }

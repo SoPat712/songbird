@@ -1,10 +1,10 @@
-import SongbirdModels
 import Foundation
 import HTTPTypes
 import LyricsKit
 import OpenAPIRuntime
 import PlaybackEngine
 import ServerKit
+import SongbirdModels
 import Synchronization
 import Testing
 
@@ -59,8 +59,10 @@ struct MusicServerProtocolTests {
             return
         }
         #expect(headers.isEmpty)
-        await reporter.started(track: track, playSessionId: "play", positionSeconds: 0, isPaused: false, method: .directPlay)
-        await reporter.progress(track: track, playSessionId: "play", positionSeconds: 1, isPaused: false, method: .directPlay)
+        await reporter.started(
+            track: track, playSessionId: "play", positionSeconds: 0, isPaused: false, method: .directPlay)
+        await reporter.progress(
+            track: track, playSessionId: "play", positionSeconds: 1, isPaused: false, method: .directPlay)
         await reporter.stopped(track: track, playSessionId: "play", positionSeconds: 2)
         let events = await reports.events
         #expect(events == ["started:play", "progress:play", "stopped:play"])
@@ -89,9 +91,10 @@ struct MusicServerProtocolTests {
         let initial = try await resolver.source(for: track)
         let explicitBeginning = try await resolver.source(for: track, startOffset: 0)
         let resumed = try await resolver.source(for: track, startOffset: 12.25)
-        guard case let .transcode(initialURL, initialHeaders, _) = initial,
-              case let .transcode(beginningURL, beginningHeaders, _) = explicitBeginning,
-              case let .transcode(resumedURL, resumedHeaders, _) = resumed else {
+        guard case .transcode(let initialURL, let initialHeaders, _) = initial,
+            case .transcode(let beginningURL, let beginningHeaders, _) = explicitBeginning,
+            case .transcode(let resumedURL, let resumedHeaders, _) = resumed
+        else {
             Issue.record("Expected MP3 transcodes")
             return
         }
@@ -105,9 +108,10 @@ struct MusicServerProtocolTests {
         #expect(resumedHeaders == connection.headers)
         #expect(query(resumedURL)["api_key"] == nil)
         let original = try await resolver.source(
-            for: PlayableTrack(id: "original", title: "A song", artist: "An artist", container: "flac"), startOffset: 12.25
+            for: PlayableTrack(id: "original", title: "A song", artist: "An artist", container: "flac"),
+            startOffset: 12.25
         )
-        guard case let .file(url, _, _) = original else {
+        guard case .file(let url, _, _) = original else {
             Issue.record("Expected an original file")
             return
         }
@@ -127,7 +131,9 @@ struct MusicServerProtocolTests {
     @Test func jellyfinArtworkKeepsItsExistingURLAndCacheIdentity() throws {
         let library: any MusicLibraryBrowsing = JellyfinLibrary(connection: jellyfinConnection())
         let url = try #require(library.artworkURL(itemId: "album", tag: "cover tag", width: 600))
-        #expect(url.absoluteString == "https://music.example/jellyfin/Items/album/Images/Primary?fillWidth=600&quality=90&tag=cover%20tag")
+        #expect(
+            url.absoluteString
+                == "https://music.example/jellyfin/Items/album/Images/Primary?fillWidth=600&quality=90&tag=cover%20tag")
         #expect(library.artworkURL(itemId: "album", tag: nil, width: 600) == nil)
         #if canImport(DesignSystem)
         #expect(ArtworkCacheIdentity.url(for: url) == url)
@@ -137,10 +143,11 @@ struct MusicServerProtocolTests {
     #if canImport(DesignSystem)
     @MainActor
     @Test func signedArtworkLoadsWithAuthenticationAndReusesMemoryAndDiskAcrossSalts() async throws {
-        let context = try #require(CGContext(
-            data: nil, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
-            space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
-        ))
+        let context = try #require(
+            CGContext(
+                data: nil, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
+                space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+            ))
         context.setFillColor(CGColor(red: 0.3, green: 0.5, blue: 0.7, alpha: 1))
         context.fill(CGRect(x: 0, y: 0, width: 1, height: 1))
         let png = NSMutableData()
@@ -154,9 +161,10 @@ struct MusicServerProtocolTests {
         let server = ServerTestSession { request in
             requests.withLock { $0.append(request) }
             let url = try #require(request.url)
-            let response = try #require(HTTPURLResponse(
-                url: url, statusCode: 200, httpVersion: nil, headerFields: ["Content-Type": "image/png"]
-            ))
+            let response = try #require(
+                HTTPURLResponse(
+                    url: url, statusCode: 200, httpVersion: nil, headerFields: ["Content-Type": "image/png"]
+                ))
             return (response, imageData)
         }
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(
@@ -172,7 +180,8 @@ struct MusicServerProtocolTests {
         #expect(firstRequest == secondRequest)
         _ = try await pipeline.image(for: first, pixelSize: 64)
         _ = try await pipeline.image(for: second, pixelSize: 64)
-        let reopened = ArtworkPipeline(disk: ArtworkDiskCache(directory: directory, session: server.session, limit: .standard))
+        let reopened = ArtworkPipeline(
+            disk: ArtworkDiskCache(directory: directory, session: server.session, limit: .standard))
         let loaded = try await reopened.image(for: second, pixelSize: 64)
         #expect(loaded.image.width == 1)
         let sent = requests.withLock { $0 }
@@ -184,11 +193,12 @@ struct MusicServerProtocolTests {
     }
 
     private func signedCoverURL(at address: URL, salt: String) -> URL {
-        var components = URLComponents(url: address.appending(path: "rest/getCoverArt.view"), resolvingAgainstBaseURL: false)!
+        var components = URLComponents(
+            url: address.appending(path: "rest/getCoverArt.view"), resolvingAgainstBaseURL: false)!
         components.queryItems = [
             URLQueryItem(name: "u", value: "listener"), URLQueryItem(name: "t", value: "token-\(salt)"),
             URLQueryItem(name: "s", value: salt), URLQueryItem(name: "id", value: "cover"),
-            URLQueryItem(name: "size", value: "320")
+            URLQueryItem(name: "size", value: "320"),
         ]
         return components.url!
     }
@@ -236,7 +246,10 @@ struct MusicServerProtocolTests {
         #expect(reads.count == 4)
         #expect(favorites.count == 4)
         #expect(reads.allSatisfy { $0.request.path?.hasPrefix("/Items/same-id?") == true })
-        #expect(favorites.allSatisfy { $0.request.method == .post && $0.request.path?.hasPrefix("/UserFavoriteItems/same-id") == true })
+        #expect(
+            favorites.allSatisfy {
+                $0.request.method == .post && $0.request.path?.hasPrefix("/UserFavoriteItems/same-id") == true
+            })
     }
 
     @Test func jellyfinPlaylistProtocolRenamesAndDeletesWithAuthenticationAndInvalidation() async throws {
@@ -270,7 +283,8 @@ struct MusicServerProtocolTests {
     @Test(arguments: [401, 403, 404, 503])
     func jellyfinPlaylistEditsSurfaceFailuresWithoutRetrying(status: Int) async throws {
         let transport = ProtocolJellyfinTransport(editStatus: status)
-        let playlists: any MusicLibraryPlaylists = JellyfinLibrary(connection: jellyfinConnection(), transport: transport)
+        let playlists: any MusicLibraryPlaylists = JellyfinLibrary(
+            connection: jellyfinConnection(), transport: transport)
         await #expect(throws: (any Error).self) { try await playlists.renamePlaylist(id: "playlist", name: "Name") }
         await #expect(throws: (any Error).self) { try await playlists.deletePlaylist(id: "playlist") }
         let requests = await transport.requests
@@ -285,28 +299,36 @@ struct MusicServerProtocolTests {
     }
 
     private func query(_ url: URL) -> [String: String] {
-        Dictionary((URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []).compactMap { item in
-            item.value.map { (item.name, $0) }
-        }, uniquingKeysWith: { first, _ in first })
+        Dictionary(
+            (URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []).compactMap { item in
+                item.value.map { (item.name, $0) }
+            }, uniquingKeysWith: { first, _ in first })
     }
 }
 
 /// A minimal immutable backend for protocol fixtures, with no generated API types or network requests.
 struct InMemoryMusicLibrary: MusicLibraryBrowsing, MusicLibrarySearching, MusicLibraryFavorites,
-    MusicLibraryPlaylists, MusicLibraryHome, MusicLibraryLyrics {
+    MusicLibraryPlaylists, MusicLibraryHome, MusicLibraryLyrics
+{
     let tracks: [LibraryTrack]
     let capabilities = MusicServerCapabilities()
     let scope = MusicLibraryScope("in-memory-library")
 
     func invalidateReads() {}
 
-    func albums(sort: AlbumSort, startIndex: Int, limit: Int) async throws -> (albums: [AlbumSummary], total: Int) { ([], 0) }
+    func albums(sort: AlbumSort, startIndex: Int, limit: Int) async throws -> (albums: [AlbumSummary], total: Int) {
+        ([], 0)
+    }
 
-    func album(id: String, includesMoreFromArtist: Bool) async throws -> AlbumDetail { throw URLError(.resourceUnavailable) }
+    func album(id: String, includesMoreFromArtist: Bool) async throws -> AlbumDetail {
+        throw URLError(.resourceUnavailable)
+    }
 
     func moreFromArtist(ofAlbum id: String) async throws -> [AlbumSummary] { [] }
 
-    func artists(sort: ArtistSort, startIndex: Int, limit: Int) async throws -> (artists: [ArtistSummary], total: Int) { ([], 0) }
+    func artists(sort: ArtistSort, startIndex: Int, limit: Int) async throws -> (artists: [ArtistSummary], total: Int) {
+        ([], 0)
+    }
 
     func artistSummary(id: String) async throws -> ArtistSummary { throw URLError(.resourceUnavailable) }
 
@@ -318,12 +340,16 @@ struct InMemoryMusicLibrary: MusicLibraryBrowsing, MusicLibrarySearching, MusicL
 
     func songDetail(id: String) async throws -> SongDetail { throw URLError(.resourceUnavailable) }
 
-    func shuffleStart(sort: SongSort, limit: Int) async throws -> (songs: [LibraryTrack], total: Int, nextStartIndex: Int) {
+    func shuffleStart(
+        sort: SongSort, limit: Int
+    ) async throws -> (songs: [LibraryTrack], total: Int, nextStartIndex: Int) {
         let songs = Array(tracks.prefix(limit))
         return (songs, tracks.count, songs.count)
     }
 
-    func artistSongs(id: String, startIndex: Int, limit: Int) async throws -> (songs: [LibraryTrack], total: Int) { ([], 0) }
+    func artistSongs(id: String, startIndex: Int, limit: Int) async throws -> (songs: [LibraryTrack], total: Int) {
+        ([], 0)
+    }
 
     func songOffset(before letter: String) async throws -> Int { throw SongOffsetError.unavailable }
 
@@ -333,9 +359,13 @@ struct InMemoryMusicLibrary: MusicLibraryBrowsing, MusicLibrarySearching, MusicL
 
     func genreSongs(named genre: String, limit: Int) async throws -> [LibraryTrack] { [] }
 
-    func albums(in decade: Decade, startIndex: Int, limit: Int) async throws -> (albums: [AlbumSummary], total: Int) { ([], 0) }
+    func albums(in decade: Decade, startIndex: Int, limit: Int) async throws -> (albums: [AlbumSummary], total: Int) {
+        ([], 0)
+    }
 
-    func albums(in decade: Decade, sort: MusicDecadeAlbumSort, startIndex: Int, limit: Int) async throws -> (albums: [AlbumSummary], total: Int) { ([], 0) }
+    func albums(
+        in decade: Decade, sort: MusicDecadeAlbumSort, startIndex: Int, limit: Int
+    ) async throws -> (albums: [AlbumSummary], total: Int) { ([], 0) }
 
     func musicLibraries() async throws -> [MusicLibrary] { [] }
 
@@ -367,7 +397,8 @@ struct InMemoryMusicLibrary: MusicLibraryBrowsing, MusicLibrarySearching, MusicL
     func similarAlbums(to albumId: String, limit: Int) async throws -> [AlbumSummary] { [] }
 
     func search(_ term: String, limit: Int, libraryOnly: Bool, session: URLSession) async throws -> SearchResults {
-        let hits = tracks.filter { $0.track.title.localizedCaseInsensitiveContains(term) }.prefix(limit).map(SearchHit.song)
+        let hits = tracks.filter { $0.track.title.localizedCaseInsensitiveContains(term) }.prefix(limit).map(
+            SearchHit.song)
         return SearchResults(top: hits.first, merged: hits)
     }
 
@@ -376,14 +407,20 @@ struct InMemoryMusicLibrary: MusicLibraryBrowsing, MusicLibrarySearching, MusicL
         return (Array(favorites.dropFirst(startIndex).prefix(limit)), favorites.count)
     }
 
-    func savedItemsPage(startIndex: Int, limit: Int) async throws -> (items: [SearchHit], total: Int, nextStartIndex: Int) {
+    func savedItemsPage(
+        startIndex: Int, limit: Int
+    ) async throws -> (items: [SearchHit], total: Int, nextStartIndex: Int) {
         let page = try await favoriteSongs(startIndex: startIndex, limit: limit)
         return (page.songs.map(SearchHit.song), page.total, startIndex + page.songs.count)
     }
 
-    func recentlySaved(limit: Int) async throws -> [SearchHit] { tracks.filter(\.isFavorite).prefix(limit).map(SearchHit.song) }
+    func recentlySaved(limit: Int) async throws -> [SearchHit] {
+        tracks.filter(\.isFavorite).prefix(limit).map(SearchHit.song)
+    }
 
-    func setFavorite(_ isFavorite: Bool, itemId: String, kind: MusicItemKind) async throws { throw URLError(.unsupportedURL) }
+    func setFavorite(_ isFavorite: Bool, itemId: String, kind: MusicItemKind) async throws {
+        throw URLError(.unsupportedURL)
+    }
 
     func playlists(progress: (@Sendable ([PlaylistSummary]) async -> Void)?) async throws -> [PlaylistSummary] { [] }
 
@@ -397,15 +434,21 @@ struct InMemoryMusicLibrary: MusicLibraryBrowsing, MusicLibrarySearching, MusicL
 
     func playlist(id: String, entryLimit: Int?) async throws -> PlaylistDetail { throw URLError(.resourceUnavailable) }
 
-    func playlistPresentation(id: String, limit: Int) async throws -> PlaylistPresentation { throw URLError(.resourceUnavailable) }
+    func playlistPresentation(id: String, limit: Int) async throws -> PlaylistPresentation {
+        throw URLError(.resourceUnavailable)
+    }
 
-    func playlistEntries(id: String, startIndex: Int, limit: Int) async throws -> (entries: [PlaylistDetail.Entry], total: Int) { ([], 0) }
+    func playlistEntries(
+        id: String, startIndex: Int, limit: Int
+    ) async throws -> (entries: [PlaylistDetail.Entry], total: Int) { ([], 0) }
 
     func playlistEntryPage(id: String, startIndex: Int, limit: Int) async throws -> PlaylistEntryPage {
         PlaylistEntryPage(entries: [], dateAddedByEntryID: [:], nextStartIndex: startIndex, total: 0)
     }
 
-    func playlistEntryPages(id: String, from startIndex: Int, through end: Int, total: Int, limit: Int, concurrency: Int) async throws -> [PlaylistEntryPage] { [] }
+    func playlistEntryPages(
+        id: String, from startIndex: Int, through end: Int, total: Int, limit: Int, concurrency: Int
+    ) async throws -> [PlaylistEntryPage] { [] }
 
     func playlistMembership(of songIDs: [String], inPlaylist id: String) async throws -> Set<String> { [] }
 
@@ -417,9 +460,13 @@ struct InMemoryMusicLibrary: MusicLibraryBrowsing, MusicLibrarySearching, MusicL
 
     func remove(entryIds: [String], fromPlaylist playlistId: String) async throws { throw URLError(.unsupportedURL) }
 
-    func move(entryId: String, inPlaylist playlistId: String, to index: Int) async throws { throw URLError(.unsupportedURL) }
+    func move(entryId: String, inPlaylist playlistId: String, to index: Int) async throws {
+        throw URLError(.unsupportedURL)
+    }
 
-    func createPlaylist(named name: String, itemIds: [String]) async throws -> PlaylistSummary { throw URLError(.unsupportedURL) }
+    func createPlaylist(named name: String, itemIds: [String]) async throws -> PlaylistSummary {
+        throw URLError(.unsupportedURL)
+    }
 
     func renamePlaylist(id: String, name: String) async throws { throw URLError(.unsupportedURL) }
 
@@ -441,11 +488,17 @@ struct InMemoryMusicStreamResolver: MusicStreamResolving {
 actor InMemoryMusicPlaybackReporter: MusicPlaybackReporting {
     private(set) var events: [String] = []
 
-    func started(track: PlayableTrack, playSessionId: String, positionSeconds: TimeInterval, isPaused: Bool, method: MusicPlaybackMethod) async {
+    func started(
+        track: PlayableTrack, playSessionId: String, positionSeconds: TimeInterval, isPaused: Bool,
+        method: MusicPlaybackMethod
+    ) async {
         events.append("started:\(playSessionId)")
     }
 
-    func progress(track: PlayableTrack, playSessionId: String, positionSeconds: TimeInterval, isPaused: Bool, method: MusicPlaybackMethod) async {
+    func progress(
+        track: PlayableTrack, playSessionId: String, positionSeconds: TimeInterval, isPaused: Bool,
+        method: MusicPlaybackMethod
+    ) async {
         events.append("progress:\(playSessionId)")
     }
 
@@ -455,20 +508,29 @@ actor InMemoryMusicPlaybackReporter: MusicPlaybackReporting {
 }
 
 struct InMemoryMusicServerProbe: ServerProbing {
-    func probe(at address: URL, timeout: TimeInterval, securityPolicy: TransportSecurityPolicy, reuseVerified: Bool) async throws -> ServerProbeResult {
+    func probe(
+        at address: URL, timeout: TimeInterval, securityPolicy: TransportSecurityPolicy, reuseVerified: Bool
+    ) async throws -> ServerProbeResult {
         ServerProbeResult(
-            summary: try await summary(at: address, timeout: timeout, securityPolicy: securityPolicy, reuseVerified: reuseVerified),
+            summary: try await summary(
+                at: address, timeout: timeout, securityPolicy: securityPolicy, reuseVerified: reuseVerified),
             kind: .jellyfin, productName: "Music", productVersion: nil
         )
     }
 
-    func summary(at address: URL, timeout: TimeInterval, securityPolicy: TransportSecurityPolicy, reuseVerified: Bool) async throws -> ServerSummary {
+    func summary(
+        at address: URL, timeout: TimeInterval, securityPolicy: TransportSecurityPolicy, reuseVerified: Bool
+    ) async throws -> ServerSummary {
         ServerSummary(id: "memory", name: "Music", version: nil, address: address)
     }
 
-    func firstReachable(_ candidates: [URL], timeout: TimeInterval, securityPolicy: TransportSecurityPolicy, serverId: String?, reuseVerified: Bool) async throws -> ServerSummary {
+    func firstReachable(
+        _ candidates: [URL], timeout: TimeInterval, securityPolicy: TransportSecurityPolicy, serverId: String?,
+        reuseVerified: Bool
+    ) async throws -> ServerSummary {
         guard let address = candidates.first else { throw ServerError.badAddress }
-        return try await summary(at: address, timeout: timeout, securityPolicy: securityPolicy, reuseVerified: reuseVerified)
+        return try await summary(
+            at: address, timeout: timeout, securityPolicy: securityPolicy, reuseVerified: reuseVerified)
     }
 }
 
@@ -499,7 +561,9 @@ private actor ProtocolJellyfinTransport: ClientTransport {
 
     init(editStatus: Int = 204) { self.editStatus = editStatus }
 
-    func send(_ request: HTTPRequest, body: HTTPBody?, baseURL: URL, operationID: String) async throws -> (HTTPResponse, HTTPBody?) {
+    func send(
+        _ request: HTTPRequest, body: HTTPBody?, baseURL: URL, operationID: String
+    ) async throws -> (HTTPResponse, HTTPBody?) {
         let data: Data
         if let body { data = try await Data(collecting: body, upTo: 1_000_000) } else { data = Data() }
         requests.append(Request(request: request, operation: operationID, body: data))

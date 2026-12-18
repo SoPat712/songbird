@@ -31,7 +31,8 @@ enum SearchStartSampling {
     static func pick(_ names: [String], count: Int, using generator: inout some RandomNumberGenerator) -> [String] {
         guard count > 0 else { return [] }
         var seen: Set<String> = []
-        let unique = names
+        let unique =
+            names
             .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
             .filter { !$0.isEmpty && seen.insert($0.lowercased()).inserted }
         return Array(unique.shuffled(using: &generator).prefix(count))
@@ -49,7 +50,8 @@ enum SearchStartSampling {
             guard total > 0 else { return [] }
             let whole = try await page(0, count)
             guard whole.total > whole.items.count, let counted,
-                  let size = try? await counted(), size > count else {
+                let size = try? await counted(), size > count
+            else {
                 return unique(whole.items).shuffled()
             }
             total = size

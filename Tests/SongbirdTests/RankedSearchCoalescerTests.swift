@@ -1,6 +1,6 @@
-import SongbirdModels
 import Foundation
 import ServerKit
+import SongbirdModels
 import Synchronization
 import Testing
 
@@ -143,16 +143,23 @@ private final class RankedSearchTestClock: Sendable {
         try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, any Error>) in
                 let registration = state.withLock { state in
-                    if Task.isCancelled { return (cancelled: true, ready: false, observers: [CheckedContinuation<Void, Never>]()) }
-                    if deadline <= state.now { return (cancelled: false, ready: true, observers: [CheckedContinuation<Void, Never>]()) }
+                    if Task.isCancelled {
+                        return (cancelled: true, ready: false, observers: [CheckedContinuation<Void, Never>]())
+                    }
+                    if deadline <= state.now {
+                        return (cancelled: false, ready: true, observers: [CheckedContinuation<Void, Never>]())
+                    }
                     state.sleepers[id] = Sleeper(deadline: deadline, continuation: continuation)
                     let observers = state.observers
                     state.observers = []
                     return (cancelled: false, ready: false, observers: observers)
                 }
                 for observer in registration.observers { observer.resume() }
-                if registration.cancelled { continuation.resume(throwing: CancellationError()) }
-                else if registration.ready { continuation.resume() }
+                if registration.cancelled {
+                    continuation.resume(throwing: CancellationError())
+                } else if registration.ready {
+                    continuation.resume()
+                }
             }
         } onCancel: {
             let sleeper = self.state.withLock { $0.sleepers.removeValue(forKey: id) }

@@ -1,7 +1,7 @@
 import AllstarrAPI
-import SongbirdModels
 import Foundation
 import LyricsKit
+import SongbirdModels
 
 /// Version candidates, the effective choice, and the revision required for selection writes.
 public struct AllstarrLyricsVersionSources: Hashable, Sendable {
@@ -29,13 +29,17 @@ public enum AllstarrLyricsVersionLabels {
     }
 
     /// Describes the recording and its length, highlighting a match within two seconds.
-    public static func detail(title: String?, album: String?, duration: TimeInterval?, songDuration: TimeInterval?) -> String {
+    public static func detail(
+        title: String?, album: String?, duration: TimeInterval?, songDuration: TimeInterval?
+    ) -> String {
         let duration = duration.flatMap { $0.isFinite && $0 >= 0 && $0 < Double(Int.max) ? $0 : nil }
         let length = duration.map { value in
             let seconds = Int(value)
             return "\(seconds / 60):\(String(format: "%02d", seconds % 60))"
         }
-        if let duration, let length, let songDuration, songDuration.isFinite, songDuration >= 0, abs(duration - songDuration) <= 2 {
+        if let duration, let length, let songDuration, songDuration.isFinite, songDuration >= 0,
+            abs(duration - songDuration) <= 2
+        {
             return "Same length as your song · \(length)"
         }
         let recording = nonempty(title) ?? nonempty(album)
@@ -57,7 +61,8 @@ extension AllstarrService {
     }
 
     func provider(_ value: Components.Schemas.ItemDetailsProvider) -> AllstarrProvider {
-        AllstarrProvider(id: value.id, name: value.name, iconURL: resourceURL(value.iconUrl), glyphURL: resourceURL(value.glyphUrl))
+        AllstarrProvider(
+            id: value.id, name: value.name, iconURL: resourceURL(value.iconUrl), glyphURL: resourceURL(value.glyphUrl))
     }
 
     func richLyrics(_ value: Components.Schemas.RichLyrics) -> Lyrics? {
@@ -65,8 +70,10 @@ extension AllstarrService {
             guard let text = text?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else { return nil }
             return text
         }
-        let timing = Lyrics.Timing(rawValue: value.format)
-            ?? (value.lines.contains { !$0.words.isEmpty } ? .word : (value.lines.contains { $0.startMs != nil } ? .line : .plain))
+        let timing =
+            Lyrics.Timing(rawValue: value.format)
+            ?? (value.lines.contains { !$0.words.isEmpty }
+                ? .word : (value.lines.contains { $0.startMs != nil } ? .line : .plain))
         let lyrics = LyricsParser.rich(
             lines: value.lines.map { line in
                 LyricsParser.RichLine(
@@ -106,7 +113,8 @@ extension AllstarrService {
         AllstarrLyricsSources(
             sources: value.sources.map {
                 .init(
-                    id: $0.sourceId, format: $0.format.flatMap(AllstarrLyricsFormat.init(rawValue:)), preview: $0.preview,
+                    id: $0.sourceId, format: $0.format.flatMap(AllstarrLyricsFormat.init(rawValue:)),
+                    preview: $0.preview,
                     score: $0.score, rank: $0.rank.map(Int.init), reasons: $0.reasons
                 )
             },
@@ -118,7 +126,8 @@ extension AllstarrService {
         AllstarrLyricsVersionSources(
             sources: value.sources.map {
                 AllstarrLyricsVersionSource(
-                    id: $0.sourceId, format: $0.format.flatMap(AllstarrLyricsFormat.init(rawValue:)), preview: $0.preview,
+                    id: $0.sourceId, format: $0.format.flatMap(AllstarrLyricsFormat.init(rawValue:)),
+                    preview: $0.preview,
                     providerId: $0.providerId, providerName: $0.providerName,
                     title: $0.title, artist: $0.artist, album: $0.album,
                     duration: $0.durationMs.map { Double($0) / 1_000 },
@@ -135,21 +144,24 @@ extension AllstarrService {
     }
 
     func lyricsSelection(_ value: Components.Schemas.ClientLyricsSelection) -> AllstarrLyricsSources {
-        AllstarrLyricsSources(sources: [], chosen: value.chosen.map(lyricsChosen), revision: lyricsRevision(value.revision))
+        AllstarrLyricsSources(
+            sources: [], chosen: value.chosen.map(lyricsChosen), revision: lyricsRevision(value.revision))
     }
 
     func matchCandidate(_ value: Components.Schemas.ClientMatchCandidate) -> AllstarrMatchCandidate {
         AllstarrMatchCandidate(
             id: value.candidateId, title: value.title, artist: value.artist, album: value.album,
             duration: value.durationMs.map { Double($0) / 1_000 }, isrc: value.isrc,
-            provider: provider(value.provider), isExternal: value.isExternal, confidence: value.confidence, reasons: value.reasons
+            provider: provider(value.provider), isExternal: value.isExternal, confidence: value.confidence,
+            reasons: value.reasons
         )
     }
 
     func matchFacts(_ value: Components.Schemas.ClientItemMatch) -> AllstarrMatch {
         AllstarrMatch(
             state: value.state, confidence: value.confidence, authority: value.authority,
-            current: value.current.map(matchCandidate), candidates: value.candidates.map(matchCandidate), revision: value.revision
+            current: value.current.map(matchCandidate), candidates: value.candidates.map(matchCandidate),
+            revision: value.revision
         )
     }
 }
@@ -177,9 +189,10 @@ extension JellyfinConnection {
         let base = baseURL.appendingPathComponent("", isDirectory: true)
         let relative = path.hasPrefix("/") ? String(path.dropFirst()) : path
         guard let url = URL(string: relative, relativeTo: base)?.absoluteURL,
-              url.scheme == base.scheme, url.host == base.host, url.port == base.port,
-              url.user == nil, url.password == nil,
-              (try? securityPolicy.validate(url)) != nil else { return nil }
+            url.scheme == base.scheme, url.host == base.host, url.port == base.port,
+            url.user == nil, url.password == nil,
+            (try? securityPolicy.validate(url)) != nil
+        else { return nil }
         return url
     }
 }

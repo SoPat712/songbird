@@ -2,30 +2,37 @@ import Foundation
 import SongbirdModels
 import SubsonicAPI
 
-public extension SubsonicLibrary {
+extension SubsonicLibrary {
     /// Lists visible playlists with folder and device-hidden filters applied.
-    func playlists(progress: (@Sendable ([PlaylistSummary]) async -> Void)? = nil) async throws -> [PlaylistSummary] {
+    public func playlists(
+        progress: (@Sendable ([PlaylistSummary]) async -> Void)? = nil
+    ) async throws -> [PlaylistSummary] {
         let result = try await libraryPlaylists(progress: nil).shown.map(\.summary)
         if let progress { await progress(result) }
         return result
     }
 
     /// Lists ownership information and playlists containing songs from the selected folders.
-    func libraryPlaylists(progress: (@Sendable (LibraryPlaylists) async -> Void)? = nil) async throws -> LibraryPlaylists {
+    public func libraryPlaylists(
+        progress: (@Sendable (LibraryPlaylists) async -> Void)? = nil
+    ) async throws -> LibraryPlaylists {
         try await prepare()
         let values = try await playlistRecords()
         let all = values.map(playlistSummary)
         var filtered: [LibraryPlaylist] = []
         let allowed: Set<String>?
-        if connection.musicFolderIds.isEmpty { allowed = nil }
-        else { allowed = Set(try await allSongs().map(\.id)) }
+        if connection.musicFolderIds.isEmpty { allowed = nil } else { allowed = Set(try await allSongs().map(\.id)) }
         for value in values {
             if let allowed {
                 let entries = try await client.getPlaylist(id: value.id).entry ?? []
-                guard entries.contains(where: { allowed.contains($0.id) })
-                    || (entries.isEmpty && value.owner == connection.username) else { continue }
+                guard
+                    entries.contains(where: { allowed.contains($0.id) })
+                        || (entries.isEmpty && value.owner == connection.username)
+                else { continue }
             }
-            filtered.append(LibraryPlaylist(summary: playlistSummary(value), kind: value.owner == connection.username ? .yours : .shared))
+            filtered.append(
+                LibraryPlaylist(
+                    summary: playlistSummary(value), kind: value.owner == connection.username ? .yours : .shared))
         }
         let result = LibraryPlaylists(all: all, filtered: filtered, hiddenIds: connection.hiddenPlaylistIds)
         if let progress { await progress(result) }
@@ -33,7 +40,7 @@ public extension SubsonicLibrary {
     }
 
     /// Lists editable, nonhidden playlists when adding songs, independently of the folder filter.
-    func playlistsForAdding() async throws -> [PlaylistSummary] {
+    public func playlistsForAdding() async throws -> [PlaylistSummary] {
         try await prepare()
         return try await playlistRecords().filter {
             isEditable(owner: $0.owner, readonly: $0.readonly) && !connection.hiddenPlaylistIds.contains($0.id)
@@ -41,13 +48,13 @@ public extension SubsonicLibrary {
     }
 
     /// Lists all accessible playlists without folder or device filtering.
-    func allPlaylists() async throws -> [PlaylistSummary] {
+    public func allPlaylists() async throws -> [PlaylistSummary] {
         try await prepare()
         return try await playlistRecords().map(playlistSummary)
     }
 
     /// Loads distinct occurrence identities, preserving them across this connection's playlist edits.
-    func playlist(id: String, entryLimit: Int? = nil) async throws -> PlaylistDetail {
+    public func playlist(id: String, entryLimit: Int? = nil) async throws -> PlaylistDetail {
         if let entryLimit, entryLimit < 0 { throw SubsonicLibraryError.invalidPage }
         try await prepare()
         return try await connection.playlistEdits.perform { [self] in
@@ -57,7 +64,7 @@ public extension SubsonicLibrary {
     }
 
     /// Loads playlist metadata and its first page from one server snapshot.
-    func playlistPresentation(id: String, limit: Int = 200) async throws -> PlaylistPresentation {
+    public func playlistPresentation(id: String, limit: Int = 200) async throws -> PlaylistPresentation {
         try validatePage(startIndex: 0, limit: limit)
         try await prepare()
         return try await connection.playlistEdits.perform { [self] in
@@ -70,13 +77,15 @@ public extension SubsonicLibrary {
     }
 
     /// Loads a page of occurrences in playlist order.
-    func playlistEntries(id: String, startIndex: Int, limit: Int) async throws -> (entries: [PlaylistDetail.Entry], total: Int) {
+    public func playlistEntries(
+        id: String, startIndex: Int, limit: Int
+    ) async throws -> (entries: [PlaylistDetail.Entry], total: Int) {
         let page = try await playlistEntryPage(id: id, startIndex: startIndex, limit: limit)
         return (page.entries, page.total)
     }
 
     /// Loads a page and library addition dates without treating song IDs as occurrence IDs.
-    func playlistEntryPage(id: String, startIndex: Int, limit: Int) async throws -> PlaylistEntryPage {
+    public func playlistEntryPage(id: String, startIndex: Int, limit: Int) async throws -> PlaylistEntryPage {
         try validatePage(startIndex: startIndex, limit: limit)
         try await prepare()
         return try await connection.playlistEdits.perform { [self] in
@@ -86,7 +95,7 @@ public extension SubsonicLibrary {
     }
 
     /// Splits one full Subsonic playlist response into ordered continuation pages.
-    func playlistEntryPages(
+    public func playlistEntryPages(
         id: String, from startIndex: Int, through end: Int, total: Int, limit: Int = 200, concurrency: Int = 3
     ) async throws -> [PlaylistEntryPage] {
         try validatePage(startIndex: startIndex, limit: limit)
@@ -107,7 +116,7 @@ public extension SubsonicLibrary {
     }
 
     /// Returns the selected song IDs already present in a playlist.
-    func playlistMembership(of songIDs: [String], inPlaylist id: String) async throws -> Set<String> {
+    public func playlistMembership(of songIDs: [String], inPlaylist id: String) async throws -> Set<String> {
         guard !songIDs.isEmpty else { return [] }
         try await prepare()
         let present = Set(try await client.getPlaylist(id: id).entry?.map(\.id) ?? [])
@@ -115,7 +124,7 @@ public extension SubsonicLibrary {
     }
 
     /// Lists visible playlists containing songs from an album, counting repeated occurrences.
-    func playlists(featuringAlbum albumId: String) async throws -> [PlaylistAppearance] {
+    public func playlists(featuringAlbum albumId: String) async throws -> [PlaylistAppearance] {
         try await prepare()
         let albumSongs = Set(try await client.getAlbum(id: albumId).song?.map(\.id) ?? [])
         guard !albumSongs.isEmpty else { return [] }
@@ -129,14 +138,14 @@ public extension SubsonicLibrary {
     }
 
     /// Returns the playlist's changed date, falling back to its creation date.
-    func playlistUpdatedDate(id: String) async throws -> Date? {
+    public func playlistUpdatedDate(id: String) async throws -> Date? {
         try await prepare()
         let value = try await client.getPlaylist(id: id)
         return value.changed ?? value.created
     }
 
     /// Appends song IDs in order after verifying ownership.
-    func add(_ itemIds: [String], toPlaylist playlistId: String) async throws {
+    public func add(_ itemIds: [String], toPlaylist playlistId: String) async throws {
         guard !itemIds.isEmpty else { return }
         try await prepare()
         try await connection.playlistEdits.perform { [self] in
@@ -155,7 +164,7 @@ public extension SubsonicLibrary {
     }
 
     /// Removes only the specified positions from a matching playlist snapshot.
-    func remove(entryIds: [String], fromPlaylist playlistId: String) async throws {
+    public func remove(entryIds: [String], fromPlaylist playlistId: String) async throws {
         guard !entryIds.isEmpty else { return }
         try await prepare()
         try await connection.playlistEdits.perform { [self] in
@@ -176,7 +185,7 @@ public extension SubsonicLibrary {
     }
 
     /// Moves one occurrence by replacing the ordered song list atomically on the server.
-    func move(entryId: String, inPlaylist playlistId: String, to index: Int) async throws {
+    public func move(entryId: String, inPlaylist playlistId: String, to index: Int) async throws {
         guard index >= 0 else { throw SubsonicLibraryError.invalidPlaylistPosition }
         try await prepare()
         try await connection.playlistEdits.perform { [self] in
@@ -203,7 +212,7 @@ public extension SubsonicLibrary {
     }
 
     /// Creates a playlist with the supplied song IDs in order.
-    func createPlaylist(named name: String, itemIds: [String]) async throws -> PlaylistSummary {
+    public func createPlaylist(named name: String, itemIds: [String]) async throws -> PlaylistSummary {
         try await prepare()
         return try await connection.playlistEdits.perform { [self] in
             invalidateReads()
@@ -214,7 +223,9 @@ public extension SubsonicLibrary {
     }
 
     /// Updates a playlist's name, description or visibility after verifying ownership.
-    func updatePlaylist(id: String, name: String? = nil, comment: String? = nil, isPublic: Bool? = nil) async throws {
+    public func updatePlaylist(
+        id: String, name: String? = nil, comment: String? = nil, isPublic: Bool? = nil
+    ) async throws {
         try await prepare()
         try await connection.playlistEdits.perform { [self] in
             let value = try await client.getPlaylist(id: id)
@@ -226,12 +237,12 @@ public extension SubsonicLibrary {
     }
 
     /// Renames an owned playlist using the same serialized edit and read invalidation as metadata updates.
-    func renamePlaylist(id: String, name: String) async throws {
+    public func renamePlaylist(id: String, name: String) async throws {
         try await updatePlaylist(id: id, name: name)
     }
 
     /// Deletes a playlist owned by the listener.
-    func deletePlaylist(id: String) async throws {
+    public func deletePlaylist(id: String) async throws {
         try await prepare()
         try await connection.playlistEdits.perform { [self] in
             let value = try await client.getPlaylist(id: id)
@@ -244,14 +255,14 @@ public extension SubsonicLibrary {
     }
 
     /// Returns no pins because Subsonic does not store ordered playlist pins.
-    func pinnedPlaylistIds() async throws -> [String] { [] }
+    public func pinnedPlaylistIds() async throws -> [String] { [] }
 
     /// Reports that server-side playlist pins are unavailable.
-    func setPinnedPlaylistIds(_ ids: [String]) async throws { throw SubsonicLibraryError.unsupportedOperation }
+    public func setPinnedPlaylistIds(_ ids: [String]) async throws { throw SubsonicLibraryError.unsupportedOperation }
 }
 
-private extension SubsonicLibrary {
-    func playlistRecords() async throws -> [SubsonicAPI.Playlist] {
+extension SubsonicLibrary {
+    fileprivate func playlistRecords() async throws -> [SubsonicAPI.Playlist] {
         try await client.getPlaylists().sorted {
             let left = $0.created ?? .distantPast
             let right = $1.created ?? .distantPast
@@ -259,29 +270,32 @@ private extension SubsonicLibrary {
         }
     }
 
-    func playlistSummary(_ value: SubsonicAPI.Playlist) -> PlaylistSummary {
+    fileprivate func playlistSummary(_ value: SubsonicAPI.Playlist) -> PlaylistSummary {
         return PlaylistSummary(
             id: value.id, name: value.name, songCount: value.songCount, duration: TimeInterval(value.duration),
             artworkURL: artworkURL(itemId: value.id, tag: value.coverArt), dateCreated: value.created
         )
     }
 
-    func playlistSummary(_ value: PlaylistWithSongs) -> PlaylistSummary {
+    fileprivate func playlistSummary(_ value: PlaylistWithSongs) -> PlaylistSummary {
         return PlaylistSummary(
-            id: value.id, name: value.name, songCount: value.entry?.count ?? value.songCount, duration: TimeInterval(value.duration),
+            id: value.id, name: value.name, songCount: value.entry?.count ?? value.songCount,
+            duration: TimeInterval(value.duration),
             artworkURL: artworkURL(itemId: value.id, tag: value.coverArt), dateCreated: value.created
         )
     }
 
-    func playlistDetail(_ value: PlaylistWithSongs, entryLimit: Int?) -> PlaylistDetail {
+    fileprivate func playlistDetail(_ value: PlaylistWithSongs, entryLimit: Int?) -> PlaylistDetail {
         let ids = state.entryIDs(for: value)
         let entries = (value.entry ?? []).enumerated().prefix(entryLimit ?? .max).map { position, song in
             PlaylistDetail.Entry(id: ids[position], song: libraryTrack(song))
         }
-        return PlaylistDetail(summary: playlistSummary(value), entries: entries, canEdit: isEditable(owner: value.owner, readonly: value.readonly))
+        return PlaylistDetail(
+            summary: playlistSummary(value), entries: entries,
+            canEdit: isEditable(owner: value.owner, readonly: value.readonly))
     }
 
-    func entryPage(_ value: PlaylistWithSongs, startIndex: Int, limit: Int) throws -> PlaylistEntryPage {
+    fileprivate func entryPage(_ value: PlaylistWithSongs, startIndex: Int, limit: Int) throws -> PlaylistEntryPage {
         try validatePage(startIndex: startIndex, limit: limit)
         let ids = state.entryIDs(for: value)
         let songs = value.entry ?? []
@@ -298,18 +312,20 @@ private extension SubsonicLibrary {
         )
     }
 
-    func position(of entryID: String, in ids: [String]) throws -> Int {
+    fileprivate func position(of entryID: String, in ids: [String]) throws -> Int {
         guard let position = ids.firstIndex(of: entryID) else { throw SubsonicLibraryError.stalePlaylistEntry }
         return position
     }
 
-    func requireEditable(_ value: PlaylistWithSongs) throws {
-        guard isEditable(owner: value.owner, readonly: value.readonly) else { throw SubsonicLibraryError.playlistNotEditable }
+    fileprivate func requireEditable(_ value: PlaylistWithSongs) throws {
+        guard isEditable(owner: value.owner, readonly: value.readonly) else {
+            throw SubsonicLibraryError.playlistNotEditable
+        }
     }
 
     /// The listener's own playlist, unless the server marks it read-only: a smart playlist is the listener's but
     /// its songs come from its rules, and allstarr's mixes refuse every change.
-    func isEditable(owner: String?, readonly: Bool?) -> Bool {
+    fileprivate func isEditable(owner: String?, readonly: Bool?) -> Bool {
         owner == connection.username && readonly != true
     }
 }

@@ -1,10 +1,11 @@
-import SongbirdModels
 import Ambience
 import DesignSystem
 import LyricsKit
 import PlaybackEngine
 import Player
+import SongbirdModels
 import SwiftUI
+
 #if DEBUG
 import CryptoKit
 import ImageIO
@@ -52,36 +53,44 @@ private enum NowPlayingPreviewData {
             "We were louder than the rain", "Count the bridges back to you", "Static on the midnight radio",
             "Carry me past the county line", "All the stars forgot our names",
         ]
-        return Lyrics(timing: .line, lines: (0..<40).map { index in
-            let start = 4 + Double(index) * 2.2
-            return LyricLine(id: index, start: start, end: start + 2, text: phrases[index % phrases.count])
-        })
+        return Lyrics(
+            timing: .line,
+            lines: (0..<40).map { index in
+                let start = 4 + Double(index) * 2.2
+                return LyricLine(id: index, start: start, end: start + 2, text: phrases[index % phrases.count])
+            })
     }()
 
     /// A three-second held word on each aligned edge, followed by ordinary short words.
-    static let heldLyrics = Lyrics(timing: .word, lines: [
-        timedLine(0, 0, 3, "The lanterns settle down", singer: "Juno"),
-        timedLine(1, 4, 7, "Ohhhhh", singer: "Juno"),
-        timedLine(2, 7.4, 10.4, "Ohhhhh", singer: "Ada"),
-        timedLine(3, 11, 13, "We carry home the dawn", singer: "Juno"),
-    ], sourceName: "your server")
+    static let heldLyrics = Lyrics(
+        timing: .word,
+        lines: [
+            timedLine(0, 0, 3, "The lanterns settle down", singer: "Juno"),
+            timedLine(1, 4, 7, "Ohhhhh", singer: "Juno"),
+            timedLine(2, 7.4, 10.4, "Ohhhhh", singer: "Ada"),
+            timedLine(3, 11, 13, "We carry home the dawn", singer: "Juno"),
+        ], sourceName: "your server")
 
-    static let translationLyrics = Lyrics(timing: .word, lines: [
-        timedLine(0, 80, 90, "We left our shadows by the river", singer: "Juno"),
-        timedLine(1, 90, 106, "평온한 Afternoon", singer: "Juno"),
-        timedLine(2, 91, 104, "(별빛이 우리를 기다려)", part: .background),
-        timedLine(3, 106, 120, "작은 창문 너머로 내일을 불러", singer: "Ada"),
-        timedLine(4, 120, 130, "We'll meet where the lanterns end", singer: "Ada"),
-    ], sourceName: "your server")
+    static let translationLyrics = Lyrics(
+        timing: .word,
+        lines: [
+            timedLine(0, 80, 90, "We left our shadows by the river", singer: "Juno"),
+            timedLine(1, 90, 106, "평온한 Afternoon", singer: "Juno"),
+            timedLine(2, 91, 104, "(별빛이 우리를 기다려)", part: .background),
+            timedLine(3, 106, 120, "작은 창문 너머로 내일을 불러", singer: "Ada"),
+            timedLine(4, 120, 130, "We'll meet where the lanterns end", singer: "Ada"),
+        ], sourceName: "your server")
     #endif
 
-    static let duetLyrics = Lyrics(timing: .word, lines: [
-        timedLine(0, 80, 90, "We drove all night with the windows down", singer: "Juno"),
-        timedLine(1, 90, 100, "Don't be scared to hold on, we can ride until the morning light", singer: "Ada"),
-        timedLine(2, 90, 100, "(Don't be scared to hold on to the morning)", part: .background),
-        timedLine(3, 100, 110, "Every streetlight knows your name", singer: "Juno"),
-        timedLine(4, 110, 120, "I know you never were afraid of the dark", singer: "Ada"),
-    ], sourceName: "your server")
+    static let duetLyrics = Lyrics(
+        timing: .word,
+        lines: [
+            timedLine(0, 80, 90, "We drove all night with the windows down", singer: "Juno"),
+            timedLine(1, 90, 100, "Don't be scared to hold on, we can ride until the morning light", singer: "Ada"),
+            timedLine(2, 90, 100, "(Don't be scared to hold on to the morning)", part: .background),
+            timedLine(3, 100, 110, "Every streetlight knows your name", singer: "Juno"),
+            timedLine(4, 110, 120, "I know you never were afraid of the dark", singer: "Ada"),
+        ], sourceName: "your server")
 
     /// A word-timed line with its words spread evenly across the line.
     private static func timedLine(
@@ -99,26 +108,36 @@ private enum NowPlayingPreviewData {
         return LyricLine(id: id, start: start, end: end, text: text, part: part, singer: singer, words: words)
     }
 
-    static let standardLyrics = Lyrics(timing: .word, lines: [
-        LyricLine(id: 0, start: 70, end: 90, text: "Drove all night with the windows down"),
-        LyricLine(id: 1, start: 90, end: 106, text: "Two moons over Ohio", singer: "Juno", words: [
-            LyricWord(start: 90, end: 92.4, text: "Two "),
-            LyricWord(start: 93, end: 96, text: "moons "),
-            LyricWord(start: 96, end: 99, text: "over "),
-            LyricWord(start: 99, end: 106, text: "Ohio"),
-        ]),
-        LyricLine(id: 2, start: 90, end: 106, text: "(one for you, one for me)", part: .background),
-        LyricLine(id: 3, start: 106, end: 120, text: "I never learned the names of stars", singer: "Ada"),
-        LyricLine(id: 4, start: 120, end: 130, text: "but I learned yours", singer: "Ada"),
-    ], sourceName: "your server")
+    static let standardLyrics = Lyrics(
+        timing: .word,
+        lines: [
+            LyricLine(id: 0, start: 70, end: 90, text: "Drove all night with the windows down"),
+            LyricLine(
+                id: 1, start: 90, end: 106, text: "Two moons over Ohio", singer: "Juno",
+                words: [
+                    LyricWord(start: 90, end: 92.4, text: "Two "),
+                    LyricWord(start: 93, end: 96, text: "moons "),
+                    LyricWord(start: 96, end: 99, text: "over "),
+                    LyricWord(start: 99, end: 106, text: "Ohio"),
+                ]),
+            LyricLine(id: 2, start: 90, end: 106, text: "(one for you, one for me)", part: .background),
+            LyricLine(id: 3, start: 106, end: 120, text: "I never learned the names of stars", singer: "Ada"),
+            LyricLine(id: 4, start: 120, end: 130, text: "but I learned yours", singer: "Ada"),
+        ], sourceName: "your server")
 
     static var queue: PlayQueue {
         var queue = PlayQueue()
-        let history = (1...14).map { PlayableTrack(id: "earlier-\($0)", title: "Earlier song \($0)", artist: "Juno Reyes") }
+        let history = (1...14).map {
+            PlayableTrack(id: "earlier-\($0)", title: "Earlier song \($0)", artist: "Juno Reyes")
+        }
         let context = [
             song.track,
-            PlayableTrack(id: "paper-moons", title: "Paper Moons", artist: "Juno Reyes", album: "Paper Moons", albumId: "paper-moons"),
-            PlayableTrack(id: "cartographer", title: "Cartographer", artist: "Juno Reyes", album: "Paper Moons", albumId: "paper-moons"),
+            PlayableTrack(
+                id: "paper-moons", title: "Paper Moons", artist: "Juno Reyes", album: "Paper Moons",
+                albumId: "paper-moons"),
+            PlayableTrack(
+                id: "cartographer", title: "Cartographer", artist: "Juno Reyes", album: "Paper Moons",
+                albumId: "paper-moons"),
         ]
         queue.start(history + context, at: 0, context: QueueContext(kind: .album, title: "Paper Moons"))
         for _ in history { queue.advance(userInitiated: true) }
@@ -231,10 +250,20 @@ private struct NowPlayingPreview: View {
                             controls
                                 .padding(.horizontal, 16)
                                 .padding(.top, 12)
-                                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { controlsHeight = $0 }
+                                .onGeometryChange(for: CGFloat.self) {
+                                    $0.size.height
+                                } action: {
+                                    controlsHeight = $0
+                                }
                                 .opacity(controlsAreHidden ? 0 : 1)
-                                .offset(y: controlsAreHidden && !reduceMotion ? controlsHeight + geometry.safeAreaInsets.bottom + 16 : 0)
-                                .animation(reduceMotion ? NowPlayingTransition.fade : NowPlayingTransition.panel, value: controlsAreHidden)
+                                .offset(
+                                    y: controlsAreHidden && !reduceMotion
+                                        ? controlsHeight + geometry.safeAreaInsets.bottom + 16 : 0
+                                )
+                                .animation(
+                                    reduceMotion ? NowPlayingTransition.fade : NowPlayingTransition.panel,
+                                    value: controlsAreHidden
+                                )
                                 .allowsHitTesting(!controlsAreHidden)
                                 .accessibilityHidden(controlsAreHidden)
                         }
@@ -267,9 +296,10 @@ private struct NowPlayingPreview: View {
             .simultaneousGesture(
                 DragGesture(minimumDistance: 30).onEnded { value in
                     guard controlsAreHidden, mode == .lyrics,
-                          value.startLocation.y >= geometry.size.height - 44,
-                          -value.translation.height >= 30,
-                          -value.translation.height > abs(value.translation.width) else { return }
+                        value.startLocation.y >= geometry.size.height - 44,
+                        -value.translation.height >= 30,
+                        -value.translation.height > abs(value.translation.width)
+                    else { return }
                     showLandscapeControls()
                 }
             )
@@ -340,7 +370,9 @@ private struct NowPlayingPreview: View {
                         VStack(alignment: .leading, spacing: 12) {
                             landscapeHeader
                             if mode == .artwork {
-                                NowPlayingMetadata(track: song.track, detail: NowPlayingPreviewData.detail, albumTrackCount: 12, color: palette.primaryText)
+                                NowPlayingMetadata(
+                                    track: song.track, detail: NowPlayingPreviewData.detail, albumTrackCount: 12,
+                                    color: palette.primaryText)
                             } else {
                                 landscapePane(overlayHeight: 0)
                                     .frame(height: max(350, size.height))
@@ -357,7 +389,11 @@ private struct NowPlayingPreview: View {
                             .overlay(alignment: .bottom) {
                                 if !controlsAreHidden {
                                     controls
-                                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { controlsHeight = $0 }
+                                        .onGeometryChange(for: CGFloat.self) {
+                                            $0.size.height
+                                        } action: {
+                                            controlsHeight = $0
+                                        }
                                 }
                             }
                     }
@@ -400,10 +436,12 @@ private struct NowPlayingPreview: View {
     private var tabletStage: some View {
         NowPlayingTabletLayout(color: palette.primaryText, onDismiss: {}) { side in
             VStack(alignment: .leading, spacing: 20) {
-                NowPlayingArtworkView(track: song.track, detail: NowPlayingPreviewData.detail,
-                                      lyrics: NowPlayingPreviewData.lyrics, isLoading: false,
-                                      palette: palette, showsNotes: $showsNotes, side: side, isTabletLayout: true)
-                    .cover(side: side)
+                NowPlayingArtworkView(
+                    track: song.track, detail: NowPlayingPreviewData.detail,
+                    lyrics: NowPlayingPreviewData.lyrics, isLoading: false,
+                    palette: palette, showsNotes: $showsNotes, side: side, isTabletLayout: true
+                )
+                .cover(side: side)
                 NowPlayingTrackHeader(
                     track: song.track, detail: NowPlayingPreviewData.detail, compact: false,
                     isFavorite: isFavorite, favoriteIsUpdating: false, showsNotes: showsNotes,
@@ -421,8 +459,9 @@ private struct NowPlayingPreview: View {
             if mode == .queue {
                 stage(side: 0)
             } else {
-                NowPlayingLyricsContent(lyrics: NowPlayingPreviewData.lyrics, position: position,
-                                        isLoading: false, color: palette.primaryText, onSeek: { position = $0 })
+                NowPlayingLyricsContent(
+                    lyrics: NowPlayingPreviewData.lyrics, position: position,
+                    isLoading: false, color: palette.primaryText, onSeek: { position = $0 })
             }
         } modes: {
             NowPlayingTabletModes(
@@ -441,7 +480,8 @@ private struct NowPlayingPreview: View {
                 Group {
                     if lyricsAreMounted {
                         NowPlayingLyricsContent(
-                            lyrics: lyricsAreLoading ? nil : NowPlayingPreviewData.lyrics, position: position, isLoading: lyricsAreLoading,
+                            lyrics: lyricsAreLoading ? nil : NowPlayingPreviewData.lyrics, position: position,
+                            isLoading: lyricsAreLoading,
                             color: palette.primaryText, onSeek: { position = $0 },
                             onEmptySpaceTap: {
                                 if overlaysLyricsControls { controlsAreHidden.toggle() }
@@ -460,12 +500,17 @@ private struct NowPlayingPreview: View {
         case .artwork:
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
-                    NowPlayingArtworkView(track: song.track, detail: NowPlayingPreviewData.detail, lyrics: NowPlayingPreviewData.lyrics, isLoading: false, palette: palette, showsNotes: $showsNotes, side: side)
+                    NowPlayingArtworkView(
+                        track: song.track, detail: NowPlayingPreviewData.detail, lyrics: NowPlayingPreviewData.lyrics,
+                        isLoading: false, palette: palette, showsNotes: $showsNotes, side: side)
                     header(compact: false)
                         .padding(.top, showsNotes ? 14 : 26)
                     if !showsNotes {
-                        NowPlayingMetadata(track: song.track, detail: NowPlayingPreviewData.detail, albumTrackCount: 12, color: palette.primaryText)
-                            .padding(.top, 10)
+                        NowPlayingMetadata(
+                            track: song.track, detail: NowPlayingPreviewData.detail, albumTrackCount: 12,
+                            color: palette.primaryText
+                        )
+                        .padding(.top, 10)
                     }
                 }
                 .padding(.horizontal, 28)
@@ -476,7 +521,8 @@ private struct NowPlayingPreview: View {
                 queue: queue, color: palette.primaryText, background: palette.background,
                 onJump: { queue.jump(to: $0) }, onRemove: { queue.remove([$0]) },
                 onMove: { queue.move($0, to: $1, at: $2) }, onClear: { queue.clearPlayingNext() },
-                onShuffle: { queue.setShuffle($0) }, onRepeat: { queue.setRepeat($0) }, onAutoplay: { queue.setAutoplay($0) }
+                onShuffle: { queue.setShuffle($0) }, onRepeat: { queue.setRepeat($0) },
+                onAutoplay: { queue.setAutoplay($0) }
             )
             .frame(minHeight: dynamicTypeSize.isAccessibilitySize ? 500 : nil)
         }
@@ -499,7 +545,8 @@ private struct NowPlayingPreview: View {
             playbackID: queue.current?.id, position: position, duration: song.track.duration,
             quality: NowPlayingPreviewData.detail.quality, isPlaying: isPlaying,
             canGoNext: true, showsLyrics: mode == .lyrics, showsQueue: mode == .queue,
-            nextTrack: queue.peekNext(), context: queue.playingNext.isEmpty ? queue.context : nil, sleepTimer: timer, palette: palette,
+            nextTrack: queue.peekNext(), context: queue.playingNext.isEmpty ? queue.context : nil, sleepTimer: timer,
+            palette: palette,
             onSeek: { position = $0 }, onPrevious: { position = 0 },
             onTogglePlayPause: { isPlaying.toggle() }, onNext: { queue.advance(userInitiated: true) },
             onToggleLyrics: {
@@ -515,7 +562,8 @@ private struct NowPlayingPreview: View {
                     controlsAreHidden = true
                     if verticalSizeClass == .compact { landscapeCoverIsHidden = true }
                 }
-            }, onPanelSwipe: {
+            },
+            onPanelSwipe: {
                 controlsAreHidden = true
                 if verticalSizeClass == .compact, !isPadDevice { landscapeCoverIsHidden = true }
             }, track: song.track
@@ -713,9 +761,14 @@ private struct DebugQueueSkipsScreen: View {
         }
         .foregroundStyle(palette.primaryText)
         .preferredColorScheme(.dark)
-        .modifier(QueuePresentationSync(presentation: presentation, queue: queue, isPresented: true, reduceMotion: reduceMotion))
+        .modifier(
+            QueuePresentationSync(
+                presentation: presentation, queue: queue, isPresented: true, reduceMotion: reduceMotion)
+        )
         .task(id: followsCover ? queue.current?.track.artworkURL : nil) {
-            guard followsCover, let loaded = await ArtworkPalette.load(from: queue.current?.track.artworkURL) else { return }
+            guard followsCover, let loaded = await ArtworkPalette.load(from: queue.current?.track.artworkURL) else {
+                return
+            }
             coverColors = loaded.nowPlaying
         }
         .task {
@@ -736,8 +789,7 @@ private struct DebugQueueSkipsScreen: View {
                 guard !Task.isCancelled else { return }
                 let forward = followsCover ? step % 5 < 4 : step % 4 < 2
                 DebugHitchProbe.mark("queue skip \(step + 1) \(forward ? "next" : "previous")")
-                if forward { queue.advance(userInitiated: true) }
-                else { queue.previous() }
+                if forward { queue.advance(userInitiated: true) } else { queue.previous() }
                 step += 1
             }
         }
@@ -751,22 +803,23 @@ private struct DebugQueueSkipsScreen: View {
             )
         }
         var queue = PlayQueue()
-        queue.start([
-            track(0, "Two Moons Over Ohio", "Juno Reyes & Ada Mirren"),
-            track(1, "Paper Moons", "Juno Reyes"),
-            track(2, "Cartographer", "Juno Reyes"),
-            track(3, "The Long Way Home", "Ada Mirren"),
-            track(4, "Low Lanterns", "The Lantern Choir")
-        ], context: QueueContext(kind: .album, title: "Paper Moons"))
+        queue.start(
+            [
+                track(0, "Two Moons Over Ohio", "Juno Reyes & Ada Mirren"),
+                track(1, "Paper Moons", "Juno Reyes"),
+                track(2, "Cartographer", "Juno Reyes"),
+                track(3, "The Long Way Home", "Ada Mirren"),
+                track(4, "Low Lanterns", "The Lantern Choir"),
+            ], context: QueueContext(kind: .album, title: "Paper Moons"))
         queue.playLast([
             track(5, "Northern Lights", "Ada Mirren"),
             track(6, "Ember Season", "The Lantern Choir"),
-            track(7, "Half Moon Bay", "The Tidelines")
+            track(7, "Half Moon Bay", "The Tidelines"),
         ])
         queue.appendAutoplay([
             track(8, "Afterglow", "Ada Mirren"),
             track(9, "Evening Tide", "The Tidelines"),
-            track(10, "County Line", "Juno Reyes")
+            track(10, "County Line", "Juno Reyes"),
         ])
         return queue
     }
@@ -775,29 +828,39 @@ private struct DebugQueueSkipsScreen: View {
     /// This fixture stays offline while exercising the same image decoding and reuse as playback.
     nonisolated private static func prepareArtwork(vivid: Bool = false) async -> [URL] {
         await Task.detached(priority: .utility) {
-            guard let directory = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)
-                .first?.appendingPathComponent("Artwork", isDirectory: true) else { return [URL]() }
+            guard
+                let directory = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)
+                    .first?.appendingPathComponent("Artwork", isDirectory: true)
+            else { return [URL]() }
             do {
                 try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
                 var urls: [URL] = []
                 for index in 0..<11 {
                     try Task.checkCancellation()
-                    guard let url = URL(string: "https://queue-fixtures.invalid/\(vivid ? "vivid" : "covers")/\(index)"),
-                          let context = CGContext(
+                    guard
+                        let url = URL(string: "https://queue-fixtures.invalid/\(vivid ? "vivid" : "covers")/\(index)"),
+                        let context = CGContext(
                             data: nil, width: 192, height: 192, bitsPerComponent: 8, bytesPerRow: 192 * 4,
-                            space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
-                          ) else { return [] }
+                            space: CGColorSpaceCreateDeviceRGB(),
+                            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+                        )
+                    else { return [] }
                     let hue = CGFloat(index) / 11
                     if vivid {
                         // Neighbours far apart on the color wheel, so a change of song is a change of color.
-                        let ground = UIColor(hue: (CGFloat(index) * 0.37).truncatingRemainder(dividingBy: 1), saturation: 0.75, brightness: 0.7, alpha: 1)
+                        let ground = UIColor(
+                            hue: (CGFloat(index) * 0.37).truncatingRemainder(dividingBy: 1), saturation: 0.75,
+                            brightness: 0.7, alpha: 1)
                         context.setFillColor(ground.cgColor)
                     } else {
-                        context.setFillColor(CGColor(red: 0.2 + 0.5 * hue, green: 0.1 + 0.3 * (1 - hue), blue: 0.35, alpha: 1))
+                        context.setFillColor(
+                            CGColor(red: 0.2 + 0.5 * hue, green: 0.1 + 0.3 * (1 - hue), blue: 0.35, alpha: 1))
                     }
                     context.fill(CGRect(x: 0, y: 0, width: 192, height: 192))
                     if vivid {
-                        let sun = UIColor(hue: (CGFloat(index) * 0.37 + 0.12).truncatingRemainder(dividingBy: 1), saturation: 0.5, brightness: 1, alpha: 1)
+                        let sun = UIColor(
+                            hue: (CGFloat(index) * 0.37 + 0.12).truncatingRemainder(dividingBy: 1), saturation: 0.5,
+                            brightness: 1, alpha: 1)
                         context.setFillColor(sun.cgColor)
                     } else {
                         context.setFillColor(CGColor(red: 1, green: 0.7, blue: 0.4 + 0.4 * hue, alpha: 1))
@@ -807,11 +870,14 @@ private struct DebugQueueSkipsScreen: View {
                     context.fill(CGRect(x: 0, y: CGFloat(135 - index * 3), width: 192, height: 70))
                     guard let image = context.makeImage() else { return [] }
                     let data = NSMutableData()
-                    guard let destination = CGImageDestinationCreateWithData(data, "public.png" as CFString, 1, nil) else { return [] }
+                    guard let destination = CGImageDestinationCreateWithData(data, "public.png" as CFString, 1, nil)
+                    else { return [] }
                     CGImageDestinationAddImage(destination, image, nil)
                     guard CGImageDestinationFinalize(destination) else { return [] }
-                    let hash = SHA256.hash(data: Data(url.absoluteString.utf8)).map { String(format: "%02x", $0) }.joined()
-                    try (data as Data).write(to: directory.appendingPathComponent(hash).appendingPathExtension("artwork"), options: .atomic)
+                    let hash = SHA256.hash(data: Data(url.absoluteString.utf8)).map { String(format: "%02x", $0) }
+                        .joined()
+                    try (data as Data).write(
+                        to: directory.appendingPathComponent(hash).appendingPathExtension("artwork"), options: .atomic)
                     urls.append(url)
                 }
                 return urls
@@ -928,9 +994,11 @@ struct DebugFixtureScreen: View {
         case "fixture-karaoke-nolyrics": Lyrics(timing: .plain, lines: [], sourceName: nil)
         // Unsynced lyrics: the long fixture's words without timing.
         case "fixture-lyrics-plain":
-            Lyrics(timing: .plain, lines: NowPlayingPreviewData.longLyrics.lines.enumerated().map { index, line in
-                LyricLine(id: index, start: nil, end: nil, text: line.text)
-            }, sourceName: "your server")
+            Lyrics(
+                timing: .plain,
+                lines: NowPlayingPreviewData.longLyrics.lines.enumerated().map { index, line in
+                    LyricLine(id: index, start: nil, end: nil, text: line.text)
+                }, sourceName: "your server")
         default: fileLyrics
         }
     }
@@ -941,16 +1009,19 @@ struct DebugFixtureScreen: View {
     private static var fileLyrics: Lyrics? {
         let arguments = ProcessInfo.processInfo.arguments
         guard let flag = arguments.firstIndex(of: "-SongbirdDebugLyricsFile"), arguments.indices.contains(flag + 1),
-              let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first,
-              let data = try? Data(contentsOf: caches.appending(path: arguments[flag + 1])),
-              let lines = try? JSONDecoder().decode([LyricLine].self, from: data) else { return nil }
+            let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first,
+            let data = try? Data(contentsOf: caches.appending(path: arguments[flag + 1])),
+            let lines = try? JSONDecoder().decode([LyricLine].self, from: data)
+        else { return nil }
         return Lyrics(timing: .word, lines: lines, sourceName: "a file")
     }
 
     var body: some View {
         Group {
             // An optional query sets the playback position, e.g. "fixture-lyrics:118".
-            let position = TimeInterval(route.query) ?? (route.name == "fixture-held" ? 5.5 : route.name == "fixture-karaoke-ui" ? 6 : 96)
+            let position =
+                TimeInterval(route.query)
+                ?? (route.name == "fixture-held" ? 5.5 : route.name == "fixture-karaoke-ui" ? 6 : 96)
             let _ = (NowPlayingPreviewData.fixtureLyrics = Self.fixtureLyrics(for: route.name))
             switch route.name {
             case "fixture-artwork": NowPlayingPreview(mode: .artwork, position: position)
@@ -969,7 +1040,8 @@ struct DebugFixtureScreen: View {
             case "fixture-swipes": NavigationStack { SongSwipeSettingsView() }.preferredColorScheme(.dark)
             case "fixture-home": HomeFixtureScreen(showsMadeForYouList: false)
             case "fixture-for-you": ForYouFixtureScreen()
-            case "fixture-listening": ListeningFixtureScreen(hasError: route.query == "error", opensAtEnd: route.query == "rows")
+            case "fixture-listening":
+                ListeningFixtureScreen(hasError: route.query == "error", opensAtEnd: route.query == "rows")
             case "fixture-made-for-you":
                 HomeFixtureScreen(showsMadeForYouList: true, showsPlainMixes: route.query == "plain")
             case "fixture-stems-benchmark": DebugStemsBenchmarkScreen()

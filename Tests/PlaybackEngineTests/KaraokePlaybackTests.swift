@@ -1,10 +1,11 @@
-import SongbirdModels
 import AVFAudio
 import CoreML
 import Foundation
-@testable import PlaybackEngine
+import SongbirdModels
 import Synchronization
 import Testing
+
+@testable import PlaybackEngine
 
 @Suite(.serialized, .patientLimit)
 @MainActor
@@ -16,7 +17,11 @@ struct KaraokePlaybackTests {
         let queue = KaraokeSchedulingQueue()
         let karaoke = KaraokePlayback()
         let graph = try AudioGraph(rendering: .offline(sampleRate: Double(rate)), includesStems: true)
-        defer { karaoke.cancelStreams(); graph.stop(); queue.runAll() }
+        defer {
+            karaoke.cancelStreams()
+            graph.stop()
+            queue.runAll()
+        }
         graph.enqueueStemOperation = queue.enqueue
         let song = try song(for: graph, seconds: seconds)
         let tail = max(0, song.snapshot.generated - Int64(rate / 4))
@@ -45,7 +50,10 @@ struct KaraokePlaybackTests {
     func enablingWhileTheModelLoadsHoldsUntilStemsCoverThePlayhead(startAt: TimeInterval) async throws {
         let karaoke = KaraokePlayback()
         let graph = try AudioGraph(rendering: .offline(sampleRate: Double(rate)), includesStems: true)
-        defer { karaoke.setEnabled(false); graph.stop() }
+        defer {
+            karaoke.setEnabled(false)
+            graph.stop()
+        }
         let song = try song(for: graph, startAt: startAt)
         karaoke.configure(url: URL(filePath: "/unused models/main.mlmodelc"), computeUnits: .cpuAndGPU)
         karaoke.setEnabled(true)
@@ -76,7 +84,11 @@ struct KaraokePlaybackTests {
         let queue = KaraokeSchedulingQueue()
         let karaoke = KaraokePlayback()
         let graph = try AudioGraph(rendering: .offline(sampleRate: Double(rate)), includesStems: true)
-        defer { karaoke.cancelStreams(); graph.stop(); queue.runAll() }
+        defer {
+            karaoke.cancelStreams()
+            graph.stop()
+            queue.runAll()
+        }
         graph.enqueueStemOperation = queue.enqueue
         let song = try song(for: graph, startAt: 12)
         karaoke.useSeparator(stemStreamIdentity)
@@ -100,7 +112,11 @@ struct KaraokePlaybackTests {
         let queue = KaraokeSchedulingQueue()
         let karaoke = KaraokePlayback()
         let graph = try AudioGraph(rendering: .offline(sampleRate: Double(rate)), includesStems: true)
-        defer { karaoke.cancelStreams(); graph.stop(); queue.runAll() }
+        defer {
+            karaoke.cancelStreams()
+            graph.stop()
+            queue.runAll()
+        }
         graph.enqueueStemOperation = queue.enqueue
         let original = try song(for: graph, availableSeconds: 9)
         karaoke.useSeparator(stemStreamIdentity)
@@ -134,7 +150,11 @@ struct KaraokePlaybackTests {
         let queue = KaraokeSchedulingQueue()
         let karaoke = KaraokePlayback()
         let graph = try AudioGraph(rendering: .offline(sampleRate: Double(rate)), includesStems: true)
-        defer { karaoke.cancelStreams(); graph.stop(); queue.runAll() }
+        defer {
+            karaoke.cancelStreams()
+            graph.stop()
+            queue.runAll()
+        }
         graph.enqueueStemOperation = queue.enqueue
         let song = try song(for: graph)
         try graph.start()
@@ -164,7 +184,10 @@ struct KaraokePlaybackTests {
     @Test func fullLevelsLeaveTheOriginalOutputBitExact() async throws {
         let original = player(signal: .sine(frequency: 997, amplitude: 0.2))
         let karaoke = player(signal: .sine(frequency: 997, amplitude: 0.2))
-        defer { original.stop(); karaoke.stop() }
+        defer {
+            original.stop()
+            karaoke.stop()
+        }
         karaoke.useKaraokeSeparator(stemStreamIdentity)
         karaoke.karaoke = KaraokeSettings()
         original.load(track(), next: nil)
@@ -220,7 +243,8 @@ struct KaraokePlaybackTests {
                     #expect(worst < 2e-6)
                     if levels.allSatisfy({ $0 == 0 }) {
                         let original = try #require(fixture.original.floatChannelData)
-                        let reference = Array(UnsafeBufferPointer(start: original[channel], count: output[channel].count))
+                        let reference = Array(
+                            UnsafeBufferPointer(start: original[channel], count: output[channel].count))
                         #expect(rms(output[channel]) / rms(reference) < 0.001)
                         #expect(abs(output[channel][0]) < 1e-6)
                     }
@@ -247,7 +271,10 @@ struct KaraokePlaybackTests {
             let initial = try #require(before[channel].last)
             let final = retainedSamples(fixture, levels: [1, 1, 0, 1, 1, 1], channel: channel)[0]
             #expect(abs(ramp[channel][0] - initial) < 1e-6)
-            #expect(abs(ramp[channel][rampFrames / 2] - (initial + (final - initial) * Float(rampFrames / 2) / Float(rampFrames))) < 2e-6)
+            #expect(
+                abs(
+                    ramp[channel][rampFrames / 2]
+                        - (initial + (final - initial) * Float(rampFrames / 2) / Float(rampFrames))) < 2e-6)
             #expect(abs(ramp[channel][rampFrames] - final) < 1e-6)
             let largestStep = zip(ramp[channel], ramp[channel].dropFirst()).map { abs($1 - $0) }.max() ?? 0
             #expect(largestStep < abs(final - initial) / Float(rampFrames) + 2e-6)
@@ -282,26 +309,33 @@ struct KaraokePlaybackTests {
         let start = Int(graph.frame)
         let notBefore = graph.frame + Int64(rate / 20)
         let split = Int(notBefore) + rate / 50
-        let head = KaraokeStemBuffers(offset: 0, buffers: try fixture.stems.buffers.map {
-            try engineBufferSlice($0, offset: 0, count: AVAudioFrameCount(split))
-        })
+        let head = KaraokeStemBuffers(
+            offset: 0,
+            buffers: try fixture.stems.buffers.map {
+                try engineBufferSlice($0, offset: 0, count: AVAudioFrameCount(split))
+            })
         let tail = try fixture.stems.slice(discarding: split, fadeInFrames: 0)
         let schedule = KaraokeStemSchedule(fadesIn: true, continuingThrough: nil)
         let coverage = KaraokeScheduledStems()
-        graph.scheduleStems(head, on: 0, songStart: 0, notBefore: notBefore, schedule: schedule, coverage: coverage) { _ in }
-        graph.scheduleStems(tail, on: 0, songStart: 0, notBefore: notBefore, schedule: schedule, coverage: coverage) { _ in }
+        graph.scheduleStems(head, on: 0, songStart: 0, notBefore: notBefore, schedule: schedule, coverage: coverage) {
+            _ in
+        }
+        graph.scheduleStems(tail, on: 0, songStart: 0, notBefore: notBefore, schedule: schedule, coverage: coverage) {
+            _ in
+        }
         let first = try #require(schedule.firstFrame)
         #expect(schedule.fadeStart == first)
         let output = try samples(graph, frames: rate / 5)
         for channel in 0..<2 {
             let retained = retainedSamples(fixture, levels: [1, 0.25, 0.5, 0, 0.75, 0.25], channel: channel)
-            let worst = output[channel].enumerated().map { (index: Int, sample: Float) -> Float in
-                let frame = start + index
-                let fade = min(1, max(0, Float(frame - Int(first)) / Float(rate / 10)))
-                let source: Float = original[channel][frame]
-                let correction: Float = fade * (retained[frame] - source)
-                return abs(sample - (source + correction))
-            }.max() ?? 0
+            let worst =
+                output[channel].enumerated().map { (index: Int, sample: Float) -> Float in
+                    let frame = start + index
+                    let fade = min(1, max(0, Float(frame - Int(first)) / Float(rate / 10)))
+                    let source: Float = original[channel][frame]
+                    let correction: Float = fade * (retained[frame] - source)
+                    return abs(sample - (source + correction))
+                }.max() ?? 0
             #expect(worst < 2e-6)
         }
     }
@@ -321,13 +355,14 @@ struct KaraokePlaybackTests {
         let original = try #require(fixture.original.floatChannelData)
         for channel in 0..<2 {
             let retained = retainedSamples(fixture, levels: [1, 0.25, 0.5, 0, 0.75, 0.25], channel: channel)
-            let worst = output[channel].enumerated().map { (index: Int, sample: Float) -> Float in
-                let frame = start + index
-                let fade = min(1, max(0, Float(index - rate / 20) / Float(rate / 10)))
-                let source: Float = original[channel][frame]
-                let correction: Float = fade * (retained[frame] - source)
-                return abs(sample - (source + correction))
-            }.max() ?? 0
+            let worst =
+                output[channel].enumerated().map { (index: Int, sample: Float) -> Float in
+                    let frame = start + index
+                    let fade = min(1, max(0, Float(index - rate / 20) / Float(rate / 10)))
+                    let source: Float = original[channel][frame]
+                    let correction: Float = fade * (retained[frame] - source)
+                    return abs(sample - (source + correction))
+                }.max() ?? 0
             #expect(worst < 2e-6)
         }
     }
@@ -503,7 +538,10 @@ struct KaraokePlaybackTests {
         let queue = KaraokeSchedulingQueue()
         let separations = Mutex(0)
         let audio = player(signal: .sine(frequency: 997, amplitude: 0.2), sampleRate: sampleRate)
-        defer { audio.stop(); queue.runAll() }
+        defer {
+            audio.stop()
+            queue.runAll()
+        }
         audio.makeGraph = { rendering in
             let graph = try AudioGraph(rendering: rendering, includesStems: true)
             graph.enqueueStemOperation = queue.enqueue
@@ -532,13 +570,18 @@ struct KaraokePlaybackTests {
         #expect(first.lowerBound == 0)
         #expect(last.upperBound == Int64(20 * sampleRate))
         let output = try samples(audio, frames: Int(20 * sampleRate))
-        #expect(rms(Array(output[(Int(sampleRate) / 10)..<(output.count - Int(sampleRate) / 10)])) / (0.2 / sqrt(2)) < 0.001)
+        #expect(
+            rms(Array(output[(Int(sampleRate) / 10)..<(output.count - Int(sampleRate) / 10)])) / (0.2 / sqrt(2)) < 0.001
+        )
     }
 
     @Test func cancellingBeforeAConfirmationArrivesNeverSchedulesTheSameStemsTwice() async throws {
         let queue = KaraokeSchedulingQueue()
         let audio = player(signal: .constant(0.25))
-        defer { audio.stop(); queue.runAll() }
+        defer {
+            audio.stop()
+            queue.runAll()
+        }
         audio.makeGraph = { rendering in
             let graph = try AudioGraph(rendering: rendering, includesStems: true)
             graph.enqueueStemOperation = queue.enqueue
@@ -571,7 +614,11 @@ struct KaraokePlaybackTests {
         let queue = KaraokeSchedulingQueue()
         let karaoke = KaraokePlayback()
         let graph = try AudioGraph(rendering: .offline(sampleRate: Double(rate)), includesStems: true)
-        defer { karaoke.cancelStreams(); graph.stop(); queue.runAll() }
+        defer {
+            karaoke.cancelStreams()
+            graph.stop()
+            queue.runAll()
+        }
         graph.enqueueStemOperation = queue.enqueue
         let song = try song(for: graph)
         let separations = Mutex(0)
@@ -605,7 +652,10 @@ struct KaraokePlaybackTests {
     @Test func aBackgroundFailureWithNoSwapStillHoldsUntilTheForeground() async throws {
         let karaoke = KaraokePlayback()
         let graph = try AudioGraph(rendering: .offline(sampleRate: Double(rate)), includesStems: true)
-        defer { karaoke.cancelStreams(); graph.stop() }
+        defer {
+            karaoke.cancelStreams()
+            graph.stop()
+        }
         let song = try song(for: graph)
         let failing = Mutex(true)
         karaoke.useSeparator {
@@ -662,7 +712,11 @@ struct KaraokePlaybackTests {
         let loads = KaraokeSeparatorLoadGate()
         let karaoke = KaraokePlayback()
         let graph = try AudioGraph(rendering: .offline(sampleRate: Double(rate)), includesStems: true)
-        defer { karaoke.onReady = nil; karaoke.setEnabled(false); graph.stop() }
+        defer {
+            karaoke.onReady = nil
+            karaoke.setEnabled(false)
+            graph.stop()
+        }
         let song = try song(for: graph)
         let separations = Mutex(0)
         karaoke.configure(url: URL(filePath: "/unused models/main.mlmodelc"), computeUnits: .cpuAndGPU)
@@ -700,7 +754,11 @@ struct KaraokePlaybackTests {
         let loads = KaraokeSeparatorLoadGate()
         let karaoke = KaraokePlayback()
         let graph = try AudioGraph(rendering: .offline(sampleRate: Double(rate)), includesStems: true)
-        defer { karaoke.onReady = nil; karaoke.cancelStreams(); graph.stop() }
+        defer {
+            karaoke.onReady = nil
+            karaoke.cancelStreams()
+            graph.stop()
+        }
         let song = try song(for: graph)
         karaoke.configure(
             url: URL(filePath: "/unused models/main.mlmodelc"),
@@ -789,13 +847,14 @@ struct KaraokePlaybackTests {
     @Test func feederReadsTheWholeSongAheadWithKaraokeWithoutReopening() async throws {
         let opened = Mutex<[String: EngineTestPCMSource]>([:])
         let factory = PCMSourceFactory { source, start in
-            guard case let .file(url, _, _) = source else { throw EngineTestSourceError.reading }
+            guard case .file(let url, _, _) = source else { throw EngineTestSourceError.reading }
             let source = EngineTestPCMSource(specification: .init(frames: 20 * 44_100, signal: .constant(0.1)))
             try source.seek(to: Int64((start * 44_100).rounded()))
             opened.withLock { $0[url.lastPathComponent] = source }
             return source
         }
-        let audio = AudioPlayer(resolver: EngineTestResolver(), sources: factory, rendering: .offline(sampleRate: Double(rate)))
+        let audio = AudioPlayer(
+            resolver: EngineTestResolver(), sources: factory, rendering: .offline(sampleRate: Double(rate)))
         defer { audio.stop() }
         audio.load(track(), next: track(id: "next"), autoplay: false)
         try await audio.prepareForRendering()
@@ -824,7 +883,9 @@ struct KaraokePlaybackTests {
             "first": .init(frames: 4 * 44_100, signal: .sine(frequency: 440, amplitude: 0.2)),
             "second": .init(frames: 4 * 44_100, signal: .sine(frequency: 880, amplitude: 0.2)),
         ])
-        let audio = AudioPlayer(resolver: EngineTestResolver(), settings: settings, sources: sources, rendering: .offline(sampleRate: Double(rate)))
+        let audio = AudioPlayer(
+            resolver: EngineTestResolver(), settings: settings, sources: sources,
+            rendering: .offline(sampleRate: Double(rate)))
         defer { audio.stop() }
         audio.useKaraokeSeparator(stemStreamIdentity)
         audio.karaoke = KaraokeSettings(vocals: 0)
@@ -842,7 +903,9 @@ struct KaraokePlaybackTests {
             "first": .init(frames: 4 * 44_100, signal: .sine(frequency: 440, amplitude: 0.2)),
             "second": .init(frames: 4 * 44_100, signal: .sine(frequency: 997, amplitude: 0.2)),
         ])
-        let audio = AudioPlayer(resolver: EngineTestResolver(), settings: settings, sources: sources, rendering: .offline(sampleRate: Double(rate)))
+        let audio = AudioPlayer(
+            resolver: EngineTestResolver(), settings: settings, sources: sources,
+            rendering: .offline(sampleRate: Double(rate)))
         defer { audio.stop() }
         audio.useKaraokeSeparator {
             separations.withLock { $0 += 1 }
@@ -874,11 +937,16 @@ struct KaraokePlaybackTests {
         let residual: StereoStem
     }
 
-    private func residualFixture(format: AVAudioFormat, sourceCount: Int, constant: Bool = false) throws -> ResidualFixture {
+    private func residualFixture(
+        format: AVAudioFormat, sourceCount: Int, constant: Bool = false
+    ) throws -> ResidualFixture {
         let count = Int(format.sampleRate)
         func tone(frequency: Double, amplitude: Float, channel: Int) -> [Float] {
             (0..<count).map { frame in
-                constant ? amplitude : amplitude * Float(cos(2 * .pi * frequency * Double(frame) / format.sampleRate + Double(channel) * 0.3))
+                constant
+                    ? amplitude
+                    : amplitude
+                        * Float(cos(2 * .pi * frequency * Double(frame) / format.sampleRate + Double(channel) * 0.3))
             }
         }
         let sources = (0..<sourceCount).map { source in
@@ -887,7 +955,9 @@ struct KaraokePlaybackTests {
                 right: tone(frequency: Double((source + 1) * 110), amplitude: 0.02 * Float(source + 1), channel: 1)
             )
         }
-        let residual = StereoStem(left: tone(frequency: 997, amplitude: 0.07, channel: 0), right: tone(frequency: 997, amplitude: 0.07, channel: 1))
+        let residual = StereoStem(
+            left: tone(frequency: 997, amplitude: 0.07, channel: 0),
+            right: tone(frequency: 997, amplitude: 0.07, channel: 1))
         let original = try #require(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(count)))
         original.frameLength = original.frameCapacity
         let data = try #require(original.floatChannelData)
@@ -897,7 +967,9 @@ struct KaraokePlaybackTests {
         }
         let mix = StemMix(sources: sources)
         let output = StemStreamOutput(offset: 0, mix: mix, timing: StemSegmentTiming(segmentIndex: 0, seconds: 0))
-        return ResidualFixture(original: original, stems: try KaraokeStemBuffers(output: output, format: format), mix: mix, residual: residual)
+        return ResidualFixture(
+            original: original, stems: try KaraokeStemBuffers(output: output, format: format), mix: mix,
+            residual: residual)
     }
 
     private func retainedSamples(_ fixture: ResidualFixture, levels: [Float], channel: Int) -> [Float] {
@@ -922,7 +994,9 @@ struct KaraokePlaybackTests {
         notBefore: AVAudioFramePosition = 0, fadesIn: Bool = false
     ) -> KaraokeStemSchedule {
         let schedule = KaraokeStemSchedule(fadesIn: fadesIn, continuingThrough: nil)
-        graph.scheduleStems(stems, on: deck, songStart: 0, notBefore: notBefore, schedule: schedule, coverage: KaraokeScheduledStems()) { _ in }
+        graph.scheduleStems(
+            stems, on: deck, songStart: 0, notBefore: notBefore, schedule: schedule, coverage: KaraokeScheduledStems()
+        ) { _ in }
         return schedule
     }
 
@@ -932,13 +1006,17 @@ struct KaraokePlaybackTests {
             let buffer = try graph.render(frames: AVAudioFrameCount(min(4_096, frames - result[0].count)))
             let data = try #require(buffer.floatChannelData)
             for channel in 0..<2 {
-                result[channel].append(contentsOf: UnsafeBufferPointer(start: data[channel], count: Int(buffer.frameLength)))
+                result[channel].append(
+                    contentsOf: UnsafeBufferPointer(start: data[channel], count: Int(buffer.frameLength)))
             }
         }
         return result
     }
 
-    private func song(for graph: AudioGraph, seconds: TimeInterval = 20, startAt: TimeInterval = 0, availableSeconds: TimeInterval? = nil) throws -> EngineSong {
+    private func song(
+        for graph: AudioGraph, seconds: TimeInterval = 20, startAt: TimeInterval = 0,
+        availableSeconds: TimeInterval? = nil
+    ) throws -> EngineSong {
         let song = EngineSong(track: track(seconds: seconds), startAt: startAt)
         song.startFrame = 0
         let available = min(seconds - startAt, availableSeconds ?? seconds)
@@ -1021,8 +1099,11 @@ private actor KaraokeSeparatorLoadGate {
     func finish(_ index: Int, succeeds: Bool = true) async {
         await waitForLoads(index + 1)
         let continuation = pending.removeValue(forKey: index)
-        if succeeds { continuation?.resume(returning: stemStreamIdentity) }
-        else { continuation?.resume(throwing: StemSeparationError.invalidLength) }
+        if succeeds {
+            continuation?.resume(returning: stemStreamIdentity)
+        } else {
+            continuation?.resume(throwing: StemSeparationError.invalidLength)
+        }
     }
 }
 

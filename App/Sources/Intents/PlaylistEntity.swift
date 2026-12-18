@@ -1,8 +1,8 @@
-import SongbirdModels
 import AppIntents
 import Foundation
 import PlaybackEngine
 import ServerKit
+import SongbirdModels
 
 struct PlaylistEntity: AppEntity {
     static let typeDisplayRepresentation: TypeDisplayRepresentation = "Playlist"
@@ -41,8 +41,11 @@ struct PlaylistEntityQuery: EntityStringQuery {
         let (accounts, _) = try await runtime.ready()
         guard let accountID = accounts.currentAccountId else { return [] }
         let cached = await Task.detached { () -> WidgetSnapshot? in
-            guard let container = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: WidgetSnapshot.appGroupID),
-                  let data = try? Data(contentsOf: container.appendingPathComponent(WidgetSnapshot.snapshotFileName)) else { return nil }
+            guard
+                let container = FileManager.default.containerURL(
+                    forSecurityApplicationGroupIdentifier: WidgetSnapshot.appGroupID),
+                let data = try? Data(contentsOf: container.appendingPathComponent(WidgetSnapshot.snapshotFileName))
+            else { return nil }
             return try? JSONDecoder().decode(WidgetSnapshot.self, from: data)
         }.value
         var entities: [PlaylistEntity] = []
@@ -58,7 +61,9 @@ struct PlaylistEntityQuery: EntityStringQuery {
             do {
                 let loaded = try await connection.musicLibrary.libraryPlaylists()
                 let playlists = includingHidden ? loaded.findable : loaded.shown.map(\.summary)
-                guard runtime.isCurrent(accountID, connection: connection) else { throw PlaybackIntentError.changedAccount }
+                guard runtime.isCurrent(accountID, connection: connection) else {
+                    throw PlaybackIntentError.changedAccount
+                }
                 entities = PlaylistSuggestions.ordered(playlists, cachedIDs: entities.map(\.serverID)).map {
                     PlaylistEntity(id: $0.id, name: $0.name, accountID: accountID)
                 }

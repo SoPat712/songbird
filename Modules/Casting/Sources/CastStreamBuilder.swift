@@ -1,6 +1,6 @@
-import SongbirdModels
 import Foundation
 import ServerKit
+import SongbirdModels
 
 struct CastStreamBuilder: Sendable {
     let connection: MusicAccountConnection
@@ -50,13 +50,14 @@ struct CastStreamBuilder: Sendable {
         }
         if connection.subsonic != nil {
             try connection.securityPolicy.validate(streamURL)
-            let type: String = switch container?.lowercased() {
-            case "flac": "audio/flac"
-            case "aac": "audio/aac"
-            case "m4a", "mp4", "alac": "audio/mp4"
-            case "wav": "audio/wav"
-            default: "audio/mpeg"
-            }
+            let type: String =
+                switch container?.lowercased() {
+                case "flac": "audio/flac"
+                case "aac": "audio/aac"
+                case "m4a", "mp4", "alac": "audio/mp4"
+                case "wav": "audio/wav"
+                default: "audio/mpeg"
+                }
             return (streamURL, type)
         }
         let universal = streamURL.deletingLastPathComponent().appendingPathComponent("universal")
@@ -71,20 +72,21 @@ struct CastStreamBuilder: Sendable {
         default: receiverContainer = "mp3"
         }
         let retained = URLComponents(url: streamURL, resolvingAgainstBaseURL: false)?.queryItems ?? []
-        components.queryItems = retained.filter { ["mediasourceid", "deviceid"].contains($0.name.lowercased()) } + [
-            URLQueryItem(name: "container", value: "\(receiverContainer)|\(receiverContainer)"),
-            URLQueryItem(name: "audioCodec", value: receiverContainer),
-            URLQueryItem(name: "transcodingContainer", value: receiverContainer),
-            URLQueryItem(name: "transcodingProtocol", value: "http"),
-            URLQueryItem(name: "maxAudioSampleRate", value: "48000"),
-            URLQueryItem(name: "maxAudioBitDepth", value: "24"),
-            URLQueryItem(name: "maxAudioChannels", value: "2"),
-            URLQueryItem(name: "maxStreamingBitrate", value: receiverContainer == "flac" ? "100000000" : "320000"),
-            URLQueryItem(name: "audioBitRate", value: "320000"),
-            URLQueryItem(name: "enableAudioVbrEncoding", value: "false"),
-            URLQueryItem(name: "enableRedirection", value: "false"),
-            URLQueryItem(name: "api_key", value: try accessToken()),
-        ]
+        components.queryItems =
+            retained.filter { ["mediasourceid", "deviceid"].contains($0.name.lowercased()) } + [
+                URLQueryItem(name: "container", value: "\(receiverContainer)|\(receiverContainer)"),
+                URLQueryItem(name: "audioCodec", value: receiverContainer),
+                URLQueryItem(name: "transcodingContainer", value: receiverContainer),
+                URLQueryItem(name: "transcodingProtocol", value: "http"),
+                URLQueryItem(name: "maxAudioSampleRate", value: "48000"),
+                URLQueryItem(name: "maxAudioBitDepth", value: "24"),
+                URLQueryItem(name: "maxAudioChannels", value: "2"),
+                URLQueryItem(name: "maxStreamingBitrate", value: receiverContainer == "flac" ? "100000000" : "320000"),
+                URLQueryItem(name: "audioBitRate", value: "320000"),
+                URLQueryItem(name: "enableAudioVbrEncoding", value: "false"),
+                URLQueryItem(name: "enableRedirection", value: "false"),
+                URLQueryItem(name: "api_key", value: try accessToken()),
+            ]
         return (try encodedURL(components), contentType(for: track))
     }
 
@@ -95,14 +97,18 @@ struct CastStreamBuilder: Sendable {
             return url
         }
         guard let server = URLComponents(url: connection.baseURL, resolvingAgainstBaseURL: false),
-              var artwork = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return nil }
-        let serverPath = connection.baseURL.path(percentEncoded: false).trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+            var artwork = URLComponents(url: url, resolvingAgainstBaseURL: false)
+        else { return nil }
+        let serverPath = connection.baseURL.path(percentEncoded: false).trimmingCharacters(
+            in: CharacterSet(charactersIn: "/"))
         let artworkPath = url.path(percentEncoded: false).trimmingCharacters(in: CharacterSet(charactersIn: "/"))
         guard artwork.scheme == server.scheme, artwork.host == server.host, artwork.port == server.port,
-              serverPath.isEmpty || artworkPath == serverPath || artworkPath.hasPrefix(serverPath + "/") else {
+            serverPath.isEmpty || artworkPath == serverPath || artworkPath.hasPrefix(serverPath + "/")
+        else {
             return url
         }
-        artwork.queryItems = (artwork.queryItems ?? []).filter { $0.name.lowercased() != "api_key" }
+        artwork.queryItems =
+            (artwork.queryItems ?? []).filter { $0.name.lowercased() != "api_key" }
             + [URLQueryItem(name: "api_key", value: try accessToken())]
         return try encodedURL(artwork)
     }

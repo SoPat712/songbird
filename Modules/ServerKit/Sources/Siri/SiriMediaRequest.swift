@@ -1,6 +1,6 @@
-import SongbirdModels
 import Foundation
 import PlaybackEngine
+import SongbirdModels
 
 /// What a Siri media request names, in Songbird's terms. SiriKit's media types don't exist on macOS, so the
 /// app copies them in and these rules stay testable.
@@ -85,8 +85,12 @@ public enum SiriMediaIdentifier: Hashable, Sendable {
     public init?(_ rawValue: String?) {
         guard let rawValue else { return nil }
         switch rawValue {
-        case "resume": self = .resume; return
-        case "library": self = .library; return
+        case "resume":
+            self = .resume
+            return
+        case "library":
+            self = .library
+            return
         default: break
         }
         // Server ids can hold colons (allstarr's ext- ids are long), so only the first one separates the kind.

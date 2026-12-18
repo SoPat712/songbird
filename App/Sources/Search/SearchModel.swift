@@ -1,7 +1,7 @@
-import SongbirdModels
 import Foundation
 import Observation
 import ServerKit
+import SongbirdModels
 
 @MainActor
 @Observable
@@ -92,7 +92,8 @@ final class SearchModel {
             lyricAnswers = [:]
             lyricAnswersSource = source
         }
-        let asksLyricsForAll = !isLyrics && Self.asksLyricsForAll(query, connection: connection, capabilities: capabilities)
+        let asksLyricsForAll =
+            !isLyrics && Self.asksLyricsForAll(query, connection: connection, capabilities: capabilities)
         if asksLyricsForAll, let connection, let answer = lyricAnswers[query] {
             // Asked before: the section and the top of the tab have their answer at once.
             showLyricsForAll(answer, query: query, baseURL: connection.baseURL)
@@ -134,10 +135,13 @@ final class SearchModel {
             try await Task.sleep(for: .milliseconds(isLyrics ? 300 : 250))
             try Task.checkCancellation()
             guard let connection else { throw URLError(.notConnectedToInternet) }
-            if !isLyrics { searchLyricsForAll(query, connection: connection, capabilities: capabilities, request: request) }
+            if !isLyrics {
+                searchLyricsForAll(query, connection: connection, capabilities: capabilities, request: request)
+            }
             if isLyrics {
                 guard connection.capabilities.lyrics, capabilities?.supports(.lyricsSearch) == true,
-                      let jellyfin = connection.jellyfin else { return }
+                    let jellyfin = connection.jellyfin
+                else { return }
                 let service = AllstarrService(connection: jellyfin, capabilities: capabilities)
                 // Lyrics services are asked beside the library and fill a second group when they answer.
                 #if DEBUG
@@ -198,7 +202,8 @@ final class SearchModel {
                 serviceLyricHits = found?.hits ?? []
                 lyricServicesUnavailable = found?.unavailable ?? []
                 isSearchingLyricServices = false
-            } else if let jellyfin = connection.jellyfin, connection.isAllstarr, capabilities?.supports(.search) == true {
+            } else if let jellyfin = connection.jellyfin, connection.isAllstarr, capabilities?.supports(.search) == true
+            {
                 let search = AllstarrSearchStream(connection: jellyfin)
                 streamedResults = SearchStreamResults(requestID: request)
                 snapshotCoalescer = RankedSearchCoalescer { [weak self] state in
@@ -220,7 +225,8 @@ final class SearchModel {
                     results = nil
                     rankedSnapshot = nil
                 }
-                hasError = snapshotCoalescer?.hasSnapshot != true
+                hasError =
+                    snapshotCoalescer?.hasSnapshot != true
                     && streamedResults?.libraryFailed == true && results?.merged.isEmpty != false
             } else {
                 let loaded = try await connection.musicLibrary.search(query, limit: 40)
@@ -255,7 +261,8 @@ final class SearchModel {
         _ query: String, connection: MusicAccountConnection, capabilities: AllstarrCapabilities?, request: UUID
     ) {
         guard Self.asksLyricsForAll(query, connection: connection, capabilities: capabilities),
-              let jellyfin = connection.jellyfin else {
+            let jellyfin = connection.jellyfin
+        else {
             allLyricHits = []
             allLyricArtworkURLs = [:]
             awaitsAllLyrics = false
@@ -291,7 +298,8 @@ final class SearchModel {
         let shown = LyricSearchLine.allTabSection(found, for: query)
         allLyricHits = shown
         allLyricArtworkURLs = Dictionary(
-            shown.map { ($0.id, Self.lyricArtworkURL(for: $0, baseURL: baseURL)) }, uniquingKeysWith: { first, _ in first }
+            shown.map { ($0.id, Self.lyricArtworkURL(for: $0, baseURL: baseURL)) },
+            uniquingKeysWith: { first, _ in first }
         )
     }
 
@@ -353,7 +361,9 @@ final class SearchModel {
                 if songs.hits.isEmpty { return songs }
             }
             var found = try await service.searchLyricsAtServices(query)
-            trace("whole answer: \(found?.hits.count ?? 0) songs, \(found?.hits.count { $0.track != nil } ?? 0) to play", since: start)
+            trace(
+                "whole answer: \(found?.hits.count ?? 0) songs, \(found?.hits.count { $0.track != nil } ?? 0) to play",
+                since: start)
             // The server stops looking after a few seconds and says which songs it hadn't finished. Asking again
             // is cheap (it keeps what it found), so the rows fill in over a few answers instead of giving up.
             var asks = 0
@@ -363,7 +373,9 @@ final class SearchModel {
                 // The server's own lookups for the last answer may still be finishing.
                 try await Task.sleep(for: .seconds(1))
                 found = (try? await service.searchLyricsAtServices(query)) ?? answer
-                trace("answer \(asks + 1): \(found?.hits.count { $0.track != nil } ?? 0) to play, \(found?.hits.count(where: \.isMatching) ?? 0) pending", since: start)
+                trace(
+                    "answer \(asks + 1): \(found?.hits.count { $0.track != nil } ?? 0) to play, \(found?.hits.count(where: \.isMatching) ?? 0) pending",
+                    since: start)
             }
             return found?.settled
         } catch {
@@ -385,7 +397,8 @@ final class SearchModel {
         switch update {
         case .library:
             guard snapshotCoalescer?.hasSnapshot != true,
-                  streamedResults?.receive(update, requestID: request) == true else { return }
+                streamedResults?.receive(update, requestID: request) == true
+            else { return }
             results = streamedResults?.results
             rankedSnapshot = nil
             resultsRequest = request

@@ -1,7 +1,8 @@
 import AVFAudio
 import Foundation
-@testable import PlaybackEngine
 import Testing
+
+@testable import PlaybackEngine
 
 /// An original started part way through, or seeked past what's downloaded, still ends up whole on the
 /// phone: the skipped bytes download once the rest has, and a seek into them goes first.
@@ -17,7 +18,8 @@ struct StreamGapFillTests {
         let completion = CompletionRecorder()
         // A jump distance smaller than this short file, so the seek below fetches its own range.
         let cache = try StreamCache.withCompletion({ completion.record($0) }) {
-            try StreamCache(url: url, directory: directory, configuration: RangeServer.configuration, jumpDistance: 16 * 1024)
+            try StreamCache(
+                url: url, directory: directory, configuration: RangeServer.configuration, jumpDistance: 16 * 1024)
         }
         defer { cache.cancel() }
         cache.start()
@@ -50,9 +52,10 @@ struct StreamGapFillTests {
             return (0..<2).map { Array(UnsafeBufferPointer(start: buffer.floatChannelData![$0], count: 64)) }
         }.value
         for channel in 0..<2 {
-            let worst = samples[channel].indices.map {
-                abs(samples[channel][$0] - StreamDecoderTests.tone(frame: $0, channel: channel))
-            }.max() ?? 1
+            let worst =
+                samples[channel].indices.map {
+                    abs(samples[channel][$0] - StreamDecoderTests.tone(frame: $0, channel: channel))
+                }.max() ?? 1
             #expect(worst < 1e-3, "channel \(channel) does not start at the song's start: \(worst)")
         }
         #expect(RangeServer.requestedRanges(path) == ranges)
@@ -65,7 +68,8 @@ struct StreamGapFillTests {
         let url = RangeServer.register(body, path: path, stallAfter: 1024, holdsFills: true)
         let directory = try directory()
         defer { try? FileManager.default.removeItem(at: directory) }
-        let cache = try StreamCache(url: url, directory: directory, configuration: RangeServer.configuration, jumpDistance: 4096)
+        let cache = try StreamCache(
+            url: url, directory: directory, configuration: RangeServer.configuration, jumpDistance: 4096)
         defer { cache.cancel() }
         cache.start()
         try #require(await waitForReconnectEvent { cache.downloadedCount == 1024 })
@@ -79,9 +83,10 @@ struct StreamGapFillTests {
         #expect(try await read(cache, at: 100 * 1024) == body.subdata(in: (100 * 1024)..<(101 * 1024)))
         // When that range runs into the bytes already here, the rest of the gap is asked for instead.
         try #require(await waitForReconnectEvent { RangeServer.heldFillCount(path) == 2 })
-        #expect(RangeServer.requestedRanges(path) == [
-            "bytes=0-", "bytes=204800-", "bytes=1024-204799", "bytes=102400-", "bytes=1024-102399",
-        ])
+        #expect(
+            RangeServer.requestedRanges(path) == [
+                "bytes=0-", "bytes=204800-", "bytes=1024-204799", "bytes=102400-", "bytes=1024-102399",
+            ])
         #expect(cache.loadedFractions.ranges == [0...(1024.0 / 307_200), (1.0 / 3)...1])
         #expect(!cache.loadedFractions.isComplete)
 

@@ -1,10 +1,11 @@
-import SongbirdModels
 import Foundation
-@testable import PlaybackEngine
-@testable import Player
 import ServerKit
+import SongbirdModels
 import Synchronization
 import Testing
+
+@testable import PlaybackEngine
+@testable import Player
 
 @Suite(.patientLimit)
 @MainActor
@@ -92,7 +93,8 @@ struct PlayerPlaybackRetryTests {
 
     @Test func aServerFailureWhileResolvingIsRetried() async throws {
         let clock = PlayerTestRetryClock()
-        let resolver = PlayerRetryResolver(failure: AllstarrServiceError.server(statusCode: 500, code: nil, message: nil))
+        let resolver = PlayerRetryResolver(
+            failure: AllstarrServiceError.server(statusCode: 500, code: nil, message: nil))
         let fixture = try PlayerRegressionFixture(
             tracks: songs, sourceResolver: resolver,
             connectionRetryNow: { clock.now }, connectionRetrySleep: { try await clock.sleep(for: $0) }
@@ -329,8 +331,7 @@ struct PlayerPlaybackRetryTests {
         fixture.controller.play(songs)
         try await fixture.audio.prepareForRendering()
         try await playerEventually { clock.pendingDelays == [.seconds(1)] }
-        if replacesQueue { fixture.controller.play([songs[2]]) }
-        else { fixture.controller.next() }
+        if replacesQueue { fixture.controller.play([songs[2]]) } else { fixture.controller.next() }
         try await fixture.audio.prepareForRendering()
         try await playerEventually { clock.pendingDelays.isEmpty }
         clock.advance(by: .seconds(120))
@@ -477,9 +478,11 @@ private final class PlayerRetrySources: Sendable {
     var starts: [TimeInterval] { state.withLock { $0.starts } }
 
     func factory(for songs: [PlayableTrack]) -> PCMSourceFactory {
-        let base = playerTestSources(Dictionary(uniqueKeysWithValues: songs.map {
-            ($0.id, PlayerTestSourceSpec(seconds: $0.duration ?? 180))
-        }))
+        let base = playerTestSources(
+            Dictionary(
+                uniqueKeysWithValues: songs.map {
+                    ($0.id, PlayerTestSourceSpec(seconds: $0.duration ?? 180))
+                }))
         return PCMSourceFactory { [self] source, startAt in
             if case .file(let url, _, _) = source, url.lastPathComponent == "first" {
                 let failure = state.withLock {

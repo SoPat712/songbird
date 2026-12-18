@@ -1,6 +1,6 @@
-import SongbirdModels
 import Foundation
 import ServerKit
+import SongbirdModels
 import Testing
 
 @MainActor
@@ -249,10 +249,12 @@ struct ExternalAlbumPrefetchTests {
         }
 
         func request(_ id: String, accountID: UUID? = nil, isAllstarr: Bool = true) -> ExternalAlbumPrefetcher.Request {
-            .init(id: id, accountID: accountID ?? self.accountID, connection: JellyfinConnection(
-                baseURL: URL(string: "https://music.example.test")!, authorization: "test-token",
-                deviceId: "prefetch-tests", userId: "listener", isAllstarr: isAllstarr
-            ))
+            .init(
+                id: id, accountID: accountID ?? self.accountID,
+                connection: JellyfinConnection(
+                    baseURL: URL(string: "https://music.example.test")!, authorization: "test-token",
+                    deviceId: "prefetch-tests", userId: "listener", isAllstarr: isAllstarr
+                ))
         }
     }
 

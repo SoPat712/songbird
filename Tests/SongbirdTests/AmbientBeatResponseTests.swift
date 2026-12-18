@@ -96,14 +96,16 @@ struct AmbientBeatResponseTests {
     @Test func aLongKickOrAPulseWaveringAtTheEdgeIsOneHit() {
         let held = AmbientBeatResponse()
         for index in 0...90 {
-            held.advance(AmbientLevels(loudness: 0.8, bass: 0, pulse: 1), at: Double(index) * Self.frame, motionSpeed: 1)
+            held.advance(
+                AmbientLevels(loudness: 0.8, bass: 0, pulse: 1), at: Double(index) * Self.frame, motionSpeed: 1)
         }
         #expect(held.hits == 1)
 
         let wavering = AmbientBeatResponse()
         for index in 0...90 {
             let pulse = index % 2 == 0 ? 0.55 : 0.45
-            wavering.advance(AmbientLevels(loudness: 0.8, bass: 0, pulse: pulse), at: Double(index) * Self.frame, motionSpeed: 1)
+            wavering.advance(
+                AmbientLevels(loudness: 0.8, bass: 0, pulse: pulse), at: Double(index) * Self.frame, motionSpeed: 1)
         }
         #expect(wavering.hits == 1)
     }
@@ -113,17 +115,20 @@ struct AmbientBeatResponseTests {
         var time = Self.kicks(beat, count: 3)
         // Settled on the first cloud's lead.
         for index in 0...60 {
-            beat.advance(AmbientLevels(loudness: 0.8, bass: 0, pulse: 0), at: time + Double(index) * Self.frame, motionSpeed: 1)
+            beat.advance(
+                AmbientLevels(loudness: 0.8, bass: 0, pulse: 0), at: time + Double(index) * Self.frame, motionSpeed: 1)
         }
         time += 61 * Self.frame
         #expect(abs(beat.emphasis[1] - 1) < 0.05)
-        #expect(beat.emphasis[0].magnitude < 0.05 && beat.emphasis[2].magnitude < 0.05 && beat.emphasis[3].magnitude < 0.05)
+        #expect(
+            beat.emphasis[0].magnitude < 0.05 && beat.emphasis[2].magnitude < 0.05 && beat.emphasis[3].magnitude < 0.05)
 
         // The fourth hit hands the lead to the second cloud, four more to the base.
         time = Self.kicks(beat, count: 5, from: time)
         #expect(beat.lead == 0)
         for index in 0...60 {
-            beat.advance(AmbientLevels(loudness: 0.8, bass: 0, pulse: 0), at: time + Double(index) * Self.frame, motionSpeed: 1)
+            beat.advance(
+                AmbientLevels(loudness: 0.8, bass: 0, pulse: 0), at: time + Double(index) * Self.frame, motionSpeed: 1)
         }
         #expect(abs(beat.emphasis[0] - 1) < 0.05)
         for index in 1...3 { #expect(abs(beat.emphasis[index] + 0.5) < 0.05) }
@@ -180,7 +185,8 @@ struct AmbientBeatResponseTests {
             state ^= state << 5
             // Loudness jumping anywhere, every frame, for a minute.
             let loudness = Double(state % 1_000) / 999
-            beat.advance(AmbientLevels(loudness: loudness, bass: 0, pulse: 0), at: Double(index) * Self.frame, motionSpeed: 1)
+            beat.advance(
+                AmbientLevels(loudness: loudness, bass: 0, pulse: 0), at: Double(index) * Self.frame, motionSpeed: 1)
             low = min(low, beat.saturation)
             high = max(high, beat.saturation)
         }
@@ -242,4 +248,3 @@ struct AmbientBeatResponseTests {
         #expect(motion.speed(at: 103) == 1)
     }
 }
-

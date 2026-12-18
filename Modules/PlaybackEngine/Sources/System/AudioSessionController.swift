@@ -69,18 +69,18 @@ public final class AudioSessionController {
             }
             observers.append(observer)
         }
-        observers.append(NotificationCenter.default.addObserver(
-            forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main
-        ) { @Sendable [weak self] _ in
-            Task { @MainActor [weak self] in self?.onEvent?(.applicationBecameActive) }
-        })
+        observers.append(
+            NotificationCenter.default.addObserver(
+                forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main
+            ) { @Sendable [weak self] _ in
+                Task { @MainActor [weak self] in self?.onEvent?(.applicationBecameActive) }
+            })
     }
 
     /// Activates the session before playback, allowing transient failures to be retried.
     public func activate() async throws {
         await configure()
-        do { try await worker.activate() }
-        catch { throw AudioSystemError(error) }
+        do { try await worker.activate() } catch { throw AudioSystemError(error) }
         onOutputLatencyChange?(await worker.outputLatency())
     }
 
@@ -93,7 +93,8 @@ public final class AudioSessionController {
         switch notification.name {
         case AVAudioSession.interruptionNotification:
             guard let rawType = notification.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt,
-                  let type = AVAudioSession.InterruptionType(rawValue: rawType) else { return nil }
+                let type = AVAudioSession.InterruptionType(rawValue: rawType)
+            else { return nil }
             switch type {
             case .began:
                 return .interruptionBegan
@@ -106,7 +107,8 @@ public final class AudioSessionController {
             }
         case AVAudioSession.routeChangeNotification:
             guard let reason = notification.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt,
-                  reason == AVAudioSession.RouteChangeReason.oldDeviceUnavailable.rawValue else { return nil }
+                reason == AVAudioSession.RouteChangeReason.oldDeviceUnavailable.rawValue
+            else { return nil }
             return .outputLost
         case AVAudioSession.mediaServicesWereResetNotification:
             return .mediaServicesReset

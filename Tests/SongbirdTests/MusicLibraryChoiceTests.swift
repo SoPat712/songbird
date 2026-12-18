@@ -1,18 +1,20 @@
-import SongbirdModels
 import Foundation
 import HTTPTypes
 import OpenAPIRuntime
+import SongbirdModels
+import Testing
+
 @testable import Persistence
 @testable import ServerKit
-import Testing
 
 @Suite(.serialized)
 struct MusicLibraryScopeTests {
     private func library(_ transport: MusicLibraryTestTransport, musicLibraryIds: [String]) -> JellyfinLibrary {
-        JellyfinLibrary(connection: JellyfinConnection(
-            baseURL: URL(string: "https://music.example/jellyfin")!, authorization: "test-authorization",
-            deviceId: "device", userId: "listener", isAllstarr: false, musicLibraryIds: musicLibraryIds
-        ), transport: transport)
+        JellyfinLibrary(
+            connection: JellyfinConnection(
+                baseURL: URL(string: "https://music.example/jellyfin")!, authorization: "test-authorization",
+                deviceId: "device", userId: "listener", isAllstarr: false, musicLibraryIds: musicLibraryIds
+            ), transport: transport)
     }
 
     /// Library, Home, Search, shuffle-all and an artist page's lists.
@@ -45,7 +47,10 @@ struct MusicLibraryScopeTests {
         }
         // Search finds playlists apart from the chosen library's music.
         let searches = lists.filter { $0.values("searchTerm") == ["north"] }
-        #expect(Set(searches.map { $0.values("includeItemTypes") }) == [["Audio", "MusicAlbum", "MusicArtist"], ["Playlist"]])
+        #expect(
+            Set(searches.map { $0.values("includeItemTypes") }) == [
+                ["Audio", "MusicAlbum", "MusicArtist"], ["Playlist"],
+            ])
     }
 
     @Test func everyBrowseListReadsEachChosenLibrary() async throws {
@@ -56,7 +61,9 @@ struct MusicLibraryScopeTests {
             if request.values("includeItemTypes") == ["Playlist"] {
                 #expect(request.parentId == nil, "\(request.operation) \(request.values("includeItemTypes"))")
             } else {
-                #expect(["music", "family"].contains(request.parentId), "\(request.operation) \(request.values("includeItemTypes"))")
+                #expect(
+                    ["music", "family"].contains(request.parentId),
+                    "\(request.operation) \(request.values("includeItemTypes"))")
             }
         }
         let music = lists.filter { $0.parentId == "music" }
@@ -101,10 +108,11 @@ struct MusicLibraryScopeTests {
     @Test func listingMusicLibrariesKeepsOnlyMusic() async throws {
         let transport = MusicLibraryTestTransport()
         let libraries = try await library(transport, musicLibraryIds: []).musicLibraries()
-        #expect(libraries == [
-            MusicLibrary(id: "music", name: "Music"),
-            MusicLibrary(id: "family", name: "Family music"),
-        ])
+        #expect(
+            libraries == [
+                MusicLibrary(id: "music", name: "Music"),
+                MusicLibrary(id: "family", name: "Family music"),
+            ])
         let request = try #require(await transport.requests.first)
         #expect(request.operation == "GetUserViews")
         #expect(request.values("includeHidden") == ["true"])
@@ -114,18 +122,21 @@ struct MusicLibraryScopeTests {
 struct MusicLibraryAccountTests {
     @Test func olderAccountsShowEveryLibraryAndHaveNotBeenAsked() throws {
         let payload = #"""
-        {"id":"7B0F3D52-8C77-4E39-9C2A-2D9A2C1B5E10","serverId":"server","serverName":"Home","userId":"listener",
-         "userName":"Listener","addresses":["https://music.example"],"isAllstarr":false,"createdAt":0}
-        """#
+            {"id":"7B0F3D52-8C77-4E39-9C2A-2D9A2C1B5E10","serverId":"server","serverName":"Home","userId":"listener",
+             "userName":"Listener","addresses":["https://music.example"],"isAllstarr":false,"createdAt":0}
+            """#
         let account = try JSONDecoder().decode(Account.self, from: Data(payload.utf8))
         #expect(account.musicLibraries == [])
         #expect(!account.hasAskedForMusicLibrary)
     }
 
     @Test func chosenLibrariesRoundTrip() throws {
-        for chosen in [[], [MusicLibrary(id: "family", name: "Family music")], [
-            MusicLibrary(id: "music", name: "Music"), MusicLibrary(id: "family", name: "Family music"),
-        ]] {
+        for chosen in [
+            [], [MusicLibrary(id: "family", name: "Family music")],
+            [
+                MusicLibrary(id: "music", name: "Music"), MusicLibrary(id: "family", name: "Family music"),
+            ],
+        ] {
             let account = Account(
                 serverId: "server", serverName: "Home", userId: "listener", userName: "Listener",
                 addresses: [URL(string: "https://music.example")!],
@@ -138,10 +149,10 @@ struct MusicLibraryAccountTests {
 
     @Test func aLibraryChosenBeforeMultiSelectIsReadAsTheOnlyOne() throws {
         let payload = #"""
-        {"id":"7B0F3D52-8C77-4E39-9C2A-2D9A2C1B5E10","serverId":"server","serverName":"Home","userId":"listener",
-         "userName":"Listener","addresses":["https://music.example"],"isAllstarr":false,"createdAt":0,
-         "musicLibrary":{"id":"family","name":"Family music"},"hasAskedForMusicLibrary":true}
-        """#
+            {"id":"7B0F3D52-8C77-4E39-9C2A-2D9A2C1B5E10","serverId":"server","serverName":"Home","userId":"listener",
+             "userName":"Listener","addresses":["https://music.example"],"isAllstarr":false,"createdAt":0,
+             "musicLibrary":{"id":"family","name":"Family music"},"hasAskedForMusicLibrary":true}
+            """#
         let account = try JSONDecoder().decode(Account.self, from: Data(payload.utf8))
         #expect(account.musicLibraries == [MusicLibrary(id: "family", name: "Family music")])
         #expect(account.hasAskedForMusicLibrary)
@@ -173,14 +184,16 @@ struct MusicLibraryAccountTests {
 
     @Test func aStoredSingleLibraryStillReads() throws {
         let database = try AppDatabase.makeInMemory()
-        let saved = try database.save(Account(
-            serverId: "server", serverName: "Home", userId: "listener", userName: "Listener",
-            addresses: [URL(string: "https://music.example")!]
-        ))
+        let saved = try database.save(
+            Account(
+                serverId: "server", serverName: "Home", userId: "listener", userName: "Listener",
+                addresses: [URL(string: "https://music.example")!]
+            ))
         // The column as the single-library choice left it: one library's JSON object.
         try database.writer.write { db in
             try db.execute(
-                sql: #"UPDATE account SET musicLibrary = '{"id":"family","name":"Family music"}', hasAskedForMusicLibrary = 1 WHERE id = ?"#,
+                sql:
+                    #"UPDATE account SET musicLibrary = '{"id":"family","name":"Family music"}', hasAskedForMusicLibrary = 1 WHERE id = ?"#,
                 arguments: [saved.id]
             )
         }
@@ -280,15 +293,19 @@ private struct MusicLibraryAccountFixture {
         let server = ServerTestSession { request in
             let url = try #require(request.url)
             let found = url.path(percentEncoded: false) == "/System/Info/Public"
-            let response = try #require(HTTPURLResponse(
-                url: url, statusCode: found ? 200 : 404, httpVersion: nil, headerFields: ["Content-Type": "application/json"]
-            ))
+            let response = try #require(
+                HTTPURLResponse(
+                    url: url, statusCode: found ? 200 : 404, httpVersion: nil,
+                    headerFields: ["Content-Type": "application/json"]
+                ))
             return (response, Data((found ? #"{"Id":"server"}"# : "").utf8))
         }
         let database = try AppDatabase.makeInMemory()
-        var account = try database.save(Account(
-            serverId: "server", serverName: "Home", userId: "listener", userName: "Listener", addresses: [server.address]
-        ))
+        var account = try database.save(
+            Account(
+                serverId: "server", serverName: "Home", userId: "listener", userName: "Listener",
+                addresses: [server.address]
+            ))
         if !musicLibraries.isEmpty {
             account = try #require(try database.saveMusicLibraries(musicLibraries, asked: true, accountId: account.id))
         }
@@ -303,8 +320,9 @@ private struct MusicLibraryAccountFixture {
         self.account = account
         self.database = database
         self.server = server
-        cache = ResponseCache(directory: FileManager.default.temporaryDirectory
-            .appending(path: "Music Library \(UUID().uuidString)", directoryHint: .isDirectory))
+        cache = ResponseCache(
+            directory: FileManager.default.temporaryDirectory
+                .appending(path: "Music Library \(UUID().uuidString)", directoryHint: .isDirectory))
     }
 }
 
@@ -330,14 +348,15 @@ private actor MusicLibraryTestTransport: ClientTransport {
     ) async throws -> (HTTPResponse, HTTPBody?) {
         let items = URLComponents(string: request.path ?? "")?.queryItems ?? []
         requests.append(RecordedRequest(operation: operationID, query: items.map { ($0.name, $0.value ?? "") }))
-        let json = switch operationID {
-        case "GetUserViews":
-            #"{"Items":[{"Id":"music","Name":"Music","CollectionType":"music"},{"Id":"films","Name":"Films","CollectionType":"movies"},{"Id":"lists","Name":"Playlists","CollectionType":"playlists"},{"Id":"family","Name":"Family music","CollectionType":"music"}],"TotalRecordCount":4}"#
-        case "GetItem":
-            #"{"Id":"album","Name":"Album","Type":"MusicAlbum","AlbumId":"album","AlbumArtist":"Artist","AlbumArtists":[{"Id":"artist","Name":"Artist"}]}"#
-        default:
-            #"{"Items":[],"TotalRecordCount":0}"#
-        }
+        let json =
+            switch operationID {
+            case "GetUserViews":
+                #"{"Items":[{"Id":"music","Name":"Music","CollectionType":"music"},{"Id":"films","Name":"Films","CollectionType":"movies"},{"Id":"lists","Name":"Playlists","CollectionType":"playlists"},{"Id":"family","Name":"Family music","CollectionType":"music"}],"TotalRecordCount":4}"#
+            case "GetItem":
+                #"{"Id":"album","Name":"Album","Type":"MusicAlbum","AlbumId":"album","AlbumArtist":"Artist","AlbumArtists":[{"Id":"artist","Name":"Artist"}]}"#
+            default:
+                #"{"Items":[],"TotalRecordCount":0}"#
+            }
         var response = HTTPResponse(status: .ok)
         response.headerFields[.contentType] = "application/json"
         return (response, HTTPBody(Data(json.utf8)))

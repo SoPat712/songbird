@@ -1,8 +1,9 @@
-import SongbirdModels
 import Foundation
 import LyricsKit
-@testable import ServerKit
+import SongbirdModels
 import Testing
+
+@testable import ServerKit
 
 struct LyricsCacheTests {
     @Test func retainsTwelveRecentSongsAndReadsRenewRecency() throws {

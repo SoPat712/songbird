@@ -25,7 +25,8 @@ public struct AllstarrArtistLinks: Equatable, Sendable, Decodable {
         let fields = try decoder.container(keyedBy: CodingKeys.self)
         links = ((try? fields.decodeIfPresent([Lossy].self, forKey: .links)) ?? nil)?.compactMap(\.link) ?? []
         notSame = ((try? fields.decodeIfPresent([Lossy].self, forKey: .notSame)) ?? nil)?.compactMap(\.link) ?? []
-        candidates = ((try? fields.decodeIfPresent([LossyCandidate].self, forKey: .candidates)) ?? nil)?
+        candidates =
+            ((try? fields.decodeIfPresent([LossyCandidate].self, forKey: .candidates)) ?? nil)?
             .compactMap(\.candidate) ?? []
     }
 
@@ -279,9 +280,9 @@ public enum AllstarrArtistLinkError: Error, Equatable {
     case householdFix
 }
 
-public extension AllstarrService {
+extension AllstarrService {
     /// The library artist's links, or nil on servers without artist links.
-    func artistLinks(libraryArtistID: String, session: URLSession = .api) async throws -> AllstarrArtistLinks? {
+    public func artistLinks(libraryArtistID: String, session: URLSession = .api) async throws -> AllstarrArtistLinks? {
         try await sendArtistLinks(
             method: "GET", path: ["allstarr", "v1", "artists", libraryArtistID, "links"], body: nil, session: session
         )
@@ -289,7 +290,7 @@ public extension AllstarrService {
 
     /// Joins (`same: true`) or splits (`same: false`) a library artist and a service artist; search and artist pages
     /// follow at once.
-    func setArtistLink(
+    public func setArtistLink(
         libraryArtistID: String, serviceArtistID: String, same: Bool, session: URLSession = .api
     ) async throws -> AllstarrArtistLinks? {
         try await sendArtistLinks(
@@ -299,7 +300,7 @@ public extension AllstarrService {
     }
 
     /// Returns the pair to song matching.
-    func clearArtistLink(
+    public func clearArtistLink(
         libraryArtistID: String, serviceArtistID: String, session: URLSession = .api
     ) async throws -> AllstarrArtistLinks? {
         try await sendArtistLinks(
@@ -309,19 +310,23 @@ public extension AllstarrService {
     }
 
     /// A candidate's or a library artist's picture, from the path the server named.
-    nonisolated func artistImageURL(_ path: String?) -> URL? { connection.allstarrArtistImageURL(path) }
+    public nonisolated func artistImageURL(_ path: String?) -> URL? { connection.allstarrArtistImageURL(path) }
 
     /// An album cover from the path the server named in an artist's facts.
-    nonisolated func coverURL(_ path: String?) -> URL? { connection.allstarrResourceURL(path) }
+    public nonisolated func coverURL(_ path: String?) -> URL? { connection.allstarrResourceURL(path) }
 
     /// What a service artist is to the listener's library, or nil where the server doesn't say (older servers, a
     /// library artist's own id, an artist the server doesn't know).
-    func artistIdentity(serviceArtistID: String, session: URLSession = .api) async throws -> AllstarrArtistIdentity? {
+    public func artistIdentity(
+        serviceArtistID: String, session: URLSession = .api
+    ) async throws -> AllstarrArtistIdentity? {
         guard supports(.artistIdentity) else { return nil }
         // With the artist's albums read, the server can say which album titles each library artist shares with it.
-        var request = URLRequest(url: try connection.url(
-            path: ["allstarr", "v1", "artists", serviceArtistID], query: [URLQueryItem(name: "include", value: "albums")]
-        ))
+        var request = URLRequest(
+            url: try connection.url(
+                path: ["allstarr", "v1", "artists", serviceArtistID],
+                query: [URLQueryItem(name: "include", value: "albums")]
+            ))
         for (name, value) in connection.headers { request.setValue(value, forHTTPHeaderField: name) }
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         let (data, response) = try await connection.securityPolicy.data(for: request, session: session)

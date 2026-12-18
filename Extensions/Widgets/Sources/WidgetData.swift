@@ -1,7 +1,7 @@
-import SongbirdModels
 import CoreGraphics
 import Foundation
 import ImageIO
+import SongbirdModels
 import WidgetKit
 
 struct SongbirdWidgetEntry: TimelineEntry, Sendable {
@@ -39,15 +39,16 @@ enum WidgetSharedData {
 
     static func collectionURL(for item: WidgetSnapshot.Item, accountID: UUID?) -> URL {
         guard let accountID,
-              var components = URLComponents(url: item.deepLink, resolvingAgainstBaseURL: false) else { return nowPlayingURL }
+            var components = URLComponents(url: item.deepLink, resolvingAgainstBaseURL: false)
+        else { return nowPlayingURL }
         components.queryItems = [URLQueryItem(name: "account", value: accountID.uuidString)]
         return components.url ?? nowPlayingURL
     }
 
     static func loadSnapshot() -> WidgetSnapshot {
         guard let container = containerURL,
-              let data = try? Data(contentsOf: container.appendingPathComponent(WidgetSnapshot.snapshotFileName)),
-              let snapshot = try? JSONDecoder().decode(WidgetSnapshot.self, from: data)
+            let data = try? Data(contentsOf: container.appendingPathComponent(WidgetSnapshot.snapshotFileName)),
+            let snapshot = try? JSONDecoder().decode(WidgetSnapshot.self, from: data)
         else { return WidgetSnapshot() }
         return snapshot
     }
@@ -55,14 +56,14 @@ enum WidgetSharedData {
     /// Resolve symlinks as well as path components before allowing an image read.
     static func artworkURL(for relativePath: String?) -> URL? {
         guard let relativePath, !relativePath.isEmpty, !relativePath.hasPrefix("/"),
-              !relativePath.split(separator: "/", omittingEmptySubsequences: false)
+            !relativePath.split(separator: "/", omittingEmptySubsequences: false)
                 .contains(where: { $0 == ".." || $0 == "." || $0.isEmpty }),
-              let container = containerURL?.resolvingSymlinksInPath().standardizedFileURL
+            let container = containerURL?.resolvingSymlinksInPath().standardizedFileURL
         else { return nil }
 
         let url = container.appendingPathComponent(relativePath).resolvingSymlinksInPath().standardizedFileURL
         guard url.path.hasPrefix(container.path + "/"),
-              ["jpg", "jpeg"].contains(url.pathExtension.lowercased())
+            ["jpg", "jpeg"].contains(url.pathExtension.lowercased())
         else { return nil }
         return url
     }
@@ -125,7 +126,10 @@ struct SongbirdTimelineProvider: TimelineProvider {
         let selection = WidgetArtworkSelection(family: context.family)
         Task.detached(priority: .userInitiated) {
             let snapshot = WidgetSharedData.loadSnapshot()
-            completion(SongbirdWidgetEntry(date: .now, snapshot: snapshot, images: WidgetSharedData.loadArtwork(for: snapshot, selection: selection)))
+            completion(
+                SongbirdWidgetEntry(
+                    date: .now, snapshot: snapshot,
+                    images: WidgetSharedData.loadArtwork(for: snapshot, selection: selection)))
         }
     }
 
@@ -165,9 +169,23 @@ extension WidgetSnapshot {
                 Item(id: "widget-preview-halcyon", title: "Halcyon Days", subtitle: "The Halcyons", kind: .album),
             ],
             pinnedPlaylists: [
-                Item(id: "widget-preview-rotation", title: String(localized: "Heavy Rotation", comment: "Sample content shown in the widget gallery."), subtitle: String(localized: "50 songs · refreshed 4:00 AM", comment: "Sample content shown in the widget gallery."), kind: .playlist),
-                Item(id: "widget-preview-longlost", title: String(localized: "Long Lost", comment: "Sample content shown in the widget gallery."), subtitle: String(localized: "38 songs", comment: "Sample content shown in the widget gallery."), kind: .playlist),
-                Item(id: "widget-preview-halcyon", title: String(localized: "Just Dropped", comment: "Sample content shown in the widget gallery."), subtitle: String(localized: "9 new releases", comment: "Sample content shown in the widget gallery."), kind: .playlist),
+                Item(
+                    id: "widget-preview-rotation",
+                    title: String(localized: "Heavy Rotation", comment: "Sample content shown in the widget gallery."),
+                    subtitle: String(
+                        localized: "50 songs · refreshed 4:00 AM",
+                        comment: "Sample content shown in the widget gallery."), kind: .playlist),
+                Item(
+                    id: "widget-preview-longlost",
+                    title: String(localized: "Long Lost", comment: "Sample content shown in the widget gallery."),
+                    subtitle: String(localized: "38 songs", comment: "Sample content shown in the widget gallery."),
+                    kind: .playlist),
+                Item(
+                    id: "widget-preview-halcyon",
+                    title: String(localized: "Just Dropped", comment: "Sample content shown in the widget gallery."),
+                    subtitle: String(
+                        localized: "9 new releases", comment: "Sample content shown in the widget gallery."),
+                    kind: .playlist),
             ]
         )
     }

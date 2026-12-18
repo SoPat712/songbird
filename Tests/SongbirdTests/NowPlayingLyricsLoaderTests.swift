@@ -1,8 +1,9 @@
-import SongbirdModels
 import Foundation
 import LyricsKit
-@testable import ServerKit
+import SongbirdModels
 import Testing
+
+@testable import ServerKit
 
 @MainActor
 @Suite(.patientLimit)
@@ -320,9 +321,11 @@ struct NowPlayingLyricsLoaderTests {
     /// 2026-11-11: in a dead spot the lookup failed once and the lyrics never came back.
     @Test func aLostConnectionWaitsAndTriesAgainUntilTheLyricsArrive() async {
         let probe = NowPlayingLyricsProbe()
-        let model = NowPlayingLyricsLoader(cached: { _, _ in nil }, loader: { request, _, _ in
-            try await probe.load(itemId: request.itemId, selection: request.selection)
-        }, retryDelay: { _ in .zero })
+        let model = NowPlayingLyricsLoader(
+            cached: { _, _ in nil },
+            loader: { request, _, _ in
+                try await probe.load(itemId: request.itemId, selection: request.selection)
+            }, retryDelay: { _ in .zero })
         model.update(request(), connection: connection)
         await probe.waitForCalls(1)
         probe.complete(0, with: .failure(URLError(.notConnectedToInternet)))
@@ -340,9 +343,10 @@ struct NowPlayingLyricsLoaderTests {
     }
 
     @Test func retryDelaysGrowToOnceAMinute() {
-        #expect((0..<5).map(NowPlayingLyricsLoader.retryDelay) == [
-            .seconds(5), .seconds(15), .seconds(30), .seconds(60), .seconds(60),
-        ])
+        #expect(
+            (0..<5).map(NowPlayingLyricsLoader.retryDelay) == [
+                .seconds(5), .seconds(15), .seconds(30), .seconds(60), .seconds(60),
+            ])
     }
 
     @Test func anEmptyRefreshKeepsTheDisplayedLyrics() async {
@@ -391,9 +395,11 @@ struct NowPlayingLyricsLoaderTests {
     @Test func savedLyricsShowBeforeTheServerAnswersAndTheAnswerIsSaved() async {
         let probe = NowPlayingLyricsProbe()
         var saved: [Lyrics] = []
-        let model = NowPlayingLyricsLoader(cached: { _, _ in nil }, loader: { request, _, _ in
-            try await probe.load(itemId: request.itemId, selection: request.selection)
-        }, stored: { _ in self.original }, store: { lyrics, _ in saved.append(lyrics) })
+        let model = NowPlayingLyricsLoader(
+            cached: { _, _ in nil },
+            loader: { request, _, _ in
+                try await probe.load(itemId: request.itemId, selection: request.selection)
+            }, stored: { _ in self.original }, store: { lyrics, _ in saved.append(lyrics) })
         model.update(request(), connection: connection)
         await probe.waitForCalls(1)
 
@@ -407,9 +413,11 @@ struct NowPlayingLyricsLoaderTests {
     @Test(arguments: [false, true])
     func offlineShowsSavedLyrics(hasSavedLyrics: Bool) async {
         let probe = NowPlayingLyricsProbe()
-        let model = NowPlayingLyricsLoader(cached: { _, _ in nil }, loader: { request, _, _ in
-            try await probe.load(itemId: request.itemId, selection: request.selection)
-        }, stored: { _ in hasSavedLyrics ? self.original : nil })
+        let model = NowPlayingLyricsLoader(
+            cached: { _, _ in nil },
+            loader: { request, _, _ in
+                try await probe.load(itemId: request.itemId, selection: request.selection)
+            }, stored: { _ in hasSavedLyrics ? self.original : nil })
         model.update(request(isOffline: true), connection: connection)
         await model.loadTask?.value
 
@@ -451,15 +459,18 @@ struct NowPlayingLyricsLoaderTests {
     }
 
     private func makeLoader(_ probe: NowPlayingLyricsProbe) -> NowPlayingLyricsLoader {
-        NowPlayingLyricsLoader(cached: { _, _ in probe.cached }, loader: { request, _, _ in
-            try await probe.load(itemId: request.itemId, selection: request.selection)
-        })
+        NowPlayingLyricsLoader(
+            cached: { _, _ in probe.cached },
+            loader: { request, _, _ in
+                try await probe.load(itemId: request.itemId, selection: request.selection)
+            })
     }
 
     private func makePrefetcher(_ probe: NowPlayingLyricsProbe) -> LyricsPrefetcher {
-        LyricsPrefetcher(loader: { _, itemId, _ in
-            try await probe.load(itemId: itemId, selection: nil)
-        }, delay: .zero)
+        LyricsPrefetcher(
+            loader: { _, itemId, _ in
+                try await probe.load(itemId: itemId, selection: nil)
+            }, delay: .zero)
     }
 }
 

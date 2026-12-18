@@ -84,14 +84,16 @@ final class ChunkedServer: URLProtocol, @unchecked Sendable {
             Self.recordedRequests[path, default: []].append(request)
             return Self.responses[path]
         }
-        let ticks = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?
+        let ticks =
+            URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?
             .first { $0.name == "startTimeTicks" }?.value.flatMap(Int64.init) ?? 0
         if let data = body?.dataAtStartTicks[ticks] { body?.data = data }
         var start = 0
         if body?.statusCode == 200, body?.declaresLength == true, body?.acceptsRanges == true,
-           let range = request.value(forHTTPHeaderField: "Range"),
-           let value = range.split(separator: "=").last?.split(separator: "-").first,
-           let offset = Int(value), offset >= 0, offset < (body?.data.count ?? 0) {
+            let range = request.value(forHTTPHeaderField: "Range"),
+            let value = range.split(separator: "=").last?.split(separator: "-").first,
+            let offset = Int(value), offset >= 0, offset < (body?.data.count ?? 0)
+        {
             start = offset
             body?.statusCode = 206
         }
@@ -117,8 +119,9 @@ final class ChunkedServer: URLProtocol, @unchecked Sendable {
             client.urlProtocolDidFinishLoading(self)
             return
         }
-        let end = min(body.data.count, start == 0 ? body.stallAfter ?? body.data.count : body.data.count,
-                      body.failAfter ?? body.data.count)
+        let end = min(
+            body.data.count, start == 0 ? body.stallAfter ?? body.data.count : body.data.count,
+            body.failAfter ?? body.data.count)
         var offset = start
         while offset < end {
             guard !loadingLock.withLock({ stopped }) else { return }

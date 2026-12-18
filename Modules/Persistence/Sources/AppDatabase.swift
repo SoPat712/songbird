@@ -1,6 +1,6 @@
-import SongbirdModels
 import Foundation
 import GRDB
+import SongbirdModels
 
 /// Songbird's on-device database. Access tokens are never stored here (they live in the Keychain).
 public final class AppDatabase: Sendable {
@@ -95,8 +95,8 @@ extension Account: @retroactive FetchableRecord, @retroactive PersistableRecord 
     public static var databaseTableName: String { "account" }
 }
 
-public extension AppDatabase {
-    func accounts() throws -> [Account] {
+extension AppDatabase {
+    public func accounts() throws -> [Account] {
         try writer.read { db in
             try Account.order(Column("createdAt")).fetchAll(db)
         }
@@ -104,11 +104,13 @@ public extension AppDatabase {
 
     /// Inserts the account, or updates the existing one for the same server and user.
     @discardableResult
-    func save(_ account: Account) throws -> Account {
+    public func save(_ account: Account) throws -> Account {
         try writer.write { db in
-            if var existing = try Account
+            if var existing =
+                try Account
                 .filter(Column("serverId") == account.serverId && Column("userId") == account.userId)
-                .fetchOne(db) {
+                .fetchOne(db)
+            {
                 existing.serverName = account.serverName
                 existing.userName = account.userName
                 existing.addresses = Self.merge(existing.addresses, account.addresses)
@@ -132,7 +134,7 @@ public extension AppDatabase {
 
     /// Saves the addresses an account's server is reached at and leaves the rest of it as stored.
     @discardableResult
-    func saveAddresses(_ addresses: [URL], accountId: UUID) async throws -> Account? {
+    public func saveAddresses(_ addresses: [URL], accountId: UUID) async throws -> Account? {
         try await writer.write { db in
             guard var account = try Account.fetchOne(db, id: accountId) else { return nil }
             account.addresses = addresses
@@ -144,7 +146,7 @@ public extension AppDatabase {
     /// Saves an account's music library choice and leaves the rest of it as stored, since `save`
     /// keeps a returning sign-in's choice.
     @discardableResult
-    func saveMusicLibraries(_ libraries: [MusicLibrary], asked: Bool, accountId: UUID) throws -> Account? {
+    public func saveMusicLibraries(_ libraries: [MusicLibrary], asked: Bool, accountId: UUID) throws -> Account? {
         try writer.write { db in
             guard var account = try Account.fetchOne(db, id: accountId) else { return nil }
             account.musicLibraries = libraries
@@ -154,13 +156,13 @@ public extension AppDatabase {
         }
     }
 
-    func delete(accountId: UUID) throws {
+    public func delete(accountId: UUID) throws {
         try writer.write { db in
             _ = try Account.deleteOne(db, id: accountId)
         }
     }
 
-    var currentAccountId: UUID? {
+    public var currentAccountId: UUID? {
         get throws {
             try writer.read { db in
                 try String.fetchOne(db, sql: "SELECT value FROM setting WHERE key = 'currentAccountId'")
@@ -169,11 +171,12 @@ public extension AppDatabase {
         }
     }
 
-    func setCurrentAccountId(_ id: UUID?) throws {
+    public func setCurrentAccountId(_ id: UUID?) throws {
         try writer.write { db in
             if let id {
                 try db.execute(
-                    sql: "INSERT INTO setting (key, value) VALUES ('currentAccountId', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                    sql:
+                        "INSERT INTO setting (key, value) VALUES ('currentAccountId', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
                     arguments: [id.uuidString]
                 )
             } else {

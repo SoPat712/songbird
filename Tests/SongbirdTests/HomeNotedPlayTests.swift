@@ -32,7 +32,9 @@ struct HomeNotedPlayTests {
         let now = Date(timeIntervalSince1970: 1_800_000_000)
         let noted = play("ext-1", "Glown Up", minutesAgo: 0.5, from: now)
         // Listed under the time the song started, and under the id the library gave it since.
-        let server = [play("lib-9", "glown up", minutesAgo: 1, from: now), play("a", "what now?", minutesAgo: 20, from: now)]
+        let server = [
+            play("lib-9", "glown up", minutesAgo: 1, from: now), play("a", "what now?", minutesAgo: 20, from: now),
+        ]
 
         let kept = HomeModel.keeping(noted: noted, in: server, now: now)
 

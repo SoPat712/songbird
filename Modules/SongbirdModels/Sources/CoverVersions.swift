@@ -198,7 +198,8 @@ public final class CoverVersions: Sendable {
             return true
         }
         if isNew {
-            NotificationCenter.default.post(name: Self.didChange, object: self, userInfo: [Self.isReplacementKey: false])
+            NotificationCenter.default.post(
+                name: Self.didChange, object: self, userInfo: [Self.isReplacementKey: false])
         }
     }
 

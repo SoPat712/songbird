@@ -1,8 +1,8 @@
-import SongbirdModels
 import Foundation
 import HTTPTypes
 import OpenAPIRuntime
 import ServerKit
+import SongbirdModels
 import Testing
 
 struct JellyfinGenreTests {
@@ -18,7 +18,8 @@ struct JellyfinGenreTests {
     }
 
     @Test func genreLookupUsesTheServersSearchInTheChosenLibrary() async throws {
-        let transport = GenreTestTransport(json: #"{"Items":[{"Id":"g1","Name":"Jazz"},{"Id":"g2","Name":" "},{"Id":"g3","Name":"Acid Jazz"}]}"#)
+        let transport = GenreTestTransport(
+            json: #"{"Items":[{"Id":"g1","Name":"Jazz"},{"Id":"g2","Name":" "},{"Id":"g3","Name":"Acid Jazz"}]}"#)
         let library = JellyfinLibrary(connection: connection(musicLibraryIds: ["music"]), transport: transport)
         let names = try await library.musicGenres(matching: "jazz")
         #expect(names == ["Jazz", "Acid Jazz"])
@@ -33,7 +34,8 @@ struct JellyfinGenreTests {
     }
 
     @Test func genreSongsAreOneRandomPageOfThatGenre() async throws {
-        let transport = GenreTestTransport(json: #"{"Items":[{"Id":"song-1","Name":"Blue in Green","Artists":["Juno Reyes"]}]}"#)
+        let transport = GenreTestTransport(
+            json: #"{"Items":[{"Id":"song-1","Name":"Blue in Green","Artists":["Juno Reyes"]}]}"#)
         let library = JellyfinLibrary(connection: connection(musicLibraryIds: ["music"]), transport: transport)
         let songs = try await library.genreSongs(named: "Jazz")
         #expect(songs.map(\.id) == ["song-1"])
@@ -65,7 +67,9 @@ struct JellyfinGenreTests {
         var requests = await albums.requests
         #expect(requests.map(\.operationID) == ["GetItems", "GetItems", "GetItems"])
         var last = try parts(of: try #require(requests.last).request).query
-        #expect(last["albumIds"]?.joined(separator: ",") == "album-1,album-2" && last["genres"] == nil && last["includeItemTypes"] == ["Audio"])
+        #expect(
+            last["albumIds"]?.joined(separator: ",") == "album-1,album-2" && last["genres"] == nil
+                && last["includeItemTypes"] == ["Audio"])
         #expect(try parts(of: requests[1].request).query["genres"] == ["bhangra"])
 
         // Only artists carry it.
@@ -122,7 +126,9 @@ private actor GenreTestTransport: ClientTransport {
         self.answer = answer
     }
 
-    func send(_ request: HTTPRequest, body: HTTPBody?, baseURL: URL, operationID: String) async throws -> (HTTPResponse, HTTPBody?) {
+    func send(
+        _ request: HTTPRequest, body: HTTPBody?, baseURL: URL, operationID: String
+    ) async throws -> (HTTPResponse, HTTPBody?) {
         requests.append(RecordedRequest(request: request, operationID: operationID))
         var query: [String: [String]] = [:]
         let url = URL(string: "https://music.example" + (request.path ?? ""))

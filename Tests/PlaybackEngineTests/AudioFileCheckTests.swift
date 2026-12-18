@@ -1,7 +1,8 @@
 import AVFAudio
 import Foundation
-@testable import PlaybackEngine
 import Testing
+
+@testable import PlaybackEngine
 
 /// A file on this iPhone counts as the whole song only when its bytes reach the song's end: a FLAC
 /// written while streaming declares no length, and a stream the server ended early looks finished.

@@ -1,6 +1,7 @@
 import Foundation
-@testable import ServerKit
 import Testing
+
+@testable import ServerKit
 
 struct KaraokeModelInstallerTests {
     private static let abcHash = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
@@ -55,7 +56,8 @@ struct KaraokeModelInstallerTests {
         )
         let replacement = KaraokeModelInstaller(extract: Self.extractFixture) { package in
             guard FileManager.default.fileExists(atPath: first.compiledURL.path(percentEncoded: false)),
-                  try KaraokeModelInstaller.installed(in: store) == first else {
+                try KaraokeModelInstaller.installed(in: store) == first
+            else {
                 throw FixtureFailure.previousModelRemovedEarly
             }
             return try Self.compileFixture(package)
@@ -68,11 +70,13 @@ struct KaraokeModelInstallerTests {
         #expect(try KaraokeModelInstaller.installed(in: store) == second)
         #expect(!FileManager.default.fileExists(atPath: first.compiledURL.path(percentEncoded: false)))
         #expect(!FileManager.default.fileExists(atPath: archive.path(percentEncoded: false)))
-        #expect(try FileManager.default.contentsOfDirectory(atPath: store.path(percentEncoded: false)).sorted()
-            == ["installed.json", "v2"])
-        #expect(try FileManager.default.contentsOfDirectory(
-            atPath: second.compiledURL.deletingLastPathComponent().path(percentEncoded: false)
-        ) == ["HTDemucsCore.mlmodelc"])
+        #expect(
+            try FileManager.default.contentsOfDirectory(atPath: store.path(percentEncoded: false)).sorted()
+                == ["installed.json", "v2"])
+        #expect(
+            try FileManager.default.contentsOfDirectory(
+                atPath: second.compiledURL.deletingLastPathComponent().path(percentEncoded: false)
+            ) == ["HTDemucsCore.mlmodelc"])
     }
 
     @Test func failedCompilationKeepsPreviousModelAndCleansTemporaryFiles() async throws {
@@ -93,8 +97,9 @@ struct KaraokeModelInstallerTests {
         #expect(try KaraokeModelInstaller.installed(in: store) == first)
         #expect(FileManager.default.fileExists(atPath: first.compiledURL.path(percentEncoded: false)))
         #expect(!FileManager.default.fileExists(atPath: archive.path(percentEncoded: false)))
-        #expect(try FileManager.default.contentsOfDirectory(atPath: store.path(percentEncoded: false)).sorted()
-            == ["installed.json", "v1"])
+        #expect(
+            try FileManager.default.contentsOfDirectory(atPath: store.path(percentEncoded: false)).sorted()
+                == ["installed.json", "v1"])
     }
 
     @Test func removesOrphanVersionsOnlyAfterASuccessfulUpdate() async throws {
@@ -201,7 +206,9 @@ struct KaraokeModelInstallerTests {
         return archive
     }
 
-    private static func manifest(version: String = "v1", hash: String = abcHash, size: Int64 = 3) -> KaraokeModelManifest {
+    private static func manifest(
+        version: String = "v1", hash: String = abcHash, size: Int64 = 3
+    ) -> KaraokeModelManifest {
         KaraokeModelManifest(
             version: version, sha256: hash, sizeBytes: size, computeUnits: "all",
             url: "https://example.com/model.aar", license: "MIT"
@@ -228,7 +235,8 @@ struct KaraokeModelInstallerTests {
     }
 
     private static func compileFixture(_ package: URL) throws -> URL {
-        let compiled = package.deletingLastPathComponent().appendingPathComponent("compiled output.mlmodelc", isDirectory: true)
+        let compiled = package.deletingLastPathComponent().appendingPathComponent(
+            "compiled output.mlmodelc", isDirectory: true)
         try FileManager.default.createDirectory(at: compiled, withIntermediateDirectories: true)
         try Data("compiled".utf8).write(to: compiled.appendingPathComponent("model.bin"))
         return compiled

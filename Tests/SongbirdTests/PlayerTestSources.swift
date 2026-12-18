@@ -1,12 +1,13 @@
-import SongbirdModels
 import AVFAudio
 import Foundation
 import Persistence
-@testable import PlaybackEngine
-@testable import Player
 import ServerKit
+import SongbirdModels
 import Synchronization
 import Testing
+
+@testable import PlaybackEngine
+@testable import Player
 
 actor PlayerTestResolver: StreamResolving {
     private(set) var requests: [String] = []
@@ -64,7 +65,8 @@ func playerTestSources(
         switch source {
         case .file(let location, _, _), .transcode(let location, _, _): url = location
         }
-        let id = url.lastPathComponent.hasPrefix("stream")
+        let id =
+            url.lastPathComponent.hasPrefix("stream")
             ? url.deletingLastPathComponent().lastPathComponent : url.lastPathComponent
         guard let specification = specifications[id] else { throw PlayerTestError.missingSource(id) }
         guard !specification.failsToOpen else { throw PlayerTestError.opening }
@@ -102,7 +104,8 @@ final class PlayerTestPCMSource: PCMSource, @unchecked Sendable {
         let count = min(AVAudioFramePosition(maxFrames), frames - frame)
         guard count > 0 else { return nil }
         guard let buffer = AVAudioPCMBuffer(pcmFormat: processingFormat, frameCapacity: AVAudioFrameCount(count)),
-              let channels = buffer.floatChannelData else { throw PlayerTestError.allocation }
+            let channels = buffer.floatChannelData
+        else { throw PlayerTestError.allocation }
         buffer.frameLength = AVAudioFrameCount(count)
         for channel in 0..<2 { channels[channel].initialize(repeating: 0.1, count: Int(count)) }
         frame += count
@@ -133,27 +136,30 @@ actor PlayerTestReporter: PlaybackReporting {
         track: PlayableTrack, playSessionId: String, positionSeconds: TimeInterval,
         isPaused: Bool, method: JellyfinPlaybackMethod
     ) async {
-        events.append(.init(
-            kind: .started, trackId: track.id, sessionId: playSessionId, position: positionSeconds,
-            paused: isPaused, method: methodName(method)
-        ))
+        events.append(
+            .init(
+                kind: .started, trackId: track.id, sessionId: playSessionId, position: positionSeconds,
+                paused: isPaused, method: methodName(method)
+            ))
     }
 
     func progress(
         track: PlayableTrack, playSessionId: String, positionSeconds: TimeInterval,
         isPaused: Bool, method: JellyfinPlaybackMethod
     ) async {
-        events.append(.init(
-            kind: .progress, trackId: track.id, sessionId: playSessionId, position: positionSeconds,
-            paused: isPaused, method: methodName(method)
-        ))
+        events.append(
+            .init(
+                kind: .progress, trackId: track.id, sessionId: playSessionId, position: positionSeconds,
+                paused: isPaused, method: methodName(method)
+            ))
     }
 
     func stopped(track: PlayableTrack, playSessionId: String, positionSeconds: TimeInterval) async {
-        events.append(.init(
-            kind: .stopped, trackId: track.id, sessionId: playSessionId, position: positionSeconds,
-            paused: nil, method: nil
-        ))
+        events.append(
+            .init(
+                kind: .stopped, trackId: track.id, sessionId: playSessionId, position: positionSeconds,
+                paused: nil, method: nil
+            ))
     }
 
     private func methodName(_ method: JellyfinPlaybackMethod) -> String {
@@ -224,7 +230,8 @@ struct PlayerTestHarness {
         settings.crossfadeSeconds = 0
         settings.normalization = .off
         let audio = AudioPlayer(
-            resolver: forwarding, settings: settings, sources: playerTestSources(specifications, connection: connection),
+            resolver: forwarding, settings: settings,
+            sources: playerTestSources(specifications, connection: connection),
             rendering: .offline(sampleRate: 44_100)
         )
         self.audio = audio

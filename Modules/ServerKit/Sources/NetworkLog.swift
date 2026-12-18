@@ -56,9 +56,11 @@ public enum NetworkLog {
         var path = "/[redacted]"
         for route in routes where segments.count >= route.count {
             let suffix = segments.suffix(route.count)
-            guard zip(route, suffix).allSatisfy({ template, segment in
-                template == "{id}" || template == segment
-            }) else { continue }
+            guard
+                zip(route, suffix).allSatisfy({ template, segment in
+                    template == "{id}" || template == segment
+                })
+            else { continue }
             let prefix = segments.count == route.count ? "" : "/[redacted]"
             path = prefix + "/" + route.map { $0 == "{id}" ? "[redacted]" : $0 }.joined(separator: "/")
             break
@@ -165,7 +167,9 @@ public enum NetworkLog {
         let path = redactedPath(path)
         let status = status.map(String.init) ?? "failed(\(failure ?? "unknown"))"
         let milliseconds = duration.map { String($0 * 1_000) } ?? "unknown"
-        logger.debug("\(method, privacy: .public) \(path, privacy: .public) status=\(status, privacy: .public) duration_ms=\(milliseconds, privacy: .public)")
+        logger.debug(
+            "\(method, privacy: .public) \(path, privacy: .public) status=\(status, privacy: .public) duration_ms=\(milliseconds, privacy: .public)"
+        )
     }
 }
 

@@ -1,18 +1,20 @@
-import SongbirdModels
 import Foundation
 import HTTPTypes
 import OpenAPIRuntime
 import Persistence
 import PlaybackEngine
-@testable import ServerKit
+import SongbirdModels
 import Testing
+
+@testable import ServerKit
 
 struct TransportSecurityPolicyTests {
     @Test(arguments: ["music.example.com", "8.8.8.8", "[2001:4860:4860::8888]"])
     func remoteHTTPRequiresConsent(host: String) throws {
         let url = try #require(URL(string: "http://\(host):8096/jellyfin"))
         #expect(TransportSecurityPolicy.requiresInsecureHTTPApproval(url))
-        #expect(throws: TransportSecurityError.insecureHTTP(host: try #require(TransportSecurityPolicy.host(for: url)))) {
+        #expect(throws: TransportSecurityError.insecureHTTP(host: try #require(TransportSecurityPolicy.host(for: url))))
+        {
             try TransportSecurityPolicy().validate(url)
         }
     }
@@ -73,7 +75,8 @@ struct TransportSecurityPolicyTests {
         }
         #expect(UserImage(connection: blocked).url(userId: "listener", tag: "tag") == nil)
         let approved = connection(policy: TransportSecurityPolicy(approvedInsecureHTTPHosts: ["music.example.com"]))
-        #expect(try approved.url(path: ["Items", "album", "Images", "Primary"], query: []).host() == "music.example.com")
+        #expect(
+            try approved.url(path: ["Items", "album", "Images", "Primary"], query: []).host() == "music.example.com")
         #expect(UserImage(connection: approved).url(userId: "listener", tag: "tag") != nil)
     }
 
@@ -101,7 +104,8 @@ struct TransportSecurityPolicyTests {
         let middleware = JellyfinAuthenticationMiddleware(connection: connection())
         let request = HTTPRequest(method: .get, scheme: nil, authority: nil, path: "/allstarr/v1/mixes")
         await #expect(throws: TransportSecurityError.insecureHTTP(host: "music.example.com")) {
-            try await middleware.intercept(request, body: nil, baseURL: connection().baseURL, operationID: "test") { request, _, _ in
+            try await middleware.intercept(request, body: nil, baseURL: connection().baseURL, operationID: "test") {
+                request, _, _ in
                 await recorder.record(request.headerFields[.authorization])
                 return (HTTPResponse(status: .ok), nil)
             }
@@ -128,11 +132,20 @@ struct TransportSecurityPolicyTests {
         let secure = URLRequest(url: try #require(URL(string: "https://other.example.com/sign-in")))
         let other = URLRequest(url: try #require(URL(string: "http://other.example.com/sign-in")))
         let required = TransportSecurityRedirectDelegate(policy: TransportSecurityPolicy())
-        #expect(await required.urlSession(session, task: task, willPerformHTTPRedirection: redirect, newRequest: unapproved) == nil)
-        #expect(await required.urlSession(session, task: task, willPerformHTTPRedirection: redirect, newRequest: secure) == secure)
-        let approved = TransportSecurityRedirectDelegate(policy: TransportSecurityPolicy(approvedInsecureHTTPHosts: ["music.example.com"]))
-        #expect(await approved.urlSession(session, task: task, willPerformHTTPRedirection: redirect, newRequest: unapproved) == unapproved)
-        #expect(await approved.urlSession(session, task: task, willPerformHTTPRedirection: redirect, newRequest: other) == nil)
+        #expect(
+            await required.urlSession(session, task: task, willPerformHTTPRedirection: redirect, newRequest: unapproved)
+                == nil)
+        #expect(
+            await required.urlSession(session, task: task, willPerformHTTPRedirection: redirect, newRequest: secure)
+                == secure)
+        let approved = TransportSecurityRedirectDelegate(
+            policy: TransportSecurityPolicy(approvedInsecureHTTPHosts: ["music.example.com"]))
+        #expect(
+            await approved.urlSession(session, task: task, willPerformHTTPRedirection: redirect, newRequest: unapproved)
+                == unapproved)
+        #expect(
+            await approved.urlSession(session, task: task, willPerformHTTPRedirection: redirect, newRequest: other)
+                == nil)
     }
 
     private func connection(policy: TransportSecurityPolicy = TransportSecurityPolicy()) -> JellyfinConnection {
@@ -144,11 +157,15 @@ struct TransportSecurityPolicyTests {
 }
 
 struct SecureServerProbeTests {
-    @Test(arguments: ["nas", "nas.local", "10.0.0.1", "172.16.0.1", "192.168.1.20", "169.254.1.2", "127.0.0.1", "[fc00::1]", "[fe80::1]", "[::1]"])
+    @Test(arguments: [
+        "nas", "nas.local", "10.0.0.1", "172.16.0.1", "192.168.1.20", "169.254.1.2", "127.0.0.1", "[fc00::1]",
+        "[fe80::1]", "[::1]",
+    ])
     func localBareHostsKeepHTTPFallbacks(host: String) {
-        #expect(ServerProbe.candidates(for: host).map(\.absoluteString) == [
-            "https://\(host)", "http://\(host)", "http://\(host):8096",
-        ])
+        #expect(
+            ServerProbe.candidates(for: host).map(\.absoluteString) == [
+                "https://\(host)", "http://\(host)", "http://\(host):8096",
+            ])
     }
 
     @Test(arguments: ["music.example.com", "music.example.com:8096", "8.8.8.8", "[2001:4860:4860::8888]"])
@@ -157,9 +174,10 @@ struct SecureServerProbeTests {
     }
 
     @Test func localDefaultPortPrecedesTheMountPath() {
-        #expect(ServerProbe.candidates(for: "nas.local/jellyfin").map(\.absoluteString) == [
-            "https://nas.local/jellyfin", "http://nas.local/jellyfin", "http://nas.local:8096/jellyfin",
-        ])
+        #expect(
+            ServerProbe.candidates(for: "nas.local/jellyfin").map(\.absoluteString) == [
+                "https://nas.local/jellyfin", "http://nas.local/jellyfin", "http://nas.local:8096/jellyfin",
+            ])
     }
 
     @Test func explicitRemoteHTTPIsAvailableOnlyWithConsentAtProbeTime() async throws {
@@ -167,8 +185,10 @@ struct SecureServerProbeTests {
         let server = ServerTestSession { request in
             await recorder.record(request.value(forHTTPHeaderField: "Authorization"))
             let url = try #require(request.url)
-            return (try #require(HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)),
-                    Data(#"{"Id":"server","ServerName":"Music"}"#.utf8))
+            return (
+                try #require(HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)),
+                Data(#"{"Id":"server","ServerName":"Music"}"#.utf8)
+            )
         }
         defer { withExtendedLifetime(server) {} }
         var components = try #require(URLComponents(url: server.address, resolvingAgainstBaseURL: false))
@@ -181,7 +201,8 @@ struct SecureServerProbeTests {
             try await probe.summary(at: address)
         }
         #expect(await recorder.count == 0)
-        let summary = try await probe.summary(at: address, securityPolicy: TransportSecurityPolicy(approvedInsecureHTTPHosts: [host]))
+        let summary = try await probe.summary(
+            at: address, securityPolicy: TransportSecurityPolicy(approvedInsecureHTTPHosts: [host]))
         #expect(summary.address == address)
         #expect(await recorder.count == 1)
     }
@@ -194,7 +215,10 @@ struct AccountHTTPConsentTests {
         let server = ServerTestSession { request in
             await recorder.record(request.value(forHTTPHeaderField: "Authorization"))
             let url = try #require(request.url)
-            return (try #require(HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)), Data("[]".utf8))
+            return (
+                try #require(HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)),
+                Data("[]".utf8)
+            )
         }
         defer { withExtendedLifetime(server) {} }
         let identity = ClientIdentity(version: "1", deviceName: "Tests", deviceId: "device")
@@ -224,7 +248,8 @@ struct AccountHTTPConsentTests {
         let server = ServerTestSession { request in
             let url = try #require(request.url)
             let isProbe = url.path(percentEncoded: false) == "/System/Info/Public"
-            let response = try #require(HTTPURLResponse(url: url, statusCode: isProbe ? 200 : 404, httpVersion: nil, headerFields: nil))
+            let response = try #require(
+                HTTPURLResponse(url: url, statusCode: isProbe ? 200 : 404, httpVersion: nil, headerFields: nil))
             return (response, isProbe ? Data(#"{"Id":"server","ServerName":"Music"}"#.utf8) : Data())
         }
         defer { withExtendedLifetime(server) {} }
@@ -244,7 +269,8 @@ struct AccountHTTPConsentTests {
         let address = try #require(components.url)
         let host = try #require(TransportSecurityPolicy.host(for: address))
         let summary = ServerSummary(id: "server", name: "Music", version: nil, address: address)
-        let result = SignInResult(serverId: "server", userId: "listener", userName: "Listener", accessToken: "test-token")
+        let result = SignInResult(
+            serverId: "server", userId: "listener", userName: "Listener", accessToken: "test-token")
         await #expect(throws: TransportSecurityError.insecureHTTP(host: host)) {
             try await first.addAccount(server: summary, result: result)
         }

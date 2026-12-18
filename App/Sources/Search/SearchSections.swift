@@ -1,6 +1,6 @@
 import Foundation
-import SongbirdModels
 import ServerKit
+import SongbirdModels
 
 /// All and the category tabs use the same canonical category results. The global ranked list can be
 /// truncated independently, so it is only a fallback when the server omitted a category's order.
@@ -8,9 +8,13 @@ func searchDisplayHits(results: SearchResults?, sections: RankedSearchSections?)
     let merged = results?.merged ?? []
     guard let sections else { return merged }
     let songs = sections.songs.isEmpty ? merged.filter { if case .song = $0 { true } else { false } } : sections.songs
-    let albums = sections.albums.isEmpty ? merged.filter { if case .album = $0 { true } else { false } } : sections.albums
-    let artists = sections.artists.isEmpty ? merged.filter { if case .artist = $0 { true } else { false } } : sections.artists
-    let playlists = sections.playlists.isEmpty ? merged.filter { if case .playlist = $0 { true } else { false } } : sections.playlists
+    let albums =
+        sections.albums.isEmpty ? merged.filter { if case .album = $0 { true } else { false } } : sections.albums
+    let artists =
+        sections.artists.isEmpty ? merged.filter { if case .artist = $0 { true } else { false } } : sections.artists
+    let playlists =
+        sections.playlists.isEmpty
+        ? merged.filter { if case .playlist = $0 { true } else { false } } : sections.playlists
     var seen: Set<String> = []
     return (songs + albums + artists + playlists).filter { seen.insert($0.id).inserted }
 }
@@ -32,9 +36,12 @@ func searchTopResult(query: String, proposed: SearchHit?, hits: [SearchHit]) -> 
 func searchIsLink(_ query: String) -> Bool {
     let text = query.trimmingCharacters(in: .whitespacesAndNewlines)
     guard !text.contains(where: \.isWhitespace), let url = URL(string: text),
-          url.scheme == "https" || url.scheme == "http", let host = url.host()?.lowercased() else { return false }
-    let services = ["spotify.com", "spotify.link", "music.apple.com", "deezer.com", "deezer.page.link", "tidal.com",
-                    "qobuz.com", "music.youtube.com", "youtube.com", "youtu.be"]
+        url.scheme == "https" || url.scheme == "http", let host = url.host()?.lowercased()
+    else { return false }
+    let services = [
+        "spotify.com", "spotify.link", "music.apple.com", "deezer.com", "deezer.page.link", "tidal.com",
+        "qobuz.com", "music.youtube.com", "youtube.com", "youtu.be",
+    ]
     return services.contains { host == $0 || host.hasSuffix("." + $0) }
 }
 
@@ -49,12 +56,13 @@ func searchIsSureMatch(_ hit: SearchHit, for query: String) -> Bool {
     let telling = typed.filter { !joining.contains($0) }
     let words = telling.isEmpty ? typed : telling
     guard !words.isEmpty else { return true }
-    let names: [String] = switch hit {
-    case .song(let song): [song.track.title, song.track.artist, song.track.album ?? ""]
-    case .album(let album): [album.title, album.artist]
-    case .artist(let artist): [artist.name]
-    case .playlist(let playlist): [playlist.name]
-    }
+    let names: [String] =
+        switch hit {
+        case .song(let song): [song.track.title, song.track.artist, song.track.album ?? ""]
+        case .album(let album): [album.title, album.artist]
+        case .artist(let artist): [artist.name]
+        case .playlist(let playlist): [playlist.name]
+        }
     let named = names.flatMap(searchWords)
     // A name written with signs, "AC/DC" typed as "acdc", matches as one run of letters.
     let run = named.joined()
@@ -92,7 +100,8 @@ func searchLead(query: String, top: SearchHit?, lyrics: [LyricSearchHit], awaits
         return .result(top)
     }
     if let line {
-        let isSameSong = line.itemId == song.id
+        let isSameSong =
+            line.itemId == song.id
             || LyricSearchLine.songKey(title: searchBaseTitle(line.title), artist: line.artist)
                 == LyricSearchLine.songKey(title: searchBaseTitle(song.track.title), artist: song.track.artist)
         return isSameSong ? .result(top) : .lyric(line)
@@ -144,12 +153,14 @@ private func searchWords(_ text: String) -> [String] {
         }
         previous = character
     }
-    return spelled.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: Locale(identifier: "en_US_POSIX"))
-        .replacingOccurrences(of: "\u{2019}", with: "")
-        .replacingOccurrences(of: "\u{2018}", with: "")
-        .replacingOccurrences(of: "'", with: "")
-        .split(whereSeparator: { !$0.isLetter && !$0.isNumber })
-        .map(String.init)
+    return spelled.folding(
+        options: [.caseInsensitive, .diacriticInsensitive], locale: Locale(identifier: "en_US_POSIX")
+    )
+    .replacingOccurrences(of: "\u{2019}", with: "")
+    .replacingOccurrences(of: "\u{2018}", with: "")
+    .replacingOccurrences(of: "'", with: "")
+    .split(whereSeparator: { !$0.isLetter && !$0.isNumber })
+    .map(String.init)
 }
 
 private func searchTitleKey(_ text: String) -> String {

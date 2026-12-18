@@ -28,12 +28,12 @@ public struct TintedButtonStyle: ButtonStyle {
     }
 }
 
-public extension ButtonStyle where Self == PrimaryButtonStyle {
-    static var songbirdPrimary: PrimaryButtonStyle { PrimaryButtonStyle() }
+extension ButtonStyle where Self == PrimaryButtonStyle {
+    public static var songbirdPrimary: PrimaryButtonStyle { PrimaryButtonStyle() }
 }
 
-public extension ButtonStyle where Self == TintedButtonStyle {
-    static var songbirdTinted: TintedButtonStyle { TintedButtonStyle() }
+extension ButtonStyle where Self == TintedButtonStyle {
+    public static var songbirdTinted: TintedButtonStyle { TintedButtonStyle() }
 }
 
 /// A round profile image, falling back to an initial while loading or when no image is available.

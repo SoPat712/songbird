@@ -1,6 +1,7 @@
-import SongbirdModels
 import DesignSystem
+import SongbirdModels
 import SwiftUI
+
 #if DEBUG
 import Persistence
 import ServerKit
@@ -68,8 +69,10 @@ struct SongRowLabel: View {
 
     @ViewBuilder
     private var cover: some View {
-        let image = ArtworkImage(url: song.track.artworkURL, item: song.track.coverItem, cornerRadius: SongbirdRadius.coverRow)
-            .frame(width: 44, height: 44)
+        let image = ArtworkImage(
+            url: song.track.artworkURL, item: song.track.coverItem, cornerRadius: SongbirdRadius.coverRow
+        )
+        .frame(width: 44, height: 44)
         if dimsWhenUnavailable {
             image.offlineSongCover(song.id)
         } else {
@@ -128,7 +131,13 @@ struct LibrarySongRow: View {
         .buttonStyle(.plain)
         .hoverEffect(.highlight, isEnabled: usesTabletLayout)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel([MediaTitleFormatting.song(song.track.title), song.isExplicit == true ? String(localized: "Explicit") : nil, subtitle, AlbumFormatting.trackDuration(song.track.duration)].compactMap { $0 }.joined(separator: ", "))
+        .accessibilityLabel(
+            [
+                MediaTitleFormatting.song(song.track.title),
+                song.isExplicit == true ? String(localized: "Explicit") : nil, subtitle,
+                AlbumFormatting.trackDuration(song.track.duration),
+            ].compactMap { $0 }.joined(separator: ", ")
+        )
         .accessibilityHint("Play song")
     }
 }

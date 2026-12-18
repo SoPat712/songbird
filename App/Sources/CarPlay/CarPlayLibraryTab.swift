@@ -1,8 +1,8 @@
-import SongbirdModels
 import CarPlay
 import CarPlayContent
 import Player
 import ServerKit
+import SongbirdModels
 import UIKit
 
 /// Library: Playlists, Albums, Artists, Songs and Downloaded, each in the phone's saved order. Offline it
@@ -56,7 +56,8 @@ final class CarPlayLibraryTab: CarPlayTabContent {
         list.showEmpty(.loading)
         downloadsObservation = CarPlayObservation({
             let downloads = DownloadManager.shared
-            return DownloadsKey(revision: downloads.downloadedItemsRevision, collections: downloads.collections.map(\.id))
+            return DownloadsKey(
+                revision: downloads.downloadedItemsRevision, collections: downloads.collections.map(\.id))
         }) { [weak self] _ in
             guard let self else { return }
             let id = UUID()
@@ -146,7 +147,8 @@ final class CarPlayLibraryTab: CarPlayTabContent {
         guard let context, let library = context.library else { return done() }
         let source = context.source
         Task {
-            let cached = await ScreenResponseCache.load([PlaylistSummary].self, accountID: source.accountID, key: "playlists")
+            let cached = await ScreenResponseCache.load(
+                [PlaylistSummary].self, accountID: source.accountID, key: "playlists")
             var playlists = cached
             if playlists == nil { playlists = try? await library.playlists() }
             guard source == context.source else { return done() }

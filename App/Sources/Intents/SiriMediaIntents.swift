@@ -10,7 +10,8 @@ import ServerKit
 final class SiriPlayMediaHandler: NSObject, INPlayMediaIntentHandling {
     func resolveMediaItems(for intent: INPlayMediaIntent) async -> [INPlayMediaMediaItemResolutionResult] {
         if intent.mediaSearch?.reference != .currentlyPlaying,
-           let known = SiriIntentMedia.resolvedItems(intent.mediaItems, allowingCollections: true) {
+            let known = SiriIntentMedia.resolvedItems(intent.mediaItems, allowingCollections: true)
+        {
             return INPlayMediaMediaItemResolutionResult.successes(with: known)
         }
         guard let query = SiriIntentMedia.query(intent.mediaSearch) else {
@@ -32,19 +33,22 @@ final class SiriPlayMediaHandler: NSObject, INPlayMediaIntentHandling {
     @MainActor
     static func play(_ request: SiriPlayRequest) async -> INPlayMediaIntentResponse {
         let result = await SiriMediaLibrary.shared.play(request)
-        let code: INPlayMediaIntentResponseCode = switch result {
-        case .success: .success
-        case .failure(.signedOut): .failureRequiringAppLaunch
-        case .failure(.unsupported): .failureUnknownMediaType
-        case .failure(.notFound), .failure(.unavailable): .failure
-        }
+        let code: INPlayMediaIntentResponseCode =
+            switch result {
+            case .success: .success
+            case .failure(.signedOut): .failureRequiringAppLaunch
+            case .failure(.unsupported): .failureUnknownMediaType
+            case .failure(.notFound), .failure(.unavailable): .failure
+            }
         return INPlayMediaIntentResponse(code: code, userActivity: nil)
     }
 }
 
 /// "I like this song", "I don't like this", "Love <song>".
 final class SiriMediaAffinityHandler: NSObject, INUpdateMediaAffinityIntentHandling {
-    func resolveMediaItems(for intent: INUpdateMediaAffinityIntent) async -> [INUpdateMediaAffinityMediaItemResolutionResult] {
+    func resolveMediaItems(
+        for intent: INUpdateMediaAffinityIntent
+    ) async -> [INUpdateMediaAffinityMediaItemResolutionResult] {
         if let known = SiriIntentMedia.resolvedItems(intent.mediaItems) {
             return INUpdateMediaAffinityMediaItemResolutionResult.successes(with: known)
         }
@@ -66,11 +70,12 @@ final class SiriMediaAffinityHandler: NSObject, INUpdateMediaAffinityIntentHandl
     func handle(intent: INUpdateMediaAffinityIntent) async -> INUpdateMediaAffinityIntentResponse {
         let song = intent.mediaItems?.first.flatMap { SiriMediaIdentifier($0.identifier) }
         let result = await SiriMediaLibrary.shared.setAffinity(liked: intent.affinityType != .dislike, song: song)
-        let code: INUpdateMediaAffinityIntentResponseCode = switch result {
-        case .success: .success
-        case .failure(.signedOut): .failureRequiringAppLaunch
-        case .failure: .failure
-        }
+        let code: INUpdateMediaAffinityIntentResponseCode =
+            switch result {
+            case .success: .success
+            case .failure(.signedOut): .failureRequiringAppLaunch
+            case .failure: .failure
+            }
         return INUpdateMediaAffinityIntentResponse(code: code, userActivity: nil)
     }
 }
@@ -94,7 +99,9 @@ final class SiriAddMediaHandler: NSObject, INAddMediaIntentHandling {
 
     func resolveMediaDestination(for intent: INAddMediaIntent) async -> INAddMediaMediaDestinationResolutionResult {
         typealias Resolution = INAddMediaMediaDestinationResolutionResult
-        guard let destination = intent.mediaDestination else { return Resolution(mediaDestinationResolutionResult: .needsValue()) }
+        guard let destination = intent.mediaDestination else {
+            return Resolution(mediaDestinationResolutionResult: .needsValue())
+        }
         // Only playlists: Songbird's library is the server's, and saving a song is "I like this".
         guard case .playlist(let name) = destination else {
             return Resolution(mediaDestinationResolutionResult: .unsupported())
@@ -103,7 +110,8 @@ final class SiriAddMediaHandler: NSObject, INAddMediaIntentHandling {
         case .success(.one(let playlist)):
             return Resolution(mediaDestinationResolutionResult: .success(with: .playlist(playlist.name)))
         case .success(.several(let playlists)):
-            return Resolution(mediaDestinationResolutionResult: .disambiguation(with: playlists.map { .playlist($0.name) }))
+            return Resolution(
+                mediaDestinationResolutionResult: .disambiguation(with: playlists.map { .playlist($0.name) }))
         case .success(.missing), .failure(.notFound):
             return .unsupported(forReason: .playlistNameNotFound)
         case .failure:
@@ -117,11 +125,12 @@ final class SiriAddMediaHandler: NSObject, INAddMediaIntentHandling {
         }
         let song = intent.mediaItems?.first.flatMap { SiriMediaIdentifier($0.identifier) }
         let result = await SiriMediaLibrary.shared.add(song: song, toPlaylistNamed: name)
-        let code: INAddMediaIntentResponseCode = switch result {
-        case .success: .success
-        case .failure(.signedOut): .failureRequiringAppLaunch
-        case .failure: .failure
-        }
+        let code: INAddMediaIntentResponseCode =
+            switch result {
+            case .success: .success
+            case .failure(.signedOut): .failureRequiringAppLaunch
+            case .failure: .failure
+            }
         return INAddMediaIntentResponse(code: code, userActivity: nil)
     }
 }
@@ -141,9 +150,12 @@ enum SiriIntentMedia {
 
     /// Items resolved earlier, passed back by Siri; nil when any isn't one of Songbird's.
     static func resolvedItems(_ items: [INMediaItem]?, allowingCollections: Bool = false) -> [INMediaItem]? {
-        guard let items, !items.isEmpty, items.allSatisfy({
-            allowingCollections ? SiriPlayIdentifier($0.identifier) != nil : SiriMediaIdentifier($0.identifier) != nil
-        }) else { return nil }
+        guard let items, !items.isEmpty,
+            items.allSatisfy({
+                allowingCollections
+                    ? SiriPlayIdentifier($0.identifier) != nil : SiriMediaIdentifier($0.identifier) != nil
+            })
+        else { return nil }
         return items
     }
 
@@ -185,23 +197,24 @@ enum SiriIntentMedia {
     }
 }
 
-private extension SiriMediaItem {
-    var mediaItem: INMediaItem {
-        let type: INMediaItemType = switch identifier {
-        case .yourMusic, .media(.library): .music
-        case .favorites, .media(.playlist): .playlist
-        case .media(.song), .media(.resume): .song
-        case .media(.album): .album
-        case .media(.artist): .artist
-        case .media(.genre): .genre
-        }
+extension SiriMediaItem {
+    fileprivate var mediaItem: INMediaItem {
+        let type: INMediaItemType =
+            switch identifier {
+            case .yourMusic, .media(.library): .music
+            case .favorites, .media(.playlist): .playlist
+            case .media(.song), .media(.resume): .song
+            case .media(.album): .album
+            case .media(.artist): .artist
+            case .media(.genre): .genre
+            }
         return INMediaItem(identifier: identifier.rawValue, title: title, type: type, artwork: nil, artist: artist)
     }
 }
 
 // Nothing found is a plain "unsupported", which each intent's own result type wraps.
-private extension SiriMediaFailure {
-    var playResolution: INPlayMediaMediaItemResolutionResult {
+extension SiriMediaFailure {
+    fileprivate var playResolution: INPlayMediaMediaItemResolutionResult {
         switch self {
         case .signedOut: .unsupported(forReason: .loginRequired)
         case .unavailable: .unsupported(forReason: .serviceUnavailable)
@@ -210,7 +223,7 @@ private extension SiriMediaFailure {
         }
     }
 
-    var affinityResolution: INUpdateMediaAffinityMediaItemResolutionResult {
+    fileprivate var affinityResolution: INUpdateMediaAffinityMediaItemResolutionResult {
         switch self {
         case .signedOut: .unsupported(forReason: .loginRequired)
         case .unavailable: .unsupported(forReason: .serviceUnavailable)
@@ -219,7 +232,7 @@ private extension SiriMediaFailure {
         }
     }
 
-    var addResolution: INAddMediaMediaItemResolutionResult {
+    fileprivate var addResolution: INAddMediaMediaItemResolutionResult {
         switch self {
         case .signedOut: .unsupported(forReason: .loginRequired)
         case .unavailable: .unsupported(forReason: .serviceUnavailable)

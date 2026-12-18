@@ -1,5 +1,5 @@
-import SongbirdModels
 import Foundation
+import SongbirdModels
 
 /// Incremental SSE framing; byte buffering preserves UTF-8 scalars split across network chunks.
 ///
@@ -34,7 +34,7 @@ struct AllstarrEventParser: Sendable {
         data.flatMap { frames($0) }.map { output in
             switch output {
             case .ready, .resync: .resync
-            case let .event(event): event
+            case .event(let event): event
             }
         }
     }
@@ -122,11 +122,18 @@ struct AllstarrEventParser: Sendable {
         /// Every id the event's song is known by, the one it was reported with first.
         var songIDs: [String] {
             var seen: Set<String> = []
-            return ([itemId, trackId, track?.libraryItemId, track?.id].compactMap { $0 } + (aliases ?? []) + (track?.aliases ?? []))
+            return
+                ([itemId, trackId, track?.libraryItemId, track?.id].compactMap { $0 } + (aliases ?? [])
+                + (track?.aliases ?? []))
                 .filter { !$0.isEmpty && seen.insert($0).inserted }
         }
 
-        var libraryRow: Row { row ?? Row(id: id, itemId: itemId, state: state, progress: progress, libraryItemId: libraryItemId, reason: reason) }
+        var libraryRow: Row {
+            row
+                ?? Row(
+                    id: id, itemId: itemId, state: state, progress: progress, libraryItemId: libraryItemId,
+                    reason: reason)
+        }
     }
 
     private struct Track: Decodable {
@@ -212,7 +219,8 @@ struct AllstarrEventParser: Sendable {
         case "track.updated":
             // Other changes to a song arrive with their own events; this one is read for its loudness alone.
             guard value.changed?.contains("loudness") == true,
-                  let gain = value.track?.trackGainDb ?? value.trackGainDb, gain.isFinite else { return [] }
+                let gain = value.track?.trackGainDb ?? value.trackGainDb, gain.isFinite
+            else { return [] }
             return value.songIDs.map { .event(.trackLoudnessUpdated(itemId: $0, trackGain: gain)) }
         default:
             return single(name: name, value: value).map { [.event($0)] } ?? []
@@ -233,7 +241,8 @@ struct AllstarrEventParser: Sendable {
             // A state a newer allstarr added is left out rather than guessed at; the next list load has it.
             let row = value.libraryRow
             guard let id = row.id?.value, let itemId = row.itemId, let raw = row.state,
-                  let state = AllstarrLibraryState.State(serverValue: raw) else { return nil }
+                let state = AllstarrLibraryState.State(serverValue: raw)
+            else { return nil }
             return .libraryAdditionUpdated(
                 id: id, itemId: itemId, state: state, progress: row.progress,
                 libraryItemId: row.libraryItemId, reason: row.reason?.value, steps: row.steps
@@ -241,7 +250,8 @@ struct AllstarrEventParser: Sendable {
         case "libraryRequest.updated", "library.request.updated":
             let row = value.libraryRow
             guard let id = row.id?.value, let itemId = row.itemId, let raw = row.state,
-                  let state = AllstarrLibraryState.State(serverValue: raw) else { return nil }
+                let state = AllstarrLibraryState.State(serverValue: raw)
+            else { return nil }
             return .libraryRequestUpdated(id: id, itemId: itemId, state: state)
         default: return nil
         }

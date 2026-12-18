@@ -1,8 +1,9 @@
 import Foundation
 import HTTPTypes
 import OpenAPIRuntime
-@testable import ServerKit
 import Testing
+
+@testable import ServerKit
 
 struct ServiceFailureTests {
     /// A 5xx for a service's item is the service's own source failing, passed through by the server. The same

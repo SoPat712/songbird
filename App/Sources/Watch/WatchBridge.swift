@@ -1,10 +1,10 @@
-import SongbirdModels
 import Foundation
 import LyricsKit
 import Observation
 import PlaybackEngine
 import Player
 import ServerKit
+import SongbirdModels
 import WatchLink
 
 /// Keeps the Watch app in step with the iPhone's player and answers its requests with the app's own loaders and
@@ -50,7 +50,9 @@ final class WatchBridge {
         let revision: String
     }
 
-    init(accounts: AccountManager, player: PlayerController, pins: PinnedPlaylists, connection: WatchConnection = .shared) {
+    init(
+        accounts: AccountManager, player: PlayerController, pins: PinnedPlaylists, connection: WatchConnection = .shared
+    ) {
         self.accounts = accounts
         self.player = player
         self.connection = connection
@@ -61,7 +63,9 @@ final class WatchBridge {
 
     /// Lets the bridge follow the lyrics and song facts the phone's screens already load, instead of its own.
     func share(lyrics: NowPlayingLyricsLoader, subsonicLyrics: SubsonicLyricsLoader? = nil, facts: ItemFactsStore) {
-        guard sharedLyrics !== lyrics || sharedSubsonicLyrics !== subsonicLyrics || sharedFacts !== facts else { return }
+        guard sharedLyrics !== lyrics || sharedSubsonicLyrics !== subsonicLyrics || sharedFacts !== facts else {
+            return
+        }
         sharedLyrics = lyrics
         sharedSubsonicLyrics = subsonicLyrics
         sharedFacts = facts
@@ -143,7 +147,8 @@ final class WatchBridge {
         let facts = sharedFacts
         Task { [weak self] in
             do {
-                try await SongFavorites.setFavorite(saved, for: track, source: source, accounts: accounts, factsStore: facts)
+                try await SongFavorites.setFavorite(
+                    saved, for: track, source: source, accounts: accounts, factsStore: facts)
                 self?.savedSongs[songID] = saved
             } catch {
                 // The state goes back to the stored answer, and the Watch's heart with it.
@@ -156,7 +161,8 @@ final class WatchBridge {
     }
 
     /// Plays an album or playlist the way their pages on the phone do, paging long playlists in afterwards.
-    private func play(_ collection: WatchCollection, index: Int?, songID: String?, shuffle: Bool) async -> WatchFailure? {
+    private func play(_ collection: WatchCollection, index: Int?, songID: String?, shuffle: Bool) async -> WatchFailure?
+    {
         let runtime = SongbirdIntentRuntime.shared
         guard let accountID = accounts.currentAccountId else { return .signedOut }
         // Offline the songs on this iPhone play, as from the phone's pages; the server isn't asked.
@@ -194,7 +200,9 @@ final class WatchBridge {
                     guard isCurrent() else { return .unavailable }
                 }
                 let ids = page.entries.map(\.song.id)
-                if let local = WatchCommand.startIndex(start - pageStart, songID: songID, in: ids) { start = pageStart + local }
+                if let local = WatchCommand.startIndex(start - pageStart, songID: songID, in: ids) {
+                    start = pageStart + local
+                }
                 guard page.entries.indices.contains(start - pageStart) else { return .notFound }
                 player.play(
                     page.entries.map(\.song.track), startingAt: start - pageStart, context: context,
@@ -227,7 +235,8 @@ final class WatchBridge {
             tracks = here.album(id: collection.id, accountID: accountID)?.tracks.map(\.track) ?? []
             context = QueueContext(kind: .album, id: collection.id, title: collection.title)
         case .playlist:
-            tracks = here.playlist(id: collection.id, summary: nil, accountID: accountID)?.entries.map(\.song.track) ?? []
+            tracks =
+                here.playlist(id: collection.id, summary: nil, accountID: accountID)?.entries.map(\.song.track) ?? []
             context = QueueContext(kind: .playlist, id: collection.id, title: collection.title)
         case .artist:
             return .invalid
@@ -291,7 +300,8 @@ final class WatchBridge {
 
     static func song(_ track: PlayableTrack, duration: TimeInterval? = nil) -> WatchSong {
         WatchSong(
-            id: track.id, title: MediaTitleFormatting.song(track.title), artist: MediaTitleFormatting.artist(track.artist),
+            id: track.id, title: MediaTitleFormatting.song(track.title),
+            artist: MediaTitleFormatting.artist(track.artist),
             album: track.album, artwork: track.artworkURL?.absoluteString, duration: duration ?? track.duration
         )
     }
@@ -403,7 +413,8 @@ final class WatchBridge {
     private func lyricsChanged() {
         defer { schedulePublish() }
         guard let track = player.currentTrack, case .showing(let lyrics, _)? = currentLyricsState(),
-              exported?.songID != track.id || exported?.source != lyrics else { return }
+            exported?.songID != track.id || exported?.source != lyrics
+        else { return }
         exportTask?.cancel()
         let songID = track.id
         exportTask = Task { [weak self] in
@@ -438,7 +449,8 @@ final class WatchBridge {
             }
         }
         if isSaved(track.id) == nil, savedLookup == nil, !OfflinePages.isOffline(accounts: accounts),
-           let connection = accounts.currentMusicConnection {
+            let connection = accounts.currentMusicConnection
+        {
             savedLookup = Task { [weak self] in
                 let detail = try? await connection.musicLibrary.songDetail(id: track.id)
                 guard let self, !Task.isCancelled else { return }
@@ -459,18 +471,19 @@ final class WatchBridge {
         }
         let downloads = DownloadManager.shared
         let usesCurrentDownloads = downloads.accountId == accounts.currentAccountId
-        loader.update(NowPlayingLyricsRequest(
-            itemId: track.id,
-            source: ItemFactsConnectionID(
-                accountId: accounts.currentAccountId, connection: accounts.currentConnection,
-                capabilities: accounts.currentCapabilities
-            ),
-            allstarrRich: accounts.currentCapabilities?.supports(.lyricsRich) == true,
-            selection: sharedFacts?.lyricsSources(for: track.id)?.chosen,
-            generation: sharedFacts?.generation,
-            isOffline: usesCurrentDownloads && downloads.isOffline,
-            isDownloaded: usesCurrentDownloads && downloads.isDownloaded(track.id)
-        ), connection: accounts.currentConnection)
+        loader.update(
+            NowPlayingLyricsRequest(
+                itemId: track.id,
+                source: ItemFactsConnectionID(
+                    accountId: accounts.currentAccountId, connection: accounts.currentConnection,
+                    capabilities: accounts.currentCapabilities
+                ),
+                allstarrRich: accounts.currentCapabilities?.supports(.lyricsRich) == true,
+                selection: sharedFacts?.lyricsSources(for: track.id)?.chosen,
+                generation: sharedFacts?.generation,
+                isOffline: usesCurrentDownloads && downloads.isOffline,
+                isDownloaded: usesCurrentDownloads && downloads.isDownloaded(track.id)
+            ), connection: accounts.currentConnection)
     }
 
     /// While the Watch app is open during playback, a state every half minute catches drift no event reports
@@ -533,7 +546,8 @@ private struct QueueKey: Equatable {
 
     init(queue: PlayQueue) {
         var upcoming: [UUID] = []
-        for section in [queue.playingNext, queue.continuePlaying, queue.autoplay] where upcoming.count < WatchLink.upNextLimit {
+        for section in [queue.playingNext, queue.continuePlaying, queue.autoplay]
+        where upcoming.count < WatchLink.upNextLimit {
             upcoming += section.prefix(WatchLink.upNextLimit - upcoming.count).map(\.id)
         }
         self.upcoming = upcoming
@@ -574,7 +588,9 @@ final class ObservedValue<Value: Equatable & Sendable> {
         _ changed: @escaping @MainActor @Sendable (Value?, Value) -> Void
     ) {
         guard generation == self.generation else { return }
-        let next = withObservationTracking { read() } onChange: { [weak self] in
+        let next = withObservationTracking {
+            read()
+        } onChange: { [weak self] in
             Task { @MainActor [weak self] in self?.follow(generation, read, changed) }
         }
         if let value, value == next { return }

@@ -17,18 +17,19 @@ public struct AllstarrLyricsTranslation: Decodable, Equatable, Sendable {
     }
 }
 
-public extension AllstarrService {
+extension AllstarrService {
     /// Asks the server to translate lyrics into a BCP-47 language, or returns nil when unsupported.
     /// Throws `AllstarrServiceError.notFound` when lyrics are absent or translation is turned off.
-    func lyricsTranslation(
+    public func lyricsTranslation(
         trackId: String, to language: String, session: URLSession = .api
     ) async throws -> AllstarrLyricsTranslation? {
         guard supports(.lyricsTranslation) else { return nil }
         try Task.checkCancellation()
-        var request = URLRequest(url: try connection.url(
-            path: ["allstarr", "v1", "tracks", trackId, "lyrics", "translation"],
-            query: [URLQueryItem(name: "to", value: language)]
-        ))
+        var request = URLRequest(
+            url: try connection.url(
+                path: ["allstarr", "v1", "tracks", trackId, "lyrics", "translation"],
+                query: [URLQueryItem(name: "to", value: language)]
+            ))
         request.timeoutInterval = 15
         for (name, value) in connection.headers { request.setValue(value, forHTTPHeaderField: name) }
         request.setValue("application/json", forHTTPHeaderField: "Accept")

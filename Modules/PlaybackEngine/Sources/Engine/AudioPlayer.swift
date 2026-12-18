@@ -1,8 +1,8 @@
-import SongbirdModels
 import AVFAudio
 import CoreML
 import Foundation
 import Observation
+import SongbirdModels
 
 /// Owns playback, preloading and the Core Audio graph. All controls and callbacks use the main actor.
 @MainActor
@@ -182,7 +182,9 @@ public final class AudioPlayer {
         engineOperations = operations
         let karaokePlayback = KaraokePlayback()
         self.karaokePlayback = karaokePlayback
-        makeGraph = { try AudioGraph(rendering: $0, nodeExecutor: operations, includesStems: karaokePlayback.isConfigured) }
+        makeGraph = {
+            try AudioGraph(rendering: $0, nodeExecutor: operations, includesStems: karaokePlayback.isConfigured)
+        }
         karaokePlayback.onReady = { [weak self] in
             self?.feedKaraoke()
             self?.service()
@@ -197,7 +199,8 @@ public final class AudioPlayer {
 
     /// Supplies a compiled model URL, and optionally a vocals-only model run beside it; loading begins when karaoke
     /// is enabled or explicitly warmed.
-    public func setKaraokeModel(at url: URL?, vocalsAt vocalsURL: URL? = nil, computeUnits: MLComputeUnits = .cpuAndGPU) {
+    public func setKaraokeModel(at url: URL?, vocalsAt vocalsURL: URL? = nil, computeUnits: MLComputeUnits = .cpuAndGPU)
+    {
         karaokePlayback.configure(url: url, vocalsURL: vocalsURL, computeUnits: computeUnits)
     }
 
@@ -241,7 +244,9 @@ public final class AudioPlayer {
         service()
         if next?.track == track { return }
         if let next, !next.chunks.isEmpty || transition != nil {
-            logGlitch("next-replaced", "was=\(next.track.id) now=\(track?.id ?? "none") sameSong=\(next.track.id == track?.id)")
+            logGlitch(
+                "next-replaced",
+                "was=\(next.track.id) now=\(track?.id ?? "none") sameSong=\(next.track.id == track?.id)")
         }
         discardPendingTransition(reason: "next-replaced")
         next?.cancel()
@@ -329,8 +334,7 @@ public final class AudioPlayer {
 
     /// Toggles the requested play/pause state, including while buffering.
     public func togglePlayPause() {
-        if playingRequested { pause() }
-        else { play() }
+        if playingRequested { pause() } else { play() }
     }
 
     /// Releases songs and downloads and returns the player to idle.
@@ -374,7 +378,8 @@ public final class AudioPlayer {
         guard anchor.rate == 0 else { return levels }
         // Paused or buffering: the levels fall away, as the tap's do when measuring stops.
         let presence = Float(exp(-max(0, hostTime - anchor.hostTime) / AudioLevels.fadeTime))
-        return AudioLevels(loudness: levels.loudness * presence, bass: levels.bass * presence, pulse: levels.pulse * presence)
+        return AudioLevels(
+            loudness: levels.loudness * presence, bass: levels.bass * presence, pulse: levels.pulse * presence)
     }
 
     /// Taps the heard mix for `levelMeter` while enabled; offline rendering never measures.
@@ -417,7 +422,8 @@ public final class AudioPlayer {
     public func apply(_ settings: PlaybackSettings) {
         service()
         let value = settings.clampedForPlayback
-        let transitionChanged = self.settings.crossfadeSeconds != value.crossfadeSeconds
+        let transitionChanged =
+            self.settings.crossfadeSeconds != value.crossfadeSeconds
             || self.settings.crossfadeInsideAlbums != value.crossfadeInsideAlbums
         self.settings = value
         graph?.apply(equalizer: value.equalizer)
@@ -472,7 +478,7 @@ public final class AudioPlayer {
         guard rendering.isOffline else { throw AudioEngineFailure.offlineOnly }
         let graph = try obtainGraph()
         guard let output = AVAudioPCMBuffer(pcmFormat: graph.format, frameCapacity: max(1, frames)),
-              let channels = output.floatChannelData
+            let channels = output.floatChannelData
         else { throw AudioEngineFailure.allocation }
         output.frameLength = frames
         for channel in 0..<2 { channels[channel].initialize(repeating: 0, count: Int(frames)) }
@@ -515,8 +521,7 @@ public final class AudioPlayer {
     private func obtainGraph() throws -> AudioGraph {
         if let graph { return graph }
         let graph: AudioGraph
-        do { graph = try makeGraph(rendering) }
-        catch { throw AudioSystemError(error) }
+        do { graph = try makeGraph(rendering) } catch { throw AudioSystemError(error) }
         installGraph(graph)
         return graph
     }
@@ -542,7 +547,8 @@ public final class AudioPlayer {
 
     private func resolve(_ song: EngineSong) {
         let gainResolver = resolver as? any AlbumGainResolving
-        let needsAlbumGain = settings.normalization == .album && song.albumGain == nil
+        let needsAlbumGain =
+            settings.normalization == .album && song.albumGain == nil
             && !song.didResolveAlbumGain && song.track.albumId?.isEmpty == false && gainResolver != nil
         guard song.stream == nil || needsAlbumGain, !song.resolving, song.failure == nil else { return }
         song.resolving = true
@@ -554,15 +560,19 @@ public final class AudioPlayer {
         song.resolution = Task { [weak self, weak song] in
             do {
                 let stream: StreamSource
-                if let existingStream { stream = existingStream }
-                else {
+                if let existingStream {
+                    stream = existingStream
+                } else {
                     // The copy on this iPhone goes first, so the song streams.
                     await discarding?.discardLocalCopy(of: track)
                     stream = try await resolver.source(for: track)
                 }
                 let albumGain: Float?
-                if needsAlbumGain { albumGain = try? await gainResolver?.albumGain(for: track) }
-                else { albumGain = nil }
+                if needsAlbumGain {
+                    albumGain = try? await gainResolver?.albumGain(for: track)
+                } else {
+                    albumGain = nil
+                }
                 guard !Task.isCancelled, let song else { return }
                 song.stream = stream
                 if needsAlbumGain {
@@ -648,8 +658,7 @@ public final class AudioPlayer {
         for _ in 0..<8 {
             guard !audioSystemSuspended, let song = current else { return }
             let graph: AudioGraph
-            do { graph = try obtainGraph() }
-            catch {
+            do { graph = try obtainGraph() } catch {
                 reportFailure(of: song, error: error)
                 continue
             }
@@ -685,7 +694,8 @@ public final class AudioPlayer {
                 continue
             }
             if let transition, !transition.began, now < transition.start {
-                let changedEnd = transition.isCrossfade && transition.outgoing.endFrame.map({ $0 != transition.end }) == true
+                let changedEnd =
+                    transition.isCrossfade && transition.outgoing.endFrame.map({ $0 != transition.end }) == true
                 if transition.incoming.failure != nil || changedEnd {
                     discardPendingTransition(reason: changedEnd ? "end-moved" : "next-failed")
                     continue
@@ -766,7 +776,8 @@ public final class AudioPlayer {
             guard offset < chunk.end else { continue }
             if start + offset >= horizon { break }
             let buffer = try engineBufferSlice(
-                chunk.buffer, offset: AVAudioFrameCount(offset - chunk.offset), count: AVAudioFrameCount(chunk.end - offset)
+                chunk.buffer, offset: AVAudioFrameCount(offset - chunk.offset),
+                count: AVAudioFrameCount(chunk.end - offset)
             )
             graph.schedule(buffer, on: song.deck, at: start + offset, feeder: feeder)
             if measuresLevelsAhead {
@@ -779,13 +790,14 @@ public final class AudioPlayer {
 
     private func planTransition(at frame: AVAudioFramePosition) {
         guard transition == nil, outgoing == nil, let graph, let song = current, let next,
-              next.failure == nil, !next.chunks.isEmpty,
-              let end = song.transitionEndFrame(rate: graph.format.sampleRate)
+            next.failure == nil, !next.chunks.isEmpty,
+            let end = song.transitionEndFrame(rate: graph.format.sampleRate)
         else { return }
         let rate = graph.format.sampleRate
         let seconds = settings.crossfadeSeconds
         let sameAlbum = song.track.albumId != nil && song.track.albumId == next.track.albumId
-        let canFade = seconds > 0 && (settings.crossfadeInsideAlbums || !sameAlbum)
+        let canFade =
+            seconds > 0 && (settings.crossfadeInsideAlbums || !sameAlbum)
             && (song.duration ?? 0) >= 2 * seconds && (next.duration ?? 0) >= 2 * seconds
         let fadeFrames = AVAudioFramePosition((seconds * rate).rounded())
         let start = end - fadeFrames
@@ -828,8 +840,9 @@ public final class AudioPlayer {
 
     private func promote(_ song: EngineSong, at frame: AVAudioFramePosition, crossfading: Bool) {
         let previous = current
-        if crossfading { outgoing = previous }
-        else {
+        if crossfading {
+            outgoing = previous
+        } else {
             previous?.cancel()
             outgoing?.cancel()
             outgoing = nil
@@ -876,7 +889,8 @@ public final class AudioPlayer {
     /// for two seconds, it ends as if the stream had: the next song plays, or the queue finishes.
     private func endsStalledSong(_ song: EngineSong) -> Bool {
         guard status == .buffering, playingRequested, outgoing == nil, transition == nil,
-              let length = song.duration, length.isFinite, length > 1, position >= length - 1 else {
+            let length = song.duration, length.isFinite, length > 1, position >= length - 1
+        else {
             if stalledAtEnd?.song === song { stalledAtEnd = nil }
             return false
         }
@@ -949,7 +963,9 @@ public final class AudioPlayer {
     /// Tells the player that `song` ran dry, unless all of it has been handed to the engine: a song that has simply
     /// reached its end is no underrun.
     private func noteUnderrun(of song: EngineSong) {
-        guard onUnderrun != nil, !(song.snapshot.ended && song.scheduledThrough >= song.snapshot.generated) else { return }
+        guard onUnderrun != nil, !(song.snapshot.ended && song.scheduledThrough >= song.snapshot.generated) else {
+            return
+        }
         let track = song.track
         Task { @MainActor [weak self] in self?.onUnderrun?(track) }
     }
@@ -970,7 +986,9 @@ public final class AudioPlayer {
 
     private func logGlitch(_ event: String, _ detail: String) {
         guard !rendering.isOffline else { return }
-        let transition = transition.map { "\($0.isCrossfade ? "crossfade" : "gapless")\($0.began ? "-began" : "-pending")" } ?? "none"
+        let transition =
+            transition.map { "\($0.isCrossfade ? "crossfade" : "gapless")\($0.began ? "-began" : "-pending")" }
+            ?? "none"
         EngineDiagnostics.record(
             event, songID: current?.track.id, position: position,
             "\(detail) duration=\(duration.map { String(format: "%.2f", $0) } ?? "unknown") next=\(next?.track.id ?? "none") "
@@ -988,18 +1006,25 @@ public final class AudioPlayer {
         if duration != song.duration { duration = song.duration }
         let now = song.position(at: graph?.frame ?? 0, rate: graph?.format.sampleRate ?? 44_100)
         // Observers redraw on every write; ~10 updates a second is enough for a progress bar.
-        if now != position, force || rendering.isOffline || abs(now - position) >= 0.1 || status != .playing { position = now }
+        if now != position, force || rendering.isOffline || abs(now - position) >= 0.1 || status != .playing {
+            position = now
+        }
     }
 
     private func updateTimingAnchor(force: Bool = false, rate requestedRate: Double? = nil) {
         let now = PlaybackTimingAnchor.currentHostTime
         // Manual rendering only advances when frames are explicitly requested, never with wall time.
         let rate = requestedRate ?? (status == .playing && graph?.playing == true && !rendering.isOffline ? 1.0 : 0.0)
-        guard force || rate != timingAnchor.rate || timingTimelineID != timingAnchor.timelineID
-                || (rate > 0 && now - timingPublishedAt >= 0.5) || rendering.isOffline else { return }
+        guard
+            force || rate != timingAnchor.rate || timingTimelineID != timingAnchor.timelineID
+                || (rate > 0 && now - timingPublishedAt >= 0.5) || rendering.isOffline
+        else { return }
         let timing = graph?.timing ?? (frame: 0, hostTime: now)
-        let position = audioSystemSuspended ? self.position
-            : current.map { $0.position(at: timing.frame, rate: graph?.format.sampleRate ?? 44_100) } ?? timingAnchor.position
+        let position =
+            audioSystemSuspended
+            ? self.position
+            : current.map { $0.position(at: timing.frame, rate: graph?.format.sampleRate ?? 44_100) }
+                ?? timingAnchor.position
         timingAnchor = PlaybackTimingAnchor(
             position: position, hostTime: rate > 0 ? timing.hostTime : now, rate: rate,
             outputLatency: outputLatency, timelineID: timingTimelineID
@@ -1029,7 +1054,8 @@ public final class AudioPlayer {
         guard let graph, let song = current else { return }
         var volumes: [Float] = [0, 0]
         if let transition, transition.isCrossfade {
-            let progress = min(1, max(0, (frame - Double(transition.start)) / Double(transition.end - transition.start)))
+            let progress = min(
+                1, max(0, (frame - Double(transition.start)) / Double(transition.end - transition.start)))
             let angle = progress * .pi / 2
             volumes[transition.outgoing.deck] = normalization(for: transition.outgoing) * Float(cos(angle))
             volumes[transition.incoming.deck] = normalization(for: transition.incoming) * Float(sin(angle))
@@ -1113,7 +1139,8 @@ public final class AudioPlayer {
     /// play gives that copy up and streams instead, once, without showing an error.
     private func streamsAfterLocalCopyFailed(_ song: EngineSong, error: any Error) -> Bool {
         guard !song.retriedLocalCopy, case .file(let url, _, _)? = song.stream, url.isFileURL,
-              let copies = resolver as? any LocalCopyDiscarding, copies.playsLocalCopy(of: song.track) else { return false }
+            let copies = resolver as? any LocalCopyDiscarding, copies.playsLocalCopy(of: song.track)
+        else { return false }
         let empty = (error as? AudioEngineFailure).map { if case .emptyAudio = $0 { true } else { false } } ?? false
         let replacement = EngineSong(track: song.track, startAt: empty ? song.basePosition : position)
         replacement.albumGain = song.albumGain
@@ -1153,8 +1180,7 @@ public final class AudioPlayer {
             transition.end -= now
             self.transition = transition
         }
-        if stoppingGraph { graph.stop() }
-        else { graph.flush() }
+        if stoppingGraph { graph.stop() } else { graph.flush() }
     }
 
     private func discardPendingTransition(reason: String) {
@@ -1243,7 +1269,10 @@ public final class AudioPlayer {
         let now = ContinuousClock.now
         let song = current
         if let song, song === loadingSong, song.feeder === loadingFeeder, let checked = loadingCheckedAt,
-           checked.duration(to: now) < .milliseconds(500) { return }
+            checked.duration(to: now) < .milliseconds(500)
+        {
+            return
+        }
         loadingCheckedAt = now
         loadingSong = song
         loadingFeeder = song?.feeder
@@ -1266,8 +1295,7 @@ public final class AudioPlayer {
                 // Volume and crossfade ramps need ~20 ms steps; otherwise 6 s of scheduled audio makes 100 ms plenty,
                 // which keeps wakeups (and battery use) low while the phone is locked.
                 let interval: Duration = self?.needsFastTicks == true ? .milliseconds(20) : .milliseconds(100)
-                do { try await Task.sleep(for: interval) }
-                catch { return }
+                do { try await Task.sleep(for: interval) } catch { return }
                 self?.service()
             }
         }
@@ -1277,8 +1305,10 @@ public final class AudioPlayer {
         configurationTask?.cancel()
         let engine = graph.engine
         configurationTask = Task { [weak self, weak graph] in
-            let changes = NotificationCenter.default.notifications(named: .AVAudioEngineConfigurationChange, object: engine)
-                .map { _ in true }
+            let changes = NotificationCenter.default.notifications(
+                named: .AVAudioEngineConfigurationChange, object: engine
+            )
+            .map { _ in true }
             for await _ in changes {
                 guard !Task.isCancelled else { return }
                 guard let self, let graph, self.graph === graph else { continue }
@@ -1294,11 +1324,11 @@ public final class AudioPlayer {
         guard !rendering.isOffline, song.snapshot.generated == 0 else { return }
         let seconds = song.track.id.hasPrefix("ext-") ? 20.0 : 15.0
         openingTask = Task { [weak self, weak song] in
-            do { try await Task.sleep(for: .seconds(seconds)) }
-            catch { return }
+            do { try await Task.sleep(for: .seconds(seconds)) } catch { return }
             guard let self, let song, self.current === song, song.snapshot.generated == 0 else { return }
             StreamDiagnostics.record(
-                songID: song.track.id, route: song.stream.map {
+                songID: song.track.id,
+                route: song.stream.map {
                     if case .file = $0 { return "static" }
                     return "transcode"
                 } ?? "unresolved", event: "failure", bytes: 0, elapsed: seconds, reason: "stall", attempt: 0
@@ -1319,7 +1349,8 @@ public final class AudioPlayer {
             configurationTask = nil
             return
         }
-        let rate = rendering.isOffline ? graph.format.sampleRate : graph.engine.outputNode.outputFormat(forBus: 0).sampleRate
+        let rate =
+            rendering.isOffline ? graph.format.sampleRate : graph.engine.outputNode.outputFormat(forBus: 0).sampleRate
         if rate != graph.format.sampleRate {
             // Activating a route can change its rate during a cold start. Let the pending
             // response produce audio before replacing a feeder that uses the old output rate.

@@ -28,7 +28,8 @@ struct MixStampsTests {
         let feed = mix(id: "feed", section: "yourServices", updatedAt: now, coverURL: cover)
         let stamps = [
             "saved": MixStamps.stamp(saved, now: now),
-            "changed": MixStamps.stamp(mix(id: "changed", updatedAt: now.addingTimeInterval(-86_400), coverURL: cover), now: now),
+            "changed": MixStamps.stamp(
+                mix(id: "changed", updatedAt: now.addingTimeInterval(-86_400), coverURL: cover), now: now),
         ]
         let due = MixStamps.due([saved, changed, fresh, building, feed], stamps: stamps, now: now)
         #expect(due.map(\.id) == ["changed", "fresh"])

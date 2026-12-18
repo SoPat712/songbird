@@ -1,7 +1,7 @@
-import SongbirdModels
 import Foundation
 import Observation
 import ServerKit
+import SongbirdModels
 
 struct ForYouSourceID: Hashable, Sendable {
     let home: HomeSourceID
@@ -51,9 +51,10 @@ private struct ForYouMixSnapshot: Codable, Sendable {
 
     init(_ mixes: [ForYouStoredMix]) {
         self.mixes = mixes.map { $0.summary.snapshot }
-        coverURLs = Dictionary(mixes.compactMap { mix in
-            mix.coverURL.map { (mix.id, $0) }
-        }, uniquingKeysWith: { first, _ in first })
+        coverURLs = Dictionary(
+            mixes.compactMap { mix in
+                mix.coverURL.map { (mix.id, $0) }
+            }, uniquingKeysWith: { first, _ in first })
     }
 
     var restored: [ForYouStoredMix] {
@@ -233,17 +234,19 @@ final class ForYouModel {
         let accountID = source.home.accountID
         // The cache's copies are already shown (`prepare`); these are the ones iOS doesn't purge.
         if includesMixes, source.supportsMixes, !knownSections.contains(.mixes),
-           let saved = await SavedPages.snapshot(
-               ForYouMixSnapshot.self, accountID: accountID, key: "for-you.mixes", store: savedPages
-           ).value {
+            let saved = await SavedPages.snapshot(
+                ForYouMixSnapshot.self, accountID: accountID, key: "for-you.mixes", store: savedPages
+            ).value
+        {
             guard self.source == source, !Task.isCancelled else { return }
             mixes = saved.restored
             knownSections.insert(.mixes)
         }
         if source.supportsReleases, !knownSections.contains(.releases),
-           let saved = await SavedPages.snapshot(
-               ForYouReleaseSnapshot.self, accountID: accountID, key: "for-you.releases", store: savedPages
-           ).value {
+            let saved = await SavedPages.snapshot(
+                ForYouReleaseSnapshot.self, accountID: accountID, key: "for-you.releases", store: savedPages
+            ).value
+        {
             guard self.source == source, !Task.isCancelled else { return }
             releases = [AllstarrRelease](snapshot: saved.releases)
             followedArtists = [AllstarrReleaseArtist](snapshot: saved.artists)
@@ -304,7 +307,8 @@ final class ForYouModel {
                 }
                 for await update in group {
                     guard !Task.isCancelled, self.isCurrentSource(), self.source == source,
-                          self.requestID == request else { continue }
+                        self.requestID == request
+                    else { continue }
                     switch update {
                     case .mixes(let mixes):
                         self.hasPresentedMixes = true
@@ -315,7 +319,8 @@ final class ForYouModel {
                             if self.mixes != updated { self.mixes = updated }
                             if let accountID = source.home.accountID {
                                 let snapshot = ForYouMixSnapshot(self.mixes)
-                                try? await ResponseCache.shared.save(snapshot, accountID: accountID, key: "for-you.mixes")
+                                try? await ResponseCache.shared.save(
+                                    snapshot, accountID: accountID, key: "for-you.mixes")
                                 await SavedPages.saveSnapshot(
                                     snapshot, accountID: accountID, key: "for-you.mixes", store: self.savedPages
                                 )
@@ -325,7 +330,9 @@ final class ForYouModel {
                             }
                         }
                     case .releases(let inbox):
-                        guard releasesRevision == self.releasesRevision, self.unfollowingArtistID == nil else { continue }
+                        guard releasesRevision == self.releasesRevision, self.unfollowingArtistID == nil else {
+                            continue
+                        }
                         self.hasPresentedReleases = true
                         self.hasPresentedFollowing = true
                         self.releasesFailed = inbox == nil
@@ -336,10 +343,12 @@ final class ForYouModel {
                             if self.followedArtists != inbox.artists { self.followedArtists = inbox.artists }
                             self.didLoadReleases = true
                             if let accountID = source.home.accountID {
-                                let snapshot = ForYouReleaseSnapshot(ForYouReleaseInbox(
-                                    releases: self.releases, artists: self.followedArtists
-                                ))
-                                try? await ResponseCache.shared.save(snapshot, accountID: accountID, key: "for-you.releases")
+                                let snapshot = ForYouReleaseSnapshot(
+                                    ForYouReleaseInbox(
+                                        releases: self.releases, artists: self.followedArtists
+                                    ))
+                                try? await ResponseCache.shared.save(
+                                    snapshot, accountID: accountID, key: "for-you.releases")
                                 await SavedPages.saveSnapshot(
                                     snapshot, accountID: accountID, key: "for-you.releases", store: self.savedPages
                                 )
@@ -375,17 +384,19 @@ final class ForYouModel {
 
     func openMix(_ mix: ForYouStoredMix) async throws -> Mix? {
         guard !Task.isCancelled, isCurrentSource(), source?.supportsMixes == true,
-              mix.isReady, openingMixID == nil else { return nil }
+            mix.isReady, openingMixID == nil
+        else { return nil }
         if isOffline {
             // The page opens with the songs saved for the mix, or in its shape with none (a
             // greyed tile opens).
             let requestSource = source
             let saved = await SavedMixes.mix(mix.id, accountID: requestSource?.home.accountID, store: savedPages)
             guard !Task.isCancelled, isCurrentSource(), source == requestSource else { return nil }
-            return saved ?? Mix(
-                id: mix.id, title: mix.summary.name, reason: mix.summary.description, tracks: [],
-                coverURLs: [mix.coverURL].compactMap { $0 }
-            )
+            return saved
+                ?? Mix(
+                    id: mix.id, title: mix.summary.name, reason: mix.summary.description, tracks: [],
+                    coverURLs: [mix.coverURL].compactMap { $0 }
+                )
         }
         guard let service else { return nil }
         let requestSource = source
@@ -397,7 +408,8 @@ final class ForYouModel {
             try Task.checkCancellation()
             guard !tracks.isEmpty else { throw ForYouMixError.empty }
             var seen = Set<URL>()
-            let covers = mix.coverURL.map { [$0] }
+            let covers =
+                mix.coverURL.map { [$0] }
                 ?? Array(tracks.compactMap(\.artworkURL).filter { seen.insert($0).inserted }.prefix(4))
             return Mix(
                 id: mix.id, title: mix.summary.name, reason: mix.summary.description,
@@ -419,20 +431,23 @@ final class ForYouModel {
                 task.cancel()
             }
             guard !Task.isCancelled, isCurrentSource(), source == requestSource,
-                  mixRequestID == request else { return nil }
+                mixRequestID == request
+            else { return nil }
             await SavedMixes.keep(mix, accountID: requestSource?.home.accountID, store: savedPages)
             return mix
         } catch {
             guard !Task.isCancelled, isCurrentSource(), source == requestSource,
-                  mixRequestID == request else { return nil }
+                mixRequestID == request
+            else { return nil }
             throw error
         }
     }
 
     func unfollow(_ artist: AllstarrReleaseArtist) async {
         guard !Task.isCancelled, isCurrentSource(), source?.supportsFollow == true,
-              source?.supportsReleases == true, let id = artist.artistId, !id.isEmpty,
-              unfollowingArtistID == nil, let followSource else { return }
+            source?.supportsReleases == true, let id = artist.artistId, !id.isEmpty,
+            unfollowingArtistID == nil, let followSource
+        else { return }
         // With no server found yet there is no service: the unfollow is then kept on the phone and sent later.
         let service = service
         let requestSource = source
@@ -463,7 +478,8 @@ final class ForYouModel {
                 task.cancel()
             }
             guard !Task.isCancelled, isCurrentSource(), source == requestSource,
-                  unfollowRequestID == request else { return }
+                unfollowRequestID == request
+            else { return }
             followedArtists.removeAll { $0.artistId == id }
             releases.removeAll { $0.artist.artistId == id }
             if let accountID = requestSource?.home.accountID {
@@ -472,8 +488,10 @@ final class ForYouModel {
             }
         } catch {
             guard !Task.isCancelled, isCurrentSource(), source == requestSource,
-                  unfollowRequestID == request, !(error is CancellationError) else { return }
-            unfollowError = String(localized: "Couldn't unfollow \(MediaTitleFormatting.artist(artist.name)). Try again.")
+                unfollowRequestID == request, !(error is CancellationError)
+            else { return }
+            unfollowError = String(
+                localized: "Couldn't unfollow \(MediaTitleFormatting.artist(artist.name)). Try again.")
         }
     }
 
@@ -498,11 +516,16 @@ final class ForYouModel {
 
     private nonisolated static func cachedMixes(accountID: UUID?, enabled: Bool) async -> [ForYouStoredMix]? {
         guard enabled, let accountID else { return nil }
-        if let snapshot = await ResponseCache.shared.load(ForYouMixSnapshot.self, accountID: accountID, key: "for-you.mixes") {
+        if let snapshot = await ResponseCache.shared.load(
+            ForYouMixSnapshot.self, accountID: accountID, key: "for-you.mixes")
+        {
             return snapshot.restored
         }
         // Existing Home snapshots also make the first visit to For You immediately useful.
-        guard let mixes = await ScreenResponseCache.load([HomeStoredMix].self, accountID: accountID, key: "home.stored-mixes") else { return nil }
+        guard
+            let mixes = await ScreenResponseCache.load(
+                [HomeStoredMix].self, accountID: accountID, key: "home.stored-mixes")
+        else { return nil }
         return mixes.map { ForYouStoredMix(summary: $0.summary, coverURL: $0.coverURLs.first) }
     }
 
@@ -510,10 +533,15 @@ final class ForYouModel {
         accountID: UUID?, enabled: Bool
     ) async -> (releases: [AllstarrRelease], artists: [AllstarrReleaseArtist]?)? {
         guard enabled, let accountID else { return nil }
-        if let snapshot = await ResponseCache.shared.load(ForYouReleaseSnapshot.self, accountID: accountID, key: "for-you.releases") {
+        if let snapshot = await ResponseCache.shared.load(
+            ForYouReleaseSnapshot.self, accountID: accountID, key: "for-you.releases")
+        {
             return ([AllstarrRelease](snapshot: snapshot.releases), [AllstarrReleaseArtist](snapshot: snapshot.artists))
         }
-        guard let snapshot = await ResponseCache.shared.load(HomeReleasesSnapshot.self, accountID: accountID, key: "home.releases") else { return nil }
+        guard
+            let snapshot = await ResponseCache.shared.load(
+                HomeReleasesSnapshot.self, accountID: accountID, key: "home.releases")
+        else { return nil }
         return ([AllstarrRelease](snapshot: snapshot.releases), nil)
     }
 

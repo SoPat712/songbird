@@ -23,9 +23,13 @@ struct CastCRL {
             guard let bytes = entry.bytes else { throw CastAuthError.malformedCRL }
             let fields = try CastProto.decode(bytes)
             guard let tbsBytes = try CastProto.bytes(1, in: fields),
-                  let tbs = try? CastProto.decode(tbsBytes) else { continue }
+                let tbs = try? CastProto.decode(tbsBytes)
+            else { continue }
             guard let version = try? CastProto.integer(1, in: tbs) else { continue }
-            guard version == 0 else { sawUnsupportedVersion = true; continue }
+            guard version == 0 else {
+                sawUnsupportedVersion = true
+                continue
+            }
             // The first parseable version-0 entry is decisive, even if its signature is bad.
             guard let signature = try CastProto.bytes(3, in: fields), !signature.isEmpty else {
                 throw CastAuthError.missingCRLSignature
@@ -34,17 +38,21 @@ struct CastCRL {
                 throw CastAuthError.missingCRLSignerCertificate
             }
             let signer: CastCertificate
-            do { signer = try CastCertificate(signerBytes) }
-            catch { throw CastAuthError.malformedCRLSigner }
-            do { try signer.validateKey(requiresRSA: true) }
-            catch CastAuthError.nonRSADeviceKey { throw CastAuthError.nonRSACRLSignerKey }
-            guard SecKeyVerifySignature(
-                signer.publicKey, .rsaSignatureMessagePKCS1v15SHA256,
-                tbsBytes as CFData, signature as CFData, nil
-            ) else { throw CastAuthError.invalidCRLSignature }
-            let path = try CastPathValidator(roots: [root]).build(leaf: signer, intermediates: [], date: now, device: false)
+            do { signer = try CastCertificate(signerBytes) } catch { throw CastAuthError.malformedCRLSigner }
+            do { try signer.validateKey(requiresRSA: true) } catch CastAuthError.nonRSADeviceKey {
+                throw CastAuthError.nonRSACRLSignerKey
+            }
+            guard
+                SecKeyVerifySignature(
+                    signer.publicKey, .rsaSignatureMessagePKCS1v15SHA256,
+                    tbsBytes as CFData, signature as CFData, nil
+                )
+            else { throw CastAuthError.invalidCRLSignature }
+            let path = try CastPathValidator(roots: [root]).build(
+                leaf: signer, intermediates: [], date: now, device: false)
             guard let beforeSeconds = try CastProto.optionalInteger(2, in: tbs),
-                  let afterSeconds = try CastProto.optionalInteger(3, in: tbs) else { throw CastAuthError.malformedCRL }
+                let afterSeconds = try CastProto.optionalInteger(3, in: tbs)
+            else { throw CastAuthError.malformedCRL }
             let before = Date(timeIntervalSince1970: TimeInterval(beforeSeconds))
             let after = min(Date(timeIntervalSince1970: TimeInterval(afterSeconds)), path.map(\.notAfter).min()!)
             guard before <= now else { throw CastAuthError.crlNotYetValid }
@@ -61,11 +69,13 @@ struct CastCRL {
                 guard let hash = try CastProto.bytes(1, in: range), hash.count == 32 else {
                     throw CastAuthError.invalidCRLHash
                 }
-                let first = try CastProto.integer(2, in: range), last = try CastProto.integer(3, in: range)
+                let first = try CastProto.integer(2, in: range)
+                let last = try CastProto.integer(3, in: range)
                 guard last >= first else { throw CastAuthError.invalidCRLSerialRange }
                 ranges.append(SerialRange(issuerHash: hash, first: first, last: last))
             }
-            return CastCRL(bundle: bundle, notBefore: before, notAfter: after, publicKeyHashes: hashes, serialRanges: ranges)
+            return CastCRL(
+                bundle: bundle, notBefore: before, notAfter: after, publicKeyHashes: hashes, serialRanges: ranges)
         }
         throw sawUnsupportedVersion ? CastAuthError.unsupportedCRLVersion : CastAuthError.malformedCRL
     }
@@ -77,7 +87,8 @@ struct CastCRL {
             let hash = Data(SHA256.hash(data: certificate.spki))
             guard !publicKeyHashes.contains(hash) else { throw CastAuthError.revokedPublicKey }
             if index > 0, let serial = path[index - 1].serial,
-               serialRanges.contains(where: { $0.issuerHash == hash && $0.first <= serial && serial <= $0.last }) {
+                serialRanges.contains(where: { $0.issuerHash == hash && $0.first <= serial && serial <= $0.last })
+            {
                 throw CastAuthError.revokedSerialNumber
             }
         }
@@ -111,7 +122,8 @@ enum CastProto {
         }
         while index < bytes.count {
             guard fields.count < 8_192 else { throw CastAuthError.inputTooLarge }
-            let key = try varint(), number = key >> 3
+            let key = try varint()
+            let number = key >> 3
             guard number > 0, number <= 0x1fff_ffff else { throw CastAuthError.malformedCRL }
             switch key & 7 {
             case 0: fields.append(Field(number: number, integer: try varint()))

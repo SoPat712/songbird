@@ -1,8 +1,8 @@
-import SongbirdModels
 import DesignSystem
 import Foundation
 import Player
 import ServerKit
+import SongbirdModels
 
 /// What an account needs before anything asks the server for it: cover credentials, the account's response
 /// snapshots, and its downloads, kept songs and offline state. Owned by the app session, not a screen. CarPlay had
@@ -46,21 +46,26 @@ final class SessionPreparer {
     }
 
     private func prepare(_ key: Key) {
-        if ArtworkPipeline.shared.authorizer != key.authorization { ArtworkPipeline.shared.authorizer = key.authorization }
+        if ArtworkPipeline.shared.authorizer != key.authorization {
+            ArtworkPipeline.shared.authorizer = key.authorization
+        }
         guard key.isLoaded else { return }
         let connection = accounts.currentMusicConnection
         let activates = prepared.map { $0.accountID != key.accountID || $0.scope != key.scope } ?? true
         prepared = (key.accountID, key.scope)
         Task { [accounts, downloads] in
             await AccountResponseCache.shared.use(accounts)
-            guard accounts.currentAccountId == key.accountID, accounts.currentMusicConnection?.scope == key.scope else { return }
+            guard accounts.currentAccountId == key.accountID, accounts.currentMusicConnection?.scope == key.scope else {
+                return
+            }
             if activates {
                 await downloads.activate(accountId: key.accountID, musicConnection: connection)
                 // Songs kept from listening play offline too; without this only downloads counted as on the phone.
                 await CachedSongsIndex.shared.activate(accountId: key.accountID)
             }
             guard let accountID = key.accountID, accounts.currentAccountId == accountID,
-                  downloads.reachability.phase == .unknown else { return }
+                downloads.reachability.phase == .unknown
+            else { return }
             downloads.useReachability(key.reachability, accountId: accountID)
         }
     }

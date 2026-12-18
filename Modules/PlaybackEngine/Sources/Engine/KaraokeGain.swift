@@ -1,5 +1,5 @@
-import AudioToolbox
 import AVFAudio
+import AudioToolbox
 import Foundation
 import Synchronization
 
@@ -66,7 +66,8 @@ final class KaraokeGain: @unchecked Sendable {
         }
         let channels = UnsafeMutableAudioBufferListPointer(buffers)
         guard channels.count == 2, let left = channels[0].mData?.assumingMemoryBound(to: Float.self),
-              let right = channels[1].mData?.assumingMemoryBound(to: Float.self) else { return }
+            let right = channels[1].mData?.assumingMemoryBound(to: Float.self)
+        else { return }
         if !waitingToActivate, ramp.isSteady, gate.isSteady, !original {
             let gain = ramp.value * gate.value
             if gain == 0 {
@@ -131,16 +132,17 @@ struct KaraokeGainRamp {
 // alone uses KaraokeGainRenderState's scratch PCM and ramp cursor.
 final class KaraokeGainAudioUnit: AUAudioUnit, @unchecked Sendable {
     static let component = AudioComponentDescription(
-        componentType: kAudioUnitType_Effect, componentSubType: 0x7374676e,
-        componentManufacturer: 0x416c6f75, componentFlags: 0, componentFlagsMask: 0
+        componentType: kAudioUnitType_Effect, componentSubType: 0x7374_676e,
+        componentManufacturer: 0x416c_6f75, componentFlags: 0, componentFlagsMask: 0
     )
     private static let originalComponent = AudioComponentDescription(
-        componentType: kAudioUnitType_Effect, componentSubType: 0x6f72676e,
-        componentManufacturer: 0x416c6f75, componentFlags: 0, componentFlagsMask: 0
+        componentType: kAudioUnitType_Effect, componentSubType: 0x6f72_676e,
+        componentManufacturer: 0x416c_6f75, componentFlags: 0, componentFlagsMask: 0
     )
     private static let registration: Void = {
         AUAudioUnit.registerSubclass(KaraokeGainAudioUnit.self, as: component, name: "Songbird: Stem Gain", version: 1)
-        AUAudioUnit.registerSubclass(KaraokeGainAudioUnit.self, as: originalComponent, name: "Songbird: Original Gain", version: 1)
+        AUAudioUnit.registerSubclass(
+            KaraokeGainAudioUnit.self, as: originalComponent, name: "Songbird: Original Gain", version: 1)
     }()
 
     private let renderState: KaraokeGainRenderState
@@ -156,7 +158,9 @@ final class KaraokeGainAudioUnit: AUAudioUnit, @unchecked Sendable {
         return AVAudioUnitEffect(audioComponentDescription: original ? originalComponent : component)
     }
 
-    override init(componentDescription: AudioComponentDescription, options: AudioComponentInstantiationOptions = []) throws {
+    override init(
+        componentDescription: AudioComponentDescription, options: AudioComponentInstantiationOptions = []
+    ) throws {
         guard let format = AVAudioFormat(standardFormatWithSampleRate: 44_100, channels: 2) else {
             throw AudioEngineFailure.invalidFormat
         }
@@ -175,8 +179,8 @@ final class KaraokeGainAudioUnit: AUAudioUnit, @unchecked Sendable {
 
     override func allocateRenderResources() throws {
         guard input.format == output.format, envelope == nil || envelope?.format == output.format,
-              output.format.commonFormat == .pcmFormatFloat32,
-              !output.format.isInterleaved, output.format.channelCount == 2
+            output.format.commonFormat == .pcmFormatFloat32,
+            !output.format.isInterleaved, output.format.channelCount == 2
         else { throw AudioEngineFailure.invalidFormat }
         try super.allocateRenderResources()
         renderState.allocate(frames: Int(maximumFramesToRender), sampleRate: output.format.sampleRate)
@@ -247,9 +251,13 @@ private final class KaraokeGainRenderState: @unchecked Sendable {
         let source = UnsafeMutableAudioBufferListPointer(input)
         let bytes = count * UInt32(MemoryLayout<Float>.size)
         for channel in 0..<2 {
-            source[channel] = AudioBuffer(mNumberChannels: 1, mDataByteSize: bytes, mData: UnsafeMutableRawPointer(pcm.advanced(by: channel * capacity)))
+            source[channel] = AudioBuffer(
+                mNumberChannels: 1, mDataByteSize: bytes,
+                mData: UnsafeMutableRawPointer(pcm.advanced(by: channel * capacity)))
             guard destination[channel].mNumberChannels == 1 else { return kAudioUnitErr_FormatNotSupported }
-            if destination[channel].mData == nil { destination[channel].mData = UnsafeMutableRawPointer(pcm.advanced(by: (channel + 2) * capacity)) }
+            if destination[channel].mData == nil {
+                destination[channel].mData = UnsafeMutableRawPointer(pcm.advanced(by: (channel + 2) * capacity))
+            }
             destination[channel].mDataByteSize = bytes
         }
         // A pull can substitute a player's immutable scheduled PCM; never apply gain to those pointers.
@@ -259,9 +267,12 @@ private final class KaraokeGainRenderState: @unchecked Sendable {
         guard silent || input.pointee.mNumberBuffers == 2 else { return kAudioUnitErr_FormatNotSupported }
         for channel in 0..<2 {
             guard let output = destination[channel].mData else { return kAudioUnitErr_FormatNotSupported }
-            if silent { memset(output, 0, Int(bytes)) }
-            else {
-                guard let samples = source[channel].mData, source[channel].mDataByteSize >= bytes else { return kAudioUnitErr_FormatNotSupported }
+            if silent {
+                memset(output, 0, Int(bytes))
+            } else {
+                guard let samples = source[channel].mData, source[channel].mDataByteSize >= bytes else {
+                    return kAudioUnitErr_FormatNotSupported
+                }
                 memmove(output, samples, Int(bytes))
             }
         }
@@ -280,7 +291,8 @@ private final class KaraokeGainRenderState: @unchecked Sendable {
             guard status == noErr else { return status }
             if !envelopeFlags.contains(.unitRenderAction_OutputIsSilence) {
                 guard input.pointee.mNumberBuffers == 2, let samples = source[0].mData,
-                      source[0].mDataByteSize >= bytes else { return kAudioUnitErr_FormatNotSupported }
+                    source[0].mDataByteSize >= bytes
+                else { return kAudioUnitErr_FormatNotSupported }
                 envelope = UnsafePointer(samples.assumingMemoryBound(to: Float.self))
             }
         }

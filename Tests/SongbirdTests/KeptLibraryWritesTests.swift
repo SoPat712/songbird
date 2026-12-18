@@ -1,7 +1,8 @@
 import Foundation
-@testable import ServerKit
 import SongbirdModels
 import Testing
+
+@testable import ServerKit
 
 @MainActor
 struct KeptLibraryWritesTests {
@@ -109,9 +110,18 @@ struct KeptLibraryWritesTests {
         #expect(!KeptLibraryWrites.isUnreachable(URLError(.badServerResponse)))
         #expect(!KeptLibraryWrites.isUnreachable(URLError(.userAuthenticationRequired)))
         #expect(!KeptLibraryWrites.isUnreachable(CancellationError()))
-        if case .kept = KeptLibraryWrites.outcome(of: URLError(.networkConnectionLost)) {} else { Issue.record("a lost line keeps the write") }
-        if case .kept = KeptLibraryWrites.outcome(of: CancellationError()) {} else { Issue.record("a cancelled send keeps the write") }
-        if case .refused = KeptLibraryWrites.outcome(of: URLError(.badServerResponse)) {} else { Issue.record("an answer with an error is a refusal") }
+        if case .kept = KeptLibraryWrites.outcome(of: URLError(.networkConnectionLost)) {
+        } else {
+            Issue.record("a lost line keeps the write")
+        }
+        if case .kept = KeptLibraryWrites.outcome(of: CancellationError()) {
+        } else {
+            Issue.record("a cancelled send keeps the write")
+        }
+        if case .refused = KeptLibraryWrites.outcome(of: URLError(.badServerResponse)) {
+        } else {
+            Issue.record("an answer with an error is a refusal")
+        }
         if case .sent = KeptLibraryWrites.outcome(of: nil) {} else { Issue.record("no error is sent") }
     }
 }

@@ -1,6 +1,6 @@
-import SongbirdModels
 import Foundation
 import PlaybackEngine
+import SongbirdModels
 import Testing
 
 struct QueueListOrderTests {
@@ -25,11 +25,13 @@ struct QueueListOrderTests {
         let loading = QueueListOrder(queue: queue, autoplayRows: [], showsAutoplay: true, isLoadingAutoplay: true)
         #expect(loading.nextCardItems.map(\.id) == [.afterThat, .header(.autoplay), .autoplayLoading])
 
-        queue.appendAutoplay((1...3).map { PlayableTrack(id: "similar-\($0)", title: "Similar \($0)", artist: "Ada Mirren") })
+        queue.appendAutoplay(
+            (1...3).map { PlayableTrack(id: "similar-\($0)", title: "Similar \($0)", artist: "Ada Mirren") })
         let arrived = QueueListOrder(queue: queue, autoplayRows: queue.autoplay, showsAutoplay: true)
-        #expect(arrived.nextCardItems.map(\.id) == [
-            .afterThat, .nextCard, .header(.autoplay), .entry(queue.autoplay[1].id), .entry(queue.autoplay[2].id),
-        ])
+        #expect(
+            arrived.nextCardItems.map(\.id) == [
+                .afterThat, .nextCard, .header(.autoplay), .entry(queue.autoplay[1].id), .entry(queue.autoplay[2].id),
+            ])
         #expect(arrived.nextCard?.entry?.id == queue.autoplay[0].id)
 
         queue.setAutoplay(false)
@@ -39,7 +41,8 @@ struct QueueListOrderTests {
 
     @Test func loadingPlaceholderPreservesNativeQueueReordering() {
         var queue = makeQueue()
-        let order = QueueListOrder(queue: queue, autoplayRows: queue.autoplay, showsAutoplay: true, isLoadingAutoplay: true)
+        let order = QueueListOrder(
+            queue: queue, autoplayRows: queue.autoplay, showsAutoplay: true, isLoadingAutoplay: true)
         let moving = queue.playingNext[1]
         var ids = order.nextCardItems.map(\.id).filter { $0 != .entry(moving.id) }
         ids.insert(.entry(moving.id), at: ids.firstIndex(of: .autoplayLoading)!)
@@ -226,7 +229,9 @@ struct QueueListOrderTests {
             #expect(plan.count == 1)
             #expect(plan.first?.section == section)
             #expect(plan.first?.index == 0)
-            #expect(QueueListOrder(queue: queue, autoplayRows: queue.autoplay, showsAutoplay: true).items.map(\.id) == final)
+            #expect(
+                QueueListOrder(queue: queue, autoplayRows: queue.autoplay, showsAutoplay: true).items.map(\.id) == final
+            )
         }
     }
 
@@ -241,7 +246,8 @@ struct QueueListOrderTests {
         apply(plan, to: &queue)
 
         #expect(plan == [.init(entryID: entry.id, section: .continuePlaying, index: 0)])
-        #expect(QueueListOrder(queue: queue, autoplayRows: queue.autoplay, showsAutoplay: true).items.map(\.id) == final)
+        #expect(
+            QueueListOrder(queue: queue, autoplayRows: queue.autoplay, showsAutoplay: true).items.map(\.id) == final)
     }
 
     @Test func aDropIntoPartiallyFilledAutoplayKeepsUnshownSuggestionsAfterTheDrop() throws {
@@ -256,7 +262,9 @@ struct QueueListOrderTests {
 
         #expect(plan == [.init(entryID: entry.id, section: .autoplay, index: 1)])
         #expect(queue.autoplay.map(\.track.id) == ["autoplay-1", "next-1", "autoplay-2"])
-        #expect(QueueListOrder(queue: queue, autoplayRows: Array(queue.autoplay.prefix(2)), showsAutoplay: true).items.map(\.id) == final)
+        #expect(
+            QueueListOrder(queue: queue, autoplayRows: Array(queue.autoplay.prefix(2)), showsAutoplay: true).items.map(
+                \.id) == final)
     }
 
     @Test func aHeaderBoundaryMoveDoesNotNeedAChangeInRelativeEntryOrder() throws {
@@ -269,11 +277,14 @@ struct QueueListOrderTests {
         apply(plan, to: &queue)
 
         #expect(plan == [.init(entryID: entry.id, section: .continuePlaying, index: 0)])
-        #expect(order.items.compactMap { $0.entry?.id } == final.compactMap { id -> UUID? in
-            if case .entry(let entryID) = id { return entryID }
-            return nil
-        })
-        #expect(QueueListOrder(queue: queue, autoplayRows: queue.autoplay, showsAutoplay: true).items.map(\.id) == final)
+        #expect(
+            order.items.compactMap { $0.entry?.id }
+                == final.compactMap { id -> UUID? in
+                    if case .entry(let entryID) = id { return entryID }
+                    return nil
+                })
+        #expect(
+            QueueListOrder(queue: queue, autoplayRows: queue.autoplay, showsAutoplay: true).items.map(\.id) == final)
     }
 
     @Test func finalOrderPlansMultipleChangesWithoutMovingUnchangedNeighbors() throws {
@@ -291,7 +302,8 @@ struct QueueListOrderTests {
 
         #expect(plan.count == 2)
         #expect(Set(plan.map(\.entryID)) == Set([next.id, context.id]))
-        #expect(QueueListOrder(queue: queue, autoplayRows: queue.autoplay, showsAutoplay: true).items.map(\.id) == final)
+        #expect(
+            QueueListOrder(queue: queue, autoplayRows: queue.autoplay, showsAutoplay: true).items.map(\.id) == final)
     }
 
     @Test func unchangedFinalOrderHasNoMoves() {
@@ -351,7 +363,8 @@ struct QueueListOrderTests {
 
         #expect(plan == [.init(entryID: entry.id, section: .playingNext, index: 0)])
         #expect(queue.history == history)
-        #expect(QueueListOrder(queue: queue, autoplayRows: queue.autoplay, showsAutoplay: true).items.map(\.id) == final)
+        #expect(
+            QueueListOrder(queue: queue, autoplayRows: queue.autoplay, showsAutoplay: true).items.map(\.id) == final)
     }
 
     @Test func anInsertionMoveIgnoresSelectedHistoryRows() throws {
@@ -415,7 +428,8 @@ struct QueueListOrderTests {
 
         #expect(!order.items.map(\.id).contains(.header(.autoplay)))
         #expect(plan == [.init(entryID: entry.id, section: .continuePlaying, index: 0)])
-        #expect(QueueListOrder(queue: queue, autoplayRows: queue.autoplay, showsAutoplay: false).items.map(\.id) == final)
+        #expect(
+            QueueListOrder(queue: queue, autoplayRows: queue.autoplay, showsAutoplay: false).items.map(\.id) == final)
     }
 
     @Test func nextCardPrefersPlayingNextThenContextThenAutoplay() throws {
@@ -526,7 +540,10 @@ struct QueueListOrderTests {
         #expect(card.entry == following)
         #expect(before.nextCardItems.first { $0.id == .nextCard }?.id == card.id)
         #expect(!after.nextCardItems.map(\.id).contains(.entry(following.id)))
-        #expect(after.nextCardItems.prefix { $0.section == nil }.map(\.id) == [.historyHeader, .historyEntry(queue.history[0].id)])
+        #expect(
+            after.nextCardItems.prefix { $0.section == nil }.map(\.id) == [
+                .historyHeader, .historyEntry(queue.history[0].id),
+            ])
     }
 
     @Test func portraitReorderingCountsTheCardAtItsOriginalSectionIndex() throws {
@@ -544,7 +561,9 @@ struct QueueListOrderTests {
         #expect(plan.count == 1)
         #expect(plan.first?.index != 0)
         #expect(queue.playingNext.map(\.track.id) == ["next-1", "next-3", "next-2"])
-        #expect(QueueListOrder(queue: queue, autoplayRows: queue.autoplay, showsAutoplay: true).nextCardItems.map(\.id) == final)
+        #expect(
+            QueueListOrder(queue: queue, autoplayRows: queue.autoplay, showsAutoplay: true).nextCardItems.map(\.id)
+                == final)
     }
 
     /// Dropped just above the next-song card, a song plays next: it goes first in Playing Next, ahead of the card's.
@@ -583,7 +602,9 @@ struct QueueListOrderTests {
 
         #expect(plan == [.init(entryID: moving.id, section: .continuePlaying, index: 1)])
         #expect(queue.history == history)
-        #expect(QueueListOrder(queue: queue, autoplayRows: queue.autoplay, showsAutoplay: true).nextCardItems.map(\.id) == final)
+        #expect(
+            QueueListOrder(queue: queue, autoplayRows: queue.autoplay, showsAutoplay: true).nextCardItems.map(\.id)
+                == final)
     }
 
     @Test func aReorderHidesTheHeaderOfTheGroupItEmpties() throws {
@@ -679,7 +700,9 @@ struct QueueSnapTests {
     /// One song row at the standard text size.
     private let song: CGFloat = 54
 
-    private func rest(_ target: CGFloat, speed: CGFloat = 0.4, limit: CGFloat = 2_000, reach: CGFloat? = nil) -> CGFloat? {
+    private func rest(
+        _ target: CGFloat, speed: CGFloat = 0.4, limit: CGFloat = 2_000, reach: CGFloat? = nil
+    ) -> CGFloat? {
         QueueSnap.rest(target: target, speed: speed, stops: stops, limit: limit, reach: reach ?? song)
     }
 

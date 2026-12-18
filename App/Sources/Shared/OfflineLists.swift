@@ -48,7 +48,8 @@ final class OfflineLists {
     func fill(accounts: AccountManager, downloads: DownloadManager = .shared, defaults: UserDefaults = .standard) {
         task?.cancel()
         guard let accountID = accounts.currentAccountId, downloads.accountId == accountID, !downloads.isOffline,
-              let connection = accounts.currentMusicConnection else { return }
+            let connection = accounts.currentMusicConnection
+        else { return }
         let source = LibrarySourceID(accountID: accountID, musicConnection: connection)
         let albums = AlbumSort(rawValue: defaults.string(forKey: "library.albums.sort") ?? "") ?? .recentlyAdded
         let artists = ArtistSort(rawValue: defaults.string(forKey: "library.artists.sort") ?? "") ?? .name
@@ -59,14 +60,19 @@ final class OfflineLists {
     }
 
     private func run(
-        source: LibrarySourceID, connection: MusicAccountConnection, albums: AlbumSort, artists: ArtistSort, songs: SongSort
+        source: LibrarySourceID, connection: MusicAccountConnection, albums: AlbumSort, artists: ArtistSort,
+        songs: SongSort
     ) async {
         guard let accountID = source.accountID else { return }
         let libraries = source.musicLibraryIDs
-        let shape = "\(albums.rawValue)|\(artists.rawValue)|\(songs.rawValue)|\((libraries ?? []).sorted().joined(separator: ","))"
+        let shape =
+            "\(albums.rawValue)|\(artists.rawValue)|\(songs.rawValue)|\((libraries ?? []).sorted().joined(separator: ","))"
         let store = SavedPageStore.shared
         if let filled = await store.page(Filled.self, accountID: accountID, key: Self.filledKey).value,
-           filled.shape == shape, Date.now.timeIntervalSince(filled.date) < Self.interval { return }
+            filled.shape == shape, Date.now.timeIntervalSince(filled.date) < Self.interval
+        {
+            return
+        }
         // The pages come at a quiet moment after launch, and not over a connection the listener pays for by use.
         try? await Task.sleep(for: .seconds(20))
         guard !Task.isCancelled, !DataSaver.isOn, await !Self.isMetered() else { return }

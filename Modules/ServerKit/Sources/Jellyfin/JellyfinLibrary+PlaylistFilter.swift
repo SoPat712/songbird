@@ -1,7 +1,7 @@
-import SongbirdModels
 import Foundation
 import JellyfinAPI
 import OpenAPIRuntime
+import SongbirdModels
 
 /// Whose a playlist is, as Library sorts them. allstarr's playlist kinds will add feeds and
 /// followed playlists here; until then allstarr's synced playlists are the listener's own.
@@ -47,12 +47,12 @@ public struct LibraryPlaylists: Equatable, Sendable {
     public var forAdding: [PlaylistSummary] { all.filter { !hiddenIds.contains($0.id) } }
 }
 
-public extension JellyfinLibrary {
+extension JellyfinLibrary {
     /// The listener's playlists, newest first, with the music library filter applied and the playlists
     /// hidden on this device set aside. With "All music libraries" nothing is checked.
     /// With chosen libraries, `progress` first gets the list as earlier checks left it, playlists not yet checked
     /// included, whenever some still need checking.
-    func libraryPlaylists(
+    public func libraryPlaylists(
         progress: (@Sendable (LibraryPlaylists) async -> Void)? = nil
     ) async throws -> LibraryPlaylists {
         let items = try await playlistItems()
@@ -80,7 +80,7 @@ public extension JellyfinLibrary {
     /// The playlists Add to Playlist offers: every one the server lists but those hidden on this device and
     /// allstarr's read-only ones, which refuse new songs. The music library filter doesn't apply, so a playlist of
     /// the listener's never goes missing from it.
-    func playlistsForAdding() async throws -> [PlaylistSummary] {
+    public func playlistsForAdding() async throws -> [PlaylistSummary] {
         let hidden = connection.hiddenPlaylistIds
         return try await playlistItems()
             .filter { !Self.isReadOnlyPlaylist($0) }
@@ -90,7 +90,7 @@ public extension JellyfinLibrary {
 
     /// Every playlist the server lists for the listener, newest first, with nothing filtered or hidden: what
     /// Siri looks through for a playlist named songbird.
-    func allPlaylists() async throws -> [PlaylistSummary] {
+    public func allPlaylists() async throws -> [PlaylistSummary] {
         try await playlistItems().map { try collectionPlaylistSummary(from: $0) }
     }
 }
@@ -118,7 +118,9 @@ extension JellyfinLibrary {
         let libraries = connection.musicLibraryIds
         var known: [String: PlaylistCheck] = [:]
         for listing in listings where !listing.id.isEmpty {
-            if let check = await PlaylistChecks.shared.cached(playlistCheckKey(listing.id), etag: listing.etag, libraries: libraries) {
+            if let check = await PlaylistChecks.shared.cached(
+                playlistCheckKey(listing.id), etag: listing.etag, libraries: libraries)
+            {
                 known[listing.id] = check
             }
         }
@@ -200,7 +202,9 @@ extension JellyfinLibrary {
         if let earlier = await PlaylistChecks.shared.cached(key, songs: signature, libraries: libraries) {
             return (PlaylistCheck(kind: kind, keepsSongs: earlier.keepsSongs), signature)
         }
-        guard let holds = await holdsLibrarySong(songs.library, libraries: libraries, totals: totals.value()) else { return nil }
+        guard let holds = await holdsLibrarySong(songs.library, libraries: libraries, totals: totals.value()) else {
+            return nil
+        }
         return (PlaylistCheck(kind: kind, keepsSongs: holds), signature)
     }
 
@@ -326,7 +330,8 @@ extension JellyfinLibrary {
         query.enableTotalRecordCount = true
         query.enableImages = false
         query.enableUserData = false
-        guard let total = try? await client.getItems(.init(query: query)).ok.body.json.totalRecordCount, total >= 0 else {
+        guard let total = try? await client.getItems(.init(query: query)).ok.body.json.totalRecordCount, total >= 0
+        else {
             return nil
         }
         return Int(total)
@@ -484,7 +489,8 @@ actor PlaylistChecks {
     /// The check made for the same songs, whose library verdict still holds.
     func cached(_ key: Key, songs: Int, libraries: [String]) -> PlaylistCheck? {
         guard let entry = entries[key], entry.songs == songs, entry.libraries == libraries,
-              entry.check.kind == .yours else { return nil }
+            entry.check.kind == .yours
+        else { return nil }
         return entry.check
     }
 

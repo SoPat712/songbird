@@ -1,8 +1,8 @@
-import SongbirdModels
 import CarPlay
 import CarPlayContent
 import Player
 import ServerKit
+import SongbirdModels
 import UIKit
 
 /// What a tab reloads for: the account, its server address and allstarr features, and offline.
@@ -139,22 +139,25 @@ final class CarPlayHomeTab: CarPlayTabContent {
             [content.mixes, content.recentlyPlayed], maximumItemCount: context.maximumItemCount,
             maximumSectionCount: context.maximumSectionCount
         )
-        let mixes = display.rows.storedMixes.map { $0.prefix(counts[0]).map { storedMixRow($0, context: context) } }
+        let mixes =
+            display.rows.storedMixes.map { $0.prefix(counts[0]).map { storedMixRow($0, context: context) } }
             ?? display.rows.mixes.prefix(counts[0]).map(context.mixRow)
         let source = context.source
-        let recent = display.rows.recentSongs.map { songs in
-            songs.prefix(counts[1]).map { recent in
-                context.songRow(recent.song.track) { [weak context] in
-                    guard let context, context.source == source else { return }
-                    context.player.play([recent.song.track])
-                    context.showNowPlaying()
+        let recent =
+            display.rows.recentSongs.map { songs in
+                songs.prefix(counts[1]).map { recent in
+                    context.songRow(recent.song.track) { [weak context] in
+                        guard let context, context.source == source else { return }
+                        context.player.play([recent.song.track])
+                        context.showNowPlaying()
+                    }
                 }
-            }
-        } ?? display.rows.recent.prefix(counts[1]).map { recentRow($0, context: context) }
-        list.show([
-            CarPlayListSection(header: String(localized: "Made for you").carPlayHeader, rows: mixes),
-            CarPlayListSection(header: String(localized: "Recently played").carPlayHeader, rows: recent),
-        ], version: display.rows, ifEmpty: CarPlayMessage(.nothingPlayed))
+            } ?? display.rows.recent.prefix(counts[1]).map { recentRow($0, context: context) }
+        list.show(
+            [
+                CarPlayListSection(header: String(localized: "Made for you").carPlayHeader, rows: mixes),
+                CarPlayListSection(header: String(localized: "Recently played").carPlayHeader, rows: recent),
+            ], version: display.rows, ifEmpty: CarPlayMessage(.nothingPlayed))
     }
 
     /// An allstarr mix; one still being made shows why and can't be opened yet.
@@ -213,7 +216,8 @@ final class CarPlayHomeTab: CarPlayTabContent {
         list.showEmpty(.loading)
         downloadsObservation = CarPlayObservation({
             let downloads = DownloadManager.shared
-            return DownloadsKey(revision: downloads.downloadedItemsRevision, collections: downloads.collections.map(\.id))
+            return DownloadsKey(
+                revision: downloads.downloadedItemsRevision, collections: downloads.collections.map(\.id))
         }) { [weak self] _ in
             self?.renderDownloads()
         }

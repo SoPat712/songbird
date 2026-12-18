@@ -1,9 +1,9 @@
-import SongbirdModels
 import DesignSystem
 import Observation
 import PlaybackEngine
 import Player
 import ServerKit
+import SongbirdModels
 import SwiftUI
 
 struct AlbumView: View {
@@ -39,12 +39,15 @@ struct AlbumView: View {
             currentTrackID: player.currentTrack?.id,
             play: { index, shuffle in
                 guard openedSource == source,
-                      let detail = model.detail, !detail.tracks.isEmpty else { return }
+                    let detail = model.detail, !detail.tracks.isEmpty
+                else { return }
                 var tracks = detail.tracks.map(\.track)
                 var start = index
                 if OfflinePages.isOffline(accounts: accounts) {
                     // Offline only the album's songs on this iPhone play.
-                    guard let here = OfflinePages.onPhone(tracks, startingAt: index, accountID: source.accountID) else { return }
+                    guard let here = OfflinePages.onPhone(tracks, startingAt: index, accountID: source.accountID) else {
+                        return
+                    }
                     tracks = here.tracks
                     start = here.start
                 }
@@ -56,8 +59,10 @@ struct AlbumView: View {
                 )
             },
             retry: {
-                await model.load(id: summary.id, connection: connection, accountID: source.accountID, capabilities: capabilities)
-                await model.loadShelves(id: summary.id, connection: connection, accountID: source.accountID, capabilities: capabilities)
+                await model.load(
+                    id: summary.id, connection: connection, accountID: source.accountID, capabilities: capabilities)
+                await model.loadShelves(
+                    id: summary.id, connection: connection, accountID: source.accountID, capabilities: capabilities)
             },
             featuredOn: model.featuredOn,
             suggestions: accounts.musicFeatures.showsSimilarAlbums ? model.suggestions : [],
@@ -67,11 +72,14 @@ struct AlbumView: View {
             canShowArtist: model.artist != nil,
             addToQueue: { next in
                 guard openedSource == source,
-                      let detail = model.detail else { return }
+                    let detail = model.detail
+                else { return }
                 let tracks = detail.tracks.map(\.track)
                 // Offline only the songs on this iPhone go to the queue, as Play does: the others can't play.
                 if OfflinePages.isOffline(accounts: accounts) {
-                    guard let here = OfflinePages.onPhone(tracks, startingAt: nil, accountID: source.accountID) else { return }
+                    guard let here = OfflinePages.onPhone(tracks, startingAt: nil, accountID: source.accountID) else {
+                        return
+                    }
                     next ? player.playNext(here.tracks) : player.playLast(here.tracks)
                     QueueConfirmation.show(next: next)
                 } else {
@@ -81,7 +89,8 @@ struct AlbumView: View {
             },
             showArtist: {
                 guard openedSource == source,
-                      let artist = model.artist else { return }
+                    let artist = model.artist
+                else { return }
                 router.show(artist)
             },
             toggleFavorite: {
@@ -92,14 +101,17 @@ struct AlbumView: View {
                 guard openedSource == source else { return }
                 Task {
                     do {
-                        if let mix = try await model.openMix(appearance, connection: connection, capabilities: capabilities),
-                           !Task.isCancelled, openedSource == source,
-                           source == accounts.currentLibrarySource {
+                        if let mix = try await model.openMix(
+                            appearance, connection: connection, capabilities: capabilities),
+                            !Task.isCancelled, openedSource == source,
+                            source == accounts.currentLibrarySource
+                        {
                             router.show(mix)
                         }
                     } catch {
                         guard !Task.isCancelled, !(error is CancellationError), openedSource == source else { return }
-                        mixMessage = error is ForYouMixError
+                        mixMessage =
+                            error is ForYouMixError
                             ? String(localized: "There aren't any playable songs in this mix yet. Try again later.")
                             : String(localized: "Couldn't open this mix. Try again.")
                     }
@@ -114,7 +126,8 @@ struct AlbumView: View {
         .songSelectionHost(selection, songs: model.detail?.tracks ?? [])
         .reloadsWhenShownAgain {
             guard openedSource == source else { return }
-            await model.load(id: summary.id, connection: connection, accountID: source.accountID, capabilities: capabilities)
+            await model.load(
+                id: summary.id, connection: connection, accountID: source.accountID, capabilities: capabilities)
         }
         .task(id: source) {
             await AccountResponseCache.shared.use(accounts)
@@ -133,11 +146,13 @@ struct AlbumView: View {
                 return
             }
             let started = ContinuousClock.now
-            await model.load(id: summary.id, connection: connection, accountID: source.accountID, capabilities: capabilities)
+            await model.load(
+                id: summary.id, connection: connection, accountID: source.accountID, capabilities: capabilities)
             #if DEBUG
             if !Task.isCancelled { UITestRouteSession.shared.loaded("album-first") }
             #endif
-            await model.loadShelves(id: summary.id, connection: connection, accountID: source.accountID, capabilities: capabilities)
+            await model.loadShelves(
+                id: summary.id, connection: connection, accountID: source.accountID, capabilities: capabilities)
             guard !Task.isCancelled else { return }
             model.finishedLoading(id: summary.id, source: source, capabilities: capabilities, startedAt: started)
         }
@@ -154,10 +169,13 @@ struct AlbumView: View {
             model.clear()
             dismiss()
         }
-        .alert("Couldn't open mix", isPresented: Binding(
-            get: { mixMessage != nil },
-            set: { if !$0 { mixMessage = nil } }
-        )) {
+        .alert(
+            "Couldn't open mix",
+            isPresented: Binding(
+                get: { mixMessage != nil },
+                set: { if !$0 { mixMessage = nil } }
+            )
+        ) {
             Button("OK", role: .cancel) { mixMessage = nil }
                 .accessibilityLabel("Dismiss mix message")
         } message: {
@@ -311,7 +329,8 @@ struct AlbumContent: View {
         LazyVStack(spacing: 0) {
             ForEach(Array(detail.tracks.enumerated()), id: \.element.id) { index, track in
                 if index > 0,
-                   (track.track.discNumber ?? 1) != (detail.tracks[index - 1].track.discNumber ?? 1) {
+                    (track.track.discNumber ?? 1) != (detail.tracks[index - 1].track.discNumber ?? 1)
+                {
                     Text("Disc \((track.track.discNumber ?? 1).formatted(.number.grouping(.never)))")
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(.secondary)
@@ -338,7 +357,8 @@ struct AlbumContent: View {
 
     private func footer(_ detail: AlbumDetail) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            if let release = AlbumFormatting.releaseLine(date: detail.releaseDate, label: detail.label, locale: locale) {
+            if let release = AlbumFormatting.releaseLine(date: detail.releaseDate, label: detail.label, locale: locale)
+            {
                 Text(release)
                     .font(.caption)
                     .foregroundStyle(.secondary)
@@ -347,7 +367,8 @@ struct AlbumContent: View {
             }
 
             if !detail.moreFromArtist.isEmpty {
-                AlbumShelf(title: String(localized: "More from \(MediaTitleFormatting.artist(detail.summary.artist))")) {
+                AlbumShelf(title: String(localized: "More from \(MediaTitleFormatting.artist(detail.summary.artist))"))
+                {
                     ForEach(detail.moreFromArtist) { album in
                         AlbumShelfAlbumTile(album: album)
                     }
@@ -382,7 +403,8 @@ struct AlbumContent: View {
                             switch suggestion {
                             case .library(let album): AlbumShelfAlbumTile(album: album, isFromLibrary: true)
                             case .allstarr(let pick):
-                                AlbumShelfAlbumTile(album: pick.album, provider: pick.provider, isFromLibrary: pick.isFromLibrary)
+                                AlbumShelfAlbumTile(
+                                    album: pick.album, provider: pick.provider, isFromLibrary: pick.isFromLibrary)
                             }
                         }
                     }
@@ -410,7 +432,9 @@ private struct AlbumHeaderPreview: View {
             quality: AudioQuality(codec: "flac", isLossless: true, bitDepth: 24, sampleRate: 96_000),
             releaseDate: nil,
             label: nil,
-            tracks: [LibraryTrack(track: PlayableTrack(id: "lantern-hour", title: "Lantern Hour", artist: summary.artist))],
+            tracks: [
+                LibraryTrack(track: PlayableTrack(id: "lantern-hour", title: "Lantern Hour", artist: summary.artist))
+            ],
             moreFromArtist: []
         )
         ScrollView {
@@ -492,7 +516,8 @@ private struct AlbumHeader: View {
     var body: some View {
         if isPhoneLandscape {
             PhoneLandscapeHeader {
-                ArtworkImage(url: summary.artworkURL, item: summary.id, cornerRadius: SongbirdRadius.cover, placeholder: .album)
+                ArtworkImage(
+                    url: summary.artworkURL, item: summary.id, cornerRadius: SongbirdRadius.cover, placeholder: .album)
             } information: {
                 VStack(alignment: .leading, spacing: 16) {
                     information
@@ -508,14 +533,17 @@ private struct AlbumHeader: View {
 
     private var portraitHeader: some View {
         VStack(alignment: .leading, spacing: 16) {
-            let layout = dynamicTypeSize.isAccessibilitySize
+            let layout =
+                dynamicTypeSize.isAccessibilitySize
                 ? AnyLayout(VStackLayout(alignment: .leading, spacing: 16))
                 : AnyLayout(HStackLayout(alignment: .bottom, spacing: 16))
             layout {
-                ArtworkImage(url: summary.artworkURL, item: summary.id, cornerRadius: SongbirdRadius.cover, placeholder: .album)
-                    .frame(width: 140, height: 140)
-                    .shadow(color: darkenedArtwork(by: 0.6).opacity(0.4), radius: 17, y: 16)
-                    .accessibilityHidden(true)
+                ArtworkImage(
+                    url: summary.artworkURL, item: summary.id, cornerRadius: SongbirdRadius.cover, placeholder: .album
+                )
+                .frame(width: 140, height: 140)
+                .shadow(color: darkenedArtwork(by: 0.6).opacity(0.4), radius: 17, y: 16)
+                .accessibilityHidden(true)
 
                 information
             }
@@ -559,14 +587,16 @@ private struct AlbumHeader: View {
             if let detail {
                 // The rows count allstarr's plays where it has them; the header adds up the same numbers, or a
                 // one-song album said "played 1×" above a song played 20 times.
-                Text(AlbumFormatting.metadata(
-                    songCount: detail.songCount,
-                    duration: detail.totalDuration,
-                    playCount: max(
-                        detail.playCount,
-                        detail.tracks.reduce(0) { $0 + $1.withAllstarrPlayCount(factsStore).playCount }
+                Text(
+                    AlbumFormatting.metadata(
+                        songCount: detail.songCount,
+                        duration: detail.totalDuration,
+                        playCount: max(
+                            detail.playCount,
+                            detail.tracks.reduce(0) { $0 + $1.withAllstarrPlayCount(factsStore).playCount }
+                        )
                     )
-                ))
+                )
                 .font(.caption)
                 .foregroundStyle(secondaryText)
                 .padding(.top, 6)
@@ -588,7 +618,8 @@ private struct AlbumHeader: View {
     }
 
     private var actions: some View {
-        let layout = dynamicTypeSize.isAccessibilitySize
+        let layout =
+            dynamicTypeSize.isAccessibilitySize
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
             : AnyLayout(HStackLayout(spacing: 12))
         // Play and Shuffle are the pair every page about one thing has, Play in the accent (it took the cover's
@@ -596,7 +627,8 @@ private struct AlbumHeader: View {
         return GlassEffectContainer(spacing: 12) {
             layout {
                 PlaylistPlaybackButtons(
-                    title: MediaTitleFormatting.album(summary.title), canPlay: !(detail?.tracks.isEmpty ?? true), play: play
+                    title: MediaTitleFormatting.album(summary.title), canPlay: !(detail?.tracks.isEmpty ?? true),
+                    play: play
                 )
 
                 Button(action: toggleFavorite) {
@@ -617,8 +649,12 @@ private struct AlbumHeader: View {
                 .frame(minWidth: 48, minHeight: 48)
                 .disabled(isFavorite == nil || isSavingFavorite)
                 .accessibilityLabel(SongSaveGlyph.label(isSaved: isFavorite == true, keep: keep))
-                .accessibilityHint(isFavorite == true ? String(localized: "Remove from Library") : String(localized: "Save to Library"))
-                .task(id: AlbumSaveFactsRequest(ids: detail?.tracks.map(\.id) ?? [], generation: factsStore?.generation)) {
+                .accessibilityHint(
+                    isFavorite == true ? String(localized: "Remove from Library") : String(localized: "Save to Library")
+                )
+                .task(
+                    id: AlbumSaveFactsRequest(ids: detail?.tracks.map(\.id) ?? [], generation: factsStore?.generation)
+                ) {
                     factsStore?.request(detail?.tracks.map(\.id) ?? [])
                 }
                 .onChange(of: isSavingFavorite) {
@@ -680,7 +716,10 @@ private final class AlbumModel {
             && reloads.isFresh(LoadKey(id: id, source: source, capabilities: capabilities))
     }
 
-    func finishedLoading(id: String, source: LibrarySourceID, capabilities: AllstarrCapabilities?, startedAt start: ContinuousClock.Instant) {
+    func finishedLoading(
+        id: String, source: LibrarySourceID, capabilities: AllstarrCapabilities?,
+        startedAt start: ContinuousClock.Instant
+    ) {
         guard cacheItemID == id, detail != nil, !hasError else { return }
         reloads.markLoaded(LoadKey(id: id, source: source, capabilities: capabilities), startedAt: start)
     }
@@ -702,9 +741,12 @@ private final class AlbumModel {
         mixRequest = nil
     }
 
-    func load(id: String, connection: MusicAccountConnection?, accountID: UUID?, capabilities: AllstarrCapabilities?) async {
-        if cacheAccountID != accountID || cacheItemID != id { clear() }
-        else {
+    func load(
+        id: String, connection: MusicAccountConnection?, accountID: UUID?, capabilities: AllstarrCapabilities?
+    ) async {
+        if cacheAccountID != accountID || cacheItemID != id {
+            clear()
+        } else {
             generation = UUID()
             hasError = false
             serviceDidNotAnswer = false
@@ -732,10 +774,12 @@ private final class AlbumModel {
         }
         // Saved shelves join saved songs; with nothing saved the songs come first and the shelves follow them.
         if detail != nil, featuredOn == nil {
-            let playlists = await ScreenResponseCache.load([PlaylistAppearance].self, accountID: accountID, key: "album-featured-on:\(id)")
+            let playlists = await ScreenResponseCache.load(
+                [PlaylistAppearance].self, accountID: accountID, key: "album-featured-on:\(id)")
             var appearances: [AllstarrAppearance]?
             if Self.supports(.albumAppearances, connection: connection, capabilities: capabilities) {
-                appearances = await ScreenResponseCache.load([AllstarrAppearance].self, accountID: accountID, key: "album-appearances:\(id)")
+                appearances = await ScreenResponseCache.load(
+                    [AllstarrAppearance].self, accountID: accountID, key: "album-appearances:\(id)")
             }
             guard generation == request, !Task.isCancelled else { return }
             if playlists != nil || appearances != nil {
@@ -743,10 +787,12 @@ private final class AlbumModel {
             }
         }
         if detail != nil, suggestions == nil, connection?.capabilities.similarAlbums == true {
-            let albums = await ScreenResponseCache.load([AlbumSummary].self, accountID: accountID, key: "album-similar:\(id)")
+            let albums = await ScreenResponseCache.load(
+                [AlbumSummary].self, accountID: accountID, key: "album-similar:\(id)")
             var picks: [AllstarrSimilarAlbum]?
             if Self.supports(.similarAlbums, connection: connection, capabilities: capabilities) {
-                picks = await ScreenResponseCache.load([AllstarrSimilarAlbum].self, accountID: accountID, key: "album-similar-picks:\(id)")
+                picks = await ScreenResponseCache.load(
+                    [AllstarrSimilarAlbum].self, accountID: accountID, key: "album-similar-picks:\(id)")
             }
             guard generation == request, !Task.isCancelled else { return }
             if albums != nil || picks != nil {
@@ -754,7 +800,9 @@ private final class AlbumModel {
             }
         }
         if let accountID,
-           let header = await ResponseCache.shared.load(AlbumHeaderSnapshot.self, accountID: accountID, key: "album-header:\(id)") {
+            let header = await ResponseCache.shared.load(
+                AlbumHeaderSnapshot.self, accountID: accountID, key: "album-header:\(id)")
+        {
             guard generation == request, !Task.isCancelled else { return }
             if isFavorite == nil { isFavorite = header.isFavorite }
             if artist == nil { artist = header.artist.map { ArtistSummary(snapshot: $0) } }
@@ -763,7 +811,10 @@ private final class AlbumModel {
         // Offline the page is what was kept of it, or failing that the album's songs on this iPhone, and the
         // server isn't asked.
         if OfflinePages.isOffline(accountID: accountID) {
-            if detail == nil, case .saved(let saved) = await SavedPages.page(AlbumDetail.self, accountID: accountID, key: "album:\(id)") {
+            if detail == nil,
+                case .saved(let saved) = await SavedPages.page(
+                    AlbumDetail.self, accountID: accountID, key: "album:\(id)")
+            {
                 guard generation == request, !Task.isCancelled else { return }
                 detail = saved
             }
@@ -800,7 +851,9 @@ private final class AlbumModel {
             }
             #if DEBUG
             // `devicectl … --console` shows it live: how long the album's songs took from the server.
-            print("ALBUMLOAD \(id) songs after \(requested.duration(to: .now).formatted(.units(allowed: [.milliseconds]))) (cached shown: \(detail != nil))")
+            print(
+                "ALBUMLOAD \(id) songs after \(requested.duration(to: .now).formatted(.units(allowed: [.milliseconds]))) (cached shown: \(detail != nil))"
+            )
             #endif
             try Task.checkCancellation()
             guard generation == request else { return }
@@ -831,7 +884,9 @@ private final class AlbumModel {
     /// Loads "Featured on" and "You may also like" once the album is showing, so they never hold up its songs.
     /// allstarr adds its mixes, synced playlists and picks from the listener's services; without it, its
     /// lookups answer empty without asking the server.
-    func loadShelves(id: String, connection: MusicAccountConnection?, accountID: UUID?, capabilities: AllstarrCapabilities?) async {
+    func loadShelves(
+        id: String, connection: MusicAccountConnection?, accountID: UUID?, capabilities: AllstarrCapabilities?
+    ) async {
         guard let connection, cacheItemID == id, detail != nil, !hasError, !Task.isCancelled else { return }
         let request = generation
         let library = connection.musicLibrary
@@ -839,8 +894,11 @@ private final class AlbumModel {
         // With allstarr, Jellyfin's own Similar Items already merge library and service albums with their marks
         // so one request replaces the two.
         let picksFromSimilarItems = Self.supports(.similarAlbums, connection: connection, capabilities: capabilities)
-        async let similar: [AlbumSummary]? = picksFromSimilarItems || !connection.capabilities.similarAlbums ? [] : try? await library.similarAlbums(to: id)
-        async let allstarrSimilar: [AllstarrSimilarAlbum]? = picksFromSimilarItems
+        async let similar: [AlbumSummary]? =
+            picksFromSimilarItems || !connection.capabilities.similarAlbums
+            ? [] : try? await library.similarAlbums(to: id)
+        async let allstarrSimilar: [AllstarrSimilarAlbum]? =
+            picksFromSimilarItems
             ? try? await library.similarAlbumPicks(to: id) : []
         // The album's own route: the song route answers only for songs, so an album id there found nothing.
         async let allstarrAppearances = try? service?.albumAppearances(of: id)
@@ -876,7 +934,9 @@ private final class AlbumModel {
         guard generation == request, !Task.isCancelled else { return }
         // Late playlists join even when allstarr's mixes didn't answer.
         if early == nil { showFeatured(appearances: appearances ?? [], playlists: playlists) }
-        if let playlists { await ScreenResponseCache.save(playlists, accountID: accountID, key: "album-featured-on:\(id)") }
+        if let playlists {
+            await ScreenResponseCache.save(playlists, accountID: accountID, key: "album-featured-on:\(id)")
+        }
     }
 
     /// A failed or unfinished lookup keeps what was shown; with nothing shown, the shelf shows what did answer.
@@ -905,7 +965,9 @@ private final class AlbumModel {
     }
 
     /// Loads a mix's songs before it opens, as For you does, so its page never opens empty.
-    func openMix(_ appearance: AllstarrAppearance, connection: MusicAccountConnection?, capabilities: AllstarrCapabilities?) async throws -> Mix? {
+    func openMix(
+        _ appearance: AllstarrAppearance, connection: MusicAccountConnection?, capabilities: AllstarrCapabilities?
+    ) async throws -> Mix? {
         guard let connection = connection?.jellyfin, mixRequest == nil, !Task.isCancelled else { return nil }
         let request = UUID()
         mixRequest = request
@@ -916,18 +978,23 @@ private final class AlbumModel {
                 openingMixID = nil
             }
         }
-        let tracks = try await AllstarrService(connection: connection, capabilities: capabilities).mixItems(mixId: appearance.id)
+        let tracks = try await AllstarrService(connection: connection, capabilities: capabilities).mixItems(
+            mixId: appearance.id)
         try Task.checkCancellation()
         guard mixRequest == request else { return nil }
         guard !tracks.isEmpty else { throw ForYouMixError.empty }
         var seen = Set<URL>()
-        let covers = appearance.coverURL.map { [$0] }
+        let covers =
+            appearance.coverURL.map { [$0] }
             ?? Array(tracks.compactMap(\.artworkURL).filter { seen.insert($0).inserted }.prefix(4))
-        return Mix(id: appearance.id, title: appearance.title, reason: appearance.subtitle ?? "", tracks: tracks, coverURLs: covers)
+        return Mix(
+            id: appearance.id, title: appearance.title, reason: appearance.subtitle ?? "", tracks: tracks,
+            coverURLs: covers)
     }
 
     private static func supports(
-        _ feature: AllstarrCapabilities.Feature, connection: MusicAccountConnection?, capabilities: AllstarrCapabilities?
+        _ feature: AllstarrCapabilities.Feature, connection: MusicAccountConnection?,
+        capabilities: AllstarrCapabilities?
     ) -> Bool {
         AllstarrPresentation.supports(feature, isAllstarr: connection?.isAllstarr == true, capabilities: capabilities)
     }
@@ -949,8 +1016,10 @@ private final class AlbumModel {
             if let accountID { await KeptLibraryWrites.shared.forget(.album, itemId: id, accountId: accountID) }
             guard generation == request, !Task.isCancelled else { return }
             await saveHeader(id: id, accountID: accountID)
-        } catch where KeptLibraryWrites.isUnreachable(error) && accountID != nil {
-            if let accountID { await KeptLibraryWrites.shared.keep(.album, itemId: id, isOn: !previous, accountId: accountID) }
+        } catch  where KeptLibraryWrites.isUnreachable(error) && accountID != nil {
+            if let accountID {
+                await KeptLibraryWrites.shared.keep(.album, itemId: id, isOn: !previous, accountId: accountID)
+            }
             guard generation == request else { return }
             await saveHeader(id: id, accountID: accountID)
         } catch {
@@ -959,7 +1028,8 @@ private final class AlbumModel {
         }
     }
 
-    private func loadHeaderState(id: String, connection: MusicAccountConnection, accountID: UUID?, request: UUID) async {
+    private func loadHeaderState(id: String, connection: MusicAccountConnection, accountID: UUID?, request: UUID) async
+    {
         defer { if generation == request { isRefreshingHeader = false } }
         do {
             // AlbumDetail omits the album's own favorite state and artist identity.

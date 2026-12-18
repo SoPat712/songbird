@@ -1,6 +1,6 @@
-import SongbirdModels
 import DesignSystem
 import ServerKit
+import SongbirdModels
 import SwiftUI
 import UIKit
 
@@ -91,7 +91,10 @@ struct FindServerView: View {
                     .background(Color(.secondarySystemBackground), in: .rect(cornerRadius: SongbirdRadius.control))
                     .overlay {
                         RoundedRectangle(cornerRadius: SongbirdRadius.control)
-                            .strokeBorder(insecureAddress == nil ? (addressFocused ? SongbirdColor.accent : .clear) : InsecureConnectionStyle.red, lineWidth: 2)
+                            .strokeBorder(
+                                insecureAddress == nil
+                                    ? (addressFocused ? SongbirdColor.accent : .clear) : InsecureConnectionStyle.red,
+                                lineWidth: 2)
                     }
                     if insecureAddress != nil {
                         InsecureAddressWarning()
@@ -137,7 +140,8 @@ struct FindServerView: View {
         }
         .sheet(isPresented: $confirmingInsecureConnection, onDismiss: { pendingInsecureAddress = nil }) {
             if let pendingInsecureAddress,
-               let host = TransportSecurityPolicy.host(for: pendingInsecureAddress) {
+                let host = TransportSecurityPolicy.host(for: pendingInsecureAddress)
+            {
                 InsecureConnectionConfirmation(host: host) {
                     confirmingInsecureConnection = false
                     tryHTTPS(pendingInsecureAddress)
@@ -179,7 +183,8 @@ struct FindServerView: View {
 
     private var insecureAddress: URL? {
         guard let url = ServerProbe.candidates(for: address).first,
-              TransportSecurityPolicy.requiresInsecureHTTPApproval(url) else { return nil }
+            TransportSecurityPolicy.requiresInsecureHTTPApproval(url)
+        else { return nil }
         return url
     }
 
@@ -244,11 +249,17 @@ struct FindServerView: View {
         Button {
             continueConnecting()
         } label: {
-            if isChecking { LoadingDots(size: .small, color: SongbirdColor.onAccent) }
-            else { Text(insecureAddress == nil ? String(localized: "Continue") : String(localized: "Try HTTPS Instead")).fixedSize(horizontal: false, vertical: true) }
+            if isChecking {
+                LoadingDots(size: .small, color: SongbirdColor.onAccent)
+            } else {
+                Text(insecureAddress == nil ? String(localized: "Continue") : String(localized: "Try HTTPS Instead"))
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
         .buttonStyle(.songbirdPrimary)
-        .accessibilityLabel(insecureAddress == nil ? String(localized: "Continue") : String(localized: "Try HTTPS Instead"))
+        .accessibilityLabel(
+            insecureAddress == nil ? String(localized: "Continue") : String(localized: "Try HTTPS Instead")
+        )
         .accessibilityValue(errorMessage ?? "")
         .accessibilityActions {
             if errorMessage != nil {
@@ -259,8 +270,7 @@ struct FindServerView: View {
     }
 
     private func continueConnecting() {
-        if let insecureAddress { tryHTTPS(insecureAddress) }
-        else { check() }
+        if let insecureAddress { tryHTTPS(insecureAddress) } else { check() }
     }
 
     private func tryHTTPS(_ url: URL) {
@@ -314,7 +324,8 @@ struct FindServerView: View {
                 let server = try await probe.firstDetected(candidates, securityPolicy: policy)
                 guard !Task.isCancelled, isVisible, checkRequest == request else { return }
                 onFound(
-                    server, allowsInsecureHTTP && TransportSecurityPolicy.requiresInsecureHTTPApproval(server.summary.address),
+                    server,
+                    allowsInsecureHTTP && TransportSecurityPolicy.requiresInsecureHTTPApproval(server.summary.address),
                     headers, trusted
                 )
             } catch {
@@ -335,9 +346,16 @@ struct FindServerView: View {
                     return
                 }
                 if tryingHTTPS || candidates.allSatisfy({ $0.scheme == "https" && !$0.isPrivateNetworkAddress }) {
-                    reportError(String(localized: "Couldn't reach this server using HTTPS. Check its HTTPS address, or review the risks to connect without HTTPS."))
+                    reportError(
+                        String(
+                            localized:
+                                "Couldn't reach this server using HTTPS. Check its HTTPS address, or review the risks to connect without HTTPS."
+                        ))
                     if !typedAddress.lowercased().contains("://"),
-                       var components = candidates.first.flatMap({ URLComponents(url: $0, resolvingAgainstBaseURL: false) }) {
+                        var components = candidates.first.flatMap({
+                            URLComponents(url: $0, resolvingAgainstBaseURL: false)
+                        })
+                    {
                         components.scheme = "http"
                         if let http = components.url { address = http.absoluteString }
                     }
@@ -355,8 +373,9 @@ struct FindServerView: View {
     ) -> CertificateQuestion? {
         for candidate in candidates where candidate.scheme?.lowercased() == "https" {
             guard let host = ServerTrust.hostKey(for: candidate),
-                  let certificate = ServerTrust.shared.untrustedCertificate(forHost: host),
-                  trusted.certificate(forHost: host)?.fingerprint != certificate.fingerprint else { continue }
+                let certificate = ServerTrust.shared.untrustedCertificate(forHost: host),
+                trusted.certificate(forHost: host)?.fingerprint != certificate.fingerprint
+            else { continue }
             return CertificateQuestion(
                 host: host, certificate: certificate, input: input,
                 allowsInsecureHTTP: allowsInsecureHTTP, tryingHTTPS: tryingHTTPS

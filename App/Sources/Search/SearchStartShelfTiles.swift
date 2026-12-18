@@ -1,5 +1,5 @@
-import SongbirdModels
 import DesignSystem
+import SongbirdModels
 import SwiftUI
 
 /// A library album on Search's Rediscover shelf: its cover, title and artist, in the look of the album pages'
@@ -13,10 +13,12 @@ struct SearchStartAlbumTile: View {
         let artist = MediaTitleFormatting.artist(album.artist)
         NavigationLink(value: AnyHashable(album)) {
             VStack(alignment: .leading, spacing: 4) {
-                ArtworkImage(url: album.artworkURL, item: album.id, cornerRadius: SongbirdRadius.cover, placeholder: .album)
-                    .frame(width: ShelfCover.regular, height: ShelfCover.regular)
-                    .padding(.bottom, 2)
-                    .accessibilityHidden(true)
+                ArtworkImage(
+                    url: album.artworkURL, item: album.id, cornerRadius: SongbirdRadius.cover, placeholder: .album
+                )
+                .frame(width: ShelfCover.regular, height: ShelfCover.regular)
+                .padding(.bottom, 2)
+                .accessibilityHidden(true)
                 // One line each, so the artist sits right under its album; a second title line left a gap under
                 // every short title beside it.
                 Text(title)

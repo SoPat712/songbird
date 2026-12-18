@@ -68,7 +68,10 @@ final class FactsPrefetcher {
         let first = id(range.lowerBound)
         let last = id(range.upperBound - 1)
         if let requested, requested.range == range, requested.count == count,
-           requested.first == first, requested.last == last { return }
+            requested.first == first, requested.last == last
+        {
+            return
+        }
         requested = (range, count, first, last)
         store.prefetch(range.map(id))
     }

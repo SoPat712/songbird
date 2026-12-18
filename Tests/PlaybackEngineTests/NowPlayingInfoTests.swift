@@ -1,8 +1,9 @@
-import SongbirdModels
 import Foundation
 import MediaPlayer
-@testable import PlaybackEngine
+import SongbirdModels
 import Testing
+
+@testable import PlaybackEngine
 
 struct NowPlayingInfoTests {
     private let track = PlayableTrack(
@@ -89,10 +90,11 @@ struct NowPlayingInfoTests {
 
     @Test(.patientLimit) @MainActor func supportedRemoteSeekIsForwarded() async {
         let (positions, continuation) = AsyncStream<TimeInterval>.makeStream()
-        let binder = RemoteCommandBinder(handlers: RemoteCommandHandlers(seek: { position in
-            #expect(Thread.isMainThread)
-            continuation.yield(position)
-        }))
+        let binder = RemoteCommandBinder(
+            handlers: RemoteCommandHandlers(seek: { position in
+                #expect(Thread.isMainThread)
+                continuation.yield(position)
+            }))
         defer {
             binder.unbind()
             continuation.finish()
@@ -107,21 +109,24 @@ struct NowPlayingInfoTests {
 
     @Test(.patientLimit) @MainActor func transportHandlersWorkBeforeLoadingAnyAudio() async {
         let (commands, continuation) = AsyncStream<String>.makeStream()
-        let binder = RemoteCommandBinder(handlers: RemoteCommandHandlers(
-            play: { _ = continuation.yield("play") },
-            pause: { _ = continuation.yield("pause") },
-            toggle: { _ = continuation.yield("toggle") },
-            next: { _ = continuation.yield("next") },
-            previous: { _ = continuation.yield("previous") },
-            seek: { _ = continuation.yield("seek:\($0)") }
-        ))
+        let binder = RemoteCommandBinder(
+            handlers: RemoteCommandHandlers(
+                play: { _ = continuation.yield("play") },
+                pause: { _ = continuation.yield("pause") },
+                toggle: { _ = continuation.yield("toggle") },
+                next: { _ = continuation.yield("next") },
+                previous: { _ = continuation.yield("previous") },
+                seek: { _ = continuation.yield("seek:\($0)") }
+            ))
         defer {
             binder.unbind()
             continuation.finish()
         }
         let expected = ["play", "pause", "toggle", "next", "previous", "seek:42.0"]
         var iterator = commands.makeAsyncIterator()
-        for (index, command) in [RemotePlaybackCommand.play, .pause, .toggle, .next, .previous, .seek(to: 42)].enumerated() {
+        for (index, command) in [RemotePlaybackCommand.play, .pause, .toggle, .next, .previous, .seek(to: 42)]
+            .enumerated()
+        {
             #expect(binder.handle(command) == .success)
             let received = await iterator.next()
             #expect(received == expected[index])

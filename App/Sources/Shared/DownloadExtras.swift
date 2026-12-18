@@ -52,7 +52,9 @@ final class DownloadExtras {
     func check(accounts: AccountManager, downloads: DownloadManager = .shared) {
         self.accounts = accounts
         if DownloadedLyrics.serverChanged == nil {
-            DownloadedLyrics.serverChanged = { [weak self] itemId, accountId in self?.lyricsChanged(itemId, accountId: accountId) }
+            DownloadedLyrics.serverChanged = { [weak self] itemId, accountId in
+                self?.lyricsChanged(itemId, accountId: accountId)
+            }
         }
         task?.cancel()
         guard let accountID = accounts.currentAccountId, downloads.accountId == accountID else { return }
@@ -98,7 +100,8 @@ final class DownloadExtras {
 
         guard let connection, !Task.isCancelled else { return }
         if checked?.accountID != accountID {
-            let saved = await SavedPageStore.shared.page([String].self, accountID: accountID, key: Self.checkedKey).value
+            let saved = await SavedPageStore.shared.page([String].self, accountID: accountID, key: Self.checkedKey)
+                .value
             guard !Task.isCancelled else { return }
             checked = (accountID, Set(saved ?? []).subtracting(forgotten))
             forgotten.removeAll()

@@ -1,19 +1,32 @@
-import SongbirdModels
 import DesignSystem
 import Persistence
 import Player
 import ServerKit
+import SongbirdModels
 import SwiftUI
 
 private enum SearchPreviewData {
     static let artist = SearchHit.artist(ArtistSummary(id: "juno", name: "Juno Reyes"))
-    static let album = SearchHit.album(AlbumSummary(id: "paper-moons", title: "Two Moons Over Ohio", artist: "Juno Reyes", year: 2026))
+    static let album = SearchHit.album(
+        AlbumSummary(id: "paper-moons", title: "Two Moons Over Ohio", artist: "Juno Reyes", year: 2026))
     static let hits: [SearchHit] = [
         album,
-        .song(LibraryTrack(track: PlayableTrack(id: "ext-moonrise", title: "Moonrise", artist: "Juno Reyes", duration: 182), isExplicit: true)),
-        .song(LibraryTrack(track: PlayableTrack(id: "paper-boats", title: "Paper Boats", artist: "Juno Reyes", duration: 201), isFavorite: true)),
-        .song(LibraryTrack(track: PlayableTrack(id: "two-moons", title: "Two Moons Over Ohio", artist: "Juno Reyes & Ada Mirren", duration: 252))),
-        .song(LibraryTrack(track: PlayableTrack(id: "moon-over-water", title: "Moon Over Water", artist: "Harbor & Vale", duration: 244))),
+        .song(
+            LibraryTrack(
+                track: PlayableTrack(id: "ext-moonrise", title: "Moonrise", artist: "Juno Reyes", duration: 182),
+                isExplicit: true)),
+        .song(
+            LibraryTrack(
+                track: PlayableTrack(id: "paper-boats", title: "Paper Boats", artist: "Juno Reyes", duration: 201),
+                isFavorite: true)),
+        .song(
+            LibraryTrack(
+                track: PlayableTrack(
+                    id: "two-moons", title: "Two Moons Over Ohio", artist: "Juno Reyes & Ada Mirren", duration: 252))),
+        .song(
+            LibraryTrack(
+                track: PlayableTrack(
+                    id: "moon-over-water", title: "Moon Over Water", artist: "Harbor & Vale", duration: 244))),
         .album(AlbumSummary(id: "harbor-lights", title: "Harbor Lights", artist: "The Lanterns", year: 2024)),
         .album(AlbumSummary(id: "ext-static", title: "Static", artist: "Ada Mirren", year: 2025)),
         .album(AlbumSummary(id: "ext-moonrise", title: "Moonrise (Deluxe)", artist: "Juno Reyes", year: 2026)),
@@ -21,14 +34,21 @@ private enum SearchPreviewData {
         .artist(ArtistSummary(id: "ext-juno", name: "Juno Reyes")),
         .artist(ArtistSummary(id: "ada-mirren", name: "Ada Mirren")),
         .artist(ArtistSummary(id: "moonfolk", name: "The Moonfolk")),
-        .song(LibraryTrack(track: PlayableTrack(id: "half-moon-bay", title: "Half Moon Bay", artist: "The Tidelines", duration: 192))),
-        .song(LibraryTrack(track: PlayableTrack(id: "moonwalker", title: "Moonwalker", artist: "Marlowe Kane", duration: 260))),
+        .song(
+            LibraryTrack(
+                track: PlayableTrack(
+                    id: "half-moon-bay", title: "Half Moon Bay", artist: "The Tidelines", duration: 192))),
+        .song(
+            LibraryTrack(
+                track: PlayableTrack(id: "moonwalker", title: "Moonwalker", artist: "Marlowe Kane", duration: 260))),
     ]
     static let sources: [String: SearchResultSource] = [
-        artist.id: .init(id: "jellyfin", name: "Jellyfin", alsoOn: [
-            .init(id: "deezer", name: "Deezer", itemID: "ext-deezer-juno"),
-            .init(id: "apple", name: "Apple Music", itemID: "ext-apple-juno"),
-        ]),
+        artist.id: .init(
+            id: "jellyfin", name: "Jellyfin",
+            alsoOn: [
+                .init(id: "deezer", name: "Deezer", itemID: "ext-deezer-juno"),
+                .init(id: "apple", name: "Apple Music", itemID: "ext-apple-juno"),
+            ]),
         "artist-ext-juno": .init(id: "deezer", name: "Deezer", namesakes: [.init(id: "juno", name: "Juno Reyes")]),
         album.id: .init(id: "jellyfin", name: "Jellyfin"),
         "album-harbor-lights": .init(id: "apple", name: "Apple Music"),
@@ -63,12 +83,19 @@ private enum SearchPreviewData {
         ArtistSummary(id: "lantern-choir", name: "The Lantern Choir"),
     ]
     static let lyricHits: [LyricSearchHit] = [
-        lyricHit(id: "ember-season", title: "Ember Season", artist: "The Lantern Choir", text: "And the night is burning slow", startMs: 111_000),
-        lyricHit(id: "slow-weather", title: "Slow Weather", artist: "Marlowe Kane", text: "…the candle's burning slow tonight…", startMs: 64_000),
-        lyricHit(id: "kindling", title: "Kindling", artist: "Low Hum", text: "…keep it burning, slow and low…", startMs: nil),
+        lyricHit(
+            id: "ember-season", title: "Ember Season", artist: "The Lantern Choir",
+            text: "And the night is burning slow", startMs: 111_000),
+        lyricHit(
+            id: "slow-weather", title: "Slow Weather", artist: "Marlowe Kane",
+            text: "…the candle's burning slow tonight…", startMs: 64_000),
+        lyricHit(
+            id: "kindling", title: "Kindling", artist: "Low Hum", text: "…keep it burning, slow and low…", startMs: nil),
     ]
 
-    private static func lyricHit(id: String, title: String, artist: String, text: String, startMs: Int64?) -> LyricSearchHit {
+    private static func lyricHit(
+        id: String, title: String, artist: String, text: String, startMs: Int64?
+    ) -> LyricSearchHit {
         let range = text.range(of: "burning slow") ?? text.range(of: "burning, slow")
         return LyricSearchHit(
             itemId: id, title: title, artist: artist, album: nil, albumId: nil, isExternal: false,
@@ -215,19 +242,27 @@ private struct SearchPreviewEnvironment: ViewModifier {
         VStack(spacing: 12) {
             SearchTopResult(
                 hit: SearchPreviewData.artist, provider: nil, isLoading: false, open: {}, play: {},
-                previewPalette: ArtworkPalette(background: Color(red: 0.48, green: 0.18, blue: 0.18), primaryText: .white, secondaryText: .white.opacity(0.7), isDark: true)
+                previewPalette: ArtworkPalette(
+                    background: Color(red: 0.48, green: 0.18, blue: 0.18), primaryText: .white,
+                    secondaryText: .white.opacity(0.7), isDark: true)
             )
             SearchTopResult(
                 hit: SearchPreviewData.album, provider: nil, isLoading: false, open: {}, play: {},
-                previewPalette: ArtworkPalette(background: Color(red: 0.63, green: 0.28, blue: 0.16), primaryText: .white, secondaryText: .white.opacity(0.7), isDark: true)
+                previewPalette: ArtworkPalette(
+                    background: Color(red: 0.63, green: 0.28, blue: 0.16), primaryText: .white,
+                    secondaryText: .white.opacity(0.7), isDark: true)
             )
             SearchTopResult(
                 hit: SearchPreviewData.hits[1], provider: nil, isLoading: false, open: {}, play: {},
-                previewPalette: ArtworkPalette(background: Color(red: 0.18, green: 0.45, blue: 0.41), primaryText: .white, secondaryText: .white.opacity(0.7), isDark: true)
+                previewPalette: ArtworkPalette(
+                    background: Color(red: 0.18, green: 0.45, blue: 0.41), primaryText: .white,
+                    secondaryText: .white.opacity(0.7), isDark: true)
             )
             LyricSearchBestMatch(
                 hit: SearchPreviewData.lyricHits[0], artworkURL: nil, isPreparingPlayback: false, play: { _ in },
-                previewPalette: ArtworkPalette(background: Color(red: 0.43, green: 0.36, blue: 0.66), primaryText: .white, secondaryText: .white.opacity(0.7), isDark: true)
+                previewPalette: ArtworkPalette(
+                    background: Color(red: 0.43, green: 0.36, blue: 0.66), primaryText: .white,
+                    secondaryText: .white.opacity(0.7), isDark: true)
             )
         }
         .padding(16)

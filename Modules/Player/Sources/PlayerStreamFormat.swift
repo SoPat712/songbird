@@ -1,6 +1,6 @@
-import SongbirdModels
 import Foundation
 import PlaybackEngine
+import SongbirdModels
 
 /// The encoding selected by stream resolution for the current play.
 public struct PlayerStreamFormat: Equatable, Sendable {
@@ -18,12 +18,15 @@ public struct PlayerStreamFormat: Equatable, Sendable {
             let query = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
             isTranscoded = true
             codec = query.first { $0.name.lowercased() == "audiocodec" }?.value ?? container
-            bitrate = query.first { $0.name.lowercased() == "audiobitrate" }?.value.flatMap(Int.init).flatMap { $0 > 0 ? $0 : nil }
+            bitrate = query.first { $0.name.lowercased() == "audiobitrate" }?.value.flatMap(Int.init).flatMap {
+                $0 > 0 ? $0 : nil
+            }
             usesOriginalMetadata = false
         case .file(_, _, let container):
             isTranscoded = false
             codec = container ?? track.container
-            usesOriginalMetadata = container == nil || track.container == nil || container?.lowercased() == track.container?.lowercased()
+            usesOriginalMetadata =
+                container == nil || track.container == nil || container?.lowercased() == track.container?.lowercased()
             bitrate = usesOriginalMetadata ? track.bitrate : nil
         }
     }

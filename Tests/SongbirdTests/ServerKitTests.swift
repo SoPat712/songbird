@@ -1,7 +1,8 @@
-import SongbirdModels
 import Foundation
-@testable import ServerKit
+import SongbirdModels
 import Testing
+
+@testable import ServerKit
 
 struct ServerProbeCandidateTests {
     @Test func remoteBareHostTriesHTTPSOnly() {
@@ -28,8 +29,9 @@ struct ClientIdentityTests {
     let identity = ClientIdentity(version: "0.1.0", deviceName: "Alex's \"iPhone\"", deviceId: "DEVICE-1")
 
     @Test func headerWithoutToken() {
-        #expect(identity.authorizationHeader(token: nil)
-            == #"MediaBrowser Client="Songbird", Device="Alex's 'iPhone'", DeviceId="DEVICE-1", Version="0.1.0""#)
+        #expect(
+            identity.authorizationHeader(token: nil)
+                == #"MediaBrowser Client="Songbird", Device="Alex's 'iPhone'", DeviceId="DEVICE-1", Version="0.1.0""#)
     }
 
     @Test func headerWithToken() {

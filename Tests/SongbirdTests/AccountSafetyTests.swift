@@ -1,8 +1,8 @@
-import SongbirdModels
 import Foundation
 import GRDB
 import Persistence
 import ServerKit
+import SongbirdModels
 import Synchronization
 import Testing
 
@@ -105,7 +105,8 @@ struct AccountSafetyTests {
         await #expect(throws: AccountSafetyTokenError.write) {
             try await manager.addAccount(
                 server: ServerSummary(id: "server", name: "Changed", version: nil, address: #require(address.url)),
-                result: SignInResult(serverId: "server", userId: "listener", userName: "Changed", accessToken: "replacement"),
+                result: SignInResult(
+                    serverId: "server", userId: "listener", userName: "Changed", accessToken: "replacement"),
                 allowsInsecureHTTP: true
             )
         }
@@ -125,24 +126,27 @@ struct AccountSafetyTests {
         let server = accountSafetyServer()
         defer { withExtendedLifetime(server) {} }
         let tokens = AccountSafetyTokens()
-        let original: Account? = if existing {
-            try database.save(accountSafetyAccount(addresses: [server.address]))
-        } else { nil }
+        let original: Account? =
+            if existing {
+                try database.save(accountSafetyAccount(addresses: [server.address]))
+            } else { nil }
         if let original { try tokens.setToken("original-token", for: original.id) }
         let storedBefore = try database.accounts()
         try await writer.write { db in
-            try db.execute(sql: """
-                CREATE TRIGGER reject_account_insert BEFORE INSERT ON account
-                BEGIN SELECT RAISE(ABORT, 'account save unavailable'); END;
-                CREATE TRIGGER reject_account_update BEFORE UPDATE ON account
-                BEGIN SELECT RAISE(ABORT, 'account save unavailable'); END;
-                """)
+            try db.execute(
+                sql: """
+                    CREATE TRIGGER reject_account_insert BEFORE INSERT ON account
+                    BEGIN SELECT RAISE(ABORT, 'account save unavailable'); END;
+                    CREATE TRIGGER reject_account_update BEFORE UPDATE ON account
+                    BEGIN SELECT RAISE(ABORT, 'account save unavailable'); END;
+                    """)
         }
         let manager = accountSafetyManager(database: database, tokens: tokens, server: server)
         await #expect(throws: DatabaseError.self) {
             try await manager.addAccount(
                 server: ServerSummary(id: "server", name: "Music", version: nil, address: server.address),
-                result: SignInResult(serverId: "server", userId: "listener", userName: "Changed", accessToken: "replacement")
+                result: SignInResult(
+                    serverId: "server", userId: "listener", userName: "Changed", accessToken: "replacement")
             )
         }
         // Compare stored rows: the database keeps createdAt at lower precision than the in-memory copy.
@@ -158,10 +162,12 @@ struct AccountSafetyTests {
         let summary = ServerSummary(id: "server", name: "Music", version: nil, address: server.address)
         let account = try await manager.addAccount(
             server: summary,
-            result: SignInResult(serverId: "server", userId: "listener", userName: "Listener", accessToken: "first-token")
+            result: SignInResult(
+                serverId: "server", userId: "listener", userName: "Listener", accessToken: "first-token")
         )
         let connection = try #require(manager.currentConnection)
-        let original = ItemFactsConnectionID(accountId: account.id, connection: connection, capabilities: manager.currentCapabilities)
+        let original = ItemFactsConnectionID(
+            accountId: account.id, connection: connection, capabilities: manager.currentCapabilities)
         let store = ItemFactsStore()
         store.use(accountId: account.id, connection: connection, capabilities: manager.currentCapabilities)
         let generation = store.generation
@@ -181,7 +187,8 @@ struct AccountSafetyTests {
         #expect(original.credentialGeneration != updated.credentialGeneration)
         #expect(!String(reflecting: updated).contains("first-token"))
         #expect(!String(reflecting: updated).contains("replacement-token"))
-        store.use(accountId: account.id, connection: manager.currentConnection, capabilities: manager.currentCapabilities)
+        store.use(
+            accountId: account.id, connection: manager.currentConnection, capabilities: manager.currentCapabilities)
         #expect(store.generation != generation)
     }
 
@@ -199,10 +206,11 @@ struct AccountSafetyTests {
         tokens.failRemovals(tokenRemovalFails)
         if !tokenRemovalFails {
             try await writer.write { db in
-                try db.execute(sql: """
-                    CREATE TRIGGER reject_account_delete BEFORE DELETE ON account
-                    BEGIN SELECT RAISE(ABORT, 'account cleanup unavailable'); END;
-                    """)
+                try db.execute(
+                    sql: """
+                        CREATE TRIGGER reject_account_delete BEFORE DELETE ON account
+                        BEGIN SELECT RAISE(ABORT, 'account cleanup unavailable'); END;
+                        """)
             }
         }
 
@@ -240,7 +248,8 @@ struct AccountSafetyTests {
     }
 }
 
-private let accountSafetyCapabilities = #"{"serverVersion":"1","features":{"tracksFacts":true},"library":null,"libraryAdditions":null}"#
+private let accountSafetyCapabilities =
+    #"{"serverVersion":"1","features":{"tracksFacts":true},"library":null,"libraryAdditions":null}"#
 
 private func accountSafetyAccount(addresses: [URL]) -> Account {
     Account(serverId: "server", serverName: "Music", userId: "listener", userName: "Listener", addresses: addresses)
@@ -249,7 +258,8 @@ private func accountSafetyAccount(addresses: [URL]) -> Account {
 private func accountSafetyServer() -> ServerTestSession {
     ServerTestSession { request in
         try accountSafetyResponse(
-            request, body: request.url?.path(percentEncoded: false) == "/System/Info/Public"
+            request,
+            body: request.url?.path(percentEncoded: false) == "/System/Info/Public"
                 ? #"{"Id":"server"}"# : accountSafetyCapabilities
         )
     }
@@ -257,14 +267,17 @@ private func accountSafetyServer() -> ServerTestSession {
 
 private func accountSafetyResponse(_ request: URLRequest, body: String) throws -> (HTTPURLResponse, Data) {
     let url = try #require(request.url)
-    let response = try #require(HTTPURLResponse(
-        url: url, statusCode: 200, httpVersion: nil, headerFields: ["Content-Type": "application/json"]
-    ))
+    let response = try #require(
+        HTTPURLResponse(
+            url: url, statusCode: 200, httpVersion: nil, headerFields: ["Content-Type": "application/json"]
+        ))
     return (response, Data(body.utf8))
 }
 
 @MainActor
-private func accountSafetyManager(database: AppDatabase, tokens: any TokenStore, server: ServerTestSession) -> AccountManager {
+private func accountSafetyManager(
+    database: AppDatabase, tokens: any TokenStore, server: ServerTestSession
+) -> AccountManager {
     let identity = ClientIdentity(version: "test", deviceName: "Tests", deviceId: "device")
     return AccountManager(
         database: database, tokens: tokens, identity: identity,

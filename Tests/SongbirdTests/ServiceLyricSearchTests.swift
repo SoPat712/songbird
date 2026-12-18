@@ -1,8 +1,9 @@
 import Foundation
 import SongbirdModels
 import Synchronization
-@testable import ServerKit
 import Testing
+
+@testable import ServerKit
 
 struct ServiceLyricSearchTests {
     private static let line = "Something in the way that you walk"
@@ -41,7 +42,8 @@ struct ServiceLyricSearchTests {
         func page(_ json: String) throws -> String? {
             try JSONDecoder().decode(BatchTrack.Ref.self, from: Data(json.utf8)).pageID
         }
-        #expect(try page(#"{"id":"art_1","name":"A","libraryId":"library-1","aliases":["ext-x-artist-1"]}"#) == "library-1")
+        #expect(
+            try page(#"{"id":"art_1","name":"A","libraryId":"library-1","aliases":["ext-x-artist-1"]}"#) == "library-1")
         #expect(try page(#"{"id":"art_1","name":"A","aliases":["ext-x-artist-1"]}"#) == "ext-x-artist-1")
         // A credit made from a name alone: only allstarr's id, which the pages can't open and the player's menu hides.
         #expect(try page(#"{"id":"art_1","name":"A"}"#) == "art_1")
@@ -58,7 +60,9 @@ struct ServiceLyricSearchTests {
         #expect(early.hits.allSatisfy { $0.isMatching && $0.track == nil && $0.trackIDs.isEmpty })
         // The answer's own `resolved` says which of the two it is, whatever was asked.
         let marked = Self.earlyBody.replacingOccurrences(of: #"{"results":"#, with: #"{"resolved":false,"results":"#)
-        #expect(try ServiceLyricSearch(response: Data(marked.utf8), connection: Self.connection()).hits.allSatisfy(\.isMatching))
+        #expect(
+            try ServiceLyricSearch(response: Data(marked.utf8), connection: Self.connection()).hits.allSatisfy(
+                \.isMatching))
         let whole = Self.body.replacingOccurrences(of: #"{"results":"#, with: #"{"resolved":true,"results":"#)
         let asked = try ServiceLyricSearch(response: Data(whole.utf8), connection: Self.connection(), isMatching: true)
         #expect(asked.hits.allSatisfy { !$0.isMatching })
@@ -71,7 +75,8 @@ struct ServiceLyricSearchTests {
 
         // Before its ids are known, a song already among the library's matches is told by title and artist.
         let library = LyricSearchHit(
-            itemId: "library-song", title: "dreamstate", artist: "Stonefox", album: nil, albumId: nil, isExternal: false,
+            itemId: "library-song", title: "dreamstate", artist: "Stonefox", album: nil, albumId: nil,
+            isExternal: false,
             text: Self.line, startMs: nil, endMs: nil, before: nil, after: nil, highlights: [], score: 1,
             source: .init(id: "stored", name: "Stored lyrics")
         )
@@ -88,15 +93,15 @@ struct ServiceLyricSearchTests {
     @Test func eachSongSaysWhetherItsMatchIsStillToCome() throws {
         // The whole answer after the server's time limit: one matched, one cut off, one that plays nothing.
         let body = #"""
-        {"resolved":true,"results":[
-          {"title":"Dreamstate","artist":"Stonefox","line":{"text":"walk"},"highlights":[],"matchState":"matched",
-           "provider":{"id":"neteaselyrics","name":"NetEase","iconUrl":null,"glyphUrl":null},"track":\#(Self.track)},
-          {"title":"Walk","artist":"Griff","line":{"text":"walk"},"highlights":[],"matchState":"pending",
-           "provider":{"id":"neteaselyrics","name":"NetEase","iconUrl":null,"glyphUrl":null},"track":null},
-          {"title":"Higher Than This","artist":"Vallis Alps","line":{"text":"walk"},"highlights":[],"matchState":"none",
-           "provider":{"id":"neteaselyrics","name":"NetEase","iconUrl":null,"glyphUrl":null},"track":null}
-        ],"providers":[]}
-        """#
+            {"resolved":true,"results":[
+              {"title":"Dreamstate","artist":"Stonefox","line":{"text":"walk"},"highlights":[],"matchState":"matched",
+               "provider":{"id":"neteaselyrics","name":"NetEase","iconUrl":null,"glyphUrl":null},"track":\#(Self.track)},
+              {"title":"Walk","artist":"Griff","line":{"text":"walk"},"highlights":[],"matchState":"pending",
+               "provider":{"id":"neteaselyrics","name":"NetEase","iconUrl":null,"glyphUrl":null},"track":null},
+              {"title":"Higher Than This","artist":"Vallis Alps","line":{"text":"walk"},"highlights":[],"matchState":"none",
+               "provider":{"id":"neteaselyrics","name":"NetEase","iconUrl":null,"glyphUrl":null},"track":null}
+            ],"providers":[]}
+            """#
         let search = try ServiceLyricSearch(response: Data(body.utf8), connection: Self.connection())
         #expect(search.hits.map(\.isMatching) == [false, true, false])
         #expect(search.hasPending)
@@ -106,13 +111,13 @@ struct ServiceLyricSearchTests {
 
     @Test func aServiceThatFoundTheSameSongTwiceGivesTwoRowsWithTheirOwnIds() throws {
         let twice = #"""
-        {"query": "walk", "results": [
-          {"title": "Walk", "artist": "Griff", "line": {"text": "walk"}, "highlights": [],
-           "provider": {"id": "neteaselyrics", "name": "NetEase", "iconUrl": null, "glyphUrl": null}},
-          {"title": "Walk", "artist": "Griff", "line": {"text": "walk on"}, "highlights": [],
-           "provider": {"id": "neteaselyrics", "name": "NetEase", "iconUrl": null, "glyphUrl": null}}
-        ], "providers": []}
-        """#
+            {"query": "walk", "results": [
+              {"title": "Walk", "artist": "Griff", "line": {"text": "walk"}, "highlights": [],
+               "provider": {"id": "neteaselyrics", "name": "NetEase", "iconUrl": null, "glyphUrl": null}},
+              {"title": "Walk", "artist": "Griff", "line": {"text": "walk on"}, "highlights": [],
+               "provider": {"id": "neteaselyrics", "name": "NetEase", "iconUrl": null, "glyphUrl": null}}
+            ], "providers": []}
+            """#
         let early = try ServiceLyricSearch(response: Data(twice.utf8), connection: Self.connection(), isMatching: true)
         #expect(early.hits.count == 2 && Set(early.hits.map(\.id)).count == 2)
         // Once matched, two hits that play nothing different are one row, as before.
@@ -123,7 +128,8 @@ struct ServiceLyricSearchTests {
     @Test func aSongAlreadyAmongTheLibrarysMatchesIsNotShownTwice() throws {
         let search = try ServiceLyricSearch(response: Data(Self.body.utf8), connection: Self.connection())
         let library = LyricSearchHit(
-            itemId: "ext-deezer-song-1", title: "Dreamstate", artist: "Stonefox", album: nil, albumId: nil, isExternal: true,
+            itemId: "ext-deezer-song-1", title: "Dreamstate", artist: "Stonefox", album: nil, albumId: nil,
+            isExternal: true,
             text: Self.line, startMs: nil, endMs: nil, before: nil, after: nil, highlights: [], score: 1,
             source: .init(id: "stored", name: "Stored lyrics")
         )
@@ -160,7 +166,8 @@ struct ServiceLyricSearchTests {
         }
         defer { withExtendedLifetime(server) {} }
 
-        let old = try await Self.service(server).searchLyricsAtServices(Self.line, resolvesTracks: false, session: server.session)
+        let old = try await Self.service(server).searchLyricsAtServices(
+            Self.line, resolvesTracks: false, session: server.session)
         #expect(old == nil && requests.withLock { $0.isEmpty })
 
         let found = try await Self.service(server, twoAnswers: true)
@@ -178,14 +185,16 @@ struct ServiceLyricSearchTests {
         }
         defer { withExtendedLifetime(server) {} }
 
-        let found = try await Self.service(server, supported: false).searchLyricsAtServices(Self.line, session: server.session)
+        let found = try await Self.service(server, supported: false).searchLyricsAtServices(
+            Self.line, session: server.session)
 
         #expect(found == nil)
     }
 
     private static func connection(_ address: URL = URL(string: "https://music.test")!) -> JellyfinConnection {
         JellyfinConnection(
-            baseURL: address.appending(path: "music"), authorization: #"MediaBrowser Client="Songbird", Token="test-token""#,
+            baseURL: address.appending(path: "music"),
+            authorization: #"MediaBrowser Client="Songbird", Token="test-token""#,
             deviceId: "device", userId: "user", isAllstarr: true
         )
     }
@@ -195,50 +204,53 @@ struct ServiceLyricSearchTests {
     ) -> AllstarrService {
         AllstarrService(
             connection: connection(server.address),
-            capabilities: AllstarrCapabilities(serverVersion: "2", apiVersion: 2, features: [
-                "lyricsSearchServices": supported, "lyricsSearchServicesResolve": twoAnswers,
-            ])
+            capabilities: AllstarrCapabilities(
+                serverVersion: "2", apiVersion: 2,
+                features: [
+                    "lyricsSearchServices": supported, "lyricsSearchServicesResolve": twoAnswers,
+                ])
         )
     }
 
     private static func response(_ request: URLRequest) throws -> HTTPURLResponse {
         let url = try #require(request.url)
-        return try #require(HTTPURLResponse(
-            url: url, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: ["Content-Type": "application/json"]
-        ))
+        return try #require(
+            HTTPURLResponse(
+                url: url, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: ["Content-Type": "application/json"]
+            ))
     }
 
     private static let track = #"""
-    {"id":"trk_dream","aliases":["ext-deezer-song-1"],"isExternal":true,"libraryItemId":null,
-     "provider":{"id":"deezer","name":"Deezer","iconUrl":null,"glyphUrl":null},"externalIds":{},
-     "title":"Dreamstate","artists":[{"id":"art_1","name":"Stonefox","aliases":["ext-deezer-artist-9"]}],
-     "albumArtists":[],"featuring":[],
-     "album":{"id":"alb_1","name":"Dreamstate","aliases":["ext-deezer-album-7"]},"disc":1,"track":1,"durationMs":201000,
-     "year":2016,"explicit":false,
-     "artwork":{"url":"/artwork/trk_dream"},
-     "format":{"container":"flac","codec":"flac","bitrate":null,"sampleRate":44100,"bitDepth":16,"channels":2,"isLossless":true},
-     "trackGainDb":null,"albumGainDb":null,"saved":false,"playCount":0,"lastPlayedAt":null,
-     "keep":{"state":"none","progress":null},"match":null,"lyrics":{"available":true,"format":"line","source":"neteaselyrics"}}
-    """#
+        {"id":"trk_dream","aliases":["ext-deezer-song-1"],"isExternal":true,"libraryItemId":null,
+         "provider":{"id":"deezer","name":"Deezer","iconUrl":null,"glyphUrl":null},"externalIds":{},
+         "title":"Dreamstate","artists":[{"id":"art_1","name":"Stonefox","aliases":["ext-deezer-artist-9"]}],
+         "albumArtists":[],"featuring":[],
+         "album":{"id":"alb_1","name":"Dreamstate","aliases":["ext-deezer-album-7"]},"disc":1,"track":1,"durationMs":201000,
+         "year":2016,"explicit":false,
+         "artwork":{"url":"/artwork/trk_dream"},
+         "format":{"container":"flac","codec":"flac","bitrate":null,"sampleRate":44100,"bitDepth":16,"channels":2,"isLossless":true},
+         "trackGainDb":null,"albumGainDb":null,"saved":false,"playCount":0,"lastPlayedAt":null,
+         "keep":{"state":"none","progress":null},"match":null,"lyrics":{"available":true,"format":"line","source":"neteaselyrics"}}
+        """#
 
     /// The first of the two answers (`resolve=false`): the same hits with `track` left out.
     private static let earlyBody = #"""
-    {"results":[
-      {"title":"Dreamstate","artist":"Stonefox","line":{"text":"Something in the way that you walk"},
-       "highlights":[{"start":0,"length":9},{"start":30,"length":20}],
-       "provider":{"id":"neteaselyrics","name":"NetEase","iconUrl":null,"glyphUrl":null}},
-      {"title":"Walk","artist":"Griff","line":{"text":"Something in the way that you walk"},"highlights":[],
-       "provider":{"id":"neteaselyrics","name":"NetEase","iconUrl":null,"glyphUrl":null}}
-    ],"providers":[{"id":"neteaselyrics","name":"NetEase","state":"ok"},{"id":"qqlyrics","name":"QQ Music","state":"unavailable"}]}
-    """#
+        {"results":[
+          {"title":"Dreamstate","artist":"Stonefox","line":{"text":"Something in the way that you walk"},
+           "highlights":[{"start":0,"length":9},{"start":30,"length":20}],
+           "provider":{"id":"neteaselyrics","name":"NetEase","iconUrl":null,"glyphUrl":null}},
+          {"title":"Walk","artist":"Griff","line":{"text":"Something in the way that you walk"},"highlights":[],
+           "provider":{"id":"neteaselyrics","name":"NetEase","iconUrl":null,"glyphUrl":null}}
+        ],"providers":[{"id":"neteaselyrics","name":"NetEase","state":"ok"},{"id":"qqlyrics","name":"QQ Music","state":"unavailable"}]}
+        """#
 
     private static let body = #"""
-    {"results":[
-      {"title":"Dreamstate","artist":"Stonefox","line":{"text":"Something in the way that you walk"},
-       "highlights":[{"start":0,"length":9},{"start":30,"length":20}],
-       "provider":{"id":"neteaselyrics","name":"NetEase","iconUrl":null,"glyphUrl":null},"track":\#(track)},
-      {"title":"Walk","artist":"Griff","line":{"text":"Something in the way that you walk"},"highlights":[],
-       "provider":{"id":"neteaselyrics","name":"NetEase","iconUrl":null,"glyphUrl":null},"track":null}
-    ],"providers":[{"id":"neteaselyrics","name":"NetEase","state":"ok"},{"id":"qqlyrics","name":"QQ Music","state":"unavailable"}]}
-    """#
+        {"results":[
+          {"title":"Dreamstate","artist":"Stonefox","line":{"text":"Something in the way that you walk"},
+           "highlights":[{"start":0,"length":9},{"start":30,"length":20}],
+           "provider":{"id":"neteaselyrics","name":"NetEase","iconUrl":null,"glyphUrl":null},"track":\#(track)},
+          {"title":"Walk","artist":"Griff","line":{"text":"Something in the way that you walk"},"highlights":[],
+           "provider":{"id":"neteaselyrics","name":"NetEase","iconUrl":null,"glyphUrl":null},"track":null}
+        ],"providers":[{"id":"neteaselyrics","name":"NetEase","state":"ok"},{"id":"qqlyrics","name":"QQ Music","state":"unavailable"}]}
+        """#
 }

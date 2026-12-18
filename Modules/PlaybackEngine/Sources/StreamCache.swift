@@ -1,8 +1,7 @@
-import SongbirdModels
 import Foundation
 import OSLog
+import SongbirdModels
 import Synchronization
-
 
 // Keeps elapsed time and scheduled work on the same time source.
 struct StreamClock: Sendable {
@@ -56,7 +55,8 @@ enum StreamDiagnostics {
     private static let logger = Logger(subsystem: "me.joshpatra.songbird", category: "stream")
 
     static func songID(from url: URL) -> String {
-        let path = URLComponents(url: url, resolvingAgainstBaseURL: false)?.percentEncodedPath
+        let path =
+            URLComponents(url: url, resolvingAgainstBaseURL: false)?.percentEncodedPath
             .split(separator: "/").map(String.init) ?? []
         // /Audio/{id}/stream and /Items/{id}/Download both name the song.
         if let marker = path.lastIndex(where: { $0 == "Audio" || $0 == "Items" }), path.indices.contains(marker + 1) {
@@ -76,21 +76,26 @@ enum StreamDiagnostics {
         songID: String, route: String, event: String, bytes: Int64, elapsed: TimeInterval,
         reason: String, attempt: Int, position: TimeInterval = 0
     ) {
-        logger.error("song=\(songID, privacy: .public) route=\(route, privacy: .public) event=\(event, privacy: .public) bytes=\(bytes) elapsed=\(elapsed) reason=\(reason, privacy: .public) attempt=\(attempt) position=\(position)")
+        logger.error(
+            "song=\(songID, privacy: .public) route=\(route, privacy: .public) event=\(event, privacy: .public) bytes=\(bytes) elapsed=\(elapsed) reason=\(reason, privacy: .public) attempt=\(attempt) position=\(position)"
+        )
     }
 
     static func recordStartupRetry(
         songID: String, route: String, reason: String, decision: String, attempt: Int,
         delay: TimeInterval = 0, remaining: TimeInterval
     ) {
-        logger.error("song=\(songID, privacy: .public) route=\(route, privacy: .public) event=retry-decision phase=pre-audio reason=\(reason, privacy: .public) decision=\(decision, privacy: .public) attempt=\(attempt) delay=\(delay) remaining=\(max(0, remaining))")
+        logger.error(
+            "song=\(songID, privacy: .public) route=\(route, privacy: .public) event=retry-decision phase=pre-audio reason=\(reason, privacy: .public) decision=\(decision, privacy: .public) attempt=\(attempt) delay=\(delay) remaining=\(max(0, remaining))"
+        )
     }
 
     static func recordRequest(songID: String, route: String, offset: Int64, attempt: Int, reason: String = "request") {
-        logger.notice("song=\(songID, privacy: .public) route=\(route, privacy: .public) event=request offset=\(offset) attempt=\(attempt) reason=\(reason, privacy: .public)")
+        logger.notice(
+            "song=\(songID, privacy: .public) route=\(route, privacy: .public) event=request offset=\(offset) attempt=\(attempt) reason=\(reason, privacy: .public)"
+        )
     }
 }
-
 
 /// The latest allstarr playback request per song (from `X-Allstarr-Playback-Request` on stream responses), so a problem
 /// report about a song can carry the server's trace of how it was played.
@@ -184,8 +189,11 @@ public final class StreamCache: NSObject, @unchecked Sendable, StreamNetworkChan
         let previous = dictionary[completionKey]
         dictionary[completionKey] = CompletionHandler(completed)
         defer {
-            if let previous { dictionary[completionKey] = previous }
-            else { dictionary.removeObject(forKey: completionKey) }
+            if let previous {
+                dictionary[completionKey] = previous
+            } else {
+                dictionary.removeObject(forKey: completionKey)
+            }
         }
         return try operation()
     }
@@ -203,8 +211,7 @@ public final class StreamCache: NSObject, @unchecked Sendable, StreamNetworkChan
         let previous = dictionary[headKey]
         dictionary[headKey] = Head(head)
         defer {
-            if let previous { dictionary[headKey] = previous }
-            else { dictionary.removeObject(forKey: headKey) }
+            if let previous { dictionary[headKey] = previous } else { dictionary.removeObject(forKey: headKey) }
         }
         return try operation()
     }
@@ -221,8 +228,11 @@ public final class StreamCache: NSObject, @unchecked Sendable, StreamNetworkChan
         let previous = dictionary[reconnectRequestKey]
         dictionary[reconnectRequestKey] = ReconnectRequest(update)
         defer {
-            if let previous { dictionary[reconnectRequestKey] = previous }
-            else { dictionary.removeObject(forKey: reconnectRequestKey) }
+            if let previous {
+                dictionary[reconnectRequestKey] = previous
+            } else {
+                dictionary.removeObject(forKey: reconnectRequestKey)
+            }
         }
         return try operation()
     }
@@ -234,10 +244,14 @@ public final class StreamCache: NSObject, @unchecked Sendable, StreamNetworkChan
     static func withPlaybackContext<Value>(track: PlayableTrack, operation: () throws -> Value) rethrows -> Value {
         let dictionary = Thread.current.threadDictionary
         let previous = dictionary[playbackContextKey]
-        dictionary[playbackContextKey] = PlaybackContext(StreamPlaybackContext(songID: track.id, duration: track.duration))
+        dictionary[playbackContextKey] = PlaybackContext(
+            StreamPlaybackContext(songID: track.id, duration: track.duration))
         defer {
-            if let previous { dictionary[playbackContextKey] = previous }
-            else { dictionary.removeObject(forKey: playbackContextKey) }
+            if let previous {
+                dictionary[playbackContextKey] = previous
+            } else {
+                dictionary.removeObject(forKey: playbackContextKey)
+            }
         }
         return try operation()
     }
@@ -254,8 +268,11 @@ public final class StreamCache: NSObject, @unchecked Sendable, StreamNetworkChan
         let previous = dictionary[transportValidatorKey]
         dictionary[transportValidatorKey] = TransportValidator(validate)
         defer {
-            if let previous { dictionary[transportValidatorKey] = previous }
-            else { dictionary.removeObject(forKey: transportValidatorKey) }
+            if let previous {
+                dictionary[transportValidatorKey] = previous
+            } else {
+                dictionary.removeObject(forKey: transportValidatorKey)
+            }
         }
         return try operation()
     }
@@ -288,7 +305,8 @@ public final class StreamCache: NSObject, @unchecked Sendable, StreamNetworkChan
     /// This address's download, if a reader on this thread still has it open.
     static func shared(for url: URL) -> StreamCache? {
         guard let entry = Thread.current.threadDictionary[sharedKey] as? SharedCache, entry.url == url,
-              let cache = entry.cache, cache.isInUse else { return nil }
+            let cache = entry.cache, cache.isInUse
+        else { return nil }
         return cache
     }
 
@@ -412,7 +430,9 @@ public final class StreamCache: NSObject, @unchecked Sendable, StreamNetworkChan
         reconnectRequest = Self.currentReconnectRequest
         completion = Self.currentCompletion
         self.songID = songID
-        startupTimeout = openingTimeout ?? context?.startupTimeout ?? StreamPlaybackContext(songID: songID, duration: nil).startupTimeout
+        startupTimeout =
+            openingTimeout ?? context?.startupTimeout
+            ?? StreamPlaybackContext(songID: songID, duration: nil).startupTimeout
         self.reconnectPolicy = reconnectPolicy
         self.clock = clock
         self.networkChanges = networkChanges
@@ -456,7 +476,8 @@ public final class StreamCache: NSObject, @unchecked Sendable, StreamNetworkChan
     /// Requires HTTPS or a local HTTP address when no account-specific validator is supplied.
     public static func validateTransportURL(_ url: URL) throws {
         guard let scheme = url.scheme?.lowercased(), url.host(percentEncoded: false) != nil,
-              scheme == "https" || scheme == "http" else { throw URLError(.badURL) }
+            scheme == "https" || scheme == "http"
+        else { throw URLError(.badURL) }
         if scheme == "http", !url.isPrivateNetworkAddress {
             throw URLError(.appTransportSecurityRequiresSecureConnection)
         }
@@ -655,7 +676,8 @@ public final class StreamCache: NSObject, @unchecked Sendable, StreamNetworkChan
             // The bytes aren't here. Keep waiting if the running download is about to reach
             // them; otherwise restart the download where they start.
             let missingFrom = offset + available.contiguousCount(from: offset)
-            let downloadWillReach = task != nil && missingFrom >= writeOffset && missingFrom < (runningEnd ?? .max)
+            let downloadWillReach =
+                task != nil && missingFrom >= writeOffset && missingFrom < (runningEnd ?? .max)
                 && (ignoresRanges || missingFrom - writeOffset <= jumpDistance)
             if downloadWillReach {
                 // A reader waits on this download now, so its failures reach the reader.
@@ -705,7 +727,8 @@ public final class StreamCache: NSObject, @unchecked Sendable, StreamNetworkChan
         }
         let next = sessions.dataTask(with: request, for: self)
         task = next
-        StreamDiagnostics.recordRequest(songID: songID, route: "static", offset: offset, attempt: requestCount, reason: reason)
+        StreamDiagnostics.recordRequest(
+            songID: songID, route: "static", offset: offset, attempt: requestCount, reason: reason)
         next.resume()
         scheduleWatchdog()
     }
@@ -716,7 +739,8 @@ public final class StreamCache: NSObject, @unchecked Sendable, StreamNetworkChan
             self.condition.lock()
             defer { self.condition.unlock() }
             guard self.failure == nil, self.task != nil, self.reconnectWork == nil,
-                  self.clock.now() - self.lastActivityAt >= 0.75 else { return }
+                self.clock.now() - self.lastActivityAt >= 0.75
+            else { return }
             self.record(event: "reconnect", reason: "network-change")
             self.request(from: self.writeOffset, to: self.requestEnd, filling: self.isFilling, reason: "network-change")
             self.condition.broadcast()
@@ -742,14 +766,16 @@ public final class StreamCache: NSObject, @unchecked Sendable, StreamNetworkChan
         }
         let offset = writeOffset
         let end = requestEnd
-        if reason == "reset", receivedByteCount == 0, let lastRequestAt, clock.now() - lastRequestAt < Self.quickRefusal {
+        if reason == "reset", receivedByteCount == 0, let lastRequestAt, clock.now() - lastRequestAt < Self.quickRefusal
+        {
             quickRefusals += 1
         }
         task?.cancel()
         task = nil
         watchdogWork?.cancel()
         watchdogWork = nil
-        let remaining = (startedAt ?? clock.now()) + startupTimeout
+        let remaining =
+            (startedAt ?? clock.now()) + startupTimeout
             - clock.now()
         if receivedByteCount == 0, remaining <= 0 {
             recordStartupRetry(reason: reason, decision: "startup-timeout", remaining: remaining)
@@ -778,7 +804,8 @@ public final class StreamCache: NSObject, @unchecked Sendable, StreamNetworkChan
             guard self.failure == nil, self.reconnectID == id else { return }
             self.reconnectWork = nil
             self.reconnectID = nil
-            let remaining = (self.startedAt ?? self.clock.now()) + self.startupTimeout
+            let remaining =
+                (self.startedAt ?? self.clock.now()) + self.startupTimeout
                 - self.clock.now()
             if self.receivedByteCount == 0, remaining <= 0 {
                 self.recordStartupRetry(reason: reason, decision: "startup-timeout", remaining: remaining)
@@ -806,15 +833,18 @@ public final class StreamCache: NSObject, @unchecked Sendable, StreamNetworkChan
             self.condition.lock()
             defer { self.condition.unlock() }
             guard self.failure == nil, self.task != nil || self.reconnectWork != nil,
-                  self.requestCount == generation else { return }
+                self.requestCount == generation
+            else { return }
             let now = self.clock.now()
             let deadline = self.watchdogDeadline(now: now)
-            if now < deadline { self.scheduleWatchdog() }
-            else if self.receivedByteCount == 0 {
+            if now < deadline {
+                self.scheduleWatchdog()
+            } else if self.receivedByteCount == 0 {
                 self.recordStartupRetry(reason: "stall", decision: "startup-timeout", remaining: 0)
                 self.fail(.network(self.startupFailureReason), reason: self.startupFailureReason)
+            } else {
+                self.reconnect(reason: "stall")
             }
-            else { self.reconnect(reason: "stall") }
         }
         watchdogWork = work
         clock.schedule(max(0, deadline - now), schedulingQueue, work)
@@ -826,7 +856,8 @@ public final class StreamCache: NSObject, @unchecked Sendable, StreamNetworkChan
         return max(lastActivityAt + max(0.001, reconnectPolicy.stallTimeout), startupDeadline)
     }
 
-    private func recordStartupRetry(reason: String, decision: String, delay: TimeInterval = 0, remaining: TimeInterval) {
+    private func recordStartupRetry(reason: String, decision: String, delay: TimeInterval = 0, remaining: TimeInterval)
+    {
         StreamDiagnostics.recordStartupRetry(
             songID: songID, route: "static", reason: reason, decision: decision,
             attempt: requestCount, delay: delay, remaining: remaining
@@ -920,7 +951,8 @@ public final class StreamCache: NSObject, @unchecked Sendable, StreamNetworkChan
     // Call with `condition` locked.
     private func fillNextGap() {
         guard failure == nil, task == nil, reconnectWork == nil, !stoppedFilling, let contentLength,
-              let gap = available.firstGap(after: writeOffset, length: contentLength) else { return }
+            let gap = available.firstGap(after: writeOffset, length: contentLength)
+        else { return }
         request(from: gap.lowerBound, to: gap.upperBound, filling: true)
     }
 
@@ -970,7 +1002,8 @@ public final class StreamCache: NSObject, @unchecked Sendable, StreamNetworkChan
     // Call with `condition` locked. True once, when every byte is in.
     private func takeCompletion() -> Bool {
         guard completion != nil, !reportedFile, let contentLength, contentLength > 0,
-              available.contiguousCount(from: 0) >= contentLength else { return false }
+            available.contiguousCount(from: 0) >= contentLength
+        else { return false }
         reportedFile = true
         reportedEnd = true
         return true
@@ -1003,13 +1036,17 @@ extension StreamCache: StreamSessionClient {
     ) {
         condition.lock()
         defer { condition.unlock() }
-        guard redirected === task, failure == nil else { completionHandler(nil); return }
+        guard redirected === task, failure == nil else {
+            completionHandler(nil)
+            return
+        }
         do {
             guard let url = request.url else { throw URLError(.badURL) }
             try validateURL(url)
-            completionHandler(RedirectHeaders.request(
-                request, from: redirected.originalRequest?.url ?? self.url, withholding: headers.keys
-            ))
+            completionHandler(
+                RedirectHeaders.request(
+                    request, from: redirected.originalRequest?.url ?? self.url, withholding: headers.keys
+                ))
         } catch {
             failDownload(.network("reset"), reason: "reset")
             completionHandler(nil)
@@ -1043,7 +1080,8 @@ extension StreamCache: StreamSessionClient {
         if let expected = headLength, (200...299).contains(http.statusCode) {
             // A file of another length, or from another service, isn't the one the head came from: its bytes would
             // decode as nonsense, so the song starts again without the head (`Failure.headMismatch`).
-            let declared = http.statusCode == 206
+            let declared =
+                http.statusCode == 206
                 ? http.value(forHTTPHeaderField: "Content-Range")?.split(separator: "/").last.flatMap { Int64($0) }
                 : (http.expectedContentLength > 0 ? http.expectedContentLength : nil)
             let provider = http.value(forHTTPHeaderField: Self.providerHeader)
@@ -1158,11 +1196,15 @@ extension StreamCache: StreamSessionClient {
         task = nil
         watchdogWork?.cancel()
         watchdogWork = nil
-        guard failure == nil else { condition.broadcast(); return }
+        guard failure == nil else {
+            condition.broadcast()
+            return
+        }
         if error != nil {
             reconnect(reason: "reset")
         } else if receivedByteCount == 0 || bytesToDiscard > 0
-                    || (runningEnd ?? contentLength).map({ writeOffset < $0 }) == true {
+            || (runningEnd ?? contentLength).map({ writeOffset < $0 }) == true
+        {
             reconnect(reason: "EOF")
         } else {
             if contentLength == nil { contentLength = writeOffset }

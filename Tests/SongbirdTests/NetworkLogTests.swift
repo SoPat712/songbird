@@ -12,9 +12,10 @@ struct NetworkLogTests {
     }
 
     @Test func generatedQueryCasingKeepsTheSameSafeValues() {
-        #expect(NetworkLog.redactedPath(
-            "/Items?includeItemTypes=Playlist&sortBy=DateCreated&startIndex=0&limit=2&searchTerm=private&userId=listener"
-        ) == "/Items?IncludeItemTypes=Playlist&SortBy=DateCreated&StartIndex=0&Limit=2")
+        #expect(
+            NetworkLog.redactedPath(
+                "/Items?includeItemTypes=Playlist&sortBy=DateCreated&startIndex=0&limit=2&searchTerm=private&userId=listener"
+            ) == "/Items?IncludeItemTypes=Playlist&SortBy=DateCreated&StartIndex=0&Limit=2")
     }
 
     @Test func stripsAuthorityUserInfoFragmentAndDynamicPathValues() {
@@ -26,8 +27,11 @@ struct NetworkLogTests {
 
     @Test func redactsNamesAndEncodedPathSegments() {
         #expect(NetworkLog.redactedPath("/Artists/private%20name") == "/Artists/[redacted]")
-        #expect(NetworkLog.redactedPath("/Audio/private%2Ftoken/stream.mp3?api_key=secret") == "/Audio/[redacted]/stream.mp3")
-        #expect(NetworkLog.redactedPath("/allstarr/v1/search/lyrics?q=private%20lyrics") == "/allstarr/v1/search/lyrics")
+        #expect(
+            NetworkLog.redactedPath("/Audio/private%2Ftoken/stream.mp3?api_key=secret")
+                == "/Audio/[redacted]/stream.mp3")
+        #expect(
+            NetworkLog.redactedPath("/allstarr/v1/search/lyrics?q=private%20lyrics") == "/allstarr/v1/search/lyrics")
     }
 
     @Test func unknownPathsAreWithheld() {
@@ -44,7 +48,9 @@ struct NetworkLogTests {
 
     @Test func specificRoutesPrecedeDynamicIdentifiers() {
         #expect(NetworkLog.redactedPath("/allstarr/v1/tracks/facts?ids=private") == "/allstarr/v1/tracks/facts")
-        #expect(NetworkLog.redactedPath("/allstarr/v1/tracks/private-song/lyrics/sources") == "/allstarr/v1/tracks/[redacted]/lyrics/sources")
+        #expect(
+            NetworkLog.redactedPath("/allstarr/v1/tracks/private-song/lyrics/sources")
+                == "/allstarr/v1/tracks/[redacted]/lyrics/sources")
         #expect(NetworkLog.redactedPath("/allstarr/v1/playback/private-request") == "/allstarr/v1/playback/[redacted]")
         #expect(NetworkLog.redactedPath("/Artists/AlbumArtists") == "/Artists/AlbumArtists")
     }

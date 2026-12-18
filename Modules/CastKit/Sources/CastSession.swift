@@ -65,7 +65,10 @@ public actor CastSession {
 
     /// Uses an existing channel; the app source ID remains stable throughout this session.
     /// - Parameter userAgent: the sender name the receiver sees when this session connects to it.
-    public init(channel: CastChannel, senderID: String = "sender-\(UUID().uuidString.lowercased())", userAgent: String = "CastKit") {
+    public init(
+        channel: CastChannel, senderID: String = "sender-\(UUID().uuidString.lowercased())",
+        userAgent: String = "CastKit"
+    ) {
         self.channel = channel
         self.senderID = senderID
         self.userAgent = userAgent
@@ -94,8 +97,7 @@ public actor CastSession {
         let id = UUID()
         let pair = AsyncStream<CastReceiverStatus>.makeStream(bufferingPolicy: .bufferingNewest(1))
         if let receiverStatus { pair.continuation.yield(receiverStatus) }
-        if terminated { pair.continuation.finish() }
-        else { receiverObservers[id] = pair.continuation }
+        if terminated { pair.continuation.finish() } else { receiverObservers[id] = pair.continuation }
         pair.continuation.onTermination = { [weak self] _ in Task { await self?.removeReceiverObserver(id) } }
         return pair.stream
     }
@@ -105,8 +107,7 @@ public actor CastSession {
         let id = UUID()
         let pair = AsyncStream<CastMediaStatus?>.makeStream(bufferingPolicy: .bufferingNewest(1))
         pair.continuation.yield(mediaStatus)
-        if terminated { pair.continuation.finish() }
-        else { mediaObservers[id] = pair.continuation }
+        if terminated { pair.continuation.finish() } else { mediaObservers[id] = pair.continuation }
         pair.continuation.onTermination = { [weak self] _ in Task { await self?.removeMediaObserver(id) } }
         return pair.stream
     }
@@ -116,8 +117,7 @@ public actor CastSession {
         let id = UUID()
         let pair = AsyncStream<CastSessionState>.makeStream(bufferingPolicy: .bufferingNewest(8))
         pair.continuation.yield(state)
-        if terminated { pair.continuation.finish() }
-        else { stateObservers[id] = pair.continuation }
+        if terminated { pair.continuation.finish() } else { stateObservers[id] = pair.continuation }
         pair.continuation.onTermination = { [weak self] _ in Task { await self?.removeStateObserver(id) } }
         return pair.stream
     }
@@ -142,16 +142,22 @@ public actor CastSession {
             try await virtualConnection(type: "CONNECT", destination: "receiver-0", source: "sender-0")
             startHeartbeat()
             _ = try await refreshReceiverStatus()
-            var application = receiverStatus?.applications.first { $0.appID == Self.defaultMediaReceiverID && !$0.isIdleScreen }
+            var application = receiverStatus?.applications.first {
+                $0.appID == Self.defaultMediaReceiverID && !$0.isIdleScreen
+            }
             if application == nil {
                 guard launchIfNeeded else { throw CastError.sessionEnded }
                 _ = try await request(
                     namespace: CastNamespace.receiver, destination: "receiver-0", source: "sender-0",
-                    body: ["type": .string("LAUNCH"), "appId": .string(Self.defaultMediaReceiverID),
-                           "language": .string("en-US"), "supportedAppTypes": .array([.string("WEB")])],
+                    body: [
+                        "type": .string("LAUNCH"), "appId": .string(Self.defaultMediaReceiverID),
+                        "language": .string("en-US"), "supportedAppTypes": .array([.string("WEB")]),
+                    ],
                     timeout: timing.launchTimeout
                 )
-                application = receiverStatus?.applications.first { $0.appID == Self.defaultMediaReceiverID && !$0.isIdleScreen }
+                application = receiverStatus?.applications.first {
+                    $0.appID == Self.defaultMediaReceiverID && !$0.isIdleScreen
+                }
             }
             guard let application, !application.transportID.isEmpty, !application.sessionID.isEmpty else {
                 throw CastError.invalidMessage
@@ -164,7 +170,8 @@ public actor CastSession {
             setState(.connected)
         } catch {
             if !terminated {
-                await shutdown(state: state == .ended ? .ended : .failed(error as? CastError ?? .connectionFailed), error: error)
+                await shutdown(
+                    state: state == .ended ? .ended : .failed(error as? CastError ?? .connectionFailed), error: error)
             }
             throw error
         }
@@ -186,22 +193,26 @@ public actor CastSession {
         guard state == .connected else { throw CastError.invalidState }
         guard currentTime.isFinite, currentTime >= 0, validMedia(media) else { throw CastError.invalidArgument }
         guard !hasPendingLoad else { throw CastError.invalidState }
-        _ = try await mediaRequest([
-            "type": .string("LOAD"), "media": media.json, "autoplay": .bool(autoplay), "currentTime": .number(currentTime)
-        ], requiresMedia: false)
+        _ = try await mediaRequest(
+            [
+                "type": .string("LOAD"), "media": media.json, "autoplay": .bool(autoplay),
+                "currentTime": .number(currentTime),
+            ], requiresMedia: false)
     }
 
     /// Replaces playback with a receiver queue, starting at an array index and time in seconds.
     public func loadQueue(_ items: [CastQueueItem], startIndex: Int = 0, currentTime: TimeInterval = 0) async throws {
         guard state == .connected else { throw CastError.invalidState }
         guard validQueue(items), items.indices.contains(startIndex), currentTime.isFinite,
-              currentTime >= 0 else { throw CastError.invalidArgument }
+            currentTime >= 0
+        else { throw CastError.invalidArgument }
         guard !hasPendingLoad else { throw CastError.invalidState }
-        _ = try await mediaRequest([
-            "type": .string("QUEUE_LOAD"), "items": .array(items.map(\.json)),
-            "startIndex": .number(Double(startIndex)), "repeatMode": .string("REPEAT_OFF"),
-            "currentTime": .number(currentTime)
-        ], requiresMedia: false)
+        _ = try await mediaRequest(
+            [
+                "type": .string("QUEUE_LOAD"), "items": .array(items.map(\.json)),
+                "startIndex": .number(Double(startIndex)), "repeatMode": .string("REPEAT_OFF"),
+                "currentTime": .number(currentTime),
+            ], requiresMedia: false)
     }
 
     /// Appends entries to the current receiver queue without changing the current entry.
@@ -233,13 +244,16 @@ public actor CastSession {
         publishMedia()
     }
     /// Queries playback status on the application virtual connection.
-    public func refreshMediaStatus() async throws { _ = try await mediaRequest(["type": .string("GET_STATUS")], requiresMedia: false) }
+    public func refreshMediaStatus() async throws {
+        _ = try await mediaRequest(["type": .string("GET_STATUS")], requiresMedia: false)
+    }
 
     /// Claims an observed session after a reconnect, enabling takeover detection without reloading it.
     /// Callers must first verify that its media belongs to their earlier playback.
     public func adoptMediaSession(_ mediaSessionID: Int) throws {
         guard state == .connected, let mediaStatus,
-              mediaStatus.mediaSessionID == mediaSessionID, mediaStatus.playerState != .idle else {
+            mediaStatus.mediaSessionID == mediaSessionID, mediaStatus.playerState != .idle
+        else {
             throw CastError.invalidState
         }
         ownedMediaID = mediaSessionID
@@ -305,7 +319,8 @@ public actor CastSession {
             guard let mediaStatus, mediaStatus.playerState != .idle else { throw CastError.invalidState }
             body["mediaSessionId"] = .number(Double(mediaStatus.mediaSessionID))
         }
-        return try await request(namespace: CastNamespace.media, destination: app.transportID, source: senderID, body: body)
+        return try await request(
+            namespace: CastNamespace.media, destination: app.transportID, source: senderID, body: body)
     }
 
     private func request(
@@ -333,8 +348,7 @@ public actor CastSession {
                 )
                 Task { [weak self, channel] in
                     guard await self?.hasPendingRequest(id) == true else { return }
-                    do { try await channel.send(message) }
-                    catch { await self?.failRequest(id, error: error) }
+                    do { try await channel.send(message) } catch { await self?.failRequest(id, error: error) }
                 }
             }
         } onCancel: {
@@ -350,11 +364,15 @@ public actor CastSession {
         request.continuation.resume(throwing: error)
     }
 
-    private func jsonMessage(_ body: [String: CastJSON], namespace: String, destination: String, source: String) throws -> CastMessage {
+    private func jsonMessage(
+        _ body: [String: CastJSON], namespace: String, destination: String, source: String
+    ) throws -> CastMessage {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
         let data = try encoder.encode(CastJSON.object(body))
-        return CastMessage(sourceID: source, destinationID: destination, namespace: namespace, payloadUTF8: String(decoding: data, as: UTF8.self))
+        return CastMessage(
+            sourceID: source, destinationID: destination, namespace: namespace,
+            payloadUTF8: String(decoding: data, as: UTF8.self))
     }
 
     private func virtualConnection(type: String, destination: String, source: String) async throws {
@@ -366,28 +384,40 @@ public actor CastSession {
             body["senderInfo"] = .object([
                 "sdkType": .number(2), "version": .string("1.0"), "browserVersion": .string("1.0"),
                 "platform": .number(4), "systemVersion": .string(ProcessInfo.processInfo.operatingSystemVersionString),
-                "connectionType": .number(1)
+                "connectionType": .number(1),
             ])
-        } else { body["reasonCode"] = .number(5) }
-        try await channel.send(jsonMessage(body, namespace: CastNamespace.connection, destination: destination, source: source))
+        } else {
+            body["reasonCode"] = .number(5)
+        }
+        try await channel.send(
+            jsonMessage(body, namespace: CastNamespace.connection, destination: destination, source: source))
     }
 
     private func receive(_ message: CastMessage) async throws {
         lastInbound = .now
         if active, !terminated, !closing { startHeartbeat() }
-        guard !terminated, !closing, message.destinationID == "*" || message.destinationID == "sender-0" || message.destinationID == senderID else { return }
-        guard [CastNamespace.heartbeat, CastNamespace.connection, CastNamespace.receiver, CastNamespace.media].contains(message.namespace) else { return }
+        guard !terminated, !closing,
+            message.destinationID == "*" || message.destinationID == "sender-0" || message.destinationID == senderID
+        else { return }
+        guard
+            [CastNamespace.heartbeat, CastNamespace.connection, CastNamespace.receiver, CastNamespace.media].contains(
+                message.namespace)
+        else { return }
         guard let data = message.jsonData else { throw CastError.invalidMessage }
         let json = try JSONDecoder().decode(CastJSON.self, from: data)
         guard let type = json["type"].string else { throw CastError.invalidMessage }
         if message.namespace == CastNamespace.heartbeat, message.sourceID == "receiver-0" {
             if type == "PING" {
-                try await channel.send(jsonMessage(["type": .string("PONG")], namespace: CastNamespace.heartbeat, destination: "receiver-0", source: "sender-0"))
+                try await channel.send(
+                    jsonMessage(
+                        ["type": .string("PONG")], namespace: CastNamespace.heartbeat, destination: "receiver-0",
+                        source: "sender-0"))
             }
             return
         }
         if message.namespace == CastNamespace.connection, type == "CLOSE",
-           message.sourceID == "receiver-0" || message.sourceID == app?.transportID {
+            message.sourceID == "receiver-0" || message.sourceID == app?.transportID
+        {
             endSession(requery: true)
             return
         }
@@ -395,9 +425,16 @@ public actor CastSession {
         var id = requestID
         if pending[id] == nil, let launchID = json["launchRequestId"].integer { id = launchID }
         if id == 0, type == "LAUNCH_ERROR", message.namespace == CastNamespace.receiver,
-           let launchID = pending.first(where: { $0.value.type == "LAUNCH" })?.key { id = launchID }
-        let matching = pending[id].flatMap { $0.namespace == message.namespace && $0.source == message.sourceID ? $0 : nil }
-        let errors = ["LAUNCH_ERROR", "INVALID_REQUEST", "LOAD_FAILED", "LOAD_CANCELLED", "INVALID_PLAYER_STATE", "ERROR"]
+            let launchID = pending.first(where: { $0.value.type == "LAUNCH" })?.key
+        {
+            id = launchID
+        }
+        let matching = pending[id].flatMap {
+            $0.namespace == message.namespace && $0.source == message.sourceID ? $0 : nil
+        }
+        let errors = [
+            "LAUNCH_ERROR", "INVALID_REQUEST", "LOAD_FAILED", "LOAD_CANCELLED", "INVALID_PLAYER_STATE", "ERROR",
+        ]
         if errors.contains(type) {
             if matching != nil { failRequest(id, error: CastError.requestFailed(json["reason"].string ?? type)) }
             return
@@ -408,9 +445,12 @@ public actor CastSession {
             receiverStatus = status
             for observer in receiverObservers.values { observer.yield(status) }
             accepted = true
-            if let app, !status.applications.contains(where: {
-                $0.appID == app.appID && $0.sessionID == app.sessionID && $0.transportID == app.transportID && !$0.isIdleScreen
-            }) {
+            if let app,
+                !status.applications.contains(where: {
+                    $0.appID == app.appID && $0.sessionID == app.sessionID && $0.transportID == app.transportID
+                        && !$0.isIdleScreen
+                })
+            {
                 // Resolve an intentional receiver STOP before ending its virtual connection.
                 if matching?.type == "STOP" { completeRequest(id, json: json) }
                 endSession(requery: false)
@@ -418,12 +458,18 @@ public actor CastSession {
             }
             let hasDMR = status.applications.contains { $0.appID == Self.defaultMediaReceiverID && !$0.isIdleScreen }
             if hasDMR {
-                for launchID in pending.filter({ $0.value.type == "LAUNCH" && $0.value.namespace == CastNamespace.receiver }).map(\.key) {
+                for launchID in pending.filter({
+                    $0.value.type == "LAUNCH" && $0.value.namespace == CastNamespace.receiver
+                }).map(\.key) {
                     completeRequest(launchID, json: json)
                 }
-            } else if matching?.type == "LAUNCH" { accepted = false }
-        } else if message.namespace == CastNamespace.media, message.sourceID == app?.transportID, type == "MEDIA_STATUS" {
-            try updateMedia(json, loadType: matching.flatMap { ["LOAD", "QUEUE_LOAD"].contains($0.type) ? $0.type : nil })
+            } else if matching?.type == "LAUNCH" {
+                accepted = false
+            }
+        } else if message.namespace == CastNamespace.media, message.sourceID == app?.transportID, type == "MEDIA_STATUS"
+        {
+            try updateMedia(
+                json, loadType: matching.flatMap { ["LOAD", "QUEUE_LOAD"].contains($0.type) ? $0.type : nil })
             accepted = true
         }
         if accepted, matching != nil { completeRequest(id, json: json) }
@@ -451,9 +497,11 @@ public actor CastSession {
         guard let id = value["mediaSessionId"].integer else { throw CastError.invalidMessage }
         let previous = mediaStatus.flatMap { !isLoad && $0.mediaSessionID == id ? $0 : nil }
         let currentItemID = value["currentItemId"].integer ?? previous?.currentItemID
-        let queueHandoff = !isLoad && ownsQueue && id != ownedMediaID && currentItemID.map { itemID in
-            ownedMediaID.flatMap { queueCache[$0]?[itemID] } != nil
-        } == true
+        let queueHandoff =
+            !isLoad && ownsQueue && id != ownedMediaID
+            && currentItemID.map { itemID in
+                ownedMediaID.flatMap { queueCache[$0]?[itemID] } != nil
+            } == true
         if queueHandoff, let ownedMediaID { queueCache[id] = queueCache[ownedMediaID] }
         var cachedItems: [Int: CastQueueItemStatus] = isLoad ? [:] : (queueCache[id] ?? [:])
         let itemIDs: [Int]
@@ -467,7 +515,9 @@ public actor CastSession {
                 )
                 return itemID
             }
-        } else { itemIDs = (previous ?? (queueHandoff ? mediaStatus : nil))?.items.map(\.itemID) ?? [] }
+        } else {
+            itemIDs = (previous ?? (queueHandoff ? mediaStatus : nil))?.items.map(\.itemID) ?? []
+        }
         let media: CastMedia?
         if let supplied = CastMedia(value["media"]) {
             media = supplied
@@ -476,16 +526,21 @@ public actor CastSession {
                     itemID: currentItemID, media: supplied, customData: cachedItems[currentItemID]?.customData
                 )
             }
-        } else if let currentItemID { media = cachedItems[currentItemID]?.media }
-        else { media = isLoad ? nil : mediaCache[id] }
+        } else if let currentItemID {
+            media = cachedItems[currentItemID]?.media
+        } else {
+            media = isLoad ? nil : mediaCache[id]
+        }
         mediaCache[id] = media
         queueCache[id] = cachedItems
-        let rawState = value["extendedStatus"]["playerState"].string == "LOADING"
+        let rawState =
+            value["extendedStatus"]["playerState"].string == "LOADING"
             ? "LOADING" : value["playerState"].string ?? ""
         let playerState = CastPlayerState(rawValue: rawState) ?? .unknown
         let status = CastMediaStatus(
             mediaSessionID: id, playerState: playerState, idleReason: value["idleReason"].string,
-            currentTime: value["currentTime"].number ?? (currentItemID == previous?.currentItemID ? previous?.currentTime : nil) ?? 0,
+            currentTime: value["currentTime"].number
+                ?? (currentItemID == previous?.currentItemID ? previous?.currentTime : nil) ?? 0,
             media: media, volume: CastVolume(value["volume"]) ?? previous?.volume,
             currentItemID: currentItemID,
             loadingItemID: value["loadingItemId"].integer,
@@ -495,7 +550,7 @@ public actor CastSession {
         )
         mediaStatus = status
         publishMedia()
-        if let ownedMediaID, !loading, ((!queueHandoff && id != ownedMediaID) || status.idleReason == "INTERRUPTED") {
+        if let ownedMediaID, !loading, (!queueHandoff && id != ownedMediaID) || status.idleReason == "INTERRUPTED" {
             endSession(requery: false)
             return
         }
@@ -536,7 +591,10 @@ public actor CastSession {
             await shutdown(state: .failed(.deviceLost), error: CastError.deviceLost)
         } else if silence >= timing.heartbeatInterval {
             do {
-                try await channel.send(jsonMessage(["type": .string("PING")], namespace: CastNamespace.heartbeat, destination: "receiver-0", source: "sender-0"))
+                try await channel.send(
+                    jsonMessage(
+                        ["type": .string("PING")], namespace: CastNamespace.heartbeat, destination: "receiver-0",
+                        source: "sender-0"))
             } catch { await channelFinished(error: error as? CastError ?? .connectionFailed) }
         }
     }

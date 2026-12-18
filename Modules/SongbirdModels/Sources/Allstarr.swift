@@ -507,7 +507,10 @@ public struct AllstarrRelease: Identifiable, Hashable, Sendable {
     public var coverURL: URL?
 
     /// Creates a stored release summary.
-    public init(id: String, title: String, kind: String, date: String?, artist: AllstarrReleaseArtist, albumId: String, coverURL: URL?) {
+    public init(
+        id: String, title: String, kind: String, date: String?, artist: AllstarrReleaseArtist, albumId: String,
+        coverURL: URL?
+    ) {
         self.id = id
         self.title = title
         self.kind = kind
@@ -600,7 +603,6 @@ public enum AllstarrEvent: Hashable, Sendable {
     /// libraries); it is to be read again.
     case preferencesUpdated(field: String)
 }
-
 
 /// What a library add says about itself beyond its state (allstarr session feature `additionSteps`): what it is and
 /// which step it is at, enough for a notice in an app that didn't start it. Every part is optional; an older server

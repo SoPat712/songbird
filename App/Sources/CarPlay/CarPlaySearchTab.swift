@@ -1,8 +1,8 @@
-import SongbirdModels
 import CarPlay
 import CarPlayContent
 import PlaybackEngine
 import ServerKit
+import SongbirdModels
 import UIKit
 
 /// Search (a provisional default): CarPlay audio apps can't show a keyboard, so this lists the
@@ -44,21 +44,25 @@ final class CarPlaySearchTab: CarPlayTabContent {
         guard json != recentJSON else { return }
         recentJSON = json
         let rows = SearchRecent.decode(json).prefix(context.maximumItemCount).map { recentRow($0, context: context) }
-        list.show([CarPlayListSection(header: String(localized: "Recent searches").carPlayHeader, rows: Array(rows))], ifEmpty: CarPlayMessage(
-            String(localized: "No recent searches"),
-            subtitle: String(localized: "Searches you make on your iPhone appear here.")
-        ))
+        list.show(
+            [CarPlayListSection(header: String(localized: "Recent searches").carPlayHeader, rows: Array(rows))],
+            ifEmpty: CarPlayMessage(
+                String(localized: "No recent searches"),
+                subtitle: String(localized: "Searches you make on your iPhone appear here.")
+            ))
     }
 
     private func recentRow(_ recent: SearchRecent, context: CarPlayContext) -> CarPlayRow {
-        let key: CarPlayItemKey? = switch recent.kind {
-        case .query: nil
-        case .song: .song(recent.id)
-        case .album: .collection(.album, recent.id)
-        case .artist: .collection(.artist, recent.id)
-        case .playlist: .collection(.playlist, recent.id)
-        }
-        let image: CarPlayRowImage = recent.kind == .query
+        let key: CarPlayItemKey? =
+            switch recent.kind {
+            case .query: nil
+            case .song: .song(recent.id)
+            case .album: .collection(.album, recent.id)
+            case .artist: .collection(.artist, recent.id)
+            case .playlist: .collection(.playlist, recent.id)
+            }
+        let image: CarPlayRowImage =
+            recent.kind == .query
             ? .symbol("magnifyingglass") : .artwork([recent.artworkURL].compactMap { $0 })
         return context.row(
             recent.displayTitle, detail: recent.displaySubtitle, image: image, key: key, opens: recent.kind != .song
@@ -84,11 +88,14 @@ final class CarPlaySearchTab: CarPlayTabContent {
         guard let context else { return done() }
         if context.isOffline {
             defer { done() }
-            guard let track = OnPhoneLibrary.shared.tracks(accountID: context.accounts.currentAccountId)
-                .first(where: { $0.id == recent.id }) else {
+            guard
+                let track = OnPhoneLibrary.shared.tracks(accountID: context.accounts.currentAccountId)
+                    .first(where: { $0.id == recent.id })
+            else {
                 return context.showAlert(String(localized: "This song isn't downloaded"))
             }
-            return context.playNow(track, context: QueueContext(kind: .search, title: recent.title), source: context.source)
+            return context.playNow(
+                track, context: QueueContext(kind: .search, title: recent.title), source: context.source)
         }
         guard let library = context.library else { return done() }
         let source = context.source
@@ -109,9 +116,12 @@ final class CarPlaySearchTab: CarPlayTabContent {
                 for: query, in: OnPhoneLibrary.shared.tracks(accountID: context.accounts.currentAccountId)
             )
             let page = CarPlayList(title: query, context: context)
-            page.show(Self.sections(for: results, query: query, source: source, context: context), ifEmpty: CarPlayMessage(
-                String(localized: "No results"), subtitle: String(localized: "Nothing on this iPhone matches “\(query)”.")
-            ))
+            page.show(
+                Self.sections(for: results, query: query, source: source, context: context),
+                ifEmpty: CarPlayMessage(
+                    String(localized: "No results"),
+                    subtitle: String(localized: "Nothing on this iPhone matches “\(query)”.")
+                ))
             return context.push(page.template, owner: page, then: done)
         }
         guard let library = context.library else { return done() }
@@ -123,9 +133,12 @@ final class CarPlaySearchTab: CarPlayTabContent {
             guard source == context.source else { return done() }
             let page = CarPlayList(title: query, context: context)
             let sections = Self.sections(for: results, query: query, source: source, context: context)
-            page.show(sections, ifEmpty: CarPlayMessage(
-                String(localized: "No results"), subtitle: String(localized: "Nothing in your library matches “\(query)”.")
-            ))
+            page.show(
+                sections,
+                ifEmpty: CarPlayMessage(
+                    String(localized: "No results"),
+                    subtitle: String(localized: "Nothing in your library matches “\(query)”.")
+                ))
             context.push(page.template, owner: page, then: done)
         }
     }
@@ -138,17 +151,19 @@ final class CarPlaySearchTab: CarPlayTabContent {
         return CarPlaySearch.sections(
             results, maximumItemCount: context.maximumItemCount, maximumSectionCount: context.maximumSectionCount
         ).map { section in
-            CarPlayListSection(header: header(section.kind), rows: section.hits.compactMap { hit -> CarPlayRow? in
-                switch hit {
-                case .song(let song):
-                    context.songRow(song.track) { [weak context] in
-                        context?.playNow(song.track, context: searchContext, source: source)
+            CarPlayListSection(
+                header: header(section.kind),
+                rows: section.hits.compactMap { hit -> CarPlayRow? in
+                    switch hit {
+                    case .song(let song):
+                        context.songRow(song.track) { [weak context] in
+                            context?.playNow(song.track, context: searchContext, source: source)
+                        }
+                    case .album(let album): context.albumRow(album)
+                    case .artist(let artist): context.artistRow(artist)
+                    case .playlist: nil
                     }
-                case .album(let album): context.albumRow(album)
-                case .artist(let artist): context.artistRow(artist)
-                case .playlist: nil
-                }
-            })
+                })
         }
     }
 

@@ -1,8 +1,9 @@
-import SongbirdModels
 import Foundation
+import SongbirdModels
+import Testing
+
 @testable import PlaybackEngine
 @testable import Player
-import Testing
 
 @Suite(.serialized, .patientLimit)
 @MainActor
@@ -196,10 +197,11 @@ struct PlayerRemotePlaybackTests {
         #expect(player.queue.history.count == 1)
 
         player.next()
-        target.onUpdate?(RemotePlaybackState(
-            revision: original.revision, entryID: duplicateID, position: 40,
-            status: .playing, isPlaying: true
-        ))
+        target.onUpdate?(
+            RemotePlaybackState(
+                revision: original.revision, entryID: duplicateID, position: 40,
+                status: .playing, isPlaying: true
+            ))
         #expect(player.currentTrack == songs[1])
         #expect(player.position == 0)
     }
@@ -262,10 +264,11 @@ struct PlayerRemotePlaybackTests {
 
         player.activateAccount(nextAccountID)
         await player.waitForQueueRestoration()
-        oldCallback(RemotePlaybackState(
-            revision: oldQueue.revision, entryID: entryID, position: 40,
-            status: .playing, isPlaying: true
-        ))
+        oldCallback(
+            RemotePlaybackState(
+                revision: oldQueue.revision, entryID: entryID, position: 40,
+                status: .playing, isPlaying: true
+            ))
         #expect(player.accountId == nextAccountID)
         #expect(player.remoteDeviceName == nil)
         #expect(!player.isPlaying)
@@ -324,7 +327,8 @@ struct PlayerRemotePlaybackTests {
 @MainActor
 private final class RemotePlaybackRecorder: RemotePlaybackTarget {
     enum Command: Equatable {
-        case play, pause, seek(TimeInterval)
+        case play, pause
+        case seek(TimeInterval)
     }
 
     let deviceName = "Living Room"
@@ -346,10 +350,11 @@ private final class RemotePlaybackRecorder: RemotePlaybackTarget {
     func report(entryID: UUID? = nil, position: TimeInterval, playing: Bool = true, finished: Bool = false) throws {
         let queue = try #require(loads.last)
         let firstID = try #require(queue.entries.first?.id)
-        onUpdate?(RemotePlaybackState(
-            revision: queue.revision, entryID: entryID ?? firstID, position: position,
-            duration: 60, status: finished ? .idle : (playing ? .playing : .paused),
-            isPlaying: playing && !finished, hasFinished: finished
-        ))
+        onUpdate?(
+            RemotePlaybackState(
+                revision: queue.revision, entryID: entryID ?? firstID, position: position,
+                duration: 60, status: finished ? .idle : (playing ? .playing : .paused),
+                isPlaying: playing && !finished, hasFinished: finished
+            ))
     }
 }

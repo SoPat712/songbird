@@ -1,9 +1,10 @@
-import SongbirdModels
 import Foundation
-@testable import PlaybackEngine
-@testable import Player
+import SongbirdModels
 import Synchronization
 import Testing
+
+@testable import PlaybackEngine
+@testable import Player
 
 @Suite(.patientLimit)
 @MainActor
@@ -15,13 +16,16 @@ struct PlayerPlaybackFailureTests {
     private func specifications(
         _ tracks: [PlayableTrack], failing ids: Set<String>
     ) -> [String: PlayerTestSourceSpec] {
-        Dictionary(tracks.map {
-            ($0.id, PlayerTestSourceSpec(seconds: $0.duration ?? 20, failsToOpen: ids.contains($0.id)))
-        }, uniquingKeysWith: { first, _ in first })
+        Dictionary(
+            tracks.map {
+                ($0.id, PlayerTestSourceSpec(seconds: $0.duration ?? 20, failsToOpen: ids.contains($0.id)))
+            }, uniquingKeysWith: { first, _ in first })
     }
 
     @Test(arguments: [false, true], [false, true])
-    func nextDoesNotSkipAgainWhenServicingAPendingFailure(failsDuringResolution: Bool, duplicateSuccessor: Bool) async throws {
+    func nextDoesNotSkipAgainWhenServicingAPendingFailure(
+        failsDuringResolution: Bool, duplicateSuccessor: Bool
+    ) async throws {
         let songs = [track("broken"), track("next"), track(duplicateSuccessor ? "next" : "later")]
         let resolver = PlayerPendingFailureResolver(failsDuringResolution: failsDuringResolution)
         let fixture = try PlayerRegressionFixture(
@@ -118,7 +122,7 @@ struct PlayerPlaybackFailureTests {
     @Test func playingASongResetsTheFailureCountBeforeAFailedPreloadBecomesCurrent() async throws {
         let songs = [
             track("broken-1"), track("broken-2"), track("healthy", seconds: 1),
-            track("broken-3"), track("broken-4"), track("broken-5"), track("later")
+            track("broken-3"), track("broken-4"), track("broken-5"), track("later"),
         ]
         let failures = Set(songs.filter { $0.id.hasPrefix("broken-") }.map(\.id))
         let fixture = try PlayerRegressionFixture(
@@ -137,7 +141,9 @@ struct PlayerPlaybackFailureTests {
         #expect(fixture.controller.queue.continuePlaying.map(\.track) == [songs[6]])
         #expect(fixture.controller.status == .paused)
         #expect(!fixture.controller.isPlaying)
-        #expect(fixture.controller.lastError == "Couldn't play broken-3 and the next 2 songs. Check your connection or try again later.")
+        #expect(
+            fixture.controller.lastError
+                == "Couldn't play broken-3 and the next 2 songs. Check your connection or try again later.")
     }
 
     @Test func aFailedSongSkipsPastRepeatOne() async throws {

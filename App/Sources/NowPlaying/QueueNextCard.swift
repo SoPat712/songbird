@@ -1,8 +1,8 @@
 import Ambience
-import SongbirdModels
 import DesignSystem
 import PlaybackEngine
 import Player
+import SongbirdModels
 import SwiftUI
 import UIKit
 
@@ -68,8 +68,11 @@ struct QueueNextCard: View {
             repeat {
                 let duration = player?.duration ?? sampleRemaining
                 let anchor = player?.timingAnchor
-                let position = anchor.map { max(0, $0.position(at: PlaybackTimingAnchor.currentHostTime) - $0.outputLatency) } ?? 0
-                let seconds = duration.flatMap { $0.isFinite && $0 > 0 ? Int(min(Double(Int.max / 2), ceil(max(0, $0 - position)))) : nil }
+                let position =
+                    anchor.map { max(0, $0.position(at: PlaybackTimingAnchor.currentHostTime) - $0.outputLatency) } ?? 0
+                let seconds = duration.flatMap {
+                    $0.isFinite && $0 > 0 ? Int(min(Double(Int.max / 2), ceil(max(0, $0 - position)))) : nil
+                }
                 if remaining != seconds { remaining = seconds }
                 guard player != nil else { return }
                 do { try await Task.sleep(for: .seconds(1)) } catch { return }
@@ -143,14 +146,18 @@ struct QueueNextCard: View {
         let ink = coverColors?.primaryText ?? color
         return Button(action: onJump) {
             HStack(spacing: 12) {
-                ArtworkImage(url: entry.track.artworkURL, item: entry.track.coverItem, cornerRadius: SongbirdRadius.coverRow)
-                    .frame(width: 64, height: 64)
-                    .shadow(color: .black.opacity(0.35), radius: 7, y: 6)
+                ArtworkImage(
+                    url: entry.track.artworkURL, item: entry.track.coverItem, cornerRadius: SongbirdRadius.coverRow
+                )
+                .frame(width: 64, height: 64)
+                .shadow(color: .black.opacity(0.35), radius: 7, y: 6)
                 VStack(alignment: .leading, spacing: 0) {
                     Text(countdownLabel)
                         .font(.system(size: labelSize, weight: .heavy))
                         .tracking(0.8)
-                        .foregroundStyle(coverColors == nil ? AnyShapeStyle(SongbirdColor.accent) : AnyShapeStyle(ink.opacity(0.9)))
+                        .foregroundStyle(
+                            coverColors == nil ? AnyShapeStyle(SongbirdColor.accent) : AnyShapeStyle(ink.opacity(0.9))
+                        )
                         .lineLimit(1)
                     HStack(alignment: .firstTextBaseline, spacing: 6) {
                         Text(MediaTitleFormatting.song(entry.track.title))
@@ -187,7 +194,8 @@ struct QueueNextCard: View {
                     // Each keeps its own view while it is on the card: one made anew draws nothing for a frame.
                     ForEach(windows, id: \.cover) { window in
                         GeometryReader { proxy in
-                            AmbientWindow(artworkURL: window.cover, palette: window.colors, frame: proxy.frame(in: .global))
+                            AmbientWindow(
+                                artworkURL: window.cover, palette: window.colors, frame: proxy.frame(in: .global))
                         }
                         .clipShape(.rect(cornerRadius: SongbirdRadius.card))
                         .transition(.opacity)
@@ -196,7 +204,9 @@ struct QueueNextCard: View {
             }
             .contentShape(.rect(cornerRadius: SongbirdRadius.card))
             // Where the card is, for the field behind the page: the coming song's field grows out of it.
-            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame in
+            .onGeometryChange(for: CGRect.self) {
+                $0.frame(in: .global)
+            } action: { frame in
                 cardFrame = frame
                 AmbientPlace.shared.card = AmbientPlace.Card(id: entry.id, artworkURL: playingCover, frame: frame)
             }

@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+
 @testable import SongbirdModels
 
 /// The rule the app's network gate goes by, on a value of its own: the gate itself is one for the whole process,

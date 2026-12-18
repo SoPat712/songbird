@@ -1,6 +1,6 @@
-import SongbirdModels
 import Foundation
 import ServerKit
+import SongbirdModels
 
 // Snapshots stay local to the app so the shared playback and browsing contracts remain unchanged.
 protocol ResponseCacheable: Sendable {
@@ -21,7 +21,8 @@ enum ScreenResponseCache {
         _ type: Value.Type, accountID: UUID?, key: String
     ) async -> Value? {
         guard let accountID,
-              let snapshot = await ResponseCache.shared.load(Value.Snapshot.self, accountID: accountID, key: key) else { return nil }
+            let snapshot = await ResponseCache.shared.load(Value.Snapshot.self, accountID: accountID, key: key)
+        else { return nil }
         return Value(snapshot: snapshot)
     }
 
@@ -34,7 +35,8 @@ enum ScreenResponseCache {
         _ type: Value.Type, accountID: UUID?, key: String
     ) async -> (items: [Value], total: Int, nextStartIndex: Int)? {
         guard let accountID,
-              let page = await ResponseCache.shared.load(CachedPage<Value.Snapshot>.self, accountID: accountID, key: key) else { return nil }
+            let page = await ResponseCache.shared.load(CachedPage<Value.Snapshot>.self, accountID: accountID, key: key)
+        else { return nil }
         return (page.items.map { Value(snapshot: $0) }, page.total, page.nextStartIndex)
     }
 
@@ -671,12 +673,13 @@ extension SearchHit: ResponseCacheable {
     }
 
     init(snapshot: CachedSearchHit) {
-        self = switch snapshot {
-        case .song(let value): .song(LibraryTrack(snapshot: value))
-        case .album(let value): .album(AlbumSummary(snapshot: value))
-        case .artist(let value): .artist(ArtistSummary(snapshot: value))
-        case .playlist(let value): .playlist(PlaylistSummary(snapshot: value))
-        }
+        self =
+            switch snapshot {
+            case .song(let value): .song(LibraryTrack(snapshot: value))
+            case .album(let value): .album(AlbumSummary(snapshot: value))
+            case .artist(let value): .artist(ArtistSummary(snapshot: value))
+            case .playlist(let value): .playlist(PlaylistSummary(snapshot: value))
+            }
     }
 }
 
@@ -696,10 +699,11 @@ extension JumpBackInItem: ResponseCacheable {
     }
 
     init(snapshot: CachedJumpBackIn) {
-        self = switch snapshot {
-        case .album(let value, let date): .album(AlbumSummary(snapshot: value), playedAt: date)
-        case .artist(let value, let date): .artist(ArtistSummary(snapshot: value), playedAt: date)
-        case .playlist(let value, let date): .playlist(PlaylistSummary(snapshot: value), playedAt: date)
-        }
+        self =
+            switch snapshot {
+            case .album(let value, let date): .album(AlbumSummary(snapshot: value), playedAt: date)
+            case .artist(let value, let date): .artist(ArtistSummary(snapshot: value), playedAt: date)
+            case .playlist(let value, let date): .playlist(PlaylistSummary(snapshot: value), playedAt: date)
+            }
     }
 }

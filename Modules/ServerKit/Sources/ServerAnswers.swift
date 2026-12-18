@@ -17,7 +17,8 @@ public final class ServerAnswers: Sendable {
     /// answers that way.
     public func note(_ response: URLResponse?, at now: ContinuousClock.Instant = .now) {
         guard let http = response as? HTTPURLResponse, http.statusCode < 500,
-              let url = http.url, let key = Self.key(for: url) else { return }
+            let url = http.url, let key = Self.key(for: url)
+        else { return }
         answers.withLock { $0[key] = now }
     }
 
@@ -34,7 +35,9 @@ public final class ServerAnswers: Sendable {
 
     /// Scheme, host and port: two servers on one host answer for themselves.
     private static func key(for url: URL) -> String? {
-        guard let scheme = url.scheme?.lowercased(), let host = TransportSecurityPolicy.host(for: url) else { return nil }
+        guard let scheme = url.scheme?.lowercased(), let host = TransportSecurityPolicy.host(for: url) else {
+            return nil
+        }
         let port = url.port ?? (scheme == "https" ? 443 : 80)
         return "\(scheme)://\(host):\(port)"
     }

@@ -31,12 +31,18 @@ enum ArtistMatchFormatting {
         var lines: [String] = []
         let shared = facts.sharedAlbums ?? []
         if let first = shared.first {
-            lines.append(shared.count == 1
-                ? String(localized: "\(MediaTitleFormatting.album(first)) is in both")
-                : String(AttributedString(localized: "\(MediaTitleFormatting.album(first)) and ^[\(shared.count - 1) more album](inflect: true) are in both").characters))
+            lines.append(
+                shared.count == 1
+                    ? String(localized: "\(MediaTitleFormatting.album(first)) is in both")
+                    : String(
+                        AttributedString(
+                            localized:
+                                "\(MediaTitleFormatting.album(first)) and ^[\(shared.count - 1) more album](inflect: true) are in both"
+                        ).characters))
         }
         if let songs = facts.matchedSongs, songs > 0 {
-            lines.append(String(AttributedString(localized: "^[\(songs) of your songs](inflect: true) match").characters))
+            lines.append(
+                String(AttributedString(localized: "^[\(songs) of your songs](inflect: true) match").characters))
         }
         if !lines.isEmpty { return (lines, true) }
         // Only what was compared is said to be missing: albums the server hadn't read yet aren't "not in common".
@@ -148,21 +154,29 @@ struct ArtistMatchSheet: View {
                     subjectCard
                         .padding(.horizontal, 16)
                         .padding(.top, 8)
-                    Text(isServiceArtist
-                        ? LocalizedStringKey("Select each of yours that's this artist. Tap › to see their page first; looking never joins them.")
-                        : LocalizedStringKey("Select every one that's the same artist. Tap › to see their page first; looking never joins them."))
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                        .padding(.horizontal, 30)
-                        .padding(.top, 16)
-                        .padding(.bottom, 7)
+                    Text(
+                        isServiceArtist
+                            ? LocalizedStringKey(
+                                "Select each of yours that's this artist. Tap › to see their page first; looking never joins them."
+                            )
+                            : LocalizedStringKey(
+                                "Select every one that's the same artist. Tap › to see their page first; looking never joins them."
+                            )
+                    )
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 30)
+                    .padding(.top, 16)
+                    .padding(.bottom, 7)
                     VStack(spacing: 0) {
                         ForEach(Array(entries.enumerated()), id: \.element.id) { index, entry in
                             if index > 0 { Divider().padding(.leading, 112) }
                             row(entry)
                         }
                     }
-                    .background(Color(.secondarySystemGroupedBackground), in: .rect(cornerRadius: SongbirdRadius.cardLarge))
+                    .background(
+                        Color(.secondarySystemGroupedBackground), in: .rect(cornerRadius: SongbirdRadius.cardLarge)
+                    )
                     .padding(.horizontal, 16)
                 }
                 .padding(.bottom, 16)
@@ -235,7 +249,8 @@ struct ArtistMatchSheet: View {
         let provider = entry.sourceID.map { DetailServicesRow.serviceProvider(id: $0, name: entry.sourceName) }
         let place = provider?.name ?? entry.sourceName ?? String(localized: "Your library")
         // Genres stay on the top card: beside a service's name they wrapped ("Hip-/Hop/Rap") and told no two apart.
-        let counts = ArtistMatchFormatting.counts(albums: entry.facts.albumCount, songs: entry.facts.songCount, genre: nil)
+        let counts = ArtistMatchFormatting.counts(
+            albums: entry.facts.albumCount, songs: entry.facts.songCount, genre: nil)
         let common = ArtistMatchFormatting.commonGround(entry.facts)
         return HStack(alignment: .top, spacing: 0) {
             Button {
@@ -278,7 +293,8 @@ struct ArtistMatchSheet: View {
                                     Text(line)
                                 } icon: {
                                     Image(systemName: common.found ? "checkmark.circle.fill" : "minus.circle")
-                                        .foregroundStyle(common.found ? AnyShapeStyle(.green) : AnyShapeStyle(.secondary))
+                                        .foregroundStyle(
+                                            common.found ? AnyShapeStyle(.green) : AnyShapeStyle(.secondary))
                                 }
                                 .font(.footnote)
                                 // Green only on the mark: green text on a light row is too faint to read.
@@ -305,7 +321,9 @@ struct ArtistMatchSheet: View {
             .accessibilityElement(children: .combine)
             .accessibilityAddTraits(isOn ? [.isSelected, .isButton] : .isButton)
             .accessibilityHint(isOn ? "Selected. Double-tap to leave it out" : "Double-tap to select it")
-            Button { open(entry) } label: {
+            Button {
+                open(entry)
+            } label: {
                 RowChevron()
                     .frame(width: 40, height: 76)
                     .contentShape(.rect)
@@ -344,8 +362,11 @@ struct ArtistMatchSheet: View {
             Button {
                 send(same: true)
             } label: {
-                Text(picked.isEmpty ? String(localized: "Same Artist") : String(localized: "Same Artist · \(picked.count)"))
-                    .frame(maxWidth: .infinity)
+                Text(
+                    picked.isEmpty
+                        ? String(localized: "Same Artist") : String(localized: "Same Artist · \(picked.count)")
+                )
+                .frame(maxWidth: .infinity)
             }
             .buttonStyle(.glassProminent)
             .tint(SongbirdColor.accent)

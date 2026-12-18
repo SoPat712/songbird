@@ -1,5 +1,6 @@
-@testable import PlaybackEngine
 import Testing
+
+@testable import PlaybackEngine
 
 struct StemSegmentPlanTests {
     @Test func offsetsAndTailLengthsMatchDemucs() {

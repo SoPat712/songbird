@@ -22,15 +22,17 @@ enum ArtworkDecoder {
         var bytes = [UInt8](repeating: 0, count: side * bytesPerRow)
         guard let colorSpace = CGColorSpace(name: CGColorSpace.sRGB) else { return nil }
         let drawn = bytes.withUnsafeMutableBytes { buffer -> Bool in
-            guard let context = CGContext(
-                data: buffer.baseAddress,
-                width: side,
-                height: side,
-                bitsPerComponent: 8,
-                bytesPerRow: bytesPerRow,
-                space: colorSpace,
-                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue | CGBitmapInfo.byteOrder32Big.rawValue
-            ) else { return false }
+            guard
+                let context = CGContext(
+                    data: buffer.baseAddress,
+                    width: side,
+                    height: side,
+                    bitsPerComponent: 8,
+                    bytesPerRow: bytesPerRow,
+                    space: colorSpace,
+                    bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue | CGBitmapInfo.byteOrder32Big.rawValue
+                )
+            else { return false }
             context.interpolationQuality = .high
             context.draw(image, in: CGRect(x: 0, y: 0, width: side, height: side))
             return true
@@ -54,7 +56,8 @@ enum ArtworkDecoder {
         let palette = ArtworkColorMath.palette(for: dominant)
         let text = ArtworkColorMath.RGB.nearBlack
         return ArtworkPalette(
-            background: Color(.sRGB, red: palette.background.red, green: palette.background.green, blue: palette.background.blue),
+            background: Color(
+                .sRGB, red: palette.background.red, green: palette.background.green, blue: palette.background.blue),
             primaryText: palette.isDark ? .white : Color(.sRGB, red: text.red, green: text.green, blue: text.blue),
             secondaryText: palette.isDark ? .white.opacity(0.7) : .black.opacity(0.6),
             isDark: palette.isDark

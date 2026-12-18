@@ -1,8 +1,9 @@
 import AVFAudio
 import Foundation
-@testable import PlaybackEngine
 import Synchronization
 import Testing
+
+@testable import PlaybackEngine
 
 @Suite(.patientLimit)
 struct PlaybackReadRegressionTests {
@@ -16,7 +17,7 @@ struct PlaybackReadRegressionTests {
             "next": .init(frames: 176_400, signal: .ramp),
         ])
         let factory = PCMSourceFactory { stream, startTime in
-            guard case let .file(url, _, _) = stream, let read = stalled[url.lastPathComponent] else {
+            guard case .file(let url, _, _) = stream, let read = stalled[url.lastPathComponent] else {
                 throw EngineTestSourceError.reading
             }
             if read.claimFirstOpen() {
@@ -63,7 +64,8 @@ struct PlaybackReadRegressionTests {
 
     @Test func aSeekInterruptsAStalledTranscodeRead() async throws {
         let path = "/seek-\(UUID().uuidString)/stream.mp3"
-        let url = ControlledStreamServer.register(try ProgressiveDecoderTests.fixture(), path: path, initialBytes: 48 * 1024)
+        let url = ControlledStreamServer.register(
+            try ProgressiveDecoderTests.fixture(), path: path, initialBytes: 48 * 1024)
         let activity = ProgressiveReadActivity()
         let feeder = try feeder(url: url, activity: activity)
         defer {
@@ -83,15 +85,17 @@ struct PlaybackReadRegressionTests {
         let first = try #require(feeder.takeReady().first)
         #expect(first.offset == 0)
         let channels = try #require(first.buffer.floatChannelData)
-        let worst = (0..<64).map {
-            abs(channels[0][$0] - StreamDecoderTests.tone(frame: $0, channel: 0) * engineDeckGain)
-        }.max() ?? 1
+        let worst =
+            (0..<64).map {
+                abs(channels[0][$0] - StreamDecoderTests.tone(frame: $0, channel: 0) * engineDeckGain)
+            }.max() ?? 1
         #expect(worst < 0.1)
         let requests = ControlledStreamServer.requests(path)
         #expect(requests.count == 2)
         let lastURL = try #require(requests.last?.url)
-        #expect(URLComponents(url: lastURL, resolvingAgainstBaseURL: false)?.queryItems?
-            .contains(URLQueryItem(name: "startTimeTicks", value: "20000000")) == true)
+        #expect(
+            URLComponents(url: lastURL, resolvingAgainstBaseURL: false)?.queryItems?
+                .contains(URLQueryItem(name: "startTimeTicks", value: "20000000")) == true)
         #expect(await waitFor { ControlledStreamServer.cancellations(path) >= 1 })
     }
 
@@ -124,9 +128,10 @@ struct PlaybackReadRegressionTests {
     }
 
     @Test func aRangeIgnoringResponseReachesADistantOffsetWithoutRepeatedRestarts() async throws {
-        let body = Data((0..<(512 * 1024)).map {
-            UInt8(truncatingIfNeeded: ($0 * 31) ^ ($0 >> 8) ^ ($0 >> 16))
-        })
+        let body = Data(
+            (0..<(512 * 1024)).map {
+                UInt8(truncatingIfNeeded: ($0 * 31) ^ ($0 >> 8) ^ ($0 >> 16))
+            })
         let path = "/range-\(UUID().uuidString)/stream"
         let url = ControlledStreamServer.register(body, path: path, initialBytes: 1024, declaresLength: true)
         let cache = try StreamCache(url: url, configuration: ControlledStreamServer.configuration, jumpDistance: 4096)
@@ -151,18 +156,20 @@ struct PlaybackReadRegressionTests {
         try #require(waiting)
         #expect(!completion.isFinished)
         #expect(cache.requestsMade == 2)
-        #expect(ControlledStreamServer.requests(path).map { $0.value(forHTTPHeaderField: "Range") } == [
-            "bytes=0-", "bytes=\(offset)-",
-        ])
+        #expect(
+            ControlledStreamServer.requests(path).map { $0.value(forHTTPHeaderField: "Range") } == [
+                "bytes=0-", "bytes=\(offset)-",
+            ])
         ControlledStreamServer.finish(path)
         let completed = await waitFor { completion.isFinished }
         if !completed { cache.cancel() }
         #expect(completed)
         #expect(try await read.value == body.subdata(in: offset..<(offset + 1024)))
         // The distant offset isn't asked for again; only the bytes before it, to fill the file.
-        #expect(ControlledStreamServer.requests(path).dropFirst(2).allSatisfy {
-            $0.value(forHTTPHeaderField: "Range") == "bytes=1024-\(offset - 1)"
-        })
+        #expect(
+            ControlledStreamServer.requests(path).dropFirst(2).allSatisfy {
+                $0.value(forHTTPHeaderField: "Range") == "bytes=1024-\(offset - 1)"
+            })
     }
 
     private func feeder(url: URL, activity: ProgressiveReadActivity) throws -> EngineFeeder {
@@ -197,8 +204,7 @@ struct PlaybackReadRegressionTests {
     private func waitFor(_ predicate: () -> Bool) async -> Bool {
         let deadline = ContinuousClock.now + .seconds(2)
         while !predicate(), ContinuousClock.now < deadline {
-            do { try await Task.sleep(for: .milliseconds(5)) }
-            catch { return false }
+            do { try await Task.sleep(for: .milliseconds(5)) } catch { return false }
         }
         return predicate()
     }

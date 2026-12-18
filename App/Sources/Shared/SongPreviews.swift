@@ -1,5 +1,5 @@
-import SongbirdModels
 import DesignSystem
+import SongbirdModels
 import SwiftUI
 
 private enum SongPreviewData {
@@ -99,7 +99,7 @@ private struct SongDetailsPreview: View {
         facts: SongPreviewData.facts,
         playback: SongPreviewData.playback
     )
-        .padding(16)
+    .padding(16)
 }
 
 #Preview("Song Details") {
@@ -112,8 +112,8 @@ private struct SongDetailsPreview: View {
         facts: SongPreviewData.facts,
         playback: SongPreviewData.playback
     )
-        .padding(16)
-        .dynamicTypeSize(.accessibility5)
+    .padding(16)
+    .dynamicTypeSize(.accessibility5)
 }
 
 #Preview("Song Details · Loading") {

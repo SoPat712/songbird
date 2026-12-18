@@ -1,7 +1,8 @@
 import AVFAudio
 import Foundation
-@testable import PlaybackEngine
 import Testing
+
+@testable import PlaybackEngine
 
 @Suite(.patientLimit)
 struct ProgressiveDecoderTests {
@@ -44,7 +45,9 @@ struct ProgressiveDecoderTests {
         while let buffer = try decoder.read(maxFrames: 8192) {
             if firstSamples.isEmpty {
                 firstSamples = (0..<2).map {
-                    Array(UnsafeBufferPointer(start: buffer.floatChannelData![$0], count: min(64, Int(buffer.frameLength))))
+                    Array(
+                        UnsafeBufferPointer(
+                            start: buffer.floatChannelData![$0], count: min(64, Int(buffer.frameLength))))
                 }
             }
             lengths.append(buffer.frameLength)
@@ -85,8 +88,9 @@ struct ProgressiveDecoderTests {
         #expect(decoder.position == 110_250)
         let request = try #require(ChunkedServer.requestedURLs(path).first)
         #expect(ticks(in: request) == ["25000000"])
-        #expect(URLComponents(url: request, resolvingAgainstBaseURL: false)?.queryItems?
-            .contains(URLQueryItem(name: "quality", value: "high")) == true)
+        #expect(
+            URLComponents(url: request, resolvingAgainstBaseURL: false)?.queryItems?
+                .contains(URLQueryItem(name: "quality", value: "high")) == true)
         let buffer = try #require(try decoder.read(maxFrames: 512))
         #expect(decoder.position == 110_250 + AVAudioFramePosition(buffer.frameLength))
     }
@@ -123,9 +127,10 @@ struct ProgressiveDecoderTests {
         let first = try #require(try decoder.read(maxFrames: 512))
         let channels = try #require(first.floatChannelData)
         for channel in 0..<2 {
-            let worst = (0..<64).map {
-                abs(channels[channel][$0] - StreamDecoderTests.tone(frame: $0, channel: channel))
-            }.max() ?? 1
+            let worst =
+                (0..<64).map {
+                    abs(channels[channel][$0] - StreamDecoderTests.tone(frame: $0, channel: channel))
+                }.max() ?? 1
             #expect(worst < 0.05)
         }
         var decoded = Int(first.frameLength)
@@ -249,15 +254,19 @@ struct ProgressiveDecoderTests {
 
     private func expectTone(_ buffer: AVAudioPCMBuffer, at frame: AVAudioFramePosition) {
         for channel in 0..<2 {
-            let worst = (0..<min(64, Int(buffer.frameLength))).map {
-                abs(buffer.floatChannelData![channel][$0] - StreamDecoderTests.tone(frame: Int(frame) + $0, channel: channel))
-            }.max() ?? 1
+            let worst =
+                (0..<min(64, Int(buffer.frameLength))).map {
+                    abs(
+                        buffer.floatChannelData![channel][$0]
+                            - StreamDecoderTests.tone(frame: Int(frame) + $0, channel: channel))
+                }.max() ?? 1
             #expect(worst < 0.05, "channel \(channel) does not start at frame \(frame): \(worst)")
         }
     }
 
     private func transcodeTone(startFrame: Int) throws -> Data {
-        let directory = FileManager.default.temporaryDirectory.appending(path: "Progressive transcode \(UUID().uuidString)")
+        let directory = FileManager.default.temporaryDirectory.appending(
+            path: "Progressive transcode \(UUID().uuidString)")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
         let url = directory.appending(path: "tone.flac")
@@ -270,7 +279,8 @@ struct ProgressiveDecoderTests {
         buffer.frameLength = count
         for channel in 0..<2 {
             for frame in 0..<Int(count) {
-                buffer.floatChannelData![channel][frame] = StreamDecoderTests.tone(frame: startFrame + frame, channel: channel)
+                buffer.floatChannelData![channel][frame] = StreamDecoderTests.tone(
+                    frame: startFrame + frame, channel: channel)
             }
         }
         try file.write(from: buffer)

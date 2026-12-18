@@ -43,8 +43,11 @@ struct ArtworkAuthorizationTests {
         let authorization = ArtworkAuthorization(
             serverURL: URL(string: "https://music.example:8443/jellyfin/")!, headers: ["Authorization": "listener"]
         )
-        #expect(authorization.headers(for: URL(string: "https://music.example:8443/allstarr/v1/mixes/rotation/cover")!) != nil)
-        #expect(authorization.headers(for: URL(string: "https://music.example/allstarr/v1/mixes/rotation/cover")!) == nil)
+        #expect(
+            authorization.headers(for: URL(string: "https://music.example:8443/allstarr/v1/mixes/rotation/cover")!)
+                != nil)
+        #expect(
+            authorization.headers(for: URL(string: "https://music.example/allstarr/v1/mixes/rotation/cover")!) == nil)
     }
 
     @Test func requestsCarryHeadersOnlyForTheServersOrigin() async throws {
@@ -66,7 +69,8 @@ struct ArtworkAuthorizationTests {
         #expect(server.requests.count == urls.count)
         for request in server.requests {
             let url = try #require(request.url)
-            #expect(request.value(forHTTPHeaderField: "Authorization") == authorization.headers(for: url)?["Authorization"])
+            #expect(
+                request.value(forHTTPHeaderField: "Authorization") == authorization.headers(for: url)?["Authorization"])
         }
     }
 
@@ -92,7 +96,9 @@ struct ArtworkAuthorizationTests {
             authorizationRevision: pipeline.requestRevision(for: url)
         )
         #expect(before != after)
-        #expect(pipeline.requestRevision(for: server.url("/Items/album/Images/Primary")) == pipeline.requestRevision(for: url))
+        #expect(
+            pipeline.requestRevision(for: server.url("/Items/album/Images/Primary"))
+                == pipeline.requestRevision(for: url))
         #expect(pipeline.requestRevision(for: server.url("/Items/album/Images/Primary", host: server.cdnHost)) == 0)
         let image = try await pipeline.image(for: url, pixelSize: 64)
         #expect(image.image.width == 1)
@@ -126,7 +132,10 @@ struct ArtworkAuthorizationTests {
         _ = try await pipeline.image(for: server.url("/allstarr/v1/mixes/second/cover"), pixelSize: 64)
         pipeline.authorizer = nil
         _ = try await pipeline.image(for: server.url("/allstarr/v1/mixes/signed-out/cover"), pixelSize: 64)
-        #expect(server.requests.map { $0.value(forHTTPHeaderField: "Authorization") } == ["first-listener", "second-listener", nil])
+        #expect(
+            server.requests.map { $0.value(forHTTPHeaderField: "Authorization") } == [
+                "first-listener", "second-listener", nil,
+            ])
     }
 
     @Test func diskCachePersistsOnlyImageBytesUnderTheURLKey() async throws {
@@ -134,9 +143,15 @@ struct ArtworkAuthorizationTests {
         defer { server.close() }
         let url = server.url("/allstarr/v1/releases/release/cover")
         let first = ArtworkDiskCache(directory: server.directory, session: server.session)
-        #expect(try await first.data(for: url, authorizer: server.authorization("first-listener").authorizer, authorizationRevision: 1) == ArtworkTestServer.imageData)
+        #expect(
+            try await first.data(
+                for: url, authorizer: server.authorization("first-listener").authorizer, authorizationRevision: 1)
+                == ArtworkTestServer.imageData)
         let second = ArtworkDiskCache(directory: server.directory, session: server.session)
-        #expect(try await second.data(for: url, authorizer: server.authorization("second-listener").authorizer, authorizationRevision: 2) == ArtworkTestServer.imageData)
+        #expect(
+            try await second.data(
+                for: url, authorizer: server.authorization("second-listener").authorizer, authorizationRevision: 2)
+                == ArtworkTestServer.imageData)
         #expect(server.requests.count == 1)
         let files = try FileManager.default.contentsOfDirectory(at: server.directory, includingPropertiesForKeys: nil)
         #expect(files.count == 1)
@@ -151,7 +166,8 @@ struct ArtworkAuthorizationTests {
         let original = delegate.authorizedRequest(URLRequest(url: originalURL))
         let task = server.session.dataTask(with: original)
         defer { task.cancel() }
-        let response = try #require(HTTPURLResponse(url: originalURL, statusCode: 302, httpVersion: nil, headerFields: nil))
+        let response = try #require(
+            HTTPURLResponse(url: originalURL, statusCode: 302, httpVersion: nil, headerFields: nil))
         for url in [
             server.url("/allstarr/v1/releases/release/cover"),
             server.url("/allstarr/v1/mixes/rotation/cover", host: server.cdnHost),
@@ -159,18 +175,22 @@ struct ArtworkAuthorizationTests {
         ] {
             var inherited = original
             inherited.url = url
-            let redirected = try #require(await delegate.urlSession(
-                server.session, task: task, willPerformHTTPRedirection: response, newRequest: inherited
-            ))
+            let redirected = try #require(
+                await delegate.urlSession(
+                    server.session, task: task, willPerformHTTPRedirection: response, newRequest: inherited
+                ))
             let headers = server.authorization("listener").headers(for: url)
             #expect(redirected.value(forHTTPHeaderField: "Authorization") == headers?["Authorization"])
-            #expect(redirected.value(forHTTPHeaderField: "X-Allstarr-Title-Markers") == headers?["X-Allstarr-Title-Markers"])
+            #expect(
+                redirected.value(forHTTPHeaderField: "X-Allstarr-Title-Markers") == headers?["X-Allstarr-Title-Markers"]
+            )
         }
         var insecure = original
         insecure.url = URL(string: "http://unapproved.example/allstarr/v1/mixes/rotation/cover")!
-        #expect(await delegate.urlSession(
-            server.session, task: task, willPerformHTTPRedirection: response, newRequest: insecure
-        ) == nil)
+        #expect(
+            await delegate.urlSession(
+                server.session, task: task, willPerformHTTPRedirection: response, newRequest: insecure
+            ) == nil)
     }
 
     @Test func remoteHTTPIsStillRefusedBeforeSendingHeaders() async throws {
@@ -218,7 +238,8 @@ struct ArtworkAuthorizationTests {
         await #expect(throws: URLError(.appTransportSecurityRequiresSecureConnection)) {
             _ = try await pipeline.image(for: url, pixelSize: 64)
         }
-        pipeline.authorizer = ArtworkAuthorization(serverURL: address, headers: ["Authorization": "listener"]).authorizer
+        pipeline.authorizer =
+            ArtworkAuthorization(serverURL: address, headers: ["Authorization": "listener"]).authorizer
         #expect(pipeline.requestRevision(for: url) != before)
         #expect(try await pipeline.image(for: url, pixelSize: 64).image.width == 1)
         _ = try await pipeline.palette(for: url)
@@ -240,31 +261,35 @@ struct ArtworkAuthorizationTests {
         components.scheme = "http"
         let address = try #require(components.url)
         let url = address.appending(path: "allstarr/v1/mixes/rotation/cover")
-        let delegate = ArtworkRedirectDelegate(authorizer: ArtworkAuthorization(
-            serverURL: address, headers: ["Authorization": "listener"]
-        ).authorizer)
+        let delegate = ArtworkRedirectDelegate(
+            authorizer: ArtworkAuthorization(
+                serverURL: address, headers: ["Authorization": "listener"]
+            ).authorizer)
         let original = delegate.authorizedRequest(URLRequest(url: url))
         let task = server.session.dataTask(with: original)
         defer { task.cancel() }
         let response = try #require(HTTPURLResponse(url: url, statusCode: 302, httpVersion: nil, headerFields: nil))
-        let sameOrigin = try #require(await delegate.urlSession(
-            server.session, task: task, willPerformHTTPRedirection: response, newRequest: original
-        ))
+        let sameOrigin = try #require(
+            await delegate.urlSession(
+                server.session, task: task, willPerformHTTPRedirection: response, newRequest: original
+            ))
         #expect(sameOrigin.value(forHTTPHeaderField: "Authorization") == "listener")
 
         var redirected = original
         components.port = 8443
         redirected.url = try #require(components.url).appending(path: "allstarr/v1/mixes/rotation/cover")
-        let differentPort = try #require(await delegate.urlSession(
-            server.session, task: task, willPerformHTTPRedirection: response, newRequest: redirected
-        ))
+        let differentPort = try #require(
+            await delegate.urlSession(
+                server.session, task: task, willPerformHTTPRedirection: response, newRequest: redirected
+            ))
         #expect(differentPort.value(forHTTPHeaderField: "Authorization") == nil)
 
         components.host = server.cdnHost
         redirected.url = try #require(components.url)
-        #expect(await delegate.urlSession(
-            server.session, task: task, willPerformHTTPRedirection: response, newRequest: redirected
-        ) == nil)
+        #expect(
+            await delegate.urlSession(
+                server.session, task: task, willPerformHTTPRedirection: response, newRequest: redirected
+            ) == nil)
     }
 }
 
@@ -321,7 +346,8 @@ private final class ArtworkTestServer: Sendable {
     }
 
     func authorization(_ token: String) -> ArtworkAuthorization {
-        ArtworkAuthorization(serverURL: url("/"), headers: ["Authorization": token, "X-Allstarr-Title-Markers": "none"])
+        ArtworkAuthorization(
+            serverURL: url("/"), headers: ["Authorization": token, "X-Allstarr-Title-Markers": "none"])
     }
 
     func close() {
@@ -347,7 +373,9 @@ private final class ArtworkTestProtocol: URLProtocol, @unchecked Sendable {
             let host = try #require(url.host(percentEncoded: false))
             let handler = try #require(Self.handlers.withLock { $0[host] })
             let reply = try handler(request)
-            let response = try #require(HTTPURLResponse(url: url, statusCode: reply.status, httpVersion: nil, headerFields: ["Content-Type": "image/png"]))
+            let response = try #require(
+                HTTPURLResponse(
+                    url: url, statusCode: reply.status, httpVersion: nil, headerFields: ["Content-Type": "image/png"]))
             client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
             client?.urlProtocol(self, didLoad: reply.data)
             client?.urlProtocolDidFinishLoading(self)

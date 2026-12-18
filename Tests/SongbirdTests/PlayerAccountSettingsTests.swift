@@ -1,9 +1,10 @@
 import Foundation
 import Persistence
-@testable import PlaybackEngine
-@testable import Player
 import ServerKit
 import Testing
+
+@testable import PlaybackEngine
+@testable import Player
 
 @Suite(.patientLimit)
 @MainActor
@@ -51,7 +52,8 @@ struct PlayerAccountSettingsTests {
         #expect(fixture.controller.qualitySettings == secondQuality)
         await fixture.controller.flushPersistence()
 
-        let restored = try PlayerRegressionFixture(database: fixture.database, accountId: firstId, defaults: fixture.defaults)
+        let restored = try PlayerRegressionFixture(
+            database: fixture.database, accountId: firstId, defaults: fixture.defaults)
         defer { restored.cleanUp() }
         #expect(restored.controller.playbackSettings == firstPlayback)
         #expect(restored.audio.settings == firstPlayback)
@@ -87,8 +89,11 @@ struct PlayerAccountSettingsTests {
         #expect(fixture.audio.settings.equalizer == .flat)
         #expect(!fixture.controller.sleepTimerFadeEnabled)
         #expect(try database.setting(PlaybackSettings.self, forKey: "playback.\(id.uuidString)") == legacy)
-        #expect(try database.setting(StreamingQualitySettings.self, forKey: "streamingQuality.\(id.uuidString)") == quality)
-        #expect(try database.setting(PlayerEqualizerState.self, forKey: "equalizer.\(id.uuidString)") == fixture.controller.equalizerState)
+        #expect(
+            try database.setting(StreamingQualitySettings.self, forKey: "streamingQuality.\(id.uuidString)") == quality)
+        #expect(
+            try database.setting(PlayerEqualizerState.self, forKey: "equalizer.\(id.uuidString)")
+                == fixture.controller.equalizerState)
         #expect(try database.setting(Bool.self, forKey: "sleepTimer.fade.\(id.uuidString)") == false)
         #expect(try database.setting(PlaybackSettings.self, forKey: "playback") == legacy)
 

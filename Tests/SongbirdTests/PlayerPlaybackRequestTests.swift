@@ -1,8 +1,9 @@
-import SongbirdModels
 import Foundation
+import SongbirdModels
+import Testing
+
 @testable import PlaybackEngine
 @testable import Player
-import Testing
 
 @Suite(.patientLimit)
 @MainActor
@@ -62,7 +63,8 @@ struct PlayerPlaybackRequestTests {
         let pendingPlaylist = Task {
             await fetched.wait()
             fixture.controller.play(
-                [songs[0]], context: QueueContext(kind: .playlist, id: "playlist", title: "Playlist"), requestToken: requestToken
+                [songs[0]], context: QueueContext(kind: .playlist, id: "playlist", title: "Playlist"),
+                requestToken: requestToken
             )
         }
         let album = QueueContext(kind: .album, id: "album", title: "Album")
@@ -84,8 +86,7 @@ struct PlayerPlaybackRequestTests {
         // Queue actions wait for the saved queue to finish restoring; start from a settled player.
         await fixture.controller.waitForQueueRestoration()
         let token = fixture.controller.beginPlaybackRequest()
-        if next { fixture.controller.playNext([song]) }
-        else { fixture.controller.playLast([song]) }
+        if next { fixture.controller.playNext([song]) } else { fixture.controller.playLast([song]) }
         #expect(fixture.controller.playbackRequestToken != token)
         #expect(fixture.controller.currentTrack == song)
         fixture.controller.play([track("stale")], requestToken: token)
@@ -95,9 +96,11 @@ struct PlayerPlaybackRequestTests {
     @Test func radioInvalidatesAPendingPageBeforeItsMixArrivesAndRejectsTheStalePlay() async throws {
         let songs = [track("current"), track("stale-page"), track("seed"), track("mix")]
         let recommendations = PlayerTestSimilarTracks(result: [songs[3]], suspended: true)
-        let fixture = try PlayerRegressionFixture(tracks: songs, similar: {
-            try await recommendations.tracks(to: $0, limit: $1)
-        })
+        let fixture = try PlayerRegressionFixture(
+            tracks: songs,
+            similar: {
+                try await recommendations.tracks(to: $0, limit: $1)
+            })
         defer { fixture.cleanUp() }
         fixture.controller.play([songs[0]])
         let pageToken = fixture.controller.beginPlaybackRequest()
@@ -128,9 +131,10 @@ struct PlayerPlaybackRequestTests {
         defer { fixture.cleanUp() }
         fixture.controller.startRadio(artist: ArtistSummary(id: "artist", name: "Artist"))
         try await playerEventually { await recommendations.requests.count == 1 }
-        let request = try #require(Mirror(reflecting: fixture.controller).children.first {
-            $0.label == "radioTask"
-        }?.value as? Task<Void, Never>)
+        let request = try #require(
+            Mirror(reflecting: fixture.controller).children.first {
+                $0.label == "radioTask"
+            }?.value as? Task<Void, Never>)
         let previous = fixture.controller.playbackRequestToken
         let token = fixture.controller.beginPlaybackRequest()
         #expect(token != previous)

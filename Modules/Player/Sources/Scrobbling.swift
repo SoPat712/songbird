@@ -1,9 +1,9 @@
-import SongbirdModels
 import CryptoKit
 import Foundation
 import Network
 import Observation
 import ServerKit
+import SongbirdModels
 
 /// The listening-history services available for a Jellyfin account.
 public enum ScrobblingService: String, CaseIterable, Codable, Sendable, Identifiable {
@@ -29,9 +29,10 @@ public struct LastFMConfiguration: Sendable {
     /// Returns nil when either LastFMAPIKey or LastFMSharedSecret is missing or empty.
     public static var configured: LastFMConfiguration? {
         guard let key = Bundle.main.object(forInfoDictionaryKey: "LastFMAPIKey") as? String,
-              let secret = Bundle.main.object(forInfoDictionaryKey: "LastFMSharedSecret") as? String,
-              !key.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-              !secret.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+            let secret = Bundle.main.object(forInfoDictionaryKey: "LastFMSharedSecret") as? String,
+            !key.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+            !secret.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        else { return nil }
         return LastFMConfiguration(apiKey: key, sharedSecret: secret)
     }
 
@@ -80,7 +81,8 @@ public final class ScrobblingManager {
     /// Exchanges a web authorization token and securely saves the Last.fm session.
     public func connectLastFM(token: String, configuration: LastFMConfiguration, accountID: UUID) async throws {
         let operation = begin(.lastFM, accountID: accountID)
-        let username = try await delivery.connectLastFM(token: token, configuration: configuration, accountID: accountID)
+        let username = try await delivery.connectLastFM(
+            token: token, configuration: configuration, accountID: accountID)
         guard operations[accountID]?[.lastFM] == operation else { return }
         connections[accountID, default: [:]][.lastFM] = username
     }
@@ -172,7 +174,9 @@ actor ScrobblingDelivery {
         guard !token.isEmpty else { throw ScrobblingError.invalidToken }
         let username = try await http.validateListenBrainz(token)
         guard operations[accountID]?[.listenBrainz] == operation, !Task.isCancelled else { throw CancellationError() }
-        try save(ScrobblingCredential(id: UUID(), username: username, token: token), service: .listenBrainz, accountID: accountID)
+        try save(
+            ScrobblingCredential(id: UUID(), username: username, token: token), service: .listenBrainz,
+            accountID: accountID)
         return username
     }
 
@@ -180,7 +184,9 @@ actor ScrobblingDelivery {
         let operation = begin(.lastFM, accountID: accountID)
         let session = try await http.lastFMSession(token: token, configuration: configuration)
         guard operations[accountID]?[.lastFM] == operation, !Task.isCancelled else { throw CancellationError() }
-        try save(ScrobblingCredential(id: UUID(), username: session.name, token: session.key), service: .lastFM, accountID: accountID)
+        try save(
+            ScrobblingCredential(id: UUID(), username: session.name, token: session.key), service: .lastFM,
+            accountID: accountID)
         return session.name
     }
 
@@ -213,7 +219,9 @@ actor ScrobblingDelivery {
         Task { await flush() }
     }
 
-    func nowPlaying(_ listen: ScrobblingListen, accountID: UUID, services: Set<ScrobblingService>) async -> Set<ScrobblingService> {
+    func nowPlaying(
+        _ listen: ScrobblingListen, accountID: UUID, services: Set<ScrobblingService>
+    ) async -> Set<ScrobblingService> {
         var delivered: Set<ScrobblingService> = []
         for service in services {
             guard activeAccountID == accountID, !Task.isCancelled else { break }
@@ -233,16 +241,19 @@ actor ScrobblingDelivery {
         for service in services {
             if service == .lastFM, let duration = listen.track.duration, duration <= 30 { continue }
             guard let credential = try credential(service, accountID: accountID) else { continue }
-            guard !pending.contains(where: {
-                $0.accountID == accountID && $0.service == service && $0.credentialID == credential.id && $0.listen.id == listen.id
-            }) else { continue }
-            pending.append(PendingScrobble(
-                id: UUID(), accountID: accountID, service: service,
-                credentialID: credential.id, listen: listen
-            ))
+            guard
+                !pending.contains(where: {
+                    $0.accountID == accountID && $0.service == service && $0.credentialID == credential.id
+                        && $0.listen.id == listen.id
+                })
+            else { continue }
+            pending.append(
+                PendingScrobble(
+                    id: UUID(), accountID: accountID, service: service,
+                    credentialID: credential.id, listen: listen
+                ))
         }
-        do { try persistQueue() }
-        catch {
+        do { try persistQueue() } catch {
             scheduleRetry()
             throw error
         }
@@ -281,13 +292,15 @@ actor ScrobblingDelivery {
                     attempted.insert(item.id)
                     guard !failedServices.contains(item.service) else { continue }
                     guard let credential = try credential(item.service, accountID: accountID),
-                          credential.id == item.credentialID else {
+                        credential.id == item.credentialID
+                    else {
                         pending.removeAll { $0.id == item.id }
                         try persistQueue()
                         continue
                     }
                     do {
-                        try await http.submit(item.listen, service: item.service, token: credential.token, nowPlaying: false)
+                        try await http.submit(
+                            item.listen, service: item.service, token: credential.token, nowPlaying: false)
                         pending.removeAll { $0.id == item.id }
                         try persistQueue()
                     } catch ScrobblingError.rejected {
@@ -300,8 +313,7 @@ actor ScrobblingDelivery {
                     }
                 }
             }
-            if needsRetry { scheduleRetry() }
-            else { retrySeconds = 30 }
+            if needsRetry { scheduleRetry() } else { retrySeconds = 30 }
         } catch {
             scheduleRetry()
         }
@@ -312,8 +324,7 @@ actor ScrobblingDelivery {
         let seconds = retrySeconds
         retrySeconds = min(3_600, retrySeconds * 2)
         retryTask = Task { [weak self] in
-            do { try await Task.sleep(for: .seconds(seconds)) }
-            catch { return }
+            do { try await Task.sleep(for: .seconds(seconds)) } catch { return }
             await self?.retry()
         }
     }
@@ -347,7 +358,8 @@ actor ScrobblingDelivery {
     }
 
     private func persistQueue() throws {
-        try FileManager.default.createDirectory(at: queueURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(
+            at: queueURL.deletingLastPathComponent(), withIntermediateDirectories: true)
         try JSONEncoder().encode(pending).write(to: queueURL, options: .atomic)
     }
 }
@@ -369,7 +381,9 @@ private struct ScrobblingHTTP: Sendable {
         request.setValue("Token \(token)", forHTTPHeaderField: "Authorization")
         let data = try await send(request)
         let validation = try JSONDecoder().decode(Validation.self, from: data)
-        guard validation.valid, let name = validation.user_name, !name.isEmpty else { throw ScrobblingError.invalidToken }
+        guard validation.valid, let name = validation.user_name, !name.isEmpty else {
+            throw ScrobblingError.invalidToken
+        }
         return name
     }
 
@@ -410,10 +424,16 @@ private struct ScrobblingHTTP: Sendable {
                 let listen_type: String
                 let payload: [Listen]
             }
-            let payload = Submission(listen_type: nowPlaying ? "playing_now" : "single", payload: [Listen(
-                listened_at: nowPlaying ? nil : Int(listen.startedAt.timeIntervalSince1970),
-                track_metadata: Metadata(artist_name: listen.track.artist, track_name: listen.track.title, release_name: listen.track.album)
-            )])
+            let payload = Submission(
+                listen_type: nowPlaying ? "playing_now" : "single",
+                payload: [
+                    Listen(
+                        listened_at: nowPlaying ? nil : Int(listen.startedAt.timeIntervalSince1970),
+                        track_metadata: Metadata(
+                            artist_name: listen.track.artist, track_name: listen.track.title,
+                            release_name: listen.track.album)
+                    )
+                ])
             var request = URLRequest(url: URL(string: "https://api.listenbrainz.org/1/submit-listens")!)
             request.httpMethod = "POST"
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
@@ -427,9 +447,11 @@ private struct ScrobblingHTTP: Sendable {
         struct Failure: Decodable { let error: Int? }
         var parameters = parameters
         parameters["api_key"] = configuration.apiKey
-        let signature = parameters.keys.sorted().map { $0 + (parameters[$0] ?? "") }.joined() + configuration.sharedSecret
+        let signature =
+            parameters.keys.sorted().map { $0 + (parameters[$0] ?? "") }.joined() + configuration.sharedSecret
         // Last.fm requires MD5 for its API signature, rather than a password hash.
-        parameters["api_sig"] = Insecure.MD5.hash(data: Data(signature.utf8)).map { String(format: "%02x", $0) }.joined()
+        parameters["api_sig"] = Insecure.MD5.hash(data: Data(signature.utf8)).map { String(format: "%02x", $0) }
+            .joined()
         parameters["format"] = "json"
         var form = URLComponents()
         form.queryItems = parameters.keys.sorted().map { URLQueryItem(name: $0, value: parameters[$0]) }

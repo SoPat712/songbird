@@ -174,14 +174,18 @@ struct MusicLibraryMergeOrder: Sendable {
     }
 
     private static func compare(
-        _ lhs: Components.Schemas.BaseItemDto, _ rhs: Components.Schemas.BaseItemDto, by sort: Components.Schemas.ItemSortBy
+        _ lhs: Components.Schemas.BaseItemDto, _ rhs: Components.Schemas.BaseItemDto,
+        by sort: Components.Schemas.ItemSortBy
     ) -> ComparisonResult {
         switch sort {
         case .sortName: bytes(lhs.sortName ?? lhs.name.map(folded), rhs.sortName ?? rhs.name.map(folded))
         case .name: bytes(lhs.name.map(folded), rhs.name.map(folded))
         case .album: bytes(lhs.album.map(folded), rhs.album.map(folded))
         case .albumArtist: bytes(albumArtist(lhs).map(folded), albumArtist(rhs).map(folded))
-        case .artist: bytes((lhs.artists?.first ?? albumArtist(lhs)).map(folded), (rhs.artists?.first ?? albumArtist(rhs)).map(folded))
+        case .artist:
+            bytes(
+                (lhs.artists?.first ?? albumArtist(lhs)).map(folded),
+                (rhs.artists?.first ?? albumArtist(rhs)).map(folded))
         case .dateCreated: value(lhs.dateCreated, rhs.dateCreated)
         case .premiereDate: value(lhs.premiereDate, rhs.premiereDate)
         case .productionYear: value(lhs.productionYear, rhs.productionYear)
@@ -208,7 +212,7 @@ struct MusicLibraryMergeOrder: Sendable {
         case (nil, nil): return .orderedSame
         case (nil, _): return .orderedAscending
         case (_, nil): return .orderedDescending
-        case let (lhs?, rhs?):
+        case (let lhs?, let rhs?):
             if lhs.utf8.elementsEqual(rhs.utf8) { return .orderedSame }
             return lhs.utf8.lexicographicallyPrecedes(rhs.utf8) ? .orderedAscending : .orderedDescending
         }
@@ -219,7 +223,7 @@ struct MusicLibraryMergeOrder: Sendable {
         case (nil, nil): .orderedSame
         case (nil, _): .orderedAscending
         case (_, nil): .orderedDescending
-        case let (lhs?, rhs?): lhs < rhs ? .orderedAscending : (rhs < lhs ? .orderedDescending : .orderedSame)
+        case (let lhs?, let rhs?): lhs < rhs ? .orderedAscending : (rhs < lhs ? .orderedDescending : .orderedSame)
         }
     }
 }
@@ -265,7 +269,8 @@ actor MergedListPositions {
     /// nothing has moved that position since, such as a letter jump landing on it.
     func ahead(_ key: Key, at index: Int) -> [[Components.Schemas.BaseItemDto]]? {
         guard let state = lists[key], let ahead = state.ahead, ahead.index == index,
-              state.offsets[index] == ahead.offsets else { return nil }
+            state.offsets[index] == ahead.offsets
+        else { return nil }
         return ahead.runs
     }
 
@@ -332,7 +337,9 @@ private struct MergedListReader<Query: MusicLibraryListQuery>: Sendable {
     }
 
     /// The `limit` items after `offsets`, topping up the runs fetched past them earlier.
-    func forward(from offsets: [Int], limit: Int, ahead: [[Components.Schemas.BaseItemDto]]?, totals known: [Int]?) async throws -> MergedPage {
+    func forward(
+        from offsets: [Int], limit: Int, ahead: [[Components.Schemas.BaseItemDto]]?, totals known: [Int]?
+    ) async throws -> MergedPage {
         let ahead = ahead?.count == libraries.count ? ahead : nil
         let read = try await readEach { index in
             let have = ahead?[index].count ?? 0
@@ -407,7 +414,8 @@ extension JellyfinLibrary {
         }
         let reader = MergedListReader(query: base, libraries: libraries, order: order, read: read)
         let zero = libraries.map { _ in 0 }
-        func result(_ items: [Components.Schemas.BaseItemDto], total: Int) -> Components.Schemas.BaseItemDtoQueryResult {
+        func result(_ items: [Components.Schemas.BaseItemDto], total: Int) -> Components.Schemas.BaseItemDtoQueryResult
+        {
             .init(items: items, totalRecordCount: Int32(clamping: total), startIndex: query.startIndex)
         }
 
@@ -415,7 +423,9 @@ extension JellyfinLibrary {
             let read = try await reader.readEach { _ in (0, nil) }
             let runs = read.map { MergedRun(items: $0?.items ?? [], reachesEnd: true) }
             let merged = MusicLibraryMerge.forward(runs, limit: .max, precedes: order.precedes)
-            return result(Array(merged.items.dropFirst(Int(query.startIndex ?? 0))), total: read.reduce(0) { $0 + ($1?.total ?? 0) })
+            return result(
+                Array(merged.items.dropFirst(Int(query.startIndex ?? 0))),
+                total: read.reduce(0) { $0 + ($1?.total ?? 0) })
         }
         if limit <= 0 {
             let read = try await reader.readEach { _ in (0, 0) }
@@ -459,7 +469,8 @@ extension JellyfinLibrary {
                 current = afterOffsets
                 while index > startIndex {
                     try Task.checkCancellation()
-                    let page = try await reader.backward(from: current, limit: min(200, index - startIndex), totals: totals)
+                    let page = try await reader.backward(
+                        from: current, limit: min(200, index - startIndex), totals: totals)
                     if page.items.isEmpty { break }
                     index -= page.items.count
                     current = page.offsets
@@ -472,7 +483,8 @@ extension JellyfinLibrary {
                 ahead = await positions.ahead(key, at: before)
                 while index < startIndex {
                     try Task.checkCancellation()
-                    let page = try await reader.forward(from: current, limit: min(200, startIndex - index), ahead: ahead, totals: totals)
+                    let page = try await reader.forward(
+                        from: current, limit: min(200, startIndex - index), ahead: ahead, totals: totals)
                     if page.items.isEmpty { break }
                     index += page.items.count
                     current = page.offsets

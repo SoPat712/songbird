@@ -1,7 +1,7 @@
 import Accessibility
-import SongbirdModels
 import Charts
 import DesignSystem
+import SongbirdModels
 import SwiftUI
 
 /// Chart helpers for the listening pages. Every chart is one series in the accent, so a title names it and
@@ -19,13 +19,16 @@ enum ListeningCharts {
     static func label(_ date: Date, unit: ListeningStats.TimelineUnit) -> String {
         switch unit {
         case .day: ListeningFormatting.day(date)
-        case .week: String(localized: "Week of \(ListeningFormatting.date(date))", comment: "A week in the listening timeline.")
+        case .week:
+            String(localized: "Week of \(ListeningFormatting.date(date))", comment: "A week in the listening timeline.")
         case .month: ListeningFormatting.month(date, withYear: true)
         }
     }
 
     /// Day or week buckets folded into months, for the Recap's month chart.
-    static func months(_ buckets: [ListeningStats.Bucket], unit: ListeningStats.TimelineUnit, calendar: Calendar = .current) -> [ListeningStats.Bucket] {
+    static func months(
+        _ buckets: [ListeningStats.Bucket], unit: ListeningStats.TimelineUnit, calendar: Calendar = .current
+    ) -> [ListeningStats.Bucket] {
         guard unit != .month else { return buckets }
         var months: [Date: ListeningStats.Bucket] = [:]
         for bucket in buckets {
@@ -62,7 +65,9 @@ struct ListeningTimelineChart: View {
                 value: shown.map { ListeningFormatting.plays($0.playCount) } ?? " ",
                 detail: shown.map { bucket in
                     let label = ListeningCharts.label(bucket.start, unit: unit)
-                    return selected == nil ? String(localized: "Most: \(label)", comment: "The busiest day or month in a listening chart.") : label
+                    return selected == nil
+                        ? String(localized: "Most: \(label)", comment: "The busiest day or month in a listening chart.")
+                        : label
                 } ?? ""
             )
             .animation(reduceMotion ? nil : SongbirdMotion.small, value: shown?.start)
@@ -73,7 +78,8 @@ struct ListeningTimelineChart: View {
                     width: buckets.count <= 14 ? .fixed(18) : .ratio(0.7)
                 )
                 .cornerRadius(3)
-                .foregroundStyle(SongbirdColor.accent.opacity(selected == nil || selected?.start == bucket.start ? 1 : 0.35))
+                .foregroundStyle(
+                    SongbirdColor.accent.opacity(selected == nil || selected?.start == bucket.start ? 1 : 0.35))
             }
             .chartXSelection(value: $selection)
             .chartXAxis {
@@ -143,7 +149,9 @@ struct ListeningHourChart: View {
                 value: shown.map { ListeningFormatting.plays($0.playCount) } ?? " ",
                 detail: shown.map { entry in
                     let hour = ListeningFormatting.hour(entry.hour)
-                    return selected == nil ? String(localized: "Most: around \(hour)", comment: "The busiest hour in the listening chart.") : hour
+                    return selected == nil
+                        ? String(localized: "Most: around \(hour)", comment: "The busiest hour in the listening chart.")
+                        : hour
                 } ?? ""
             )
             .animation(reduceMotion ? nil : SongbirdMotion.small, value: shown?.hour)
@@ -206,7 +214,8 @@ private struct ListeningChartReadout: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
-        let layout = dynamicTypeSize.isAccessibilitySize
+        let layout =
+            dynamicTypeSize.isAccessibilitySize
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
             : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 8))
         layout {
@@ -235,13 +244,17 @@ private struct ListeningTimelineDescriptor: AXChartDescriptorRepresentable {
         let labels = buckets.map { ListeningCharts.label($0.start, unit: unit) }
         let peak = buckets.max { $0.playCount < $1.playCount }
         let total = buckets.reduce(0) { $0 + $1.playCount }
-        let title = switch unit {
-        case .day: String(localized: "Plays by day")
-        case .week: String(localized: "Plays by week")
-        case .month: String(localized: "Plays by month")
-        }
+        let title =
+            switch unit {
+            case .day: String(localized: "Plays by day")
+            case .week: String(localized: "Plays by week")
+            case .month: String(localized: "Plays by month")
+            }
         let summary = peak.map {
-            String(localized: "\(ListeningFormatting.plays(total)) in all. The most were \(ListeningCharts.label($0.start, unit: unit)), with \(ListeningFormatting.plays($0.playCount)).")
+            String(
+                localized:
+                    "\(ListeningFormatting.plays(total)) in all. The most were \(ListeningCharts.label($0.start, unit: unit)), with \(ListeningFormatting.plays($0.playCount))."
+            )
         }
         let xAxis = AXCategoricalDataAxisDescriptor(title: String(localized: "Date"), categoryOrder: labels)
         let yAxis = AXNumericDataAxisDescriptor(
@@ -268,7 +281,10 @@ private struct ListeningHourDescriptor: AXChartDescriptorRepresentable {
         let title = String(localized: "Plays by hour of the day")
         let summary = hours.firstIndex(of: peakCount).flatMap { hour in
             peakCount > 0
-                ? String(localized: "You play the most around \(ListeningFormatting.hour(hour)), with \(ListeningFormatting.plays(peakCount)).")
+                ? String(
+                    localized:
+                        "You play the most around \(ListeningFormatting.hour(hour)), with \(ListeningFormatting.plays(peakCount))."
+                )
                 : nil
         }
         let xAxis = AXCategoricalDataAxisDescriptor(title: String(localized: "Hour"), categoryOrder: labels)

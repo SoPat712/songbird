@@ -1,9 +1,10 @@
 import Foundation
 import SongbirdModels
 import Synchronization
+import Testing
+
 @testable import Persistence
 @testable import ServerKit
-import Testing
 
 @MainActor
 @Suite(.serialized)
@@ -125,19 +126,23 @@ private final class MyLibrariesServer: Sendable {
     func response(to request: URLRequest) throws -> (HTTPURLResponse, Data) {
         let url = try #require(request.url)
         func reply(_ status: Int, _ body: String) throws -> (HTTPURLResponse, Data) {
-            let response = try #require(HTTPURLResponse(
-                url: url, statusCode: status, httpVersion: "HTTP/1.1", headerFields: ["Content-Type": "application/json"]
-            ))
+            let response = try #require(
+                HTTPURLResponse(
+                    url: url, statusCode: status, httpVersion: "HTTP/1.1",
+                    headerFields: ["Content-Type": "application/json"]
+                ))
             return (response, Data(body.utf8))
         }
         switch url.path(percentEncoded: false) {
         case "/System/Info/Public":
             return try reply(200, #"{"Id":"server","ServerName":"Home"}"#)
         case "/allstarr/v1/session":
-            return try reply(200, #"""
-            {"listener":{"id":"listener","name":"Listener"},"serverVersion":"2.0.0",
-             "features":{"tracks":true,"myLibraries":\#(keepsChoice)}}
-            """#)
+            return try reply(
+                200,
+                #"""
+                {"listener":{"id":"listener","name":"Listener"},"serverVersion":"2.0.0",
+                 "features":{"tracks":true,"myLibraries":\#(keepsChoice)}}
+                """#)
         case "/allstarr/v1/me/preferences":
             if state.withLock({ $0.fails }) { return try reply(503, "") }
             if request.httpMethod == "PATCH" {
@@ -157,10 +162,12 @@ private final class MyLibrariesServer: Sendable {
                 return (String(decoding: try JSONEncoder().encode(ids), as: UTF8.self), state.revision)
             }
             let count = countsRevisions ? #","revision":\#(revision)"# : ""
-            return try reply(200, #"""
-            {"heartAction":"keep","libraries":{"selected":\#(selected),"available":[
-              {"id":"music","name":"Music"},{"id":"family","name":"Family music"}]\#(count)}}
-            """#)
+            return try reply(
+                200,
+                #"""
+                {"heartAction":"keep","libraries":{"selected":\#(selected),"available":[
+                  {"id":"music","name":"Music"},{"id":"family","name":"Family music"}]\#(count)}}
+                """#)
         default:
             return try reply(404, "")
         }
@@ -196,9 +203,11 @@ private struct MusicLibrarySyncFixture {
         let server = MyLibrariesServer(selected: selected, keepsChoice: keepsChoice, countsRevisions: countsRevisions)
         let session = ServerTestSession { try server.response(to: $0) }
         let database = try AppDatabase.makeInMemory()
-        var account = try database.save(Account(
-            serverId: "server", serverName: "Home", userId: "listener", userName: "Listener", addresses: [session.address]
-        ))
+        var account = try database.save(
+            Account(
+                serverId: "server", serverName: "Home", userId: "listener", userName: "Listener",
+                addresses: [session.address]
+            ))
         if !phone.isEmpty {
             account = try #require(try database.saveMusicLibraries(phone, asked: true, accountId: account.id))
         }
@@ -215,8 +224,9 @@ private struct MusicLibrarySyncFixture {
         self.account = account
         self.server = server
         self.session = session
-        cache = ResponseCache(directory: FileManager.default.temporaryDirectory
-            .appending(path: "Music Library Sync \(UUID().uuidString)", directoryHint: .isDirectory))
+        cache = ResponseCache(
+            directory: FileManager.default.temporaryDirectory
+                .appending(path: "Music Library Sync \(UUID().uuidString)", directoryHint: .isDirectory))
     }
 }
 

@@ -53,7 +53,8 @@ struct TransportSkipButton: View {
                 let phase = motion?.phase(at: now) ?? 0
                 let visiblePhase = phase - phase.rounded(.down)
                 // Continue the visible phase and start a fresh cycle without queuing taps.
-                motion = TransportConveyorMotion(start: now, initialPhase: visiblePhase, targetPhase: visiblePhase > 0 ? 2 : 1)
+                motion = TransportConveyorMotion(
+                    start: now, initialPhase: visiblePhase, targetPhase: visiblePhase > 0 ? 2 : 1)
                 motionTrigger &+= 1
             }
             action()

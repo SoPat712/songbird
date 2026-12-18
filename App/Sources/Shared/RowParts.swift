@@ -83,7 +83,8 @@ extension OpeningRowLabel where Trailing == RowChevron {
         @ViewBuilder picture: () -> Picture
     ) {
         self.init(
-            title: title, subtitle: subtitle, isRound: isRound, showsDivider: showsDivider, trailingInset: trailingInset,
+            title: title, subtitle: subtitle, isRound: isRound, showsDivider: showsDivider,
+            trailingInset: trailingInset,
             picture: picture, trailing: { RowChevron() }
         )
     }

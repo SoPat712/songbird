@@ -156,8 +156,10 @@ public struct ArtworkImage: View {
             guard !Task.isCancelled else { return }
             // The newest version couldn't be fetched, offline say: the version the page came with is still a cover.
             if let given = self.url, given != url,
-               let image = try? await ArtworkPipeline.shared.image(for: given, pixelSize: request.pixelSize, asGiven: true),
-               !Task.isCancelled {
+                let image = try? await ArtworkPipeline.shared.image(
+                    for: given, pixelSize: request.pixelSize, asGiven: true),
+                !Task.isCancelled
+            {
                 loadedImage = image
                 loadedRequest = request
                 return

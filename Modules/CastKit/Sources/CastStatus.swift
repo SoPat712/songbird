@@ -220,12 +220,19 @@ enum CastJSON: Sendable, Equatable, Codable {
 
     init(from decoder: any Decoder) throws {
         let container = try decoder.singleValueContainer()
-        if container.decodeNil() { self = .null }
-        else if let value = try? container.decode(Bool.self) { self = .bool(value) }
-        else if let value = try? container.decode(String.self) { self = .string(value) }
-        else if let value = try? container.decode(Double.self) { self = .number(value) }
-        else if let value = try? container.decode([String: CastJSON].self) { self = .object(value) }
-        else { self = .array(try container.decode([CastJSON].self)) }
+        if container.decodeNil() {
+            self = .null
+        } else if let value = try? container.decode(Bool.self) {
+            self = .bool(value)
+        } else if let value = try? container.decode(String.self) {
+            self = .string(value)
+        } else if let value = try? container.decode(Double.self) {
+            self = .number(value)
+        } else if let value = try? container.decode([String: CastJSON].self) {
+            self = .object(value)
+        } else {
+            self = .array(try container.decode([CastJSON].self))
+        }
     }
 
     func encode(to encoder: any Encoder) throws {
@@ -252,7 +259,8 @@ enum CastJSON: Sendable, Equatable, Codable {
     }
     var integer: Int? {
         guard let number, number.isFinite, number.rounded() == number,
-              number >= 0, number <= Double(Int32.max) else { return nil }
+            number >= 0, number <= Double(Int32.max)
+        else { return nil }
         return Int(number)
     }
 }
@@ -272,7 +280,8 @@ extension CastReceiverStatus {
         guard json.object != nil else { throw CastError.invalidMessage }
         applications = (json["applications"].array ?? []).compactMap { app in
             guard let appID = app["appId"].string, let sessionID = app["sessionId"].string,
-                  let transportID = app["transportId"].string else { return nil }
+                let transportID = app["transportId"].string
+            else { return nil }
             return CastApplication(
                 appID: appID, sessionID: sessionID, transportID: transportID,
                 displayName: app["displayName"].string, isIdleScreen: app["isIdleScreen"].bool ?? false,
@@ -294,7 +303,7 @@ extension CastMedia {
         metadata["images"] = .array(images.map { .object(["url": .string($0.absoluteString)]) })
         var media: [String: CastJSON] = [
             "contentId": .string(contentID), "contentType": .string(contentType),
-            "streamType": .string("BUFFERED"), "metadata": .object(metadata)
+            "streamType": .string("BUFFERED"), "metadata": .object(metadata),
         ]
         if let duration { media["duration"] = .number(duration) }
         if let customData { media["customData"] = .object(customData.mapValues(CastJSON.string)) }
@@ -303,7 +312,8 @@ extension CastMedia {
 
     init?(_ json: CastJSON) {
         guard let contentID = json["contentId"].string,
-              let contentType = json["contentType"].string else { return nil }
+            let contentType = json["contentType"].string
+        else { return nil }
         let metadata = json["metadata"]
         self.init(
             contentID: contentID, contentType: contentType, title: metadata["title"].string,
@@ -317,7 +327,7 @@ extension CastMedia {
 extension CastQueueItem {
     var json: CastJSON {
         var item: [String: CastJSON] = [
-            "media": media.json, "autoplay": .bool(autoplay), "preloadTime": .number(preloadTime)
+            "media": media.json, "autoplay": .bool(autoplay), "preloadTime": .number(preloadTime),
         ]
         if let customData { item["customData"] = .object(customData.mapValues(CastJSON.string)) }
         return .object(item)

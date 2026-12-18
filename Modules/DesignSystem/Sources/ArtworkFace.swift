@@ -20,8 +20,11 @@ public struct ArtworkFace: Equatable, Sendable {
         guard let url else { return nil }
         let key = key(for: url)
         if let found = cache.object(forKey: key as NSString) { return .some(found.face) }
-        guard let stored = (UserDefaults.standard.dictionary(forKey: storeKey) as? [String: [Double]])?[key] else { return nil }
-        let face = stored.count == 3
+        guard let stored = (UserDefaults.standard.dictionary(forKey: storeKey) as? [String: [Double]])?[key] else {
+            return nil
+        }
+        let face =
+            stored.count == 3
             ? ArtworkFace(top: CGFloat(stored[0]), bottom: CGFloat(stored[1]), aspect: CGFloat(stored[2])) : nil
         cache.setObject(Found(face), forKey: key as NSString)
         return .some(face)
@@ -59,7 +62,10 @@ public struct ArtworkFace: Equatable, Sendable {
         #if DEBUG
         // `ARTISTFACE` lines say how long a look took, on whatever device ran it.
         let took = began.duration(to: .now)
-        FileHandle.standardError.write(Data("ARTISTFACE looked for \(took.formatted(.units(allowed: [.milliseconds], width: .narrow))), \(request.results?.count ?? 0) faces\n".utf8))
+        FileHandle.standardError.write(
+            Data(
+                "ARTISTFACE looked for \(took.formatted(.units(allowed: [.milliseconds], width: .narrow))), \(request.results?.count ?? 0) faces\n"
+                    .utf8))
         #endif
         // Vision measures from the bottom-left corner, so the topmost face has the largest upper edge.
         guard let box = request.results?.map(\.boundingBox).max(by: { $0.maxY < $1.maxY }) else { return nil }

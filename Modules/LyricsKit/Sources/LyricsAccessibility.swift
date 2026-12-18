@@ -37,7 +37,8 @@ public struct LyricsFollowingState: Sendable {
     /// Consumes a distinct current line only when spoken updates are allowed.
     public mutating func shouldAnnounce(_ index: Int?, voiceOverIsRunning: Bool, isVisible: Bool) -> Bool {
         guard voiceOverIsRunning, isVisible, !isBrowsing, !announcementsArePaused,
-              let index, index != lastAnnouncedLine else { return false }
+            let index, index != lastAnnouncedLine
+        else { return false }
         lastAnnouncedLine = index
         return true
     }

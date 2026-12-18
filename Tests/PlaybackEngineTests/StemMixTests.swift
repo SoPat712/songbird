@@ -1,5 +1,6 @@
-@testable import PlaybackEngine
 import Testing
+
+@testable import PlaybackEngine
 
 struct StemMixTests {
     private func stem(_ values: [Float]) -> StereoStem {
@@ -22,8 +23,10 @@ struct StemMixTests {
         #expect(combined.bass.right == main.bass.right)
         #expect(combined.other.left == [0.75, 0.5])
         for index in 0..<2 {
-            let before = main.drums.right[index] + main.bass.right[index] + main.other.right[index] + main.vocals.right[index]
-            let after = combined.drums.right[index] + combined.bass.right[index] + combined.other.right[index]
+            let before =
+                main.drums.right[index] + main.bass.right[index] + main.other.right[index] + main.vocals.right[index]
+            let after =
+                combined.drums.right[index] + combined.bass.right[index] + combined.other.right[index]
                 + combined.vocals.right[index]
             #expect(after == before)
         }
@@ -51,12 +54,14 @@ struct StemMixTests {
     }
 
     @Test func karaokeLevelsCancelEverySourceInTheModelsOrder() {
-        let levels = KaraokeSettings(vocals: 0.25, drums: 1, bass: 0.5, other: 1, guitar: 0, piano: 0.75).cancellationLevels
+        let levels = KaraokeSettings(vocals: 0.25, drums: 1, bass: 0.5, other: 1, guitar: 0, piano: 0.75)
+            .cancellationLevels
         #expect(levels == [0, 0.5, 0, 0.75, 1, 0.25])
     }
 
     @Test func karaokeMixGainsPutTheResidualInOtherAndAllowAddingStems() {
-        let gains = KaraokeMixGains(KaraokeSettings(vocals: 0.25, drums: 1, bass: 0.5, other: 0.75, guitar: 0, piano: 0.75))
+        let gains = KaraokeMixGains(
+            KaraokeSettings(vocals: 0.25, drums: 1, bass: 0.5, other: 0.75, guitar: 0, piano: 0.75))
         #expect(gains.original == 0.75)
         #expect(gains.stems == [-0.25, 0.25, 0, 0.5, 0.75, 0])
 
@@ -66,7 +71,8 @@ struct StemMixTests {
     }
 
     @Test func karaokeMixGainsClampInvalidLevelsBeforeComputingDifferences() {
-        let gains = KaraokeMixGains(KaraokeSettings(vocals: .nan, drums: -2, bass: 2, other: -1, guitar: 0.5, piano: .infinity))
+        let gains = KaraokeMixGains(
+            KaraokeSettings(vocals: .nan, drums: -2, bass: 2, other: -1, guitar: 0.5, piano: .infinity))
         #expect(gains.original == 0)
         #expect(gains.stems == [0, -1, 0, -1, -0.5, -1])
     }
@@ -77,7 +83,8 @@ struct StemMixTests {
         let levels: [Float] = [1, 0.5, 0.25, 0, 0.75, 0.5]
         let residual: Float = 7
         let original = sources.reduce(residual, +)
-        let gains = KaraokeMixGains(KaraokeSettings(vocals: 0, drums: 1, bass: 0.5, other: 0.25, guitar: 0.75, piano: 0.5))
+        let gains = KaraokeMixGains(
+            KaraokeSettings(vocals: 0, drums: 1, bass: 0.5, other: 0.25, guitar: 0.75, piano: 0.5))
         let cancellation = zip(gains.stems, sources).reduce(Float(0)) { $0 + $1.0 * $1.1 }
         let expected = zip(levels, sources).reduce(levels[2] * residual) { $0 + $1.0 * $1.1 }
         #expect(gains.original * original - cancellation == expected)

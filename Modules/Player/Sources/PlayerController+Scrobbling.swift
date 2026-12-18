@@ -1,14 +1,14 @@
-import SongbirdModels
 import Foundation
 import ObjectiveC
 import Observation
 import PlaybackEngine
 import ServerKit
+import SongbirdModels
 
-public extension PlayerController {
+extension PlayerController {
     /// Observes playback for connected services on non-allstarr accounts.
     /// Call once after creating the controller; repeated calls are harmless.
-    func observeScrobbling(accounts: AccountManager) {
+    public func observeScrobbling(accounts: AccountManager) {
         guard objc_getAssociatedObject(self, &PlayerScrobblingAssociation.key) == nil else { return }
         let observer = PlayerScrobblingObserver(player: self, accounts: accounts)
         objc_setAssociatedObject(self, &PlayerScrobblingAssociation.key, observer, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
@@ -106,7 +106,10 @@ private final class PlayerScrobblingObserver {
     private func observePlayback() {
         guard let player else { return }
         _ = withObservationTracking {
-            (player.queue.current?.id, player.playbackID, player.currentTrack, player.status, player.isPlaying, player.position, player.duration)
+            (
+                player.queue.current?.id, player.playbackID, player.currentTrack, player.status, player.isPlaying,
+                player.position, player.duration
+            )
         } onChange: { [weak self] in
             Task { @MainActor [weak self] in self?.observePlayback() }
         }
@@ -117,10 +120,11 @@ private final class PlayerScrobblingObserver {
         sampleTask?.cancel()
         sampleTask = nil
         guard let accountID, !services.isEmpty, let player, let track = player.currentTrack,
-              let currentEntryID = player.queue.current?.id,
-              accounts?.currentAccountId == accountID,
-              accounts?.currentCapabilities == nil,
-              accounts?.currentAccount?.isAllstarr != true else { return }
+            let currentEntryID = player.queue.current?.id,
+            accounts?.currentAccountId == accountID,
+            accounts?.currentCapabilities == nil,
+            accounts?.currentAccount?.isAllstarr != true
+        else { return }
         let instant = ContinuousClock.now
         let position = player.position.isFinite ? max(0, player.position) : 0
         let isPlaying = player.status == .playing && player.isPlaying
@@ -167,8 +171,7 @@ private final class PlayerScrobblingObserver {
         }
         if isPlaying {
             sampleTask = Task { [weak self] in
-                do { try await Task.sleep(for: .seconds(1)) }
-                catch { return }
+                do { try await Task.sleep(for: .seconds(1)) } catch { return }
                 self?.sample()
             }
         }

@@ -1,13 +1,16 @@
-import SongbirdModels
 import Foundation
 import LyricsKit
-@testable import ServerKit
+import SongbirdModels
 import Testing
 
+@testable import ServerKit
+
 struct LyricSearchSyncTests {
-    private let lyrics = Lyrics(timing: .line, lines: [
-        LyricLine(id: 0, start: 20, end: 30, text: "Floating above the clouds"),
-    ])
+    private let lyrics = Lyrics(
+        timing: .line,
+        lines: [
+            LyricLine(id: 0, start: 20, end: 30, text: "Floating above the clouds")
+        ])
 
     @Test func unsyncedLineWithoutServerStartSkipsLookup() {
         let hit = hit(synced: false)

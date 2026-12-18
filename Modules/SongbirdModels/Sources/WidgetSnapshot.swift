@@ -19,8 +19,10 @@ public struct WidgetSnapshot: Codable, Hashable, Sendable {
     public var pinnedPlaylists: [Item]
 
     /// Creates a snapshot, bounding collection sizes for the extension.
-    public init(updatedAt: Date = .now, accountID: UUID? = nil, nowPlaying: NowPlaying? = nil,
-                recentlyPlayed: [Item] = [], pinnedPlaylists: [Item] = []) {
+    public init(
+        updatedAt: Date = .now, accountID: UUID? = nil, nowPlaying: NowPlaying? = nil,
+        recentlyPlayed: [Item] = [], pinnedPlaylists: [Item] = []
+    ) {
         self.updatedAt = updatedAt
         self.accountID = accountID
         self.nowPlaying = nowPlaying
@@ -38,8 +40,10 @@ public struct WidgetSnapshot: Codable, Hashable, Sendable {
         public var artworkFiles: [String]
 
         /// Creates a collection without storing authenticated server URLs.
-        public init(id: String, title: String, subtitle: String, kind: ItemKind,
-                    artworkFile: String? = nil, artworkFiles: [String] = []) {
+        public init(
+            id: String, title: String, subtitle: String, kind: ItemKind,
+            artworkFile: String? = nil, artworkFiles: [String] = []
+        ) {
             self.id = id
             self.title = title
             self.subtitle = subtitle
@@ -76,9 +80,11 @@ public struct WidgetSnapshot: Codable, Hashable, Sendable {
         public var timestamp: Date
 
         /// Creates the visible state of the current song.
-        public init(id: String, title: String, artist: String, albumID: String? = nil,
-                    artworkFile: String? = nil, isPlaying: Bool, progress: TimeInterval,
-                    duration: TimeInterval?, timestamp: Date = .now) {
+        public init(
+            id: String, title: String, artist: String, albumID: String? = nil,
+            artworkFile: String? = nil, isPlaying: Bool, progress: TimeInterval,
+            duration: TimeInterval?, timestamp: Date = .now
+        ) {
             self.id = id
             self.title = title
             self.artist = artist

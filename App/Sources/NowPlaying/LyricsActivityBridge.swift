@@ -72,7 +72,9 @@ final class LyricsActivityBridge {
     }
 
     private func follow() {
-        followed.start { [unowned self] in Key(bridge: self) } changed: { [unowned self] old, new in
+        followed.start { [unowned self] in
+            Key(bridge: self)
+        } changed: { [unowned self] old, new in
             // The music stopped: a lyric swiped away comes back with the next.
             if old?.trackID != nil, new.trackID == nil { dismissedByListener = false }
             refresh()
@@ -103,7 +105,8 @@ final class LyricsActivityBridge {
         let lyrics = lyricsForSong()
         let plan = LyricsActivityPlan.make(
             position: player.lyricsClock.position(at: PlaybackTimingAnchor.currentHostTime), isPlaying: isPlaying,
-            rate: player.timingAnchor.rate, duration: player.duration, timeline: lyrics.map { timelines.timeline(for: $0) }
+            rate: player.timingAnchor.rate, duration: player.duration,
+            timeline: lyrics.map { timelines.timeline(for: $0) }
         )
         let moment = plan.moment
         prepareCover(for: track)
@@ -127,13 +130,17 @@ final class LyricsActivityBridge {
             // The same state is sent again only when playing moved its stale time (a seek): paused, it keeps the
             // stale time it was paused with.
             if let shown, shown.state == state {
-                let staleMoved = state.isPlaying
+                let staleMoved =
+                    state.isPlaying
                     && abs((shown.staleDate ?? .distantPast).timeIntervalSince(staleDate ?? .distantPast)) > 5
                 if !staleMoved { return }
             }
             shown = (state, staleDate)
-            Self.log.notice("event=update kind=\(Self.kind(state), privacy: .public) playing=\(state.isPlaying, privacy: .public)")
-            Self.diag("event=update kind=\(Self.kind(state)) playing=\(state.isPlaying) cover=\(state.coverFile != nil) app=\(Self.appState)")
+            Self.log.notice(
+                "event=update kind=\(Self.kind(state), privacy: .public) playing=\(state.isPlaying, privacy: .public)")
+            Self.diag(
+                "event=update kind=\(Self.kind(state)) playing=\(state.isPlaying) cover=\(state.coverFile != nil) app=\(Self.appState)"
+            )
             let content = ActivityContent(state: state, staleDate: staleDate)
             // In order: two changes close together must reach the Lock Screen as they happened. One update that never
             // returned held every later one before (the lyric stopped moving), so a link waits for the
@@ -151,9 +158,14 @@ final class LyricsActivityBridge {
         }
         // None is showing: start one. iOS allows that only with the app open, and only while music plays.
         activity = nil
-        let held = !state.isPlaying ? "paused" : dismissedByListener ? "swiped-away"
-            : UIApplication.shared.applicationState != .active ? "app-not-open"
-            : !ActivityAuthorizationInfo().areActivitiesEnabled ? "live-activities-off" : nil
+        let held =
+            !state.isPlaying
+            ? "paused"
+            : dismissedByListener
+                ? "swiped-away"
+                : UIApplication.shared.applicationState != .active
+                    ? "app-not-open"
+                    : !ActivityAuthorizationInfo().areActivitiesEnabled ? "live-activities-off" : nil
         if let held {
             if held != lastHeldStart { Self.diag("event=start-held why=\(held)") }
             lastHeldStart = held
@@ -225,7 +237,8 @@ final class LyricsActivityBridge {
         coverTask = Task { [weak self] in
             let image = try? await ArtworkPipeline.shared.decodedImage(for: url, pixelSize: Self.coverPixels)
             guard !Task.isCancelled else { return }
-            let bytes = await Task.detached(priority: .utility) { image.flatMap { Self.writeCover($0, named: name) } }.value
+            let bytes = await Task.detached(priority: .utility) { image.flatMap { Self.writeCover($0, named: name) } }
+                .value
             guard let self, !Task.isCancelled, self.coverSongID == track.id else { return }
             self.coverSongID = nil
             guard let bytes else {
@@ -247,22 +260,31 @@ final class LyricsActivityBridge {
 
     /// A square JPEG at the cover's size; returns its bytes, nil if it couldn't be written.
     private nonisolated static func writeCover(_ image: CGImage, named name: String) -> Int? {
-        guard let url = LyricsActivityFiles.cover(named: name), let folder = LyricsActivityFiles.folder else { return nil }
+        guard let url = LyricsActivityFiles.cover(named: name), let folder = LyricsActivityFiles.folder else {
+            return nil
+        }
         let side = coverPixels
         guard let space = CGColorSpace(name: CGColorSpace.sRGB),
-              let context = CGContext(data: nil, width: side, height: side, bitsPerComponent: 8, bytesPerRow: side * 4,
-                                      space: space, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else { return nil }
+            let context = CGContext(
+                data: nil, width: side, height: side, bitsPerComponent: 8, bytesPerRow: side * 4,
+                space: space, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)
+        else { return nil }
         context.interpolationQuality = .high
         // Filled, centred: a cover that isn't square is cropped as the views show it.
         let scale = CGFloat(side) / CGFloat(min(image.width, image.height))
         let drawn = CGSize(width: CGFloat(image.width) * scale, height: CGFloat(image.height) * scale)
-        context.draw(image, in: CGRect(
-            x: (CGFloat(side) - drawn.width) / 2, y: (CGFloat(side) - drawn.height) / 2, width: drawn.width, height: drawn.height
-        ))
+        context.draw(
+            image,
+            in: CGRect(
+                x: (CGFloat(side) - drawn.width) / 2, y: (CGFloat(side) - drawn.height) / 2, width: drawn.width,
+                height: drawn.height
+            ))
         guard let square = context.makeImage() else { return nil }
         let data = NSMutableData()
-        guard let destination = CGImageDestinationCreateWithData(data, UTType.jpeg.identifier as CFString, 1, nil) else { return nil }
-        CGImageDestinationAddImage(destination, square, [kCGImageDestinationLossyCompressionQuality: 0.8] as CFDictionary)
+        guard let destination = CGImageDestinationCreateWithData(data, UTType.jpeg.identifier as CFString, 1, nil)
+        else { return nil }
+        CGImageDestinationAddImage(
+            destination, square, [kCGImageDestinationLossyCompressionQuality: 0.8] as CFDictionary)
         guard CGImageDestinationFinalize(destination) else { return nil }
         do {
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -276,7 +298,8 @@ final class LyricsActivityBridge {
 
     private nonisolated static func removeCovers(except kept: Set<String>) {
         guard let folder = LyricsActivityFiles.folder,
-              let names = try? FileManager.default.contentsOfDirectory(atPath: folder.path(percentEncoded: false)) else { return }
+            let names = try? FileManager.default.contentsOfDirectory(atPath: folder.path(percentEncoded: false))
+        else { return }
         for name in names where name.hasPrefix("cover-") && !kept.contains(name) {
             try? FileManager.default.removeItem(at: folder.appending(path: name))
         }
@@ -320,7 +343,9 @@ final class LyricsActivityBridge {
     }
 
     // An activity isn't Sendable, so the work leaves the main actor with its id and finds it there.
-    private nonisolated static func send(_ content: ActivityContent<LyricsActivityAttributes.ContentState>, to id: String) async {
+    private nonisolated static func send(
+        _ content: ActivityContent<LyricsActivityAttributes.ContentState>, to id: String
+    ) async {
         await Activity<LyricsActivityAttributes>.activities.first { $0.id == id }?.update(content)
     }
 
@@ -416,10 +441,12 @@ private final class ResumeOnce: Sendable {
     /// Whether this call was the one that resumed it.
     @discardableResult
     func resume() -> Bool {
-        guard let waiting = continuation.withLock({ value -> CheckedContinuation<Void, Never>? in
-            defer { value = nil }
-            return value
-        }) else { return false }
+        guard
+            let waiting = continuation.withLock({ value -> CheckedContinuation<Void, Never>? in
+                defer { value = nil }
+                return value
+            })
+        else { return false }
         waiting.resume()
         return true
     }

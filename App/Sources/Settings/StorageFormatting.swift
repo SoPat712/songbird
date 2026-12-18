@@ -1,5 +1,5 @@
-import SongbirdModels
 import Foundation
+import SongbirdModels
 
 enum DownloadsSettingsFormatting {
     static func bytes(_ bytes: Int64) -> String {
@@ -33,12 +33,15 @@ struct StorageBar: Equatable {
 
     var accessibilityValue: String {
         let parts = parts.map {
-            String(localized: "\(DownloadsSettingsFormatting.bytes($0.bytes)) \($0.title)", comment: "Storage bar part: size and kind.")
+            String(
+                localized: "\(DownloadsSettingsFormatting.bytes($0.bytes)) \($0.title)",
+                comment: "Storage bar part: size and kind.")
         }
-        return (parts + [
-            String(localized: "\(DownloadsSettingsFormatting.bytes(otherBytes)) other apps"),
-            String(localized: "\(DownloadsSettingsFormatting.bytes(freeBytes)) free"),
-        ]).joined(separator: ", ")
+        return
+            (parts + [
+                String(localized: "\(DownloadsSettingsFormatting.bytes(otherBytes)) other apps"),
+                String(localized: "\(DownloadsSettingsFormatting.bytes(freeBytes)) free"),
+            ]).joined(separator: ", ")
     }
 }
 
@@ -76,6 +79,8 @@ enum StorageSettingsFormatting {
 
     /// The Clear Cache confirmation, with what it frees.
     static func clearTitle(_ bytes: Int64) -> String {
-        String(localized: "Clear \(DownloadsSettingsFormatting.bytes(bytes))?", comment: "Confirms clearing the song, cover and library caches.")
+        String(
+            localized: "Clear \(DownloadsSettingsFormatting.bytes(bytes))?",
+            comment: "Confirms clearing the song, cover and library caches.")
     }
 }

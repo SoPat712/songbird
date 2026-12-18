@@ -1,6 +1,6 @@
-import SongbirdModels
 import Foundation
 import ServerKit
+import SongbirdModels
 
 /// Loaded decade albums and the raw server offset of their next page.
 public struct DecadeAlbumPage: Sendable {

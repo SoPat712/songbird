@@ -67,11 +67,11 @@ public struct ServiceLyricSearch: Hashable, Sendable {
     }
 }
 
-public extension [ServiceLyricHit] {
+extension [ServiceLyricHit] {
     /// The hits that aren't the same song as one of these library matches: one that shares an id with a match, or
     /// its title and artist. The name is what tells a hit with no ids (its song still being looked for, or matched
     /// to nothing), and a service's own copy of a song the library's match already shows.
-    func excluding(_ library: [LyricSearchHit]) -> [ServiceLyricHit] {
+    public func excluding(_ library: [LyricSearchHit]) -> [ServiceLyricHit] {
         let shown = Set(library.map(\.itemId))
         let named = Set(library.map { ServiceLyricHit.name($0.title, $0.artist) })
         return filter { hit in
@@ -89,7 +89,7 @@ extension ServiceLyricHit {
     }
 }
 
-public extension AllstarrService {
+extension AllstarrService {
     /// Songs that lyrics services (NetEase, QQ Music) find for a lyric line, or nil when the server has no such
     /// search. It takes one to three seconds, so it is asked beside the stored-lyrics search and its group fills in
     /// under the library's own.
@@ -97,7 +97,7 @@ public extension AllstarrService {
     /// Most of that time is finding what each song plays. A server with the two-answer search gives the songs
     /// alone first (`resolvesTracks: false`, about as fast as the services answer); the same search asked again
     /// in full then only does the matching, and returns the same songs in the same order.
-    func searchLyricsAtServices(
+    public func searchLyricsAtServices(
         _ q: String, limit: Int = 10, resolvesTracks: Bool = true, session: URLSession = .api
     ) async throws -> ServiceLyricSearch? {
         guard supports(.lyricsSearchServices), resolvesTracks || supports(.lyricsSearchServicesResolve) else {
@@ -108,11 +108,12 @@ public extension AllstarrService {
             throw AllstarrServiceError.invalidRequest("Lyrics queries require 2–200 characters and a limit of 1–20.")
         }
         try Task.checkCancellation()
-        var request = URLRequest(url: try connection.url(
-            path: ["allstarr", "v1", "search", "lyrics", "services"],
-            query: [URLQueryItem(name: "q", value: q), URLQueryItem(name: "limit", value: String(limit))]
-                + (resolvesTracks ? [] : [URLQueryItem(name: "resolve", value: "false")])
-        ))
+        var request = URLRequest(
+            url: try connection.url(
+                path: ["allstarr", "v1", "search", "lyrics", "services"],
+                query: [URLQueryItem(name: "q", value: q), URLQueryItem(name: "limit", value: String(limit))]
+                    + (resolvesTracks ? [] : [URLQueryItem(name: "resolve", value: "false")])
+            ))
         request.timeoutInterval = 20
         // The same question is asked again while songs are still being matched; a kept answer would never change.
         request.cachePolicy = .reloadIgnoringLocalCacheData
@@ -159,7 +160,8 @@ extension ServiceLyricSearch {
                 title: result.title, artist: result.artist, text: result.line.text,
                 // A range past the line's end would trap in the highlighter.
                 highlights: result.highlights.compactMap { highlight -> NSRange? in
-                    guard highlight.start >= 0, highlight.length > 0, highlight.start + highlight.length <= length else {
+                    guard highlight.start >= 0, highlight.length > 0, highlight.start + highlight.length <= length
+                    else {
                         return nil
                     }
                     return NSRange(location: highlight.start, length: highlight.length)
@@ -186,7 +188,10 @@ extension ServiceLyricSearch {
     private struct Response: Decodable {
         struct Hit: Decodable {
             struct Line: Decodable { let text: String }
-            struct Highlight: Decodable { let start: Int; let length: Int }
+            struct Highlight: Decodable {
+                let start: Int
+                let length: Int
+            }
 
             let title: String
             let artist: String

@@ -12,9 +12,10 @@ public enum CastDebugProbe {
         let log: Logger
 
         func verify(_ response: CastAuthResponse, context: CastAuthContext) throws -> CastDeviceIdentity {
-            do { return try inner.verify(response, context: context) }
-            catch {
-                log.notice("cast-probe: \(name, privacy: .public) device check: \(String(describing: error), privacy: .public)")
+            do { return try inner.verify(response, context: context) } catch {
+                log.notice(
+                    "cast-probe: \(name, privacy: .public) device check: \(String(describing: error), privacy: .public)"
+                )
                 throw error
             }
         }
@@ -45,9 +46,13 @@ public enum CastDebugProbe {
                 )
                 do {
                     let identity = try await channel.connect()
-                    log.notice("cast-probe: \(device.name, privacy: .public) verified in \(String(describing: ContinuousClock.now - started), privacy: .public), audioOnly=\(identity.isAudioOnly)")
+                    log.notice(
+                        "cast-probe: \(device.name, privacy: .public) verified in \(String(describing: ContinuousClock.now - started), privacy: .public), audioOnly=\(identity.isAudioOnly)"
+                    )
                 } catch {
-                    log.notice("cast-probe: \(device.name, privacy: .public) failed after \(String(describing: ContinuousClock.now - started), privacy: .public): \(String(describing: error), privacy: .public)")
+                    log.notice(
+                        "cast-probe: \(device.name, privacy: .public) failed after \(String(describing: ContinuousClock.now - started), privacy: .public): \(String(describing: error), privacy: .public)"
+                    )
                 }
                 await channel.close()
             }

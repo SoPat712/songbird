@@ -45,8 +45,13 @@ struct WatchWireTests {
         .command(.seek(to: 61.5)),
         .command(.jump(to: UUID(uuidString: "0F4D5A6E-1B2C-4D3E-8F9A-0B1C2D3E4F50")!)),
         .command(.setSaved(true, songID: "s1")),
-        .command(.play(WatchCollection(kind: .playlist, id: "p1", title: "Heavy Rotation"), index: 3, songID: "s4", shuffle: false)),
-        .command(.play(WatchCollection(kind: .album, id: "a1", title: "Paper Moons"), index: nil, songID: nil, shuffle: true)),
+        .command(
+            .play(
+                WatchCollection(kind: .playlist, id: "p1", title: "Heavy Rotation"), index: 3, songID: "s4",
+                shuffle: false)),
+        .command(
+            .play(WatchCollection(kind: .album, id: "a1", title: "Paper Moons"), index: nil, songID: nil, shuffle: true)
+        ),
         .browse(.playlists(offset: 0)),
         .browse(.albums(offset: 40)),
         .browse(.artists(offset: 80)),
@@ -62,7 +67,10 @@ struct WatchWireTests {
 
     @Test func repliesRoundTrip() throws {
         let page = WatchBrowsePage(
-            items: [WatchBrowseItem(collection: WatchCollection(kind: .album, id: "a1", title: "Paper Moons"), subtitle: "Juno Reyes")],
+            items: [
+                WatchBrowseItem(
+                    collection: WatchCollection(kind: .album, id: "a1", title: "Paper Moons"), subtitle: "Juno Reyes")
+            ],
             offset: 0, total: 1
         )
         for reply in [WatchReply.state(state()), .page(page), .lyricsLoading, .noLyrics, .failed(.offline)] {
@@ -82,7 +90,9 @@ struct WatchWireTests {
 
     @Test func largePayloadsAreCompressed() throws {
         let lines = (0..<200).map {
-            WatchLyrics.Line(start: Double($0) * 3, pieces: [WatchLyrics.Piece("Line \($0): meet me by the river, watch the evening turn to gold")])
+            WatchLyrics.Line(
+                start: Double($0) * 3,
+                pieces: [WatchLyrics.Piece("Line \($0): meet me by the river, watch the evening turn to gold")])
         }
         let reply = WatchReply.lyrics(WatchLyrics(songID: "s1", timing: .line, lines: lines))
         let encoder = PropertyListEncoder()
@@ -285,7 +295,8 @@ struct WatchPagingTests {
     }
 
     @Test func aPageKeepsOneRowEvenWhenItIsTooLarge() {
-        let page = WatchBrowsePage(songs: [WatchSong(id: "s", title: String(repeating: "x", count: 4_000), artist: "")], offset: 0, total: 2)
+        let page = WatchBrowsePage(
+            songs: [WatchSong(id: "s", title: String(repeating: "x", count: 4_000), artist: "")], offset: 0, total: 2)
         #expect(WatchPaging.fitting(page, budget: 64).rowCount == 1)
     }
 

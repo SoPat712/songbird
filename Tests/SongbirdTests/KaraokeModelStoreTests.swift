@@ -1,6 +1,7 @@
 import Foundation
-@testable import ServerKit
 import Testing
+
+@testable import ServerKit
 
 @MainActor
 struct KaraokeModelStoreTests {
@@ -32,7 +33,10 @@ struct KaraokeModelStoreTests {
         await fixture.load()
         await fixture.installer.failVerification()
         try await fixture.finishDownload()
-        guard case .failed = fixture.store.state else { Issue.record("Expected verification failure"); return }
+        guard case .failed = fixture.store.state else {
+            Issue.record("Expected verification failure")
+            return
+        }
         #expect(fixture.store.installed == nil)
         let installs = await fixture.installer.installCount
         #expect(installs == 0)
@@ -61,7 +65,8 @@ struct KaraokeModelStoreTests {
         await fixture.store.download()
         await fixture.store.pause()
         let nextDownloader = ModelTestDownloader()
-        let next = KaraokeModelStore(directory: fixture.directory, downloader: nextDownloader, installer: fixture.installer)
+        let next = KaraokeModelStore(
+            directory: fixture.directory, downloader: nextDownloader, installer: fixture.installer)
         await next.refresh(service: fixture.service, session: fixture.server.session)
         let beforeTap = await nextDownloader.starts
         #expect(beforeTap.isEmpty)
@@ -79,7 +84,8 @@ struct KaraokeModelStoreTests {
         await fixture.store.download()
         let starts = await fixture.downloader.starts
         let first = try #require(starts.first)
-        await fixture.downloader.emit(.failed(first.id, message: "Connection lost", resumeData: Data("network partial".utf8)))
+        await fixture.downloader.emit(
+            .failed(first.id, message: "Connection lost", resumeData: Data("network partial".utf8)))
         #expect(fixture.store.state == .failed(message: "Connection lost"))
         await fixture.store.download()
         let retried = await fixture.downloader.starts
@@ -128,7 +134,8 @@ struct KaraokeModelStoreTests {
         #expect(fixture.store.installed == nil)
         #expect(!fixture.store.allowsCellular)
         #expect(!FileManager.default.fileExists(atPath: compiled.path(percentEncoded: false)))
-        let next = KaraokeModelStore(directory: fixture.directory, downloader: ModelTestDownloader(), installer: fixture.installer)
+        let next = KaraokeModelStore(
+            directory: fixture.directory, downloader: ModelTestDownloader(), installer: fixture.installer)
         await next.restoreLocalState()
         #expect(next.installed == nil)
         #expect(!next.allowsCellular)
@@ -155,7 +162,8 @@ struct KaraokeModelStoreTests {
         #expect(!fixture.store.allowsCellular)
         await fixture.store.setAllowsCellular(true)
         let nextDownloader = ModelTestDownloader()
-        let next = KaraokeModelStore(directory: fixture.directory, downloader: nextDownloader, installer: fixture.installer)
+        let next = KaraokeModelStore(
+            directory: fixture.directory, downloader: nextDownloader, installer: fixture.installer)
         await next.refresh(service: fixture.service, session: fixture.server.session)
         #expect(next.allowsCellular)
         await next.download()
@@ -174,7 +182,8 @@ struct KaraokeModelStoreTests {
         let archive = try fixture.archive(id: first.id)
         let nextDownloader = ModelTestDownloader()
         await nextDownloader.completeOnConnect(id: first.id, archive: archive)
-        let next = KaraokeModelStore(directory: fixture.directory, downloader: nextDownloader, installer: fixture.installer)
+        let next = KaraokeModelStore(
+            directory: fixture.directory, downloader: nextDownloader, installer: fixture.installer)
         await next.restoreLocalState()
         #expect(next.state == .ready(version: "htdemucs-ane-1"))
         #expect(next.installed != nil)
@@ -260,7 +269,8 @@ private actor ModelManifestReply {
 
     func response(_ request: URLRequest) throws -> (HTTPURLResponse, Data) {
         guard let url = request.url,
-              let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil) else { throw URLError(.badURL) }
+            let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)
+        else { throw URLError(.badURL) }
         return (response, try JSONEncoder().encode(manifest))
     }
 }
@@ -276,7 +286,9 @@ private actor ModelTestDownloader: KaraokeModelDownloading {
     private var resumeData: Data? = Data("saved partial model".utf8)
     private(set) var starts: [Start] = []
 
-    func connect(expectedURL: URL, receive: @escaping @Sendable (KaraokeModelDownloadEvent) async -> Void) async -> UUID? {
+    func connect(
+        expectedURL: URL, receive: @escaping @Sendable (KaraokeModelDownloadEvent) async -> Void
+    ) async -> UUID? {
         self.receive = receive
         if let (id, archive) = completion {
             completion = nil
@@ -314,7 +326,8 @@ private actor ModelTestInstaller: KaraokeModelInstalling {
         await step?()
         installCount += 1
         let previous = try KaraokeModelInstaller.installed(in: directory)
-        let compiled = directory.appending(path: "\(manifest.version)/HTDemucsCore.mlmodelc", directoryHint: .isDirectory)
+        let compiled = directory.appending(
+            path: "\(manifest.version)/HTDemucsCore.mlmodelc", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: compiled, withIntermediateDirectories: true)
         let installed = InstalledKaraokeModel(manifest: manifest, compiledURL: compiled)
         try JSONEncoder().encode(installed).write(to: directory.appending(path: "installed.json"), options: .atomic)

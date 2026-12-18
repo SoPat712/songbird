@@ -1,6 +1,6 @@
 import DesignSystem
-import SongbirdModels
 import ServerKit
+import SongbirdModels
 import SwiftUI
 
 struct ArtistAlbumsPage: Hashable {
@@ -19,7 +19,8 @@ struct ArtistAlbumsView: View {
         ArtistAlbumsContent(artist: page.artist, albums: page.albums)
             .environment(
                 \.onPhoneIndex,
-                OfflinePages.isOffline(accounts: accounts) ? OnPhoneLibrary.shared.index(accountID: source.accountID) : nil
+                OfflinePages.isOffline(accounts: accounts)
+                    ? OnPhoneLibrary.shared.index(accountID: source.accountID) : nil
             )
             .task(id: source) {
                 if source != page.source { dismiss() }
@@ -39,16 +40,21 @@ struct ArtistAlbumsContent: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
                     BrowseContentTitle(title: String(localized: "\(MediaTitleFormatting.artist(artist.name)) · Albums"))
-                    LazyVGrid(columns: columns(width: geometry.size.width), alignment: .leading, spacing: AlbumGrid.rowSpacing) {
+                    LazyVGrid(
+                        columns: columns(width: geometry.size.width), alignment: .leading, spacing: AlbumGrid.rowSpacing
+                    ) {
                         ForEach(albums) { album in
                             NavigationLink(value: AnyHashable(album)) {
                                 AlbumTile(album: album)
                             }
                             .buttonStyle(.plain)
                             .albumContextMenu(album)
-                            .accessibilityLabel("\(MediaTitleFormatting.album(album.title)), \(AlbumFormatting.artistAndYear(album))")
+                            .accessibilityLabel(
+                                "\(MediaTitleFormatting.album(album.title)), \(AlbumFormatting.artistAndYear(album))"
+                            )
                             .prefetchExternalAlbum(id: album.id)
-                            .offlineDimmed(onPhone.map { !$0.holds(album: album) } ?? false, opening: AnyHashable(album))
+                            .offlineDimmed(
+                                onPhone.map { !$0.holds(album: album) } ?? false, opening: AnyHashable(album))
                         }
                     }
                 }
@@ -63,11 +69,22 @@ struct ArtistAlbumsContent: View {
 
     private func columns(width: CGFloat) -> [GridItem] {
         if usesTabletLayout {
-            return [GridItem(.adaptive(minimum: dynamicTypeSize.isAccessibilitySize ? 280 : 168, maximum: dynamicTypeSize.isAccessibilitySize ? 400 : 200), spacing: AlbumGrid.columnSpacing, alignment: .topLeading)]
+            return [
+                GridItem(
+                    .adaptive(
+                        minimum: dynamicTypeSize.isAccessibilitySize ? 280 : 168,
+                        maximum: dynamicTypeSize.isAccessibilitySize ? 400 : 200), spacing: AlbumGrid.columnSpacing,
+                    alignment: .topLeading)
+            ]
         }
         let minimumWidth: CGFloat = dynamicTypeSize.isAccessibilitySize ? 280 : 168
         let minimumCount = dynamicTypeSize.isAccessibilitySize ? 1 : 2
-        let count = max(minimumCount, Int((max(0, width - 2 * SongbirdSpacing.page) + AlbumGrid.columnSpacing) / (minimumWidth + AlbumGrid.columnSpacing)))
-        return Array(repeating: GridItem(.flexible(), spacing: AlbumGrid.columnSpacing, alignment: .topLeading), count: count)
+        let count = max(
+            minimumCount,
+            Int(
+                (max(0, width - 2 * SongbirdSpacing.page) + AlbumGrid.columnSpacing)
+                    / (minimumWidth + AlbumGrid.columnSpacing)))
+        return Array(
+            repeating: GridItem(.flexible(), spacing: AlbumGrid.columnSpacing, alignment: .topLeading), count: count)
     }
 }

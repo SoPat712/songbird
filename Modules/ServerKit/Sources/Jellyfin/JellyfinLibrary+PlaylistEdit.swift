@@ -3,45 +3,50 @@ import HTTPTypes
 import JellyfinAPI
 import OpenAPIRuntime
 
-public extension JellyfinLibrary {
+extension JellyfinLibrary {
     /// Renames a playlist without replacing its songs or sharing permissions.
-    func renamePlaylist(id: String, name: String) async throws {
+    public func renamePlaylist(id: String, name: String) async throws {
         struct Rename: Encodable { let Name: String }
         let body = try JSONEncoder().encode(Rename(Name: name))
         try await editPlaylist(path: ["Playlists", id], method: .post, body: body, operation: "UpdatePlaylist")
     }
 
     /// Deletes the playlist through Jellyfin's item deletion endpoint.
-    func deletePlaylist(id: String) async throws {
+    public func deletePlaylist(id: String) async throws {
         try await editPlaylist(path: ["Items", id], method: .delete, body: nil, operation: "DeleteItem")
     }
 
     /// Moves a playlist entry, rather than every copy of a song, to a zero-based index.
-    func move(entryId: String, inPlaylist playlistId: String, to index: Int) async throws {
+    public func move(entryId: String, inPlaylist playlistId: String, to index: Int) async throws {
         guard index >= 0, let newIndex = Int32(exactly: index) else {
             throw PlaylistEditError.invalidIndex
         }
         invalidateReads()
         defer { invalidateReads() }
-        let response = try await client.moveItem(.init(path: .init(
-            playlistId: playlistId, itemId: entryId, newIndex: newIndex
-        )))
+        let response = try await client.moveItem(
+            .init(
+                path: .init(
+                    playlistId: playlistId, itemId: entryId, newIndex: newIndex
+                )))
         _ = try response.noContent
     }
 
     /// The playlist's last media addition date, falling back to its creation date.
-    func playlistUpdatedDate(id: String) async throws -> Date? {
-        let response = try await client.getItem(.init(
-            path: .init(itemId: id), query: .init(userId: connection.userId)
-        ))
+    public func playlistUpdatedDate(id: String) async throws -> Date? {
+        let response = try await client.getItem(
+            .init(
+                path: .init(itemId: id), query: .init(userId: connection.userId)
+            ))
         let item = try response.ok.body.json
         return item.dateLastMediaAdded ?? item.dateCreated
     }
 }
 
-private extension JellyfinLibrary {
+extension JellyfinLibrary {
     // These two operations are absent from the bundled generated client.
-    func editPlaylist(path: [String], method: HTTPRequest.Method, body: Data?, operation: String) async throws {
+    fileprivate func editPlaylist(
+        path: [String], method: HTTPRequest.Method, body: Data?, operation: String
+    ) async throws {
         let url = try connection.url(path: path, query: [])
         guard var components = URLComponents(url: url, resolvingAgainstBaseURL: false) else {
             throw URLError(.badURL)

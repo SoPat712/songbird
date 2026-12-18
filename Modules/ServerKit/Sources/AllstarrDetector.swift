@@ -1,5 +1,5 @@
-import SongbirdModels
 import Foundation
+import SongbirdModels
 
 /// Asks a signed-in server whether it runs allstarr's client API.
 /// A 404 means plain Jellyfin (or allstarr with the client API turned off).
@@ -18,7 +18,8 @@ public struct AllstarrDetector: Sendable {
     /// `customHeaders` are the listener's own, for a server behind a protected address; they go with the request.
     public func capabilities(
         at address: URL, authorization: String,
-        securityPolicy: TransportSecurityPolicy = TransportSecurityPolicy(), customHeaders: CustomHeaders = CustomHeaders()
+        securityPolicy: TransportSecurityPolicy = TransportSecurityPolicy(),
+        customHeaders: CustomHeaders = CustomHeaders()
     ) async throws -> AllstarrCapabilities? {
         try Task.checkCancellation()
         #if DEBUG
@@ -61,7 +62,8 @@ struct AllstarrSession: Decodable {
         features = try fields.decode([String: Bool].self, forKey: .features)
         dashboard = try? fields.decodeIfPresent(AllstarrCapabilities.Dashboard.self, forKey: .dashboard)
         library = try? fields.decodeIfPresent(AllstarrCapabilities.LibrarySource.self, forKey: .library)
-        libraryAdditions = try? fields.decodeIfPresent(AllstarrCapabilities.LibraryAdditions.self, forKey: .libraryAdditions)
+        libraryAdditions = try? fields.decodeIfPresent(
+            AllstarrCapabilities.LibraryAdditions.self, forKey: .libraryAdditions)
     }
 
     /// The app's capability map: the session's features under their own names, and the older names the app still asks

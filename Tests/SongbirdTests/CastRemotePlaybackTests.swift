@@ -1,10 +1,11 @@
-import SongbirdModels
 import CastKit
-@testable import Casting
 import Foundation
 import PlaybackEngine
 import Player
+import SongbirdModels
 import Testing
+
+@testable import Casting
 
 @Suite(.serialized, .patientLimit)
 @MainActor
@@ -24,7 +25,10 @@ struct CastRemotePlaybackTests {
         #expect(initial.inserts.map(\.count) == [10])
         let sent = (initial.loads.first?.items ?? []) + initial.inserts.flatMap { $0 }
         #expect(sent.map { $0.media.customData?["entryID"] } == queue.entries.prefix(21).map { $0.id.uuidString })
-        #expect(sent.allSatisfy { $0.customData == $0.media.customData && $0.customData?["revision"] == queue.revision.uuidString })
+        #expect(
+            sent.allSatisfy {
+                $0.customData == $0.media.customData && $0.customData?["revision"] == queue.revision.uuidString
+            })
         #expect(sent.first?.autoplay == false)
         #expect(sent.dropFirst().allSatisfy { $0.autoplay })
 
@@ -83,7 +87,10 @@ struct CastRemotePlaybackTests {
         await session.publish(status(replacement, index: 2, position: 27))
         try await waitUntil { observations.states.last?.position == 27 }
         #expect(observations.states.last?.entryID == replacement.entries[2].id)
-        #expect(observations.states.dropFirst(marker).allSatisfy { $0.revision == replacement.revision && $0.position != 44 })
+        #expect(
+            observations.states.dropFirst(marker).allSatisfy {
+                $0.revision == replacement.revision && $0.position != 44
+            })
         #expect(observations.failures == 0)
     }
 
@@ -170,7 +177,11 @@ struct CastRemotePlaybackTests {
         }
         #expect(levels.count == 2)
         #expect((levels.first ?? 0) > (levels.last ?? 0))
-        #expect(commands.filter { if case .deviceVolume = $0 { return true }; return false }.isEmpty)
+        #expect(
+            commands.filter {
+                if case .deviceVolume = $0 { return true }
+                return false
+            }.isEmpty)
         #expect(commands.last == .stop)
     }
 
@@ -192,7 +203,11 @@ struct CastRemotePlaybackTests {
         target.stop()
         try await waitUntil { observations.stops == 1 }
         let commands = await session.snapshot().commands
-        #expect(commands.filter { if case .streamVolume = $0 { return true }; return false }.isEmpty)
+        #expect(
+            commands.filter {
+                if case .streamVolume = $0 { return true }
+                return false
+            }.isEmpty)
         #expect(Array(commands.suffix(2)) == [.stop, .deviceVolume(0.8)])
     }
 
@@ -240,7 +255,8 @@ struct CastRemotePlaybackTests {
 
     private func makeTarget(_ session: RemoteSessionFixture) -> CastRemotePlayback {
         CastRemotePlayback(session: session, deviceName: "Fixture speaker") { track in
-            CastMedia(contentID: "https://example.test/\(track.id).mp3", contentType: "audio/mpeg", duration: track.duration)
+            CastMedia(
+                contentID: "https://example.test/\(track.id).mp3", contentType: "audio/mpeg", duration: track.duration)
         }
     }
 
@@ -261,9 +277,12 @@ struct CastRemotePlaybackTests {
         idleReason: String? = nil, itemCustomDataOnly: Bool = false
     ) -> CastMediaStatus {
         let data = ["revision": queue.revision.uuidString, "entryID": queue.entries[index].id.uuidString]
-        let itemMedia = itemCustomDataOnly ? nil : CastMedia(
-            contentID: "https://example.test/same.mp3", contentType: "audio/mpeg", duration: 60, customData: data
-        )
+        let itemMedia =
+            itemCustomDataOnly
+            ? nil
+            : CastMedia(
+                contentID: "https://example.test/same.mp3", contentType: "audio/mpeg", duration: 60, customData: data
+            )
         return CastMediaStatus(
             mediaSessionID: 41, playerState: state, idleReason: idleReason, currentTime: position,
             media: CastMedia(contentID: "https://example.test/old.mp3", contentType: "audio/mpeg"),
@@ -304,7 +323,11 @@ private enum RemoteFixtureError: Error { case deadlineExceeded }
 
 private actor RemoteSessionFixture: CastPlaybackSession {
     enum Command: Sendable, Equatable {
-        case play, pause, seek(Double, String?), stop, streamVolume(Double), deviceVolume(Double)
+        case play, pause
+        case seek(Double, String?)
+        case stop
+        case streamVolume(Double)
+        case deviceVolume(Double)
     }
 
     struct Load: Sendable {
@@ -332,9 +355,10 @@ private actor RemoteSessionFixture: CastPlaybackSession {
     init(blockLoad: Bool = false, supportsStreamVolume: Bool = true) {
         self.blockLoad = blockLoad
         self.supportsStreamVolume = supportsStreamVolume
-        receiverPair.continuation.yield(CastReceiverStatus(
-            applications: [], volume: CastVolume(level: 0.8), isActiveInput: nil, isStandBy: nil
-        ))
+        receiverPair.continuation.yield(
+            CastReceiverStatus(
+                applications: [], volume: CastVolume(level: 0.8), isActiveInput: nil, isStandBy: nil
+            ))
     }
 
     deinit {
@@ -358,13 +382,14 @@ private actor RemoteSessionFixture: CastPlaybackSession {
         }
         try Task.checkCancellation()
         let current = items[startIndex]
-        mediaPair.continuation.yield(CastMediaStatus(
-            mediaSessionID: 41, playerState: current.autoplay ? .playing : .paused, currentTime: currentTime,
-            media: current.media, volume: CastVolume(level: 0.6), currentItemID: startIndex + 101,
-            items: items.enumerated().map { index, item in
-                CastQueueItemStatus(itemID: index + 101, media: item.media, customData: item.customData)
-            }, supportedMediaCommands: supportsStreamVolume ? 4 : 0
-        ))
+        mediaPair.continuation.yield(
+            CastMediaStatus(
+                mediaSessionID: 41, playerState: current.autoplay ? .playing : .paused, currentTime: currentTime,
+                media: current.media, volume: CastVolume(level: 0.6), currentItemID: startIndex + 101,
+                items: items.enumerated().map { index, item in
+                    CastQueueItemStatus(itemID: index + 101, media: item.media, customData: item.customData)
+                }, supportedMediaCommands: supportsStreamVolume ? 4 : 0
+            ))
     }
 
     func releaseLoad() {

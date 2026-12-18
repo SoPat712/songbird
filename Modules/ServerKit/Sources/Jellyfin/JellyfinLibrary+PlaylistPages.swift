@@ -1,6 +1,6 @@
-import SongbirdModels
 import Foundation
 import JellyfinAPI
+import SongbirdModels
 
 /// A playlist page with library addition dates and a cursor based on raw server records.
 public struct PlaylistEntryPage: Sendable {
@@ -39,9 +39,9 @@ public struct PlaylistPresentation: Sendable {
     }
 }
 
-public extension JellyfinLibrary {
+extension JellyfinLibrary {
     /// Loads metadata and the first page without a separate request for the updated date.
-    func playlistPresentation(id: String, limit: Int = 200) async throws -> PlaylistPresentation {
+    public func playlistPresentation(id: String, limit: Int = 200) async throws -> PlaylistPresentation {
         async let itemResponse = client.getItem(.init(path: .init(itemId: id), query: .init(userId: connection.userId)))
         async let firstPage = playlistEntryPage(id: id, startIndex: 0, limit: limit)
         let item = try await itemResponse.ok.body.json
@@ -58,7 +58,7 @@ public extension JellyfinLibrary {
     /// Loads occurrence identities and each row's date together for display sorting: the day the song joined the
     /// playlist where the server says it, else the file's DateCreated.
     /// The playlist endpoint preserves repeated songs; general item queries cannot guarantee this.
-    func playlistEntryPage(id: String, startIndex: Int, limit: Int) async throws -> PlaylistEntryPage {
+    public func playlistEntryPage(id: String, startIndex: Int, limit: Int) async throws -> PlaylistEntryPage {
         let (start, count) = try collectionPage(startIndex: startIndex, limit: limit)
         var query = Operations.GetPlaylistItems.Input.Query()
         query.userId = connection.userId
@@ -79,14 +79,16 @@ public extension JellyfinLibrary {
             dates[entryID] = item.allstarrPlaylistAddedAt ?? item.dateCreated
         }
         let next = startIndex + items.count
-        let total = items.isEmpty ? next : max(next, page.totalRecordCount.map(Int.init) ?? (next + (items.count == limit ? 1 : 0)))
+        let total =
+            items.isEmpty
+            ? next : max(next, page.totalRecordCount.map(Int.init) ?? (next + (items.count == limit ? 1 : 0)))
         return PlaylistEntryPage(entries: entries, dateAddedByEntryID: dates, nextStartIndex: next, total: total)
     }
 
     /// Loads the pages from `startIndex` while the cursor is below both `end` and the playlist's total,
     /// `concurrency` at a time, in playlist order. The result matches loading them one after another:
     /// after a page that ends early, the next request starts from that page's own cursor.
-    func playlistEntryPages(
+    public func playlistEntryPages(
         id: String, from startIndex: Int, through end: Int, total: Int, limit: Int = 200, concurrency: Int = 3
     ) async throws -> [PlaylistEntryPage] {
         var pages: [PlaylistEntryPage] = []

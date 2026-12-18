@@ -1,6 +1,6 @@
-import SongbirdModels
 import Foundation
 import JellyfinAPI
+import SongbirdModels
 
 /// Independently loaded Home sections; nil marks a failed section, while an empty array is a success.
 public struct HomeSectionResults: Sendable {
@@ -24,9 +24,9 @@ public struct HomeSectionResults: Sendable {
     }
 }
 
-public extension JellyfinLibrary {
+extension JellyfinLibrary {
     /// Loads Home sections independently so an unavailable request cannot discard another section.
-    func homeSections(now: Date = .now) async -> HomeSectionResults {
+    public func homeSections(now: Date = .now) async -> HomeSectionResults {
         async let mixes = try? homeMixes(now: now)
         async let jump = try? homeJumpBackIn()
         async let recent = try? homeRecentPlays()
@@ -34,7 +34,7 @@ public extension JellyfinLibrary {
     }
 
     /// Home's server sections: Made for you (Heavy Rotation, Long Lost), Jump back in, Recently played.
-    func home(now: Date = .now) async throws -> HomeFeed {
+    public func home(now: Date = .now) async throws -> HomeFeed {
         async let mixes = homeMixes(now: now)
         async let jump = homeJumpBackIn()
         async let recent = homeRecentPlays()
@@ -42,14 +42,16 @@ public extension JellyfinLibrary {
     }
 
     /// Loads generated Home mixes independently, using a bounded set of the listener's most-played songs.
-    func homeMixes(now: Date = .now) async throws -> [Mix] {
+    public func homeMixes(now: Date = .now) async throws -> [Mix] {
         // Four times one mix's 50-song cap leaves candidates for both listening windows.
         let items = try await discoverPlayedItems(sort: .playCount, limit: 200)
         return try discoverMixes(from: items, now: now)
     }
 
     /// Loads recent collections, falling back to Jellyfin when allstarr supplies no collection contexts.
-    func homeJumpBackIn(history: [AllstarrPlay]? = nil, mixes: [AllstarrMix] = []) async throws -> [JumpBackInItem] {
+    public func homeJumpBackIn(
+        history: [AllstarrPlay]? = nil, mixes: [AllstarrMix] = []
+    ) async throws -> [JumpBackInItem] {
         if let history, history.contains(where: { $0.context != nil }) {
             return try await discoverHistoryJumpBackIn(from: history, mixes: mixes)
         }
@@ -58,7 +60,9 @@ public extension JellyfinLibrary {
     }
 
     /// Loads both history shelves from one request, falling back to Jellyfin for this load if history fails.
-    func homeListeningHistory(_ history: AllstarrHistory, service: AllstarrService? = nil) async -> HomeSectionResults {
+    public func homeListeningHistory(
+        _ history: AllstarrHistory, service: AllstarrService? = nil
+    ) async -> HomeSectionResults {
         let plays = try? await history.recentPlays().plays
         guard !Task.isCancelled else {
             return HomeSectionResults(madeForYou: nil, jumpBackIn: nil, recentlyPlayed: nil)
@@ -75,7 +79,7 @@ public extension JellyfinLibrary {
     }
 
     /// Loads up to ten distinct recent songs, using allstarr plays when supplied.
-    func homeRecentPlays(history: [AllstarrPlay]? = nil) async throws -> [RecentPlay] {
+    public func homeRecentPlays(history: [AllstarrPlay]? = nil) async throws -> [RecentPlay] {
         if let history {
             var seen: Set<String> = []
             return history.sorted { $0.playedAt > $1.playedAt }.compactMap { play -> RecentPlay? in
@@ -85,7 +89,8 @@ public extension JellyfinLibrary {
                 // picture ("Black Hole") or nothing at all, and an address that loads nothing shows the placeholder
                 // ("The Line"). Song Details and the player ask the library the same way.
                 let ownCover = try? connection.url(
-                    path: ["Items", play.albumId ?? id, "Images", "Primary"], query: [
+                    path: ["Items", play.albumId ?? id, "Images", "Primary"],
+                    query: [
                         URLQueryItem(name: "fillWidth", value: "600"), URLQueryItem(name: "quality", value: "90"),
                     ]
                 )
@@ -106,12 +111,13 @@ public extension JellyfinLibrary {
 
     /// Songs, albums, artists and playlists matching `term`, merged by relevance.
     /// `libraryOnly` asks capable allstarr servers to omit services; `session` supplies that scoped request's transport.
-    func search(
+    public func search(
         _ term: String, limit: Int = 40, libraryOnly: Bool = false, session: URLSession = .api
     ) async throws -> SearchResults {
         if libraryOnly, connection.isAllstarr {
             let scoped = JellyfinLibrary(
-                connection: connection, transport: AllstarrLibrarySearchTransport(connection: connection, session: session)
+                connection: connection,
+                transport: AllstarrLibrarySearchTransport(connection: connection, session: session)
             )
             return try await scoped.search(term, limit: limit)
         }
@@ -137,14 +143,14 @@ public extension JellyfinLibrary {
     }
 
     /// Straight quotes for the keyboard's curly ones, trimmed.
-    static func searchableTerm(_ term: String) -> String {
+    public static func searchableTerm(_ term: String) -> String {
         term.trimmingCharacters(in: .whitespacesAndNewlines)
             .replacingOccurrences(of: "\u{2019}", with: "'").replacingOccurrences(of: "\u{2018}", with: "'")
             .replacingOccurrences(of: "\u{201C}", with: "\"").replacingOccurrences(of: "\u{201D}", with: "\"")
     }
 
     /// The term, and with an apostrophe also the term without it.
-    static func searchVariants(of term: String) -> [String] {
+    public static func searchVariants(of term: String) -> [String] {
         guard term.contains("'") else { return [term] }
         let bare = term.replacingOccurrences(of: "'", with: "")
         return bare.isEmpty || bare == term ? [term] : [term, bare]
@@ -218,20 +224,23 @@ public extension JellyfinLibrary {
     }
 
     /// Loads song metadata, file properties and credits in one request.
-    func songDetail(id: String) async throws -> SongDetail {
+    public func songDetail(id: String) async throws -> SongDetail {
         guard !id.isEmpty else { throw JellyfinDiscoverError.missingItemId }
         // GetItem returns the full DTO; the generated query only exposes userId, not Fields.
         let response = try await client.getItem(.init(path: .init(itemId: id), query: .init(userId: connection.userId)))
         let item = try response.ok.body.json
         let source = item.mediaSources?.first
         let streams = source?.mediaStreams ?? item.mediaStreams ?? []
-        let audio = streams.first { $0._type?.value1 == .audio }
+        let audio =
+            streams.first { $0._type?.value1 == .audio }
             ?? streams.first { $0._type == nil && $0.codec != nil }
         let loudness = item.normalizationGain.flatMap { gain -> SongDetail.Loudness? in
             guard gain.isFinite else { return nil }
             return .gain(gain)
         }
-        let isrc = item.providerIds?.additionalProperties.first { $0.key.caseInsensitiveCompare("ISRC") == .orderedSame }?.value
+        let isrc = item.providerIds?.additionalProperties.first {
+            $0.key.caseInsensitiveCompare("ISRC") == .orderedSame
+        }?.value
         let song = try discoverLibraryTrack(from: item)
         // The answer may carry another id than the one asked for (an alias): the asked one finds its cover too.
         if let artwork = song.track.artworkURL { CoverVersions.shared.note(song: id, shows: artwork) }
@@ -245,9 +254,13 @@ public extension JellyfinLibrary {
             genres: item.genres ?? [],
             tags: item.tags ?? [],
             // Servers store "unknown" as year 1; only real dates are shown.
-            releaseDate: item.premiereDate.flatMap { Calendar(identifier: .gregorian).component(.year, from: $0) >= 1000 ? $0 : nil },
+            releaseDate: item.premiereDate.flatMap {
+                Calendar(identifier: .gregorian).component(.year, from: $0) >= 1000 ? $0 : nil
+            },
             labels: (item.studios ?? []).compactMap { studio in
-                guard let name = studio.name?.trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty else { return nil }
+                guard let name = studio.name?.trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty else {
+                    return nil
+                }
                 return name
             },
             trackNumber: item.indexNumber.map(Int.init),
@@ -267,16 +280,20 @@ public extension JellyfinLibrary {
     }
 }
 
-private extension JellyfinLibrary {
-    func discoverHistoryJumpBackIn(from history: [AllstarrPlay], mixes: [AllstarrMix]) async throws -> [JumpBackInItem] {
+extension JellyfinLibrary {
+    fileprivate func discoverHistoryJumpBackIn(
+        from history: [AllstarrPlay], mixes: [AllstarrMix]
+    ) async throws -> [JumpBackInItem] {
         var seen: Set<String> = []
-        let contexts = history.sorted { $0.playedAt > $1.playedAt }.compactMap { play -> (AllstarrPlay, AllstarrPlayContext)? in
+        let contexts = history.sorted { $0.playedAt > $1.playedAt }.compactMap {
+            play -> (AllstarrPlay, AllstarrPlayContext)? in
             guard var context = play.context, !context.id.isEmpty else { return nil }
             if context.kind == .mix {
                 // Jump back in opens playlists; a mix needs the Jellyfin identity it was published under.
                 // A play recorded before the move to the current API names the mix in the retired one's spelling.
                 guard let playlistId = mixes.first(where: { AllstarrMixID.matches($0.id, context.id) })?.playlistId,
-                      !playlistId.isEmpty else { return nil }
+                    !playlistId.isEmpty
+                else { return nil }
                 context.id = playlistId
             }
             let kind = context.kind == .album ? "album" : "playlist"
@@ -299,24 +316,29 @@ private extension JellyfinLibrary {
         }
         return try contexts.map { play, context in
             let item = summaries.first { $0.id == context.id }
-            let artwork = try? connection.url(path: ["Items", context.id, "Images", "Primary"], query: [
-                URLQueryItem(name: "fillWidth", value: "600"), URLQueryItem(name: "quality", value: "90"),
-            ])
+            let artwork = try? connection.url(
+                path: ["Items", context.id, "Images", "Primary"],
+                query: [
+                    URLQueryItem(name: "fillWidth", value: "600"), URLQueryItem(name: "quality", value: "90"),
+                ])
             switch context.kind {
             case .album:
-                let album = try item.map { try discoverAlbumSummary(from: $0) }
+                let album =
+                    try item.map { try discoverAlbumSummary(from: $0) }
                     ?? AlbumSummary(id: context.id, title: context.name, artist: play.artist, artworkURL: artwork)
                 return .album(album, playedAt: play.playedAt)
             case .playlist, .mix:
-                var playlist = try item.map { try discoverPlaylistSummary(from: $0) }
-                    ?? PlaylistSummary(id: context.id, name: context.name, songCount: 0, duration: 0, artworkURL: artwork)
+                var playlist =
+                    try item.map { try discoverPlaylistSummary(from: $0) }
+                    ?? PlaylistSummary(
+                        id: context.id, name: context.name, songCount: 0, duration: 0, artworkURL: artwork)
                 if context.kind == .mix { playlist.source = .mix }
                 return .playlist(playlist, playedAt: play.playedAt)
             }
         }
     }
 
-    func discoverQuery() -> Operations.GetItems.Input.Query {
+    fileprivate func discoverQuery() -> Operations.GetItems.Input.Query {
         var query = Operations.GetItems.Input.Query()
         query.userId = connection.userId
         query.recursive = true
@@ -326,7 +348,9 @@ private extension JellyfinLibrary {
         return query
     }
 
-    func discoverPlayedItems(sort: Components.Schemas.ItemSortBy, limit: Int32?) async throws -> [Components.Schemas.BaseItemDto] {
+    fileprivate func discoverPlayedItems(
+        sort: Components.Schemas.ItemSortBy, limit: Int32?
+    ) async throws -> [Components.Schemas.BaseItemDto] {
         var query = discoverQuery()
         query.includeItemTypes = [.audio]
         query.sortBy = [sort]
@@ -336,7 +360,7 @@ private extension JellyfinLibrary {
         return try await musicLibraryItems(query).items ?? []
     }
 
-    func discoverDatedPlays(_ items: [Components.Schemas.BaseItemDto]) -> [JellyfinDiscoverPlay] {
+    fileprivate func discoverDatedPlays(_ items: [Components.Schemas.BaseItemDto]) -> [JellyfinDiscoverPlay] {
         items.compactMap { item in
             item.userData?.value1.lastPlayedDate.map { JellyfinDiscoverPlay(item: item, playedAt: $0) }
         }.sorted {
@@ -345,7 +369,7 @@ private extension JellyfinLibrary {
         }
     }
 
-    func discoverMixes(from items: [Components.Schemas.BaseItemDto], now: Date) throws -> [Mix] {
+    fileprivate func discoverMixes(from items: [Components.Schemas.BaseItemDto], now: Date) throws -> [Mix] {
         let ranked = discoverDatedPlays(items).sorted {
             let leftCount = $0.item.userData?.value1.playCount ?? 0
             let rightCount = $1.item.userData?.value1.playCount ?? 0
@@ -356,12 +380,16 @@ private extension JellyfinLibrary {
         let recentCutoff = now.addingTimeInterval(-30 * 24 * 60 * 60)
         let lostCutoff = now.addingTimeInterval(-120 * 24 * 60 * 60)
         let heavy = Array(ranked.filter { $0.playedAt >= recentCutoff }.prefix(50))
-        let lost = Array(ranked.filter {
-            ($0.item.userData?.value1.playCount ?? 0) >= 3 && $0.playedAt < lostCutoff
-        }.prefix(50))
+        let lost = Array(
+            ranked.filter {
+                ($0.item.userData?.value1.playCount ?? 0) >= 3 && $0.playedAt < lostCutoff
+            }.prefix(50))
         var mixes: [Mix] = []
         if heavy.count >= 8 {
-            mixes.append(try discoverMix(id: "heavy-rotation", title: "Heavy Rotation", reason: "Your most played, last 30 days", plays: heavy))
+            mixes.append(
+                try discoverMix(
+                    id: "heavy-rotation", title: "Heavy Rotation", reason: "Your most played, last 30 days",
+                    plays: heavy))
         }
         if lost.count >= 8, let latest = lost.map(\.playedAt).max() {
             var calendar = Calendar(identifier: .gregorian)
@@ -370,25 +398,31 @@ private extension JellyfinLibrary {
             formatter.locale = Locale(identifier: "en_US_POSIX")
             formatter.calendar = calendar
             formatter.timeZone = calendar.timeZone
-            formatter.dateFormat = calendar.component(.year, from: latest) == calendar.component(.year, from: now) ? "MMMM" : "MMMM yyyy"
-            mixes.append(try discoverMix(id: "long-lost", title: "Long Lost", reason: "Not played since \(formatter.string(from: latest))", plays: lost))
+            formatter.dateFormat =
+                calendar.component(.year, from: latest) == calendar.component(.year, from: now) ? "MMMM" : "MMMM yyyy"
+            mixes.append(
+                try discoverMix(
+                    id: "long-lost", title: "Long Lost", reason: "Not played since \(formatter.string(from: latest))",
+                    plays: lost))
         }
         return mixes
     }
 
-    func discoverMix(id: String, title: String, reason: String, plays: [JellyfinDiscoverPlay]) throws -> Mix {
+    fileprivate func discoverMix(id: String, title: String, reason: String, plays: [JellyfinDiscoverPlay]) throws -> Mix
+    {
         let tracks = try plays.map { try playableTrack(from: $0.item) }
         var albums: Set<String> = []
         var covers: Set<URL> = []
         let coverURLs = tracks.compactMap { track -> URL? in
             guard let albumId = track.albumId, let cover = track.artworkURL,
-                  albums.insert(albumId).inserted, covers.insert(cover).inserted else { return nil }
+                albums.insert(albumId).inserted, covers.insert(cover).inserted
+            else { return nil }
             return cover
         }.prefix(4)
         return Mix(id: id, title: title, reason: reason, tracks: tracks, coverURLs: Array(coverURLs))
     }
 
-    func discoverJumpBackIn(from items: [Components.Schemas.BaseItemDto]) async throws -> [JumpBackInItem] {
+    fileprivate func discoverJumpBackIn(from items: [Components.Schemas.BaseItemDto]) async throws -> [JumpBackInItem] {
         let plays = discoverDatedPlays(items)
         var albums: [String: Date] = [:]
         for play in plays {
@@ -429,14 +463,15 @@ private extension JellyfinLibrary {
         }
     }
 
-    func discoverDominantArtist(in plays: [JellyfinDiscoverPlay]) -> JellyfinDiscoverArtist? {
+    fileprivate func discoverDominantArtist(in plays: [JellyfinDiscoverPlay]) -> JellyfinDiscoverArtist? {
         var artists: [String: JellyfinDiscoverArtist] = [:]
         for play in plays {
             let names = (play.item.artistItems?.isEmpty == false ? play.item.artistItems : play.item.albumArtists) ?? []
             var seen: Set<String> = []
             for name in names {
                 guard let id = name.id, !id.isEmpty, seen.insert(id).inserted else { continue }
-                var artist = artists[id] ?? JellyfinDiscoverArtist(id: id, name: name.name ?? "", playedAt: play.playedAt)
+                var artist =
+                    artists[id] ?? JellyfinDiscoverArtist(id: id, name: name.name ?? "", playedAt: play.playedAt)
                 artist.count += 1
                 artist.playedAt = max(artist.playedAt, play.playedAt)
                 if let albumId = play.item.albumId, !albumId.isEmpty { artist.albumIds.insert(albumId) }
@@ -450,7 +485,7 @@ private extension JellyfinLibrary {
         }.first
     }
 
-    func discoverLibraryTrack(from item: Components.Schemas.BaseItemDto) throws -> LibraryTrack {
+    fileprivate func discoverLibraryTrack(from item: Components.Schemas.BaseItemDto) throws -> LibraryTrack {
         let albumArtists = (item.albumArtists ?? []).compactMap(\.name) + [item.albumArtist].compactMap { $0 }
         var seen = Set(albumArtists.map(Self.discoverFolded))
         let featuring = (item.artists ?? []).filter { !$0.isEmpty && seen.insert(Self.discoverFolded($0)).inserted }
@@ -462,7 +497,7 @@ private extension JellyfinLibrary {
         )
     }
 
-    func discoverAlbumSummary(from item: Components.Schemas.BaseItemDto) throws -> AlbumSummary {
+    fileprivate func discoverAlbumSummary(from item: Components.Schemas.BaseItemDto) throws -> AlbumSummary {
         guard let id = item.id, !id.isEmpty else { throw JellyfinDiscoverError.missingItemId }
         return AlbumSummary(
             id: id, title: item.name ?? "",
@@ -473,7 +508,7 @@ private extension JellyfinLibrary {
         )
     }
 
-    func discoverArtistSummary(from item: Components.Schemas.BaseItemDto) throws -> ArtistSummary {
+    fileprivate func discoverArtistSummary(from item: Components.Schemas.BaseItemDto) throws -> ArtistSummary {
         guard let id = item.id, !id.isEmpty else { throw JellyfinDiscoverError.missingItemId }
         return ArtistSummary(
             id: id, name: item.name ?? "",
@@ -482,20 +517,22 @@ private extension JellyfinLibrary {
         )
     }
 
-    func discoverPlaylistSummary(from item: Components.Schemas.BaseItemDto) throws -> PlaylistSummary {
+    fileprivate func discoverPlaylistSummary(from item: Components.Schemas.BaseItemDto) throws -> PlaylistSummary {
         guard let id = item.id, !id.isEmpty else { throw JellyfinDiscoverError.missingItemId }
         return PlaylistSummary(
-            id: id, name: item.name ?? "", songCount: item.childCount.map(Int.init) ?? item.songCount.map(Int.init) ?? 0,
+            id: id, name: item.name ?? "",
+            songCount: item.childCount.map(Int.init) ?? item.songCount.map(Int.init) ?? 0,
             duration: (item.runTimeTicks ?? item.cumulativeRunTimeTicks).map { Double($0) / 10_000_000 } ?? 0,
-            artworkURL: artworkURL(itemId: id, tag: item.imageTags?.additionalProperties["Primary"]), dateCreated: item.dateCreated
+            artworkURL: artworkURL(itemId: id, tag: item.imageTags?.additionalProperties["Primary"]),
+            dateCreated: item.dateCreated
         )
     }
 
-    static func discoverFolded(_ value: String) -> String {
+    fileprivate static func discoverFolded(_ value: String) -> String {
         value.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: Locale(identifier: "en_US_POSIX"))
     }
 
-    static func discoverMatchTier(name: String, term: String) -> Int {
+    fileprivate static func discoverMatchTier(name: String, term: String) -> Int {
         let name = discoverFolded(name)
         let term = discoverFolded(term)
         if name == term { return 0 }
@@ -503,11 +540,13 @@ private extension JellyfinLibrary {
         return name.contains(term) ? 2 : 3
     }
 
-    static func discoverCredits(from people: [Components.Schemas.BaseItemPerson]) -> [Credit] {
+    fileprivate static func discoverCredits(from people: [Components.Schemas.BaseItemPerson]) -> [Credit] {
         var groups: [String: [String]] = [:]
         var order: [String] = []
         for person in people {
-            guard let name = person.name?.trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty else { continue }
+            guard let name = person.name?.trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty else {
+                continue
+            }
             let type = person._type?.value1
             let detail = person.role?.trimmingCharacters(in: .whitespacesAndNewlines)
             let kind = [type?.rawValue, detail].compactMap { $0 }.first {

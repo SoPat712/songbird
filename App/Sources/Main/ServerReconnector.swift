@@ -54,7 +54,8 @@ final class ServerReconnector {
 
     private var pace: CheckPace {
         CheckPace(
-            isNeeded: !downloads.settings.offlineMode && (accounts.currentServerKind == .subsonic || downloads.isOffline),
+            isNeeded: !downloads.settings.offlineMode
+                && (accounts.currentServerKind == .subsonic || downloads.isOffline),
             songIsWaiting: player.isWaitingForConnection
         )
     }
@@ -64,7 +65,10 @@ final class ServerReconnector {
     ) -> CarPlayObservation<Value> {
         let first = FirstValue()
         return CarPlayObservation(read) { value in
-            guard first.isPast else { first.isPast = true; return }
+            guard first.isPast else {
+                first.isPast = true
+                return
+            }
             changed(value)
         }
     }
@@ -76,8 +80,7 @@ final class ServerReconnector {
 
     private func songIsWaiting() {
         Task {
-            if accounts.currentServerKind == .subsonic { await lookForServer() }
-            else { await downloads.refresh() }
+            if accounts.currentServerKind == .subsonic { await lookForServer() } else { await downloads.refresh() }
             // The check has just passed, so the connection isn't what the held song is waiting for.
             if !downloads.isOffline { player.serverAnsweredWhileWaiting() }
         }

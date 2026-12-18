@@ -1,6 +1,6 @@
-import SongbirdModels
 import DesignSystem
 import ServerKit
+import SongbirdModels
 import SwiftUI
 
 struct SongMenuPreview: View {
@@ -21,7 +21,8 @@ struct SongMenuPreview: View {
     }
 
     var body: some View {
-        let layout = dynamicTypeSize.isAccessibilitySize
+        let layout =
+            dynamicTypeSize.isAccessibilitySize
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
             : AnyLayout(HStackLayout(spacing: 12))
 
@@ -64,12 +65,14 @@ struct SongMenuPreview: View {
         .frame(idealWidth: 300, maxWidth: 300, alignment: .leading)
         .background(Color(.systemBackground), in: .rect(cornerRadius: 22))
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel([
-            MediaTitleFormatting.song(song.track.title),
-            isExplicit ? "Explicit" : nil,
-            SongFormatting.artistAndDuration(song.track),
-            metadata,
-        ].compactMap { $0 }.joined(separator: ", "))
+        .accessibilityLabel(
+            [
+                MediaTitleFormatting.song(song.track.title),
+                isExplicit ? "Explicit" : nil,
+                SongFormatting.artistAndDuration(song.track),
+                metadata,
+            ].compactMap { $0 }.joined(separator: ", ")
+        )
         .task(id: song.id) {
             factsStore?.request([song.id])
         }

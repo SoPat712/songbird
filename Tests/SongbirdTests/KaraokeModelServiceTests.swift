@@ -1,7 +1,8 @@
-import SongbirdModels
 import Foundation
-@testable import ServerKit
+import SongbirdModels
 import Testing
+
+@testable import ServerKit
 
 struct KaraokeModelServiceTests {
     @Test func decodesManifest() throws {
@@ -42,11 +43,14 @@ struct KaraokeModelServiceTests {
             #expect(request.url?.path(percentEncoded: false) == "/music/allstarr/v1/models/karaoke")
             #expect(request.value(forHTTPHeaderField: "Authorization") == "model-test-token")
             #expect(request.value(forHTTPHeaderField: "Accept") == "application/json")
-            let response = try #require(HTTPURLResponse(url: try modelRequestURL(request), statusCode: 200, httpVersion: nil, headerFields: nil))
+            let response = try #require(
+                HTTPURLResponse(url: try modelRequestURL(request), statusCode: 200, httpVersion: nil, headerFields: nil)
+            )
             return (response, Data(karaokeManifestJSON.utf8))
         }
         let service = AllstarrService(
-            connection: modelTestConnection(server.address.appending(path: "music")), capabilities: modelTestCapabilities
+            connection: modelTestConnection(server.address.appending(path: "music")),
+            capabilities: modelTestCapabilities
         )
         let fetched = try await service.karaokeModel(session: server.session)
         let manifest = try #require(fetched)
@@ -66,17 +70,21 @@ struct KaraokeModelServiceTests {
 
     @Test func disabledEndpointReturnsNil() async throws {
         let server = ServerTestSession { request in
-            let response = try #require(HTTPURLResponse(url: try modelRequestURL(request), statusCode: 404, httpVersion: nil, headerFields: nil))
+            let response = try #require(
+                HTTPURLResponse(url: try modelRequestURL(request), statusCode: 404, httpVersion: nil, headerFields: nil)
+            )
             return (response, Data())
         }
-        let service = AllstarrService(connection: modelTestConnection(server.address), capabilities: modelTestCapabilities)
+        let service = AllstarrService(
+            connection: modelTestConnection(server.address), capabilities: modelTestCapabilities)
         let manifest = try await service.karaokeModel(session: server.session)
         #expect(manifest == nil)
         withExtendedLifetime(server) {}
     }
 
     @Test func rejectsRemoteAndTraversalModelRoutes() throws {
-        let service = AllstarrService(connection: modelTestConnection(URL(string: "https://music.test")!), capabilities: modelTestCapabilities)
+        let service = AllstarrService(
+            connection: modelTestConnection(URL(string: "https://music.test")!), capabilities: modelTestCapabilities)
         for url in [
             "https://other.test/model.aar", "//other.test/model.aar", "/allstarr/v1/models/karaoke/../file",
             "/allstarr/v1/models/karaoke/%2e%2e/file", "/allstarr/v3/models/karaoke/model/file",
@@ -90,10 +98,12 @@ struct KaraokeModelServiceTests {
     /// fetched from that server.
     @Test(arguments: ["v1", "v2"])
     func acceptsTheModelFileUnderEitherNameOfTheServersRoutes(version: String) throws {
-        let service = AllstarrService(connection: modelTestConnection(URL(string: "https://music.test")!), capabilities: modelTestCapabilities)
+        let service = AllstarrService(
+            connection: modelTestConnection(URL(string: "https://music.test")!), capabilities: modelTestCapabilities)
         let manifest = modelTestManifest(url: "/allstarr/\(version)/models/karaoke/htdemucs-ane-1/file")
-        #expect(try service.karaokeModelURL(for: manifest).path(percentEncoded: false)
-            == "/allstarr/\(version)/models/karaoke/htdemucs-ane-1/file")
+        #expect(
+            try service.karaokeModelURL(for: manifest).path(percentEncoded: false)
+                == "/allstarr/\(version)/models/karaoke/htdemucs-ane-1/file")
     }
 
     @Test func rejectsVersionsThatCouldReplaceStoreMetadata() {
@@ -104,14 +114,17 @@ struct KaraokeModelServiceTests {
     }
 }
 
-private let karaokeManifestJSON = #"{"version":"htdemucs-ane-1","sha256":"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad","sizeBytes":79965006,"computeUnits":"neuralEngine","url":"/allstarr/v1/models/karaoke/htdemucs-ane-1/file","license":"MIT"}"#
+private let karaokeManifestJSON =
+    #"{"version":"htdemucs-ane-1","sha256":"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad","sizeBytes":79965006,"computeUnits":"neuralEngine","url":"/allstarr/v1/models/karaoke/htdemucs-ane-1/file","license":"MIT"}"#
 
 let modelTestCapabilities = AllstarrCapabilities(
     serverVersion: "2", apiVersion: 2, features: ["karaokeModel": true]
 )
 
 func modelTestConnection(_ url: URL, isAllstarr: Bool = true) -> JellyfinConnection {
-    JellyfinConnection(baseURL: url, authorization: "model-test-token", deviceId: "model-test-device", userId: "listener", isAllstarr: isAllstarr)
+    JellyfinConnection(
+        baseURL: url, authorization: "model-test-token", deviceId: "model-test-device", userId: "listener",
+        isAllstarr: isAllstarr)
 }
 
 func modelTestManifest(version: String = "htdemucs-ane-1", url: String? = nil) -> KaraokeModelManifest {

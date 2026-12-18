@@ -8,15 +8,18 @@ struct OnPhoneIndexTests {
         album: "Paper Moons", albumId: "paper-moons"
     )
     /// A song kept from listening, whose artist the server named without an id.
-    private let kept = PlayableTrack(id: "kindling", title: "Kindling", artist: "The Lantern Choir", albumId: "ember-season")
+    private let kept = PlayableTrack(
+        id: "kindling", title: "Kindling", artist: "The Lantern Choir", albumId: "ember-season")
 
     private var index: OnPhoneIndex {
-        OnPhoneIndex(tracks: [downloaded, kept], collections: [
-            OnPhoneCollection(kind: .playlist, id: "night-drives", songIDs: ["two-moons", "not-here"]),
-            // Downloading it never finished a song: nothing of it is on the phone.
-            OnPhoneCollection(kind: .playlist, id: "queued-only", songIDs: ["not-here"]),
-            OnPhoneCollection(kind: .album, id: "collection-album", songIDs: ["kindling"]),
-        ])
+        OnPhoneIndex(
+            tracks: [downloaded, kept],
+            collections: [
+                OnPhoneCollection(kind: .playlist, id: "night-drives", songIDs: ["two-moons", "not-here"]),
+                // Downloading it never finished a song: nothing of it is on the phone.
+                OnPhoneCollection(kind: .playlist, id: "queued-only", songIDs: ["not-here"]),
+                OnPhoneCollection(kind: .album, id: "collection-album", songIDs: ["kindling"]),
+            ])
     }
 
     @Test func nothingIsOnAnEmptyPhone() {
@@ -31,9 +34,12 @@ struct OnPhoneIndexTests {
     @Test func anArtistsSongsAreFoundByIDOrByName() {
         let juno = OnPhoneIndex.songs(by: ArtistSummary(id: "juno", name: "Someone Renamed"), in: [downloaded, kept])
         #expect(juno.map(\.id) == ["two-moons"])
-        let choir = OnPhoneIndex.songs(by: ArtistSummary(id: "lantern", name: "the lantern choir"), in: [downloaded, kept])
+        let choir = OnPhoneIndex.songs(
+            by: ArtistSummary(id: "lantern", name: "the lantern choir"), in: [downloaded, kept])
         #expect(choir.map(\.id) == ["kindling"])
-        #expect(OnPhoneIndex.songs(by: ArtistSummary(id: "tidelines", name: "The Tidelines"), in: [downloaded, kept]).isEmpty)
+        #expect(
+            OnPhoneIndex.songs(by: ArtistSummary(id: "tidelines", name: "The Tidelines"), in: [downloaded, kept])
+                .isEmpty)
     }
 
     @Test func aJumpBackInTileOpensItsOwnPage() {
@@ -52,7 +58,8 @@ struct OnPhoneIndexTests {
 
     @Test func anAlbumIsInFullColorOnceOneOfItsSongsIsOnThePhone() {
         #expect(index.holds(album: AlbumSummary(id: "paper-moons", title: "Paper Moons", artist: "Juno Reyes")))
-        #expect(index.holds(album: AlbumSummary(id: "ember-season", title: "Ember Season", artist: "The Lantern Choir")))
+        #expect(
+            index.holds(album: AlbumSummary(id: "ember-season", title: "Ember Season", artist: "The Lantern Choir")))
         #expect(index.holds(album: AlbumSummary(id: "collection-album", title: "Fields", artist: "Low Hum")))
         #expect(!index.holds(album: AlbumSummary(id: "half-moon-bay", title: "Half Moon Bay", artist: "The Tidelines")))
     }
@@ -73,7 +80,8 @@ struct OnPhoneIndexTests {
 
     @Test func aMixCountsWhenOneOfItsSongsIsHere() {
         let stranger = PlayableTrack(id: "not-here", title: "Fieldwork", artist: "Low Hum")
-        let mix = Mix(id: "rotation", title: "Heavy Rotation", reason: "", tracks: [stranger, downloaded], coverURLs: [])
+        let mix = Mix(
+            id: "rotation", title: "Heavy Rotation", reason: "", tracks: [stranger, downloaded], coverURLs: [])
         let none = Mix(id: "lost", title: "Long Lost", reason: "", tracks: [stranger], coverURLs: [])
 
         #expect(index.holds(mix: mix))
@@ -103,11 +111,23 @@ struct OnPhoneIndexTests {
 
     @Test func aJumpBackInTileFollowsWhatItOpens() {
         let played = Date(timeIntervalSince1970: 1_793_635_200)
-        #expect(index.holds(.album(AlbumSummary(id: "paper-moons", title: "Paper Moons", artist: "Juno Reyes"), playedAt: played)))
+        #expect(
+            index.holds(
+                .album(AlbumSummary(id: "paper-moons", title: "Paper Moons", artist: "Juno Reyes"), playedAt: played)))
         #expect(index.holds(.artist(ArtistSummary(id: "juno", name: "Juno Reyes"), playedAt: played)))
-        #expect(index.holds(.playlist(PlaylistSummary(id: "night-drives", name: "Night Drives", songCount: 2, duration: 0), playedAt: played)))
-        #expect(!index.holds(.playlist(PlaylistSummary(id: "gym", name: "Gym", songCount: 2, duration: 0), playedAt: played)))
-        #expect(!index.holds(.album(AlbumSummary(id: "half-moon-bay", title: "Half Moon Bay", artist: "The Tidelines"), playedAt: played)))
+        #expect(
+            index.holds(
+                .playlist(
+                    PlaylistSummary(id: "night-drives", name: "Night Drives", songCount: 2, duration: 0),
+                    playedAt: played)))
+        #expect(
+            !index.holds(
+                .playlist(PlaylistSummary(id: "gym", name: "Gym", songCount: 2, duration: 0), playedAt: played)))
+        #expect(
+            !index.holds(
+                .album(
+                    AlbumSummary(id: "half-moon-bay", title: "Half Moon Bay", artist: "The Tidelines"), playedAt: played
+                )))
     }
 }
 

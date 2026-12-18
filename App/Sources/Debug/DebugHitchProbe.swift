@@ -4,7 +4,9 @@ enum NowPlayingDebugSkip {
     #if DEBUG
     private static let parts: Set<String> = {
         let arguments = ProcessInfo.processInfo.arguments
-        guard let index = arguments.firstIndex(of: "-SongbirdDebugSkip"), arguments.indices.contains(index + 1) else { return [] }
+        guard let index = arguments.firstIndex(of: "-SongbirdDebugSkip"), arguments.indices.contains(index + 1) else {
+            return []
+        }
         return Set(arguments[index + 1].split(separator: ",").map(String.init))
     }()
     static func skips(_ part: String) -> Bool { parts.contains(part) }
@@ -86,11 +88,14 @@ enum DebugLayerDraws {
                     // A hosting view is named by its whole content type; the first words of it say which one it is.
                     name = String(name[..<cut]) + "<" + name[name.index(after: cut)...].prefix(48)
                 }
-                if !["_UIGraphicsView", "CGDrawingView", "UIView"].contains(name), owners.last != name { owners.append(name) }
+                if !["_UIGraphicsView", "CGDrawingView", "UIView"].contains(name), owners.last != name {
+                    owners.append(name)
+                }
             }
             above = current.superlayer
         }
-        return "\(Int(frame.width))x\(Int(frame.height)) at \(Int(frame.minX)),\(Int(frame.minY)) in \(owners.joined(separator: " < "))"
+        return
+            "\(Int(frame.width))x\(Int(frame.height)) at \(Int(frame.minX)),\(Int(frame.minY)) in \(owners.joined(separator: " < "))"
     }
 
     /// The draws since the last call, the costliest first.
@@ -99,7 +104,8 @@ enum DebugLayerDraws {
         let total = draws.values.reduce(0) { $0 + $1.seconds }
         let rows = draws.sorted { $0.value.seconds > $1.value.seconds }.prefix(12)
             .map { "\n    \($0.value.count)x \(Int($0.value.seconds * 1000)) ms  \($0.key)" }
-        return "\(draws.values.reduce(0) { $0 + $1.count }) draws of \(draws.count) layers, \(Int(total * 1000)) ms" + rows.joined()
+        return "\(draws.values.reduce(0) { $0 + $1.count }) draws of \(draws.count) layers, \(Int(total * 1000)) ms"
+            + rows.joined()
     }
 }
 
@@ -110,7 +116,9 @@ struct DebugPlayerEvents: View {
     var body: some View {
         Color.clear
             .onChange(of: player.status) { _, status in DebugHitchProbe.note("status \(status)") }
-            .onChange(of: player.lyricsClock.anchor) { _, anchor in DebugHitchProbe.note("clock anchor rate \(anchor.rate)") }
+            .onChange(of: player.lyricsClock.anchor) { _, anchor in
+                DebugHitchProbe.note("clock anchor rate \(anchor.rate)")
+            }
     }
 }
 
@@ -149,10 +157,12 @@ final class DebugHitchProbe: NSObject {
         link.add(to: .main, forMode: .common)
         shared.link = link
         // First to run after waking and last before sleeping, so the commit observers fall inside the turn.
-        let wake = CFRunLoopObserverCreateWithHandler(nil, CFRunLoopActivity.afterWaiting.rawValue, true, .min) { _, _ in
+        let wake = CFRunLoopObserverCreateWithHandler(nil, CFRunLoopActivity.afterWaiting.rawValue, true, .min) {
+            _, _ in
             MainActor.assumeIsolated { shared.turnStarted = CACurrentMediaTime() }
         }
-        let sleep = CFRunLoopObserverCreateWithHandler(nil, CFRunLoopActivity.beforeWaiting.rawValue, true, .max) { _, _ in
+        let sleep = CFRunLoopObserverCreateWithHandler(nil, CFRunLoopActivity.beforeWaiting.rawValue, true, .max) {
+            _, _ in
             MainActor.assumeIsolated { shared.endTurn() }
         }
         for observer in [wake, sleep].compactMap({ $0 }) {
@@ -181,7 +191,8 @@ final class DebugHitchProbe: NSObject {
 
     private func close() {
         let seconds = CACurrentMediaTime() - stepStarted
-        let summary = "step \(step): \(hitchesInStep) hitches, \(Int(droppedInStep * 1000)) ms late over \(String(format: "%.1f", seconds)) s"
+        let summary =
+            "step \(step): \(hitchesInStep) hitches, \(Int(droppedInStep * 1000)) ms late over \(String(format: "%.1f", seconds)) s"
         logger.log("\(summary, privacy: .public)")
         // Also on stdout, so `devicectl device process launch --console` shows it live from the phone.
         print("HITCH \(summary)")

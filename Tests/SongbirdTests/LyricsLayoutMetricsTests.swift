@@ -14,7 +14,8 @@ struct LyricsLayoutMetricsTests {
 
     @Test(arguments: [CGFloat(320), 375, 390, 402, 430, 554, 768])
     func scaledTextFitsFromEitherAlignedEdge(viewportWidth: CGFloat) {
-        let columnWidth = LyricsLayoutMetrics.columnWidth(viewportWidth: viewportWidth, leadingPadding: 24, trailingPadding: 22)
+        let columnWidth = LyricsLayoutMetrics.columnWidth(
+            viewportWidth: viewportWidth, leadingPadding: 24, trailingPadding: 22)
         let wrappingWidth = LyricsLayoutMetrics.wrappingWidth(columnWidth: columnWidth)
 
         for scale in [CGFloat(0.96), 1, 1.025, 1.08] {
@@ -44,7 +45,8 @@ struct LyricsLayoutMetricsTests {
 
     @Test(arguments: [CGFloat(0), 20, 46])
     func collapsedViewportNeverProducesNegativeWidths(viewportWidth: CGFloat) {
-        let columnWidth = LyricsLayoutMetrics.columnWidth(viewportWidth: viewportWidth, leadingPadding: 24, trailingPadding: 22)
+        let columnWidth = LyricsLayoutMetrics.columnWidth(
+            viewportWidth: viewportWidth, leadingPadding: 24, trailingPadding: 22)
         let wrappingWidth = LyricsLayoutMetrics.wrappingWidth(columnWidth: columnWidth)
 
         #expect(columnWidth == 0)

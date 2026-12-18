@@ -62,11 +62,11 @@ struct NowPlayingScreen: View {
         if !model.isReachable || model.failure != nil {
             let failure = model.isReachable ? model.failure ?? .unavailable : .unavailable
             Label(failure.notice, systemImage: failure.symbol)
-            .font(.caption2)
-            .padding(.horizontal, 8)
-            .padding(.vertical, 4)
-            .background(.thinMaterial, in: .capsule)
-            .transition(.opacity)
+                .font(.caption2)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 4)
+                .background(.thinMaterial, in: .capsule)
+                .transition(.opacity)
         }
     }
 }
@@ -121,9 +121,11 @@ struct NowPlayingToolbar: ToolbarContent {
     var body: some ToolbarContent {
         ToolbarItemGroup(placement: .bottomBar) {
             let saved = now.isSaved == true
-            Button(saved ? "Remove from Favorites" : "Favorite", systemImage: saved ? "star.fill" : "star") { model.setSaved(!saved) }
-                .foregroundStyle(.primary)
-                .disabled(now.isSaved == nil || !model.isReachable)
+            Button(saved ? "Remove from Favorites" : "Favorite", systemImage: saved ? "star.fill" : "star") {
+                model.setSaved(!saved)
+            }
+            .foregroundStyle(.primary)
+            .disabled(now.isSaved == nil || !model.isReachable)
             // The crown turns the iPhone's own volume: casting, the sound comes from the Cast device and the
             // crown changed nothing it could hear, and with the iPhone out of reach it moved nothing at all.
             if model.isReachable, now.device == nil {

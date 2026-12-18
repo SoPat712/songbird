@@ -1,9 +1,10 @@
 import Foundation
 import Persistence
-@testable import Player
 import ServerKit
 import SongbirdModels
 import Testing
+
+@testable import Player
 
 @Suite(.patientLimit)
 struct EarlierPlaysTests {
@@ -19,10 +20,13 @@ struct EarlierPlaysTests {
         #expect(split.live.isEmpty)
         #expect(split.plays.count == 1)
         let play = split.plays[0]
-        #expect(play.play == DatedPlay(
-            trackId: "song", startedAt: now.addingTimeInterval(-3_600), playedSeconds: 200, durationSeconds: 210,
-            playSessionId: "session"
-        ))
+        #expect(
+            play.play
+                == DatedPlay(
+                    trackId: "song", startedAt: now.addingTimeInterval(-3_600), playedSeconds: 200,
+                    durationSeconds: 210,
+                    playSessionId: "session"
+                ))
         #expect(play.reports == reports.map(\.id))
     }
 
@@ -39,7 +43,10 @@ struct EarlierPlaysTests {
 
     @Test func aPlayThatEndedWithItsStartUnsentIsDatedWhateverItsAge() {
         // Replayed live, its start and stop would reach the server a moment apart and read as a skip.
-        let reports = [report("started", at: -100), report("progress", position: 90, at: -10), report("stopped", position: 95, at: -5)]
+        let reports = [
+            report("started", at: -100), report("progress", position: 90, at: -10),
+            report("stopped", position: 95, at: -5),
+        ]
         let split = EarlierPlays.split(reports, now: now)
         #expect(split.live.isEmpty)
         #expect(split.plays.first?.play.startedAt == now.addingTimeInterval(-100))
@@ -71,7 +78,8 @@ struct EarlierPlaysTests {
     }
 
     @Test func aLateStartNeverPassesTheEndOfTheSong() throws {
-        let split = EarlierPlays.split([report("started", at: -230), report("progress", position: 205, at: -9)], now: now)
+        let split = EarlierPlays.split(
+            [report("started", at: -230), report("progress", position: 205, at: -9)], now: now)
         #expect(try #require(split.live.first).position == 210)
     }
 
@@ -87,7 +95,10 @@ struct EarlierPlaysTests {
 
     @Test func theSongPlayingWhenTheServerCameBackIsDatedFromItsUnsentStart() {
         // Begun offline three minutes ago, ended a second ago: its start is still on the phone.
-        let reports = [report("started", at: -180), report("progress", position: 170, at: -10), report("stopped", position: 179, at: -1)]
+        let reports = [
+            report("started", at: -180), report("progress", position: 170, at: -10),
+            report("stopped", position: 179, at: -1),
+        ]
         let split = EarlierPlays.split(reports, now: now)
         #expect(split.live.isEmpty)
         #expect(split.plays.first?.play.startedAt == now.addingTimeInterval(-180))
@@ -114,8 +125,14 @@ struct EarlierPlaysTests {
     }
 
     @Test func earlierPlaysKeepTheirOrderAndLeaveOtherSessionsAlone() {
-        let first = [report("started", session: "a", item: "one", at: -900), report("stopped", session: "a", item: "one", position: 100, at: -800)]
-        let second = [report("started", session: "b", item: "two", at: -800), report("stopped", session: "b", item: "two", position: 90, at: -700)]
+        let first = [
+            report("started", session: "a", item: "one", at: -900),
+            report("stopped", session: "a", item: "one", position: 100, at: -800),
+        ]
+        let second = [
+            report("started", session: "b", item: "two", at: -800),
+            report("stopped", session: "b", item: "two", position: 90, at: -700),
+        ]
         let current = [report("started", session: "c", item: "three", at: -20)]
         let split = EarlierPlays.split(first + second + current, now: now)
         #expect(split.plays.map(\.play.trackId) == ["one", "two"])
@@ -136,7 +153,9 @@ struct EarlierPlaysTests {
         let transport = DatedPlayTransport()
         let queue = PendingReportQueue(database: { database }, transport: transport)
         await queue.configure(accountId: accountId, connection: connection, online: false)
-        let earlier = [report("started", at: -3_600, from: .now), report("stopped", position: 200, at: -3_400, from: .now)]
+        let earlier = [
+            report("started", at: -3_600, from: .now), report("stopped", position: 200, at: -3_400, from: .now),
+        ]
         let current = report("started", session: "now", item: "playing", at: -3, from: .now)
         for report in earlier + [current] { try database.enqueueReport(report) }
 
@@ -229,7 +248,8 @@ struct EarlierPlaysTests {
         // The app was opened with no connection: the reporter has no server to name.
         let reporter = DownloadPlaybackReporter(accountId: accountId, musicConnection: nil, queue: queue)
         let song = PlayableTrack(id: "song", title: "Two Moons Over Ohio", artist: "Juno Reyes", duration: 210)
-        await reporter.started(track: song, playSessionId: "flight", positionSeconds: 0, isPaused: false, method: .directPlay)
+        await reporter.started(
+            track: song, playSessionId: "flight", positionSeconds: 0, isPaused: false, method: .directPlay)
         await reporter.stopped(track: song, playSessionId: "flight", positionSeconds: 200)
         let kept = try database.pendingReports(accountId: accountId)
         #expect(kept.map(\.kind) == ["started", "stopped"])
@@ -258,7 +278,9 @@ struct EarlierPlaysTests {
         let transport = DatedPlayTransport()
         let queue = PendingReportQueue(database: { database }, transport: transport)
         await queue.configure(accountId: accountId, connection: connection, online: false)
-        let earlier = [report("started", at: -3_600, from: .now), report("stopped", position: 200, at: -3_400, from: .now)]
+        let earlier = [
+            report("started", at: -3_600, from: .now), report("stopped", position: 200, at: -3_400, from: .now),
+        ]
         for report in earlier { try database.enqueueReport(report) }
 
         await queue.setOnline(true)
@@ -282,7 +304,9 @@ struct EarlierPlaysTests {
         await transport.failPlays()
         let queue = PendingReportQueue(database: { database }, transport: transport)
         await queue.configure(accountId: accountId, connection: connection, online: false)
-        let earlier = [report("started", at: -3_600, from: .now), report("stopped", position: 200, at: -3_400, from: .now)]
+        let earlier = [
+            report("started", at: -3_600, from: .now), report("stopped", position: 200, at: -3_400, from: .now),
+        ]
         for report in earlier { try database.enqueueReport(report) }
 
         await queue.setOnline(true)
@@ -292,7 +316,8 @@ struct EarlierPlaysTests {
     }
 
     private func report(
-        _ kind: String, session: String = "session", item: String = "song", position: Double = 0, at offset: TimeInterval,
+        _ kind: String, session: String = "session", item: String = "song", position: Double = 0,
+        at offset: TimeInterval,
         from base: Date? = nil
     ) -> PendingReportRecord {
         PendingReportRecord(

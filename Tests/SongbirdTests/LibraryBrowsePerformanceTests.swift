@@ -1,8 +1,9 @@
-import SongbirdModels
 import Foundation
-@testable import Player
 import ServerKit
+import SongbirdModels
 import Testing
+
+@testable import Player
 
 @Suite(.patientLimit)
 struct LibraryBrowsePerformanceTests {
@@ -61,10 +62,12 @@ struct LibraryBrowsePerformanceTests {
         let log = BrowseRequestLog()
         let requests = LibraryBrowseRequests(albums: { decade, sort, start, limit in
             await log.page(decade: decade, sort: sort, start: start, limit: limit)
-            return ([
-                AlbumSummary(id: "server-first", title: "Zulu", artist: "Artist", year: 1994),
-                AlbumSummary(id: "server-second", title: "Alpha", artist: "Other", year: 1998),
-            ], 3_000)
+            return (
+                [
+                    AlbumSummary(id: "server-first", title: "Zulu", artist: "Artist", year: 1994),
+                    AlbumSummary(id: "server-second", title: "Alpha", artist: "Other", year: 1998),
+                ], 3_000
+            )
         })
 
         let page = try await requests.albums(in: Decade(startYear: 1990), sort: sort, startIndex: 200, limit: 200)

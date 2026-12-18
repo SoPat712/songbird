@@ -1,8 +1,9 @@
-import SongbirdModels
 import AVFAudio
 import Foundation
-@testable import PlaybackEngine
+import SongbirdModels
 import Testing
+
+@testable import PlaybackEngine
 
 @Suite(.patientLimit)
 struct ProgressiveFileTests {
@@ -138,10 +139,11 @@ struct ProgressiveFileTests {
         try #require(!replayRequests.isEmpty)
         #expect(replayRequests.allSatisfy { $0.value(forHTTPHeaderField: "Range") != nil })
         #expect(replayRequests.contains { $0.value(forHTTPHeaderField: "Range") != "bytes=0-" })
-        #expect(replayRequests.allSatisfy {
-            URLComponents(url: $0.url!, resolvingAgainstBaseURL: false)?.queryItems?
-                .contains { $0.name == "startTimeTicks" } != true
-        })
+        #expect(
+            replayRequests.allSatisfy {
+                URLComponents(url: $0.url!, resolvingAgainstBaseURL: false)?.queryItems?
+                    .contains { $0.name == "startTimeTicks" } != true
+            })
     }
 
     private func withSource(
@@ -192,7 +194,8 @@ struct ProgressiveFileTests {
         buffer.frameLength = count
         for channel in 0..<2 {
             for frame in 0..<Int(count) {
-                buffer.floatChannelData![channel][frame] = StreamDecoderTests.tone(frame: startFrame + frame, channel: channel)
+                buffer.floatChannelData![channel][frame] = StreamDecoderTests.tone(
+                    frame: startFrame + frame, channel: channel)
             }
         }
         try file.write(from: buffer)
@@ -213,10 +216,12 @@ struct ProgressiveFileTests {
 
     private func expectTone(_ buffer: AVAudioPCMBuffer, at frame: AVAudioFramePosition, gain: Float = 1) {
         for channel in 0..<2 {
-            let worst = (0..<min(64, Int(buffer.frameLength))).map {
-                abs(buffer.floatChannelData![channel][$0]
-                    - StreamDecoderTests.tone(frame: Int(frame) + $0, channel: channel) * gain)
-            }.max() ?? 1
+            let worst =
+                (0..<min(64, Int(buffer.frameLength))).map {
+                    abs(
+                        buffer.floatChannelData![channel][$0]
+                            - StreamDecoderTests.tone(frame: Int(frame) + $0, channel: channel) * gain)
+                }.max() ?? 1
             #expect(worst < 1e-3, "channel \(channel) does not start at frame \(frame): \(worst)")
         }
     }
@@ -224,8 +229,7 @@ struct ProgressiveFileTests {
     private func waitFor(_ predicate: @Sendable () -> Bool) async -> Bool {
         let deadline = ContinuousClock.now + .seconds(5)
         while !predicate(), ContinuousClock.now < deadline {
-            do { try await Task.sleep(for: .milliseconds(5)) }
-            catch { return false }
+            do { try await Task.sleep(for: .milliseconds(5)) } catch { return false }
         }
         return predicate()
     }

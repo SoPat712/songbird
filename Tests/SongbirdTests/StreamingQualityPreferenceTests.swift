@@ -1,9 +1,10 @@
-import SongbirdModels
 import Foundation
 import PlaybackEngine
-@testable import Player
 import ServerKit
+import SongbirdModels
 import Testing
+
+@testable import Player
 
 @Suite(.patientLimit)
 struct StreamingQualityPreferenceTests {
@@ -31,7 +32,10 @@ struct StreamingQualityPreferenceTests {
         )
         let source = try await resolver(settings: settings, network: network).source(for: track())
         if enabled {
-            guard case .file = source else { Issue.record("Expected the enabled original file route"); return }
+            guard case .file = source else {
+                Issue.record("Expected the enabled original file route")
+                return
+            }
         } else {
             expectTranscode(source, bitrate: network == .wifi ? 192_000 : 128_000)
         }
@@ -42,7 +46,10 @@ struct StreamingQualityPreferenceTests {
         let settings = StreamingQualitySettings(onWiFi: .low, onCellular: .low)
         let source = try await resolver(settings: settings, network: network).source(for: track())
         if network == .wifi {
-            guard case .file = source else { Issue.record("Expected Wi-Fi originals by default"); return }
+            guard case .file = source else {
+                Issue.record("Expected Wi-Fi originals by default")
+                return
+            }
         } else {
             expectTranscode(source, bitrate: 128_000)
         }
@@ -88,17 +95,21 @@ struct StreamingQualityPreferenceTests {
         #expect(fixture.controller.qualitySettings.preferOriginalOnWiFi)
         #expect(!fixture.controller.qualitySettings.preferOriginalOnCellular)
         await fixture.controller.flushPersistence()
-        let restored = try PlayerRegressionFixture(database: fixture.database, accountId: accountId, defaults: fixture.defaults)
+        let restored = try PlayerRegressionFixture(
+            database: fixture.database, accountId: accountId, defaults: fixture.defaults)
         defer { restored.cleanUp() }
         #expect(restored.controller.qualitySettings == settings)
-        #expect(try fixture.database.setting(StreamingQualitySettings.self, forKey: "streamingQuality.\(accountId.uuidString)") == settings)
+        #expect(
+            try fixture.database.setting(
+                StreamingQualitySettings.self, forKey: "streamingQuality.\(accountId.uuidString)") == settings)
     }
 
     private func resolver(settings: StreamingQualitySettings, network: NetworkKind) -> JellyfinStreamResolver {
-        JellyfinStreamResolver(connection: JellyfinConnection(
-            baseURL: URL(string: "https://music.example/jellyfin")!, authorization: "test-authorization",
-            deviceId: "device", userId: "listener", isAllstarr: true
-        ), settings: settings, networkKind: { network })
+        JellyfinStreamResolver(
+            connection: JellyfinConnection(
+                baseURL: URL(string: "https://music.example/jellyfin")!, authorization: "test-authorization",
+                deviceId: "device", userId: "listener", isAllstarr: true
+            ), settings: settings, networkKind: { network })
     }
 
     private func track(id: String = "ext-song", container: String = "flac", bitrate: Int = 900_000) -> PlayableTrack {

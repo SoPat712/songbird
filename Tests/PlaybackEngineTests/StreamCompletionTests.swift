@@ -1,7 +1,8 @@
 import Foundation
-@testable import PlaybackEngine
 import Synchronization
 import Testing
+
+@testable import PlaybackEngine
 
 @Suite(.patientLimit)
 struct StreamCompletionTests {
@@ -35,7 +36,8 @@ struct StreamCompletionTests {
         let completion = CompletionRecorder()
 
         let cache = try StreamCache.withCompletion({ completion.record($0) }) {
-            try StreamCache(url: url, directory: directory, configuration: RangeServer.configuration, jumpDistance: 4096)
+            try StreamCache(
+                url: url, directory: directory, configuration: RangeServer.configuration, jumpDistance: 4096)
         }
         defer { cache.cancel() }
         cache.start()
@@ -58,7 +60,8 @@ struct StreamCompletionTests {
     }
 
     @Test func aFinishedTranscodeReportsWithoutAFile() async throws {
-        let url = ChunkedServer.register(try ProgressiveDecoderTests.fixture(), path: "/Audio/\(UUID().uuidString)/stream.mp3")
+        let url = ChunkedServer.register(
+            try ProgressiveDecoderTests.fixture(), path: "/Audio/\(UUID().uuidString)/stream.mp3")
         let completion = CompletionRecorder()
 
         let decoder = try StreamCache.withCompletion({ completion.record($0) }) {

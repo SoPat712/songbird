@@ -17,7 +17,9 @@ struct KaraokeMicrophoneButton: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        Button { controls.tapMicrophone() } label: {
+        Button {
+            controls.tapMicrophone()
+        } label: {
             ZStack {
                 if controls.isLoading {
                     LoadingDots(size: .mini, color: foreground)
@@ -47,9 +49,12 @@ struct KaraokeMicrophoneButton: View {
         .accessibilityLabel("Karaoke")
         .accessibilityValue(controls.isOn ? String(localized: "On") : String(localized: "Off"))
         .accessibilityHint(
-            controls.failureNeedsConnection ? KaraokeNeedsSongNote.spoken
-                : controls.showsFailure ? String(localized: "Couldn't load karaoke")
-                : controls.isOn ? String(localized: "Touch and hold to turn karaoke off") : String(localized: "Opens the mixer")
+            controls.failureNeedsConnection
+                ? KaraokeNeedsSongNote.spoken
+                : controls.showsFailure
+                    ? String(localized: "Couldn't load karaoke")
+                    : controls.isOn
+                        ? String(localized: "Touch and hold to turn karaoke off") : String(localized: "Opens the mixer")
         )
         .accessibilityAddTraits(controls.isOn ? .isSelected : [])
         .accessibilityAction(named: "Turn karaoke off") { if controls.isOn { controls.holdMicrophone() } }
@@ -137,8 +142,7 @@ struct KaraokeLyricsControls: ViewModifier {
     func body(content: Content) -> some View {
         content
             .onChange(of: lyricsAreOnStage, initial: true) { _, isOnStage in
-                if isOnStage { controls?.lyricsDidAppear() }
-                else { controls?.hideSliders() }
+                if isOnStage { controls?.lyricsDidAppear() } else { controls?.hideSliders() }
             }
             .onDisappear { controls?.hideSliders() }
     }
@@ -202,7 +206,8 @@ struct KaraokeMixerCard: View {
             .offset(y: isShown || reduceMotion ? 0 : 20)
             .allowsHitTesting(isShown)
             .accessibilityHidden(!isShown)
-            .animation(reduceMotion ? SongbirdMotion.quickOut : .spring(response: 0.34, dampingFraction: 0.9), value: isShown)
+            .animation(
+                reduceMotion ? SongbirdMotion.quickOut : .spring(response: 0.34, dampingFraction: 0.9), value: isShown)
     }
 }
 
@@ -393,8 +398,8 @@ private struct WithoutCord: Shape {
     }
 }
 
-private extension KaraokeStem {
-    var symbol: String {
+extension KaraokeStem {
+    fileprivate var symbol: String {
         switch self {
         case .vocals: "music.mic"
         case .drums: "metronome"
@@ -406,7 +411,7 @@ private extension KaraokeStem {
         }
     }
 
-    var title: String {
+    fileprivate var title: String {
         switch self {
         case .vocals: String(localized: "Vocals")
         case .drums: String(localized: "Drums")

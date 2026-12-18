@@ -115,7 +115,8 @@ enum CastDeviceAuthWire {
             case 4:
                 let value = try reader.varint(wire: field.wire)
                 guard let rawValue = Int(exactly: value),
-                      let algorithm = CastSignatureAlgorithm(rawValue: rawValue) else {
+                    let algorithm = CastSignatureAlgorithm(rawValue: rawValue)
+                else {
                     throw CastError.invalidMessage
                 }
                 signatureAlgorithm = algorithm
@@ -124,7 +125,8 @@ enum CastDeviceAuthWire {
             case 6:
                 let value = try reader.varint(wire: field.wire)
                 guard let rawValue = Int(exactly: value),
-                      let algorithm = CastHashAlgorithm(rawValue: rawValue) else {
+                    let algorithm = CastHashAlgorithm(rawValue: rawValue)
+                else {
                     throw CastError.invalidMessage
                 }
                 hashAlgorithm = algorithm

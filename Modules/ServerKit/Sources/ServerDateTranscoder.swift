@@ -13,7 +13,8 @@ public struct ServerDateTranscoder: DateTranscoder {
 
     public func decode(_ string: String) throws -> Date {
         // Regex isn't Sendable, so it can't be a stored static.
-        let pattern = /(?<day>\d{4}-\d{2}-\d{2})(?<time>T\d{2}:\d{2}:\d{2})?(?:\.(?<fraction>\d+))?(?<zone>Z|[+-]\d{2}:?\d{2})?/
+        let pattern =
+            /(?<day>\d{4}-\d{2}-\d{2})(?<time>T\d{2}:\d{2}:\d{2})?(?:\.(?<fraction>\d+))?(?<zone>Z|[+-]\d{2}:?\d{2})?/
         guard let match = string.wholeMatch(of: pattern) else {
             throw DecodingError.dataCorrupted(.init(codingPath: [], debugDescription: "Expected an ISO 8601 date."))
         }

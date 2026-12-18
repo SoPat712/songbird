@@ -1,4 +1,3 @@
-import SongbirdModels
 import AllstarrAPI
 import Foundation
 import HTTPTypes
@@ -6,6 +5,7 @@ import JellyfinAPI
 import OpenAPIRuntime
 import PlaybackEngine
 import ServerKit
+import SongbirdModels
 import Testing
 
 struct JellyfinPlaybackTests {
@@ -36,8 +36,9 @@ struct JellyfinPlaybackTests {
     @Test func originalFLACUsesAuthenticatedFile() async throws {
         let connection = connection(isAllstarr: true)
         let resolver = JellyfinStreamResolver(connection: connection, networkKind: { .wifi })
-        let source = try await resolver.source(for: PlayableTrack(id: "song-1", title: "Song", artist: "Artist", container: "flac"))
-        guard case let .file(url, headers, container) = source else {
+        let source = try await resolver.source(
+            for: PlayableTrack(id: "song-1", title: "Song", artist: "Artist", container: "flac"))
+        guard case .file(let url, let headers, let container) = source else {
             Issue.record("Expected an original file")
             return
         }
@@ -59,10 +60,11 @@ struct JellyfinPlaybackTests {
     }
 
     @Test func cellularHighKeeps256MP3AndTranscodesFLAC() async throws {
-        let resolver = JellyfinStreamResolver(connection: connection(), settings: StreamingQualitySettings(onCellular: .high), networkKind: { .cellular })
+        let resolver = JellyfinStreamResolver(
+            connection: connection(), settings: StreamingQualitySettings(onCellular: .high), networkKind: { .cellular })
         let mp3 = PlayableTrack(id: "mp3-1", title: "Song", artist: "Artist", container: "mp3", bitrate: 256_000)
         let direct = try await resolver.source(for: mp3)
-        guard case let .file(url, headers, _) = direct else {
+        guard case .file(let url, let headers, _) = direct else {
             Issue.record("Expected the smaller original MP3")
             return
         }
@@ -88,14 +90,19 @@ struct JellyfinPlaybackTests {
     /// as is; a known ALAC codec still transcodes.
     @Test func m4aBitrateShortcutSkipsKnownALAC() async throws {
         let track = PlayableTrack(id: "m4a-1", title: "Song", artist: "Artist", container: "m4a", bitrate: 256_000)
-        let aac = JellyfinStreamResolver(connection: connection(), settings: StreamingQualitySettings(onCellular: .high), networkKind: { .cellular }, audioCodec: { _ in "aac" })
+        let aac = JellyfinStreamResolver(
+            connection: connection(), settings: StreamingQualitySettings(onCellular: .high), networkKind: { .cellular },
+            audioCodec: { _ in "aac" })
         guard case .file = try await aac.source(for: track) else {
             Issue.record("Expected an original M4A containing AAC")
             return
         }
-        let alac = JellyfinStreamResolver(connection: connection(), settings: StreamingQualitySettings(onCellular: .high), networkKind: { .cellular }, audioCodec: { _ in "alac" })
+        let alac = JellyfinStreamResolver(
+            connection: connection(), settings: StreamingQualitySettings(onCellular: .high), networkKind: { .cellular },
+            audioCodec: { _ in "alac" })
         try expectTranscode(try await alac.source(for: track), bitrate: 320_000)
-        let unknown = JellyfinStreamResolver(connection: connection(), settings: StreamingQualitySettings(onCellular: .high), networkKind: { .cellular })
+        let unknown = JellyfinStreamResolver(
+            connection: connection(), settings: StreamingQualitySettings(onCellular: .high), networkKind: { .cellular })
         guard case .file = try await unknown.source(for: track) else {
             Issue.record("Expected an original M4A at an AAC bitrate")
             return
@@ -109,8 +116,9 @@ struct JellyfinPlaybackTests {
             playSessionId: { "session + & ?/#" }
         )
         let id = "external/song ?#&"
-        let source = try await resolver.source(for: PlayableTrack(id: id, title: "Song", artist: "Artist", container: "opus"))
-        guard case let .transcode(url, _, _) = source else {
+        let source = try await resolver.source(
+            for: PlayableTrack(id: id, title: "Song", artist: "Artist", container: "opus"))
+        guard case .transcode(let url, _, _) = source else {
             Issue.record("Expected a transcode")
             return
         }
@@ -149,7 +157,8 @@ struct JellyfinPlaybackTests {
     }
 
     @Test func qualityBadgesDescribeLosslessResolution() {
-        #expect(AudioQuality(codec: "flac", isLossless: true, bitDepth: 24, sampleRate: 96_000).badge == "Hi-Res Lossless")
+        #expect(
+            AudioQuality(codec: "flac", isLossless: true, bitDepth: 24, sampleRate: 96_000).badge == "Hi-Res Lossless")
         #expect(AudioQuality(codec: "alac", isLossless: true, bitDepth: 16, sampleRate: 44_100).badge == "Lossless")
         #expect(AudioQuality(codec: "mp3", isLossless: false, bitrate: 320_000).badge == nil)
     }
@@ -158,12 +167,18 @@ struct JellyfinPlaybackTests {
         let transport = JellyfinRecordingTransport { _, _ in .noContent }
         let reporter = JellyfinPlaybackReporter(connection: connection(), transport: transport)
         let track = PlayableTrack(id: "song-1", title: "Song", artist: "Artist")
-        await reporter.started(track: track, playSessionId: "session-1", positionSeconds: 1.25, isPaused: false, method: .directPlay)
-        await reporter.progress(track: track, playSessionId: "session-1", positionSeconds: 11.5, isPaused: true, method: .transcode)
+        await reporter.started(
+            track: track, playSessionId: "session-1", positionSeconds: 1.25, isPaused: false, method: .directPlay)
+        await reporter.progress(
+            track: track, playSessionId: "session-1", positionSeconds: 11.5, isPaused: true, method: .transcode)
         await reporter.stopped(track: track, playSessionId: "session-1", positionSeconds: 20.75)
         let requests = try await transport.waitForRequests(3)
-        #expect(requests.map(\.operationID) == ["ReportPlaybackStart", "ReportPlaybackProgress", "ReportPlaybackStopped"])
-        #expect(requests.map { $0.request.path } == ["/Sessions/Playing", "/Sessions/Playing/Progress", "/Sessions/Playing/Stopped"])
+        #expect(
+            requests.map(\.operationID) == ["ReportPlaybackStart", "ReportPlaybackProgress", "ReportPlaybackStopped"])
+        #expect(
+            requests.map { $0.request.path } == [
+                "/Sessions/Playing", "/Sessions/Playing/Progress", "/Sessions/Playing/Stopped",
+            ])
         #expect(requests.allSatisfy { $0.request.method == .post })
         let bodies = try requests.map { try JSONDecoder().decode(PlaybackReportBody.self, from: $0.body) }
         #expect(bodies.map(\.PositionTicks) == [12_500_000, 115_000_000, 207_500_000])
@@ -185,16 +200,21 @@ struct JellyfinPlaybackTests {
         }
         let reporter = JellyfinPlaybackReporter(connection: connection(), transport: transport)
         let track = PlayableTrack(id: "song-1", title: "Song", artist: "Artist")
-        await reporter.started(track: track, playSessionId: "session", positionSeconds: 0, isPaused: false, method: .directPlay)
-        await reporter.progress(track: track, playSessionId: "session", positionSeconds: 10, isPaused: false, method: .directPlay)
+        await reporter.started(
+            track: track, playSessionId: "session", positionSeconds: 0, isPaused: false, method: .directPlay)
+        await reporter.progress(
+            track: track, playSessionId: "session", positionSeconds: 10, isPaused: false, method: .directPlay)
         await reporter.stopped(track: track, playSessionId: "session", positionSeconds: 11)
         let requests = try await transport.waitForRequests(3)
-        #expect(requests.map(\.operationID) == ["ReportPlaybackStart", "ReportPlaybackProgress", "ReportPlaybackStopped"])
+        #expect(
+            requests.map(\.operationID) == ["ReportPlaybackStart", "ReportPlaybackProgress", "ReportPlaybackStopped"])
     }
 
     @Test func recentlyAddedAlbumsSendSortingAndParseTotal() async throws {
         let transport = JellyfinRecordingTransport { _, _ in
-            .json(#"{"Items":[{"Id":"album-1","Name":"Open Roads","AlbumArtist":"Juno Reyes","ProductionYear":2026,"DateCreated":"2026-10-01T12:00:00Z","ImageTags":{"Primary":"cover-1"}}],"TotalRecordCount":248}"#)
+            .json(
+                #"{"Items":[{"Id":"album-1","Name":"Open Roads","AlbumArtist":"Juno Reyes","ProductionYear":2026,"DateCreated":"2026-10-01T12:00:00Z","ImageTags":{"Primary":"cover-1"}}],"TotalRecordCount":248}"#
+            )
         }
         let library = JellyfinLibrary(connection: connection(), transport: transport)
         let result = try await library.albums(startIndex: 20, limit: 40)
@@ -220,12 +240,18 @@ struct JellyfinPlaybackTests {
     @Test func albumDetailsSortSongsAndAggregateLibraryMetadata() async throws {
         let transport = JellyfinRecordingTransport { request, operationID in
             if operationID == "GetItem" {
-                return .json(#"{"Id":"album-1","Name":"Open Roads","AlbumArtist":"Juno Reyes","AlbumArtists":[{"Id":"artist-1","Name":"Juno Reyes"}],"Genres":["Indie Folk"],"NormalizationGain":-4.5,"PremiereDate":"2026-03-06T00:00:00Z","Studios":[{"Name":"Northbound Records"}]}"#)
+                return .json(
+                    #"{"Id":"album-1","Name":"Open Roads","AlbumArtist":"Juno Reyes","AlbumArtists":[{"Id":"artist-1","Name":"Juno Reyes"}],"Genres":["Indie Folk"],"NormalizationGain":-4.5,"PremiereDate":"2026-03-06T00:00:00Z","Studios":[{"Name":"Northbound Records"}]}"#
+                )
             }
             if request.path?.contains("parentId=") == true {
-                return .json("{\"Items\":[\(jellyfinSongFixture),{\"Id\":\"song-1\",\"Name\":\"First\",\"AlbumArtist\":\"Juno Reyes\",\"ParentIndexNumber\":1,\"IndexNumber\":1,\"RunTimeTicks\":100000000,\"UserData\":{\"PlayCount\":2,\"IsFavorite\":false}}],\"TotalRecordCount\":2}")
+                return .json(
+                    "{\"Items\":[\(jellyfinSongFixture),{\"Id\":\"song-1\",\"Name\":\"First\",\"AlbumArtist\":\"Juno Reyes\",\"ParentIndexNumber\":1,\"IndexNumber\":1,\"RunTimeTicks\":100000000,\"UserData\":{\"PlayCount\":2,\"IsFavorite\":false}}],\"TotalRecordCount\":2}"
+                )
             }
-            return .json(#"{"Items":[{"Id":"album-2","Name":"Other Roads","AlbumArtist":"Juno Reyes","ProductionYear":2025}],"TotalRecordCount":1}"#)
+            return .json(
+                #"{"Items":[{"Id":"album-2","Name":"Other Roads","AlbumArtist":"Juno Reyes","ProductionYear":2025}],"TotalRecordCount":1}"#
+            )
         }
         let detail = try await JellyfinLibrary(connection: connection(), transport: transport).album(id: "album-1")
         #expect(detail.tracks.map(\.id) == ["song-1", "song-2"])
@@ -253,7 +279,11 @@ struct JellyfinPlaybackTests {
     /// Query items by name. The generated client repeats array parameters (`fields=a&fields=b`),
     /// so repeated names are joined with commas.
     private func query(_ url: URL) -> [String: String] {
-        Dictionary((URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []).map { ($0.name, $0.value ?? "") }) { "\($0),\($1)" }
+        Dictionary(
+            (URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []).map {
+                ($0.name, $0.value ?? "")
+            }
+        ) { "\($0),\($1)" }
     }
 
     private func requestQuery(_ request: HTTPRequest) throws -> [String: String] {
@@ -268,7 +298,7 @@ struct JellyfinPlaybackTests {
     }
 
     private func expectTranscode(_ source: StreamSource, bitrate: Int) throws {
-        guard case let .transcode(url, headers, container) = source else {
+        guard case .transcode(let url, let headers, let container) = source else {
             Issue.record("Expected an MP3 transcode")
             return
         }
@@ -317,7 +347,9 @@ private actor JellyfinRecordingTransport: ClientTransport {
         self.reply = reply
     }
 
-    func send(_ request: HTTPRequest, body: HTTPBody?, baseURL: URL, operationID: String) async throws -> (HTTPResponse, HTTPBody?) {
+    func send(
+        _ request: HTTPRequest, body: HTTPBody?, baseURL: URL, operationID: String
+    ) async throws -> (HTTPResponse, HTTPBody?) {
         let data: Data
         if let body {
             data = try await Data(collecting: body, upTo: 1_000_000)
@@ -346,13 +378,13 @@ private actor JellyfinRecordingTransport: ClientTransport {
 }
 
 private let jellyfinSongFixture = #"""
-{
-  "Id": "song-2", "Name": "Northbound", "AlbumArtist": "Juno Reyes",
-  "Artists": ["Juno Reyes", "Ada Mirren"], "Album": "Open Roads", "AlbumId": "album-1",
-  "AlbumPrimaryImageTag": "album-tag", "ParentIndexNumber": 2, "IndexNumber": 3,
-  "RunTimeTicks": 2052500000, "NormalizationGain": -3.25,
-  "UserData": {"PlayCount": 14, "IsFavorite": true},
-  "MediaSources": [{"Container": "flac", "Bitrate": 2304000,
-    "MediaStreams": [{"Type": "Audio", "Codec": "flac", "BitDepth": 24, "SampleRate": 96000, "BitRate": 2304000}]}]
-}
-"""#
+    {
+      "Id": "song-2", "Name": "Northbound", "AlbumArtist": "Juno Reyes",
+      "Artists": ["Juno Reyes", "Ada Mirren"], "Album": "Open Roads", "AlbumId": "album-1",
+      "AlbumPrimaryImageTag": "album-tag", "ParentIndexNumber": 2, "IndexNumber": 3,
+      "RunTimeTicks": 2052500000, "NormalizationGain": -3.25,
+      "UserData": {"PlayCount": 14, "IsFavorite": true},
+      "MediaSources": [{"Container": "flac", "Bitrate": 2304000,
+        "MediaStreams": [{"Type": "Audio", "Codec": "flac", "BitDepth": 24, "SampleRate": 96000, "BitRate": 2304000}]}]
+    }
+    """#

@@ -9,7 +9,9 @@ enum KaraokeModelDownloadEvent: Sendable {
 }
 
 protocol KaraokeModelDownloading: Sendable {
-    func connect(expectedURL: URL, receive: @escaping @Sendable (KaraokeModelDownloadEvent) async -> Void) async -> UUID?
+    func connect(
+        expectedURL: URL, receive: @escaping @Sendable (KaraokeModelDownloadEvent) async -> Void
+    ) async -> UUID?
     func start(_ request: URLRequest, id: UUID, resumeData: Data?) async
     func pause() async -> Data?
 }
@@ -35,7 +37,9 @@ final class KaraokeModelDownload: NSObject, URLSessionDownloadDelegate, KaraokeM
         self.directory = directory
     }
 
-    func connect(expectedURL: URL, receive: @escaping @Sendable (KaraokeModelDownloadEvent) async -> Void) async -> UUID? {
+    func connect(
+        expectedURL: URL, receive: @escaping @Sendable (KaraokeModelDownloadEvent) async -> Void
+    ) async -> UUID? {
         let session = state.withLock { value -> URLSession in
             value.expectedURL = expectedURL
             value.receive = receive
@@ -55,9 +59,10 @@ final class KaraokeModelDownload: NSObject, URLSessionDownloadDelegate, KaraokeM
         }
         for task in tasks {
             guard let download = task as? URLSessionDownloadTask,
-                  UUID(uuidString: task.taskDescription ?? "") != nil,
-                  task.originalRequest?.url == expectedURL, task.state != .completed,
-                  task.state != .canceling, restored == nil else {
+                UUID(uuidString: task.taskDescription ?? "") != nil,
+                task.originalRequest?.url == expectedURL, task.state != .completed,
+                task.state != .canceling, restored == nil
+            else {
                 task.cancel()
                 continue
             }
@@ -78,12 +83,16 @@ final class KaraokeModelDownload: NSObject, URLSessionDownloadDelegate, KaraokeM
             if let resumeData {
                 let candidate = session.downloadTask(withResumeData: resumeData)
                 if let original = candidate.originalRequest ?? candidate.currentRequest, original.url == request.url,
-                   original.value(forHTTPHeaderField: "Authorization") == request.value(forHTTPHeaderField: "Authorization"),
-                   // Custom headers the listener has since changed must not be sent again from the saved request.
-                   (request.allHTTPHeaderFields ?? [:]).allSatisfy({ original.value(forHTTPHeaderField: $0.key) == $0.value }),
-                   original.allowsCellularAccess == request.allowsCellularAccess,
-                   original.allowsExpensiveNetworkAccess == request.allowsExpensiveNetworkAccess,
-                   original.allowsConstrainedNetworkAccess == request.allowsConstrainedNetworkAccess {
+                    original.value(forHTTPHeaderField: "Authorization")
+                        == request.value(forHTTPHeaderField: "Authorization"),
+                    // Custom headers the listener has since changed must not be sent again from the saved request.
+                    (request.allHTTPHeaderFields ?? [:]).allSatisfy({
+                        original.value(forHTTPHeaderField: $0.key) == $0.value
+                    }),
+                    original.allowsCellularAccess == request.allowsCellularAccess,
+                    original.allowsExpensiveNetworkAccess == request.allowsExpensiveNetworkAccess,
+                    original.allowsConstrainedNetworkAccess == request.allowsConstrainedNetworkAccess
+                {
                     resumed = candidate
                 } else {
                     candidate.cancel()
@@ -117,8 +126,10 @@ final class KaraokeModelDownload: NSObject, URLSessionDownloadDelegate, KaraokeM
         guard let id = UUID(uuidString: downloadTask.taskDescription ?? "") else { return }
         let shouldReport = state.withLock { value in
             let now = ContinuousClock.now
-            guard totalBytesWritten == totalBytesExpectedToWrite || value.lastProgress == nil
-                    || value.lastProgress!.duration(to: now) >= .milliseconds(100) else { return false }
+            guard
+                totalBytesWritten == totalBytesExpectedToWrite || value.lastProgress == nil
+                    || value.lastProgress!.duration(to: now) >= .milliseconds(100)
+            else { return false }
             value.lastProgress = now
             return true
         }
@@ -130,9 +141,13 @@ final class KaraokeModelDownload: NSObject, URLSessionDownloadDelegate, KaraokeM
         guard let id = UUID(uuidString: downloadTask.taskDescription ?? "") else { return }
         let expectedURL = state.withLock { $0.expectedURL }
         guard downloadTask.response?.url == expectedURL,
-              let response = downloadTask.response as? HTTPURLResponse,
-              response.statusCode == 200 || response.statusCode == 206 else {
-            finish(downloadTask, event: .failed(id, message: String(localized: "The model download was refused by the server."), resumeData: nil))
+            let response = downloadTask.response as? HTTPURLResponse,
+            response.statusCode == 200 || response.statusCode == 206
+        else {
+            finish(
+                downloadTask,
+                event: .failed(
+                    id, message: String(localized: "The model download was refused by the server."), resumeData: nil))
             return
         }
         do {
@@ -155,8 +170,10 @@ final class KaraokeModelDownload: NSObject, URLSessionDownloadDelegate, KaraokeM
             return stopped || completed
         }
         guard !ignored, let error, let id = UUID(uuidString: task.taskDescription ?? "") else { return }
-        emit(.failed(id, message: error.localizedDescription,
-                     resumeData: (error as NSError).userInfo[NSURLSessionDownloadTaskResumeData] as? Data))
+        emit(
+            .failed(
+                id, message: error.localizedDescription,
+                resumeData: (error as NSError).userInfo[NSURLSessionDownloadTaskResumeData] as? Data))
     }
 
     func urlSession(

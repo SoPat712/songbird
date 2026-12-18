@@ -1,5 +1,6 @@
-@testable import Casting
 import Testing
+
+@testable import Casting
 
 struct CastStreamVolumeTests {
     @Test(arguments: [Float(0), 0.25, 0.5, 0.75, 1])

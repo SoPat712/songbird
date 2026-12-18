@@ -1,8 +1,9 @@
-import SongbirdModels
 import Foundation
-@testable import PlaybackEngine
+import SongbirdModels
 import Synchronization
 import Testing
+
+@testable import PlaybackEngine
 
 @Suite(.serialized, .patientLimit)
 @MainActor
@@ -55,7 +56,8 @@ struct StreamGraphRecoveryTests {
         let context = Mutex<StreamPlaybackContext?>(nil)
         let base = engineTestSources(["ext-song": .init(frames: 44_100, signal: .constant(0.1))])
         let player = AudioPlayer(
-            resolver: EngineTestResolver(), sources: PCMSourceFactory { source, startTime in
+            resolver: EngineTestResolver(),
+            sources: PCMSourceFactory { source, startTime in
                 context.withLock { $0 = StreamCache.currentPlaybackContext }
                 return try base.open(source, startTime)
             }, rendering: .offline(sampleRate: 44_100)

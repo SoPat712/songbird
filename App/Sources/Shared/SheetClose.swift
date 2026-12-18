@@ -26,7 +26,9 @@ struct SheetCloseButton: View {
 
 extension View {
     /// The ✕ of a sheet with a navigation bar: the system's own close button, at the top right.
-    func sheetCloseBar(spokenLabel: String = String(localized: "Close"), close: @escaping @MainActor () -> Void) -> some View {
+    func sheetCloseBar(
+        spokenLabel: String = String(localized: "Close"), close: @escaping @MainActor () -> Void
+    ) -> some View {
         toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button(role: .close, action: close)

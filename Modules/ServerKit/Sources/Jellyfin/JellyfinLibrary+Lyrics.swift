@@ -7,28 +7,31 @@ import OpenAPIRuntime
 import OpenAPIURLSession
 import SongbirdModels
 
-public extension JellyfinLibrary {
+extension JellyfinLibrary {
     /// The best lyrics for a song, or nil when it has none.
-    func lyrics(itemId: String, allstarrRich: Bool) async throws -> Lyrics? {
+    public func lyrics(itemId: String, allstarrRich: Bool) async throws -> Lyrics? {
         try await lyrics(itemId: itemId, allstarrRich: allstarrRich, richTransport: URLSessionTransport.api)
     }
 
     /// Loads lyrics with an injectable transport for the rich route; Jellyfin uses the library's transport.
-    func lyrics(itemId: String, allstarrRich: Bool, richTransport: any ClientTransport) async throws -> Lyrics? {
+    public func lyrics(itemId: String, allstarrRich: Bool, richTransport: any ClientTransport) async throws -> Lyrics? {
         try Task.checkCancellation()
         // allstarr's lyrics come from its lyrics route (`AllstarrRetiredRoutes`) where the server announces it; without
         // it the song has Jellyfin's lyrics, as on a plain server.
         if allstarrRich, connection.allstarrTrackLyrics {
             let middlewares: [any ClientMiddleware] = [
                 JellyfinAuthenticationMiddleware(connection: connection), LyricsRichResponseMiddleware(),
-                AllstarrRetiredRouteMiddleware(capabilities: AllstarrCapabilities(
-                    serverVersion: "", apiVersion: 2, features: [AllstarrCapabilities.Feature.trackLyrics.rawValue: true]
-                )),
+                AllstarrRetiredRouteMiddleware(
+                    capabilities: AllstarrCapabilities(
+                        serverVersion: "", apiVersion: 2,
+                        features: [AllstarrCapabilities.Feature.trackLyrics.rawValue: true]
+                    )),
             ]
             let richClient = AllstarrAPI.Client(
                 serverURL: connection.baseURL,
                 configuration: ServerDateTranscoder.configuration,
-                transport: TransportSecurityClientTransport(policy: connection.securityPolicy, transport: richTransport),
+                transport: TransportSecurityClientTransport(
+                    policy: connection.securityPolicy, transport: richTransport),
                 middlewares: middlewares
             )
             do {
@@ -56,7 +59,8 @@ public extension JellyfinLibrary {
             default:
                 let dto: JellyfinAPI.Components.Schemas.LyricDto
                 switch try response.ok.body {
-                case .json(let value), .applicationJsonProfile_Quot_camelcase_quot_(let value), .applicationJsonProfile_Quot_pascalcase_quot_(let value):
+                case .json(let value), .applicationJsonProfile_Quot_camelcase_quot_(let value),
+                    .applicationJsonProfile_Quot_pascalcase_quot_(let value):
                     dto = value
                 }
                 let parsed = Self.jellyfinLyrics(dto)
@@ -74,7 +78,9 @@ public extension JellyfinLibrary {
                     text: line.text ?? "",
                     startTicks: line.start,
                     cues: (line.cues ?? []).map {
-                        LyricsParser.JellyfinCue(position: $0.position.map(Int.init), endPosition: $0.endPosition.map(Int.init), startTicks: $0.start, endTicks: $0.end)
+                        LyricsParser.JellyfinCue(
+                            position: $0.position.map(Int.init), endPosition: $0.endPosition.map(Int.init),
+                            startTicks: $0.start, endTicks: $0.end)
                     }
                 )
             },
@@ -84,8 +90,10 @@ public extension JellyfinLibrary {
     }
 
     private static func richLyrics(_ dto: AllstarrAPI.Components.Schemas.RichLyrics) -> Lyrics {
-        let timing = Lyrics.Timing(rawValue: dto.format)
-            ?? (dto.lines.contains { !$0.words.isEmpty } ? .word : (dto.lines.contains { $0.startMs != nil } ? .line : .plain))
+        let timing =
+            Lyrics.Timing(rawValue: dto.format)
+            ?? (dto.lines.contains { !$0.words.isEmpty }
+                ? .word : (dto.lines.contains { $0.startMs != nil } ? .line : .plain))
         return LyricsParser.rich(
             lines: dto.lines.map { line in
                 LyricsParser.RichLine(

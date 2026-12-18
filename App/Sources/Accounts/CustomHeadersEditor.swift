@@ -67,7 +67,8 @@ struct CustomHeadersEditor: View {
                             // Borderless, so the row's other taps still reach the field.
                             .buttonStyle(.borderless)
                             .accessibilityLabel(
-                                shownValues.contains(row.id) ? String(localized: "Hide Value") : String(localized: "Show Value")
+                                shownValues.contains(row.id)
+                                    ? String(localized: "Hide Value") : String(localized: "Show Value")
                             )
                         }
                         Button("Remove Header", role: .destructive) {
@@ -98,7 +99,9 @@ struct CustomHeadersEditor: View {
                         Text(failure)
                             .foregroundStyle(.red)
                     } else {
-                        Text("Sent with every request to this server. For servers behind a protected address, such as Cloudflare Access.")
+                        Text(
+                            "Sent with every request to this server. For servers behind a protected address, such as Cloudflare Access."
+                        )
                     }
                 }
             }
@@ -142,7 +145,9 @@ struct CustomHeadersEditor: View {
             break
         }
         let earlier = rows.prefix { $0.id != row.id }
-        if earlier.contains(where: { $0.name.trimmingCharacters(in: .whitespacesAndNewlines).caseInsensitiveCompare(name) == .orderedSame }) {
+        if earlier.contains(where: {
+            $0.name.trimmingCharacters(in: .whitespacesAndNewlines).caseInsensitiveCompare(name) == .orderedSame
+        }) {
             return Problem(message: String(localized: "Another header already has this name."), isMistake: true)
         }
         return nil
@@ -166,10 +171,12 @@ struct CustomHeadersEditor: View {
 }
 
 #Preview("Custom headers") {
-    CustomHeadersEditor(headers: CustomHeaders([
-        CustomHeader(name: "CF-Access-Client-Id", value: "example.access"),
-        CustomHeader(name: "CF-Access-Client-Secret", value: "example-secret"),
-    ])) { _ in }
+    CustomHeadersEditor(
+        headers: CustomHeaders([
+            CustomHeader(name: "CF-Access-Client-Id", value: "example.access"),
+            CustomHeader(name: "CF-Access-Client-Secret", value: "example-secret"),
+        ])
+    ) { _ in }
 }
 
 #Preview("Custom headers · None") {

@@ -18,7 +18,8 @@ public struct PCMSourceFactory: Sendable {
     /// `-SongbirdDebugOwnSessions` gives each stream its own, as before 2026-12-02, so one build can be timed both ways.
     public static let live = PCMSourceFactory { stream, startTime in
         try openNetworkSource(
-            stream, startTime: startTime, configuration: .default, sessions: StreamSessions.sharesConnections ? .live : nil
+            stream, startTime: startTime, configuration: .default,
+            sessions: StreamSessions.sharesConnections ? .live : nil
         )
     }
 
@@ -42,7 +43,7 @@ public struct PCMSourceFactory: Sendable {
         }
 
         switch stream {
-        case let .file(url, headers, container):
+        case .file(let url, let headers, let container):
             let songID = StreamCache.currentPlaybackContext?.songID ?? StreamDiagnostics.songID(from: url)
             // A reader reopened after a seek cut a read short takes over this song's running download,
             // so a seek into what's already here needs no request.
@@ -55,7 +56,8 @@ public struct PCMSourceFactory: Sendable {
                 defer { shared.detachUser() }
                 let decoder = try SeekableFileSource(cache: shared, container: container)
                 if startTime > 0 {
-                    try decoder.seek(to: AVAudioFramePosition((startTime * decoder.processingFormat.sampleRate).rounded()))
+                    try decoder.seek(
+                        to: AVAudioFramePosition((startTime * decoder.processingFormat.sampleRate).rounded()))
                 }
                 return CachedPCMSource(decoder: decoder, cache: shared)
             }
@@ -89,7 +91,8 @@ public struct PCMSourceFactory: Sendable {
                     return try progressiveFile()
                 }
                 if startTime > 0 {
-                    try decoder.seek(to: AVAudioFramePosition((startTime * decoder.processingFormat.sampleRate).rounded()))
+                    try decoder.seek(
+                        to: AVAudioFramePosition((startTime * decoder.processingFormat.sampleRate).rounded()))
                 }
                 let switchedBack = progressiveFiles.withLock { $0.remove(url) != nil }
                 StreamDiagnostics.recordRoute(
@@ -104,7 +107,7 @@ public struct PCMSourceFactory: Sendable {
                 if !cache.isInUse { cache.cancel() }
                 throw error
             }
-        case let .transcode(url, headers, container):
+        case .transcode(let url, let headers, let container):
             StreamDiagnostics.recordRoute(
                 songID: StreamCache.currentPlaybackContext?.songID ?? StreamDiagnostics.songID(from: url),
                 route: "transcode", reason: "server transcode"
@@ -168,8 +171,11 @@ final class EngineCancellation: @unchecked Sendable {
         let previous = dictionary[Self.threadKey]
         dictionary[Self.threadKey] = self
         defer {
-            if let previous { dictionary[Self.threadKey] = previous }
-            else { dictionary.removeObject(forKey: Self.threadKey) }
+            if let previous {
+                dictionary[Self.threadKey] = previous
+            } else {
+                dictionary.removeObject(forKey: Self.threadKey)
+            }
         }
         return try body()
     }

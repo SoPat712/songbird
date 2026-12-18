@@ -1,5 +1,5 @@
-import SongbirdModels
 import ServerKit
+import SongbirdModels
 import SwiftUI
 import UIKit
 
@@ -16,9 +16,9 @@ struct LibraryAdditionMenuButton: View {
 
     var body: some View {
         switch item {
-        case let .action(action, unit, retry):
+        case .action(let action, let unit, let retry):
             actionButton(action, unit: unit, retry: retry)
-        case let .status(status):
+        case .status(let status):
             statusButton(status)
         }
     }
@@ -40,7 +40,8 @@ struct LibraryAdditionMenuButton: View {
     }
 
     private func statusButton(_ status: LibraryAdditionPresentation.Status) -> some View {
-        Button {} label: {
+        Button {
+        } label: {
             Text(status.title)
             if !isCompact, let detail = status.detail { Text(detail) }
             Image(systemName: status.systemImage)
@@ -74,9 +75,11 @@ struct AlbumLibraryMenuItems: View {
 
     private func menuItem(_ store: ItemFactsStore) -> LibraryAdditionPresentation.MenuItem? {
         let capabilities = accounts.currentCapabilities
-        guard LibraryAdditionPresentation.isAvailable(
-            isAllstarr: accounts.currentConnection?.isAllstarr == true, capabilities: capabilities
-        ), LibraryAdditionPresentation.isStreaming(album.id) else { return nil }
+        guard
+            LibraryAdditionPresentation.isAvailable(
+                isAllstarr: accounts.currentConnection?.isAllstarr == true, capabilities: capabilities
+            ), LibraryAdditionPresentation.isStreaming(album.id)
+        else { return nil }
         return LibraryAdditionPresentation.menuItem(
             itemId: album.id, isExternal: nil, state: store.libraryState(for: album.id),
             capabilities: capabilities, unit: .album
@@ -97,7 +100,8 @@ enum LibraryAdditionSender {
         Task { @MainActor in
             do {
                 guard let receipt = try await store.addToLibrary(itemId, unit: unit),
-                      store.generation == generation else { return }
+                    store.generation == generation
+                else { return }
                 UIAccessibility.post(
                     notification: .announcement,
                     argument: LibraryAdditionPresentation.sentAnnouncement(receipt, title: title)

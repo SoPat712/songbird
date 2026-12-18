@@ -33,7 +33,8 @@ struct CastCertificate {
         if body.children.first?.tag == 0xa0 {
             let explicit = body.children[0]
             guard explicit.children.count == 1, let value = explicit.children[0].unsignedInteger,
-                  value == 1 || value == 2 else { throw CastDERError.malformed }
+                value == 1 || value == 2
+            else { throw CastDERError.malformed }
             version = value
             index += 1
         }
@@ -84,7 +85,8 @@ struct CastCertificate {
             switch optional.tag {
             case 0x81, 0x82:
                 guard version >= 1, let unused = optional.value.first, unused <= 7,
-                      optional.value.count > 1 else { throw CastDERError.malformed }
+                    optional.value.count > 1
+                else { throw CastDERError.malformed }
                 if unused > 0 {
                     guard optional.value.last! & UInt8((1 << unused) - 1) == 0 else { throw CastDERError.malformed }
                 }
@@ -112,9 +114,10 @@ struct CastCertificate {
             }
         }
         guard let certificate = SecCertificateCreateWithData(nil, der as CFData),
-              let key = SecCertificateCopyKey(certificate),
-              let issuer = SecCertificateCopyNormalizedIssuerSequence(certificate),
-              let normalizedSubject = SecCertificateCopyNormalizedSubjectSequence(certificate) else {
+            let key = SecCertificateCopyKey(certificate),
+            let issuer = SecCertificateCopyNormalizedIssuerSequence(certificate),
+            let normalizedSubject = SecCertificateCopyNormalizedSubjectSequence(certificate)
+        else {
             throw CastAuthError.invalidPublicKey
         }
         self.der = der
@@ -183,7 +186,9 @@ struct CastCertificate {
         var policies: Set<String> = []
         for information in node.children {
             try information.require(0x30)
-            guard information.children.count == 1 || information.children.count == 2 else { throw CastDERError.malformed }
+            guard information.children.count == 1 || information.children.count == 2 else {
+                throw CastDERError.malformed
+            }
             let oid = try information.children[0].oid
             guard policies.insert(oid).inserted else { throw CastDERError.malformed }
             if information.children.count == 2 { try information.children[1].require(0x30) }
@@ -192,20 +197,23 @@ struct CastCertificate {
     }
 
     func validateKey(requiresRSA: Bool) throws {
-        do { try validateKeyEncoding(requiresRSA: requiresRSA) }
-        catch is CastDERError { throw CastAuthError.invalidPublicKey }
+        do { try validateKeyEncoding(requiresRSA: requiresRSA) } catch is CastDERError {
+            throw CastAuthError.invalidPublicKey
+        }
     }
 
     private func validateKeyEncoding(requiresRSA: Bool) throws {
         guard let attributes = SecKeyCopyAttributes(publicKey) as? [String: Any],
-              let type = attributes[kSecAttrKeyType as String] as? String,
-              let size = attributes[kSecAttrKeySizeInBits as String] as? Int else { throw CastAuthError.invalidPublicKey }
+            let type = attributes[kSecAttrKeyType as String] as? String,
+            let size = attributes[kSecAttrKeySizeInBits as String] as? Int
+        else { throw CastAuthError.invalidPublicKey }
         if type == kSecAttrKeyTypeRSA as String {
             guard size >= 2_048 else { throw CastAuthError.insufficientRSAKeySize }
             let info = try CastDER.parse(spki)
             let algorithm = info.children[0]
             guard algorithm.children.count == 1 || (algorithm.children.count == 2 && algorithm.children[1].tag == 0x05),
-                  try algorithm.children[0].oid == "1.2.840.113549.1.1.1" else {
+                try algorithm.children[0].oid == "1.2.840.113549.1.1.1"
+            else {
                 throw CastAuthError.invalidPublicKey
             }
             let key = try CastDER.parse(Data(info.children[1].value.dropFirst()))
@@ -213,7 +221,8 @@ struct CastCertificate {
             for integer in key.children {
                 try integer.require(0x02)
                 guard let first = integer.value.first, first & 0x80 == 0,
-                      integer.value.contains(where: { $0 != 0 }) else { throw CastAuthError.invalidPublicKey }
+                    integer.value.contains(where: { $0 != 0 })
+                else { throw CastAuthError.invalidPublicKey }
             }
         } else {
             guard !requiresRSA else { throw CastAuthError.nonRSADeviceKey }
@@ -222,8 +231,9 @@ struct CastCertificate {
             }
             let algorithm = try CastDER.parse(spki).children[0]
             guard algorithm.children.count == 2,
-                  try algorithm.children[0].oid == "1.2.840.10045.2.1",
-                  ["1.2.840.10045.3.1.7", "1.3.132.0.34", "1.3.132.0.35"].contains(try algorithm.children[1].oid) else {
+                try algorithm.children[0].oid == "1.2.840.10045.2.1",
+                ["1.2.840.10045.3.1.7", "1.3.132.0.34", "1.3.132.0.35"].contains(try algorithm.children[1].oid)
+            else {
                 throw CastAuthError.unsupportedEllipticCurve
             }
         }
@@ -231,10 +241,12 @@ struct CastCertificate {
 
     func verifySignature(issuer: CastCertificate) throws {
         let algorithm: SecKeyAlgorithm
-        do { algorithm = try Self.algorithm(signatureAlgorithm) }
-        catch is CastDERError { throw CastAuthError.invalidCertificateSignatureAlgorithm }
+        do { algorithm = try Self.algorithm(signatureAlgorithm) } catch is CastDERError {
+            throw CastAuthError.invalidCertificateSignatureAlgorithm
+        }
         guard SecKeyIsAlgorithmSupported(issuer.publicKey, .verify, algorithm),
-              SecKeyVerifySignature(issuer.publicKey, algorithm, tbs as CFData, signature as CFData, nil) else {
+            SecKeyVerifySignature(issuer.publicKey, algorithm, tbs as CFData, signature as CFData, nil)
+        else {
             throw CastAuthError.invalidCertificateSignature
         }
     }

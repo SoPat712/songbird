@@ -7,10 +7,13 @@ import SongbirdModels
 /// its older `ext-` id in `aliases` (Allstarr e77710ed).
 enum AllstarrSearch {
     static func request(term: String, limit: Int, connection: JellyfinConnection) throws -> URLRequest {
-        var request = URLRequest(url: try connection.url(path: ["allstarr", "v1", "search"], query: [
-            URLQueryItem(name: "q", value: term), URLQueryItem(name: "limit", value: String(limit)),
-            URLQueryItem(name: "types", value: "songs,albums,artists,playlists"),
-        ]), cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 10)
+        var request = URLRequest(
+            url: try connection.url(
+                path: ["allstarr", "v1", "search"],
+                query: [
+                    URLQueryItem(name: "q", value: term), URLQueryItem(name: "limit", value: String(limit)),
+                    URLQueryItem(name: "types", value: "songs,albums,artists,playlists"),
+                ]), cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 10)
         for (name, value) in connection.headers { request.setValue(value, forHTTPHeaderField: name) }
         request.setValue("application/x-ndjson", forHTTPHeaderField: "Accept")
         return request
@@ -29,7 +32,8 @@ enum AllstarrSearch {
         var sources: [String: SearchResultSource] = [:]
         func hit(_ entry: Lossy<Hit>) -> SearchHit? {
             guard let entry = entry.value, let found = entry.hit(connection: connection) else { return nil }
-            let own = entry.source.flatMap { id in id.isEmpty ? nil : SearchResultSource(id: id, name: entry.sourceName) }
+            let own = entry.source.flatMap { id in id.isEmpty ? nil : SearchResultSource(id: id, name: entry.sourceName)
+            }
             // A hit can come twice (the top match and its place in a list); the first copy's source stands, and a
             // later one only fills what it lacked.
             if let source = SearchResultSource.resolved(
@@ -71,9 +75,11 @@ enum AllstarrSearch {
         }
         // A library item whose summary names no cover has its own, as the retired API's items did.
         return libraryId.flatMap {
-            try? connection.url(path: ["Items", $0, "Images", "Primary"], query: [
-                URLQueryItem(name: "fillWidth", value: "600"), URLQueryItem(name: "quality", value: "90"),
-            ])
+            try? connection.url(
+                path: ["Items", $0, "Images", "Primary"],
+                query: [
+                    URLQueryItem(name: "fillWidth", value: "600"), URLQueryItem(name: "quality", value: "90"),
+                ])
         }
     }
 
@@ -106,42 +112,53 @@ enum AllstarrSearch {
 
         func hit(connection: JellyfinConnection) -> SearchHit? {
             if let track {
-                let id = track.libraryItemId ?? track.aliases.first { $0.hasPrefix("ext-") } ?? track.aliases.first ?? track.id
-                return .song(LibraryTrack(
-                    track: PlayableTrack(
-                        id: id, title: track.title, artist: track.artists.map(\.name).joined(separator: ", "),
-                        artistId: track.artists.first?.pageID, album: track.album?.name, albumId: track.album?.pageID,
-                        discNumber: track.disc, trackNumber: track.track,
-                        duration: track.durationMs.map { Double($0) / 1_000 },
-                        artworkURL: AllstarrSearch.cover(
-                            track.artwork?.url, libraryId: track.album?.libraryId ?? track.libraryItemId, connection: connection
+                let id =
+                    track.libraryItemId ?? track.aliases.first { $0.hasPrefix("ext-") } ?? track.aliases.first
+                    ?? track.id
+                return .song(
+                    LibraryTrack(
+                        track: PlayableTrack(
+                            id: id, title: track.title, artist: track.artists.map(\.name).joined(separator: ", "),
+                            artistId: track.artists.first?.pageID, album: track.album?.name,
+                            albumId: track.album?.pageID,
+                            discNumber: track.disc, trackNumber: track.track,
+                            duration: track.durationMs.map { Double($0) / 1_000 },
+                            artworkURL: AllstarrSearch.cover(
+                                track.artwork?.url, libraryId: track.album?.libraryId ?? track.libraryItemId,
+                                connection: connection
+                            ),
+                            trackGain: track.trackGainDb, albumGain: track.albumGainDb,
+                            container: track.format?.container, bitrate: track.format?.bitrate
                         ),
-                        trackGain: track.trackGainDb, albumGain: track.albumGainDb,
-                        container: track.format?.container, bitrate: track.format?.bitrate
-                    ),
-                    playCount: track.playCount ?? 0, isFavorite: track.saved, isExplicit: track.explicit
-                ))
+                        playCount: track.playCount ?? 0, isFavorite: track.saved, isExplicit: track.explicit
+                    ))
             }
             if let album {
-                return .album(AlbumSummary(
-                    id: AllstarrSearch.pageID(libraryId: album.libraryId, aliases: album.aliases, id: album.id),
-                    title: album.title, artist: album.artists?.first?.name ?? "", year: album.year,
-                    artworkURL: AllstarrSearch.cover(album.artwork?.url, libraryId: album.libraryId, connection: connection)
-                ))
+                return .album(
+                    AlbumSummary(
+                        id: AllstarrSearch.pageID(libraryId: album.libraryId, aliases: album.aliases, id: album.id),
+                        title: album.title, artist: album.artists?.first?.name ?? "", year: album.year,
+                        artworkURL: AllstarrSearch.cover(
+                            album.artwork?.url, libraryId: album.libraryId, connection: connection)
+                    ))
             }
             if let artist {
-                return .artist(ArtistSummary(
-                    id: AllstarrSearch.pageID(libraryId: artist.libraryId, aliases: artist.aliases, id: artist.id),
-                    name: artist.name, artworkURL: connection.allstarrArtistImageURL(artist.artwork?.url)
-                ))
+                return .artist(
+                    ArtistSummary(
+                        id: AllstarrSearch.pageID(libraryId: artist.libraryId, aliases: artist.aliases, id: artist.id),
+                        name: artist.name, artworkURL: connection.allstarrArtistImageURL(artist.artwork?.url)
+                    ))
             }
             if let playlist {
-                return .playlist(PlaylistSummary(
-                    id: AllstarrSearch.pageID(libraryId: playlist.libraryId, aliases: playlist.aliases, id: playlist.id),
-                    name: playlist.name, songCount: playlist.trackCount ?? 0, duration: 0,
-                    artworkURL: AllstarrSearch.cover(playlist.artwork?.url, libraryId: playlist.libraryId, connection: connection),
-                    dateCreated: nil
-                ))
+                return .playlist(
+                    PlaylistSummary(
+                        id: AllstarrSearch.pageID(
+                            libraryId: playlist.libraryId, aliases: playlist.aliases, id: playlist.id),
+                        name: playlist.name, songCount: playlist.trackCount ?? 0, duration: 0,
+                        artworkURL: AllstarrSearch.cover(
+                            playlist.artwork?.url, libraryId: playlist.libraryId, connection: connection),
+                        dateCreated: nil
+                    ))
             }
             return nil
         }
@@ -153,7 +170,9 @@ enum AllstarrSearch {
                 guard let id = entry.source, !id.isEmpty, seen.insert(id).inserted else { return nil }
                 return SearchResultSource(
                     id: id, name: entry.sourceName?.isEmpty == false ? entry.sourceName : nil,
-                    itemID: entry.id.map { AllstarrSearch.pageID(libraryId: entry.libraryId, aliases: entry.aliases, id: $0) }
+                    itemID: entry.id.map {
+                        AllstarrSearch.pageID(libraryId: entry.libraryId, aliases: entry.aliases, id: $0)
+                    }
                 )
             }
         }

@@ -1,7 +1,7 @@
-import SongbirdModels
 import Foundation
 import Observation
 import ServerKit
+import SongbirdModels
 import SwiftUI
 
 struct PlaylistDisplayRow: Identifiable, Equatable, Sendable {
@@ -20,12 +20,17 @@ struct PlaylistDisplayRow: Identifiable, Equatable, Sendable {
         let album = MediaTitleFormatting.knownAlbum(song.track.album)
         subtitle = [MediaTitleFormatting.artist(song.track.artist), album].compactMap { $0 }.joined(separator: " · ")
         duration = PlaylistFormatting.duration(song.track.duration)
-        let explicit = song.isExplicit == true
-            ? String(localized: ", Explicit", comment: "Suffix marking an explicit song in its accessibility description.") : ""
-        accessibilityLabel = (
-            ["\(MediaTitleFormatting.song(song.track.title))\(explicit)", MediaTitleFormatting.artist(song.track.artist), album, duration]
-                .compactMap { $0 }.filter { !$0.isEmpty }
-        ).joined(separator: ", ")
+        let explicit =
+            song.isExplicit == true
+            ? String(
+                localized: ", Explicit", comment: "Suffix marking an explicit song in its accessibility description.")
+            : ""
+        accessibilityLabel =
+            ([
+                "\(MediaTitleFormatting.song(song.track.title))\(explicit)",
+                MediaTitleFormatting.artist(song.track.artist), album, duration,
+            ]
+            .compactMap { $0 }.filter { !$0.isEmpty }).joined(separator: ", ")
     }
 }
 
@@ -75,7 +80,9 @@ final class PlaylistModel {
     /// stands in for a long one when the page is measured.
     private static let debugRowCount = UserDefaults.standard.integer(forKey: "SongbirdDebugPlaylistRows")
 
-    nonisolated private static func repeated(_ entries: [PlaylistDetail.Entry], upTo count: Int) -> [PlaylistDetail.Entry] {
+    nonisolated private static func repeated(
+        _ entries: [PlaylistDetail.Entry], upTo count: Int
+    ) -> [PlaylistDetail.Entry] {
         guard count > entries.count, !entries.isEmpty else { return entries }
         return (0..<count).map { index in
             let entry = entries[index % entries.count]
@@ -131,11 +138,15 @@ final class PlaylistModel {
         let request = UUID()
         generation = request
         let samePlaylist = cacheAccountID == accountID && cacheItemID == id
-        if !samePlaylist { clear(); generation = request }
+        if !samePlaylist {
+            clear()
+            generation = request
+        }
         // The order the playlist is on screen in, when this is a reload of it. Such a reload stays out of sight:
         // the rows keep their order and stay playable while it is asked again, nothing is redrawn when it comes
         // back the same, and a failure leaves the page as it was.
-        let shownSort = samePlaylist && detail != nil && !rows.isEmpty && !hasError && hasRestoredSort && !isPreparingSort
+        let shownSort =
+            samePlaylist && detail != nil && !rows.isEmpty && !hasError && hasRestoredSort && !isPreparingSort
             ? sort : nil
         library = connection.map { $0.musicLibrary }
         cacheAccountID = accountID
@@ -145,12 +156,15 @@ final class PlaylistModel {
         isReloadingInPlace = shownSort != nil
         isSaving = false
         defer {
-            if generation == request { isLoading = false; isReloadingInPlace = false; isPreparingSort = false }
+            if generation == request {
+                isLoading = false
+                isReloadingInPlace = false
+                isPreparingSort = false
+            }
         }
         await preferenceTask?.value
         let restored: PlaylistSortPreference
-        do { restored = try await PlaylistSortStore.shared.preference(accountID: accountID, playlistID: id) }
-        catch {
+        do { restored = try await PlaylistSortStore.shared.preference(accountID: accountID, playlistID: id) } catch {
             guard generation == request, !Task.isCancelled else { return }
             hasError = true
             return
@@ -162,12 +176,17 @@ final class PlaylistModel {
         isReloadingInPlace = reloadsInPlace
         isPreparingSort = !sort.isDefault && !reloadsInPlace
         if detail == nil, sort.isDefault, let accountID,
-           let cached = await ResponseCache.shared.load(PlaylistScreenSnapshot.self, accountID: accountID, key: "playlist-screen:\(id)") {
+            let cached = await ResponseCache.shared.load(
+                PlaylistScreenSnapshot.self, accountID: accountID, key: "playlist-screen:\(id)")
+        {
             let prepared = await Task.detached(priority: .userInitiated) {
-                (PlaylistDetail(snapshot: cached.detail), PlaylistEntryCollection(
-                    entries: cached.detail.entries.map { PlaylistDetail.Entry(snapshot: $0) },
-                    dateAddedByEntryID: cached.dates
-                ))
+                (
+                    PlaylistDetail(snapshot: cached.detail),
+                    PlaylistEntryCollection(
+                        entries: cached.detail.entries.map { PlaylistDetail.Entry(snapshot: $0) },
+                        dateAddedByEntryID: cached.dates
+                    )
+                )
             }.value
             guard generation == request, !Task.isCancelled else { return }
             detail = prepared.0
@@ -183,7 +202,8 @@ final class PlaylistModel {
         if OfflinePages.isOffline(accountID: accountID) {
             library = nil
             if let whole = OnPhoneLibrary.shared.playlist(id: id, summary: detail?.summary, accountID: accountID),
-               whole.entries.count > entries.entries.count {
+                whole.entries.count > entries.entries.count
+            {
                 detail = whole
                 entries = PlaylistEntryCollection(entries: whole.entries, dateAddedByEntryID: [:])
                 nextStartIndex = whole.entries.count
@@ -198,7 +218,10 @@ final class PlaylistModel {
             hasError = detail == nil
             return
         }
-        guard let library else { hasError = detail == nil; return }
+        guard let library else {
+            hasError = detail == nil
+            return
+        }
         do {
             let targetCount = sort.isDefault ? max(200, entries.entries.count) : Int.max
             let first = try await library.playlistPresentation(id: id)
@@ -224,7 +247,9 @@ final class PlaylistModel {
                 let previous = refreshed
                 refreshed = await Task.detached(priority: .utility) {
                     var merged = previous
-                    for page in pages { merged.append(contentsOf: page.entries, dateAddedByEntryID: page.dateAddedByEntryID) }
+                    for page in pages {
+                        merged.append(contentsOf: page.entries, dateAddedByEntryID: page.dateAddedByEntryID)
+                    }
                     return merged
                 }.value
             }
@@ -253,8 +278,9 @@ final class PlaylistModel {
     /// and the same songs in the same places.
     private func isShown(_ first: PlaylistPresentation) -> Bool {
         guard let detail, first.detail.summary == detail.summary, first.detail.canEdit == detail.canEdit,
-              first.updatedDate == updatedDate, first.page.total == total,
-              first.page.entries.count <= entries.entries.count else { return false }
+            first.updatedDate == updatedDate, first.page.total == total,
+            first.page.entries.count <= entries.entries.count
+        else { return false }
         return first.page.entries.elementsEqual(entries.entries.prefix(first.page.entries.count))
     }
 
@@ -265,7 +291,8 @@ final class PlaylistModel {
 
     func loadNextPage() {
         guard !isLoading, !isSaving, !isPreparingSort, sort.isDefault,
-              pageTask == nil, nextStartIndex < total else { return }
+            pageTask == nil, nextStartIndex < total
+        else { return }
         hasError = false
         let request = generation
         let pageID = UUID()
@@ -273,8 +300,7 @@ final class PlaylistModel {
         pageTask = Task { [weak self] in
             guard let self else { return }
             defer { if pageRequest == pageID { pageTask = nil } }
-            do { try await fetchPage(request: request, pageID: pageID, publish: true) }
-            catch {
+            do { try await fetchPage(request: request, pageID: pageID, publish: true) } catch {
                 if generation == request, pageRequest == pageID, !Task.isCancelled { hasError = true }
             }
         }
@@ -296,8 +322,7 @@ final class PlaylistModel {
             let previous = preferenceTask
             preferenceTask = Task { [weak self] in
                 await previous?.value
-                do { try await PlaylistSortStore.shared.save(preference, accountID: accountID, playlistID: id) }
-                catch {
+                do { try await PlaylistSortStore.shared.save(preference, accountID: accountID, playlistID: id) } catch {
                     if self?.cacheAccountID == accountID, self?.cacheItemID == id { self?.showsSortError = true }
                 }
             }
@@ -307,7 +332,10 @@ final class PlaylistModel {
         sortTask = Task { [weak self] in
             guard let self else { return }
             defer {
-                if generation == request, pageRequest == pageID { isPreparingSort = false; sortTask = nil }
+                if generation == request, pageRequest == pageID {
+                    isPreparingSort = false
+                    sortTask = nil
+                }
             }
             do {
                 if !preference.isDefault, nextStartIndex < total {
@@ -341,9 +369,11 @@ final class PlaylistModel {
         let result = await Task.detached(priority: .utility) {
             var merged = previous
             merged.append(contentsOf: page.entries, dateAddedByEntryID: page.dateAddedByEntryID)
-            let rows = publish ? merged.entries.dropFirst(previous.entries.count).enumerated().map {
-                PlaylistDisplayRow(entry: $0.element, index: start + $0.offset)
-            } : []
+            let rows =
+                publish
+                ? merged.entries.dropFirst(previous.entries.count).enumerated().map {
+                    PlaylistDisplayRow(entry: $0.element, index: start + $0.offset)
+                } : []
             return (merged, rows, rows.map(\.entry.song.track))
         }.value
         try Task.checkCancellation()
@@ -397,11 +427,15 @@ final class PlaylistModel {
             #endif
             let rows = ordered.enumerated().map { PlaylistDisplayRow(entry: $0.element, index: $0.offset) }
             let metadata = PlaylistFormatting.metadata(detail.summary)
-            let subtitle = date.map { String(localized: "\(metadata) · Updated \($0.formatted(.dateTime.month(.abbreviated).day()))") } ?? metadata
+            let subtitle =
+                date.map {
+                    String(localized: "\(metadata) · Updated \($0.formatted(.dateTime.month(.abbreviated).day()))")
+                } ?? metadata
             var covers: [URL] = []
             var seen: Set<URL> = []
-            if let url = detail.summary.artworkURL { covers = [url] }
-            else {
+            if let url = detail.summary.artworkURL {
+                covers = [url]
+            } else {
                 for entry in entries.entries {
                     if let url = entry.song.track.artworkURL, seen.insert(url).inserted { covers.append(url) }
                     if covers.count == 4 { break }
@@ -428,10 +462,12 @@ final class PlaylistModel {
 
     func move(fromOffsets source: IndexSet, toOffset destination: Int) {
         guard sort.isDefault, !isPreparingSort, !isLoading, !isSaving,
-              let previous = detail, previous.canEdit, let library,
-              !source.isEmpty, source.allSatisfy({ previous.entries.indices.contains($0) }),
-              let plan = PlaylistReorderPlan(entryIDs: previous.entries.map(\.id), fromOffsets: source, toOffset: destination),
-              !plan.moves.isEmpty else { return }
+            let previous = detail, previous.canEdit, let library,
+            !source.isEmpty, source.allSatisfy({ previous.entries.indices.contains($0) }),
+            let plan = PlaylistReorderPlan(
+                entryIDs: previous.entries.map(\.id), fromOffsets: source, toOffset: destination),
+            !plan.moves.isEmpty
+        else { return }
         cancelPaging()
         var next = previous
         next.entries.move(fromOffsets: source, toOffset: destination)
@@ -444,7 +480,8 @@ final class PlaylistModel {
             do {
                 for move in plan.moves {
                     guard generation == request else { return }
-                    try await library.move(entryId: move.entryID, inPlaylist: previous.summary.id, to: move.destinationIndex)
+                    try await library.move(
+                        entryId: move.entryID, inPlaylist: previous.summary.id, to: move.destinationIndex)
                 }
                 guard generation == request else { return }
                 await rebuildEntries(request: request)
@@ -453,7 +490,8 @@ final class PlaylistModel {
                 guard generation == request else { return }
                 // A drag can partially succeed; refresh server order before allowing another edit.
                 do {
-                    let current = try await library.playlistPresentation(id: previous.summary.id, limit: max(200, previous.entries.count))
+                    let current = try await library.playlistPresentation(
+                        id: previous.summary.id, limit: max(200, previous.entries.count))
                     guard generation == request else { return }
                     detail = current.detail
                     nextStartIndex = current.page.nextStartIndex
@@ -472,14 +510,16 @@ final class PlaylistModel {
 
     func delete(_ offsets: IndexSet) {
         guard sort.isDefault, !isPreparingSort, !isLoading, !isSaving,
-              let previous = detail, previous.canEdit, let library,
-              !offsets.isEmpty, offsets.allSatisfy({ previous.entries.indices.contains($0) }) else { return }
+            let previous = detail, previous.canEdit, let library,
+            !offsets.isEmpty, offsets.allSatisfy({ previous.entries.indices.contains($0) })
+        else { return }
         let ids = offsets.map { previous.entries[$0].id }
         cancelPaging()
         var next = previous
         next.entries.remove(atOffsets: offsets)
         next.summary.songCount = max(0, previous.summary.songCount - offsets.count)
-        next.summary.duration = max(0, previous.summary.duration - offsets.reduce(0) { $0 + (previous.entries[$1].song.track.duration ?? 0) })
+        next.summary.duration = max(
+            0, previous.summary.duration - offsets.reduce(0) { $0 + (previous.entries[$1].song.track.duration ?? 0) })
         detail = next
         rows.remove(atOffsets: offsets)
         isSaving = true
@@ -530,6 +570,7 @@ final class PlaylistModel {
             )
         }.value
         guard generation == request, cacheAccountID == accountID, cacheItemID == detail.summary.id else { return }
-        try? await ResponseCache.shared.save(snapshot, accountID: accountID, key: "playlist-screen:\(detail.summary.id)")
+        try? await ResponseCache.shared.save(
+            snapshot, accountID: accountID, key: "playlist-screen:\(detail.summary.id)")
     }
 }

@@ -178,7 +178,9 @@ public struct AllstarrLibraryAddition: Identifiable, Hashable, Sendable {
         public var reason: String?
 
         /// Creates a song's state within an album add.
-        public init(itemId: String, state: AllstarrLibraryState.State, libraryItemId: String? = nil, reason: String? = nil) {
+        public init(
+            itemId: String, state: AllstarrLibraryState.State, libraryItemId: String? = nil, reason: String? = nil
+        ) {
             self.itemId = itemId
             self.state = state
             self.libraryItemId = libraryItemId

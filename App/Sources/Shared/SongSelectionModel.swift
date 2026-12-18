@@ -38,7 +38,9 @@ final class SongSelection {
     }
 
     func toggleAll() {
-        if allArePicked { picked = [:] } else {
+        if allArePicked {
+            picked = [:]
+        } else {
             for song in pageSongs { picked[song.id] = song }
         }
     }

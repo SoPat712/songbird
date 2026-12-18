@@ -1,8 +1,8 @@
-import SongbirdModels
 import Foundation
 import HTTPTypes
 import OpenAPIRuntime
 import ServerKit
+import SongbirdModels
 import Testing
 
 struct LibraryOverviewTests {
@@ -27,7 +27,10 @@ struct LibraryOverviewTests {
         let countRequests = try requests.filter { try libraryOverviewQuery($0.request)["limit"] == "0" }
         #expect(countRequests.count == 5)
         #expect(countRequests.filter { $0.operationID == "GetAlbumArtists" }.count == 1)
-        #expect(try Set(countRequests.map(libraryOverviewSection)) == ["songs", "albums", "playlists", "artists", "savedSongs"])
+        #expect(
+            try Set(countRequests.map(libraryOverviewSection)) == [
+                "songs", "albums", "playlists", "artists", "savedSongs",
+            ])
         for request in requests where request.operationID != "GetLatestMedia" {
             let query = try libraryOverviewQuery(request.request)
             #expect(query["userid"] == "listener")
@@ -125,7 +128,9 @@ struct LibraryOverviewTests {
             guard try libraryOverviewSection(request) == "recent" else {
                 return (.ok, #"{"TotalRecordCount":0}"#)
             }
-            return (.ok, #"""
+            return (
+                .ok,
+                #"""
                 [
                     {"Id":"first","Name":"First Album","AlbumArtist":"Album Artist","AlbumArtists":[{"Name":"Ignored Artist"}],"Artists":["Ignored Song Artist"],"ProductionYear":2026,"DateCreated":"2026-11-04T12:30:00Z","ImageTags":{"Primary":"cover-1"}},
                     {"Id":"second","Name":"Second Album","AlbumArtists":[{"Name":"Album Artist Item"}],"Artists":["Ignored Song Artist"]},
@@ -135,16 +140,20 @@ struct LibraryOverviewTests {
                     {"Id":"sixth","Name":"Sixth Album","ImageTags":{"Backdrop":"backdrop"}},
                     {"Id":"seventh","Name":"Overreturned Album"}
                 ]
-                """#)
+                """#
+            )
         }
         let result = await libraryOverviewLibrary(transport).libraryOverview()
         let albums = try #require(result.recentlyAdded)
         #expect(albums.map(\.id) == ["first", "second", "third", "fourth", "fifth", "sixth"])
-        #expect(albums.map(\.title) == ["First Album", "Second Album", "Third Album", "", "Fifth Album", "Sixth Album"])
+        #expect(
+            albums.map(\.title) == ["First Album", "Second Album", "Third Album", "", "Fifth Album", "Sixth Album"])
         #expect(albums.map(\.artist) == ["Album Artist", "Album Artist Item", "Song Artist", "", "", ""])
         #expect(albums[0].year == 2026)
         #expect(albums[0].dateAdded == ISO8601DateFormatter().date(from: "2026-11-04T12:30:00Z"))
-        #expect(albums[0].artworkURL?.absoluteString == "https://music.example/jellyfin/Items/first/Images/Primary?fillWidth=600&quality=90&tag=cover-1")
+        #expect(
+            albums[0].artworkURL?.absoluteString
+                == "https://music.example/jellyfin/Items/first/Images/Primary?fillWidth=600&quality=90&tag=cover-1")
         #expect(albums.dropFirst().allSatisfy { $0.year == nil && $0.dateAdded == nil && $0.artworkURL == nil })
 
         let requests = await transport.requests
@@ -170,10 +179,11 @@ struct LibraryOverviewTests {
 }
 
 private func libraryOverviewLibrary(_ transport: LibraryOverviewTransport) -> JellyfinLibrary {
-    JellyfinLibrary(connection: JellyfinConnection(
-        baseURL: URL(string: "https://music.example/jellyfin")!, authorization: "test-authorization",
-        deviceId: "device", userId: "listener", isAllstarr: false
-    ), transport: transport)
+    JellyfinLibrary(
+        connection: JellyfinConnection(
+            baseURL: URL(string: "https://music.example/jellyfin")!, authorization: "test-authorization",
+            deviceId: "device", userId: "listener", isAllstarr: false
+        ), transport: transport)
 }
 
 private func libraryOverviewQuery(_ request: HTTPRequest) throws -> [String: String] {
@@ -211,7 +221,9 @@ private actor LibraryOverviewTransport: ClientTransport {
         self.reply = reply
     }
 
-    func send(_ request: HTTPRequest, body: HTTPBody?, baseURL: URL, operationID: String) async throws -> (HTTPResponse, HTTPBody?) {
+    func send(
+        _ request: HTTPRequest, body: HTTPBody?, baseURL: URL, operationID: String
+    ) async throws -> (HTTPResponse, HTTPBody?) {
         let captured = LibraryOverviewRequest(request: request, operationID: operationID)
         requests.append(captured)
         let (status, json) = try reply(captured)

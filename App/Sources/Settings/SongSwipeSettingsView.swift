@@ -106,9 +106,10 @@ struct SongSwipeSettingsView: View {
             .frame(minHeight: 46)
             .contentShape(.rect)
         }
-        .accessibilityLabel(side == .leading
-            ? String(localized: "Add an action to the swipe right")
-            : String(localized: "Add an action to the swipe left"))
+        .accessibilityLabel(
+            side == .leading
+                ? String(localized: "Add an action to the swipe right")
+                : String(localized: "Add an action to the swipe left"))
     }
 
     private var resetButton: some View {
@@ -158,10 +159,13 @@ struct SongSwipeSettingsView: View {
     }
 
     private static func footer(_ side: SongSwipeSettings.Side, isFull: Bool) -> String {
-        let shown = switch side {
-        case .leading: String(localized: "Shown when you swipe a song to the right. A long swipe does the first one.")
-        case .trailing: String(localized: "Shown when you swipe a song to the left. A long swipe does the first one.")
-        }
+        let shown =
+            switch side {
+            case .leading:
+                String(localized: "Shown when you swipe a song to the right. A long swipe does the first one.")
+            case .trailing:
+                String(localized: "Shown when you swipe a song to the left. A long swipe does the first one.")
+            }
         return isFull ? shown + " " + String(localized: "Two is the most a side holds.") : shown
     }
 }

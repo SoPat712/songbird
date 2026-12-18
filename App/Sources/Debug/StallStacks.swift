@@ -44,7 +44,8 @@ enum StallStacks {
         static func current() -> Target {
             let thread = pthread_self()
             let high = UInt(bitPattern: pthread_get_stackaddr_np(thread))
-            return Target(port: pthread_mach_thread_np(thread), low: high - UInt(pthread_get_stacksize_np(thread)), high: high)
+            return Target(
+                port: pthread_mach_thread_np(thread), low: high - UInt(pthread_get_stacksize_np(thread)), high: high)
         }
     }
 
@@ -127,7 +128,8 @@ enum StallStacks {
             count = 1
             var frame = UInt(state.__fp) & stackMask
             while count < capacity, frame >= target.low, frame &+ 16 <= target.high, frame & 0x7 == 0,
-                  let pair = UnsafePointer<UInt>(bitPattern: frame) {
+                let pair = UnsafePointer<UInt>(bitPattern: frame)
+            {
                 let caller = pair[0] & stackMask
                 let address = pair[1] & codeMask
                 guard address > 0x1000 else { break }
@@ -175,7 +177,8 @@ enum StallStacks {
                 }
                 for stall in done {
                     let own = stall.began == heldTurn ? held : 0
-                    writer.write(stall.line, frames: frames, depth: depth, counts: counts, offsets: offsets, samples: own)
+                    writer.write(
+                        stall.line, frames: frames, depth: depth, counts: counts, offsets: offsets, samples: own)
                 }
                 held = 0
                 heldTurn = began
@@ -258,7 +261,8 @@ enum StallStacks {
         }
 
         mutating func write(
-            _ line: String, frames: UnsafeMutablePointer<UInt>, depth: Int, counts: [Int], offsets: [Double], samples: Int
+            _ line: String, frames: UnsafeMutablePointer<UInt>, depth: Int, counts: [Int], offsets: [Double],
+            samples: Int
         ) {
             var places = ""
             var body = ""
@@ -276,14 +280,17 @@ enum StallStacks {
         }
 
         private mutating func describe(_ address: UInt) -> String {
-            guard let place = StallStacks.place(of: address) else { return "A\t\(String(address, radix: 16))\t?\t0\t\t0\n" }
+            guard let place = StallStacks.place(of: address) else {
+                return "A\t\(String(address, radix: 16))\t?\t0\t\t0\n"
+            }
             let name = (place.image as NSString).lastPathComponent
             var text = ""
             if images.insert(place.imageBase).inserted {
                 let identifier = StallStacks.identifier(ofImageAt: place.imageBase)
                 text += "IMG\t\(name)\t\(String(place.imageBase, radix: 16))\t\(identifier)\t\(place.image)\n"
             }
-            text += "A\t\(String(address, radix: 16))\t\(name)\t\(String(address - place.imageBase, radix: 16))\t\(place.symbol)\t\(place.symbolOffset)\n"
+            text +=
+                "A\t\(String(address, radix: 16))\t\(name)\t\(String(address - place.imageBase, radix: 16))\t\(place.symbol)\t\(place.symbolOffset)\n"
             return text
         }
 

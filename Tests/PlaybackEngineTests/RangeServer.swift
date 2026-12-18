@@ -46,7 +46,8 @@ final class RangeServer: URLProtocol, @unchecked Sendable {
         lock.withLock {
             files[path] = File(
                 data: data, stallAfter: stallAfter, holdsFills: holdsFills, failsFills: failsFills,
-                leavesOpen: leavesOpen, holdsLaterRequests: holdsLaterRequests, dropsAfter: dropsAfter, provider: provider
+                leavesOpen: leavesOpen, holdsLaterRequests: holdsLaterRequests, dropsAfter: dropsAfter,
+                provider: provider
             )
             servedRanges[path] = []
             rangeHeaders[path] = []
@@ -147,7 +148,8 @@ final class RangeServer: URLProtocol, @unchecked Sendable {
     // The request's first byte and, for a bounded range, its last.
     private var requestedRange: (start: Int, end: Int?) {
         guard let range = request.value(forHTTPHeaderField: "Range"),
-              let value = range.split(separator: "=").last else { return (0, nil) }
+            let value = range.split(separator: "=").last
+        else { return (0, nil) }
         let bounds = value.split(separator: "-", omittingEmptySubsequences: false)
         return (bounds.first.flatMap { Int($0) } ?? 0, bounds.count > 1 ? Int(bounds[1]) : nil)
     }
@@ -176,7 +178,8 @@ final class RangeServer: URLProtocol, @unchecked Sendable {
 
     private func respond() {
         guard let url = request.url, let client, !isStopped,
-              let file = Self.lock.withLock({ Self.files[url.path()] }) else { return }
+            let file = Self.lock.withLock({ Self.files[url.path()] })
+        else { return }
         let total = file.data.count
         let start = requestedRange.start
         let last = min(requestedRange.end ?? total - 1, total - 1)

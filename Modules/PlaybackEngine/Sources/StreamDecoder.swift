@@ -1,5 +1,5 @@
-import AudioToolbox
 import AVFAudio
+import AudioToolbox
 import Foundation
 import Synchronization
 
@@ -75,12 +75,14 @@ public final class StreamDecoder: @unchecked Sendable {
         status = ExtAudioFileGetProperty(ext, kExtAudioFileProperty_FileDataFormat, &size, &fileFormat)
         guard status == noErr else { throw Failure.property(status) }
 
-        guard let format = AVAudioFormat(
-            commonFormat: .pcmFormatFloat32,
-            sampleRate: fileFormat.mSampleRate,
-            channels: AVAudioChannelCount(max(fileFormat.mChannelsPerFrame, 1)),
-            interleaved: false
-        ) else { throw Failure.property(kAudioFormatUnsupportedDataFormatError) }
+        guard
+            let format = AVAudioFormat(
+                commonFormat: .pcmFormatFloat32,
+                sampleRate: fileFormat.mSampleRate,
+                channels: AVAudioChannelCount(max(fileFormat.mChannelsPerFrame, 1)),
+                interleaved: false
+            )
+        else { throw Failure.property(kAudioFormatUnsupportedDataFormatError) }
         processingFormat = format
 
         var clientFormat = format.streamDescription.pointee
@@ -111,14 +113,15 @@ public final class StreamDecoder: @unchecked Sendable {
         guard AudioFileGetProperty(audioFile, kAudioFilePropertyDataOffset, &size, &offset) == noErr else { return nil }
         size = UInt32(MemoryLayout<UInt64>.size)
         guard AudioFileGetProperty(audioFile, kAudioFilePropertyAudioDataByteCount, &size, &count) == noErr,
-              count > 0, count < UInt64(Int64.max - max(0, offset)) else { return nil }
+            count > 0, count < UInt64(Int64.max - max(0, offset))
+        else { return nil }
         return offset + Int64(count)
     }
 
     /// Decodes up to `maxFrames`; returns nil at the end of the stream.
     public func read(maxFrames: AVAudioFrameCount = 8192) throws -> AVAudioPCMBuffer? {
         guard let extFile,
-              let buffer = AVAudioPCMBuffer(pcmFormat: processingFormat, frameCapacity: maxFrames)
+            let buffer = AVAudioPCMBuffer(pcmFormat: processingFormat, frameCapacity: maxFrames)
         else { return nil }
         // ExtAudioFileRead sizes its output from the buffer list's byte counts, which follow
         // frameLength, so expose the whole capacity first.
@@ -149,9 +152,9 @@ public final class StreamDecoder: @unchecked Sendable {
     }
 }
 
-public extension StreamDecoder {
+extension StreamDecoder {
     /// Core Audio file type for a Jellyfin container name ("flac", "m4a", "mp3", …); 0 if unknown.
-    static func typeHint(forContainer container: String?) -> AudioFileTypeID {
+    public static func typeHint(forContainer container: String?) -> AudioFileTypeID {
         switch container?.lowercased() {
         case "flac": kAudioFileFLACType
         case "m4a", "mp4", "alac", "m4b": kAudioFileM4AType

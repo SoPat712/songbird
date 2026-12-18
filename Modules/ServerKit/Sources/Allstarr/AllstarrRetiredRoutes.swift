@@ -66,9 +66,11 @@ struct AllstarrRetiredRouteMiddleware: ClientMiddleware {
         _ request: HTTPRequest, body: HTTPBody?, baseURL: URL, operationID: String,
         next: @Sendable (HTTPRequest, HTTPBody?, URL) async throws -> (HTTPResponse, HTTPBody?)
     ) async throws -> (HTTPResponse, HTTPBody?) {
-        guard let path = request.path, path.contains("/allstarr/v1/") else { return try await next(request, body, baseURL) }
+        guard let path = request.path, path.contains("/allstarr/v1/") else {
+            return try await next(request, body, baseURL)
+        }
         guard let capabilities,
-              let moved = AllstarrRetiredRoutes.moved(method: request.method, path: path, supports: capabilities.supports)
+            let moved = AllstarrRetiredRoutes.moved(method: request.method, path: path, supports: capabilities.supports)
         else { throw AllstarrServiceError.notFound }
         var request = request
         request.method = moved.method

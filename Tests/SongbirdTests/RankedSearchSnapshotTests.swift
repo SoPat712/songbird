@@ -1,7 +1,7 @@
 import AllstarrAPI
-import SongbirdModels
 import Foundation
 import ServerKit
+import SongbirdModels
 import Testing
 
 @Suite(.patientLimit)
@@ -9,10 +9,10 @@ struct RankedSearchSnapshotTests {
     @Test func missingCollectionsDefaultToEmptyAndUnknownTypesAreSkipped() async throws {
         let probe = RankedSearchProbe()
         let body = #"""
-        {"revision":1}
-        {"revision":2,"top":{"id":"future-top","kind":"video","video":{"id":"v"}},"items":[{"id":"future","kind":"station","score":999},{"id":"bad","kind":"song","track":{"id":"trk_incomplete"}},{"artist":{"id":"art_known","name":"Moon","aliases":["ext-known"]}}],"sections":{"artists":[{"id":"unknown","kind":"newKind"},{"artist":{"id":"art_known","name":"Moon","aliases":["ext-known"]}}]}}
-        {"revision":3,"done":true,"providers":null,"late":null,"top":null,"items":null,"sections":null}
-        """# + "\n"
+            {"revision":1}
+            {"revision":2,"top":{"id":"future-top","kind":"video","video":{"id":"v"}},"items":[{"id":"future","kind":"station","score":999},{"id":"bad","kind":"song","track":{"id":"trk_incomplete"}},{"artist":{"id":"art_known","name":"Moon","aliases":["ext-known"]}}],"sections":{"artists":[{"id":"unknown","kind":"newKind"},{"artist":{"id":"art_known","name":"Moon","aliases":["ext-known"]}}]}}
+            {"revision":3,"done":true,"providers":null,"late":null,"top":null,"items":null,"sections":null}
+            """# + "\n"
         let server = ServerTestSession { request in
             let responseBody = request.url?.path(percentEncoded: false) == "/Items" ? #"{"Items":[]}"# : body
             return (try rankedTestResponse(request), Data(responseBody.utf8))
@@ -37,12 +37,12 @@ struct RankedSearchSnapshotTests {
     @Test func theStreamRejectsStaleRevisionsAndEmitsDoneBeforeEnding() async {
         let probe = RankedSearchProbe()
         let body = """
-        {"revision":2,"items":[\(Self.artist("first"))]}
-        {"revision":1,"top":\(Self.artist("stale"))}
-        {"revision":2,"items":[\(Self.artist("repeated"))]}
-        {"revision":3,"done":true,"late":["slow"],"items":[\(Self.artist("final"))]}
-        invalid after done
-        """ + "\n"
+            {"revision":2,"items":[\(Self.artist("first"))]}
+            {"revision":1,"top":\(Self.artist("stale"))}
+            {"revision":2,"items":[\(Self.artist("repeated"))]}
+            {"revision":3,"done":true,"late":["slow"],"items":[\(Self.artist("final"))]}
+            invalid after done
+            """ + "\n"
         let server = ServerTestSession { request in
             let responseBody = request.url?.path(percentEncoded: false) == "/Items" ? #"{"Items":[]}"# : body
             return (try rankedTestResponse(request), Data(responseBody.utf8))
@@ -87,7 +87,8 @@ struct RankedSearchSnapshotTests {
         var state = RankedSearchResults()
         #expect(state.snapshot == nil)
         #expect(state.results == SearchResults(top: nil, merged: []))
-        let acceptedFirst = state.receive(RankedSearchSnapshot(revision: 1, top: top, items: [first, top, sameServerID, first, second]))
+        let acceptedFirst = state.receive(
+            RankedSearchSnapshot(revision: 1, top: top, items: [first, top, sameServerID, first, second]))
         #expect(acceptedFirst)
         #expect(state.results == SearchResults(top: top, merged: [top, first, second]))
 
@@ -130,7 +131,8 @@ struct RankedSearchSnapshotTests {
         let library = Self.song("library")
         var legacy = SearchStreamResults(requestID: requestID)
         legacy.receive(.library(SearchResults(top: library, merged: [library])), requestID: requestID)
-        let acceptedSnapshot = legacy.receive(.snapshot(RankedSearchSnapshot(revision: 1, top: Self.song("ranked"))), requestID: requestID)
+        let acceptedSnapshot = legacy.receive(
+            .snapshot(RankedSearchSnapshot(revision: 1, top: Self.song("ranked"))), requestID: requestID)
         #expect(!acceptedSnapshot)
         #expect(legacy.results == SearchResults(top: library, merged: [library]))
     }
@@ -156,7 +158,9 @@ struct RankedSearchSnapshotTests {
             return try rankedTestReply(request, body: #"{"revision":1,"done":true}"# + "\n")
         }
         let search = AllstarrSearchStream(connection: rankedTestConnection(server), session: server.session)
-        let task = Task { await search.search("moon", limit: 12, capabilities: Self.capabilities) { await probe.receive($0) } }
+        let task = Task {
+            await search.search("moon", limit: 12, capabilities: Self.capabilities) { await probe.receive($0) }
+        }
         await probe.waitFor(snapshots: 1, requests: 2)
         #expect(await probe.libraries == 0)
         await gate.open()
@@ -165,7 +169,8 @@ struct RankedSearchSnapshotTests {
         #expect(await probe.libraries == 1)
     }
 
-    private static let capabilities = AllstarrCapabilities(serverVersion: "test", apiVersion: 2, features: ["search": true])
+    private static let capabilities = AllstarrCapabilities(
+        serverVersion: "test", apiVersion: 2, features: ["search": true])
 
     /// A service artist hit, opening by its older `ext-` id.
     private static func artist(_ name: String) -> String {
@@ -238,21 +243,27 @@ private actor RankedLibraryGate {
 
 private func rankedTestConnection(_ server: ServerTestSession, isAllstarr: Bool = true) -> JellyfinConnection {
     JellyfinConnection(
-        baseURL: server.address, authorization: "search-token", deviceId: "device", userId: "user", isAllstarr: isAllstarr
+        baseURL: server.address, authorization: "search-token", deviceId: "device", userId: "user",
+        isAllstarr: isAllstarr
     )
 }
 
 private func rankedTestResponse(_ request: URLRequest) throws -> HTTPURLResponse {
     let url = try #require(request.url)
     let contentType = url.path(percentEncoded: false) == "/Items" ? "application/json" : "application/x-ndjson"
-    return try #require(HTTPURLResponse(url: url, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: ["Content-Type": contentType]))
+    return try #require(
+        HTTPURLResponse(url: url, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: ["Content-Type": contentType])
+    )
 }
 
 private func rankedTestReply(
     _ request: URLRequest, body: String
 ) throws -> (HTTPURLResponse, AsyncThrowingStream<Data, any Error>) {
-    (try rankedTestResponse(request), AsyncThrowingStream { continuation in
-        continuation.yield(Data(body.utf8))
-        continuation.finish()
-    })
+    (
+        try rankedTestResponse(request),
+        AsyncThrowingStream { continuation in
+            continuation.yield(Data(body.utf8))
+            continuation.finish()
+        }
+    )
 }

@@ -41,7 +41,8 @@ public enum SongCacheVariant: Hashable, Sendable {
             return
         }
         guard let dash = tag.lastIndex(of: "-"), let bitrate = Int(tag[tag.index(after: dash)...]),
-              dash > tag.startIndex else { return nil }
+            dash > tag.startIndex
+        else { return nil }
         self = .transcode(container: String(tag[..<dash]), bitrate: bitrate)
     }
 }
@@ -59,7 +60,8 @@ public struct SongCacheKey: Hashable, Sendable {
     }
 
     private static let separator: Character = "~"
-    private static let unencoded = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_")
+    private static let unencoded = CharacterSet(
+        charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_")
 
     /// The file inside `directory`: one folder per account, then "<item>~<variant>.<container>".
     func file(in directory: URL, container: String?) -> URL {
@@ -74,8 +76,9 @@ public struct SongCacheKey: Hashable, Sendable {
         guard let accountId = UUID(uuidString: file.deletingLastPathComponent().lastPathComponent) else { return nil }
         let name = file.deletingPathExtension().lastPathComponent
         guard let separator = name.lastIndex(of: Self.separator),
-              let itemId = String(name[..<separator]).removingPercentEncoding, !itemId.isEmpty,
-              let variant = SongCacheVariant(tag: String(name[name.index(after: separator)...])) else { return nil }
+            let itemId = String(name[..<separator]).removingPercentEncoding, !itemId.isEmpty,
+            let variant = SongCacheVariant(tag: String(name[name.index(after: separator)...]))
+        else { return nil }
         self.init(accountId: accountId, itemId: itemId, variant: variant)
     }
 

@@ -58,7 +58,8 @@ struct StemResampler: Sendable {
                                 let center = position.rounded(.down)
                                 let localCenter = center - Double(inputOrigin)
                                 guard localCenter >= -Double(inputRadius),
-                                      localCenter < Double(input.left.count) + Double(inputRadius) else { continue }
+                                    localCenter < Double(input.left.count) + Double(inputRadius)
+                                else { continue }
 
                                 let first = Int(localCenter) - inputRadius + 1
                                 let start = max(0, first)
@@ -71,7 +72,8 @@ struct StemResampler: Sendable {
                                 var leftSample: Float = 0
                                 var rightSample: Float = 0
                                 vDSP_dotpr(leftInput.baseAddress!.advanced(by: start), 1, kernel, 1, &leftSample, count)
-                                vDSP_dotpr(rightInput.baseAddress!.advanced(by: start), 1, kernel, 1, &rightSample, count)
+                                vDSP_dotpr(
+                                    rightInput.baseAddress!.advanced(by: start), 1, kernel, 1, &rightSample, count)
                                 leftOutput[offset] = leftSample
                                 rightOutput[offset] = rightSample
                             }

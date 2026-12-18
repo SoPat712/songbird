@@ -1,9 +1,9 @@
-import SongbirdModels
 import DesignSystem
 import Observation
 import PlaybackEngine
 import Player
 import ServerKit
+import SongbirdModels
 import SwiftUI
 
 enum LibrarySection: String, CaseIterable, Hashable {
@@ -83,9 +83,11 @@ struct LibraryChipPageView: View {
                                 .accessibilityHidden(true)
                         }
                         // Offline it needs songs on the phone, not a connection: opened offline the app has none.
-                        .disabled(OfflinePages.isOffline(accounts: accounts)
-                            ? OnPhoneLibrary.shared.tracks(accountID: accounts.currentAccountId).isEmpty
-                            : accounts.currentMusicConnection == nil || isPreparingShuffle)
+                        .disabled(
+                            OfflinePages.isOffline(accounts: accounts)
+                                ? OnPhoneLibrary.shared.tracks(accountID: accounts.currentAccountId).isEmpty
+                                : accounts.currentMusicConnection == nil || isPreparingShuffle
+                        )
                         .accessibilityLabel("Shuffle all albums")
                     }
                 }
@@ -140,21 +142,25 @@ struct LibraryChipPageView: View {
                 let first = try await library.shuffleStart()
                 try Task.checkCancellation()
                 guard source == currentSource, shuffleRequest == request, !first.songs.isEmpty,
-                      player.queue == previousQueue, player.playbackRequestToken == requestToken else { return }
+                    player.queue == previousQueue, player.playbackRequestToken == requestToken
+                else { return }
                 let tracks = first.songs.map(\.track)
                 player.play(tracks, context: context, shuffle: true, requestToken: requestToken)
                 isPreparingShuffle = false
                 playbackCoordinator.continueLoading(
                     library: library, offset: first.nextStartIndex, total: first.total,
-                    seen: Set(tracks.map(\.id)), context: context, accounts: accounts, player: player, requestToken: requestToken
+                    seen: Set(tracks.map(\.id)), context: context, accounts: accounts, player: player,
+                    requestToken: requestToken
                 ) {
                     guard source == currentSource, shuffleRequest == request,
-                          player.playbackRequestToken == requestToken else { return }
+                        player.playbackRequestToken == requestToken
+                    else { return }
                     showsShuffleError = true
                 }
             } catch {
                 guard !Task.isCancelled, source == currentSource, shuffleRequest == request,
-                      player.playbackRequestToken == requestToken else { return }
+                    player.playbackRequestToken == requestToken
+                else { return }
                 showsShuffleError = true
             }
         }
@@ -232,7 +238,8 @@ struct LibraryPageHeader: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        let layout = dynamicTypeSize.isAccessibilitySize
+        let layout =
+            dynamicTypeSize.isAccessibilitySize
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2))
             : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 12))
         VStack(alignment: .leading, spacing: 0) {

@@ -1,9 +1,10 @@
-import SongbirdModels
 import AVFAudio
 import Foundation
+import SongbirdModels
+import Testing
+
 @testable import PlaybackEngine
 @testable import Player
-import Testing
 
 @Suite(.patientLimit)
 @MainActor
@@ -48,7 +49,8 @@ struct PlayerSleepTimerTests {
         if fadeEnabled {
             try await playerEventually {
                 guard let output = try? fixture.audio.render(frames: 44_100),
-                      let level = try? tailLevel(output) else { return false }
+                    let level = try? tailLevel(output)
+                else { return false }
                 return level < 0.08
             }
         }
@@ -135,7 +137,8 @@ struct PlayerSleepTimerTests {
     @Test func endOfAlbumFadesOnlyItsLastQueuedSong() async throws {
         var first = track(seconds: 20)
         first.albumId = "album"
-        let last = PlayableTrack(id: "last", title: "Last", artist: "Artist", albumId: "album", duration: 20, container: "flac")
+        let last = PlayableTrack(
+            id: "last", title: "Last", artist: "Artist", albumId: "album", duration: 20, container: "flac")
         let fixture = try PlayerRegressionFixture(tracks: [first, last])
         defer { fixture.cleanUp() }
         fixture.controller.play([first, last])

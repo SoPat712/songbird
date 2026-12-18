@@ -1,7 +1,7 @@
-import SongbirdModels
 import DesignSystem
 import Observation
 import ServerKit
+import SongbirdModels
 import SwiftUI
 import UIKit
 
@@ -41,11 +41,13 @@ struct AccountsView: View {
                         }
                     }
                     ForEach(insecureHosts, id: \.self) { host in
-                        Text("Connections to \(host) aren't encrypted. Once the server has HTTPS, sign in again with its https:// address.")
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .padding(.horizontal, 16)
+                        Text(
+                            "Connections to \(host) aren't encrypted. Once the server has HTTPS, sign in again with its https:// address."
+                        )
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.horizontal, 16)
                     }
                 }
                 if let current = accounts.currentAccount, !accounts.pendingSignOuts.contains(current.id) {
@@ -176,17 +178,19 @@ struct AccountsView: View {
         }
         .buttonStyle(.plain)
         .disabled(accounts.pendingSignOuts.contains(account.id))
-        .accessibilityLabel([
-            account.userName, account.displayAddress,
-            accounts.detectedServer(for: account.id)?.productName,
-            account.isAllstarr ? "allstarr" : nil,
-            account.addresses.contains(where: TransportSecurityPolicy.requiresInsecureHTTPApproval)
-                ? String(localized: "Not secure") : nil,
-            accounts.pendingSignOuts.contains(account.id)
-                ? String(localized: "signing out")
-                : account.id == accounts.currentAccountId
-                    ? String(localized: "current account") : nil,
-        ].compactMap { $0 }.joined(separator: ", "))
+        .accessibilityLabel(
+            [
+                account.userName, account.displayAddress,
+                accounts.detectedServer(for: account.id)?.productName,
+                account.isAllstarr ? "allstarr" : nil,
+                account.addresses.contains(where: TransportSecurityPolicy.requiresInsecureHTTPApproval)
+                    ? String(localized: "Not secure") : nil,
+                accounts.pendingSignOuts.contains(account.id)
+                    ? String(localized: "signing out")
+                    : account.id == accounts.currentAccountId
+                        ? String(localized: "current account") : nil,
+            ].compactMap { $0 }.joined(separator: ", ")
+        )
         .task(id: account.id) { await accounts.loadUserImage(for: account.id) }
     }
 
@@ -194,7 +198,10 @@ struct AccountsView: View {
     private func addresses(of account: Account) -> some View {
         SettingsSection(
             title: String(localized: "Server addresses"),
-            footer: String(localized: "Songbird uses whichever address answers first, so adding your home network address keeps music on your network while you're home.")
+            footer: String(
+                localized:
+                    "Songbird uses whichever address answers first, so adding your home network address keeps music on your network while you're home."
+            )
         ) {
             ForEach(Array(account.addresses.enumerated()), id: \.element) { index, address in
                 if index > 0 { SettingsDivider() }
@@ -232,11 +239,14 @@ struct AccountsView: View {
                             .accessibilityAddTraits(.isStaticText)
                     }
                 }
-                .accessibilityLabel([
-                    Self.label(for: address),
-                    address.isPrivateNetworkAddress ? String(localized: "Home network") : String(localized: "Anywhere"),
-                    isInUse ? String(localized: "in use") : nil,
-                ].compactMap { $0 }.joined(separator: ", "))
+                .accessibilityLabel(
+                    [
+                        Self.label(for: address),
+                        address.isPrivateNetworkAddress
+                            ? String(localized: "Home network") : String(localized: "Anywhere"),
+                        isInUse ? String(localized: "in use") : nil,
+                    ].compactMap { $0 }.joined(separator: ", ")
+                )
                 .accessibilityHint(account.addresses.count < 2 ? "" : String(localized: "Remove this address"))
             }
             SettingsDivider()
@@ -321,9 +331,11 @@ struct AccountsView: View {
     }
 
     private var insecureHosts: [String] {
-        Set(accounts.accounts.flatMap(\.addresses)
-            .filter(TransportSecurityPolicy.requiresInsecureHTTPApproval)
-            .compactMap(TransportSecurityPolicy.host(for:))).sorted()
+        Set(
+            accounts.accounts.flatMap(\.addresses)
+                .filter(TransportSecurityPolicy.requiresInsecureHTTPApproval)
+                .compactMap(TransportSecurityPolicy.host(for:))
+        ).sorted()
     }
 }
 
@@ -342,10 +354,13 @@ struct SignOutFailureAlert: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .alert("Couldn't finish signing out", isPresented: Binding(
-                get: { isEnabled && failedAccount != nil },
-                set: { if !$0 && isEnabled { failedAccount = nil } }
-            ), presenting: failedAccount) { account in
+            .alert(
+                "Couldn't finish signing out",
+                isPresented: Binding(
+                    get: { isEnabled && failedAccount != nil },
+                    set: { if !$0 && isEnabled { failedAccount = nil } }
+                ), presenting: failedAccount
+            ) { account in
                 Button("Try Again") {
                     Task {
                         if !(await accounts.signOut(account.id)) { failedAccount = account }
@@ -353,7 +368,9 @@ struct SignOutFailureAlert: ViewModifier {
                 }
                 Button("OK", role: .cancel) { failedAccount = nil }
             } message: { account in
-                Text("Songbird couldn't finish signing out of \(account.userName) on \(account.serverName). Try again to finish removing this account from this device.")
+                Text(
+                    "Songbird couldn't finish signing out of \(account.userName) on \(account.serverName). Try again to finish removing this account from this device."
+                )
             }
     }
 }
@@ -434,8 +451,9 @@ private struct AccountRow: View {
     }
 
     private var avatar: some View {
-        InitialAvatar(name: account.userName, imageURL: imageURL, size: 40,
-                      color: isCurrent ? SongbirdColor.accent : .gray)
+        InitialAvatar(
+            name: account.userName, imageURL: imageURL, size: 40,
+            color: isCurrent ? SongbirdColor.accent : .gray)
     }
 }
 
@@ -461,11 +479,13 @@ struct AccountNameText: UIViewRepresentable {
         paragraph.usesDefaultHyphenation = false
         // A literal hyphen stays within its word rather than offering a line break.
         let displayName = name.replacingOccurrences(of: "-", with: "-\u{2060}")
-        label.attributedText = NSAttributedString(string: displayName, attributes: [
-            .font: UIFont.preferredFont(forTextStyle: .headline, compatibleWith: traits),
-            .foregroundColor: UIColor.label,
-            .paragraphStyle: paragraph
-        ])
+        label.attributedText = NSAttributedString(
+            string: displayName,
+            attributes: [
+                .font: UIFont.preferredFont(forTextStyle: .headline, compatibleWith: traits),
+                .foregroundColor: UIColor.label,
+                .paragraphStyle: paragraph,
+            ])
         label.accessibilityLabel = name
     }
 
@@ -541,7 +561,9 @@ private struct AddServerAddressSheet: View {
                     } else if isChecking {
                         Text("Checking that this address reaches \(account.serverName)…")
                     } else {
-                        Text("Another address for \(account.serverName), such as its address on your home network. Songbird checks that it reaches the same server before adding it.")
+                        Text(
+                            "Another address for \(account.serverName), such as its address on your home network. Songbird checks that it reaches the same server before adding it."
+                        )
                     }
                 }
             }

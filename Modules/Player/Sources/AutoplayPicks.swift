@@ -34,7 +34,8 @@ struct AutoplayPicks {
             }
         }
         return firstSeen.values.sorted { lhs, rhs in
-            let left = scores[lhs.track.id] ?? 0, right = scores[rhs.track.id] ?? 0
+            let left = scores[lhs.track.id] ?? 0
+            let right = scores[rhs.track.id] ?? 0
             return left != right ? left > right : lhs.order < rhs.order
         }.map(\.track)
     }

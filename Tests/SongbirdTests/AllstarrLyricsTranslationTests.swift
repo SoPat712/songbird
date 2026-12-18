@@ -1,16 +1,17 @@
 import Foundation
 import SongbirdModels
 import Synchronization
-@testable import ServerKit
 import Testing
+
+@testable import ServerKit
 
 struct AllstarrLyricsTranslationTests {
     private static let body = #"""
-    {"trackId":"trk_1","to":"pt-BR","provider":"google","lines":[
-      {"index":0,"source":"평온한 오후","text":"Uma tarde tranquila","from":"ko"},
-      {"index":1,"source":"…","text":null,"from":null}
-    ]}
-    """#
+        {"trackId":"trk_1","to":"pt-BR","provider":"google","lines":[
+          {"index":0,"source":"평온한 오후","text":"Uma tarde tranquila","from":"ko"},
+          {"index":1,"source":"…","text":null,"from":null}
+        ]}
+        """#
 
     @Test func translationUsesTrackRouteLanguageAndAccountAuthorization() async throws {
         let requests = Mutex<[URLRequest]>([])
@@ -42,20 +43,30 @@ struct AllstarrLyricsTranslationTests {
         let components = try #require(URLComponents(url: url, resolvingAgainstBaseURL: false))
         #expect(recorded.count == 1)
         #expect(request.httpMethod == "GET")
-        #expect(url.path(percentEncoded: false) == "/music/allstarr/v1/tracks/ext-service-song with space/1/lyrics/translation")
+        #expect(
+            url.path(percentEncoded: false)
+                == "/music/allstarr/v1/tracks/ext-service-song with space/1/lyrics/translation")
         #expect(components.percentEncodedPath.contains("song%20with%20space%2F1"))
         #expect(components.queryItems == [URLQueryItem(name: "to", value: "pt-BR")])
-        #expect(request.value(forHTTPHeaderField: "Authorization") == #"MediaBrowser Client="Songbird", Token="test-token""#)
+        #expect(
+            request.value(forHTTPHeaderField: "Authorization") == #"MediaBrowser Client="Songbird", Token="test-token""#
+        )
         #expect(request.value(forHTTPHeaderField: "Accept") == "application/json")
     }
 
     @Test func responseAllowsANullProviderAndNullTranslations() async throws {
         let server = ServerTestSession { request in
-            (try translationResponse(request, status: 200), Data(#"{"trackId":"trk_1","to":"en","provider":null,"lines":[{"index":0,"source":"Hello","text":null,"from":null}]}"#.utf8))
+            (
+                try translationResponse(request, status: 200),
+                Data(
+                    #"{"trackId":"trk_1","to":"en","provider":null,"lines":[{"index":0,"source":"Hello","text":null,"from":null}]}"#
+                        .utf8)
+            )
         }
         defer { withExtendedLifetime(server) {} }
 
-        let result = try await translationService(server).lyricsTranslation(trackId: "trk_1", to: "en", session: server.session)
+        let result = try await translationService(server).lyricsTranslation(
+            trackId: "trk_1", to: "en", session: server.session)
 
         let translation = try #require(result)
         #expect(translation.provider == nil)
@@ -76,14 +87,20 @@ struct AllstarrLyricsTranslationTests {
 
     @Test func invalidTargetLanguagePreservesTheBadRequestError() async {
         let server = ServerTestSession { request in
-            (try translationResponse(request, status: 400), Data(#"{"code":"invalid_language","error":"Invalid target language"}"#.utf8))
+            (
+                try translationResponse(request, status: 400),
+                Data(#"{"code":"invalid_language","error":"Invalid target language"}"#.utf8)
+            )
         }
         defer { withExtendedLifetime(server) {} }
 
-        await #expect(throws: AllstarrServiceError.server(
-            statusCode: 400, code: "invalid_language", message: "Invalid target language"
-        )) {
-            try await translationService(server).lyricsTranslation(trackId: "trk_1", to: "not a language", session: server.session)
+        await #expect(
+            throws: AllstarrServiceError.server(
+                statusCode: 400, code: "invalid_language", message: "Invalid target language"
+            )
+        ) {
+            try await translationService(server).lyricsTranslation(
+                trackId: "trk_1", to: "not a language", session: server.session)
         }
     }
 
@@ -135,16 +152,19 @@ private func translationService(
 ) -> AllstarrService {
     AllstarrService(
         connection: JellyfinConnection(
-            baseURL: server.address.appending(path: "music"), authorization: #"MediaBrowser Client="Songbird", Token="test-token""#,
+            baseURL: server.address.appending(path: "music"),
+            authorization: #"MediaBrowser Client="Songbird", Token="test-token""#,
             deviceId: "device", userId: "user", isAllstarr: isAllstarr
         ),
-        capabilities: AllstarrCapabilities(serverVersion: "1", apiVersion: 2, features: ["lyricsTranslation": supportsTranslation])
+        capabilities: AllstarrCapabilities(
+            serverVersion: "1", apiVersion: 2, features: ["lyricsTranslation": supportsTranslation])
     )
 }
 
 private func translationResponse(_ request: URLRequest, status: Int) throws -> HTTPURLResponse {
     let url = try #require(request.url)
-    return try #require(HTTPURLResponse(
-        url: url, statusCode: status, httpVersion: "HTTP/1.1", headerFields: ["Content-Type": "application/json"]
-    ))
+    return try #require(
+        HTTPURLResponse(
+            url: url, statusCode: status, httpVersion: "HTTP/1.1", headerFields: ["Content-Type": "application/json"]
+        ))
 }

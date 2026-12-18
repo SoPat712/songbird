@@ -6,21 +6,28 @@ struct WatchLyricsTests {
     private typealias Piece = WatchLyrics.Piece
 
     /// An intro, two lines back to back, an interlude, and a last line.
-    private let lyrics = WatchLyrics(songID: "s1", timing: .word, lines: [
-        WatchLyrics.Line(start: 5, pieces: [
-            Piece("Meet", start: 5, end: 5.5), Piece(" "), Piece("me", start: 5.5, end: 6), Piece(" "),
-            Piece("there", start: 6, end: 8), Piece("."),
-        ]),
-        WatchLyrics.Line(start: 9, pieces: [Piece("Paper", start: 9, end: 10), Piece(" "), Piece("moons", start: 10, end: 12)]),
-        WatchLyrics.Line(start: 18, pieces: [Piece("Long", start: 18, end: 19), Piece(" "), Piece("lost", start: 19, end: 21)]),
-    ], cues: [
-        WatchLyrics.Cue(at: 0, gap: WatchLyrics.Gap(next: 0, start: 0, end: 5)),
-        WatchLyrics.Cue(at: 5, line: 0),
-        WatchLyrics.Cue(at: 8.75, line: 1),
-        WatchLyrics.Cue(at: 12.35, gap: WatchLyrics.Gap(next: 2, start: 12, end: 18)),
-        WatchLyrics.Cue(at: 18, line: 2),
-        WatchLyrics.Cue(at: 21.35),
-    ])
+    private let lyrics = WatchLyrics(
+        songID: "s1", timing: .word,
+        lines: [
+            WatchLyrics.Line(
+                start: 5,
+                pieces: [
+                    Piece("Meet", start: 5, end: 5.5), Piece(" "), Piece("me", start: 5.5, end: 6), Piece(" "),
+                    Piece("there", start: 6, end: 8), Piece("."),
+                ]),
+            WatchLyrics.Line(
+                start: 9, pieces: [Piece("Paper", start: 9, end: 10), Piece(" "), Piece("moons", start: 10, end: 12)]),
+            WatchLyrics.Line(
+                start: 18, pieces: [Piece("Long", start: 18, end: 19), Piece(" "), Piece("lost", start: 19, end: 21)]),
+        ],
+        cues: [
+            WatchLyrics.Cue(at: 0, gap: WatchLyrics.Gap(next: 0, start: 0, end: 5)),
+            WatchLyrics.Cue(at: 5, line: 0),
+            WatchLyrics.Cue(at: 8.75, line: 1),
+            WatchLyrics.Cue(at: 12.35, gap: WatchLyrics.Gap(next: 2, start: 12, end: 18)),
+            WatchLyrics.Cue(at: 18, line: 2),
+            WatchLyrics.Cue(at: 21.35),
+        ])
     private let start = Date(timeIntervalSinceReferenceDate: 800_000_000)
 
     @Test func introShowsTheDotsOverTheFirstLine() {
@@ -116,7 +123,8 @@ struct WatchLyricsTests {
     }
 
     @Test func plainLyricsAreAlwaysSilent() {
-        let plain = WatchLyrics(songID: "s1", timing: .plain, lines: [WatchLyrics.Line(start: nil, pieces: [Piece("Two moons")])])
+        let plain = WatchLyrics(
+            songID: "s1", timing: .plain, lines: [WatchLyrics.Line(start: nil, pieces: [Piece("Two moons")])])
         #expect(plain.moment(at: 3) == .silent)
         #expect(plain.finishedCount(at: 3) == 0)
         #expect(plain.changes(after: 0).isEmpty)

@@ -2,12 +2,13 @@ import CryptoKit
 import Foundation
 import GRDB
 import Observation
-@testable import Persistence
-@testable import ServerKit
 import SongbirdModels
 import SubsonicAPI
 import Synchronization
 import Testing
+
+@testable import Persistence
+@testable import ServerKit
 
 @MainActor
 struct NativeMusicAccountTests {
@@ -26,12 +27,14 @@ struct NativeMusicAccountTests {
         let tokens = NativeAccountTokens()
         let manager = nativeAccountManager(database: database, tokens: tokens, server: nativeServer)
         let detected = try await ServerProbe(session: nativeServer.session).detect(at: nativeServer.address)
-        let native = try await manager.signIn(server: detected, username: "listener", password: "fixture-native-password")
+        let native = try await manager.signIn(
+            server: detected, username: "listener", password: "fixture-native-password")
         let summary = try await ServerProbe(session: jellyfinServer.session).summary(at: jellyfinServer.address)
         let jellyfin = try await manager.addAccount(
             server: summary,
             result: SignInResult(
-                serverId: summary.id, userId: "other-listener", userName: "Other Listener", accessToken: "fixture-jellyfin-token"
+                serverId: summary.id, userId: "other-listener", userName: "Other Listener",
+                accessToken: "fixture-jellyfin-token"
             )
         )
 
@@ -144,9 +147,10 @@ struct NativeMusicAccountTests {
         #expect(reopened.userImageURL(for: account.id) == nil)
 
         let sent = await requests.values
-        let signedPing = try #require(sent.first { request in
-            request.url?.lastPathComponent == "ping.view" && nativeAccountQuery(request)["t"] != nil
-        })
+        let signedPing = try #require(
+            sent.first { request in
+                request.url?.lastPathComponent == "ping.view" && nativeAccountQuery(request)["t"] != nil
+            })
         let query = nativeAccountQuery(signedPing)
         let salt = try #require(query["s"])
         let expectedToken = Insecure.MD5.hash(data: Data((password + salt).utf8))
@@ -201,7 +205,8 @@ struct NativeMusicAccountTests {
         let tokens = InMemoryTokenStore()
         let manager = nativeAccountManager(database: database, tokens: tokens, server: server)
         let detected = try await ServerProbe(session: server.session).detect(at: server.address)
-        let account = try await manager.signIn(server: detected, username: "listener", password: "fixture-native-password")
+        let account = try await manager.signIn(
+            server: detected, username: "listener", password: "fixture-native-password")
         let storageId = StoredSubsonicCredentials.storageID(for: account.id)
         try tokens.removeToken(for: storageId)
 
@@ -225,7 +230,8 @@ struct NativeMusicAccountTests {
         let tokens = NativeAccountTokens()
         let manager = nativeAccountManager(database: database, tokens: tokens, server: server)
         let detected = try await ServerProbe(session: server.session).detect(at: server.address)
-        let account = try await manager.signIn(server: detected, username: "listener", password: "fixture-native-password")
+        let account = try await manager.signIn(
+            server: detected, username: "listener", password: "fixture-native-password")
         try database.setSetting(nil as MusicServerMetadata?, forKey: "musicServerMetadata.\(account.id.uuidString)")
 
         let reopened = nativeAccountManager(database: database, tokens: tokens, server: server)
@@ -256,13 +262,15 @@ struct NativeMusicAccountTests {
         #expect(filtered.scope != first.scope)
         #expect(filtered.scope == manager.currentMusicConnection?.scope)
         #expect(manager.currentMusicCapabilities == features)
-        manager.hiddenPlaylists.hide(PlaylistSummary(id: "hidden-playlist", name: "Private", songCount: 0, duration: 0), for: account.id)
+        manager.hiddenPlaylists.hide(
+            PlaylistSummary(id: "hidden-playlist", name: "Private", songCount: 0, duration: 0), for: account.id)
         defer { manager.hiddenPlaylists.unhide("hidden-playlist", for: account.id) }
         let hidden = try #require(manager.currentMusicConnection)
         #expect(hidden.scope != filtered.scope)
         #expect(hidden.hiddenPlaylistIds == ["hidden-playlist"])
         #expect(hidden.subsonic?.hiddenPlaylistIds == ["hidden-playlist"])
-        let signedIn = try await manager.signIn(server: detected, username: "listener", password: "replacement-password")
+        let signedIn = try await manager.signIn(
+            server: detected, username: "listener", password: "replacement-password")
         let replaced = try #require(manager.currentMusicConnection)
         #expect(signedIn.id == account.id)
         #expect(replaced.musicLibraryIds == ["folder-2"])
@@ -300,7 +308,8 @@ struct NativeMusicAccountTests {
         let tokens = InMemoryTokenStore()
         let manager = nativeAccountManager(database: database, tokens: tokens, server: server)
         let detected = try await ServerProbe(session: server.session).detect(at: server.address)
-        let account = try await manager.signIn(server: detected, username: "listener", password: "fixture-native-password")
+        let account = try await manager.signIn(
+            server: detected, username: "listener", password: "fixture-native-password")
         let features = try #require(manager.currentMusicCapabilities)
         #expect(features.lyrics)
         #expect(features.jumpBackIn)
@@ -318,7 +327,8 @@ struct NativeMusicAccountTests {
         let signedOut = await reopened.signOut(account.id)
         #expect(signedOut)
         #expect(reopened.currentMusicCapabilities == nil)
-        let removed = try database.setting(MusicCapabilitySnapshot.self, forKey: "musicServerCapabilities.\(account.id.uuidString)")
+        let removed = try database.setting(
+            MusicCapabilitySnapshot.self, forKey: "musicServerCapabilities.\(account.id.uuidString)")
         #expect(removed == nil)
     }
 
@@ -335,10 +345,11 @@ struct NativeMusicAccountTests {
         let storageId = StoredSubsonicCredentials.storageID(for: account.id)
         let previousToken = try tokens.token(for: storageId)
         try await database.writer.write { db in
-            try db.execute(sql: """
-                CREATE TRIGGER native_account_update_failure BEFORE UPDATE ON account
-                BEGIN SELECT RAISE(ABORT, 'account save unavailable'); END;
-                """)
+            try db.execute(
+                sql: """
+                    CREATE TRIGGER native_account_update_failure BEFORE UPDATE ON account
+                    BEGIN SELECT RAISE(ABORT, 'account save unavailable'); END;
+                    """)
         }
 
         var failed = false
@@ -360,7 +371,9 @@ struct NativeMusicAccountTests {
 }
 
 @MainActor
-private func nativeAccountManager(database: AppDatabase, tokens: any TokenStore, server: ServerTestSession) -> AccountManager {
+private func nativeAccountManager(
+    database: AppDatabase, tokens: any TokenStore, server: ServerTestSession
+) -> AccountManager {
     let identity = ClientIdentity(version: "test", deviceName: "Tests", deviceId: "native-device")
     return AccountManager(
         database: database, tokens: tokens, identity: identity,
@@ -386,7 +399,8 @@ private func nativeAccountServer(
         case "getOpenSubsonicExtensions.view":
             body = nativeAccountExtensions
         case "getMusicFolders.view":
-            body = #"{"subsonic-response":{"status":"ok","version":"1.16.1","musicFolders":{"musicFolder":[{"id":"folder-1","name":"Music"},{"id":"folder-2","name":"Shared"}]}}}"#
+            body =
+                #"{"subsonic-response":{"status":"ok","version":"1.16.1","musicFolders":{"musicFolder":[{"id":"folder-1","name":"Music"},{"id":"folder-2","name":"Shared"}]}}}"#
         default:
             return try nativeAccountResponse(request, status: 404, body: "")
         }
@@ -394,9 +408,12 @@ private func nativeAccountServer(
     }
 }
 
-private let nativeAccountPing = #"{"subsonic-response":{"status":"ok","version":"1.16.1","type":"navidrome","serverVersion":"0.54.4","openSubsonic":true}}"#
-private let nativeAccountRejectedPing = #"{"subsonic-response":{"status":"failed","version":"1.16.1","type":"navidrome","serverVersion":"0.54.4","openSubsonic":true,"error":{"code":40,"message":"Rejected fixture-native-password"}}}"#
-private let nativeAccountExtensions = #"{"subsonic-response":{"status":"ok","version":"1.16.1","openSubsonicExtensions":[{"name":"apiKeyAuthentication","versions":[1]},{"name":"songLyrics","versions":[1]}]}}"#
+private let nativeAccountPing =
+    #"{"subsonic-response":{"status":"ok","version":"1.16.1","type":"navidrome","serverVersion":"0.54.4","openSubsonic":true}}"#
+private let nativeAccountRejectedPing =
+    #"{"subsonic-response":{"status":"failed","version":"1.16.1","type":"navidrome","serverVersion":"0.54.4","openSubsonic":true,"error":{"code":40,"message":"Rejected fixture-native-password"}}}"#
+private let nativeAccountExtensions =
+    #"{"subsonic-response":{"status":"ok","version":"1.16.1","openSubsonicExtensions":[{"name":"apiKeyAuthentication","versions":[1]},{"name":"songLyrics","versions":[1]}]}}"#
 
 private actor NativeAccountRequests {
     private(set) var values: [URLRequest] = []
@@ -439,14 +456,16 @@ private final class NativeAccountTokens: TokenStore, Sendable {
 
 private func nativeAccountQuery(_ request: URLRequest) -> [String: String] {
     guard let url = request.url else { return [:] }
-    return Dictionary(uniqueKeysWithValues: (URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? [])
-        .map { ($0.name, $0.value ?? "") })
+    return Dictionary(
+        uniqueKeysWithValues: (URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? [])
+            .map { ($0.name, $0.value ?? "") })
 }
 
 private func nativeAccountResponse(_ request: URLRequest, status: Int, body: String) throws -> (HTTPURLResponse, Data) {
     let url = try #require(request.url)
-    let response = try #require(HTTPURLResponse(
-        url: url, statusCode: status, httpVersion: nil, headerFields: ["Content-Type": "application/json"]
-    ))
+    let response = try #require(
+        HTTPURLResponse(
+            url: url, statusCode: status, httpVersion: nil, headerFields: ["Content-Type": "application/json"]
+        ))
     return (response, Data(body.utf8))
 }

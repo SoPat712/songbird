@@ -1,7 +1,7 @@
-import SongbirdModels
 import Foundation
 import Observation
 import Persistence
+import SongbirdModels
 import SubsonicAPI
 
 /// Owns the signed-in accounts: which one is current, which of its addresses to use right now,
@@ -130,7 +130,8 @@ public final class AccountManager {
     /// Public product metadata restored for a saved account, without its credentials.
     public func detectedServer(for accountId: UUID) -> DetectedMusicServer? {
         guard let account = accounts.first(where: { $0.id == accountId }),
-              let address = activeAddress[accountId] ?? account.addresses.first else { return nil }
+            let address = activeAddress[accountId] ?? account.addresses.first
+        else { return nil }
         return serverMetadata[accountId]?.detectedServer(for: account, address: address)
             ?? DetectedMusicServer(
                 summary: ServerSummary(id: account.serverId, name: account.serverName, version: nil, address: address),
@@ -190,28 +191,39 @@ public final class AccountManager {
                     var trusted: [UUID: ServerTrustPins] = [:]
                     var trustMarked: Set<UUID> = []
                     for account in saved {
-                        if let value = try? database.setting(MusicServerMetadata.self, forKey: Self.serverMetadataKey(for: account.id)) {
+                        if let value = try? database.setting(
+                            MusicServerMetadata.self, forKey: Self.serverMetadataKey(for: account.id))
+                        {
                             metadata[account.id] = value
                             if value.kind == .subsonic { known.insert(account.id) }
                         }
-                        let isSubsonic = metadata[account.id]?.kind == .subsonic
+                        let isSubsonic =
+                            metadata[account.id]?.kind == .subsonic
                             || (metadata[account.id] == nil && account.serverId.hasPrefix("subsonic-"))
                         if isSubsonic { known.insert(account.id) }
-                        let hasHeaders = !isSubsonic
-                            && (try? database.setting(Bool.self, forKey: Self.customHeadersKey(for: account.id))) == true
+                        let hasHeaders =
+                            !isSubsonic
+                            && (try? database.setting(Bool.self, forKey: Self.customHeadersKey(for: account.id)))
+                                == true
                         if hasHeaders { marked.insert(account.id) }
                         // Any kind of server can have a certificate iOS doesn't trust, Subsonic's too.
-                        let hasTrust = (try? database.setting(
-                            Bool.self, forKey: Self.trustedCertificatesKey(for: account.id)
-                        )) == true
+                        let hasTrust =
+                            (try? database.setting(
+                                Bool.self, forKey: Self.trustedCertificatesKey(for: account.id)
+                            )) == true
                         if hasTrust { trustMarked.insert(account.id) }
                         if !pending.contains(account.id) {
-                            let storageId = isSubsonic ? StoredSubsonicCredentials.storageID(for: account.id) : account.id
+                            let storageId =
+                                isSubsonic ? StoredSubsonicCredentials.storageID(for: account.id) : account.id
                             _ = try? tokens.token(for: storageId)
-                            if hasHeaders, let stored = try? tokens.token(for: StoredCustomHeaders.storageID(for: account.id)) {
+                            if hasHeaders,
+                                let stored = try? tokens.token(for: StoredCustomHeaders.storageID(for: account.id))
+                            {
                                 headers[account.id] = StoredCustomHeaders.decode(stored)
                             }
-                            if hasTrust, let stored = try? tokens.token(for: StoredServerTrust.storageID(for: account.id)) {
+                            if hasTrust,
+                                let stored = try? tokens.token(for: StoredServerTrust.storageID(for: account.id))
+                            {
                                 trusted[account.id] = StoredServerTrust.decode(stored)
                             }
                         }
@@ -226,7 +238,9 @@ public final class AccountManager {
                             cached[account.id] = value
                             known.insert(account.id)
                         }
-                        if (try? database.setting(Bool.self, forKey: Self.capabilitiesKnownKey(for: account.id))) == true {
+                        if (try? database.setting(Bool.self, forKey: Self.capabilitiesKnownKey(for: account.id)))
+                            == true
+                        {
                             known.insert(account.id)
                         }
                     }
@@ -237,7 +251,8 @@ public final class AccountManager {
                 }
             }.value
             switch result {
-            case .success(let (saved, selected, cached, pending, known, metadata, musicFeatures, headers, marked, trust)):
+            case .success(
+                let (saved, selected, cached, pending, known, metadata, musicFeatures, headers, marked, trust)):
                 accounts = saved
                 customHeaderValues = headers
                 customHeaderAccounts = marked
@@ -385,7 +400,8 @@ public final class AccountManager {
         }
         let policy = Self.signInPolicy(at: server.address, allowsInsecureHTTP: allowsInsecureHTTP)
         try policy.validate(server.address)
-        let approvedHost = allowsInsecureHTTP && TransportSecurityPolicy.requiresInsecureHTTPApproval(server.address)
+        let approvedHost =
+            allowsInsecureHTTP && TransportSecurityPolicy.requiresInsecureHTTPApproval(server.address)
             ? TransportSecurityPolicy.host(for: server.address) : nil
         let draft = Account(
             serverId: result.serverId.isEmpty ? server.id : result.serverId,
@@ -411,10 +427,12 @@ public final class AccountManager {
             throw ServerError.unexpected("Finish signing out of this account before signing in again.")
         }
         let metadata = MusicServerMetadata(detected)
-        let previousMetadata = try database.setting(MusicServerMetadata.self, forKey: Self.serverMetadataKey(for: accountId))
+        let previousMetadata = try database.setting(
+            MusicServerMetadata.self, forKey: Self.serverMetadataKey(for: accountId))
         // Headers typed at sign-in replace the account's; signing in again without any keeps the ones it has.
         let headersId = StoredCustomHeaders.storageID(for: accountId)
-        let newHeaders: String? = try (detected.kind == .subsonic || customHeaders.isEmpty)
+        let newHeaders: String? =
+            try (detected.kind == .subsonic || customHeaders.isEmpty)
             ? nil : StoredCustomHeaders.encode(customHeaders)
         let hadHeaders = customHeaderAccounts.contains(accountId)
         if newHeaders != nil {
@@ -565,7 +583,9 @@ public final class AccountManager {
             defer {
                 if committedRefreshes[account.id]?.id == id { committedRefreshes[account.id] = nil }
             }
-            guard !pendingSignOuts.contains(account.id), credentialGenerations[account.id] == generation else { return false }
+            guard !pendingSignOuts.contains(account.id), credentialGenerations[account.id] == generation else {
+                return false
+            }
             return await refresh(account, verifiedServer: verifiedServer)
         }
         committedRefreshes[account.id] = CommittedAccountRefresh(id: id, task: task)
@@ -574,7 +594,8 @@ public final class AccountManager {
 
     public func switchTo(_ accountId: UUID) async {
         guard !pendingSignOuts.contains(accountId),
-              let account = accounts.first(where: { $0.id == accountId }) else { return }
+            let account = accounts.first(where: { $0.id == accountId })
+        else { return }
         if let currentAccountId { invalidateLibraryReads(for: currentAccountId) }
         invalidateLibraryReads(for: accountId)
         try? database.setCurrentAccountId(accountId)
@@ -619,8 +640,10 @@ public final class AccountManager {
             _ = await trustedCertificateWrites[accountId]?.result
             wasCurrent = currentAccountId == accountId
             // Looked up once every write has finished: a sign-in or an edit under way may just have marked the account.
-            let headersId = customHeaderAccounts.contains(accountId) ? StoredCustomHeaders.storageID(for: accountId) : nil
-            let trustId = trustedCertificateAccounts.contains(accountId) ? StoredServerTrust.storageID(for: accountId) : nil
+            let headersId =
+                customHeaderAccounts.contains(accountId) ? StoredCustomHeaders.storageID(for: accountId) : nil
+            let trustId =
+                trustedCertificateAccounts.contains(accountId) ? StoredServerTrust.storageID(for: accountId) : nil
             try await Task<Void, any Error>.detached { [tokens] in
                 try tokens.removeToken(for: storageId)
                 if let headersId { try tokens.removeToken(for: headersId) }
@@ -712,7 +735,8 @@ public final class AccountManager {
     /// token, since their values are secrets. Subsonic accounts take none.
     public func setCustomHeaders(_ headers: CustomHeaders, for accountId: UUID) async throws {
         guard serverKind(for: accountId) != .subsonic, !pendingSignOuts.contains(accountId),
-              accounts.contains(where: { $0.id == accountId }) else { throw AddressError.noAccount }
+            accounts.contains(where: { $0.id == accountId })
+        else { throw AddressError.noAccount }
         guard headers != customHeaders(for: accountId) else { return }
         let headersId = StoredCustomHeaders.storageID(for: accountId)
         let stored: String? = try headers.isEmpty ? nil : StoredCustomHeaders.encode(headers)
@@ -738,7 +762,8 @@ public final class AccountManager {
         try await write.value
         // A later save decides what the account ends with; a sign-out that began meanwhile removes it all.
         guard customHeaderWrites[accountId] == write, !pendingSignOuts.contains(accountId),
-              let account = accounts.first(where: { $0.id == accountId }) else { return }
+            let account = accounts.first(where: { $0.id == accountId })
+        else { return }
         if stored == nil { forgetCustomHeadersMark(for: accountId) }
         customHeaderValues[accountId] = headers.isEmpty ? nil : headers
         // New credentials for the address in front of the server: reads and prepared streams made with the old
@@ -758,7 +783,8 @@ public final class AccountManager {
     /// account's addresses count: trust given at an address the account no longer has is not kept alive.
     public func trustedCertificates(for accountId: UUID) -> ServerTrustPins {
         guard !pendingSignOuts.contains(accountId), let certificates = trustedCertificateValues[accountId],
-              let account = accounts.first(where: { $0.id == accountId }) else { return ServerTrustPins() }
+            let account = accounts.first(where: { $0.id == accountId })
+        else { return ServerTrustPins() }
         return certificates.limited(to: account.addresses)
     }
 
@@ -794,7 +820,8 @@ public final class AccountManager {
         try await write.value
         // A later save decides what the account ends with; a sign-out that began meanwhile removes it all.
         guard trustedCertificateWrites[accountId] == write, !pendingSignOuts.contains(accountId),
-              let account = accounts.first(where: { $0.id == accountId }) else { return }
+            let account = accounts.first(where: { $0.id == accountId })
+        else { return }
         if stored == nil { forgetTrustedCertificatesMark(for: accountId) }
         trustedCertificateValues[accountId] = certificates.isEmpty ? nil : certificates
         publishTrustedCertificates(for: accountId)
@@ -833,13 +860,15 @@ public final class AccountManager {
     /// The cached profile image URL at the account's verified active address.
     public func userImageURL(for accountId: UUID, size: Int = 128) -> URL? {
         guard serverKind(for: accountId) != .subsonic, !pendingSignOuts.contains(accountId),
-              let account = accounts.first(where: { $0.id == accountId }),
-              let address = activeAddress[accountId] else { return nil }
-        let images = UserImage(connection: JellyfinConnection(
-            baseURL: address, authorization: authorization(for: accountId),
-            deviceId: identity.deviceId, userId: account.userId, isAllstarr: account.isAllstarr,
-            securityPolicy: TransportSecurityPolicy(account: account), customHeaders: customHeaders(for: accountId)
-        ))
+            let account = accounts.first(where: { $0.id == accountId }),
+            let address = activeAddress[accountId]
+        else { return nil }
+        let images = UserImage(
+            connection: JellyfinConnection(
+                baseURL: address, authorization: authorization(for: accountId),
+                deviceId: identity.deviceId, userId: account.userId, isAllstarr: account.isAllstarr,
+                securityPolicy: TransportSecurityPolicy(account: account), customHeaders: customHeaders(for: accountId)
+            ))
         return images.url(userId: account.userId, tag: userImageTags[accountId], size: size)
     }
 
@@ -851,7 +880,8 @@ public final class AccountManager {
             return
         }
         guard !pendingSignOuts.contains(accountId), !loadedUserImages.contains(accountId),
-              let account = accounts.first(where: { $0.id == accountId }) else { return }
+            let account = accounts.first(where: { $0.id == accountId })
+        else { return }
         let task = Task {
             defer { userImageTasks[accountId] = nil }
             do {
@@ -862,7 +892,9 @@ public final class AccountManager {
                 }
                 guard let address = activeAddress[accountId] else { return }
                 try Task.checkCancellation()
-                guard !pendingSignOuts.contains(accountId), accounts.contains(where: { $0.id == accountId }) else { return }
+                guard !pendingSignOuts.contains(accountId), accounts.contains(where: { $0.id == accountId }) else {
+                    return
+                }
                 activeAddress[accountId] = address
                 let connection = JellyfinConnection(
                     baseURL: address, authorization: authorization(for: accountId),
@@ -872,7 +904,8 @@ public final class AccountManager {
                 let tag = try await UserImage(connection: connection).currentTag()
                 try Task.checkCancellation()
                 guard !pendingSignOuts.contains(accountId), activeAddress[accountId] == address,
-                      accounts.contains(where: { $0.id == accountId }) else { return }
+                    accounts.contains(where: { $0.id == accountId })
+                else { return }
                 userImageTags[accountId] = tag
                 loadedUserImages.insert(accountId)
             } catch {
@@ -887,10 +920,12 @@ public final class AccountManager {
         let policy = TransportSecurityPolicy(account: account)
         let candidates = account.addresses.filter { (try? policy.validate($0)) != nil }
         let accountProbe = nativeProbe(for: account.id)
-        guard let summary = try? await accountProbe.firstReachable(
-            candidates, timeout: 5, securityPolicy: policy, serverId: account.serverId, reuseVerified: true
-        ), !Task.isCancelled, !pendingSignOuts.contains(account.id), activeAddress[account.id] == nil,
-              accounts.contains(where: { $0.id == account.id && $0.addresses.contains(summary.address) }) else { return }
+        guard
+            let summary = try? await accountProbe.firstReachable(
+                candidates, timeout: 5, securityPolicy: policy, serverId: account.serverId, reuseVerified: true
+            ), !Task.isCancelled, !pendingSignOuts.contains(account.id), activeAddress[account.id] == nil,
+            accounts.contains(where: { $0.id == account.id && $0.addresses.contains(summary.address) })
+        else { return }
         activeAddress[account.id] = summary.address
     }
 
@@ -902,9 +937,10 @@ public final class AccountManager {
     /// Takes an immutable snapshot for requests that may outlive an account switch.
     public func connection(for accountId: UUID) -> JellyfinConnection? {
         guard serverKind(for: accountId) != .subsonic, !pendingSignOuts.contains(accountId),
-              !StoredSubsonicCredentials.isStoredCredential(tokens.cachedToken(for: accountId)),
-              let account = accounts.first(where: { $0.id == accountId }),
-              let address = activeAddress[accountId] else { return nil }
+            !StoredSubsonicCredentials.isStoredCredential(tokens.cachedToken(for: accountId)),
+            let account = accounts.first(where: { $0.id == accountId }),
+            let address = activeAddress[accountId]
+        else { return nil }
         let policy = TransportSecurityPolicy(account: account)
         guard (try? policy.validate(address)) != nil else { return nil }
         return JellyfinConnection(
@@ -924,10 +960,13 @@ public final class AccountManager {
 
     /// Takes a native connection snapshot; missing or invalid stored credentials cannot connect Subsonic.
     public func musicConnection(for accountId: UUID) -> MusicAccountConnection? {
-        guard serverKind(for: accountId) == .subsonic else { return connection(for: accountId).map(MusicAccountConnection.init) }
+        guard serverKind(for: accountId) == .subsonic else {
+            return connection(for: accountId).map(MusicAccountConnection.init)
+        }
         guard !pendingSignOuts.contains(accountId),
-              let account = accounts.first(where: { $0.id == accountId }),
-              let address = activeAddress[accountId] else { return nil }
+            let account = accounts.first(where: { $0.id == accountId }),
+            let address = activeAddress[accountId]
+        else { return nil }
         let policy = TransportSecurityPolicy(account: account)
         guard (try? policy.validate(address)) != nil else { return nil }
         var seenFolders: Set<String> = []
@@ -935,12 +974,17 @@ public final class AccountManager {
         let hiddenIds = hiddenPlaylists.ids(for: accountId)
         let generation = credentialGenerations[accountId]
         if let snapshot = subsonicConnections[accountId], snapshot.credentialGeneration == generation,
-           snapshot.connection.baseURL == address, snapshot.connection.username == account.userId,
-           snapshot.connection.securityPolicy == policy, snapshot.connection.musicFolderIds == folderIds,
-           snapshot.connection.hiddenPlaylistIds == hiddenIds {
-            return MusicAccountConnection(snapshot.connection, deviceId: identity.deviceId, credentialGeneration: generation)
+            snapshot.connection.baseURL == address, snapshot.connection.username == account.userId,
+            snapshot.connection.securityPolicy == policy, snapshot.connection.musicFolderIds == folderIds,
+            snapshot.connection.hiddenPlaylistIds == hiddenIds
+        {
+            return MusicAccountConnection(
+                snapshot.connection, deviceId: identity.deviceId, credentialGeneration: generation)
         }
-        guard let credentials = StoredSubsonicCredentials.decode(tokens.cachedToken(for: StoredSubsonicCredentials.storageID(for: accountId))) else {
+        guard
+            let credentials = StoredSubsonicCredentials.decode(
+                tokens.cachedToken(for: StoredSubsonicCredentials.storageID(for: accountId)))
+        else {
             subsonicConnections[accountId] = nil
             return nil
         }
@@ -950,7 +994,8 @@ public final class AccountManager {
             musicFolderIds: folderIds, hiddenPlaylistIds: hiddenIds,
             transport: AccountSubsonicTransport(underlying: underlying)
         )
-        subsonicConnections[accountId] = SubsonicAccountSnapshot(connection: connection, credentialGeneration: generation)
+        subsonicConnections[accountId] = SubsonicAccountSnapshot(
+            connection: connection, credentialGeneration: generation)
         return MusicAccountConnection(connection, deviceId: identity.deviceId, credentialGeneration: generation)
     }
 
@@ -960,7 +1005,8 @@ public final class AccountManager {
         _ libraries: [MusicLibrary], for accountId: UUID, cache: ResponseCache = .shared
     ) async throws {
         guard !pendingSignOuts.contains(accountId),
-              let account = accounts.first(where: { $0.id == accountId }) else { return }
+            let account = accounts.first(where: { $0.id == accountId })
+        else { return }
         let changes = Set(account.musicLibraries.map(\.id)) != Set(libraries.map(\.id))
         guard changes || !account.hasAskedForMusicLibrary else { return }
         if changes {
@@ -968,8 +1014,9 @@ public final class AccountManager {
             try? await cache.removeSnapshots(accountID: accountId)
         }
         guard !pendingSignOuts.contains(accountId),
-              let saved = try database.saveMusicLibraries(libraries, asked: true, accountId: accountId),
-              let index = accounts.firstIndex(where: { $0.id == accountId }) else { return }
+            let saved = try database.saveMusicLibraries(libraries, asked: true, accountId: accountId),
+            let index = accounts.firstIndex(where: { $0.id == accountId })
+        else { return }
         accounts[index] = saved
     }
 
@@ -1007,13 +1054,14 @@ public final class AccountManager {
 
     private func compareMusicLibraries(for accountId: UUID, cache: ResponseCache) async {
         guard !pendingSignOuts.contains(accountId),
-              let connection = musicConnection(for: accountId)?.jellyfin,
-              let client = AllstarrMyLibrariesClient(
-                  connection: connection, capabilities: capabilities[accountId], session: listenerSession
-              ),
-              let server = try? await client.load(),
-              !pendingSignOuts.contains(accountId),
-              let account = accounts.first(where: { $0.id == accountId }) else { return }
+            let connection = musicConnection(for: accountId)?.jellyfin,
+            let client = AllstarrMyLibrariesClient(
+                connection: connection, capabilities: capabilities[accountId], session: listenerSession
+            ),
+            let server = try? await client.load(),
+            !pendingSignOuts.contains(accountId),
+            let account = accounts.first(where: { $0.id == accountId })
+        else { return }
         let key = Self.musicLibrarySyncKey(for: accountId)
         let revisionKey = Self.musicLibraryRevisionKey(for: accountId)
         let state = try? database.setting(MusicLibrarySyncState.self, forKey: key)
@@ -1044,10 +1092,15 @@ public final class AccountManager {
     /// accounts, with allstarr in front of it; otherwise nothing is saved. Songbird then picks the fastest address.
     public func addAddress(_ input: String, to accountId: UUID) async throws {
         guard !pendingSignOuts.contains(accountId),
-              let account = accounts.first(where: { $0.id == accountId }) else { throw AddressError.noAccount }
+            let account = accounts.first(where: { $0.id == accountId })
+        else { throw AddressError.noAccount }
         let candidates = ServerProbe.candidates(for: input)
         guard !candidates.isEmpty else { throw AddressError.badAddress }
-        guard !candidates.contains(where: { candidate in account.addresses.contains(where: { Self.sameAddress($0, candidate) }) }) else {
+        guard
+            !candidates.contains(where: { candidate in
+                account.addresses.contains(where: { Self.sameAddress($0, candidate) })
+            })
+        else {
             throw AddressError.alreadyAdded
         }
         let policy = TransportSecurityPolicy(account: account)
@@ -1068,12 +1121,14 @@ public final class AccountManager {
             guard found != nil else { throw AddressError.noAllstarr }
         }
         guard !pendingSignOuts.contains(accountId),
-              let current = accounts.first(where: { $0.id == accountId }),
-              !current.addresses.contains(where: { Self.sameAddress($0, summary.address) }) else { return }
+            let current = accounts.first(where: { $0.id == accountId }),
+            !current.addresses.contains(where: { Self.sameAddress($0, summary.address) })
+        else { return }
         refreshes[accountId] = nil
         guard let saved = try await database.saveAddresses(current.addresses + [summary.address], accountId: accountId),
-              !pendingSignOuts.contains(accountId),
-              let index = accounts.firstIndex(where: { $0.id == accountId }) else { return }
+            !pendingSignOuts.contains(accountId),
+            let index = accounts.firstIndex(where: { $0.id == accountId })
+        else { return }
         // A check started while the write was pending also used the previous address list.
         refreshes[accountId] = nil
         accounts[index] = saved
@@ -1085,13 +1140,17 @@ public final class AccountManager {
     /// for the server again among the rest.
     public func removeAddress(_ address: URL, from accountId: UUID) async throws {
         guard !pendingSignOuts.contains(accountId),
-              let account = accounts.first(where: { $0.id == accountId }),
-              account.addresses.count > 1,
-              account.addresses.contains(address) else { return }
+            let account = accounts.first(where: { $0.id == accountId }),
+            account.addresses.count > 1,
+            account.addresses.contains(address)
+        else { return }
         refreshes[accountId] = nil
-        guard let saved = try await database.saveAddresses(account.addresses.filter { $0 != address }, accountId: accountId),
-              !pendingSignOuts.contains(accountId),
-              let index = accounts.firstIndex(where: { $0.id == accountId }) else { return }
+        guard
+            let saved = try await database.saveAddresses(
+                account.addresses.filter { $0 != address }, accountId: accountId),
+            !pendingSignOuts.contains(accountId),
+            let index = accounts.firstIndex(where: { $0.id == accountId })
+        else { return }
         refreshes[accountId] = nil
         accounts[index] = saved
         // Trust given at the removed address goes with it.
@@ -1113,7 +1172,9 @@ public final class AccountManager {
             case .needsHTTPS: String(localized: "Addresses outside your home network need https://.")
             case .unreachable: String(localized: "Couldn't reach your server at that address from here.")
             case .differentServer: String(localized: "That address answers as a different server.")
-            case .noAllstarr: String(localized: "That address reaches Jellyfin but not allstarr. Use the address allstarr answers at.")
+            case .noAllstarr:
+                String(
+                    localized: "That address reaches Jellyfin but not allstarr. Use the address allstarr answers at.")
             }
         }
     }
@@ -1133,7 +1194,8 @@ public final class AccountManager {
         with libraries: [MusicLibrary], for accountId: UUID, cache: ResponseCache = .shared
     ) async -> Bool {
         guard !pendingSignOuts.contains(accountId),
-              let account = accounts.first(where: { $0.id == accountId }) else { return false }
+            let account = accounts.first(where: { $0.id == accountId })
+        else { return false }
         let chosen = Set(account.musicLibraries.map(\.id))
         if !chosen.isEmpty {
             let remaining = libraries.filter { chosen.contains($0.id) }
@@ -1153,8 +1215,10 @@ public final class AccountManager {
     /// never marks the server unreachable and never drops the address in use, so it can only move to an address that
     /// answers; it also leaves any check already running alone. Returns whether the server answered.
     @discardableResult
-    public func refresh(_ account: Account, waitForCapabilityRefresh: Bool = true, quietly: Bool = false) async -> Bool {
-        await refresh(account, waitForCapabilityRefresh: waitForCapabilityRefresh, quietly: quietly, verifiedServer: nil)
+    public func refresh(_ account: Account, waitForCapabilityRefresh: Bool = true, quietly: Bool = false) async -> Bool
+    {
+        await refresh(
+            account, waitForCapabilityRefresh: waitForCapabilityRefresh, quietly: quietly, verifiedServer: nil)
     }
 
     @discardableResult
@@ -1162,9 +1226,10 @@ public final class AccountManager {
         _ account: Account, waitForCapabilityRefresh: Bool = true, quietly: Bool = false, verifiedServer: ServerSummary?
     ) async -> Bool {
         guard !Task.isCancelled,
-              !pendingSignOuts.contains(account.id),
-              !(quietly && refreshes[account.id] != nil),
-              let saved = accounts.first(where: { $0.id == account.id }) else { return false }
+            !pendingSignOuts.contains(account.id),
+            !(quietly && refreshes[account.id] != nil),
+            let saved = accounts.first(where: { $0.id == account.id })
+        else { return false }
         let refreshId = UUID()
         refreshes[account.id] = refreshId
         var continuesInBackground = false
@@ -1173,9 +1238,11 @@ public final class AccountManager {
         }
         let storageId = credentialStorageID(for: account.id)
         // Headers the Keychain couldn't give at launch, as before the phone's first unlock, are asked for again.
-        let headersId = customHeaderAccounts.contains(account.id) && customHeaderValues[account.id] == nil
+        let headersId =
+            customHeaderAccounts.contains(account.id) && customHeaderValues[account.id] == nil
             ? StoredCustomHeaders.storageID(for: account.id) : nil
-        let trustId = trustedCertificateAccounts.contains(account.id) && trustedCertificateValues[account.id] == nil
+        let trustId =
+            trustedCertificateAccounts.contains(account.id) && trustedCertificateValues[account.id] == nil
             ? StoredServerTrust.storageID(for: account.id) : nil
         let (storedHeaders, storedTrust) = await Task<(String?, String?), Never>.detached { [tokens] in
             _ = try? tokens.token(for: storageId)
@@ -1202,16 +1269,22 @@ public final class AccountManager {
                 reachability[account.id] = latest
             }
         }
-        let summary: ServerSummary? = if let verifiedServer, verifiedServer.id == saved.serverId, permittedAddresses.contains(verifiedServer.address) {
-            verifiedServer
-        } else {
-            await Self.launchProbe(
-                nativeProbe(for: account.id), addresses: permittedAddresses, securityPolicy: policy, serverId: saved.serverId
-            )
-        }
+        let summary: ServerSummary? =
+            if let verifiedServer, verifiedServer.id == saved.serverId,
+                permittedAddresses.contains(verifiedServer.address)
+            {
+                verifiedServer
+            } else {
+                await Self.launchProbe(
+                    nativeProbe(for: account.id), addresses: permittedAddresses, securityPolicy: policy,
+                    serverId: saved.serverId
+                )
+            }
         guard isCurrentRefresh(refreshId, for: account.id) else { return false }
         if let summary {
-            guard accounts.contains(where: { $0.id == account.id && $0.addresses.contains(summary.address) }) else { return false }
+            guard accounts.contains(where: { $0.id == account.id && $0.addresses.contains(summary.address) }) else {
+                return false
+            }
         }
         if let probeID {
             state.complete(summary != nil, probeID: probeID)
@@ -1246,7 +1319,9 @@ public final class AccountManager {
         return true
     }
 
-    private func updateCapabilities(account: Account, address: URL, policy: TransportSecurityPolicy, refreshId: UUID) async {
+    private func updateCapabilities(
+        account: Account, address: URL, policy: TransportSecurityPolicy, refreshId: UUID
+    ) async {
         guard isCurrentRefresh(refreshId, for: account.id) else { return }
         defer {
             if refreshes[account.id] == refreshId { refreshes[account.id] = nil }
@@ -1263,22 +1338,26 @@ public final class AccountManager {
             return
         }
         guard isCurrentRefresh(refreshId, for: account.id),
-              let savedAccounts = try? database.accounts(),
-              var updated = savedAccounts.first(where: { $0.id == account.id }) else { return }
+            let savedAccounts = try? database.accounts(),
+            var updated = savedAccounts.first(where: { $0.id == account.id })
+        else { return }
         capabilities[account.id] = found
         knownCapabilities.insert(account.id)
         if !hadKnownCapabilities { launchCapabilities[account.id] = found }
         if updated.isAllstarr != (found != nil) {
             updated.isAllstarr = found != nil
             if let saved = try? database.save(updated),
-               let index = accounts.firstIndex(where: { $0.id == account.id }) {
+                let index = accounts.firstIndex(where: { $0.id == account.id })
+            {
                 accounts[index] = saved
             }
         }
         if let metadata = serverMetadata[account.id], metadata.kind != .subsonic,
-           metadata.kind != (found == nil ? MusicServerKind.jellyfin : .allstarr) {
+            metadata.kind != (found == nil ? MusicServerKind.jellyfin : .allstarr)
+        {
             let detected = DetectedMusicServer(
-                summary: ServerSummary(id: updated.serverId, name: updated.serverName, version: metadata.version, address: address),
+                summary: ServerSummary(
+                    id: updated.serverId, name: updated.serverName, version: metadata.version, address: address),
                 kind: found == nil ? .jellyfin : .allstarr,
                 productName: metadata.productName
             )
@@ -1307,7 +1386,8 @@ public final class AccountManager {
             return
         }
         guard isCurrentRefresh(refreshId, for: account.id), activeAddress[account.id] == address,
-              let native = connection.serverCapabilities else { return }
+            let native = connection.serverCapabilities
+        else { return }
         let featureSave = persistMusicCapabilities(connection.capabilities, for: account.id)
         capabilities[account.id] = nil
         launchCapabilities[account.id] = nil
@@ -1315,10 +1395,12 @@ public final class AccountManager {
         let metadata = serverMetadata[account.id]
         let detected = DetectedMusicServer(
             summary: ServerSummary(
-                id: account.serverId, name: account.serverName, version: native.serverVersion ?? native.apiVersion, address: address
+                id: account.serverId, name: account.serverName, version: native.serverVersion ?? native.apiVersion,
+                address: address
             ),
             kind: .subsonic, productName: native.serverType ?? metadata?.productName,
-            isOpenSubsonic: native.isOpenSubsonic, supportsAPIKey: SubsonicConnection.supports("apiKeyAuthentication", in: native)
+            isOpenSubsonic: native.isOpenSubsonic,
+            supportsAPIKey: SubsonicConnection.supports("apiKeyAuthentication", in: native)
         )
         let value = MusicServerMetadata(detected)
         if (try? database.setSetting(value, forKey: Self.serverMetadataKey(for: account.id))) != nil {
@@ -1342,7 +1424,8 @@ public final class AccountManager {
     ) async -> ServerSummary? {
         await withTaskGroup(of: ServerSummary?.self) { group in
             group.addTask {
-                try? await probe.firstReachable(addresses, timeout: 4, securityPolicy: securityPolicy, serverId: serverId)
+                try? await probe.firstReachable(
+                    addresses, timeout: 4, securityPolicy: securityPolicy, serverId: serverId)
             }
             group.addTask {
                 try? await Task.sleep(for: .seconds(4))
@@ -1363,7 +1446,8 @@ public final class AccountManager {
             try? database.setSetting(value, forKey: key)
             try? database.setSetting(known ? true : nil, forKey: Self.capabilitiesKnownKey(for: accountId))
             if !known {
-                try? database.setSetting(nil as MusicCapabilitySnapshot?, forKey: Self.musicCapabilitiesKey(for: accountId))
+                try? database.setSetting(
+                    nil as MusicCapabilitySnapshot?, forKey: Self.musicCapabilitiesKey(for: accountId))
             }
         }
         capabilitySaveTask = task

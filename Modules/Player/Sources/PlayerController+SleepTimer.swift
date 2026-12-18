@@ -32,15 +32,15 @@ public struct SleepTimer: Equatable, Sendable {
     }
 }
 
-public extension PlayerController {
+extension PlayerController {
     /// The active timer, observed by Now Playing and its sleep timer sheet.
-    var sleepTimer: SleepTimer? { sleepTimerState.timer }
+    public var sleepTimer: SleepTimer? { sleepTimerState.timer }
 
     /// Whether the engine exposes a volume control suitable for a sleep fade.
-    var supportsSleepTimerFade: Bool { true }
+    public var supportsSleepTimerFade: Bool { true }
 
     /// Replaces the timer with a deadline measured from now.
-    func startSleepTimer(minutes: Int) {
+    public func startSleepTimer(minutes: Int) {
         guard minutes > 0, minutes <= Int.max / 120 else { return }
         let seconds = TimeInterval(minutes) * 60
         guard seconds.isFinite else { return }
@@ -48,13 +48,14 @@ public extension PlayerController {
     }
 
     /// Pauses at the current occurrence's engine transition, or when it is skipped.
-    func startSleepTimerAtEndOfTrack() {
+    public func startSleepTimerAtEndOfTrack() {
         guard let current = queue.current else { return }
-        sleepTimerState.start(SleepTimer(end: .endOfTrack), player: self, entries: [current.id], lastEntryID: current.id)
+        sleepTimerState.start(
+            SleepTimer(end: .endOfTrack), player: self, entries: [current.id], lastEntryID: current.id)
     }
 
     /// Pauses after the uninterrupted run of the current album in the queue.
-    func startSleepTimerAtEndOfAlbum() {
+    public func startSleepTimerAtEndOfAlbum() {
         guard let current = queue.current else { return }
         let track = current.track
         guard track.albumId != nil || track.album != nil else {
@@ -75,7 +76,7 @@ public extension PlayerController {
     }
 
     /// Cancels the timer without changing playback.
-    func cancelSleepTimer() {
+    public func cancelSleepTimer() {
         sleepTimerState.cancel()
     }
 
@@ -195,15 +196,13 @@ private final class PlayerSleepTimerState {
         let generation = generation
         let fadeSeconds: TimeInterval = player.sleepTimerFadeEnabled && player.supportsSleepTimerFade ? 60 : 0
         deadlineTask = Task { @MainActor [weak self] in
-            do { try await Task.sleep(for: .seconds(max(0, date.timeIntervalSinceNow - fadeSeconds))) }
-            catch { return }
+            do { try await Task.sleep(for: .seconds(max(0, date.timeIntervalSinceNow - fadeSeconds))) } catch { return }
             guard let self, self.generation == generation else { return }
             if fadeSeconds > 0 {
                 self.isFading = true
                 self.player?.setOutputVolume(0, rampDuration: max(0, date.timeIntervalSinceNow))
             }
-            do { try await Task.sleep(for: .seconds(max(0, date.timeIntervalSinceNow))) }
-            catch { return }
+            do { try await Task.sleep(for: .seconds(max(0, date.timeIntervalSinceNow))) } catch { return }
             guard self.generation == generation else { return }
             self.finish()
         }
@@ -223,7 +222,8 @@ private final class PlayerSleepTimerState {
             return
         }
         if entryID == lastEntryID, let duration = snapshot.2, duration > 0,
-           snapshot.3, snapshot.1 >= duration {
+            snapshot.3, snapshot.1 >= duration
+        {
             finish()
             return
         }
@@ -242,8 +242,9 @@ private final class PlayerSleepTimerState {
     private func updateBoundaryFade() {
         guard let player else { return }
         guard player.sleepTimerFadeEnabled, player.supportsSleepTimerFade,
-              player.queue.current?.id == lastEntryID,
-              let duration = player.duration, duration.isFinite, duration > 0 else {
+            player.queue.current?.id == lastEntryID,
+            let duration = player.duration, duration.isFinite, duration > 0
+        else {
             if isFading { player.setOutputVolume(1, rampDuration: 0) }
             isFading = false
             return

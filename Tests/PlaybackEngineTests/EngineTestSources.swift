@@ -1,6 +1,7 @@
-import SongbirdModels
 import AVFAudio
 import Foundation
+import SongbirdModels
+
 @testable import PlaybackEngine
 
 struct EngineTestResolver: StreamResolving {
@@ -131,7 +132,8 @@ final class EngineTestPCMSource: PCMSource, @unchecked Sendable {
         let count = min(AVAudioFramePosition(maxFrames), specification.frames - frame)
         guard count > 0 else { return nil }
         guard let buffer = AVAudioPCMBuffer(pcmFormat: processingFormat, frameCapacity: AVAudioFrameCount(count)),
-              let channels = buffer.floatChannelData else {
+            let channels = buffer.floatChannelData
+        else {
             throw EngineTestSourceError.allocation
         }
         buffer.frameLength = AVAudioFrameCount(count)

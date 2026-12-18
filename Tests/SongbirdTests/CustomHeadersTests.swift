@@ -3,9 +3,10 @@ import HTTPTypes
 import OpenAPIRuntime
 import Persistence
 import PlaybackEngine
-@testable import ServerKit
 import SongbirdModels
 import Testing
+
+@testable import ServerKit
 
 /// The listener's own headers for a server behind a protected address (Cloudflare Access service tokens and the
 /// like): what may be one, where they are kept, which requests carry them and where they must never go.
@@ -110,31 +111,38 @@ struct CustomHeadersConnectionTests {
 
     @Test func aConnectionWithoutCustomHeadersSendsWhatItAlwaysDid() {
         #expect(connection(headers: []).headers == ["Authorization": "test-authorization"])
-        #expect(connection(isAllstarr: true, headers: []).headers == [
-            "Authorization": "test-authorization", "X-Allstarr-Title-Markers": "none",
-        ])
+        #expect(
+            connection(isAllstarr: true, headers: []).headers == [
+                "Authorization": "test-authorization", "X-Allstarr-Title-Markers": "none",
+            ])
     }
 
     @Test func headersCarryTheListenersOwnBeneathTheAccounts() {
         let connection = connection()
-        #expect(connection.headers == [
-            "Authorization": "test-authorization", "CF-Access-Client-Id": "id", "CF-Access-Client-Secret": "secret-value",
-        ])
+        #expect(
+            connection.headers == [
+                "Authorization": "test-authorization", "CF-Access-Client-Id": "id",
+                "CF-Access-Client-Secret": "secret-value",
+            ])
         // Downloads read every library through a copy of the connection, which must stay behind the same address.
         #expect(connection.acrossMusicLibraries.headers == connection.headers)
     }
 
     @Test func songbirdsOwnHeadersAlwaysWin() {
         // A reserved name never gets as far as a connection, whatever its letter case.
-        #expect(connection(headers: [CustomHeader(name: "authorization", value: "theirs")]).headers == [
-            "Authorization": "test-authorization",
-        ])
+        #expect(
+            connection(headers: [CustomHeader(name: "authorization", value: "theirs")]).headers == [
+                "Authorization": "test-authorization"
+            ])
         // Songbird's other headers win over a custom one spelled another way.
-        let markers = connection(isAllstarr: true, headers: [CustomHeader(name: "x-allstarr-title-markers", value: "all")])
+        let markers = connection(
+            isAllstarr: true, headers: [CustomHeader(name: "x-allstarr-title-markers", value: "all")])
         #expect(markers.headers == ["Authorization": "test-authorization", "X-Allstarr-Title-Markers": "none"])
         // The merge itself keeps the account's header, should a list ever name it.
-        let merged = CustomHeaders([CustomHeader(name: "x-own", value: "theirs"), CustomHeader(name: "X-Proxy-Key", value: "key")])
-            .merged(under: ["X-Own": "ours"])
+        let merged = CustomHeaders([
+            CustomHeader(name: "x-own", value: "theirs"), CustomHeader(name: "X-Proxy-Key", value: "key"),
+        ])
+        .merged(under: ["X-Own": "ours"])
         #expect(merged == ["X-Own": "ours", "X-Proxy-Key": "key"])
     }
 
@@ -142,7 +150,10 @@ struct CustomHeadersConnectionTests {
         let connection = connection()
         let own = try #require(URL(string: "https://MUSIC.example:8443/allstarr/v1/playback/file?token=signed"))
         let other = try #require(URL(string: "https://cdn.example/file?token=signed"))
-        #expect(connection.customHeaderFields(for: own) == ["CF-Access-Client-Id": "id", "CF-Access-Client-Secret": "secret-value"])
+        #expect(
+            connection.customHeaderFields(for: own) == [
+                "CF-Access-Client-Id": "id", "CF-Access-Client-Secret": "secret-value",
+            ])
         #expect(connection.customHeaderFields(for: other).isEmpty)
         // Never the account's own header: the link's token stands in for it.
         #expect(connection.customHeaderFields(for: own)["Authorization"] == nil)
@@ -171,7 +182,8 @@ struct CustomHeadersConnectionTests {
 
     @Test func streamsCarryThem() async throws {
         let track = PlayableTrack(id: "song", title: "Song", artist: "Artist", container: "flac")
-        let source = try await JellyfinStreamResolver(connection: connection(), networkKind: { .wifi }).source(for: track)
+        let source = try await JellyfinStreamResolver(connection: connection(), networkKind: { .wifi }).source(
+            for: track)
         switch source {
         case .file(_, let headers, _), .transcode(_, let headers, _):
             #expect(headers["CF-Access-Client-Secret"] == "secret-value")
@@ -185,13 +197,15 @@ struct CustomHeadersConnectionTests {
             #expect(request.value(forHTTPHeaderField: "CF-Access-Client-Secret") == "secret-value")
             #expect(request.value(forHTTPHeaderField: "Authorization") == "test-authorization")
             let url = try #require(request.url)
-            let response = try #require(HTTPURLResponse(
-                url: url, statusCode: 200, httpVersion: nil, headerFields: ["Content-Type": "application/json"]
-            ))
+            let response = try #require(
+                HTTPURLResponse(
+                    url: url, statusCode: 200, httpVersion: nil, headerFields: ["Content-Type": "application/json"]
+                ))
             return (response, Data(#"{"heartAction":"addToLibrary"}"#.utf8))
         }
         defer { withExtendedLifetime(server) {} }
-        let client = AllstarrJSONClient(connection: connection(isAllstarr: true, baseURL: server.address), session: server.session)
+        let client = AllstarrJSONClient(
+            connection: connection(isAllstarr: true, baseURL: server.address), session: server.session)
         let preferences: AllstarrPreferences = try await client.get("allstarr/v1/me/preferences")
         #expect(preferences.heartAction == .addToLibrary)
     }
@@ -201,7 +215,10 @@ struct CustomHeadersConnectionTests {
         let server = ServerTestSession { request in
             await requests.record(request)
             let url = try #require(request.url)
-            return (try #require(HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)), Data("[]".utf8))
+            return (
+                try #require(HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)),
+                Data("[]".utf8)
+            )
         }
         defer { withExtendedLifetime(server) {} }
         let identity = ClientIdentity(version: "1", deviceName: "Tests", deviceId: "device")
@@ -226,7 +243,8 @@ struct CustomHeadersConnectionTests {
             let isAllowed = request.value(forHTTPHeaderField: "CF-Access-Client-Secret") == "secret-value"
             let isProbe = url.path(percentEncoded: false) == "/System/Info/Public"
             let status = !isAllowed ? 403 : isProbe ? 200 : 404
-            let response = try #require(HTTPURLResponse(url: url, statusCode: status, httpVersion: nil, headerFields: nil))
+            let response = try #require(
+                HTTPURLResponse(url: url, statusCode: status, httpVersion: nil, headerFields: nil))
             return (response, isAllowed && isProbe ? Data(#"{"Id":"server","ServerName":"Music"}"#.utf8) : Data())
         }
         defer { withExtendedLifetime(server) {} }
@@ -269,7 +287,8 @@ struct RedirectHeadersTests {
     }
 
     @Test(arguments: [
-        "https://cdn.example/file.flac", "https://music.example.evil.test/jellyfin", "https://sub.music.example/jellyfin",
+        "https://cdn.example/file.flac", "https://music.example.evil.test/jellyfin",
+        "https://sub.music.example/jellyfin",
         "https://example/jellyfin",
     ])
     func aRedirectToAnotherHostLeavesTheAccountsHeadersBehind(address: String) throws {
@@ -320,11 +339,14 @@ struct RedirectHeadersTests {
 
         var sameHost = original
         sameHost.url = try #require(URL(string: "https://music.example/web/Items"))
-        #expect(await delegate.urlSession(session, task: task, willPerformHTTPRedirection: response, newRequest: sameHost) == sameHost)
+        #expect(
+            await delegate.urlSession(session, task: task, willPerformHTTPRedirection: response, newRequest: sameHost)
+                == sameHost)
 
         var otherHost = original
         otherHost.url = try #require(URL(string: "https://other.example/Items"))
-        let proposed = await delegate.urlSession(session, task: task, willPerformHTTPRedirection: response, newRequest: otherHost)
+        let proposed = await delegate.urlSession(
+            session, task: task, willPerformHTTPRedirection: response, newRequest: otherHost)
         let followed = try #require(proposed)
         #expect(followed.url == otherHost.url)
         #expect(followed.value(forHTTPHeaderField: "Authorization") == nil)
@@ -344,13 +366,16 @@ struct AccountCustomHeadersTests {
         let fixture = try Fixture()
         defer { withExtendedLifetime(fixture.server) {} }
         let first = fixture.manager()
-        let account = try await first.addAccount(server: fixture.summary, result: fixture.result, customHeaders: Self.headers)
+        let account = try await first.addAccount(
+            server: fixture.summary, result: fixture.result, customHeaders: Self.headers)
 
         #expect(first.customHeaders(for: account.id) == Self.headers)
         #expect(first.currentConnection?.headers["CF-Access-Client-Secret"] == "secret-value")
         // Beside the token, under a key of their own, and never in the token itself.
         #expect(try fixture.tokens.token(for: account.id) == "test-token")
-        #expect(try StoredCustomHeaders.decode(fixture.tokens.token(for: StoredCustomHeaders.storageID(for: account.id))) == Self.headers)
+        #expect(
+            try StoredCustomHeaders.decode(fixture.tokens.token(for: StoredCustomHeaders.storageID(for: account.id)))
+                == Self.headers)
 
         // The next launch reads them back and asks the server with them.
         let before = await fixture.requests.values.count
@@ -389,7 +414,9 @@ struct AccountCustomHeadersTests {
         #expect(current.headers["CF-Access-Client-Id"] == "id")
         // Reads and prepared streams made without them are told apart from the ones made with them.
         #expect(current.credentialGeneration != previous.credentialGeneration)
-        #expect(try StoredCustomHeaders.decode(fixture.tokens.token(for: StoredCustomHeaders.storageID(for: account.id))) == Self.headers)
+        #expect(
+            try StoredCustomHeaders.decode(fixture.tokens.token(for: StoredCustomHeaders.storageID(for: account.id)))
+                == Self.headers)
 
         try await manager.setCustomHeaders(CustomHeaders(), for: account.id)
         #expect(manager.currentConnection?.customHeaders.isEmpty == true)
@@ -404,7 +431,8 @@ struct AccountCustomHeadersTests {
         let tokens = InMemoryTokenStore()
         let identity = ClientIdentity(version: "1", deviceName: "Tests", deviceId: "device")
         let summary: ServerSummary
-        let result = SignInResult(serverId: "server", userId: "listener", userName: "Listener", accessToken: "test-token")
+        let result = SignInResult(
+            serverId: "server", userId: "listener", userName: "Listener", accessToken: "test-token")
 
         init() throws {
             let requests = requests
@@ -412,9 +440,10 @@ struct AccountCustomHeadersTests {
                 await requests.record(request)
                 let url = try #require(request.url)
                 let isProbe = url.path(percentEncoded: false) == "/System/Info/Public"
-                let response = try #require(HTTPURLResponse(
-                    url: url, statusCode: isProbe ? 200 : 404, httpVersion: nil, headerFields: nil
-                ))
+                let response = try #require(
+                    HTTPURLResponse(
+                        url: url, statusCode: isProbe ? 200 : 404, httpVersion: nil, headerFields: nil
+                    ))
                 return (response, isProbe ? Data(#"{"Id":"server","ServerName":"Music"}"#.utf8) : Data())
             }
             database = try AppDatabase.makeInMemory()

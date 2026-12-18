@@ -1,5 +1,5 @@
-import SongbirdModels
 import Foundation
+import SongbirdModels
 
 /// One occurrence of a song in the queue, independent of other occurrences of that song.
 public struct QueueEntry: Identifiable, Hashable, Codable, Sendable {
@@ -103,7 +103,8 @@ public struct PlayQueue: Codable, Sendable, Equatable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case history, current, playingNext, continuePlaying, autoplay, context, isShuffled, repeatMode, isAutoplayOn, originalContext
+        case history, current, playingNext, continuePlaying, autoplay, context, isShuffled, repeatMode, isAutoplayOn,
+            originalContext
         case explicitDestinations
         case restartIndices = "restartOrder"
     }
@@ -133,14 +134,19 @@ public struct PlayQueue: Codable, Sendable, Equatable {
     /// Unchanged occurrences, nonadjacent jumps, and the end of the queue have no such transition.
     public func transition(to next: PlayQueue) -> Transition? {
         guard let nextID = next.current?.id, current?.id != nextID else { return nil }
-        for (section, entries) in [(Section.playingNext, playingNext), (.continuePlaying, continuePlaying), (.autoplay, autoplay)] {
+        for (section, entries) in [
+            (Section.playingNext, playingNext), (.continuePlaying, continuePlaying), (.autoplay, autoplay),
+        ] {
             if let first = entries.first {
                 if first.id == nextID { return .forward(entryID: first.id, section: section) }
                 break
             }
         }
         guard history.last?.id == nextID, let current else { return nil }
-        for (section, entries) in [(Section.playingNext, next.playingNext), (.continuePlaying, next.continuePlaying), (.autoplay, next.autoplay)] {
+        for (section, entries) in [
+            (Section.playingNext, next.playingNext), (.continuePlaying, next.continuePlaying),
+            (.autoplay, next.autoplay),
+        ] {
             if entries.first?.id == current.id { return .backward(entryID: current.id, section: section) }
         }
         return nil
@@ -582,8 +588,10 @@ public struct PlayQueue: Codable, Sendable, Equatable {
 
     private mutating func restoreContextOrder() {
         let previous = continuePlaying
-        let positions = Dictionary(uniqueKeysWithValues: originalContext.enumerated().map { ($0.element.id, $0.offset) })
-        let anchor = current.flatMap { positions[$0.id] }
+        let positions = Dictionary(
+            uniqueKeysWithValues: originalContext.enumerated().map { ($0.element.id, $0.offset) })
+        let anchor =
+            current.flatMap { positions[$0.id] }
             ?? history.reversed().compactMap { positions[$0.id] }.first
             ?? -1
         let remainingIDs = Set(continuePlaying.map(\.id))

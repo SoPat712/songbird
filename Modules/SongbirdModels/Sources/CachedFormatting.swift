@@ -67,7 +67,9 @@ public enum CachedFormatting {
     }
 
     // Formatting happens inside the lock: a formatter is shared, and isn't Sendable.
-    private static func withFormatter<Result: Sendable>(_ key: FormatterKey, _ body: (DateFormatter) -> Result) -> Result {
+    private static func withFormatter<Result: Sendable>(
+        _ key: FormatterKey, _ body: (DateFormatter) -> Result
+    ) -> Result {
         formatters.withLock { cache in
             if let formatter = cache[key] { return body(formatter) }
             let formatter = DateFormatter()

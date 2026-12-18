@@ -1,8 +1,9 @@
 import Foundation
 import Persistence
-@testable import ServerKit
 import SongbirdModels
 import Testing
+
+@testable import ServerKit
 
 /// A server whose certificate iOS doesn't trust, self-signed or signed by a private authority, is reached once the
 /// listener has trusted that one certificate for that one host: what is decided for each certificate a
@@ -12,11 +13,13 @@ struct ServerTrustDecisionTests {
     private static let other = String(repeating: "B2", count: 32)
 
     @Test func aHostWithoutAPinIsLeftToTheSystem() {
-        #expect(ServerTrust.verdict(pins: [], fingerprint: Self.other, systemTrusts: true)
-            == ServerTrust.Verdict(action: .performDefaultHandling, remembersCertificate: false))
+        #expect(
+            ServerTrust.verdict(pins: [], fingerprint: Self.other, systemTrusts: true)
+                == ServerTrust.Verdict(action: .performDefaultHandling, remembersCertificate: false))
         // iOS turns it away by itself; the certificate is kept so that the listener can be shown it.
-        #expect(ServerTrust.verdict(pins: [], fingerprint: Self.other, systemTrusts: false)
-            == ServerTrust.Verdict(action: .performDefaultHandling, remembersCertificate: true))
+        #expect(
+            ServerTrust.verdict(pins: [], fingerprint: Self.other, systemTrusts: false)
+                == ServerTrust.Verdict(action: .performDefaultHandling, remembersCertificate: true))
         // Nothing is ever accepted without a pin, readable certificate or not.
         #expect(ServerTrust.verdict(pins: [], fingerprint: nil, systemTrusts: false).action == .performDefaultHandling)
     }
@@ -35,13 +38,15 @@ struct ServerTrustDecisionTests {
     }
 
     @Test func aPinnedHostThatMovedToACertificateTheSystemTrustsIsLeftToTheSystem() {
-        #expect(ServerTrust.verdict(pins: [Self.pinned], fingerprint: Self.other, systemTrusts: true)
-            == ServerTrust.Verdict(action: .performDefaultHandling, remembersCertificate: false))
+        #expect(
+            ServerTrust.verdict(pins: [Self.pinned], fingerprint: Self.other, systemTrusts: true)
+                == ServerTrust.Verdict(action: .performDefaultHandling, remembersCertificate: false))
     }
 
     @Test func aPinnedHostPresentingAnotherUntrustedCertificateIsRefused() {
-        #expect(ServerTrust.verdict(pins: [Self.pinned], fingerprint: Self.other, systemTrusts: false)
-            == ServerTrust.Verdict(action: .cancel, remembersCertificate: true))
+        #expect(
+            ServerTrust.verdict(pins: [Self.pinned], fingerprint: Self.other, systemTrusts: false)
+                == ServerTrust.Verdict(action: .cancel, remembersCertificate: true))
         // A certificate that can't be read matches no pin.
         #expect(ServerTrust.verdict(pins: [Self.pinned], fingerprint: nil, systemTrusts: false).action == .cancel)
     }
@@ -163,7 +168,8 @@ struct ServerCertificateTests {
         // Stored data can never pin something that isn't a fingerprint, and a spelling with colons is tidied.
         let invalid = Data(#"{"fingerprint":"trust-everything","subject":""}"#.utf8)
         #expect(throws: DecodingError.self) { try JSONDecoder().decode(ServerCertificate.self, from: invalid) }
-        let spelled = Data(#"{"fingerprint":"\#(ServerCertificate(der: Data()).groupedFingerprint.lowercased())"}"#.utf8)
+        let spelled = Data(
+            #"{"fingerprint":"\#(ServerCertificate(der: Data()).groupedFingerprint.lowercased())"}"#.utf8)
         #expect(try JSONDecoder().decode(ServerCertificate.self, from: spelled).fingerprint == Self.emptyDigest)
     }
 }
@@ -390,17 +396,22 @@ struct AccountServerTrustTests {
             let body: String
             switch url.lastPathComponent {
             case "ping.view":
-                body = signed
+                body =
+                    signed
                     ? #"{"subsonic-response":{"status":"ok","version":"1.16.1","type":"navidrome","serverVersion":"0.54.4","openSubsonic":true}}"#
                     : #"{"subsonic-response":{"status":"failed","version":"1.16.1","type":"navidrome","serverVersion":"0.54.4","openSubsonic":true,"error":{"code":40,"message":"Wrong username or password"}}}"#
             case "getOpenSubsonicExtensions.view":
                 body = #"{"subsonic-response":{"status":"ok","version":"1.16.1","openSubsonicExtensions":[]}}"#
             default:
-                return (try #require(HTTPURLResponse(url: url, statusCode: 404, httpVersion: nil, headerFields: nil)), Data())
+                return (
+                    try #require(HTTPURLResponse(url: url, statusCode: 404, httpVersion: nil, headerFields: nil)),
+                    Data()
+                )
             }
-            let response = try #require(HTTPURLResponse(
-                url: url, statusCode: 200, httpVersion: nil, headerFields: ["Content-Type": "application/json"]
-            ))
+            let response = try #require(
+                HTTPURLResponse(
+                    url: url, statusCode: 200, httpVersion: nil, headerFields: ["Content-Type": "application/json"]
+                ))
             return (response, Data(body.utf8))
         }
         defer { withExtendedLifetime(server) {} }
@@ -412,7 +423,8 @@ struct AccountServerTrustTests {
             database: database, tokens: tokens, identity: identity,
             auth: JellyfinAuthClient(identity: identity, session: server.session),
             probe: ServerProbe(session: server.session), detector: AllstarrDetector(session: server.session),
-            subsonicTransport: SubsonicSessionTransport(session: server.session, securityPolicy: TransportSecurityPolicy()),
+            subsonicTransport: SubsonicSessionTransport(
+                session: server.session, securityPolicy: TransportSecurityPolicy()),
             serverTrust: trust
         )
         let host = try #require(ServerTrust.hostKey(for: server.address))
@@ -442,15 +454,17 @@ struct AccountServerTrustTests {
         let identity = ClientIdentity(version: "1", deviceName: "Tests", deviceId: "device")
         let summary: ServerSummary
         let host: String
-        let result = SignInResult(serverId: "server", userId: "listener", userName: "Listener", accessToken: "test-token")
+        let result = SignInResult(
+            serverId: "server", userId: "listener", userName: "Listener", accessToken: "test-token")
 
         init() throws {
             server = ServerTestSession { request in
                 let url = try #require(request.url)
                 let isProbe = url.path(percentEncoded: false) == "/System/Info/Public"
-                let response = try #require(HTTPURLResponse(
-                    url: url, statusCode: isProbe ? 200 : 404, httpVersion: nil, headerFields: nil
-                ))
+                let response = try #require(
+                    HTTPURLResponse(
+                        url: url, statusCode: isProbe ? 200 : 404, httpVersion: nil, headerFields: nil
+                    ))
                 return (response, isProbe ? Data(#"{"Id":"server","ServerName":"Music"}"#.utf8) : Data())
             }
             database = try AppDatabase.makeInMemory()

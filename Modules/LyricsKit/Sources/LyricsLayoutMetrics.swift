@@ -6,7 +6,8 @@ public enum LyricsLayoutMetrics {
     public static let maximumTextScale: CGFloat = 1.08
 
     /// The visible lyric column after removing its horizontal padding.
-    public static func columnWidth(viewportWidth: CGFloat, leadingPadding: CGFloat, trailingPadding: CGFloat) -> CGFloat {
+    public static func columnWidth(viewportWidth: CGFloat, leadingPadding: CGFloat, trailingPadding: CGFloat) -> CGFloat
+    {
         max(0, viewportWidth - leadingPadding - trailingPadding)
     }
 

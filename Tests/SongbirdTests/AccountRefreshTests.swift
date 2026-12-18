@@ -1,7 +1,7 @@
-import SongbirdModels
 import Foundation
 import Persistence
 import ServerKit
+import SongbirdModels
 import Testing
 
 struct AllstarrDetectorTests {
@@ -458,9 +458,10 @@ private func accountRefreshResponse(
     body: String = ""
 ) throws -> (HTTPURLResponse, Data) {
     let url = try #require(request.url)
-    let response = try #require(HTTPURLResponse(
-        url: url, statusCode: status, httpVersion: "HTTP/1.1", headerFields: ["Content-Type": "application/json"]
-    ))
+    let response = try #require(
+        HTTPURLResponse(
+            url: url, statusCode: status, httpVersion: "HTTP/1.1", headerFields: ["Content-Type": "application/json"]
+        ))
     return (response, Data(body.utf8))
 }
 

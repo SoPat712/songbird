@@ -1,6 +1,6 @@
-import SongbirdModels
 import DesignSystem
 import ServerKit
+import SongbirdModels
 import SwiftUI
 import UIKit
 
@@ -36,10 +36,13 @@ struct LibraryRequestsView: View {
             cancelling = []
             cancelError = nil
         }
-        .alert("Couldn't cancel", isPresented: Binding(
-            get: { cancelError != nil },
-            set: { if !$0 { cancelError = nil } }
-        )) {
+        .alert(
+            "Couldn't cancel",
+            isPresented: Binding(
+                get: { cancelError != nil },
+                set: { if !$0 { cancelError = nil } }
+            )
+        ) {
             Button("OK", role: .cancel) { cancelError = nil }
         } message: {
             Text(cancelError ?? "")
@@ -55,7 +58,8 @@ struct LibraryRequestsView: View {
             do {
                 try await store.cancelLibraryAddition(addition)
                 guard store.generation == generation,
-                      store.libraryState(for: addition.itemId)?.state == .notAdded else { return }
+                    store.libraryState(for: addition.itemId)?.state == .notAdded
+                else { return }
                 UIAccessibility.post(
                     notification: .announcement,
                     argument: String(localized: "Cancelled \(LibraryAdditionPresentation.title(addition)).")
@@ -67,7 +71,7 @@ struct LibraryRequestsView: View {
                     break
                 case .conflict?:
                     cancelError = String(localized: "Someone else started this addition")
-                case let .server(status, _, message?)? where status == 400 || status == 409:
+                case .server(let status, _, let message?)? where status == 400 || status == 409:
                     cancelError = message
                 default:
                     cancelError = String(localized: "Check your connection and try again.")
@@ -128,7 +132,9 @@ private struct LibraryRequestsContent: View {
                 }
             }
             if !done.isEmpty {
-                SettingsSection(title: String(localized: "Done", comment: "Library adds and requests that have finished.")) {
+                SettingsSection(
+                    title: String(localized: "Done", comment: "Library adds and requests that have finished.")
+                ) {
                     rows(done)
                 }
             }
@@ -188,10 +194,12 @@ private struct LibraryRequestsContent: View {
         SettingsCard {
             VStack(alignment: .leading, spacing: 4) {
                 SettingsRowText(text: String(localized: "Nothing added or requested yet"))
-                Text("Add a streaming song or album to your library from its menu, or request it, and it shows up here.")
-                    .font(.subheadline)
-                    .foregroundStyle(.white.opacity(0.6))
-                    .fixedSize(horizontal: false, vertical: true)
+                Text(
+                    "Add a streaming song or album to your library from its menu, or request it, and it shows up here."
+                )
+                .font(.subheadline)
+                .foregroundStyle(.white.opacity(0.6))
+                .fixedSize(horizontal: false, vertical: true)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 14)
@@ -210,7 +218,8 @@ private struct LibraryRequestRow: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        let layout = dynamicTypeSize.isAccessibilitySize
+        let layout =
+            dynamicTypeSize.isAccessibilitySize
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
             : AnyLayout(HStackLayout(spacing: 12))
         layout {
@@ -260,7 +269,8 @@ private struct LibraryRequestRow: View {
     private var status: String {
         let title = LibraryAdditionPresentation.rowStatus(addition)
         guard addition.state == .declined || addition.state == .needsLook,
-              let reason = addition.reason?.trimmingCharacters(in: .whitespacesAndNewlines), !reason.isEmpty else { return title }
+            let reason = addition.reason?.trimmingCharacters(in: .whitespacesAndNewlines), !reason.isEmpty
+        else { return title }
         return "\(title) · \(reason)"
     }
 
@@ -298,7 +308,9 @@ private struct LibraryRequestRow: View {
                 AllstarrLibraryAddition(
                     id: "a2", kind: .addition, itemId: "ext-paper-moons", unit: .album, state: .needsLook,
                     title: "Paper Moons", artist: "Juno Reyes",
-                    songs: [.init(itemId: "ext-paper-1", state: .needsLook), .init(itemId: "ext-paper-2", state: .added)]
+                    songs: [
+                        .init(itemId: "ext-paper-1", state: .needsLook), .init(itemId: "ext-paper-2", state: .added),
+                    ]
                 ),
                 AllstarrLibraryAddition(
                     id: "r2", kind: .request, itemId: "ext-quiet-hours", unit: .song, state: .declined,

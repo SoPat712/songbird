@@ -1,16 +1,17 @@
 import AudioToolbox
 import Foundation
-@testable import PlaybackEngine
 import Testing
+
+@testable import PlaybackEngine
 
 struct PlaybackErrorCategoryTests {
     @Test func sessionAndOutputErrorsAreRecoverable() {
         let errors: [any Error] = [
-            NSError(domain: "AVAudioSessionErrorDomain", code: 0x21696E74),
-            NSError(domain: NSOSStatusErrorDomain, code: 0x21707269),
-            NSError(domain: NSOSStatusErrorDomain, code: 0x73697269),
-            NSError(domain: NSOSStatusErrorDomain, code: 0x21706C61),
-            NSError(domain: NSOSStatusErrorDomain, code: 0x696E6163),
+            NSError(domain: "AVAudioSessionErrorDomain", code: 0x2169_6E74),
+            NSError(domain: NSOSStatusErrorDomain, code: 0x2170_7269),
+            NSError(domain: NSOSStatusErrorDomain, code: 0x7369_7269),
+            NSError(domain: NSOSStatusErrorDomain, code: 0x2170_6C61),
+            NSError(domain: NSOSStatusErrorDomain, code: 0x696E_6163),
             NSError(domain: NSOSStatusErrorDomain, code: Int(kAudioUnitErr_Uninitialized)),
             NSError(domain: NSOSStatusErrorDomain, code: Int(kAudioUnitErr_CannotDoInCurrentContext)),
             NSError(domain: NSOSStatusErrorDomain, code: Int(kAudioUnitErr_RenderTimeout)),
@@ -44,7 +45,7 @@ struct PlaybackErrorCategoryTests {
     }
 
     @Test func anUnderlyingSessionErrorKeepsItsCategory() {
-        let underlying = NSError(domain: NSOSStatusErrorDomain, code: 0x21696E74)
+        let underlying = NSError(domain: NSOSStatusErrorDomain, code: 0x2169_6E74)
         let wrapper = NSError(domain: "Playback", code: 1, userInfo: [NSUnderlyingErrorKey: underlying])
         #expect(playbackErrorCategory(for: wrapper) == .audioSystem)
     }

@@ -72,7 +72,10 @@ public enum LyricsParser {
         public var words: [RichWord]
 
         /// Creates a line from a rich lyrics response.
-        public init(startMs: Int64? = nil, endMs: Int64? = nil, text: String, part: LyricLine.Part = .lead, singer: String? = nil, words: [RichWord] = []) {
+        public init(
+            startMs: Int64? = nil, endMs: Int64? = nil, text: String, part: LyricLine.Part = .lead,
+            singer: String? = nil, words: [RichWord] = []
+        ) {
             self.startMs = startMs
             self.endMs = endMs
             self.text = text
@@ -92,14 +95,20 @@ public enum LyricsParser {
             let cues = line.cues.sorted { ($0.position ?? Int.max) < ($1.position ?? Int.max) }
             let words = cues.enumerated().compactMap { cueIndex, cue -> PendingWord? in
                 guard let position = cue.position, let start = cue.startTicks,
-                      position >= 0, position < line.text.utf16.count else { return nil }
-                let nextPosition = cues.dropFirst(cueIndex + 1).compactMap(\.position).first { $0 > position && $0 <= line.text.utf16.count }
+                    position >= 0, position < line.text.utf16.count
+                else { return nil }
+                let nextPosition = cues.dropFirst(cueIndex + 1).compactMap(\.position).first {
+                    $0 > position && $0 <= line.text.utf16.count
+                }
                 let endPosition = cue.endPosition ?? nextPosition ?? line.text.utf16.count
                 guard endPosition > position, endPosition <= line.text.utf16.count,
-                      let range = Range(NSRange(location: position, length: endPosition - position), in: line.text) else { return nil }
+                    let range = Range(NSRange(location: position, length: endPosition - position), in: line.text)
+                else { return nil }
                 let text = String(line.text[range])
                 guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
-                return PendingWord(start: max(0, seconds(ticks: start) + offset), end: cue.endTicks.map { max(0, seconds(ticks: $0) + offset) }, text: text)
+                return PendingWord(
+                    start: max(0, seconds(ticks: start) + offset),
+                    end: cue.endTicks.map { max(0, seconds(ticks: $0) + offset) }, text: text)
             }
             return PendingLine(
                 order: index,
@@ -119,9 +128,13 @@ public enum LyricsParser {
     /// Maps rich millisecond timestamps and infers missing ends independently for each vocal part.
     public static func rich(lines: [RichLine], timing: Lyrics.Timing, sourceName: String? = nil) -> Lyrics {
         let parsed = lines.enumerated().map { index, line in
-            let words = timing == .word ? line.words.map {
-                PendingWord(start: max(0, Double($0.startMs) / 1_000), end: $0.endMs.map { max(0, Double($0) / 1_000) }, text: $0.text)
-            } : []
+            let words =
+                timing == .word
+                ? line.words.map {
+                    PendingWord(
+                        start: max(0, Double($0.startMs) / 1_000), end: $0.endMs.map { max(0, Double($0) / 1_000) },
+                        text: $0.text)
+                } : []
             return PendingLine(
                 order: index,
                 start: timing == .plain ? nil : line.startMs.map { max(0, Double($0) / 1_000) } ?? words.first?.start,
@@ -156,7 +169,9 @@ public enum LyricsParser {
     }
 
     private static func finish(_ pending: [PendingLine], sourceName: String?) -> Lyrics {
-        let sorted = pending.filter { $0.start != nil || !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }.sorted {
+        let sorted = pending.filter {
+            $0.start != nil || !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        }.sorted {
             let left = $0.start ?? .infinity
             let right = $1.start ?? .infinity
             return left == right ? $0.order < $1.order : left < right
@@ -166,7 +181,8 @@ public enum LyricsParser {
             let next = line.start.flatMap { start in
                 let following = sorted.dropFirst(index + 1)
                 let samePart = following.first { $0.part == line.part && ($0.start ?? -.infinity) > start }?.start
-                return samePart ?? (line.part == .background ? following.first { ($0.start ?? -.infinity) > start }?.start : nil)
+                return samePart
+                    ?? (line.part == .background ? following.first { ($0.start ?? -.infinity) > start }?.start : nil)
             }
             let end = line.end ?? next
             let words = line.words.sorted { $0.start < $1.start }
@@ -179,11 +195,14 @@ public enum LyricsParser {
                 singer: line.singer,
                 words: words.enumerated().map { wordIndex, word in
                     let nextStart = words.dropFirst(wordIndex + 1).first?.start
-                    return LyricWord(start: word.start, end: max(word.start, word.end ?? nextStart ?? end ?? word.start), text: word.text)
+                    return LyricWord(
+                        start: word.start, end: max(word.start, word.end ?? nextStart ?? end ?? word.start),
+                        text: word.text)
                 }
             )
         }
-        let timing: Lyrics.Timing = lines.contains { !$0.words.isEmpty } ? .word : (lines.contains { $0.start != nil } ? .line : .plain)
+        let timing: Lyrics.Timing =
+            lines.contains { !$0.words.isEmpty } ? .word : (lines.contains { $0.start != nil } ? .line : .plain)
         return Lyrics(timing: timing, lines: lines, sourceName: sourceName)
     }
 
@@ -194,7 +213,9 @@ public enum LyricsParser {
         for raw in rawLines {
             let value = raw.trimmingCharacters(in: .whitespaces)
             if value.lowercased().hasPrefix("[offset:"), let close = value.firstIndex(of: "]"),
-               let milliseconds = Double(value[value.index(value.startIndex, offsetBy: 8)..<close]), milliseconds.isFinite {
+                let milliseconds = Double(value[value.index(value.startIndex, offsetBy: 8)..<close]),
+                milliseconds.isFinite
+            {
                 offset = baseOffset + milliseconds / 1_000
             }
         }
@@ -203,7 +224,8 @@ public enum LyricsParser {
             var content = raw[...]
             var starts: [TimeInterval] = []
             while content.first == "[", let close = content.firstIndex(of: "]"),
-                  let time = timestamp(content[content.index(after: content.startIndex)..<close]) {
+                let time = timestamp(content[content.index(after: content.startIndex)..<close])
+            {
                 starts.append(time)
                 content = content[content.index(after: close)...]
             }
@@ -216,15 +238,18 @@ public enum LyricsParser {
             let enhanced = enhancedWords(content)
             for start in starts {
                 let shift = start - (starts.first ?? start) + offset
-                parsed.append(PendingLine(
-                    order: parsed.count,
-                    start: max(0, start + offset),
-                    end: enhanced.end.map { max(0, $0 + shift) },
-                    text: enhanced.text,
-                    words: enhanced.words.map { word in
-                        PendingWord(start: max(0, word.start + shift), end: word.end.map { max(0, $0 + shift) }, text: word.text)
-                    }
-                ))
+                parsed.append(
+                    PendingLine(
+                        order: parsed.count,
+                        start: max(0, start + offset),
+                        end: enhanced.end.map { max(0, $0 + shift) },
+                        text: enhanced.text,
+                        words: enhanced.words.map { word in
+                            PendingWord(
+                                start: max(0, word.start + shift), end: word.end.map { max(0, $0 + shift) },
+                                text: word.text)
+                        }
+                    ))
             }
         }
         return finish(parsed, sourceName: sourceName)
@@ -233,11 +258,13 @@ public enum LyricsParser {
     private static func timestamp(_ value: Substring) -> TimeInterval? {
         let parts = value.split(separator: ":", omittingEmptySubsequences: false)
         guard parts.count == 2, let minutes = Int(parts[0]), minutes >= 0,
-              let seconds = Double(parts[1]), seconds.isFinite, seconds >= 0, seconds < 60 else { return nil }
+            let seconds = Double(parts[1]), seconds.isFinite, seconds >= 0, seconds < 60
+        else { return nil }
         return Double(minutes) * 60 + seconds
     }
 
-    private static func enhancedWords(_ content: Substring) -> (text: String, words: [PendingWord], end: TimeInterval?) {
+    private static func enhancedWords(_ content: Substring) -> (text: String, words: [PendingWord], end: TimeInterval?)
+    {
         var text = ""
         var words: [PendingWord] = []
         var segment = ""
@@ -245,7 +272,8 @@ public enum LyricsParser {
         var cursor = content.startIndex
         while cursor < content.endIndex {
             if content[cursor] == "<", let close = content[cursor...].firstIndex(of: ">"),
-               let time = timestamp(content[content.index(after: cursor)..<close]) {
+                let time = timestamp(content[content.index(after: cursor)..<close])
+            {
                 if let start, !segment.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                     words.append(PendingWord(start: start, end: time, text: segment))
                 }

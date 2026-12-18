@@ -1,7 +1,8 @@
 import Foundation
 import SongbirdModels
-@testable import ServerKit
 import Testing
+
+@testable import ServerKit
 
 struct AllstarrArtistPageTests {
     private let connection = JellyfinConnection(
@@ -12,16 +13,16 @@ struct AllstarrArtistPageTests {
 
     @Test func thePageSplitsSinglesAndFeaturesFromAlbumsAndOpensEachByItsPageID() throws {
         let body = #"""
-        {"artist":{"id":"art_1","name":"Example Act"},"page":{
-          "bio":"<p>An example act &amp; band.</p><p>Second line.</p>",
-          "albums":[{"id":"alb_1","title":"First Album","artists":[{"id":"art_1","name":"Example Act"}],"year":2021,"isExternal":false,"artwork":null,"libraryId":"lib-album-1"}],
-          "eps":[{"id":"alb_2","title":"Small EP","artists":[{"id":"art_1","name":"Example Act"}],"year":2022,"isExternal":true,"artwork":{"url":"/allstarr/v1/covers/x"},"aliases":["ext-deezer-album-2"]}],
-          "singles":[{"id":"alb_3","title":"New Single","artists":[],"year":2024,"isExternal":true,"artwork":null,"aliases":["ext-deezer-album-3"]},
-                     {"broken":true}],
-          "appearsOn":[{"id":"alb_4","title":"A Soundtrack","artists":[{"id":"art_9","name":"Someone Else"}],"year":2020,"isExternal":false,"artwork":null,"libraryId":"lib-album-4"}],
-          "similar":[{"id":"art_5","name":"Another Act","isExternal":true,"artwork":null,"aliases":["ext-deezer-artist-5"]}],
-          "complete":false}}
-        """#
+            {"artist":{"id":"art_1","name":"Example Act"},"page":{
+              "bio":"<p>An example act &amp; band.</p><p>Second line.</p>",
+              "albums":[{"id":"alb_1","title":"First Album","artists":[{"id":"art_1","name":"Example Act"}],"year":2021,"isExternal":false,"artwork":null,"libraryId":"lib-album-1"}],
+              "eps":[{"id":"alb_2","title":"Small EP","artists":[{"id":"art_1","name":"Example Act"}],"year":2022,"isExternal":true,"artwork":{"url":"/allstarr/v1/covers/x"},"aliases":["ext-deezer-album-2"]}],
+              "singles":[{"id":"alb_3","title":"New Single","artists":[],"year":2024,"isExternal":true,"artwork":null,"aliases":["ext-deezer-album-3"]},
+                         {"broken":true}],
+              "appearsOn":[{"id":"alb_4","title":"A Soundtrack","artists":[{"id":"art_9","name":"Someone Else"}],"year":2020,"isExternal":false,"artwork":null,"libraryId":"lib-album-4"}],
+              "similar":[{"id":"art_5","name":"Another Act","isExternal":true,"artwork":null,"aliases":["ext-deezer-artist-5"]}],
+              "complete":false}}
+            """#
         let page = try #require(try AllstarrService.artistPage(from: Data(body.utf8), connection: connection))
         #expect(page.albums.map(\.id) == ["lib-album-1"])
         // EPs and singles together, newest first; a row that can't be read is left out.
@@ -34,7 +35,9 @@ struct AllstarrArtistPageTests {
     }
 
     @Test func aPageTheServerLeavesOutIsNoPage() throws {
-        #expect(try AllstarrService.artistPage(from: Data(#"{"artist":{"id":"art_1","name":"A"}}"#.utf8), connection: connection) == nil)
+        #expect(
+            try AllstarrService.artistPage(
+                from: Data(#"{"artist":{"id":"art_1","name":"A"}}"#.utf8), connection: connection) == nil)
     }
 
     @Test(arguments: [

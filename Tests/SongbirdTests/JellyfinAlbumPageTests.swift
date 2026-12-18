@@ -1,10 +1,11 @@
-import SongbirdModels
 import Foundation
 import HTTPTypes
 import OpenAPIRuntime
-@testable import ServerKit
+import SongbirdModels
 import Synchronization
 import Testing
+
+@testable import ServerKit
 
 @Suite(.serialized)
 struct JellyfinAlbumPageTests {
@@ -48,15 +49,20 @@ struct JellyfinAlbumPageTests {
 
     /// With allstarr, Similar Items carry each album's source and service mark.
     @Test func similarItemsFromAllstarrBecomeBadgedPicks() async throws {
-        let library = JellyfinLibrary(connection: connection(), transport: AlbumPageTestTransport(sendsAllstarrPicks: true))
+        let library = JellyfinLibrary(
+            connection: connection(), transport: AlbumPageTestTransport(sendsAllstarrPicks: true))
         let picks = try await library.similarAlbumPicks(to: "talk")
         #expect(picks.map(\.id) == ["free-spirit", "ext-deezer-album-7"])
         #expect(picks.map(\.source) == ["library", "deezer"])
         #expect(picks.map(\.isExternal) == [false, true])
         #expect(picks.map { $0.provider?.name } == ["Jellyfin", "Deezer"])
         // Icon paths stay under the listener's mount, here /jellyfin.
-        #expect(picks.last?.provider?.iconURL?.absoluteString == "https://music.example/jellyfin/allstarr/v1/providers/deezer/icon")
-        #expect(picks.last?.provider?.glyphURL?.absoluteString == "https://music.example/jellyfin/allstarr/v1/providers/deezer/icon?variant=glyph")
+        #expect(
+            picks.last?.provider?.iconURL?.absoluteString
+                == "https://music.example/jellyfin/allstarr/v1/providers/deezer/icon")
+        #expect(
+            picks.last?.provider?.glyphURL?.absoluteString
+                == "https://music.example/jellyfin/allstarr/v1/providers/deezer/icon?variant=glyph")
         #expect(picks.last?.artistId == "ext-deezer-artist-9")
         #expect(picks.first?.album.songCount == 17)
     }
@@ -102,16 +108,17 @@ private actor AlbumPageTestTransport: ClientTransport {
             json = #"{"Items":[\#(items.joined(separator: ","))],"TotalRecordCount":\#(items.count)}"#
         case "GetSimilarItems" where sendsAllstarrPicks:
             json = #"""
-            {"AllstarrBasedOn":"Talk","Items":[
-            {"Id":"free-spirit","Name":"Free Spirit","Type":"MusicAlbum","ChildCount":17,"AllstarrSource":"library",
-             "AllstarrProvider":{"id":"jellyfin","name":"Jellyfin","iconUrl":"/allstarr/v1/providers/jellyfin/icon","glyphUrl":"/allstarr/v1/providers/jellyfin/icon?variant=glyph"}},
-            {"Id":"ext-deezer-album-7","Name":"Service Album","Type":"MusicAlbum","ChildCount":12,"AllstarrSource":"deezer",
-             "AlbumArtists":[{"Name":"Someone","Id":"ext-deezer-artist-9"}],
-             "AllstarrProvider":{"id":"deezer","name":"Deezer","iconUrl":"/allstarr/v1/providers/deezer/icon","glyphUrl":"/allstarr/v1/providers/deezer/icon?variant=glyph"}},
-            {"Id":"talk","Name":"Talk","Type":"MusicAlbum"}]}
-            """#
+                {"AllstarrBasedOn":"Talk","Items":[
+                {"Id":"free-spirit","Name":"Free Spirit","Type":"MusicAlbum","ChildCount":17,"AllstarrSource":"library",
+                 "AllstarrProvider":{"id":"jellyfin","name":"Jellyfin","iconUrl":"/allstarr/v1/providers/jellyfin/icon","glyphUrl":"/allstarr/v1/providers/jellyfin/icon?variant=glyph"}},
+                {"Id":"ext-deezer-album-7","Name":"Service Album","Type":"MusicAlbum","ChildCount":12,"AllstarrSource":"deezer",
+                 "AlbumArtists":[{"Name":"Someone","Id":"ext-deezer-artist-9"}],
+                 "AllstarrProvider":{"id":"deezer","name":"Deezer","iconUrl":"/allstarr/v1/providers/deezer/icon","glyphUrl":"/allstarr/v1/providers/deezer/icon?variant=glyph"}},
+                {"Id":"talk","Name":"Talk","Type":"MusicAlbum"}]}
+                """#
         case "GetSimilarItems":
-            json = #"{"Items":[{"Id":"free-spirit","Name":"Free Spirit","Type":"MusicAlbum","ChildCount":17},{"Id":"song","Name":"Song","Type":"Audio"},{"Id":"talk","Name":"Talk","Type":"MusicAlbum"}]}"#
+            json =
+                #"{"Items":[{"Id":"free-spirit","Name":"Free Spirit","Type":"MusicAlbum","ChildCount":17},{"Id":"song","Name":"Song","Type":"Audio"},{"Id":"talk","Name":"Talk","Type":"MusicAlbum"}]}"#
         default:
             let entries = [("road", "Road trip"), ("late", "Late night"), ("gym", "Gym")].map { id, name in
                 #"{"Id":"\#(id)","Name":"\#(name)","Type":"Playlist","ChildCount":\#(playlists[id]?.count ?? 0)}"#

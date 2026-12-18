@@ -1,6 +1,6 @@
-import SongbirdModels
 import Player
 import ServerKit
+import SongbirdModels
 import SwiftUI
 
 /// Asks allstarr where the queue's songs come from as soon as the queue changes, so Up next opens with its

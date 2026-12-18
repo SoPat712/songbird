@@ -13,7 +13,9 @@ struct MainTabActions: View {
             PlayOnButton(color: .primary, showsDeviceName: false)
                 .frame(minWidth: 44, minHeight: 44)
 
-            Button { showsSupport = true } label: {
+            Button {
+                showsSupport = true
+            } label: {
                 Image(systemName: "cup.and.saucer")
                     .font(.body)
                     .frame(width: 44, height: 44)
@@ -42,7 +44,7 @@ struct MainTabActions: View {
         .sheet(isPresented: $showsSupport) {
             SupportSongbirdSheet()
                 #if DEBUG
-                .onAppear { UITestRouteSession.shared.loaded("support") }
+            .onAppear { UITestRouteSession.shared.loaded("support") }
                 #endif
         }
         #if DEBUG
@@ -50,4 +52,3 @@ struct MainTabActions: View {
         #endif
     }
 }
-

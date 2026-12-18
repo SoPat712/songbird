@@ -1,14 +1,15 @@
-import SongbirdModels
 import CryptoKit
 import Foundation
+import ServerKit
+import SongbirdModels
+import SubsonicAPI
+import Synchronization
+import Testing
+
 @testable import Casting
 @testable import Persistence
 @testable import PlaybackEngine
 @testable import Player
-import ServerKit
-import SubsonicAPI
-import Synchronization
-import Testing
 
 @Suite(.patientLimit)
 struct NativePlayerBackendTests {
@@ -60,10 +61,11 @@ struct NativePlayerBackendTests {
         let server = ServerTestSession { request in
             requests.withLock { $0.append(request) }
             let url = try #require(request.url)
-            let response = try #require(HTTPURLResponse(
-                url: url, statusCode: 200, httpVersion: nil,
-                headerFields: ["Content-Type": "audio/mpeg", "Content-Length": String(audio.count)]
-            ))
+            let response = try #require(
+                HTTPURLResponse(
+                    url: url, statusCode: 200, httpVersion: nil,
+                    headerFields: ["Content-Type": "audio/mpeg", "Content-Length": String(audio.count)]
+                ))
             return (response, audio)
         }
         defer { withExtendedLifetime(server) {} }
@@ -251,7 +253,8 @@ struct NativePlayerBackendTests {
             try await queue.enqueue(record("progress", position: 90, after: 95), musicConnection: connection)
         }
         // Paused for a while on the way: the stop's own time minus its position would be five minutes late.
-        try await queue.enqueue(record("stopped", position: 180, after: stopOnly ? 180 : 480), musicConnection: connection)
+        try await queue.enqueue(
+            record("stopped", position: 180, after: stopOnly ? 180 : 480), musicConnection: connection)
         #expect(await transport.requests.isEmpty)
 
         await queue.setOnline(true)
@@ -263,7 +266,9 @@ struct NativePlayerBackendTests {
         let scrobbles = requests.filter { $0.url?.lastPathComponent == "scrobble.view" }
         #expect(scrobbles.map { nativePlaybackQuery($0.url)["submission"] } == ["true"])
         #expect(scrobbles.map { nativePlaybackQuery($0.url)["id"] } == [song.id])
-        #expect(scrobbles.map { nativePlaybackQuery($0.url)["time"] } == [String(Int64(began.timeIntervalSince1970 * 1000))])
+        #expect(
+            scrobbles.map { nativePlaybackQuery($0.url)["time"] } == [String(Int64(began.timeIntervalSince1970 * 1000))]
+        )
         #expect(!requests.contains { $0.url?.lastPathComponent == "reportPlayback.view" })
     }
 
@@ -353,21 +358,26 @@ private actor NativePlaybackHTTPTransport: HTTPTransport {
         let body: String
         switch url.deletingPathExtension().lastPathComponent {
         case "ping":
-            body = #"{"subsonic-response":{"status":"ok","version":"1.16.1","type":"Navidrome","serverVersion":"0.55.0","openSubsonic":true}}"#
+            body =
+                #"{"subsonic-response":{"status":"ok","version":"1.16.1","type":"Navidrome","serverVersion":"0.55.0","openSubsonic":true}}"#
         case "getOpenSubsonicExtensions":
-            body = #"{"subsonic-response":{"status":"ok","version":"1.16.1","openSubsonicExtensions":[{"name":"playbackReport","versions":[1]}]}}"#
+            body =
+                #"{"subsonic-response":{"status":"ok","version":"1.16.1","openSubsonicExtensions":[{"name":"playbackReport","versions":[1]}]}}"#
         case "getSong":
-            body = #"{"subsonic-response":{"status":"ok","version":"1.16.1","song":{"id":"seed","title":"Seed","artist":"Artist","artistId":"artist","album":"Album","albumId":"album","isDir":false,"duration":180,"suffix":"flac"}}}"#
+            body =
+                #"{"subsonic-response":{"status":"ok","version":"1.16.1","song":{"id":"seed","title":"Seed","artist":"Artist","artistId":"artist","album":"Album","albumId":"album","isDir":false,"duration":180,"suffix":"flac"}}}"#
         case "getSimilarSongs2":
-            body = #"{"subsonic-response":{"status":"ok","version":"1.16.1","similarSongs2":{"song":[{"id":"seed","title":"Seed","artistId":"artist","isDir":false},{"id":"similar","title":"Similar","artist":"Artist","artistId":"artist","isDir":false,"duration":180,"suffix":"flac"}]}}}"#
+            body =
+                #"{"subsonic-response":{"status":"ok","version":"1.16.1","similarSongs2":{"song":[{"id":"seed","title":"Seed","artistId":"artist","isDir":false},{"id":"similar","title":"Similar","artist":"Artist","artistId":"artist","isDir":false,"duration":180,"suffix":"flac"}]}}}"#
         case "scrobble", "reportPlayback":
             body = #"{"subsonic-response":{"status":"ok","version":"1.16.1"}}"#
         default:
             throw URLError(.unsupportedURL)
         }
-        let response = try #require(HTTPURLResponse(
-            url: url, statusCode: 200, httpVersion: nil, headerFields: ["Content-Type": "application/json"]
-        ))
+        let response = try #require(
+            HTTPURLResponse(
+                url: url, statusCode: 200, httpVersion: nil, headerFields: ["Content-Type": "application/json"]
+            ))
         return (Data(body.utf8), response)
     }
 }

@@ -1,7 +1,7 @@
-import SongbirdModels
 import DesignSystem
 import Player
 import ServerKit
+import SongbirdModels
 import SwiftUI
 import UIKit
 
@@ -44,17 +44,23 @@ struct DrivingModeView: View {
         }
         .onDisappear { restoreIdleTimer() }
         .onChange(of: scenePhase) {
-            if scenePhase == .active { UIApplication.shared.isIdleTimerDisabled = true }
-            else if let previousIdleTimerSetting { UIApplication.shared.isIdleTimerDisabled = previousIdleTimerSetting }
+            if scenePhase == .active {
+                UIApplication.shared.isIdleTimerDisabled = true
+            } else if let previousIdleTimerSetting {
+                UIApplication.shared.isIdleTimerDisabled = previousIdleTimerSetting
+            }
         }
         .onChange(of: accounts.currentAccountId) { shortcut = nil }
         .onChange(of: player.playbackFailure, initial: true) {
             playbackFailure = player.playbackFailure
         }
-        .alert("Playback", isPresented: Binding(
-            get: { playbackFailure != nil },
-            set: { if !$0 { playbackFailure = nil } }
-        )) {
+        .alert(
+            "Playback",
+            isPresented: Binding(
+                get: { playbackFailure != nil },
+                set: { if !$0 { playbackFailure = nil } }
+            )
+        ) {
             Button("OK", role: .cancel) { playbackFailure = nil }
         } message: {
             Text(playbackFailure?.message ?? "")
@@ -150,7 +156,8 @@ private struct DrivingModeContent: View {
     }
 
     private var header: some View {
-        let layout = dynamicTypeSize.isAccessibilitySize
+        let layout =
+            dynamicTypeSize.isAccessibilitySize
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
             : AnyLayout(HStackLayout(spacing: 12))
         return layout {
@@ -192,7 +199,8 @@ private struct DrivingModeContent: View {
     }
 
     private var trackHeader: some View {
-        let layout = dynamicTypeSize.isAccessibilitySize
+        let layout =
+            dynamicTypeSize.isAccessibilitySize
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 18))
             : AnyLayout(HStackLayout(spacing: 16))
         return layout {
@@ -229,7 +237,8 @@ private struct DrivingModeContent: View {
                 .clipShape(.rect(cornerRadius: SongbirdRadius.mark))
             }
             .frame(height: 8)
-            let layout = dynamicTypeSize.isAccessibilitySize
+            let layout =
+                dynamicTypeSize.isAccessibilitySize
                 ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
                 : AnyLayout(HStackLayout(spacing: 8))
             layout {
@@ -244,9 +253,13 @@ private struct DrivingModeContent: View {
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Playback progress")
-        .accessibilityValue(total > 0
-            ? String(localized: "\(NowPlayingTime.string(elapsed)) elapsed, \(NowPlayingTime.string(total - elapsed)) remaining")
-            : String(localized: "\(NowPlayingTime.string(elapsed)) elapsed, duration unavailable"))
+        .accessibilityValue(
+            total > 0
+                ? String(
+                    localized:
+                        "\(NowPlayingTime.string(elapsed)) elapsed, \(NowPlayingTime.string(total - elapsed)) remaining"
+                )
+                : String(localized: "\(NowPlayingTime.string(elapsed)) elapsed, duration unavailable"))
     }
 
     private var transport: some View {
@@ -308,7 +321,8 @@ private struct DrivingModeContent: View {
         .accessibilityLabel(isPlaying ? String(localized: "Pause") : String(localized: "Play"))
     }
 
-    private func transportButton(_ title: String, symbol: String, action: @escaping @MainActor () -> Void) -> some View {
+    private func transportButton(_ title: String, symbol: String, action: @escaping @MainActor () -> Void) -> some View
+    {
         Button {
             transportFeedback.toggle()
             action()
@@ -324,11 +338,14 @@ private struct DrivingModeContent: View {
     }
 
     private var shortcuts: some View {
-        let layout = dynamicTypeSize.isAccessibilitySize
+        let layout =
+            dynamicTypeSize.isAccessibilitySize
             ? AnyLayout(VStackLayout(spacing: 12))
             : AnyLayout(HStackLayout(spacing: 12))
         return layout {
-            shortcutButton(String(localized: "Favorites", comment: "Shortcut to favorite songs."), symbol: "star.fill", destination: .saved)
+            shortcutButton(
+                String(localized: "Favorites", comment: "Shortcut to favorite songs."), symbol: "star.fill",
+                destination: .saved)
             if accounts?.musicFeatures.music.mixes != false {
                 shortcutButton(String(localized: "Mixes"), symbol: "sparkle", destination: .mixes)
             }
@@ -337,7 +354,9 @@ private struct DrivingModeContent: View {
     }
 
     private func shortcutButton(_ title: String, symbol: String, destination: DrivingShortcut) -> some View {
-        Button { openShortcut(destination) } label: {
+        Button {
+            openShortcut(destination)
+        } label: {
             VStack(spacing: 10) {
                 Image(systemName: symbol)
                     .font(.system(size: 32))

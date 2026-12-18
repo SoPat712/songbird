@@ -5,7 +5,8 @@ import Synchronization
 
 /// Browses a Subsonic library and maps its native records into the app's music models.
 public struct SubsonicLibrary: MusicLibraryBrowsing, MusicLibrarySearching, MusicLibraryFavorites,
-    MusicLibraryPlaylists, MusicLibraryHome, MusicLibraryLyrics {
+    MusicLibraryPlaylists, MusicLibraryHome, MusicLibraryLyrics
+{
     let connection: SubsonicConnection
     var client: SwiftSonicClient { connection.client }
     var writingClient: SwiftSonicClient { connection.writingClient }
@@ -56,7 +57,8 @@ public struct SubsonicLibrary: MusicLibraryBrowsing, MusicLibrarySearching, Musi
         case .song:
             let song = try await client.getSong(id: id)
             _ = libraryTrack(song)
-            let artist = song.albumArtists?.first.map(artistSummary)
+            let artist =
+                song.albumArtists?.first.map(artistSummary)
                 ?? song.artistId.map { ArtistSummary(id: $0, name: song.displayAlbumArtist ?? song.artist ?? "") }
             return MusicLibraryItem(id: id, isFavorite: song.starred != nil, albumArtist: artist)
         case .album:
@@ -91,7 +93,8 @@ public struct SubsonicLibrary: MusicLibraryBrowsing, MusicLibrarySearching, Musi
 
     func libraryTrack(_ song: Song, album: AlbumID3? = nil) -> LibraryTrack {
         state.remember(song)
-        let artist = Self.nonempty(song.displayArtist) ?? Self.nonempty(song.artist)
+        let artist =
+            Self.nonempty(song.displayArtist) ?? Self.nonempty(song.artist)
             ?? Self.nonempty(song.artists?.map(\.name).joined(separator: ", ")) ?? album?.artist ?? ""
         let coverID = Self.nonempty(song.coverArt) ?? album?.coverArt
         let explicit: Bool?
@@ -170,7 +173,8 @@ public struct SubsonicLibrary: MusicLibraryBrowsing, MusicLibrarySearching, Musi
     /// peaks of exactly one; taken as measured, Song details read "0.0 dB gain" for a song nobody measured.
     static func replayGain(_ song: Song) -> ReplayGain? {
         guard let value = song.replayGain else { return nil }
-        let isUntagged = (value.trackGain ?? 0) == 0 && (value.albumGain ?? 0) == 0
+        let isUntagged =
+            (value.trackGain ?? 0) == 0 && (value.albumGain ?? 0) == 0
             && (value.trackPeak ?? 1) == 1 && (value.albumPeak ?? 1) == 1
         return isUntagged ? nil : value
     }

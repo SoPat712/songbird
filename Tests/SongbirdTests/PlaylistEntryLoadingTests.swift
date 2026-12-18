@@ -1,9 +1,9 @@
-import SongbirdModels
 import Foundation
 import HTTPTypes
 import JellyfinAPI
 import OpenAPIRuntime
 import ServerKit
+import SongbirdModels
 import Testing
 
 struct PlaylistEntryLoadingTests {
@@ -44,9 +44,11 @@ struct PlaylistEntryLoadingTests {
     @Test func presentationGetsUpdatedDateFromTheSameMetadataRequest() async throws {
         let transport = PlaylistPageTransport { _, operation in
             if operation == "GetItem" {
-                return #"{"Id":"playlist","Name":"Favorites","Type":"Playlist","ChildCount":2,"CanDelete":true,"DateCreated":"2026-01-01T12:00:00Z","DateLastMediaAdded":"2026-10-01T12:00:00Z"}"#
+                return
+                    #"{"Id":"playlist","Name":"Favorites","Type":"Playlist","ChildCount":2,"CanDelete":true,"DateCreated":"2026-01-01T12:00:00Z","DateLastMediaAdded":"2026-10-01T12:00:00Z"}"#
             }
-            return #"{"Items":[{"Id":"song","PlaylistItemId":"entry","Name":"Song","DateCreated":"2026-09-01T12:00:00Z"}],"TotalRecordCount":2}"#
+            return
+                #"{"Items":[{"Id":"song","PlaylistItemId":"entry","Name":"Song","DateCreated":"2026-09-01T12:00:00Z"}],"TotalRecordCount":2}"#
         }
         let presentation = try await makeLibrary(transport).playlistPresentation(id: "playlist")
         #expect(presentation.detail.summary.name == "Favorites")
@@ -54,7 +56,8 @@ struct PlaylistEntryLoadingTests {
         #expect(presentation.detail.summary.songCount == 2)
         #expect(presentation.detail.entries.map(\.id) == ["entry"])
         #expect(presentation.updatedDate == ISO8601DateFormatter().date(from: "2026-10-01T12:00:00Z"))
-        #expect(presentation.page.dateAddedByEntryID["entry"] == ISO8601DateFormatter().date(from: "2026-09-01T12:00:00Z"))
+        #expect(
+            presentation.page.dateAddedByEntryID["entry"] == ISO8601DateFormatter().date(from: "2026-09-01T12:00:00Z"))
         let requests = await transport.requests
         #expect(requests.count == 2)
         #expect(requests.filter { $0.operationID == "GetItem" }.count == 1)
@@ -64,9 +67,11 @@ struct PlaylistEntryLoadingTests {
     @Test func overlappingPagesAdvanceByRawCountAndKeepExistingOccurrences() async throws {
         let transport = PlaylistPageTransport { request, _ in
             if try playlistPageQuery(request)["startIndex"] == ["0"] {
-                return #"{"Items":[{"Id":"repeat","PlaylistItemId":"first","Name":"Original"},{"Id":"other","PlaylistItemId":"second"}],"TotalRecordCount":4}"#
+                return
+                    #"{"Items":[{"Id":"repeat","PlaylistItemId":"first","Name":"Original"},{"Id":"other","PlaylistItemId":"second"}],"TotalRecordCount":4}"#
             }
-            return #"{"Items":[{"Id":"other","PlaylistItemId":"second"},{"Id":"repeat","PlaylistItemId":"third"}],"TotalRecordCount":4}"#
+            return
+                #"{"Items":[{"Id":"other","PlaylistItemId":"second"},{"Id":"repeat","PlaylistItemId":"third"}],"TotalRecordCount":4}"#
         }
         let library = makeLibrary(transport)
         let first = try await library.playlistEntryPage(id: "playlist", startIndex: 0, limit: 2)
@@ -150,10 +155,11 @@ struct PlaylistEntryLoadingTests {
     }
 
     private func makeLibrary(_ transport: PlaylistPageTransport) -> JellyfinLibrary {
-        JellyfinLibrary(connection: JellyfinConnection(
-            baseURL: URL(string: "https://music.example")!, authorization: "test-token",
-            deviceId: "device", userId: "user", isAllstarr: false
-        ), transport: transport)
+        JellyfinLibrary(
+            connection: JellyfinConnection(
+                baseURL: URL(string: "https://music.example")!, authorization: "test-token",
+                deviceId: "device", userId: "user", isAllstarr: false
+            ), transport: transport)
     }
 }
 
@@ -188,7 +194,9 @@ private actor PlaylistPageTransport: ClientTransport {
         self.response = response
     }
 
-    func send(_ request: HTTPRequest, body: HTTPBody?, baseURL: URL, operationID: String) async throws -> (HTTPResponse, HTTPBody?) {
+    func send(
+        _ request: HTTPRequest, body: HTTPBody?, baseURL: URL, operationID: String
+    ) async throws -> (HTTPResponse, HTTPBody?) {
         requests.append(RecordedRequest(request: request, operationID: operationID))
         var reply = HTTPResponse(status: .ok)
         reply.headerFields[.contentType] = "application/json"

@@ -1,4 +1,3 @@
-import SongbirdModels
 import AppIntents
 import CryptoKit
 import Foundation
@@ -7,6 +6,7 @@ import Observation
 import PlaybackEngine
 import Player
 import ServerKit
+import SongbirdModels
 import UniformTypeIdentifiers
 import WidgetKit
 
@@ -69,7 +69,8 @@ final class WidgetSnapshotWriter {
                 if changed.contains(WidgetSnapshot.nowPlayingKind) {
                     ControlCenter.shared.reloadControls(ofKind: WidgetSnapshot.controlKind)
                 }
-                if changed.contains(WidgetSnapshot.playlistsKind) || changed.contains(WidgetSnapshot.recentlyPlayedKind) {
+                if changed.contains(WidgetSnapshot.playlistsKind) || changed.contains(WidgetSnapshot.recentlyPlayedKind)
+                {
                     SongbirdShortcuts.updateAppShortcutParameters()
                 }
                 self.cacheArtwork()
@@ -155,9 +156,10 @@ final class WidgetSnapshotWriter {
                 guard self.revision == version, !Task.isCancelled else { return }
                 if let saved, saved.accountID == accountID {
                     var seen: Set<String> = []
-                    self.recent = Array((self.recent + saved.recentlyPlayed).filter {
-                        seen.insert("\($0.kind.rawValue):\($0.id)").inserted
-                    }.prefix(8))
+                    self.recent = Array(
+                        (self.recent + saved.recentlyPlayed).filter {
+                            seen.insert("\($0.kind.rawValue):\($0.id)").inserted
+                        }.prefix(8))
                 }
                 self.isRestoring = false
                 self.update()
@@ -196,10 +198,12 @@ final class WidgetSnapshotWriter {
         }
         let isPlaying = player.status == .playing
         if isPlaying || playbackAnchor?.id != track.id || playbackAnchor?.progress != player.position
-            || playbackAnchor?.isPlaying != isPlaying || playbackAnchor?.duration != (player.duration ?? track.duration) {
-            playbackAnchor = .init(id: track.id, title: track.title, artist: track.artist,
-                                   albumID: track.albumId, isPlaying: isPlaying,
-                                   progress: player.position, duration: player.duration ?? track.duration)
+            || playbackAnchor?.isPlaying != isPlaying || playbackAnchor?.duration != (player.duration ?? track.duration)
+        {
+            playbackAnchor = .init(
+                id: track.id, title: track.title, artist: track.artist,
+                albumID: track.albumId, isPlaying: isPlaying,
+                progress: player.position, duration: player.duration ?? track.duration)
         }
         playbackAnchor?.title = track.title
         playbackAnchor?.artist = track.artist
@@ -233,9 +237,10 @@ final class WidgetSnapshotWriter {
                 let detail = try await connection.musicLibrary.playlist(id: id, entryLimit: 200)
                 guard let self, !Task.isCancelled, self.revision == version, self.heroPlaylistID == id else { return }
                 var seen: Set<URL> = []
-                self.playlistArtwork[id] = Array(detail.entries.compactMap(\.song.track.artworkURL).filter {
-                    seen.insert($0).inserted
-                }.prefix(4))
+                self.playlistArtwork[id] = Array(
+                    detail.entries.compactMap(\.song.track.artworkURL).filter {
+                        seen.insert($0).inserted
+                    }.prefix(4))
                 self.update()
             } catch {
                 // The playlist's own cover remains available when its songs cannot be loaded.
@@ -246,17 +251,24 @@ final class WidgetSnapshotWriter {
     private func recordPlayback() {
         guard sourceID != nil, let track = player.currentTrack else { return }
         if lastTrackID != track.id, let id = track.albumId {
-            prepend(WidgetSnapshot.Item(id: id, title: track.album ?? track.title,
-                                        subtitle: track.artist, kind: .album,
-                                        artworkFile: imageFile(track.artworkURL)))
+            prepend(
+                WidgetSnapshot.Item(
+                    id: id, title: track.album ?? track.title,
+                    subtitle: track.artist, kind: .album,
+                    artworkFile: imageFile(track.artworkURL)))
         }
         let context = player.queue.context
         if context?.kind == .playlist, let id = context?.id,
-           lastContextID != id, let title = context?.title {
+            lastContextID != id, let title = context?.title
+        {
             let playlist = pins.playlists.first { $0.id == id }
-            prepend(WidgetSnapshot.Item(id: id, title: title,
-                                        subtitle: playlist.map { String(AttributedString(localized: "^[\($0.songCount) song](inflect: true)").characters) } ?? String(localized: "Playlist"),
-                                        kind: .playlist, artworkFile: imageFile(playlist?.artworkURL ?? track.artworkURL)))
+            prepend(
+                WidgetSnapshot.Item(
+                    id: id, title: title,
+                    subtitle: playlist.map {
+                        String(AttributedString(localized: "^[\($0.songCount) song](inflect: true)").characters)
+                    } ?? String(localized: "Playlist"),
+                    kind: .playlist, artworkFile: imageFile(playlist?.artworkURL ?? track.artworkURL)))
         }
         lastTrackID = track.id
         lastContextID = context?.id
@@ -273,7 +285,9 @@ final class WidgetSnapshotWriter {
         do {
             // What Home loaded moments ago is what the server would say again.
             let sections: (jumpBackIn: [JumpBackInItem], recentlyPlayed: [RecentPlay])
-            if let shown = HomeFirstLoad.shared.recentShelves(accountID: sourceID, address: sourceURL, within: .seconds(60)) {
+            if let shown = HomeFirstLoad.shared.recentShelves(
+                accountID: sourceID, address: sourceURL, within: .seconds(60))
+            {
                 sections = shown
             } else {
                 sections = try await connection.musicLibrary.widgetRecentSections()
@@ -283,19 +297,27 @@ final class WidgetSnapshotWriter {
             for item in sections.jumpBackIn {
                 switch item {
                 case .album(let album, _):
-                    items.append(.init(id: album.id, title: album.title, subtitle: album.artist,
-                                       kind: .album, artworkFile: imageFile(album.artworkURL)))
+                    items.append(
+                        .init(
+                            id: album.id, title: album.title, subtitle: album.artist,
+                            kind: .album, artworkFile: imageFile(album.artworkURL)))
                 case .playlist(let playlist, _):
-                    items.append(.init(id: playlist.id, title: playlist.name, subtitle: String(AttributedString(localized: "^[\(playlist.songCount) song](inflect: true)").characters),
-                                       kind: .playlist, artworkFile: imageFile(playlist.artworkURL)))
+                    items.append(
+                        .init(
+                            id: playlist.id, title: playlist.name,
+                            subtitle: String(
+                                AttributedString(localized: "^[\(playlist.songCount) song](inflect: true)").characters),
+                            kind: .playlist, artworkFile: imageFile(playlist.artworkURL)))
                 case .artist: break
                 }
             }
             for play in sections.recentlyPlayed {
                 let track = play.song.track
                 guard let id = track.albumId else { continue }
-                items.append(.init(id: id, title: track.album ?? track.title, subtitle: track.artist,
-                                   kind: .album, artworkFile: imageFile(track.artworkURL)))
+                items.append(
+                    .init(
+                        id: id, title: track.album ?? track.title, subtitle: track.artist,
+                        kind: .album, artworkFile: imageFile(track.artworkURL)))
             }
             var seen: Set<String> = []
             recent = Array((items + recent).filter { seen.insert("\($0.kind.rawValue):\($0.id)").inserted }.prefix(8))
@@ -315,19 +337,25 @@ final class WidgetSnapshotWriter {
 
     private func snapshot() -> WidgetSnapshot {
         guard let sourceID, sourceID == accounts.currentAccountId,
-              !accounts.pendingSignOuts.contains(sourceID) else { return WidgetSnapshot() }
+            !accounts.pendingSignOuts.contains(sourceID)
+        else { return WidgetSnapshot() }
         let now = Date.now
         var playing = playbackAnchor
         playing?.artworkFile = imageFile(player.currentTrack?.artworkURL)
         let playlists = pins.playlists.prefix(6).map { playlist in
-            WidgetSnapshot.Item(id: playlist.id, title: playlist.name, subtitle: String(AttributedString(localized: "^[\(playlist.songCount) song](inflect: true)").characters),
-                                kind: .playlist, artworkFile: imageFile(playlist.artworkURL),
-                                artworkFiles: (playlistArtwork[playlist.id] ?? []).compactMap { imageFile($0) })
+            WidgetSnapshot.Item(
+                id: playlist.id, title: playlist.name,
+                subtitle: String(
+                    AttributedString(localized: "^[\(playlist.songCount) song](inflect: true)").characters),
+                kind: .playlist, artworkFile: imageFile(playlist.artworkURL),
+                artworkFiles: (playlistArtwork[playlist.id] ?? []).compactMap { imageFile($0) })
         }
-        let snapshot = WidgetSnapshot(updatedAt: now, accountID: sourceID, nowPlaying: playing,
-                                      recentlyPlayed: recent, pinnedPlaylists: playlists)
-        let files = Set(recent.compactMap(\.artworkFile) + playlists.compactMap(\.artworkFile)
-                        + playlists.flatMap(\.artworkFiles) + [playing?.artworkFile].compactMap { $0 })
+        let snapshot = WidgetSnapshot(
+            updatedAt: now, accountID: sourceID, nowPlaying: playing,
+            recentlyPlayed: recent, pinnedPlaylists: playlists)
+        let files = Set(
+            recent.compactMap(\.artworkFile) + playlists.compactMap(\.artworkFile)
+                + playlists.flatMap(\.artworkFiles) + [playing?.artworkFile].compactMap { $0 })
         artwork = artwork.filter { files.contains($0.key) }
         return snapshot
     }
@@ -350,7 +378,8 @@ private actor WidgetSnapshotStore {
     private var revision = 0
     private var previous: WidgetSnapshot?
     private var failures: [String: Date] = [:]
-    private let container = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: WidgetSnapshot.appGroupID)
+    private let container = FileManager.default.containerURL(
+        forSecurityApplicationGroupIdentifier: WidgetSnapshot.appGroupID)
 
     func setRevision(_ value: Int) { revision = max(revision, value) }
 
@@ -370,7 +399,10 @@ private actor WidgetSnapshotStore {
         revision = version
         var snapshot = draft
         func existing(_ file: String?) -> String? {
-            file.flatMap { FileManager.default.fileExists(atPath: container.appendingPathComponent($0).path(percentEncoded: false)) ? $0 : nil }
+            file.flatMap {
+                FileManager.default.fileExists(atPath: container.appendingPathComponent($0).path(percentEncoded: false))
+                    ? $0 : nil
+            }
         }
         let nowPlayingArtwork = existing(snapshot.nowPlaying?.artworkFile)
         snapshot.nowPlaying?.artworkFile = nowPlayingArtwork
@@ -388,15 +420,23 @@ private actor WidgetSnapshotStore {
         do {
             let data = try JSONEncoder().encode(snapshot)
             try saveHistory(snapshot, container: container)
-            try data.write(to: container.appendingPathComponent(WidgetSnapshot.snapshotFileName), options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+            try data.write(
+                to: container.appendingPathComponent(WidgetSnapshot.snapshotFileName),
+                options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
             var changed: Set<String> = []
-            if previous == nil || previous?.nowPlaying != snapshot.nowPlaying || previous?.accountID != snapshot.accountID {
+            if previous == nil || previous?.nowPlaying != snapshot.nowPlaying
+                || previous?.accountID != snapshot.accountID
+            {
                 changed.insert(WidgetSnapshot.nowPlayingKind)
             }
-            if previous == nil || previous?.recentlyPlayed != snapshot.recentlyPlayed || previous?.accountID != snapshot.accountID {
+            if previous == nil || previous?.recentlyPlayed != snapshot.recentlyPlayed
+                || previous?.accountID != snapshot.accountID
+            {
                 changed.insert(WidgetSnapshot.recentlyPlayedKind)
             }
-            if previous == nil || previous?.pinnedPlaylists != snapshot.pinnedPlaylists || previous?.accountID != snapshot.accountID {
+            if previous == nil || previous?.pinnedPlaylists != snapshot.pinnedPlaylists
+                || previous?.accountID != snapshot.accountID
+            {
                 changed.insert(WidgetSnapshot.playlistsKind)
             }
             previous = snapshot
@@ -411,7 +451,8 @@ private actor WidgetSnapshotStore {
         let destination = container.appendingPathComponent(WidgetSnapshot.snapshotFileName)
         let empty = WidgetSnapshot()
         do {
-            try JSONEncoder().encode(empty).write(to: destination, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+            try JSONEncoder().encode(empty).write(
+                to: destination, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
         } catch {
             try removeFile(at: destination)
         }
@@ -445,8 +486,10 @@ private actor WidgetSnapshotStore {
     private func saveHistory(_ snapshot: WidgetSnapshot, container: URL) throws {
         guard let accountID = snapshot.accountID else { return }
         let destination = historyURL(accountID: accountID, container: container)
-        try FileManager.default.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try JSONEncoder().encode(snapshot).write(to: destination, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+        try FileManager.default.createDirectory(
+            at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try JSONEncoder().encode(snapshot).write(
+            to: destination, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
     }
 
     func cache(_ images: [String: URL], connection: JellyfinConnection, revision version: Int) async -> Bool {
@@ -456,9 +499,11 @@ private actor WidgetSnapshotStore {
             guard !Task.isCancelled, revision == version else { return changed }
             let destination = container.appendingPathComponent(file)
             guard !FileManager.default.fileExists(atPath: destination.path(percentEncoded: false)),
-                  failures[file].map({ Date.now.timeIntervalSince($0) >= 300 }) ?? true else { continue }
+                failures[file].map({ Date.now.timeIntervalSince($0) >= 300 }) ?? true
+            else { continue }
             guard url.scheme == connection.baseURL.scheme, url.host == connection.baseURL.host,
-                  url.port == connection.baseURL.port else { continue }
+                url.port == connection.baseURL.port
+            else { continue }
             do {
                 var request = URLRequest(url: url, timeoutInterval: 15)
                 for (name, value) in connection.headers { request.setValue(value, forHTTPHeaderField: name) }
@@ -467,9 +512,12 @@ private actor WidgetSnapshotStore {
                 try Task.checkCancellation()
                 guard revision == version else { return changed }
                 guard let response = response as? HTTPURLResponse, (200..<300).contains(response.statusCode),
-                      let jpeg = Self.jpeg(data) else { throw URLError(.cannotDecodeContentData) }
-                try FileManager.default.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
-                try jpeg.write(to: destination, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+                    let jpeg = Self.jpeg(data)
+                else { throw URLError(.cannotDecodeContentData) }
+                try FileManager.default.createDirectory(
+                    at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try jpeg.write(
+                    to: destination, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
                 failures[file] = nil
                 changed = true
             } catch {
@@ -481,33 +529,47 @@ private actor WidgetSnapshotStore {
     }
 
     private static func jpeg(_ data: Data) -> Data? {
-        guard let source = CGImageSourceCreateWithData(data as CFData, [kCGImageSourceShouldCache: false] as CFDictionary),
-              let image = CGImageSourceCreateThumbnailAtIndex(source, 0, [
-                kCGImageSourceCreateThumbnailFromImageAlways: true,
-                kCGImageSourceCreateThumbnailWithTransform: true,
-                kCGImageSourceThumbnailMaxPixelSize: 300,
-                kCGImageSourceShouldCacheImmediately: true,
-              ] as CFDictionary) else { return nil }
+        guard
+            let source = CGImageSourceCreateWithData(
+                data as CFData, [kCGImageSourceShouldCache: false] as CFDictionary),
+            let image = CGImageSourceCreateThumbnailAtIndex(
+                source, 0,
+                [
+                    kCGImageSourceCreateThumbnailFromImageAlways: true,
+                    kCGImageSourceCreateThumbnailWithTransform: true,
+                    kCGImageSourceThumbnailMaxPixelSize: 300,
+                    kCGImageSourceShouldCacheImmediately: true,
+                ] as CFDictionary)
+        else { return nil }
         let result = NSMutableData()
-        guard let destination = CGImageDestinationCreateWithData(result, UTType.jpeg.identifier as CFString, 1, nil) else { return nil }
-        CGImageDestinationAddImage(destination, image, [kCGImageDestinationLossyCompressionQuality: 0.8] as CFDictionary)
+        guard let destination = CGImageDestinationCreateWithData(result, UTType.jpeg.identifier as CFString, 1, nil)
+        else { return nil }
+        CGImageDestinationAddImage(
+            destination, image, [kCGImageDestinationLossyCompressionQuality: 0.8] as CFDictionary)
         return CGImageDestinationFinalize(destination) ? result as Data : nil
     }
 
     private func removeOldArtwork(container: URL) {
         let directory = container.appendingPathComponent("widget-artwork")
-        guard let files = try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: [.contentModificationDateKey]) else { return }
-        let histories = (try? FileManager.default.contentsOfDirectory(
-            at: container.appendingPathComponent("widget-history", isDirectory: true), includingPropertiesForKeys: nil
-        )) ?? []
+        guard
+            let files = try? FileManager.default.contentsOfDirectory(
+                at: directory, includingPropertiesForKeys: [.contentModificationDateKey])
+        else { return }
+        let histories =
+            (try? FileManager.default.contentsOfDirectory(
+                at: container.appendingPathComponent("widget-history", isDirectory: true),
+                includingPropertiesForKeys: nil
+            )) ?? []
         let snapshots = histories.compactMap { read(at: $0) } + [previous].compactMap { $0 }
-        let referenced = Set(snapshots.flatMap {
-            $0.recentlyPlayed.compactMap(\.artworkFile) + $0.pinnedPlaylists.compactMap(\.artworkFile)
-                + $0.pinnedPlaylists.flatMap(\.artworkFiles) + [$0.nowPlaying?.artworkFile].compactMap { $0 }
-        })
+        let referenced = Set(
+            snapshots.flatMap {
+                $0.recentlyPlayed.compactMap(\.artworkFile) + $0.pinnedPlaylists.compactMap(\.artworkFile)
+                    + $0.pinnedPlaylists.flatMap(\.artworkFiles) + [$0.nowPlaying?.artworkFile].compactMap { $0 }
+            })
         for file in files where !referenced.contains("widget-artwork/\(file.lastPathComponent)") {
             if let date = try? file.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate,
-               Date.now.timeIntervalSince(date) > 86_400 {
+                Date.now.timeIntervalSince(date) > 86_400
+            {
                 try? FileManager.default.removeItem(at: file)
             }
         }

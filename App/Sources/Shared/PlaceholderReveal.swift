@@ -63,7 +63,10 @@ struct PlaceholderReveal<Content: View, Placeholder: View>: View {
                     .fixedSize(horizontal: false, vertical: true)
                     // Once content arrives the page takes its height, and the fading placeholder overhangs it.
                     .frame(height: stage == .revealing ? 0 : nil, alignment: .top)
-                    .environment(\.placeholderReveal, PlaceholderRevealContext(stage: stage, isPlaceholder: true, reduceMotion: reduceMotion))
+                    .environment(
+                        \.placeholderReveal,
+                        PlaceholderRevealContext(stage: stage, isPlaceholder: true, reduceMotion: reduceMotion)
+                    )
                     .allowsHitTesting(false)
                     .accessibilityHidden(stage != .waiting)
                     .transition(.opacity)
@@ -71,7 +74,9 @@ struct PlaceholderReveal<Content: View, Placeholder: View>: View {
             VStack(alignment: alignment, spacing: spacing) { content }
                 .frame(maxWidth: .infinity, alignment: frameAlignment)
                 // A settled reveal steps aside, so a placeholder drawn from real rows still fades as one.
-                .environment(\.placeholderReveal, stage == .settled ? inherited : PlaceholderRevealContext(stage: stage, reduceMotion: reduceMotion))
+                .environment(
+                    \.placeholderReveal,
+                    stage == .settled ? inherited : PlaceholderRevealContext(stage: stage, reduceMotion: reduceMotion))
         }
         .modifier(PlaceholderRevealTracking(isPlaceholder: isPlaceholder, stage: $stage, animatesLayout: true))
     }
@@ -121,7 +126,11 @@ private struct PlaceholderRevealBackdrop<Placeholder: View>: ViewModifier {
             if reveal.stage != .settled, let placeholder {
                 placeholder
                     .modifier(PlaceholderRevealSlot(slot: slot))
-                    .environment(\.placeholderReveal, PlaceholderRevealContext(stage: reveal.stage, isPlaceholder: true, reduceMotion: reveal.reduceMotion))
+                    .environment(
+                        \.placeholderReveal,
+                        PlaceholderRevealContext(
+                            stage: reveal.stage, isPlaceholder: true, reduceMotion: reveal.reduceMotion)
+                    )
                     .allowsHitTesting(false)
                     .accessibilityHidden(true)
             }
@@ -142,7 +151,10 @@ private struct PlaceholderRevealRows: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .environment(\.placeholderReveal, stage == .settled ? inherited : PlaceholderRevealContext(stage: stage, reduceMotion: reduceMotion))
+            .environment(
+                \.placeholderReveal,
+                stage == .settled ? inherited : PlaceholderRevealContext(stage: stage, reduceMotion: reduceMotion)
+            )
             .modifier(PlaceholderRevealTracking(isPlaceholder: isPlaceholder, stage: $stage, animatesLayout: false))
     }
 }
@@ -160,7 +172,8 @@ private struct PlaceholderRevealTracking: ViewModifier {
             .onChange(of: isPlaceholder) {
                 let timing = PlaceholderRevealTiming.standard
                 if isPlaceholder, stage != .waiting { placeholderSince = .now }
-                let next = timing.stage(after: stage, isPlaceholder: isPlaceholder, shownFor: Date.now.timeIntervalSince(placeholderSince))
+                let next = timing.stage(
+                    after: stage, isPlaceholder: isPlaceholder, shownFor: Date.now.timeIntervalSince(placeholderSince))
                 guard next != stage else { return }
                 // A cached swap stays instant; otherwise the page eases to its new height.
                 let animates = animatesLayout && !reduceMotion && next != .settled
@@ -168,7 +181,8 @@ private struct PlaceholderRevealTracking: ViewModifier {
             }
             .task(id: stage) {
                 guard stage == .revealing else { return }
-                try? await Task.sleep(for: .seconds(PlaceholderRevealTiming.standard.settleDelay(reduceMotion: reduceMotion)))
+                try? await Task.sleep(
+                    for: .seconds(PlaceholderRevealTiming.standard.settleDelay(reduceMotion: reduceMotion)))
                 guard !Task.isCancelled else { return }
                 stage = .settled
             }

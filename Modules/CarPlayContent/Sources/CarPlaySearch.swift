@@ -1,5 +1,5 @@
-import SongbirdModels
 import Foundation
+import SongbirdModels
 
 /// One list of a recent search's results on the car screen.
 public struct CarPlaySearchSection: Equatable, Sendable {
@@ -35,7 +35,9 @@ public enum CarPlaySearch {
             case .playlist: break
             }
         }
-        let lists: [(CarPlaySearchSection.Kind, [SearchHit])] = [(.songs, songs), (.albums, albums), (.artists, artists)]
+        let lists: [(CarPlaySearchSection.Kind, [SearchHit])] = [
+            (.songs, songs), (.albums, albums), (.artists, artists),
+        ]
         let counts = CarPlayPaging.fit(
             lists.map(\.1.count), maximumItemCount: maximumItemCount, maximumSectionCount: maximumSectionCount
         )

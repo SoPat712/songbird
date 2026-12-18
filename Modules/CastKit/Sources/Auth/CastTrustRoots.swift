@@ -6,7 +6,8 @@ public enum CastTrustRoots {
     public static let device: [Data] = [cast, eureka]
 
     /// The Cast CRL Root CA, used only to authenticate CRL signers.
-    public static let crl: Data = decode("""
+    public static let crl: Data = decode(
+        """
         MIIDzjCCAragAwIBAgICAJkwDQYJKoZIhvcNAQELBQAweTELMAkGA1UEBhMCVVMx
         EzARBgNVBAgMCkNhbGlmb3JuaWExFjAUBgNVBAcMDU1vdW50YWluIFZpZXcxEzAR
         BgNVBAoMCkdvb2dsZSBJbmMxDTALBgNVBAsMBENhc3QxGTAXBgNVBAMMEENhc3Qg
@@ -30,7 +31,8 @@ public enum CastTrustRoots {
         pbNMHqyTijVMTdpXIiQdOva9
         """)
 
-    private static let cast: Data = decode("""
+    private static let cast: Data = decode(
+        """
         MIIDxTCCAq2gAwIBAgIBAjANBgkqhkiG9w0BAQUFADB1MQswCQYDVQQGEwJVUzET
         MBEGA1UECAwKQ2FsaWZvcm5pYTEWMBQGA1UEBwwNTW91bnRhaW4gVmlldzETMBEG
         A1UECgwKR29vZ2xlIEluYzENMAsGA1UECwwEQ2FzdDEVMBMGA1UEAwwMQ2FzdCBS
@@ -54,7 +56,8 @@ public enum CastTrustRoots {
         SqKkRhx1LB9N
         """)
 
-    private static let eureka: Data = decode("""
+    private static let eureka: Data = decode(
+        """
         MIIDwzCCAqugAwIBAgIBATANBgkqhkiG9w0BAQUFADB8MQswCQYDVQQGEwJVUzET
         MBEGA1UECAwKQ2FsaWZvcm5pYTEWMBQGA1UEBwwNTW91bnRhaW4gVmlldzETMBEG
         A1UECgwKR29vZ2xlIEluYzESMBAGA1UECwwJR29vZ2xlIFRWMRcwFQYDVQQDDA5F

@@ -79,7 +79,8 @@ struct UserImageTests {
             #expect(operationID == "GetPublicUsers")
             #expect(request.path == "/Users/Public")
             #expect(request.headerFields[.authorization] == identity.authorizationHeader(token: nil))
-            return #"[{"Id":"user-1","PrimaryImageTag":"first-profile"},{"Id":"user-2","PrimaryImageTag":"second-profile"},{"Id":"user-3"},{"Id":"user-4","PrimaryImageTag":""}]"#
+            return
+                #"[{"Id":"user-1","PrimaryImageTag":"first-profile"},{"Id":"user-2","PrimaryImageTag":"second-profile"},{"Id":"user-3"},{"Id":"user-4","PrimaryImageTag":""}]"#
         }
         let tags = try await images.publicTags(transport: transport)
         #expect(tags == ["user-1": "first-profile", "user-2": "second-profile"])

@@ -1,11 +1,12 @@
-import SongbirdModels
 import Foundation
 import HTTPTypes
 import Observation
 import OpenAPIRuntime
-@testable import ServerKit
+import SongbirdModels
 import Synchronization
 import Testing
+
+@testable import ServerKit
 
 struct AllstarrLibraryActionTests {
     private let direct = AllstarrCapabilities.LibraryAdditions(canAddDirectly: true, requiresApproval: false)
@@ -22,8 +23,12 @@ struct AllstarrLibraryActionTests {
         // With the feature on but no rule sent, it's a request; the server decides either way.
         #expect(AllstarrLibraryState.action(for: nil, rules: nil) == .request)
 
-        #expect(AllstarrLibraryState.action(for: AllstarrLibraryState(state: .notAdded, allowed: .request), rules: direct) == .request)
-        #expect(AllstarrLibraryState.action(for: AllstarrLibraryState(state: .notAdded, allowed: .add), rules: approval) == .add)
+        #expect(
+            AllstarrLibraryState.action(for: AllstarrLibraryState(state: .notAdded, allowed: .request), rules: direct)
+                == .request)
+        #expect(
+            AllstarrLibraryState.action(for: AllstarrLibraryState(state: .notAdded, allowed: .add), rules: approval)
+                == .add)
         let refused = AllstarrLibraryState(state: .notAdded, allowed: .notAllowed, reason: "noSource")
         #expect(AllstarrLibraryState.action(for: refused, rules: direct) == nil)
     }
@@ -57,7 +62,8 @@ struct AllstarrLibraryAdditionsDecodingTests {
             "adding": .adding, "waitingForApproval": .requested, "needsLook": .needsLook,
             "done": .added, "declined": .declined, "cancelled": .notAdded,
         ]
-        let json = #"{"id":"entry","itemId":"ext-allstarr-song-canonical","unit":"album","state":"\#(rawState)","reason":"Reviewer's note"}"#
+        let json =
+            #"{"id":"entry","itemId":"ext-allstarr-song-canonical","unit":"album","state":"\#(rawState)","reason":"Reviewer's note"}"#
         let additions = try AllstarrLibraryAdditions.additions(from: Data("[\(json)]".utf8))
         let addition = try #require(additions.first)
         #expect(addition.state == states[rawState])
@@ -74,10 +80,10 @@ struct AllstarrLibraryAdditionsDecodingTests {
 
     @Test func optionalFieldsAndAnApprovedRequestIdAreKept() throws {
         let json = #"""
-        {"id":"request-1","requestId":"request-1","itemId":"ext-allstarr-song-canonical",
-         "requestedItemId":"ext-album-tapped","unit":"album","state":"done",
-         "progress":1,"libraryItemId":"library-copy","reason":"Placed; scan queued"}
-        """#
+            {"id":"request-1","requestId":"request-1","itemId":"ext-allstarr-song-canonical",
+             "requestedItemId":"ext-album-tapped","unit":"album","state":"done",
+             "progress":1,"libraryItemId":"library-copy","reason":"Placed; scan queued"}
+            """#
         let additions = try AllstarrLibraryAdditions.additions(from: Data("[\(json)]".utf8))
         let addition = try #require(additions.first)
         #expect(addition.kind == .request && addition.state == .added)
@@ -100,17 +106,17 @@ struct AllstarrLibraryAdditionsDecodingTests {
 
     @Test func listReadsLenientlyAndLeavesOutRowsItCantRead() throws {
         let json = #"""
-        {"additions":[
-          {"id":"a1","kind":"addition","itemId":"ext-album","unit":"album","state":"needsLook","title":"Paper Moons",
-           "artist":"Juno Reyes","createdAt":"2026-11-08T10:22:33.1234567Z",
-           "songs":[{"itemId":"ext-1","state":"added","libraryItemId":"jf-1"},
-                    {"itemId":"ext-2","state":"needsLook","reason":"unmatched"},{"state":"added"}]},
-          {"id":"r1","itemId":"ext-song","state":"requested","note":"For the road","progress":"soon"},
-          {"id":"x","itemId":"ext-new","state":"somethingNew"},
-          {"itemId":"ext-no-id","state":"added"},
-          "not a row"
-        ]}
-        """#
+            {"additions":[
+              {"id":"a1","kind":"addition","itemId":"ext-album","unit":"album","state":"needsLook","title":"Paper Moons",
+               "artist":"Juno Reyes","createdAt":"2026-11-08T10:22:33.1234567Z",
+               "songs":[{"itemId":"ext-1","state":"added","libraryItemId":"jf-1"},
+                        {"itemId":"ext-2","state":"needsLook","reason":"unmatched"},{"state":"added"}]},
+              {"id":"r1","itemId":"ext-song","state":"requested","note":"For the road","progress":"soon"},
+              {"id":"x","itemId":"ext-new","state":"somethingNew"},
+              {"itemId":"ext-no-id","state":"added"},
+              "not a row"
+            ]}
+            """#
         let additions = try AllstarrLibraryAdditions.additions(from: Data(json.utf8))
         #expect(additions.map(\.id) == ["a1", "r1"])
         let album = try #require(additions.first)
@@ -138,7 +144,8 @@ struct AllstarrLibraryAdditionsDecodingTests {
     @Test func receiptsReadTheirKindFromTheStateWhenItsMissing() throws {
         let request = try AllstarrLibraryAdditions.receipt(from: Data(#"{"id":"r1","state":"requested"}"#.utf8))
         #expect(request == AllstarrLibraryAdditionReceipt(id: "r1", kind: .request, state: .requested))
-        let addition = try AllstarrLibraryAdditions.receipt(from: Data(#"{"id":42,"kind":"addition","state":"adding"}"#.utf8))
+        let addition = try AllstarrLibraryAdditions.receipt(
+            from: Data(#"{"id":42,"kind":"addition","state":"adding"}"#.utf8))
         #expect(addition == AllstarrLibraryAdditionReceipt(id: "42", kind: .addition, state: .adding))
         let bare = try AllstarrLibraryAdditions.receipt(from: Data(#"{"kind":"request"}"#.utf8))
         #expect(bare.id == nil && bare.resultingState == .requested)
@@ -153,9 +160,11 @@ struct AllstarrLibraryAdditionsRouteTests {
             #expect(request.httpMethod == "DELETE")
             #expect(request.url?.path(percentEncoded: false) == "/allstarr/v1/library/additions/entry")
             #expect(request.httpBody == nil && request.httpBodyStream == nil)
-            return try libraryResponse(request, body: #"""
-            {"id":"entry","itemId":"ext-allstarr-song-canonical","unit":"song","state":"cancelled","reason":null}
-            """#)
+            return try libraryResponse(
+                request,
+                body: #"""
+                    {"id":"entry","itemId":"ext-allstarr-song-canonical","unit":"song","state":"cancelled","reason":null}
+                    """#)
         }
         defer { withExtendedLifetime(server) {} }
         let routes = AllstarrLibraryAdditions(connection: libraryTestConnection(server), session: server.session)
@@ -168,9 +177,9 @@ struct AllstarrLibraryAdditionsRouteTests {
     @Test func theServerListsAddsAndCancelsOnItsOwnRoutes() async throws {
         let seen = Mutex<[String]>([])
         let row = #"""
-        {"id":"0b0e4a3e-7f0e-4a51-9d0c-3f1c8f1f6a10","itemId":"trk_sZXh0LXNvbmc","requestedItemId":"alb_ZXh0LWFsYnVt","unit":"album",
-         "state":"adding","reason":"","aliases":["ext-album","ext-song"]}
-        """#
+            {"id":"0b0e4a3e-7f0e-4a51-9d0c-3f1c8f1f6a10","itemId":"trk_sZXh0LXNvbmc","requestedItemId":"alb_ZXh0LWFsYnVt","unit":"album",
+             "state":"adding","reason":"","aliases":["ext-album","ext-song"]}
+            """#
         let server = ServerTestSession { request in
             let path = request.url?.path(percentEncoded: false) ?? ""
             seen.withLock { $0.append("\(request.httpMethod ?? "") \(path)") }
@@ -199,21 +208,27 @@ struct AllstarrLibraryAdditionsRouteTests {
         #expect(added.id == listed.id && added.state == .adding && added.aliases == ["ext-album", "ext-song"])
         let cancelled = try await routes.cancel(id: listed.id)
         #expect(cancelled.state == .notAdded && cancelled.aliases == ["ext-album", "ext-song"])
-        #expect(seen.withLock { $0 } == [
-            "GET /allstarr/v1/library/additions", "POST /allstarr/v1/library/additions",
-            "DELETE /allstarr/v1/library/additions/0b0e4a3e-7f0e-4a51-9d0c-3f1c8f1f6a10",
-        ])
+        #expect(
+            seen.withLock { $0 } == [
+                "GET /allstarr/v1/library/additions", "POST /allstarr/v1/library/additions",
+                "DELETE /allstarr/v1/library/additions/0b0e4a3e-7f0e-4a51-9d0c-3f1c8f1f6a10",
+            ])
     }
 
     @Test(arguments: [400, 409])
     func setupErrorsKeepTheServersExplanation(status: Int) async {
         let server = ServerTestSession { request in
-            try libraryResponse(request, body: #"{"code":"setupRequired","error":"Configure the library destination first."}"#, status: status)
+            try libraryResponse(
+                request, body: #"{"code":"setupRequired","error":"Configure the library destination first."}"#,
+                status: status)
         }
         defer { withExtendedLifetime(server) {} }
         let routes = AllstarrLibraryAdditions(connection: libraryTestConnection(server), session: server.session)
-        let error = AllstarrServiceError.server(statusCode: status, code: "setupRequired", message: "Configure the library destination first.")
-        await #expect(throws: error) { try await routes.add(itemId: "ext-song", unit: .song, idempotencyKey: "same-key") }
+        let error = AllstarrServiceError.server(
+            statusCode: status, code: "setupRequired", message: "Configure the library destination first.")
+        await #expect(throws: error) {
+            try await routes.add(itemId: "ext-song", unit: .song, idempotencyKey: "same-key")
+        }
         await #expect(throws: error) { try await routes.cancel(id: "entry") }
     }
 
@@ -222,17 +237,21 @@ struct AllstarrLibraryAdditionsRouteTests {
     @Test(arguments: [422, 500, 502, 503])
     func aRefusalKeepsWhatTheServerSaid(status: Int) async {
         let server = ServerTestSession { request in
-            try libraryResponse(request, body: #"{"code":"conflict","error":"The release's details could not be read."}"#, status: status)
+            try libraryResponse(
+                request, body: #"{"code":"conflict","error":"The release's details could not be read."}"#,
+                status: status)
         }
         defer { withExtendedLifetime(server) {} }
         let routes = AllstarrLibraryAdditions(connection: libraryTestConnection(server), session: server.session)
-        let error = AllstarrServiceError.server(statusCode: status, code: "conflict", message: "The release's details could not be read.")
+        let error = AllstarrServiceError.server(
+            statusCode: status, code: "conflict", message: "The release's details could not be read.")
         await #expect(throws: error) { try await routes.add(itemId: "ext-song", unit: .album, idempotencyKey: "key") }
     }
 
     @Test func cancellationOfASharedRunStaysAConflict() async {
         let server = ServerTestSession { request in
-            try libraryResponse(request, body: #"{"code":"sharedRun","error":"Another listener started this addition."}"#, status: 409)
+            try libraryResponse(
+                request, body: #"{"code":"sharedRun","error":"Another listener started this addition."}"#, status: 409)
         }
         defer { withExtendedLifetime(server) {} }
         let routes = AllstarrLibraryAdditions(connection: libraryTestConnection(server), session: server.session)
@@ -255,13 +274,15 @@ struct ItemFactsLibraryAdditionsTests {
         let store = ItemFactsStore(service: libraryService(connection: libraryTestConnection(server)))
         store.librarySession = server.session
         store.applyLibraryAdditions([
-            AllstarrLibraryAddition(id: "entry", kind: kind, itemId: "ext-song", unit: .song, state: .adding),
+            AllstarrLibraryAddition(id: "entry", kind: kind, itemId: "ext-song", unit: .song, state: .adding)
         ])
         for _ in 0..<2 {
             if kind == .request {
                 await store.receive(.libraryRequestUpdated(id: "entry", itemId: "ext-song", state: .declined))
             } else {
-                await store.receive(.libraryAdditionUpdated(id: "entry", itemId: "ext-song", state: .needsLook, reason: "Check the match"))
+                await store.receive(
+                    .libraryAdditionUpdated(
+                        id: "entry", itemId: "ext-song", state: .needsLook, reason: "Check the match"))
             }
         }
         #expect(store.libraryAdditions?.first?.state == (kind == .request ? .declined : .needsLook))
@@ -274,10 +295,12 @@ struct ItemFactsLibraryAdditionsTests {
     /// state reaches that id, an event naming it moves the same row on, and a list still on its way keeps the event.
     @Test func aRowsStateReachesTheIdsAPageHolds() async throws {
         let store = ItemFactsStore(service: libraryService())
-        let listed = try AllstarrLibraryAdditions.additions(from: Data(#"""
-        [{"id":"entry","itemId":"trk_sZXh0LXNvbmc","requestedItemId":"trk_sZXh0LXRhcHBlZA","unit":"song","state":"adding",
-          "reason":"","aliases":["ext-tapped","ext-song"]}]
-        """#.utf8))
+        let listed = try AllstarrLibraryAdditions.additions(
+            from: Data(
+                #"""
+                [{"id":"entry","itemId":"trk_sZXh0LXNvbmc","requestedItemId":"trk_sZXh0LXRhcHBlZA","unit":"song","state":"adding",
+                  "reason":"","aliases":["ext-tapped","ext-song"]}]
+                """#.utf8))
         store.applyLibraryAdditions(listed)
         for id in ["ext-tapped", "ext-song", "trk_sZXh0LXNvbmc"] {
             #expect(store.libraryState(for: id)?.state == .adding)
@@ -285,7 +308,8 @@ struct ItemFactsLibraryAdditionsTests {
         }
 
         // The event still names the id the add was asked with.
-        await store.receive(.libraryAdditionUpdated(id: "entry", itemId: "ext-tapped", state: .added, libraryItemId: "library-copy"))
+        await store.receive(
+            .libraryAdditionUpdated(id: "entry", itemId: "ext-tapped", state: .added, libraryItemId: "library-copy"))
         #expect(store.libraryAdditions?.count == 1)
         #expect(store.libraryAdditions?.first?.state == .added && store.libraryAdditions?.first?.songs.isEmpty == true)
         for id in ["ext-tapped", "ext-song", "trk_sZXh0LXNvbmc"] {
@@ -309,20 +333,25 @@ struct ItemFactsLibraryAdditionsTests {
             // The list the store reloads after each write stays out of this: what the receipts said is what's checked.
             if request.httpMethod == "GET" { throw URLError(.notConnectedToInternet) }
             let state = request.httpMethod == "POST" ? "adding" : "cancelled"
-            return try libraryResponse(request, body: #"""
-            {"id":"entry","itemId":"trk_sZXh0LXNvbmc","unit":"song","state":"\#(state)","reason":"","aliases":["ext-song"]}
-            """#, status: request.httpMethod == "POST" ? 202 : 200)
+            return try libraryResponse(
+                request,
+                body: #"""
+                    {"id":"entry","itemId":"trk_sZXh0LXNvbmc","unit":"song","state":"\#(state)","reason":"","aliases":["ext-song"]}
+                    """#, status: request.httpMethod == "POST" ? 202 : 200)
         }
         defer { withExtendedLifetime(server) {} }
         let service = AllstarrService(
-            connection: libraryTestConnection(server), capabilities: libraryCapabilities(), transport: NoRequestsTransport()
+            connection: libraryTestConnection(server), capabilities: libraryCapabilities(),
+            transport: NoRequestsTransport()
         )
         let store = ItemFactsStore(service: service)
         store.librarySession = server.session
 
         let receipt = try await store.addToLibrary("ext-tapped", unit: .song)
         #expect(receipt?.state == .adding)
-        for id in ["ext-tapped", "ext-song", "trk_sZXh0LXNvbmc"] { #expect(store.libraryState(for: id)?.state == .adding) }
+        for id in ["ext-tapped", "ext-song", "trk_sZXh0LXNvbmc"] {
+            #expect(store.libraryState(for: id)?.state == .adding)
+        }
         let addition = AllstarrLibraryAddition(
             id: "entry", kind: .addition, itemId: "trk_sZXh0LXNvbmc", unit: .song, state: .adding, aliases: ["ext-song"]
         )
@@ -342,11 +371,13 @@ struct ItemFactsLibraryAdditionsTests {
             return try libraryResponse(request, body: "[]")
         }
         defer { withExtendedLifetime(server) {} }
-        let store = ItemFactsStore(service: AllstarrService(
-            connection: libraryTestConnection(server),
-            capabilities: AllstarrCapabilities(serverVersion: "2", apiVersion: 2, features: ["libraryAdditions": false]),
-            transport: NoRequestsTransport()
-        ))
+        let store = ItemFactsStore(
+            service: AllstarrService(
+                connection: libraryTestConnection(server),
+                capabilities: AllstarrCapabilities(
+                    serverVersion: "2", apiVersion: 2, features: ["libraryAdditions": false]),
+                transport: NoRequestsTransport()
+            ))
         store.librarySession = server.session
 
         #expect(try await store.addToLibrary("ext-tapped", unit: .song) == nil)
@@ -363,23 +394,30 @@ struct ItemFactsLibraryAdditionsTests {
         }
         defer { withExtendedLifetime(server) {} }
         let sentence = "Choose and confirm a naming pattern in library settings before adding songs."
-        let capabilities = try JSONDecoder().decode(AllstarrCapabilities.self, from: Data(#"""
-        {"serverVersion":"2","apiVersion":2,"features":{"libraryAdditions":true},
-         "libraryAdditions":{"canAddDirectly":true,"requiresApproval":false,"defaultUnit":"album","setupNeeded":"\#(sentence)"}}
-        """#.utf8))
+        let capabilities = try JSONDecoder().decode(
+            AllstarrCapabilities.self,
+            from: Data(
+                #"""
+                {"serverVersion":"2","apiVersion":2,"features":{"libraryAdditions":true},
+                 "libraryAdditions":{"canAddDirectly":true,"requiresApproval":false,"defaultUnit":"album","setupNeeded":"\#(sentence)"}}
+                """#.utf8))
         #expect(capabilities.libraryAdditions?.setupNeeded == sentence)
-        let store = ItemFactsStore(service: AllstarrService(
-            connection: libraryTestConnection(server), capabilities: capabilities, transport: NoRequestsTransport()
-        ))
+        let store = ItemFactsStore(
+            service: AllstarrService(
+                connection: libraryTestConnection(server), capabilities: capabilities, transport: NoRequestsTransport()
+            ))
         store.librarySession = server.session
 
-        let refusal = AllstarrServiceError.server(statusCode: 409, code: ItemFactsStore.setupNeededCode, message: sentence)
+        let refusal = AllstarrServiceError.server(
+            statusCode: 409, code: ItemFactsStore.setupNeededCode, message: sentence)
         await #expect(throws: refusal) { try await store.addToLibrary("ext-song", unit: .album) }
         #expect(store.libraryState(for: "ext-song") == nil)
         // A server that says nothing of it adds as before.
-        let ready = try JSONDecoder().decode(AllstarrCapabilities.LibraryAdditions.self, from: Data(
-            #"{"canAddDirectly":true,"requiresApproval":false,"defaultUnit":"song"}"#.utf8
-        ))
+        let ready = try JSONDecoder().decode(
+            AllstarrCapabilities.LibraryAdditions.self,
+            from: Data(
+                #"{"canAddDirectly":true,"requiresApproval":false,"defaultUnit":"song"}"#.utf8
+            ))
         #expect(ready.setupNeeded == nil)
         store.use(accountId: nil, connection: nil, capabilities: nil)
     }
@@ -396,7 +434,8 @@ struct ItemFactsLibraryAdditionsTests {
         defer { withExtendedLifetime(server) {} }
         let store = ItemFactsStore(service: libraryService(connection: libraryTestConnection(server)))
         store.librarySession = server.session
-        let addition = AllstarrLibraryAddition(id: "entry", kind: .request, itemId: "ext-song", unit: .song, state: .requested)
+        let addition = AllstarrLibraryAddition(
+            id: "entry", kind: .request, itemId: "ext-song", unit: .song, state: .requested)
         store.applyLibraryAdditions([addition])
         await #expect(throws: AllstarrServiceError.notFound) { try await store.cancelLibraryAddition(addition) }
         #expect(reads.withLock { $0 } == 1)
@@ -406,7 +445,8 @@ struct ItemFactsLibraryAdditionsTests {
 
     @Test(arguments: [AllstarrLibraryUnit.song, .album])
     func tappedAndRequestedIdsFollowTheCanonicalIdAcrossRelaunch(unit: AllstarrLibraryUnit) async throws {
-        let directory = FileManager.default.temporaryDirectory.appending(path: "Library state \(UUID())", directoryHint: .isDirectory)
+        let directory = FileManager.default.temporaryDirectory.appending(
+            path: "Library state \(UUID())", directoryHint: .isDirectory)
         defer { try? FileManager.default.removeItem(at: directory) }
         let cache = ResponseCache(directory: directory)
         let accountId = UUID()
@@ -419,10 +459,12 @@ struct ItemFactsLibraryAdditionsTests {
             let sent = try JSONDecoder().decode(LibraryAddRequest.self, from: body)
             #expect(sent.itemId == "ext-tapped" && sent.unit == unit.rawValue)
             #expect(request.value(forHTTPHeaderField: "Idempotency-Key")?.isEmpty == false)
-            return try libraryResponse(request, body: #"""
-            {"id":"request-1","itemId":"ext-allstarr-song-canonical","requestedItemId":"ext-original",
-             "unit":"\#(unit.rawValue)","state":"waitingForApproval","reason":null}
-            """#, status: 202)
+            return try libraryResponse(
+                request,
+                body: #"""
+                    {"id":"request-1","itemId":"ext-allstarr-song-canonical","requestedItemId":"ext-original",
+                     "unit":"\#(unit.rawValue)","state":"waitingForApproval","reason":null}
+                    """#, status: 202)
         }
         defer { withExtendedLifetime(server) {} }
         let service = libraryService(connection: libraryTestConnection(server))
@@ -441,9 +483,11 @@ struct ItemFactsLibraryAdditionsTests {
         restored.librarySession = server.session
         await restored.finishLibraryRestoration()
         #expect(restored.libraryState(for: "ext-tapped")?.state == .requested)
-        let approved = try AllstarrLibraryAdditions.additions(from: Data(#"""
-        [{"id":"request-1","itemId":"ext-allstarr-song-canonical","unit":"\#(unit.rawValue)","state":"adding"}]
-        """#.utf8))
+        let approved = try AllstarrLibraryAdditions.additions(
+            from: Data(
+                #"""
+                [{"id":"request-1","itemId":"ext-allstarr-song-canonical","unit":"\#(unit.rawValue)","state":"adding"}]
+                """#.utf8))
         restored.applyLibraryAdditions(approved)
         #expect(restored.libraryAdditions?.first?.kind == .request)
         for id in ["ext-tapped", "ext-original", canonicalId] {
@@ -451,7 +495,8 @@ struct ItemFactsLibraryAdditionsTests {
             #expect(restored.libraryState(for: id)?.progress == nil)
             #expect(restored.libraryState(for: id)?.requestId == "request-1")
         }
-        await restored.receive(.libraryAdditionUpdated(id: "request-1", itemId: canonicalId, state: .added, libraryItemId: "library-copy"))
+        await restored.receive(
+            .libraryAdditionUpdated(id: "request-1", itemId: canonicalId, state: .added, libraryItemId: "library-copy"))
         #expect(restored.libraryAdditions?.first?.kind == .request)
         #expect(restored.libraryState(for: "ext-tapped")?.state == .added)
         #expect(restored.libraryItemIds["ext-tapped"] == "library-copy")
@@ -460,10 +505,12 @@ struct ItemFactsLibraryAdditionsTests {
     }
 
     @Test func anAddPastTheAllowanceIsKeptAsWaitingAndCanBeCancelled() throws {
-        let rows = try AllstarrLibraryAdditions.additions(from: Data(#"""
-        [{"id":"add-9","itemId":"trk_waiting","requestedItemId":"ext-waiting","unit":"song","state":"waitingForAllowance",
-          "reason":"Your allowance frees up on Thursday."}]
-        """#.utf8))
+        let rows = try AllstarrLibraryAdditions.additions(
+            from: Data(
+                #"""
+                [{"id":"add-9","itemId":"trk_waiting","requestedItemId":"ext-waiting","unit":"song","state":"waitingForAllowance",
+                  "reason":"Your allowance frees up on Thursday."}]
+                """#.utf8))
         let addition = try #require(rows.first)
         #expect(addition.state == .waitingForAllowance && addition.kind == .addition && addition.isOpen)
         let store = ItemFactsStore(service: libraryService())
@@ -476,15 +523,19 @@ struct ItemFactsLibraryAdditionsTests {
 
     @Test func requestedItemIdFromAListAndCancellationRestoreTheMenuAction() throws {
         let store = ItemFactsStore(service: libraryService())
-        let waiting = try AllstarrLibraryAdditions.additions(from: Data(#"""
-        [{"id":"request-1","itemId":"ext-allstarr-song-canonical","requestedItemId":"ext-tapped",
-          "unit":"album","state":"waitingForApproval"}]
-        """#.utf8))
+        let waiting = try AllstarrLibraryAdditions.additions(
+            from: Data(
+                #"""
+                [{"id":"request-1","itemId":"ext-allstarr-song-canonical","requestedItemId":"ext-tapped",
+                  "unit":"album","state":"waitingForApproval"}]
+                """#.utf8))
         store.applyLibraryAdditions(waiting)
         #expect(store.libraryState(for: "ext-tapped")?.state == .requested)
-        let cancelled = try AllstarrLibraryAdditions.additions(from: Data(#"""
-        [{"id":"request-1","itemId":"ext-allstarr-song-canonical","unit":"album","state":"cancelled"}]
-        """#.utf8))
+        let cancelled = try AllstarrLibraryAdditions.additions(
+            from: Data(
+                #"""
+                [{"id":"request-1","itemId":"ext-allstarr-song-canonical","unit":"album","state":"cancelled"}]
+                """#.utf8))
         store.applyLibraryAdditions(cancelled)
         for id in ["ext-tapped", "ext-allstarr-song-canonical"] {
             let state = store.libraryState(for: id)
@@ -514,13 +565,16 @@ struct ItemFactsLibraryAdditionsTests {
         await store.receive(.libraryAdditionUpdated(id: "add-1", itemId: "ext-song", state: .adding, progress: 0.4))
         #expect(changed.withLock { $0 })
         #expect(!otherChanged.withLock { $0 })
-        #expect(store.libraryState(for: "ext-song") == AllstarrLibraryState(state: .adding, progress: 0.4, additionId: "add-1"))
+        #expect(
+            store.libraryState(for: "ext-song")
+                == AllstarrLibraryState(state: .adding, progress: 0.4, additionId: "add-1"))
 
         // Without current progress, the menu says Adding without a percentage.
         await store.receive(.libraryAdditionUpdated(id: "add-1", itemId: "ext-song", state: .adding))
         #expect(store.libraryState(for: "ext-song")?.progress == nil)
 
-        await store.receive(.libraryAdditionUpdated(id: "add-1", itemId: "ext-song", state: .added, libraryItemId: "jf-song"))
+        await store.receive(
+            .libraryAdditionUpdated(id: "add-1", itemId: "ext-song", state: .added, libraryItemId: "jf-song"))
         #expect(store.libraryState(for: "ext-song")?.state == .added)
         #expect(store.libraryState(for: "ext-song")?.progress == nil)
         #expect(store.libraryState(for: "ext-song")?.libraryItemId == "jf-song")
@@ -536,18 +590,22 @@ struct ItemFactsLibraryAdditionsTests {
         let older = Date(timeIntervalSince1970: 1_000)
         let newer = Date(timeIntervalSince1970: 2_000)
         store.applyLibraryAdditions([
-            AllstarrLibraryAddition(id: "r-old", kind: .request, itemId: "ext-song", unit: .song, state: .declined, createdAt: older),
+            AllstarrLibraryAddition(
+                id: "r-old", kind: .request, itemId: "ext-song", unit: .song, state: .declined, createdAt: older),
             AllstarrLibraryAddition(
                 id: "a-album", kind: .addition, itemId: "ext-album", unit: .album, state: .adding, progress: 0.5,
                 createdAt: older, songs: [.init(itemId: "ext-track", state: .added, libraryItemId: "jf-track")]
             ),
-            AllstarrLibraryAddition(id: "r-new", kind: .request, itemId: "ext-song", unit: .song, state: .requested, createdAt: newer),
+            AllstarrLibraryAddition(
+                id: "r-new", kind: .request, itemId: "ext-song", unit: .song, state: .requested, createdAt: newer),
         ])
 
         #expect(store.libraryAdditions?.map(\.id) == ["r-new", "r-old", "a-album"])
         #expect(store.libraryState(for: "ext-song")?.state == .requested)
         #expect(store.libraryState(for: "ext-song")?.requestId == "r-new")
-        #expect(store.libraryState(for: "ext-album") == AllstarrLibraryState(state: .adding, progress: 0.5, additionId: "a-album"))
+        #expect(
+            store.libraryState(for: "ext-album")
+                == AllstarrLibraryState(state: .adding, progress: 0.5, additionId: "a-album"))
         #expect(store.libraryState(for: "ext-track")?.state == .added)
         #expect(store.libraryItemIds["ext-track"] == "jf-track")
         #expect(!store.libraryAdditionsFailed)
@@ -555,8 +613,9 @@ struct ItemFactsLibraryAdditionsTests {
         // A later list without the request (cancelled on another device) clears it; what's in the library stays.
         store.applyLibraryAdditions([
             AllstarrLibraryAddition(
-                id: "a-album", kind: .addition, itemId: "ext-album", unit: .album, state: .added, libraryItemId: "jf-album"
-            ),
+                id: "a-album", kind: .addition, itemId: "ext-album", unit: .album, state: .added,
+                libraryItemId: "jf-album"
+            )
         ])
         #expect(store.libraryState(for: "ext-song") == nil)
         #expect(store.libraryState(for: "ext-track")?.state == .added)
@@ -568,14 +627,16 @@ struct ItemFactsLibraryAdditionsTests {
     @Test func eventsKeepTheLoadedListInStep() async {
         let store = ItemFactsStore(service: libraryService())
         store.applyLibraryAdditions([
-            AllstarrLibraryAddition(id: "a1", kind: .addition, itemId: "ext-album", unit: .album, state: .adding, progress: 0.1),
+            AllstarrLibraryAddition(
+                id: "a1", kind: .addition, itemId: "ext-album", unit: .album, state: .adding, progress: 0.1)
         ])
 
         await store.receive(.libraryAdditionUpdated(id: "a1", itemId: "ext-album", state: .adding, progress: 0.6))
         #expect(store.libraryAdditions?.first?.progress == 0.6)
 
         // One of the album's songs the list didn't name joins its row.
-        await store.receive(.libraryAdditionUpdated(id: "a1", itemId: "ext-track", state: .needsLook, reason: "unmatched"))
+        await store.receive(
+            .libraryAdditionUpdated(id: "a1", itemId: "ext-track", state: .needsLook, reason: "unmatched"))
         let track = AllstarrLibraryAddition.Song(itemId: "ext-track", state: .needsLook, reason: "unmatched")
         #expect(store.libraryAdditions?.first?.songs == [track])
         #expect(store.libraryState(for: "ext-track")?.state == .needsLook)
@@ -713,14 +774,16 @@ struct ItemFactsLibraryAdditionsTests {
         let server = ServerTestSession { request in
             await started.open()
             await release.wait()
-            return try libraryResponse(request, body: #"""
-            {"additions":[
-              {"id":"a1","itemId":"ext-album","unit":"album","state":"adding","progress":0.2,
-               "songs":[{"itemId":"ext-track","state":"adding"},
-                        {"itemId":"ext-other","state":"added","libraryItemId":"jf-other"}]},
-              {"id":"r2","itemId":"ext-new","state":"requested"}
-            ]}
-            """#)
+            return try libraryResponse(
+                request,
+                body: #"""
+                    {"additions":[
+                      {"id":"a1","itemId":"ext-album","unit":"album","state":"adding","progress":0.2,
+                       "songs":[{"itemId":"ext-track","state":"adding"},
+                                {"itemId":"ext-other","state":"added","libraryItemId":"jf-other"}]},
+                      {"id":"r2","itemId":"ext-new","state":"requested"}
+                    ]}
+                    """#)
         }
         defer { withExtendedLifetime(server) {} }
         let store = ItemFactsStore(service: libraryService(connection: libraryTestConnection(server)))
@@ -729,12 +792,13 @@ struct ItemFactsLibraryAdditionsTests {
             AllstarrLibraryAddition(
                 id: "a1", kind: .addition, itemId: "ext-album", unit: .album, state: .adding, progress: 0.1,
                 songs: [.init(itemId: "ext-track", state: .adding), .init(itemId: "ext-other", state: .adding)]
-            ),
+            )
         ])
         let loading = Task { await store.refreshLibraryAdditions() }
         await started.wait()
         await store.receive(.libraryAdditionUpdated(id: "a1", itemId: "ext-album", state: .adding, progress: 0.8))
-        await store.receive(.libraryAdditionUpdated(id: "a1", itemId: "ext-track", state: .added, libraryItemId: "jf-track"))
+        await store.receive(
+            .libraryAdditionUpdated(id: "a1", itemId: "ext-track", state: .added, libraryItemId: "jf-track"))
         await release.open()
         await loading.value
 
@@ -764,7 +828,7 @@ struct ItemFactsLibraryAdditionsTests {
         let store = ItemFactsStore(service: libraryService(connection: libraryTestConnection(server)))
         store.librarySession = server.session
         store.applyLibraryAdditions([
-            AllstarrLibraryAddition(id: "r1", kind: .request, itemId: "ext-song", unit: .song, state: .requested),
+            AllstarrLibraryAddition(id: "r1", kind: .request, itemId: "ext-song", unit: .song, state: .requested)
         ])
         let loading = Task { await store.refreshLibraryAdditions() }
         await started.wait()
@@ -786,10 +850,12 @@ struct ItemFactsLibraryAdditionsTests {
         let server = ServerTestSession { request in
             await started.open()
             await release.wait()
-            return try libraryResponse(request, body: #"""
-            [{"id":"a-old","itemId":"ext-song","state":"failed"},
-             {"id":"r-new","itemId":"ext-song","state":"declined"}]
-            """#)
+            return try libraryResponse(
+                request,
+                body: #"""
+                    [{"id":"a-old","itemId":"ext-song","state":"failed"},
+                     {"id":"r-new","itemId":"ext-song","state":"declined"}]
+                    """#)
         }
         defer { withExtendedLifetime(server) {} }
         let store = ItemFactsStore(service: libraryService(connection: libraryTestConnection(server)))
@@ -818,7 +884,8 @@ struct ItemFactsLibraryAdditionsTests {
         defer { withExtendedLifetime(server) {} }
         let store = ItemFactsStore(service: libraryService(connection: libraryTestConnection(server)))
         store.librarySession = server.session
-        let old = AllstarrLibraryAddition(id: "r-old", kind: .request, itemId: "ext-song", unit: .song, state: .declined)
+        let old = AllstarrLibraryAddition(
+            id: "r-old", kind: .request, itemId: "ext-song", unit: .song, state: .declined)
         store.applyLibraryAdditions([old])
 
         await store.receive(.libraryRequestUpdated(id: "r-new", itemId: "ext-song", state: .requested))
@@ -856,7 +923,7 @@ struct ItemFactsLibraryAdditionsTests {
         let store = ItemFactsStore(service: libraryService())
         await store.receive(.libraryRequestUpdated(id: "r1", itemId: "ext-song", state: .requested))
         store.applyLibraryAdditions([
-            AllstarrLibraryAddition(id: "r1", kind: .request, itemId: "ext-song", unit: .song, state: .requested),
+            AllstarrLibraryAddition(id: "r1", kind: .request, itemId: "ext-song", unit: .song, state: .requested)
         ])
         let changed = Mutex(false)
         _ = withObservationTracking {
@@ -903,7 +970,9 @@ private func libraryCapabilities(version: String = "1") -> AllstarrCapabilities 
     )
 }
 
-private func libraryTestConnection(_ server: ServerTestSession, authorization: String = "library-token") -> JellyfinConnection {
+private func libraryTestConnection(
+    _ server: ServerTestSession, authorization: String = "library-token"
+) -> JellyfinConnection {
     JellyfinConnection(
         baseURL: server.address, authorization: authorization,
         deviceId: libraryConnection.deviceId, userId: libraryConnection.userId, isAllstarr: true
@@ -912,9 +981,10 @@ private func libraryTestConnection(_ server: ServerTestSession, authorization: S
 
 private func libraryResponse(_ request: URLRequest, body: String, status: Int = 200) throws -> (HTTPURLResponse, Data) {
     let url = try #require(request.url)
-    let response = try #require(HTTPURLResponse(
-        url: url, statusCode: status, httpVersion: "HTTP/1.1", headerFields: ["Content-Type": "application/json"]
-    ))
+    let response = try #require(
+        HTTPURLResponse(
+            url: url, statusCode: status, httpVersion: "HTTP/1.1", headerFields: ["Content-Type": "application/json"]
+        ))
     return (response, Data(body.utf8))
 }
 

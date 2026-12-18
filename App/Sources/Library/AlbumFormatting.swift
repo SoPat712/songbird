@@ -1,9 +1,11 @@
-import SongbirdModels
 import Foundation
+import SongbirdModels
 
 enum AlbumFormatting {
     static func albumCount(_ count: Int) -> String {
-        CachedFormatting.count(count, noun: "album") { String(AttributedString(localized: "^[\($0) album](inflect: true)").characters) }
+        CachedFormatting.count(count, noun: "album") {
+            String(AttributedString(localized: "^[\($0) album](inflect: true)").characters)
+        }
     }
 
     static func artistAndYear(_ album: AlbumSummary) -> String {
@@ -16,9 +18,12 @@ enum AlbumFormatting {
     /// An album tile's caption on the album page: "2024 · 12 songs", or the year alone when the
     /// count is unknown or zero.
     static func yearAndSongs(_ album: AlbumSummary) -> String {
-        [album.year.map { $0.formatted(.number.grouping(.never)) }, album.songCount.flatMap { $0 > 0 ? songs($0) : nil }]
-            .compactMap { $0 }
-            .joined(separator: " · ")
+        [
+            album.year.map { $0.formatted(.number.grouping(.never)) },
+            album.songCount.flatMap { $0 > 0 ? songs($0) : nil },
+        ]
+        .compactMap { $0 }
+        .joined(separator: " · ")
     }
 
     /// How much of the album a playlist holds: "3 songs from this album".
@@ -31,10 +36,13 @@ enum AlbumFormatting {
     }
 
     static func eyebrow(_ album: AlbumSummary, genres: [String]) -> String {
-        [String(localized: "ALBUM", comment: "Album detail header."), genres.first?.uppercased(), album.year.map { $0.formatted(.number.grouping(.never)) }]
-            .compactMap { $0 }
-            .filter { !$0.isEmpty }
-            .joined(separator: " · ")
+        [
+            String(localized: "ALBUM", comment: "Album detail header."), genres.first?.uppercased(),
+            album.year.map { $0.formatted(.number.grouping(.never)) },
+        ]
+        .compactMap { $0 }
+        .filter { !$0.isEmpty }
+        .joined(separator: " · ")
     }
 
     static func metadata(songCount: Int, duration: TimeInterval, playCount: Int) -> String {
@@ -47,8 +55,14 @@ enum AlbumFormatting {
 
     static func albumDuration(_ duration: TimeInterval) -> String {
         let minutes = seconds(duration, divisor: 60, rounded: true)
-        guard minutes >= 60 else { return String(localized: "\(minutes.formatted(.number.grouping(.never))) min", comment: "Album duration in minutes.") }
-        return String(localized: "\((minutes / 60).formatted(.number.grouping(.never))) hr \((minutes % 60).formatted(.number.grouping(.never))) min", comment: "Album duration in hours and minutes.")
+        guard minutes >= 60 else {
+            return String(
+                localized: "\(minutes.formatted(.number.grouping(.never))) min", comment: "Album duration in minutes.")
+        }
+        return String(
+            localized:
+                "\((minutes / 60).formatted(.number.grouping(.never))) hr \((minutes % 60).formatted(.number.grouping(.never))) min",
+            comment: "Album duration in hours and minutes.")
     }
 
     static func trackDuration(_ duration: TimeInterval?) -> String {
@@ -64,7 +78,8 @@ enum AlbumFormatting {
     static func trackSubtitle(featuring: [String], playCount: Int) -> String {
         let names = featuring.map { MediaTitleFormatting.artist($0) }
         guard !names.isEmpty else { return self.playCount(playCount) }
-        let count = playCount > 0 ? String(localized: "played \(playCount.formatted())×") : String(localized: "Not played yet")
+        let count =
+            playCount > 0 ? String(localized: "played \(playCount.formatted())×") : String(localized: "Not played yet")
         return String(localized: "feat. \(artistNames(names)) · \(count)")
     }
 
@@ -78,7 +93,8 @@ enum AlbumFormatting {
     static func releaseLine(date: Date?, label: String?, locale: Locale = .current) -> String? {
         var parts: [String] = []
         if let date {
-            parts.append(String(localized: "Released \(CachedFormatting.string(from: date, dateStyle: .long, locale: locale))"))
+            parts.append(
+                String(localized: "Released \(CachedFormatting.string(from: date, dateStyle: .long, locale: locale))"))
         }
         if let label = realLabels([label].compactMap { $0 }).first {
             parts.append(label)
@@ -89,7 +105,9 @@ enum AlbumFormatting {
     private static func artistNames(_ names: [String]) -> String {
         guard let last = names.last else { return "" }
         guard names.count > 1 else { return last }
-        return String(localized: "\(names.dropLast().joined(separator: ", ")) & \(last)", comment: "List of featured artists, joining the final name.")
+        return String(
+            localized: "\(names.dropLast().joined(separator: ", ")) & \(last)",
+            comment: "List of featured artists, joining the final name.")
     }
 
     private static func seconds(_ duration: TimeInterval, divisor: Double = 1, rounded: Bool = false) -> Int {

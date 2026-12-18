@@ -1,4 +1,3 @@
-import SongbirdModels
 import CarPlay
 import CarPlayContent
 import MediaPlayer
@@ -6,6 +5,7 @@ import Observation
 import PlaybackEngine
 import Player
 import ServerKit
+import SongbirdModels
 import UIKit
 
 /// What CarPlay knows about songs' Saved state beyond the phone's facts: answers from song details, and taps
@@ -103,11 +103,12 @@ final class CarPlayNowPlayingController: NSObject, CPNowPlayingTemplateObserver 
         // CarPlay draws its own Shuffle and Repeat buttons from the modes the app reports here.
         let center = MPRemoteCommandCenter.shared()
         center.changeShuffleModeCommand.currentShuffleType = buttons.isShuffled ? .items : .off
-        center.changeRepeatModeCommand.currentRepeatType = switch buttons.repeatMode {
-        case .off: .off
-        case .all: .all
-        case .one: .one
-        }
+        center.changeRepeatModeCommand.currentRepeatType =
+            switch buttons.repeatMode {
+            case .off: .off
+            case .all: .all
+            case .one: .one
+            }
         let shuffle = CPNowPlayingShuffleButton { [weak self] _ in self?.toggleShuffle() }
         let repeatButton = CPNowPlayingRepeatButton { [weak self] _ in self?.cycleRepeat() }
         shuffle.isEnabled = buttons.hasTrack
@@ -127,17 +128,19 @@ final class CarPlayNowPlayingController: NSObject, CPNowPlayingTemplateObserver 
     /// Off, all, one, as the phone's Up next cycles it.
     private func cycleRepeat() {
         guard let player = context?.player, player.currentTrack != nil else { return }
-        let next: RepeatMode = switch player.queue.repeatMode {
-        case .off: .all
-        case .all: .one
-        case .one: .off
-        }
+        let next: RepeatMode =
+            switch player.queue.repeatMode {
+            case .off: .all
+            case .all: .one
+            case .one: .off
+            }
         player.setRepeat(next)
     }
 
     private func toggleFavorite() {
         guard let context, let track = context.player.currentTrack, favorites.pending[track.id] == nil,
-              let current = isFavorite, let accountID = context.accounts.currentAccountId else { return }
+            let current = isFavorite, let accountID = context.accounts.currentAccountId
+        else { return }
         let favorite = !current
         favorites.pending[track.id] = favorite
         let source = LibrarySourceID(accountID: accountID, musicConnection: context.connection)
@@ -162,7 +165,8 @@ final class CarPlayNowPlayingController: NSObject, CPNowPlayingTemplateObserver 
     private func loadFavorite() {
         detailTask?.cancel()
         // Offline mode asks the server nothing; the star waits on what the phone already knows.
-        guard let context, !context.isOffline, let track = context.player.currentTrack, let library = context.library else { return }
+        guard let context, !context.isOffline, let track = context.player.currentTrack, let library = context.library
+        else { return }
         let source = context.source
         if favoritesSource != source {
             favoritesSource = source
@@ -189,11 +193,12 @@ final class CarPlayNowPlayingController: NSObject, CPNowPlayingTemplateObserver 
         }
         let repeats = center.changeRepeatModeCommand.addTarget { @Sendable [weak player] event in
             guard let event = event as? MPChangeRepeatModeCommandEvent else { return .commandFailed }
-            let mode: RepeatMode = switch event.repeatType {
-            case .one: .one
-            case .all: .all
-            default: .off
-            }
+            let mode: RepeatMode =
+                switch event.repeatType {
+                case .one: .one
+                case .all: .all
+                default: .off
+                }
             Task { @MainActor in player?.setRepeat(mode) }
             return .success
         }
@@ -216,7 +221,8 @@ final class CarPlayUpNextPage {
         let maximumItemCount = context.maximumItemCount
         let maximumSectionCount = context.maximumSectionCount
         observation = CarPlayObservation({
-            CarPlayUpNext.sections(player.queue, maximumItemCount: maximumItemCount, maximumSectionCount: maximumSectionCount)
+            CarPlayUpNext.sections(
+                player.queue, maximumItemCount: maximumItemCount, maximumSectionCount: maximumSectionCount)
         }) { [weak self, weak context] sections in
             guard let self, let context else { return }
             self.render(sections, context: context)
@@ -224,21 +230,26 @@ final class CarPlayUpNextPage {
     }
 
     private func render(_ sections: [CarPlayUpNextSection], context: CarPlayContext) {
-        list.show(sections.map { section in
-            CarPlayListSection(header: Self.header(section.kind).carPlayHeader, rows: section.entries.map { entry in
-                context.row(
-                    MediaTitleFormatting.song(entry.track.title), detail: MediaTitleFormatting.artist(entry.track.artist),
-                    image: .artwork([entry.track.artworkURL].compactMap { $0 })
-                ) { [weak context] done in
-                    context?.player.jump(to: entry.id)
-                    context?.showNowPlaying()
-                    done()
-                }
-            })
-        }, ifEmpty: CarPlayMessage(
-            String(localized: "Nothing up next"),
-            subtitle: String(localized: "Songs you add, and the rest of the album or playlist, appear here.")
-        ))
+        list.show(
+            sections.map { section in
+                CarPlayListSection(
+                    header: Self.header(section.kind).carPlayHeader,
+                    rows: section.entries.map { entry in
+                        context.row(
+                            MediaTitleFormatting.song(entry.track.title),
+                            detail: MediaTitleFormatting.artist(entry.track.artist),
+                            image: .artwork([entry.track.artworkURL].compactMap { $0 })
+                        ) { [weak context] done in
+                            context?.player.jump(to: entry.id)
+                            context?.showNowPlaying()
+                            done()
+                        }
+                    })
+            },
+            ifEmpty: CarPlayMessage(
+                String(localized: "Nothing up next"),
+                subtitle: String(localized: "Songs you add, and the rest of the album or playlist, appear here.")
+            ))
     }
 
     private static func header(_ kind: CarPlayUpNextSection.Kind) -> String {

@@ -184,7 +184,8 @@ private actor DebugStemsBenchmarkWorker {
             }
             await emit("STEMS plan preferred: \(listed(preferred))", report: report)
             await emit("STEMS plan off the Neural Engine: \(listed(offNeuralEngine))", report: report)
-            await emit("STEMS plan unsupported on the Neural Engine: \(listed(unsupportedOnNeuralEngine))", report: report)
+            await emit(
+                "STEMS plan unsupported on the Neural Engine: \(listed(unsupportedOnNeuralEngine))", report: report)
         } catch {
             await emit("STEMS plan error \(errorText(error))", report: report)
         }
@@ -203,8 +204,10 @@ private actor DebugStemsBenchmarkWorker {
     private static func snr(_ reference: StemMix, _ test: StemMix) -> Double {
         var signal = 0.0
         var noise = 0.0
-        for (a, b) in [(reference.drums, test.drums), (reference.bass, test.bass),
-                       (reference.other, test.other), (reference.vocals, test.vocals)] {
+        for (a, b) in [
+            (reference.drums, test.drums), (reference.bass, test.bass),
+            (reference.other, test.other), (reference.vocals, test.vocals),
+        ] {
             for (x, y) in zip(a.left + a.right, b.left + b.right) {
                 signal += Double(x) * Double(x)
                 noise += Double(x - y) * Double(x - y)
@@ -264,7 +267,8 @@ enum DebugStemsModel {
     /// `-SongbirdDebugStemsFolder <name>` reads another Documents folder, so a second model can sit beside the first.
     static func sourceURL(in documents: URL) -> URL {
         let arguments = ProcessInfo.processInfo.arguments
-        let folder = arguments.firstIndex(of: "-SongbirdDebugStemsFolder")
+        let folder =
+            arguments.firstIndex(of: "-SongbirdDebugStemsFolder")
             .flatMap { arguments.indices.contains($0 + 1) ? arguments[$0 + 1] : nil } ?? "Stems"
         return documents.appending(path: "\(folder)/HTDemucsCore.mlpackage", directoryHint: .isDirectory)
     }
@@ -277,7 +281,8 @@ enum DebugStemsModel {
         )
         let directory = support.appending(path: "Stems", directoryHint: .isDirectory)
         let specification = sourceURL.appending(path: "Data/com.apple.CoreML/model.mlmodel")
-        let modified = try files.attributesOfItem(atPath: specification.path(percentEncoded: false))[.modificationDate]
+        let modified =
+            try files.attributesOfItem(atPath: specification.path(percentEncoded: false))[.modificationDate]
             as? Date ?? .distantPast
         let name = "HTDemucsCore-\(Int(modified.timeIntervalSince1970)).mlmodelc"
         let destination = directory.appending(path: name, directoryHint: .isDirectory)
@@ -315,7 +320,8 @@ private actor DebugStemsLoadWorker {
                 for: .documentDirectory, in: .userDomainMask, appropriateFor: nil, create: false
             )
             let compiled = try DebugStemsModel.compiledURL(from: DebugStemsModel.sourceURL(in: documents))
-            let units: MLComputeUnits = ProcessInfo.processInfo.arguments.contains("-SongbirdDebugStemsLoadNeuralEngine")
+            let units: MLComputeUnits =
+                ProcessInfo.processInfo.arguments.contains("-SongbirdDebugStemsLoadNeuralEngine")
                 ? .cpuAndNeuralEngine : .cpuAndGPU
             let separator = try await StemSeparator(compiledModelURL: compiled.url, computeUnits: units)
             let count = StemSegmentPlan.segmentLength

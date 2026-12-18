@@ -1,6 +1,6 @@
-import SongbirdModels
 import DesignSystem
 import ServerKit
+import SongbirdModels
 import SwiftUI
 
 struct WrongSongSheet: View {
@@ -61,12 +61,15 @@ struct WrongSongSheet: View {
 
     private func write(_ action: WrongSongAction) {
         guard !isSaving, !isLoading, !hasLoadError, let review,
-              allstarrRequestIsCurrent(source, accounts: accounts) else { return }
+            allstarrRequestIsCurrent(source, accounts: accounts)
+        else { return }
         switch action {
         case .use:
-            guard let selectedID, review.candidates.contains(where: {
-                $0.id == selectedID && $0.id != review.current?.id
-            }) else { return }
+            guard let selectedID,
+                review.candidates.contains(where: {
+                    $0.id == selectedID && $0.id != review.current?.id
+                })
+            else { return }
         case .reject:
             guard review.current != nil else { return }
         case .clear:
@@ -84,7 +87,8 @@ struct WrongSongSheet: View {
                 switch action {
                 case .use:
                     guard let selectedID else { return }
-                    result = try await service.setMatch(itemId: track.id, candidateId: selectedID, revision: review.revision)
+                    result = try await service.setMatch(
+                        itemId: track.id, candidateId: selectedID, revision: review.revision)
                 case .reject:
                     result = try await service.rejectMatch(itemId: track.id, revision: review.revision)
                 case .clear:
@@ -99,7 +103,8 @@ struct WrongSongSheet: View {
                 Task { await factsStore?.refresh([track.id]) }
                 savedAction = action
                 AccessibilityNotification.Announcement(
-                    action == .clear ? String(localized: "allstarr will choose the version for you.")
+                    action == .clear
+                        ? String(localized: "allstarr will choose the version for you.")
                         : String(localized: "Your choice is saved for the next time this song plays.")
                 ).post()
                 try await Task.sleep(for: .milliseconds(reduceMotion ? 450 : 650))
@@ -111,10 +116,16 @@ struct WrongSongSheet: View {
                 guard !Task.isCancelled, allstarrRequestIsCurrent(source, accounts: accounts) else { return }
                 await load()
                 guard !Task.isCancelled else { return }
-                feedback = AllstarrFeedback(title: String(localized: "Match changed"), message: String(localized: "The match changed while you were choosing. Review the refreshed versions and try again."))
+                feedback = AllstarrFeedback(
+                    title: String(localized: "Match changed"),
+                    message: String(
+                        localized:
+                            "The match changed while you were choosing. Review the refreshed versions and try again."))
             } catch {
                 guard !Task.isCancelled, allstarrRequestIsCurrent(source, accounts: accounts) else { return }
-                feedback = AllstarrFeedback(title: String(localized: "Couldn't update match"), message: String(localized: "Your choice wasn't saved. Please try again."))
+                feedback = AllstarrFeedback(
+                    title: String(localized: "Couldn't update match"),
+                    message: String(localized: "Your choice wasn't saved. Please try again."))
             }
         }
     }
@@ -158,7 +169,9 @@ private struct WrongSongContent: View {
     var body: some View {
         NavigationStack {
             content
-                .navigationTitle(String(localized: "Wrong Song?", comment: "Title of the sheet for choosing the correct recording."))
+                .navigationTitle(
+                    String(localized: "Wrong Song?", comment: "Title of the sheet for choosing the correct recording.")
+                )
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbarBackground(.hidden, for: .navigationBar)
                 .scrollEdgeEffectStyle(.soft, for: .top)
@@ -177,11 +190,13 @@ private struct WrongSongContent: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
                     if isLoading || hasLoadError || review != nil {
-                        Text("Pick the version that should play for “\(MediaTitleFormatting.song(track.title))”. This only changes it for you.")
-                            .font(.subheadline)
-                            .foregroundStyle(palette.primaryText.opacity(0.65))
-                            .padding(.horizontal, 20)
-                            .padding(.top, 6)
+                        Text(
+                            "Pick the version that should play for “\(MediaTitleFormatting.song(track.title))”. This only changes it for you."
+                        )
+                        .font(.subheadline)
+                        .foregroundStyle(palette.primaryText.opacity(0.65))
+                        .padding(.horizontal, 20)
+                        .padding(.top, 6)
                     }
                     if isLoading {
                         LoadingDots(color: palette.primaryText)
@@ -215,7 +230,9 @@ private struct WrongSongContent: View {
                             .padding(.top, 16)
                         VStack(spacing: 0) {
                             ForEach(candidates) { candidate in
-                                Button { select(candidate.id) } label: {
+                                Button {
+                                    select(candidate.id)
+                                } label: {
                                     candidateRow(candidate, selected: candidate.id == selectedID)
                                         .padding(.vertical, 9)
                                         .allstarrGlassCard(cornerRadius: SongbirdRadius.card)
@@ -250,13 +267,15 @@ private struct WrongSongContent: View {
             if canChooseVersion {
                 Button(action: use) {
                     AllstarrSavingLabel(
-                        title: String(localized: "Use This Version"), isSaving: savingAction == .use, isSaved: savedAction == .use
+                        title: String(localized: "Use This Version"), isSaving: savingAction == .use,
+                        isSaved: savedAction == .use
                     )
                 }
-                    .buttonStyle(AllstarrPrimaryButtonStyle())
-                    // Not disabled while saving: the dimmed button read as a hang. A second tap is ignored instead.
-                    .allowsHitTesting(!isSaving)
-                    .accessibilityLabel(savedAction == .use ? String(localized: "Match saved") : String(localized: "Use This Version"))
+                .buttonStyle(AllstarrPrimaryButtonStyle())
+                // Not disabled while saving: the dimmed button read as a hang. A second tap is ignored instead.
+                .allowsHitTesting(!isSaving)
+                .accessibilityLabel(
+                    savedAction == .use ? String(localized: "Match saved") : String(localized: "Use This Version"))
             }
             if review?.authority.lowercased() == "personal" {
                 Button(action: clear) {
@@ -265,12 +284,12 @@ private struct WrongSongContent: View {
                         isSaved: savedAction == .clear
                     )
                 }
-                    .fontWeight(.semibold)
-                    .foregroundStyle(palette.primaryText.opacity(0.85))
-                    .frame(maxWidth: .infinity, minHeight: 44)
-                    .disabled(isLoading || hasLoadError)
-                    .allowsHitTesting(!isSaving)
-                    .accessibilityLabel("Let allstarr Choose")
+                .fontWeight(.semibold)
+                .foregroundStyle(palette.primaryText.opacity(0.85))
+                .frame(maxWidth: .infinity, minHeight: 44)
+                .disabled(isLoading || hasLoadError)
+                .allowsHitTesting(!isSaving)
+                .accessibilityLabel("Let allstarr Choose")
             }
             if canRejectMatch {
                 Button(role: .destructive, action: reject) {
@@ -279,17 +298,18 @@ private struct WrongSongContent: View {
                         isSaved: savedAction == .reject
                     )
                 }
-                    .foregroundStyle(.red)
-                    .frame(maxWidth: .infinity, minHeight: 44)
-                    .allowsHitTesting(!isSaving)
-                    .accessibilityLabel("None of These Are Right")
+                .foregroundStyle(.red)
+                .frame(maxWidth: .infinity, minHeight: 44)
+                .allowsHitTesting(!isSaving)
+                .accessibilityLabel("None of These Are Right")
             }
         }
         .font(.system(size: secondaryButtonSize))
         .padding(.horizontal, 16)
         .padding(.top, 12)
         .padding(.bottom, 0)
-        .accessibilityValue(savedAction != nil ? String(localized: "Saved") : isSaving ? String(localized: "Saving") : "")
+        .accessibilityValue(
+            savedAction != nil ? String(localized: "Saved") : isSaving ? String(localized: "Saving") : "")
     }
 
     private func sectionTitle(_ title: String) -> some View {
@@ -301,12 +321,16 @@ private struct WrongSongContent: View {
     }
 
     private func candidateRow(_ candidate: AllstarrMatchCandidate?, selected: Bool) -> some View {
-        let layout = dynamicTypeSize.isAccessibilitySize
+        let layout =
+            dynamicTypeSize.isAccessibilitySize
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
             : AnyLayout(HStackLayout(spacing: 12))
         return layout {
-            ArtworkImage(url: candidate == nil || candidate?.album == track.album ? track.artworkURL : nil, cornerRadius: SongbirdRadius.coverRow)
-                .frame(width: 48, height: 48)
+            ArtworkImage(
+                url: candidate == nil || candidate?.album == track.album ? track.artworkURL : nil,
+                cornerRadius: SongbirdRadius.coverRow
+            )
+            .frame(width: 48, height: 48)
             VStack(alignment: .leading, spacing: 1) {
                 Text(MediaTitleFormatting.song(candidate?.title ?? track.title))
                     .font(.system(size: candidateSize, weight: .semibold))
@@ -317,10 +341,17 @@ private struct WrongSongContent: View {
                 if let candidate {
                     HStack(spacing: 4) {
                         SongProviderIcon(provider: candidate.provider)
-                        Text([candidate.provider.name, SongFormatting.confidence(candidate.confidence).map { String(localized: "\($0) match") }]
-                            .compactMap { $0 }.joined(separator: " · "))
-                            .font(.caption)
-                            .foregroundStyle(palette.primaryText.opacity(0.5))
+                        Text(
+                            [
+                                candidate.provider.name,
+                                SongFormatting.confidence(candidate.confidence).map {
+                                    String(localized: "\($0) match")
+                                },
+                            ]
+                            .compactMap { $0 }.joined(separator: " · ")
+                        )
+                        .font(.caption)
+                        .foregroundStyle(palette.primaryText.opacity(0.5))
                     }
                 }
             }
@@ -337,25 +368,37 @@ private struct WrongSongContent: View {
     }
 
     private func candidateMetadata(_ candidate: AllstarrMatchCandidate?) -> String {
-        [MediaTitleFormatting.artist(candidate?.artist ?? track.artist), MediaTitleFormatting.album(candidate?.album ?? track.album),
-         (candidate?.duration ?? track.duration).map(AllstarrPresentation.duration)]
-            .compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
+        [
+            MediaTitleFormatting.artist(candidate?.artist ?? track.artist),
+            MediaTitleFormatting.album(candidate?.album ?? track.album),
+            (candidate?.duration ?? track.duration).map(AllstarrPresentation.duration),
+        ]
+        .compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
     }
 
     private func candidateLabel(_ candidate: AllstarrMatchCandidate) -> String {
-        [MediaTitleFormatting.song(candidate.title ?? track.title), candidateMetadata(candidate), candidate.provider.name,
-         SongFormatting.confidence(candidate.confidence).map { String(localized: "\($0) match") }]
-            .compactMap { $0 }.joined(separator: ", ")
+        [
+            MediaTitleFormatting.song(candidate.title ?? track.title), candidateMetadata(candidate),
+            candidate.provider.name,
+            SongFormatting.confidence(candidate.confidence).map { String(localized: "\($0) match") },
+        ]
+        .compactMap { $0 }.joined(separator: ", ")
     }
 }
 
 #Preview("Wrong song") {
     let provider = AllstarrProvider(id: "orbit", name: "Orbit", iconURL: nil)
-    let current = AllstarrMatchCandidate(id: "live", title: "Two Moons Over Ohio (Live)", artist: "Juno Reyes", album: "Live at the Lantern", duration: 302, isrc: nil, provider: provider, isExternal: true, confidence: 0.71, reasons: [])
-    let candidate = AllstarrMatchCandidate(id: "studio", title: "Two Moons Over Ohio", artist: "Juno Reyes & Ada Mirren", album: "Paper Moons", duration: 252, isrc: nil, provider: provider, isExternal: true, confidence: 0.98, reasons: [])
+    let current = AllstarrMatchCandidate(
+        id: "live", title: "Two Moons Over Ohio (Live)", artist: "Juno Reyes", album: "Live at the Lantern",
+        duration: 302, isrc: nil, provider: provider, isExternal: true, confidence: 0.71, reasons: [])
+    let candidate = AllstarrMatchCandidate(
+        id: "studio", title: "Two Moons Over Ohio", artist: "Juno Reyes & Ada Mirren", album: "Paper Moons",
+        duration: 252, isrc: nil, provider: provider, isExternal: true, confidence: 0.98, reasons: [])
     WrongSongContent(
         track: PlayableTrack(id: "song", title: "Two Moons Over Ohio", artist: "Juno Reyes & Ada Mirren"),
-        review: AllstarrMatch(state: "matched", confidence: 0.71, authority: "automatic", current: current, candidates: [candidate], revision: "1"),
+        review: AllstarrMatch(
+            state: "matched", confidence: 0.71, authority: "automatic", current: current, candidates: [candidate],
+            revision: "1"),
         selectedID: "studio", isLoading: false, isSaving: false, hasLoadError: false,
         cancel: {}, select: { _ in }, use: {}, reject: {}, clear: {}, retry: {}
     )
@@ -373,10 +416,13 @@ private struct WrongSongContent: View {
 
 #Preview("Wrong song · No other versions") {
     let provider = AllstarrProvider(id: "orbit", name: "Orbit", iconURL: nil)
-    let current = AllstarrMatchCandidate(id: "studio", title: "Two Moons Over Ohio", artist: "Juno Reyes & Ada Mirren", album: "Paper Moons", duration: 252, isrc: nil, provider: provider, isExternal: true, confidence: 0.98, reasons: [])
+    let current = AllstarrMatchCandidate(
+        id: "studio", title: "Two Moons Over Ohio", artist: "Juno Reyes & Ada Mirren", album: "Paper Moons",
+        duration: 252, isrc: nil, provider: provider, isExternal: true, confidence: 0.98, reasons: [])
     WrongSongContent(
         track: PlayableTrack(id: "ext-song", title: "Two Moons Over Ohio", artist: "Juno Reyes & Ada Mirren"),
-        review: AllstarrMatch(state: "matched", confidence: 0.98, authority: "automatic", current: current, candidates: [], revision: "1"),
+        review: AllstarrMatch(
+            state: "matched", confidence: 0.98, authority: "automatic", current: current, candidates: [], revision: "1"),
         selectedID: nil, isLoading: false, isSaving: false, hasLoadError: false,
         cancel: {}, select: { _ in }, use: {}, reject: {}, clear: {}, retry: {}
     )

@@ -1,5 +1,6 @@
-@testable import ServerKit
 import Testing
+
+@testable import ServerKit
 
 struct NetworkMonitorPathTests {
     @Test(arguments: [NetworkMonitor.Path.Interface.wifi, .cellular, .wiredEthernet])

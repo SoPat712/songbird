@@ -7,7 +7,8 @@ struct SiriPlaySearchTests {
         SiriMediaQuery(), SiriMediaQuery(kind: .song), SiriMediaQuery(kind: .playlist, name: " \n "),
         SiriMediaQuery(name: "music"), SiriMediaQuery(name: "some music"), SiriMediaQuery(name: "my music"),
         SiriMediaQuery(name: "something"), SiriMediaQuery(name: "anything"), SiriMediaQuery(name: "all my music"),
-        SiriMediaQuery(name: "my library"), SiriMediaQuery(name: "Your music"), SiriMediaQuery(kind: .song, name: "my music"),
+        SiriMediaQuery(name: "my library"), SiriMediaQuery(name: "Your music"),
+        SiriMediaQuery(kind: .song, name: "my music"),
         SiriMediaQuery(name: "  MY   MUSIC!  "),
     ])
     func genericRequestsResumeAPausedQueueOrShuffleSongs(_ query: SiriMediaQuery) {

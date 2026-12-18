@@ -1,13 +1,15 @@
 import CryptoKit
-#if canImport(DesignSystem)
-import DesignSystem
-#endif
 import Foundation
 import PlaybackEngine
-@testable import ServerKit
 import SongbirdModels
 import SubsonicAPI
 import Testing
+
+@testable import ServerKit
+
+#if canImport(DesignSystem)
+import DesignSystem
+#endif
 
 struct SubsonicBackendTests {
     /// Navidrome sends a music folder's id as a number; read as text only, the app took the server for unreachable.
@@ -72,8 +74,10 @@ struct SubsonicBackendTests {
     /// Navidrome's own spelling of "nothing known": a zero bit depth on a lossy file, and zero gains with peaks of
     /// one on a file without ReplayGain tags. Neither is a measurement to show.
     @Test func aLossyUntaggedSongShowsNoBitDepthAndNoGain() async throws {
-        let song = #"{"subsonic-response":{"status":"ok","version":"1.16.1","song":{"id":"song-9","title":"Feijão","artist":"Dr. Quandary","album":"netBloc Vol. 42","albumId":"album-9","suffix":"mp3","bitRate":192,"bitDepth":0,"samplingRate":44100,"channelCount":2,"replayGain":{"trackGain":0,"albumGain":0,"trackPeak":1,"albumPeak":1}}}}"#
-        let library = SubsonicLibrary(connection: connection(transport: SubsonicFixtureTransport(responses: ["getSong": song])))
+        let song =
+            #"{"subsonic-response":{"status":"ok","version":"1.16.1","song":{"id":"song-9","title":"Feijão","artist":"Dr. Quandary","album":"netBloc Vol. 42","albumId":"album-9","suffix":"mp3","bitRate":192,"bitDepth":0,"samplingRate":44100,"channelCount":2,"replayGain":{"trackGain":0,"albumGain":0,"trackPeak":1,"albumPeak":1}}}}"#
+        let library = SubsonicLibrary(
+            connection: connection(transport: SubsonicFixtureTransport(responses: ["getSong": song])))
 
         let detail = try await library.songDetail(id: "song-9")
 
@@ -84,8 +88,10 @@ struct SubsonicBackendTests {
         #expect(detail.song.track.trackGain == nil && detail.song.track.albumGain == nil)
         #expect(detail.loudness == nil)
 
-        let measured = #"{"subsonic-response":{"status":"ok","version":"1.16.1","song":{"id":"song-8","title":"Measured","suffix":"flac","bitDepth":16,"samplingRate":44100,"replayGain":{"trackGain":0,"albumGain":-6.5,"trackPeak":0.98,"albumPeak":1}}}}"#
-        let other = SubsonicLibrary(connection: connection(transport: SubsonicFixtureTransport(responses: ["getSong": measured])))
+        let measured =
+            #"{"subsonic-response":{"status":"ok","version":"1.16.1","song":{"id":"song-8","title":"Measured","suffix":"flac","bitDepth":16,"samplingRate":44100,"replayGain":{"trackGain":0,"albumGain":-6.5,"trackPeak":0.98,"albumPeak":1}}}}"#
+        let other = SubsonicLibrary(
+            connection: connection(transport: SubsonicFixtureTransport(responses: ["getSong": measured])))
         let kept = try await other.songDetail(id: "song-8")
         #expect(kept.song.track.trackGain == 0 && kept.song.track.albumGain == -6.5)
         #expect(kept.quality.bitDepth == 16)
@@ -164,10 +170,11 @@ struct SubsonicBackendTests {
         let requests = await transport.requests
         let search = try #require(requests.first { $0.endpoint == "search3" })
         #expect(search.query["query"] == ["Northbound"])
-        let song = try #require(results.merged.compactMap { hit -> LibraryTrack? in
-            guard case .song(let song) = hit else { return nil }
-            return song
-        }.first)
+        let song = try #require(
+            results.merged.compactMap { hit -> LibraryTrack? in
+                guard case .song(let song) = hit else { return nil }
+                return song
+            }.first)
         #expect(song.track.duration == 205)
         #expect(song.isExplicit == true)
         #expect(query(song.track.artworkURL)["id"] == ["song-cover"])
@@ -303,12 +310,13 @@ struct SubsonicBackendTests {
     }
 
     @Test func suppliedKindsRouteTheSameOpaqueItemIDToEachEndpoint() async throws {
-        let playlist = #"{"subsonic-response":{"status":"ok","version":"1.16.1","playlist":{"id":"shared","name":"Shared playlist","songCount":0,"duration":0}}}"#
+        let playlist =
+            #"{"subsonic-response":{"status":"ok","version":"1.16.1","playlist":{"id":"shared","name":"Shared playlist","songCount":0,"duration":0}}}"#
         let transport = SubsonicFixtureTransport(responses: [
             "getSong": SubsonicFixtureJSON.song.replacingOccurrences(of: "song-1", with: "shared"),
             "getAlbum": SubsonicFixtureJSON.album.replacingOccurrences(of: "album-1", with: "shared"),
             "getArtist": SubsonicFixtureJSON.artist.replacingOccurrences(of: "artist-1", with: "shared"),
-            "getPlaylist": playlist
+            "getPlaylist": playlist,
         ])
         let library: any MusicLibraryBrowsing = SubsonicLibrary(connection: connection(transport: transport))
 
@@ -650,7 +658,8 @@ struct SubsonicBackendTests {
         let second = try await resolver.source(for: track, startOffset: 42.5)
 
         guard case .file(let firstURL, let headers, let container) = first,
-              case .file(let secondURL, _, _) = second else {
+            case .file(let secondURL, _, _) = second
+        else {
             Issue.record("Original quality should resolve to a file stream")
             return
         }
@@ -722,7 +731,8 @@ struct SubsonicBackendTests {
     }
 
     @Test func transcodeOffsetExtensionPreservesFractionalResumeSeconds() async throws {
-        let extensions = #"{"subsonic-response":{"status":"ok","version":"1.16.1","openSubsonicExtensions":[{"name":"transcodeOffset","versions":[1]}]}}"#
+        let extensions =
+            #"{"subsonic-response":{"status":"ok","version":"1.16.1","openSubsonicExtensions":[{"name":"transcodeOffset","versions":[1]}]}}"#
         let transport = SubsonicFixtureTransport(responses: ["getOpenSubsonicExtensions": extensions])
         let resolver: any MusicStreamResolving = connection(transport: transport).musicStreamResolver(
             settings: StreamingQualitySettings(onCellular: .normal), networkKind: { .cellular }
@@ -741,7 +751,8 @@ struct SubsonicBackendTests {
     }
 
     @Test func negotiatedTranscodesResumeAtTheRequestedOffset() async throws {
-        let extensions = #"{"subsonic-response":{"status":"ok","version":"1.16.1","openSubsonicExtensions":[{"name":"transcoding","versions":[1]}]}}"#
+        let extensions =
+            #"{"subsonic-response":{"status":"ok","version":"1.16.1","openSubsonicExtensions":[{"name":"transcoding","versions":[1]}]}}"#
         let transport = SubsonicFixtureTransport(responses: ["getOpenSubsonicExtensions": extensions])
         let resolver: any MusicStreamResolving = connection(transport: transport).musicStreamResolver(
             settings: StreamingQualitySettings(onCellular: .normal), networkKind: { .cellular }
@@ -762,7 +773,9 @@ struct SubsonicBackendTests {
 
     @Test func invalidResumeOffsetsFailBeforeCapabilityRequests() async throws {
         let transport = SubsonicFixtureTransport()
-        let resolver: any MusicStreamResolving = connection(transport: transport).musicStreamResolver(networkKind: { .wifi })
+        let resolver: any MusicStreamResolving = connection(transport: transport).musicStreamResolver(networkKind: {
+            .wifi
+        })
         let track = PlayableTrack(id: "song-1", title: "Northbound", artist: "Juno Reyes", container: "flac")
 
         for offset in [-0.25, Double.nan, Double.infinity, -Double.infinity] {
@@ -779,7 +792,8 @@ struct SubsonicBackendTests {
     }
 
     @Test func transcodingExtensionPostsBitrateProfileAndPreservesSignedParameters() async throws {
-        let extensions = #"{"subsonic-response":{"status":"ok","version":"1.16.1","openSubsonicExtensions":[{"name":"transcoding","versions":[1]}]}}"#
+        let extensions =
+            #"{"subsonic-response":{"status":"ok","version":"1.16.1","openSubsonicExtensions":[{"name":"transcoding","versions":[1]}]}}"#
         let transport = SubsonicFixtureTransport(responses: ["getOpenSubsonicExtensions": extensions])
         let resolver = SubsonicStreamResolver(
             connection: connection(transport: transport), settings: StreamingQualitySettings(onCellular: .normal),
@@ -827,7 +841,8 @@ struct SubsonicBackendTests {
     }
 
     @Test func advertisedAPIKeysSignStreamsWithoutPasswordAuthenticationParameters() async throws {
-        let extensions = #"{"subsonic-response":{"status":"ok","version":"1.16.1","openSubsonicExtensions":[{"name":"apiKeyAuthentication","versions":[1]}]}}"#
+        let extensions =
+            #"{"subsonic-response":{"status":"ok","version":"1.16.1","openSubsonicExtensions":[{"name":"apiKeyAuthentication","versions":[1]}]}}"#
         let transport = SubsonicFixtureTransport(responses: ["getOpenSubsonicExtensions": extensions])
         let connection = SubsonicConnection(
             baseURL: URL(string: "https://music.example/music")!, username: "listener",
@@ -871,7 +886,8 @@ struct SubsonicBackendTests {
     }
 
     @Test func capabilitiesAreCachedAndDuplicateExtensionsAreMerged() async throws {
-        let extensions = #"{"subsonic-response":{"status":"ok","version":"1.16.1","openSubsonicExtensions":[{"name":"songLyrics","versions":[1]},{"name":"songLyrics","versions":[1,2]},{"name":"transcodeOffset","versions":[1]}]}}"#
+        let extensions =
+            #"{"subsonic-response":{"status":"ok","version":"1.16.1","openSubsonicExtensions":[{"name":"songLyrics","versions":[1]},{"name":"songLyrics","versions":[1,2]},{"name":"transcodeOffset","versions":[1]}]}}"#
         let transport = SubsonicFixtureTransport(responses: ["getOpenSubsonicExtensions": extensions])
         let connection = connection(transport: transport)
 
@@ -935,7 +951,8 @@ struct SubsonicBackendTests {
     }
 
     @Test func openSubsonicWithoutSongLyricsDoesNotAdvertiseLyrics() async throws {
-        let extensions = #"{"subsonic-response":{"status":"ok","version":"1.16.1","openSubsonicExtensions":[{"name":"transcodeOffset","versions":[1]}]}}"#
+        let extensions =
+            #"{"subsonic-response":{"status":"ok","version":"1.16.1","openSubsonicExtensions":[{"name":"transcodeOffset","versions":[1]}]}}"#
         let transport = SubsonicFixtureTransport(responses: ["getOpenSubsonicExtensions": extensions])
         let connection = connection(transport: transport)
 
@@ -958,7 +975,8 @@ struct SubsonicBackendTests {
             ("skipped", song, 4.0), ("half", song, 102.5), ("long-short", long, 200.0), ("long-four", long, 240.0),
             ("unknown-short", unknown, 200.0), ("unknown-four", unknown, 241.0),
         ] {
-            await reporter.started(track: track, playSessionId: session, positionSeconds: 0, isPaused: false, method: .directPlay)
+            await reporter.started(
+                track: track, playSessionId: session, positionSeconds: 0, isPaused: false, method: .directPlay)
             await reporter.stopped(track: track, playSessionId: session, positionSeconds: stop)
         }
         await reporter.heardEarlier(track: song, playSessionId: "offline-skip", positionSeconds: 12, startedAt: .now)
@@ -969,7 +987,9 @@ struct SubsonicBackendTests {
         #expect(scrobbles.filter { $0.query["submission"] == ["false"] }.count == 6)
         let submitted = scrobbles.filter { $0.query["submission"] == ["true"] }.map { $0.query["id"]?.first }
         #expect(submitted == ["song-1", "song-2", "song-3", "song-1"])
-        #expect(SubsonicPlaybackReporter.counts(102.4, of: 205) == false && SubsonicPlaybackReporter.counts(.nan, of: 205) == false)
+        #expect(
+            SubsonicPlaybackReporter.counts(102.4, of: 205) == false
+                && SubsonicPlaybackReporter.counts(.nan, of: 205) == false)
     }
 
     @Test func legacyPlaybackScrobblesOnceAtStartAndEndOfEachSession() async throws {
@@ -977,12 +997,16 @@ struct SubsonicBackendTests {
         let reporter = SubsonicPlaybackReporter(connection: connection(transport: transport))
         let track = PlayableTrack(id: "song-1", title: "Northbound", artist: "Juno Reyes", duration: 205)
 
-        await reporter.started(track: track, playSessionId: "play-1", positionSeconds: 0, isPaused: false, method: .directPlay)
-        await reporter.started(track: track, playSessionId: "play-1", positionSeconds: 0, isPaused: false, method: .directPlay)
-        await reporter.progress(track: track, playSessionId: "play-1", positionSeconds: 100, isPaused: true, method: .directPlay)
+        await reporter.started(
+            track: track, playSessionId: "play-1", positionSeconds: 0, isPaused: false, method: .directPlay)
+        await reporter.started(
+            track: track, playSessionId: "play-1", positionSeconds: 0, isPaused: false, method: .directPlay)
+        await reporter.progress(
+            track: track, playSessionId: "play-1", positionSeconds: 100, isPaused: true, method: .directPlay)
         await reporter.stopped(track: track, playSessionId: "play-1", positionSeconds: 205)
         await reporter.stopped(track: track, playSessionId: "play-1", positionSeconds: 205)
-        await reporter.started(track: track, playSessionId: "play-1", positionSeconds: 0, isPaused: false, method: .directPlay)
+        await reporter.started(
+            track: track, playSessionId: "play-1", positionSeconds: 0, isPaused: false, method: .directPlay)
         await reporter.waitForPendingReports()
 
         let requests = await transport.requests
@@ -997,24 +1021,33 @@ struct SubsonicBackendTests {
     }
 
     @Test func richPlaybackReportsKeepEventOrderAndIgnoreSeparateScrobbles() async throws {
-        let extensions = #"{"subsonic-response":{"status":"ok","version":"1.16.1","openSubsonicExtensions":[{"name":"playbackReport","versions":[1]}]}}"#
+        let extensions =
+            #"{"subsonic-response":{"status":"ok","version":"1.16.1","openSubsonicExtensions":[{"name":"playbackReport","versions":[1]}]}}"#
         let transport = SubsonicFixtureTransport(responses: ["getOpenSubsonicExtensions": extensions])
         let reporter = SubsonicPlaybackReporter(connection: connection(transport: transport))
         // Seven seconds long, so the stop at 3.75 s is past its half and counts as a play.
         let track = PlayableTrack(id: "song-1", title: "Northbound", artist: "Juno Reyes", duration: 7)
 
-        await reporter.started(track: track, playSessionId: "play-1", positionSeconds: 0.125, isPaused: false, method: .transcode)
-        await reporter.started(track: track, playSessionId: "play-1", positionSeconds: 0.125, isPaused: false, method: .transcode)
-        await reporter.progress(track: track, playSessionId: "play-1", positionSeconds: 1.25, isPaused: false, method: .transcode)
-        await reporter.progress(track: track, playSessionId: "play-1", positionSeconds: 2.5, isPaused: true, method: .transcode)
+        await reporter.started(
+            track: track, playSessionId: "play-1", positionSeconds: 0.125, isPaused: false, method: .transcode)
+        await reporter.started(
+            track: track, playSessionId: "play-1", positionSeconds: 0.125, isPaused: false, method: .transcode)
+        await reporter.progress(
+            track: track, playSessionId: "play-1", positionSeconds: 1.25, isPaused: false, method: .transcode)
+        await reporter.progress(
+            track: track, playSessionId: "play-1", positionSeconds: 2.5, isPaused: true, method: .transcode)
         await reporter.stopped(track: track, playSessionId: "play-1", positionSeconds: 3.75)
         await reporter.stopped(track: track, playSessionId: "play-1", positionSeconds: 3.75)
-        await reporter.progress(track: track, playSessionId: "play-1", positionSeconds: 4, isPaused: false, method: .transcode)
+        await reporter.progress(
+            track: track, playSessionId: "play-1", positionSeconds: 4, isPaused: false, method: .transcode)
         await reporter.waitForPendingReports()
 
         let requests = await transport.requests
         let events = requests.filter { $0.endpoint == "scrobble" || $0.endpoint == "reportPlayback" }
-        #expect(events.map(\.endpoint) == ["scrobble", "reportPlayback", "reportPlayback", "reportPlayback", "reportPlayback", "scrobble"])
+        #expect(
+            events.map(\.endpoint) == [
+                "scrobble", "reportPlayback", "reportPlayback", "reportPlayback", "reportPlayback", "scrobble",
+            ])
         let reports = events.filter { $0.endpoint == "reportPlayback" }
         #expect(reports.map { $0.query["state"] } == [["playing"], ["playing"], ["paused"], ["stopped"]])
         #expect(reports.map { $0.query["positionMs"] } == [["125"], ["1250"], ["2500"], ["3750"]])
@@ -1049,10 +1082,12 @@ struct SubsonicBackendTests {
     }
 
     @Test func probeProtocolExposesProductProtocolAndMergedExtensionMetadata() async throws {
-        let extensions = #"{"subsonic-response":{"status":"ok","version":"1.16.1","openSubsonicExtensions":[{"name":"songLyrics","versions":[1]},{"name":"songLyrics","versions":[2,1]},{"name":"transcodeOffset","versions":[1]}]}}"#
+        let extensions =
+            #"{"subsonic-response":{"status":"ok","version":"1.16.1","openSubsonicExtensions":[{"name":"songLyrics","versions":[1]},{"name":"songLyrics","versions":[2,1]},{"name":"transcodeOffset","versions":[1]}]}}"#
         let transport = SubsonicFixtureTransport(responses: ["getOpenSubsonicExtensions": extensions])
         let probe: any ServerProbing = SubsonicServerProbe(transport: transport)
-        let address = try #require(URL(string: "https://music.example/music?u=ignored&p=ignored&t=ignored&s=ignored&apiKey=ignored"))
+        let address = try #require(
+            URL(string: "https://music.example/music?u=ignored&p=ignored&t=ignored&s=ignored&apiKey=ignored"))
 
         let info = try await probe.probe(at: address, timeout: 4, securityPolicy: .init(), reuseVerified: false)
 
@@ -1096,8 +1131,10 @@ struct SubsonicBackendTests {
     }
 
     @Test func probeProtocolRecognizesAuthenticationRequiredPingAndExtensions() async throws {
-        let ping = #"{"subsonic-response":{"status":"failed","version":"1.16.1","type":"navidrome","serverVersion":"0.54.4","openSubsonic":true,"error":{"code":40,"message":"Authentication required"}}}"#
-        let extensions = #"{"subsonic-response":{"status":"failed","version":"1.16.1","error":{"code":40,"message":"Authentication required"}}}"#
+        let ping =
+            #"{"subsonic-response":{"status":"failed","version":"1.16.1","type":"navidrome","serverVersion":"0.54.4","openSubsonic":true,"error":{"code":40,"message":"Authentication required"}}}"#
+        let extensions =
+            #"{"subsonic-response":{"status":"failed","version":"1.16.1","error":{"code":40,"message":"Authentication required"}}}"#
         let transport = SubsonicFixtureTransport(
             responses: ["ping": ping, "getOpenSubsonicExtensions": extensions], statusCodes: ["ping": 401]
         )
@@ -1136,7 +1173,8 @@ struct SubsonicBackendTests {
     }
 
     @Test func unauthenticatedProbeRecognizesAnAuthenticationRequiredPing() async throws {
-        let ping = #"{"subsonic-response":{"status":"failed","version":"1.16.1","type":"navidrome","serverVersion":"0.54.4","openSubsonic":true,"error":{"code":40,"message":"Authentication required"}}}"#
+        let ping =
+            #"{"subsonic-response":{"status":"failed","version":"1.16.1","type":"navidrome","serverVersion":"0.54.4","openSubsonic":true,"error":{"code":40,"message":"Authentication required"}}}"#
         let transport = SubsonicFixtureTransport(responses: ["ping": ping])
         let address = try #require(URL(string: "https://music.example/music"))
         let trailingSlash = try #require(URL(string: "https://music.example/music/"))
@@ -1194,9 +1232,11 @@ struct SubsonicBackendTests {
         let converting = SubsonicStreamResolver(
             connection: connection, settings: .init(onWiFi: .low, onCellular: .low), networkKind: { .wifi }
         )
-        guard case .transcode(let seekURL, let seekHeaders, let container) = try await converting.source(
-            for: song.track, startOffset: 60
-        ) else {
+        guard
+            case .transcode(let seekURL, let seekHeaders, let container) = try await converting.source(
+                for: song.track, startOffset: 60
+            )
+        else {
             Issue.record("Expected a converted stream at the low quality setting")
             return
         }
@@ -1284,7 +1324,8 @@ private actor SubsonicFixtureTransport: HTTPTransport {
         guard let url = request.url else { throw URLError(.badURL) }
         let endpoint = url.lastPathComponent.replacingOccurrences(of: ".view", with: "")
         let recorded = SubsonicRecordedRequest(
-            endpoint: endpoint, url: url, query: SubsonicRecordedRequest.query(url: url), timeout: request.timeoutInterval,
+            endpoint: endpoint, url: url, query: SubsonicRecordedRequest.query(url: url),
+            timeout: request.timeoutInterval,
             method: request.httpMethod ?? "GET", contentType: request.value(forHTTPHeaderField: "Content-Type"),
             body: request.httpBody
         )
@@ -1322,17 +1363,22 @@ private actor SubsonicFixtureTransport: HTTPTransport {
             default: throw URLError(.unsupportedURL)
             }
         }
-        guard let response = HTTPURLResponse(
-            url: url, statusCode: statusCodes[endpoint] ?? 200, httpVersion: "HTTP/1.1", headerFields: ["Content-Type": "application/json"]
-        ) else { throw URLError(.badServerResponse) }
+        guard
+            let response = HTTPURLResponse(
+                url: url, statusCode: statusCodes[endpoint] ?? 200, httpVersion: "HTTP/1.1",
+                headerFields: ["Content-Type": "application/json"]
+            )
+        else { throw URLError(.badServerResponse) }
         return (Data(json.utf8), response)
     }
 
     private func playlistJSON() throws -> String {
-        let entries = playlistSongIDs.map { ["id": $0, "title": $0, "artist": "Juno Reyes", "duration": 10] as [String: Any] }
+        let entries = playlistSongIDs.map {
+            ["id": $0, "title": $0, "artist": "Juno Reyes", "duration": 10] as [String: Any]
+        }
         var playlist: [String: Any] = [
             "id": "playlist-1", "name": playlistName, "owner": playlistOwner, "public": false,
-            "songCount": entries.count, "duration": entries.count * 10, "entry": entries
+            "songCount": entries.count, "duration": entries.count * 10, "entry": entries,
         ]
         if playlistReadOnly { playlist["readonly"] = true }
         let response: [String: Any] = [
@@ -1358,7 +1404,8 @@ private actor SubsonicCatalogTransport: HTTPTransport {
         guard let url = request.url else { throw URLError(.badURL) }
         let endpoint = url.lastPathComponent.replacingOccurrences(of: ".view", with: "")
         let recorded = SubsonicRecordedRequest(
-            endpoint: endpoint, url: url, query: SubsonicRecordedRequest.query(url: url), timeout: request.timeoutInterval,
+            endpoint: endpoint, url: url, query: SubsonicRecordedRequest.query(url: url),
+            timeout: request.timeoutInterval,
             method: request.httpMethod ?? "GET", contentType: request.value(forHTTPHeaderField: "Content-Type"),
             body: request.httpBody
         )
@@ -1371,25 +1418,28 @@ private actor SubsonicCatalogTransport: HTTPTransport {
         case "getAlbumList2":
             let albums: [[String: Any]] = [
                 ["id": "album-a", "name": "First album", "songCount": 2, "duration": 20],
-                ["id": "album-b", "name": "Second album", "songCount": 2, "duration": 20]
+                ["id": "album-b", "name": "Second album", "songCount": 2, "duration": 20],
             ]
             data = try jsonResponse(payload: ["albumList2": ["album": albums]])
         case "getAlbum":
             guard let id = recorded.query["id"]?.first, ["album-a", "album-b"].contains(id) else {
                 throw URLError(.badServerResponse)
             }
-            let songs = id == "album-a"
+            let songs =
+                id == "album-a"
                 ? [["id": "charlie", "title": "Charlie"], ["id": "shared", "title": "Bravo"]]
                 : [["id": "alpha", "title": "Alpha"], ["id": "shared", "title": "Bravo"]]
             let album: [String: Any] = [
-                "id": id, "name": id, "songCount": 2, "duration": 20, "song": songs
+                "id": id, "name": id, "songCount": 2, "duration": 20, "song": songs,
             ]
             data = try jsonResponse(payload: ["album": album])
         default: throw URLError(.unsupportedURL)
         }
-        guard let response = HTTPURLResponse(
-            url: url, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: ["Content-Type": "application/json"]
-        ) else { throw URLError(.badServerResponse) }
+        guard
+            let response = HTTPURLResponse(
+                url: url, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: ["Content-Type": "application/json"]
+            )
+        else { throw URLError(.badServerResponse) }
         return (data, response)
     }
 
@@ -1412,7 +1462,9 @@ private actor SubsonicCatalogTransport: HTTPTransport {
             default: throw URLError(.badServerResponse)
             }
         case .albumFallback:
-            return Data(#"{"subsonic-response":{"status":"failed","version":"1.16.1","error":{"code":30,"message":"Empty search is unavailable"}}}"#.utf8)
+            return Data(
+                #"{"subsonic-response":{"status":"failed","version":"1.16.1","error":{"code":30,"message":"Empty search is unavailable"}}}"#
+                    .utf8)
         }
         return try jsonResponse(payload: ["searchResult3": ["song": songs]])
     }
@@ -1426,22 +1478,41 @@ private actor SubsonicCatalogTransport: HTTPTransport {
 
 private enum SubsonicFixtureJSON {
     static let success = #"{"subsonic-response":{"status":"ok","version":"1.16.1"}}"#
-    static let ping = #"{"subsonic-response":{"status":"ok","version":"1.16.1","type":"navidrome","serverVersion":"0.54.4","openSubsonic":true}}"#
+    static let ping =
+        #"{"subsonic-response":{"status":"ok","version":"1.16.1","type":"navidrome","serverVersion":"0.54.4","openSubsonic":true}}"#
     static let legacyPing = #"{"subsonic-response":{"status":"ok","version":"1.16.1","openSubsonic":false}}"#
     static let oldPing = #"{"subsonic-response":{"status":"ok","version":"1.7.0","openSubsonic":false}}"#
-    static let extensions = #"{"subsonic-response":{"status":"ok","version":"1.16.1","openSubsonicExtensions":[{"name":"songLyrics","versions":[1]}]}}"#
-    static let artists = #"{"subsonic-response":{"status":"ok","version":"1.16.1","artists":{"ignoredArticles":"The El La","index":[{"name":"J","artist":[{"id":"artist-1","name":"Juno Reyes","albumCount":1,"coverArt":"artist-cover"}]}]}}}"#
-    static let artist = #"{"subsonic-response":{"status":"ok","version":"1.16.1","artist":{"id":"artist-1","name":"Juno Reyes","albumCount":1,"coverArt":"artist-cover","album":[]}}}"#
-    static let albumObject = #"{"id":"album-1","name":"Open Roads","artist":"Juno Reyes","artistId":"artist-1","coverArt":"album-cover","songCount":1,"duration":205,"year":2024,"genre":"Folk","created":"2024-04-12T00:00:00Z"}"#
-    static let songObject = #"{"id":"song-1","title":"Northbound","artist":"Juno Reyes","artistId":"artist-1","displayArtist":"Juno Reyes & Ada Mirren","artists":[{"id":"artist-1","name":"Juno Reyes"},{"id":"artist-2","name":"Ada Mirren"}],"album":"Open Roads","albumId":"album-1","coverArt":"song-cover","track":3,"discNumber":2,"duration":205,"suffix":"flac","bitRate":921,"bitDepth":24,"samplingRate":96000,"playCount":14,"starred":"2024-04-13T00:00:00Z","explicitStatus":"explicit"}"#
-    static let albums = #"{"subsonic-response":{"status":"ok","version":"1.16.1","albumList2":{"album":["# + albumObject + #"]}}}"#
-    static let album = #"{"subsonic-response":{"status":"ok","version":"1.16.1","album":{"id":"album-1","name":"Open Roads","artist":"Juno Reyes","artistId":"artist-1","coverArt":"album-cover","songCount":1,"duration":205,"year":2024,"genre":"Folk","song":["# + songObject + #"]}}}"#
+    static let extensions =
+        #"{"subsonic-response":{"status":"ok","version":"1.16.1","openSubsonicExtensions":[{"name":"songLyrics","versions":[1]}]}}"#
+    static let artists =
+        #"{"subsonic-response":{"status":"ok","version":"1.16.1","artists":{"ignoredArticles":"The El La","index":[{"name":"J","artist":[{"id":"artist-1","name":"Juno Reyes","albumCount":1,"coverArt":"artist-cover"}]}]}}}"#
+    static let artist =
+        #"{"subsonic-response":{"status":"ok","version":"1.16.1","artist":{"id":"artist-1","name":"Juno Reyes","albumCount":1,"coverArt":"artist-cover","album":[]}}}"#
+    static let albumObject =
+        #"{"id":"album-1","name":"Open Roads","artist":"Juno Reyes","artistId":"artist-1","coverArt":"album-cover","songCount":1,"duration":205,"year":2024,"genre":"Folk","created":"2024-04-12T00:00:00Z"}"#
+    static let songObject =
+        #"{"id":"song-1","title":"Northbound","artist":"Juno Reyes","artistId":"artist-1","displayArtist":"Juno Reyes & Ada Mirren","artists":[{"id":"artist-1","name":"Juno Reyes"},{"id":"artist-2","name":"Ada Mirren"}],"album":"Open Roads","albumId":"album-1","coverArt":"song-cover","track":3,"discNumber":2,"duration":205,"suffix":"flac","bitRate":921,"bitDepth":24,"samplingRate":96000,"playCount":14,"starred":"2024-04-13T00:00:00Z","explicitStatus":"explicit"}"#
+    static let albums =
+        #"{"subsonic-response":{"status":"ok","version":"1.16.1","albumList2":{"album":["# + albumObject + #"]}}}"#
+    static let album =
+        #"{"subsonic-response":{"status":"ok","version":"1.16.1","album":{"id":"album-1","name":"Open Roads","artist":"Juno Reyes","artistId":"artist-1","coverArt":"album-cover","songCount":1,"duration":205,"year":2024,"genre":"Folk","song":["#
+        + songObject + #"]}}}"#
     static let song = #"{"subsonic-response":{"status":"ok","version":"1.16.1","song":"# + songObject + #"}}"#
-    static let search = #"{"subsonic-response":{"status":"ok","version":"1.16.1","searchResult3":{"artist":[{"id":"artist-1","name":"Juno Reyes","albumCount":1,"coverArt":"artist-cover"}],"album":["# + albumObject + #"],"song":["# + songObject + #"]}}}"#
-    static let starred = #"{"subsonic-response":{"status":"ok","version":"1.16.1","starred2":{"artist":[{"id":"artist-1","name":"Juno Reyes","albumCount":1,"coverArt":"artist-cover","starred":"2024-04-14T00:00:00Z"}],"album":[{"id":"album-1","name":"Open Roads","artist":"Juno Reyes","coverArt":"album-cover","songCount":1,"duration":205,"created":"2024-04-01T00:00:00Z","starred":"2024-04-15T00:00:00Z"}],"song":["# + songObject + #",{"id":"song-undated","title":"Undated favorite","artist":"Juno Reyes"}]}}}"#
-    static let similarSongs = #"{"subsonic-response":{"status":"ok","version":"1.16.1","similarSongs2":{"song":["# + songObject + #",{"id":"song-2","title":"Eastbound","artist":"Juno Reyes","artistId":"artist-1","duration":180,"coverArt":"recommendation-cover"},{"id":"song-2","title":"Eastbound","artist":"Juno Reyes"},{"id":"song-3","title":"Westbound","artist":"Juno Reyes"}]}}}"#
-    static let recentAlbums = #"{"subsonic-response":{"status":"ok","version":"1.16.1","albumList2":{"album":[{"id":"older","name":"Older play","artist":"Juno Reyes","songCount":1,"duration":180,"created":"2050-01-01T00:00:00Z","played":"2024-04-14T12:00:00Z"},{"id":"undated","name":"No playback date","artist":"Juno Reyes","songCount":1,"duration":180,"created":"2050-01-01T00:00:00Z"},{"id":"recent","name":"Recent play","artist":"Juno Reyes","songCount":1,"duration":180,"created":"2000-01-01T00:00:00Z","played":"2024-04-15T12:00:00Z"}]}}}"#
-    static let transcodeDecision = #"{"subsonic-response":{"status":"ok","version":"1.16.1","transcodeDecision":{"canDirectPlay":false,"canTranscode":true,"transcodeParams":"codec%3Dmp3%26rate%3D192000%26tag%3DA%2BB%2FC","sourceStream":{"container":"flac","protocol":"http"},"transcodeStream":{"container":"mp3","protocol":"http"}}}}"#
-    static let structuredLyrics = #"{"subsonic-response":{"status":"ok","version":"1.16.1","lyricsList":{"structuredLyrics":[{"lang":"eng","synced":true,"offset":250,"line":[{"start":1250,"value":"First line"},{"start":3500,"value":"Second line"},{"start":5250,"value":"Last line"}]}]}}}"#
-    static let plainLyrics = #"{"subsonic-response":{"status":"ok","version":"1.16.1","lyrics":{"artist":"Juno Reyes","title":"Northbound","value":"First plain line\nSecond plain line"}}}"#
+    static let search =
+        #"{"subsonic-response":{"status":"ok","version":"1.16.1","searchResult3":{"artist":[{"id":"artist-1","name":"Juno Reyes","albumCount":1,"coverArt":"artist-cover"}],"album":["#
+        + albumObject + #"],"song":["# + songObject + #"]}}}"#
+    static let starred =
+        #"{"subsonic-response":{"status":"ok","version":"1.16.1","starred2":{"artist":[{"id":"artist-1","name":"Juno Reyes","albumCount":1,"coverArt":"artist-cover","starred":"2024-04-14T00:00:00Z"}],"album":[{"id":"album-1","name":"Open Roads","artist":"Juno Reyes","coverArt":"album-cover","songCount":1,"duration":205,"created":"2024-04-01T00:00:00Z","starred":"2024-04-15T00:00:00Z"}],"song":["#
+        + songObject + #",{"id":"song-undated","title":"Undated favorite","artist":"Juno Reyes"}]}}}"#
+    static let similarSongs =
+        #"{"subsonic-response":{"status":"ok","version":"1.16.1","similarSongs2":{"song":["# + songObject
+        + #",{"id":"song-2","title":"Eastbound","artist":"Juno Reyes","artistId":"artist-1","duration":180,"coverArt":"recommendation-cover"},{"id":"song-2","title":"Eastbound","artist":"Juno Reyes"},{"id":"song-3","title":"Westbound","artist":"Juno Reyes"}]}}}"#
+    static let recentAlbums =
+        #"{"subsonic-response":{"status":"ok","version":"1.16.1","albumList2":{"album":[{"id":"older","name":"Older play","artist":"Juno Reyes","songCount":1,"duration":180,"created":"2050-01-01T00:00:00Z","played":"2024-04-14T12:00:00Z"},{"id":"undated","name":"No playback date","artist":"Juno Reyes","songCount":1,"duration":180,"created":"2050-01-01T00:00:00Z"},{"id":"recent","name":"Recent play","artist":"Juno Reyes","songCount":1,"duration":180,"created":"2000-01-01T00:00:00Z","played":"2024-04-15T12:00:00Z"}]}}}"#
+    static let transcodeDecision =
+        #"{"subsonic-response":{"status":"ok","version":"1.16.1","transcodeDecision":{"canDirectPlay":false,"canTranscode":true,"transcodeParams":"codec%3Dmp3%26rate%3D192000%26tag%3DA%2BB%2FC","sourceStream":{"container":"flac","protocol":"http"},"transcodeStream":{"container":"mp3","protocol":"http"}}}}"#
+    static let structuredLyrics =
+        #"{"subsonic-response":{"status":"ok","version":"1.16.1","lyricsList":{"structuredLyrics":[{"lang":"eng","synced":true,"offset":250,"line":[{"start":1250,"value":"First line"},{"start":3500,"value":"Second line"},{"start":5250,"value":"Last line"}]}]}}}"#
+    static let plainLyrics =
+        #"{"subsonic-response":{"status":"ok","version":"1.16.1","lyrics":{"artist":"Juno Reyes","title":"Northbound","value":"First plain line\nSecond plain line"}}}"#
 }

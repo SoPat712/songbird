@@ -28,7 +28,8 @@ public enum LyricsMotionTargets {
     /// Swells through seventy percent, rises through ninety percent, and glows during the word.
     public static func word(progress: Double) -> LyricsMotionValues {
         let progress = clamped(progress)
-        let scale = progress <= 0.7
+        let scale =
+            progress <= 0.7
             ? 0.96 + 0.065 * smoothStep(progress / 0.7)
             : 1.025 - 0.025 * smoothStep((progress - 0.7) / 0.3)
         let height = 0.01 - 0.027 * smoothStep(progress / 0.9)
@@ -39,7 +40,8 @@ public enum LyricsMotionTargets {
     /// Animates letters in words lasting at least one second and containing at most twelve characters.
     public static func heldLetterCount(for word: LyricWord) -> Int {
         guard word.start.isFinite, word.end.isFinite, word.end - word.start >= 1,
-              word.text.count <= 12 else { return 0 }
+            word.text.count <= 12
+        else { return 0 }
         return word.text.filter(\.isLetter).count
     }
 
@@ -68,7 +70,8 @@ public enum LyricsMotionTargets {
     public static func dot(progress: Double, breathingScale: Double = 1) -> LyricsMotionValues {
         let target = word(progress: progress)
         let breath = breathingScale.isFinite ? max(0, breathingScale) : 1
-        return LyricsMotionValues(progress: target.progress, scale: target.scale * breath, height: target.height, glow: target.glow)
+        return LyricsMotionValues(
+            progress: target.progress, scale: target.scale * breath, height: target.height, glow: target.glow)
     }
 
     /// The leading edge of a twenty-percent-wide sweep, expressed as a fraction of the word's width.

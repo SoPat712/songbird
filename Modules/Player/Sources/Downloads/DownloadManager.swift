@@ -1,10 +1,10 @@
-import SongbirdModels
 import Foundation
 import Network
 import Observation
 import Persistence
 import PlaybackEngine
 import ServerKit
+import SongbirdModels
 
 /// Owns this account's downloads, storage preferences and automatic offline state.
 @MainActor
@@ -119,7 +119,9 @@ public final class DownloadManager {
     public func resumeBackgroundDownloads(deviceName: String, version: String) async {
         await start()
         let token = activation
-        guard let (id, connection) = await engine.backgroundConnection(deviceName: deviceName, version: version) else { return }
+        guard let (id, connection) = await engine.backgroundConnection(deviceName: deviceName, version: version) else {
+            return
+        }
         guard token == activation else { return }
         await activate(accountId: id, musicConnection: connection)
     }
@@ -162,7 +164,9 @@ public final class DownloadManager {
             Task { await reports.configure(accountId: accountId, musicConnection: connection, online: online) }
         }
         // The address was just chosen by a check of its own, so an answer from it moments ago stands.
-        if connectionChanged, observesNetwork { Task { await refresh(refreshCollections: true, trustsRecentAnswer: true) } }
+        if connectionChanged, observesNetwork {
+            Task { await refresh(refreshCollections: true, trustsRecentAnswer: true) }
+        }
     }
 
     func configure(connection: JellyfinConnection?) async -> UUID? {
@@ -224,8 +228,10 @@ public final class DownloadManager {
     public func download(_ track: PlayableTrack, quality: DownloadQuality? = nil) async {
         guard let accountId else { return }
         let collection = DownloadCollectionRecord(
-            accountId: accountId, id: track.albumId ?? "song-\(track.id)", kind: track.albumId == nil ? "songs" : "album",
-            title: track.album ?? track.title, subtitle: track.albumId == nil ? track.artist : "Album · \(track.artist)",
+            accountId: accountId, id: track.albumId ?? "song-\(track.id)",
+            kind: track.albumId == nil ? "songs" : "album",
+            title: track.album ?? track.title,
+            subtitle: track.albumId == nil ? track.artist : "Album · \(track.artist)",
             artworkURL: track.artworkURL, itemIds: [track.id]
         )
         await engine.enqueue([track], collection: collection, quality: quality ?? settings.quality)
@@ -265,7 +271,8 @@ public final class DownloadManager {
             guard self.accountId == accountId, let tracks = albums[key], let first = tracks.first else { continue }
             let collection = DownloadCollectionRecord(
                 accountId: accountId, id: key, kind: first.albumId == nil ? "songs" : "album",
-                title: first.album ?? first.title, subtitle: first.albumId == nil ? first.artist : "Album · \(first.artist)",
+                title: first.album ?? first.title,
+                subtitle: first.albumId == nil ? first.artist : "Album · \(first.artist)",
                 artworkURL: first.artworkURL, itemIds: tracks.map(\.id)
             )
             await engine.enqueue(tracks, collection: collection, quality: quality, announces: index == order.count - 1)
@@ -278,7 +285,8 @@ public final class DownloadManager {
         guard let accountId else { return }
         let collection = DownloadCollectionRecord(
             accountId: accountId, id: album.id, kind: "album", title: album.summary.title,
-            subtitle: "Album · \(album.summary.artist)", artworkURL: album.summary.artworkURL, itemIds: album.tracks.map(\.id)
+            subtitle: "Album · \(album.summary.artist)", artworkURL: album.summary.artworkURL,
+            itemIds: album.tracks.map(\.id)
         )
         await engine.enqueue(album.tracks.map(\.track), collection: collection, quality: quality ?? settings.quality)
     }
@@ -302,7 +310,8 @@ public final class DownloadManager {
             subtitle: "Playlist · \(playlist.entries.count) songs", artworkURL: playlist.summary.artworkURL,
             itemIds: playlist.entries.map(\.song.id)
         )
-        await engine.enqueue(playlist.entries.map(\.song.track), collection: collection, quality: quality ?? settings.quality)
+        await engine.enqueue(
+            playlist.entries.map(\.song.track), collection: collection, quality: quality ?? settings.quality)
     }
 
     /// Fetches a playlist's complete track list before downloading it, at `quality` when one is chosen for this
@@ -319,7 +328,9 @@ public final class DownloadManager {
     /// Queues a newly saved song when automatic downloads are enabled for its account.
     public func savedSongChanged(_ track: PlayableTrack, isSaved: Bool, accountId: UUID) async {
         guard self.accountId == accountId, settings.automaticallyDownloadSavedSongs, isSaved else { return }
-        await engine.enqueue([track], collection: DownloadEngine.savedCollection(accountId: accountId, tracks: [track]), quality: settings.quality)
+        await engine.enqueue(
+            [track], collection: DownloadEngine.savedCollection(accountId: accountId, tracks: [track]),
+            quality: settings.quality)
     }
 
     /// Removes a song's local file and its membership in downloaded collections.
@@ -389,7 +400,8 @@ public final class DownloadManager {
         let probeID = updateReachability { $0.beginChecking() }
         // A server that answered something else moments ago is there: asking it again only costs a round trip.
         // A cancelled check says nothing about the server; keep the current state.
-        let answeredLately = trustsRecentAnswer
+        let answeredLately =
+            trustsRecentAnswer
             && ServerAnswers.shared.answered(connection.baseURL, within: Self.recentAnswer)
         var result = answeredLately ? true : await Self.canReach(connection)
         guard token == activation else { return }
@@ -414,7 +426,10 @@ public final class DownloadManager {
 
     /// Keeps the system's background wake completion until all download events are persisted.
     public func handleBackgroundEvents(identifier: String, completion: @escaping @MainActor @Sendable () -> Void) {
-        guard identifier == BackgroundDownloadTransport.identifier else { completion(); return }
+        guard identifier == BackgroundDownloadTransport.identifier else {
+            completion()
+            return
+        }
         backgroundCompletion = completion
         Task {
             await start()
@@ -450,7 +465,9 @@ public final class DownloadManager {
         playbackReporter(accountId: accountId, musicConnection: MusicAccountConnection(connection))
     }
 
-    func playbackReporter(accountId: UUID?, musicConnection connection: MusicAccountConnection) -> (any PlaybackReporting)? {
+    func playbackReporter(
+        accountId: UUID?, musicConnection connection: MusicAccountConnection
+    ) -> (any PlaybackReporting)? {
         accountId.map { DownloadPlaybackReporter(accountId: $0, musicConnection: connection, queue: reports) }
     }
 
@@ -479,7 +496,8 @@ public final class DownloadManager {
         if accountChanged || itemsRevision != snapshot.itemsRevision {
             items = snapshot.items
             // A skipped publication needs a full restore instead of an incomplete delta.
-            let replacesItems = accountChanged || itemsRevision == nil || itemsRevision != snapshot.previousItemsRevision
+            let replacesItems =
+                accountChanged || itemsRevision == nil || itemsRevision != snapshot.previousItemsRevision
             // Every row reads these; they're assigned once, and only when membership changes.
             var states = replacesItems ? [:] : itemStates
             var downloaded = replacesItems ? [] : downloadedIds
@@ -495,8 +513,7 @@ public final class DownloadManager {
                     states[item.id] = DownloadItemState(state: item.state)
                     statesChanged = true
                 }
-                if item.isDownloaded { downloaded.insert(item.id) }
-                else { downloaded.remove(item.id) }
+                if item.isDownloaded { downloaded.insert(item.id) } else { downloaded.remove(item.id) }
             }
             if statesChanged { itemStates = states }
             if downloaded != downloadedIds { downloadedIds = downloaded }

@@ -1,8 +1,8 @@
-import SongbirdModels
 import Foundation
 import JellyfinAPI
 import OpenAPIRuntime
 import OpenAPIURLSession
+import SongbirdModels
 import os
 
 /// The delivery method Jellyfin should associate with a playback session.
@@ -90,13 +90,17 @@ public actor JellyfinPlaybackReporter: MusicPlaybackReporting {
             // unheart given during the song goes again, after that save and never before it.
             guard let isFavorite = await JellyfinPlayingFavorites.shared.stopped(favorite) else { return }
             if isFavorite {
-                _ = try await client.markFavoriteItem(.init(
-                    path: .init(itemId: track.id), query: .init(userId: userId)
-                )).ok
+                _ = try await client.markFavoriteItem(
+                    .init(
+                        path: .init(itemId: track.id), query: .init(userId: userId)
+                    )
+                ).ok
             } else {
-                _ = try await client.unmarkFavoriteItem(.init(
-                    path: .init(itemId: track.id), query: .init(userId: userId)
-                )).ok
+                _ = try await client.unmarkFavoriteItem(
+                    .init(
+                        path: .init(itemId: track.id), query: .init(userId: userId)
+                    )
+                ).ok
             }
         }
     }

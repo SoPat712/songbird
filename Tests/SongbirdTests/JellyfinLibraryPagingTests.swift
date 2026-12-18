@@ -1,26 +1,28 @@
-import SongbirdModels
 import Foundation
 import HTTPTypes
 import JellyfinAPI
 import OpenAPIRuntime
 import ServerKit
+import SongbirdModels
 import Testing
 
 struct JellyfinLibraryPagingTests {
     @Test func backwardLetterAdjustmentSkipsAMissingSection() throws {
         let sections = ["A", "B", "D", "F", "#"]
-        let backward = try #require(LetterIndexNavigation.target(
-            for: "C", in: sections, backwards: true, startsAtBeginning: true
-        ))
+        let backward = try #require(
+            LetterIndexNavigation.target(
+                for: "C", in: sections, backwards: true, startsAtBeginning: true
+            ))
         #expect(backward.letter == "B")
         let forward = try #require(LetterIndexNavigation.target(for: "C", in: sections, startsAtBeginning: true))
         #expect(forward.letter == "D")
     }
 
     @Test func letterAdjustmentStopsAtTheAvailableEnds() throws {
-        let first = try #require(LetterIndexNavigation.target(
-            for: "A", in: ["D", "F"], backwards: true, startsAtBeginning: true
-        ))
+        let first = try #require(
+            LetterIndexNavigation.target(
+                for: "A", in: ["D", "F"], backwards: true, startsAtBeginning: true
+            ))
         #expect(first.letter == "D")
         let last = try #require(LetterIndexNavigation.target(for: "#", in: ["D", "F"], startsAtBeginning: true))
         #expect(last.letter == "F")
@@ -106,7 +108,9 @@ struct JellyfinLibraryPagingTests {
     }
     @Test func artistSongsRequestOneOrderedPageAndMapSongMetadata() async throws {
         let transport = LibraryPagingTransport { _, _ in
-            .json(#"{"Items":[{"Id":"song-21","Name":"Northbound","Artists":["Juno Reyes","Ada Mirren"],"ArtistItems":[{"Id":"artist-1"}],"Album":"Roads","AlbumId":"album-1","ParentIndexNumber":2,"IndexNumber":3,"RunTimeTicks":2052500000,"NormalizationGain":-3.25,"UserData":{"PlayCount":14,"IsFavorite":true},"MediaSources":[{"Container":"flac","Bitrate":2304000}]},{"Id":"song-22","Name":"Southbound"}],"TotalRecordCount":98}"#)
+            .json(
+                #"{"Items":[{"Id":"song-21","Name":"Northbound","Artists":["Juno Reyes","Ada Mirren"],"ArtistItems":[{"Id":"artist-1"}],"Album":"Roads","AlbumId":"album-1","ParentIndexNumber":2,"IndexNumber":3,"RunTimeTicks":2052500000,"NormalizationGain":-3.25,"UserData":{"PlayCount":14,"IsFavorite":true},"MediaSources":[{"Container":"flac","Bitrate":2304000}]},{"Id":"song-22","Name":"Southbound"}],"TotalRecordCount":98}"#
+            )
         }
         let page = try await JellyfinLibrary(connection: connection(), transport: transport)
             .artistSongs(id: "artist-1", startIndex: 20, limit: 40)
@@ -147,9 +151,10 @@ struct JellyfinLibraryPagingTests {
 
     @Test func artistSongPagesWithoutTotalsKeepAFullPageOpenAndFinishAShortPage() async throws {
         let transport = LibraryPagingTransport { request, _ in
-            .json(try pagingQuery(request)["startIndex"] == ["20"]
-                ? #"{"Items":[{"Id":"first"},{"Id":"second"}]}"#
-                : #"{"Items":[{"Id":"last"}]}"#)
+            .json(
+                try pagingQuery(request)["startIndex"] == ["20"]
+                    ? #"{"Items":[{"Id":"first"},{"Id":"second"}]}"#
+                    : #"{"Items":[{"Id":"last"}]}"#)
         }
         let library = JellyfinLibrary(connection: connection(), transport: transport)
         let first = try await library.artistSongs(id: "artist-1", startIndex: 20, limit: 2)
@@ -164,7 +169,9 @@ struct JellyfinLibraryPagingTests {
     @Test func savedPagesMapMixedFavoritesAndAdvanceByRawRecords() async throws {
         let transport = LibraryPagingTransport { request, _ in
             if try pagingQuery(request)["startIndex"] == ["10"] {
-                return .json(#"{"Items":[{"Id":"song-1","Type":"Audio","Name":"Song","UserData":{"IsFavorite":true}},{"Id":"album-1","Type":"MusicAlbum","Name":"Album","AlbumArtist":"Artist","ProductionYear":2025},{"Id":"artist-1","Type":"MusicArtist","Name":"Artist","AlbumCount":3,"SongCount":20},{"Id":"playlist-1","Type":"Playlist","Name":"Mix","SongCount":7,"CumulativeRunTimeTicks":2152500000,"DateCreated":"2026-10-01T12:00:00Z"},{"Id":"movie-1","Type":"Movie"},{"Id":"untyped"}],"TotalRecordCount":17}"#)
+                return .json(
+                    #"{"Items":[{"Id":"song-1","Type":"Audio","Name":"Song","UserData":{"IsFavorite":true}},{"Id":"album-1","Type":"MusicAlbum","Name":"Album","AlbumArtist":"Artist","ProductionYear":2025},{"Id":"artist-1","Type":"MusicArtist","Name":"Artist","AlbumCount":3,"SongCount":20},{"Id":"playlist-1","Type":"Playlist","Name":"Mix","SongCount":7,"CumulativeRunTimeTicks":2152500000,"DateCreated":"2026-10-01T12:00:00Z"},{"Id":"movie-1","Type":"Movie"},{"Id":"untyped"}],"TotalRecordCount":17}"#
+                )
             }
             return .json(#"{"Items":[{"Id":"song-2","Type":"Audio","Name":"Last"}],"TotalRecordCount":17}"#)
         }
@@ -175,7 +182,8 @@ struct JellyfinLibraryPagingTests {
         #expect(first.nextStartIndex == 16)
         try #require(first.items.count == 4)
         guard case .song(let song) = first.items[0], case .album(let album) = first.items[1],
-              case .artist(let artist) = first.items[2], case .playlist(let playlist) = first.items[3] else {
+            case .artist(let artist) = first.items[2], case .playlist(let playlist) = first.items[3]
+        else {
             Issue.record("Expected song, album, artist, and playlist hits in server order")
             return
         }
@@ -207,7 +215,10 @@ struct JellyfinLibraryPagingTests {
             #expect(query["sortOrder"] == ["Descending"])
             #expect(query["startIndex"] == [index == 0 ? "10" : "16"])
             #expect(query["limit"] == ["6"])
-            #expect(query["fields"] == ["MediaSources", "ChildCount", "CumulativeRunTimeTicks", "DateCreated", "ItemCounts"])
+            #expect(
+                query["fields"] == [
+                    "MediaSources", "ChildCount", "CumulativeRunTimeTicks", "DateCreated", "ItemCounts",
+                ])
             #expect(query["enableUserData"] == ["true"])
             #expect(query["enableTotalRecordCount"] == ["true"])
         }
@@ -215,9 +226,10 @@ struct JellyfinLibraryPagingTests {
 
     @Test func savedPageWithoutTotalUsesRawCountForContinuation() async throws {
         let transport = LibraryPagingTransport { request, _ in
-            .json(try pagingQuery(request)["startIndex"] == ["0"]
-                ? #"{"Items":[{"Id":"movie","Type":"Movie"},{"Id":"unknown"}]}"#
-                : #"{"Items":[]}"#)
+            .json(
+                try pagingQuery(request)["startIndex"] == ["0"]
+                    ? #"{"Items":[{"Id":"movie","Type":"Movie"},{"Id":"unknown"}]}"#
+                    : #"{"Items":[]}"#)
         }
         let library = JellyfinLibrary(connection: connection(), transport: transport)
         let first = try await library.savedItemsPage(startIndex: 0, limit: 2)
@@ -272,9 +284,10 @@ struct JellyfinLibraryPagingTests {
 
     @Test func playlistEntryPagesWithoutTotalsPreserveDuplicateOccurrencesAndContinuation() async throws {
         let transport = LibraryPagingTransport { request, _ in
-            .json(try pagingQuery(request)["startIndex"] == ["0"]
-                ? pagingEntryFixture(start: 0, count: 2)
-                : pagingEntryFixture(start: 2, count: 1))
+            .json(
+                try pagingQuery(request)["startIndex"] == ["0"]
+                    ? pagingEntryFixture(start: 0, count: 2)
+                    : pagingEntryFixture(start: 2, count: 1))
         }
         let library = JellyfinLibrary(connection: connection(), transport: transport)
         let first = try await library.playlistEntries(id: "playlist-1", startIndex: 0, limit: 2)
@@ -332,9 +345,10 @@ struct JellyfinLibraryPagingTests {
 
     @Test func playlistMembershipContinuesAFullPageWithoutATotal() async throws {
         let transport = LibraryPagingTransport { request, _ in
-            .json(try pagingQuery(request)["startIndex"] == ["0"]
-                ? pagingEntryFixture(start: 0, count: 200)
-                : #"{"Items":[{"Id":"song-last"}]}"#)
+            .json(
+                try pagingQuery(request)["startIndex"] == ["0"]
+                    ? pagingEntryFixture(start: 0, count: 200)
+                    : #"{"Items":[{"Id":"song-last"}]}"#)
         }
         let found = try await JellyfinLibrary(connection: connection(), transport: transport)
             .playlistMembership(of: ["song-shared", "song-last", "missing"], inPlaylist: "playlist-1")
@@ -451,7 +465,9 @@ private actor LibraryPagingTransport: ClientTransport {
         self.reply = reply
     }
 
-    func send(_ request: HTTPRequest, body: HTTPBody?, baseURL: URL, operationID: String) async throws -> (HTTPResponse, HTTPBody?) {
+    func send(
+        _ request: HTTPRequest, body: HTTPBody?, baseURL: URL, operationID: String
+    ) async throws -> (HTTPResponse, HTTPBody?) {
         requests.append(RecordedRequest(request: request, operationID: operationID))
         let reply = try reply(request, operationID)
         var response = HTTPResponse(status: reply.status)

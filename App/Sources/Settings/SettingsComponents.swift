@@ -6,9 +6,9 @@ private struct SettingsThemeIsSharedKey: EnvironmentKey {
     static let defaultValue = false
 }
 
-private extension EnvironmentValues {
+extension EnvironmentValues {
     /// True inside the account sheet, which draws one song background behind every Settings page.
-    var settingsThemeIsShared: Bool {
+    fileprivate var settingsThemeIsShared: Bool {
         get { self[SettingsThemeIsSharedKey.self] }
         set { self[SettingsThemeIsSharedKey.self] = newValue }
     }
@@ -25,17 +25,19 @@ private struct SettingsTheme: ViewModifier {
             content.containerBackground(.clear, for: .navigation)
         } else {
             content
-                .modifier(SongTintedTheme(
-                    artworkURL: player?.currentTrack?.artworkURL,
-                    fallbackPalette: ArtworkPalette(
-                        background: Color(red: 0.24, green: 0.19, blue: 0.43),
-                        primaryText: .white, secondaryText: .white.opacity(0.6), isDark: true
-                    ).nowPlaying,
-                    isPlaying: player?.isPlaying ?? true,
-                    usesPresentationBackground: isSheet,
-                    controlTint: SongbirdColor.accent,
-                    secondaryOpacity: 0.6, tertiaryOpacity: 0.35
-                ))
+                .modifier(
+                    SongTintedTheme(
+                        artworkURL: player?.currentTrack?.artworkURL,
+                        fallbackPalette: ArtworkPalette(
+                            background: Color(red: 0.24, green: 0.19, blue: 0.43),
+                            primaryText: .white, secondaryText: .white.opacity(0.6), isDark: true
+                        ).nowPlaying,
+                        isPlaying: player?.isPlaying ?? true,
+                        usesPresentationBackground: isSheet,
+                        controlTint: SongbirdColor.accent,
+                        secondaryOpacity: 0.6, tertiaryOpacity: 0.35
+                    )
+                )
                 .environment(\.settingsThemeIsShared, isSheet)
         }
     }
@@ -178,7 +180,8 @@ struct SettingsValueRow: View {
             if let symbol {
                 SettingsSymbol(name: symbol)
             }
-            let layout = dynamicTypeSize.isAccessibilitySize
+            let layout =
+                dynamicTypeSize.isAccessibilitySize
                 ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
                 : AnyLayout(HStackLayout(spacing: 12))
             layout {
@@ -228,7 +231,9 @@ struct SettingsDestructiveRow: View {
     @State private var asks = false
 
     var body: some View {
-        Button(role: .destructive) { asks = true } label: {
+        Button(role: .destructive) {
+            asks = true
+        } label: {
             HStack(spacing: 12) {
                 SettingsRowText(text: title)
                     .foregroundStyle(Color(.systemRed))

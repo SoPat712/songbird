@@ -51,7 +51,8 @@ final class OfflineMixes {
             for mix in due {
                 // A server that stopped answering is asked again at the next look.
                 guard !Task.isCancelled, !OfflinePages.isOffline(accountID: accountID),
-                      let tracks = try? await service.mixItems(mixId: mix.id), !Task.isCancelled else { return }
+                    let tracks = try? await service.mixItems(mixId: mix.id), !Task.isCancelled
+                else { return }
                 await SavedMixes.keep(
                     Mix(
                         id: mix.id, title: mix.summary.name, reason: mix.summary.description, tracks: tracks,

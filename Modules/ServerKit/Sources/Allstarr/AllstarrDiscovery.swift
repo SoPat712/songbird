@@ -14,7 +14,8 @@ enum AllstarrDiscovery {
 
     static func followRequest(_ follows: Bool, artistId: String, connection: JellyfinConnection) throws -> URLRequest {
         var request = request(
-            try connection.url(path: ["allstarr", "v1", "artists", artistId, "follow"], query: []), connection: connection
+            try connection.url(path: ["allstarr", "v1", "artists", artistId, "follow"], query: []),
+            connection: connection
         )
         request.httpMethod = follows ? "PUT" : "DELETE"
         return request
@@ -22,21 +23,25 @@ enum AllstarrDiscovery {
 
     static func appearancesRequest(itemId: String, connection: JellyfinConnection) throws -> URLRequest {
         request(
-            try connection.url(path: ["allstarr", "v1", "tracks", itemId, "appearances"], query: []), connection: connection
+            try connection.url(path: ["allstarr", "v1", "tracks", itemId, "appearances"], query: []),
+            connection: connection
         )
     }
 
     /// A whole album's appearances: the song route's answer, with `albumId` in place of `trackId`.
     static func albumAppearancesRequest(albumId: String, connection: JellyfinConnection) throws -> URLRequest {
         request(
-            try connection.url(path: ["allstarr", "v1", "albums", albumId, "appearances"], query: []), connection: connection
+            try connection.url(path: ["allstarr", "v1", "albums", albumId, "appearances"], query: []),
+            connection: connection
         )
     }
 
     static func similarAlbumsRequest(albumId: String, limit: Int, connection: JellyfinConnection) throws -> URLRequest {
-        request(try connection.url(
-            path: ["allstarr", "v1", "albums", albumId, "similar"], query: [URLQueryItem(name: "limit", value: String(limit))]
-        ), connection: connection)
+        request(
+            try connection.url(
+                path: ["allstarr", "v1", "albums", albumId, "similar"],
+                query: [URLQueryItem(name: "limit", value: String(limit))]
+            ), connection: connection)
     }
 
     /// The inbox in the server's order. A release this build can't read is left out instead of failing the list.
@@ -82,9 +87,14 @@ enum AllstarrDiscovery {
                     id: id, title: row.title, artist: row.artists.map(\.name).joined(separator: ", "), year: row.year,
                     artworkURL: resource(row.artwork?.url, connection)
                         // A library album without a named cover has the media server's own.
-                        ?? row.libraryId.flatMap { try? connection.url(path: ["Items", $0, "Images", "Primary"], query: [
-                            URLQueryItem(name: "fillWidth", value: "600"), URLQueryItem(name: "quality", value: "90"),
-                        ]) },
+                        ?? row.libraryId.flatMap {
+                            try? connection.url(
+                                path: ["Items", $0, "Images", "Primary"],
+                                query: [
+                                    URLQueryItem(name: "fillWidth", value: "600"),
+                                    URLQueryItem(name: "quality", value: "90"),
+                                ])
+                        },
                     songCount: row.songCount
                 ),
                 artistId: row.artists.first?.pageID, source: row.source, isExternal: row.isExternal,
@@ -149,7 +159,8 @@ enum AllstarrDiscovery {
 
         func artist(_ connection: JellyfinConnection) -> AllstarrReleaseArtist {
             AllstarrReleaseArtist(
-                artistId: libraryId ?? aliases?.first ?? id, name: name, imageURL: connection.allstarrArtistImageURL(imageUrl)
+                artistId: libraryId ?? aliases?.first ?? id, name: name,
+                imageURL: connection.allstarrArtistImageURL(imageUrl)
             )
         }
     }

@@ -1,9 +1,9 @@
-import SongbirdModels
 import CastKit
 import Foundation
 import PlaybackEngine
 import Player
 import ServerKit
+import SongbirdModels
 
 @MainActor
 final class CastRemotePlayback: RemotePlaybackTarget {
@@ -69,8 +69,7 @@ final class CastRemotePlayback: RemotePlaybackTarget {
         observeSession()
         progressTask = Task { [weak self] in
             while !Task.isCancelled {
-                do { try await Task.sleep(for: .seconds(1)) }
-                catch { return }
+                do { try await Task.sleep(for: .seconds(1)) } catch { return }
                 self?.captureState()
             }
         }
@@ -120,7 +119,8 @@ final class CastRemotePlayback: RemotePlaybackTarget {
                     self.awaitingLoad = false
                     return
                 }
-                let items = try await self.makeItems(entries, revision: queue.revision, initialAutoplay: self.wantsPlayback)
+                let items = try await self.makeItems(
+                    entries, revision: queue.revision, initialAutoplay: self.wantsPlayback)
                 try Task.checkCancellation()
                 guard self.queue?.revision == queue.revision, !self.stopped else { return }
                 let start = self.pendingPosition ?? queue.position
@@ -150,11 +150,12 @@ final class CastRemotePlayback: RemotePlaybackTarget {
         guard !stopped, self.queue?.revision == queue.revision else { return }
         self.queue = queue
         guard !suspended, queue.repeatMode != .one, !awaitingLoad, !appending,
-              let currentID = lastState?.entryID ?? queue.entries.first?.id,
-              let currentIndex = loadedEntries.firstIndex(of: currentID),
-              loadedEntries.count - currentIndex - 1 < 20,
-              let lastID = loadedEntries.last,
-              let lastIndex = queue.entries.firstIndex(where: { $0.id == lastID }) else { return }
+            let currentID = lastState?.entryID ?? queue.entries.first?.id,
+            let currentIndex = loadedEntries.firstIndex(of: currentID),
+            loadedEntries.count - currentIndex - 1 < 20,
+            let lastID = loadedEntries.last,
+            let lastIndex = queue.entries.firstIndex(where: { $0.id == lastID })
+        else { return }
         let additions = Array(queue.entries.dropFirst(lastIndex + 1).prefix(10))
         guard !additions.isEmpty else { return }
         appending = true
@@ -196,8 +197,7 @@ final class CastRemotePlayback: RemotePlaybackTarget {
         guard !stopped, !suspended, !awaitingLoad, let revision = queue?.revision else { return }
         let playing = wantsPlayback
         enqueue { [weak self] session in
-            if playing { try await session.play() }
-            else { try await session.pause() }
+            if playing { try await session.play() } else { try await session.pause() }
             guard let self, self.queue?.revision == revision else { return }
             self.captureState()
         }
@@ -237,11 +237,9 @@ final class CastRemotePlayback: RemotePlaybackTarget {
                     if seconds > 0 { try await Task.sleep(for: .seconds(seconds / Double(steps))) }
                     try Task.checkCancellation()
                     let level = initial + (final - initial) * Double(step) / Double(steps)
-                    if stream { try await session.setStreamVolume(level) }
-                    else { try await session.setVolume(level) }
+                    if stream { try await session.setStreamVolume(level) } else { try await session.setVolume(level) }
                     guard let self, !self.stopped else { return }
-                    if stream { self.updateVolume(Float(level)) }
-                    else { self.deviceVolume = level }
+                    if stream { self.updateVolume(Float(level)) } else { self.deviceVolume = level }
                 }
             } catch is CancellationError {
             } catch { self?.fail() }
@@ -283,10 +281,11 @@ final class CastRemotePlayback: RemotePlaybackTarget {
     func sessionEnded() {
         captureState()
         if let lastState {
-            onUpdate?(RemotePlaybackState(
-                revision: lastState.revision, entryID: lastState.entryID, position: lastState.position,
-                duration: lastState.duration, status: .paused, isPlaying: false
-            ))
+            onUpdate?(
+                RemotePlaybackState(
+                    revision: lastState.revision, entryID: lastState.entryID, position: lastState.position,
+                    duration: lastState.duration, status: .paused, isPlaying: false
+                ))
         }
         detach()
         onDisconnect?()
@@ -309,9 +308,13 @@ final class CastRemotePlayback: RemotePlaybackTarget {
         appending = false
         observeSession()
         // Joining a running receiver preserves its queue and current item.
-        if awaitingLoad, let queue { load(queue) }
-        else if let pendingSeek { seek(to: pendingSeek) }
-        else if pendingPlayIntent != nil { sendPlayIntent() }
+        if awaitingLoad, let queue {
+            load(queue)
+        } else if let pendingSeek {
+            seek(to: pendingSeek)
+        } else if pendingPlayIntent != nil {
+            sendPlayIntent()
+        }
     }
 
     func canResume(_ status: CastMediaStatus?) -> Bool {
@@ -319,7 +322,8 @@ final class CastRemotePlayback: RemotePlaybackTarget {
         let item = status.currentItemID.flatMap { id in status.items.first { $0.itemID == id } }
         let data = item?.customData ?? item?.media?.customData ?? status.media?.customData
         guard data?["revision"] == queue.revision.uuidString,
-              let rawID = data?["entryID"], let entryID = UUID(uuidString: rawID) else { return false }
+            let rawID = data?["entryID"], let entryID = UUID(uuidString: rawID)
+        else { return false }
         return loadedEntries.contains(entryID)
     }
 
@@ -328,9 +332,13 @@ final class CastRemotePlayback: RemotePlaybackTarget {
         let item = media.currentItemID.flatMap { id in media.items.first { $0.itemID == id } }
         let data = item?.customData ?? item?.media?.customData ?? media.media?.customData
         guard data?["revision"] == queue.revision.uuidString,
-              let rawID = data?["entryID"], let entryID = UUID(uuidString: rawID),
-              loadedEntries.contains(entryID) else { return }
-        if media.playerState == .idle, media.idleReason == "ERROR" { fail(); return }
+            let rawID = data?["entryID"], let entryID = UUID(uuidString: rawID),
+            loadedEntries.contains(entryID)
+        else { return }
+        if media.playerState == .idle, media.idleReason == "ERROR" {
+            fail()
+            return
+        }
         let finished = media.playerState == .idle && media.idleReason == "FINISHED"
         if media.playerState == .idle, !finished { return }
         if finished, finishedRevision == queue.revision { return }
@@ -344,10 +352,14 @@ final class CastRemotePlayback: RemotePlaybackTarget {
         case .loading, .unknown: status = .loading
         }
         if pendingPlayIntent == nil {
-            if media.playerState == .playing { wantsPlayback = true }
-            else if media.playerState == .paused { wantsPlayback = false }
+            if media.playerState == .playing {
+                wantsPlayback = true
+            } else if media.playerState == .paused {
+                wantsPlayback = false
+            }
         }
-        let duration = (item?.media?.duration ?? media.duration).flatMap { $0.isFinite && $0 > 0 ? $0 : nil }
+        let duration =
+            (item?.media?.duration ?? media.duration).flatMap { $0.isFinite && $0 > 0 ? $0 : nil }
             ?? queue.entries.first(where: { $0.id == entryID })?.track.duration
         let elapsed = statusTime.duration(to: .now).components
         let seconds = extrapolate ? Double(elapsed.seconds) + Double(elapsed.attoseconds) / 1e18 : 0
@@ -374,7 +386,8 @@ final class CastRemotePlayback: RemotePlaybackTarget {
                     let data = item?.customData ?? item?.media?.customData ?? status.media?.customData
                     if let reported = data?["revision"], reported != revision.uuidString { continue }
                     if let intent = self.pendingPlayIntent,
-                       (intent && status.playerState == .playing) || (!intent && status.playerState == .paused) {
+                        (intent && status.playerState == .playing) || (!intent && status.playerState == .paused)
+                    {
                         self.pendingPlayIntent = nil
                     }
                     if let seek = self.pendingSeek, abs(status.currentTime - seek) < 2 {
@@ -401,9 +414,10 @@ final class CastRemotePlayback: RemotePlaybackTarget {
         let revision = queue?.revision
         commandTask = Task { [weak self] in
             await previous?.value
-            guard !Task.isCancelled, let self, !self.stopped, !self.suspended, self.queue?.revision == revision else { return }
-            do { try await operation(session) }
-            catch is CancellationError {
+            guard !Task.isCancelled, let self, !self.stopped, !self.suspended, self.queue?.revision == revision else {
+                return
+            }
+            do { try await operation(session) } catch is CancellationError {
             } catch {
                 if !Task.isCancelled, !self.suspended, self.queue?.revision == revision { self.fail() }
             }
@@ -432,16 +446,17 @@ final class CastRemotePlayback: RemotePlaybackTarget {
             try Task.checkCancellation()
             let media = try await makeMedia(entry.track)
             let data = ["entryID": entry.id.uuidString, "revision": revision.uuidString]
-            items.append(CastQueueItem(
-                media: CastMedia(
-                    contentID: media.contentID, contentType: media.contentType,
-                    title: MediaTitleFormatting.song(media.title),
-                    artist: MediaTitleFormatting.artist(media.artist),
-                    album: MediaTitleFormatting.album(media.album), images: media.images,
-                    duration: media.duration, customData: data
-                ),
-                autoplay: index == 0 ? (initialAutoplay ?? true) : true, preloadTime: 5, customData: data
-            ))
+            items.append(
+                CastQueueItem(
+                    media: CastMedia(
+                        contentID: media.contentID, contentType: media.contentType,
+                        title: MediaTitleFormatting.song(media.title),
+                        artist: MediaTitleFormatting.artist(media.artist),
+                        album: MediaTitleFormatting.album(media.album), images: media.images,
+                        duration: media.duration, customData: data
+                    ),
+                    autoplay: index == 0 ? (initialAutoplay ?? true) : true, preloadTime: 5, customData: data
+                ))
         }
         return items
     }

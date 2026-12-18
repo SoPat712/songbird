@@ -8,12 +8,15 @@ struct JumpBackInTests {
     @Test(arguments: [false, true])
     func keepsTwentyFourUniqueTilesInRecentOrder(includesArtist: Bool) async throws {
         let songs = (0..<30).reversed().map { index in
-            let artist = includesArtist && index < 5
+            let artist =
+                includesArtist && index < 5
                 ? #", "ArtistItems":[{"Id":"favorite","Name":"Favorite artist"}]"# : ""
             let minute = String(format: "%02d", 59 - index)
-            return #"{"Id":"song-\#(index)","Type":"Audio","Name":"Song","AlbumId":"\#(index)"\#(artist),"UserData":{"LastPlayedDate":"2026-11-02T11:\#(minute):00Z","PlayCount":1}}"#
+            return
+                #"{"Id":"song-\#(index)","Type":"Audio","Name":"Song","AlbumId":"\#(index)"\#(artist),"UserData":{"LastPlayedDate":"2026-11-02T11:\#(minute):00Z","PlayCount":1}}"#
         }
-        let duplicate = #"{"Id":"older-song","Type":"Audio","Name":"Older song","AlbumId":"0","UserData":{"LastPlayedDate":"2026-11-01T12:00:00Z","PlayCount":1}}"#
+        let duplicate =
+            #"{"Id":"older-song","Type":"Audio","Name":"Older song","AlbumId":"0","UserData":{"LastPlayedDate":"2026-11-01T12:00:00Z","PlayCount":1}}"#
         let transport = JumpBackInTransport(history: "{\"Items\":[\((songs + [duplicate]).joined(separator: ","))]}")
         let connection = JellyfinConnection(
             baseURL: URL(string: "https://music.example/jellyfin")!,
@@ -58,7 +61,9 @@ private actor JumpBackInTransport: ClientTransport {
         self.history = history
     }
 
-    func send(_ request: HTTPRequest, body: HTTPBody?, baseURL: URL, operationID: String) async throws -> (HTTPResponse, HTTPBody?) {
+    func send(
+        _ request: HTTPRequest, body: HTTPBody?, baseURL: URL, operationID: String
+    ) async throws -> (HTTPResponse, HTTPBody?) {
         #expect(operationID == "GetItems")
         requests.append(request)
         let query = try jumpBackInQuery(request)

@@ -7,9 +7,10 @@ import CarPlayContent
 @MainActor
 final class CarPlayPagedList<Item: Identifiable & Hashable & Sendable> where Item.ID == String {
     typealias Fetch = @MainActor (_ startIndex: Int, _ limit: Int) async throws -> (items: [Item], total: Int)
-    typealias MakeRow = @MainActor (
-        _ context: CarPlayContext, _ item: Item, _ index: Int, _ list: CarPlayPagedList<Item>
-    ) -> CarPlayRow
+    typealias MakeRow =
+        @MainActor (
+            _ context: CarPlayContext, _ item: Item, _ index: Int, _ list: CarPlayPagedList<Item>
+        ) -> CarPlayRow
 
     static var pageSize: Int { 100 }
 
@@ -104,35 +105,43 @@ final class CarPlayPagedList<Item: Identifiable & Hashable & Sendable> where Ite
 
     private func render() {
         guard let context else { return }
-        let layout = CarPlayPaging.layout(loaded: items.count, total: total.map { $0 - base }, maximumItemCount: capacity)
+        let layout = CarPlayPaging.layout(
+            loaded: items.count, total: total.map { $0 - base }, maximumItemCount: capacity)
         var rows = items.prefix(layout.visibleCount).enumerated().map { offset, item in
             makeRow(context, item, base + offset, self)
         }
         switch layout.end {
         case .none: break
         case .more:
-            rows.append(context.moreRow { [weak self] done in
-                guard let self else { return done() }
-                self.loadMore(done)
-            })
+            rows.append(
+                context.moreRow { [weak self] done in
+                    guard let self else { return done() }
+                    self.loadMore(done)
+                })
         case .continued:
             let shown = layout.visibleCount
-            rows.append(context.moreRow { [weak self] done in
-                guard let self else { return done() }
-                self.continueInNewList(after: shown, done)
-            })
+            rows.append(
+                context.moreRow { [weak self] done in
+                    guard let self else { return done() }
+                    self.continueInNewList(after: shown, done)
+                })
         }
         if rows.isEmpty, leading.allSatisfy(\.rows.isEmpty) {
-            if isLoading { list.showEmpty(.loading) }
-            else if hasFailed { list.showEmpty(.failed) }
-            else { list.showMessage(empty.title, subtitle: empty.subtitle) }
+            if isLoading {
+                list.showEmpty(.loading)
+            } else if hasFailed {
+                list.showEmpty(.failed)
+            } else {
+                list.showMessage(empty.title, subtitle: empty.subtitle)
+            }
             return
         }
         list.show(leading + [CarPlayListSection(header: header, rows: rows)], ifEmpty: empty)
     }
 
     private func loadMore(_ done: @escaping () -> Void) {
-        let limit = CarPlayPaging.nextPageLimit(loaded: items.count, maximumItemCount: capacity, pageSize: Self.pageSize)
+        let limit = CarPlayPaging.nextPageLimit(
+            loaded: items.count, maximumItemCount: capacity, pageSize: Self.pageSize)
         guard let fetch, limit > 0 else { return done() }
         guard !isLoading else {
             // A second tap while the next page loads still does nothing; only the first page's answer is waited for.

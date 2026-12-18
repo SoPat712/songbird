@@ -60,7 +60,11 @@ final class LyricsStageInteractionView: UIView, UIGestureRecognizerDelegate, UIP
         didSet {
             guard hoverIsEnabled != oldValue else { return }
             pointerInteraction.isEnabled = hoverIsEnabled
-            if !hoverIsEnabled { hoveredRow = nil; pointerRegion = nil; pointerLocation = nil }
+            if !hoverIsEnabled {
+                hoveredRow = nil
+                pointerRegion = nil
+                pointerLocation = nil
+            }
         }
     }
     private var elements: [Element] = []
@@ -130,10 +134,13 @@ final class LyricsStageInteractionView: UIView, UIGestureRecognizerDelegate, UIP
             let entry = scene.entries[element.row]
             if let row = entry.row {
                 if labelsChanged {
-                    element.value.accessibilityLabel = row.accessibilityLabel(translation: scene.presentation.translations[row.index])
+                    element.value.accessibilityLabel = row.accessibilityLabel(
+                        translation: scene.presentation.translations[row.index])
                 }
                 if labelsChanged || row.index == current || row.index == selectedLine {
-                    element.value.accessibilityTraits = row.line.start == nil ? .staticText
+                    element.value.accessibilityTraits =
+                        row.line.start == nil
+                        ? .staticText
                         : row.index == current ? [.button, .selected] : .button
                 }
             } else if labelsChanged {
@@ -196,7 +203,8 @@ final class LyricsStageInteractionView: UIView, UIGestureRecognizerDelegate, UIP
     }
 
     func pointerInteraction(
-        _ interaction: UIPointerInteraction, willExit region: UIPointerRegion, animator: any UIPointerInteractionAnimating
+        _ interaction: UIPointerInteraction, willExit region: UIPointerRegion,
+        animator: any UIPointerInteractionAnimating
     ) {
         if region.identifier == hoveredRow.map(AnyHashable.init) {
             hoveredRow = nil
@@ -207,7 +215,8 @@ final class LyricsStageInteractionView: UIView, UIGestureRecognizerDelegate, UIP
 
     private func pointerRow(at point: CGPoint) -> Int? {
         guard bounds.contains(point), let scene, let row = scene.model.hitTest(point),
-              scene.entries[row].row?.line.start != nil, scene.model.frame(at: row).contains(point) else { return nil }
+            scene.entries[row].row?.line.start != nil, scene.model.frame(at: row).contains(point)
+        else { return nil }
         return row
     }
 
@@ -282,12 +291,14 @@ final class LyricsStageAccessibilityElement: UIAccessibilityElement {
 
 #Preview("Lyrics stage") {
     LyricsStage(
-        lyrics: Lyrics(timing: .line, lines: [
-            LyricLine(id: 0, start: 0, end: 5, text: "Drove all night with the windows down"),
-            LyricLine(id: 1, start: 5, end: 10, text: "Two moons over Ohio", singer: "Juno"),
-            LyricLine(id: 2, start: 10, end: 15, text: "I never learned the names of stars", singer: "Ada"),
-            LyricLine(id: 3, start: 15, end: 20, text: "but I learned yours", singer: "Ada"),
-        ]), position: 6, onSeek: { _ in }
+        lyrics: Lyrics(
+            timing: .line,
+            lines: [
+                LyricLine(id: 0, start: 0, end: 5, text: "Drove all night with the windows down"),
+                LyricLine(id: 1, start: 5, end: 10, text: "Two moons over Ohio", singer: "Juno"),
+                LyricLine(id: 2, start: 10, end: 15, text: "I never learned the names of stars", singer: "Ada"),
+                LyricLine(id: 3, start: 15, end: 20, text: "but I learned yours", singer: "Ada"),
+            ]), position: 6, onSeek: { _ in }
     )
     .background(Color(red: 0.35, green: 0.09, blue: 0.19))
 }
