@@ -1,0 +1,27 @@
+included:
+  - App
+  - Modules
+  - Extensions
+  - Watch
+  - Tests
+  - Tools
+  - Project.swift
+  - Tuist.swift
+excluded:
+  - Derived
+  - Tuist/.build
+  - Tools/OpenAPIGen/.build
+  - Modules/JellyfinAPI/Sources/Generated
+  - Modules/AllstarrAPI/Sources/Generated
+  - Modules/SubsonicAPI
+opt_in_rules:
+  - force_unwrapping
+  - implicitly_unwrapped_optional
+  - discouraged_optional_boolean
+  - empty_count
+  - first_where
+  - contains_over_filter_count
+  - fatal_error_message
+  - unowned_variable_capture
+  - weak_delegate
+  - private_over_fileprivate
