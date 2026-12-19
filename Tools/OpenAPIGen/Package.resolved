@@ -1,5 +1,5 @@
 {
-  "originHash" : "1d4ddf27aa78c83bb1ee222e66156d1888c9652f159d5242ab9f00bdae8e7044",
+  "originHash" : "5c30b3e2c8b46b359e471552ebb6202dd99e6883f7ec9d0ee1e519db7a6fc524",
   "pins" : [
     {
       "identity" : "openapikit",
@@ -42,8 +42,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/apple/swift-openapi-generator",
       "state" : {
-        "revision" : "75962579db43e88440bbad021c74570f0955d1fd",
-        "version" : "1.14.3"
+        "revision" : "fbf4512ebc69ccbca33aa3c5fa4393887e687b76",
+        "version" : "1.14.4"
       }
     },
     {
