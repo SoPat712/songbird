@@ -30,7 +30,7 @@ struct QueueListOrderTests {
         let arrived = QueueListOrder(queue: queue, autoplayRows: queue.autoplay, showsAutoplay: true)
         #expect(
             arrived.nextCardItems.map(\.id) == [
-                .afterThat, .nextCard, .header(.autoplay), .entry(queue.autoplay[1].id), .entry(queue.autoplay[2].id),
+                .afterThat, .header(.autoplay), .nextCard, .entry(queue.autoplay[1].id), .entry(queue.autoplay[2].id),
             ])
         #expect(arrived.nextCard?.entry?.id == queue.autoplay[0].id)
 
@@ -457,10 +457,11 @@ struct QueueListOrderTests {
         let next = try #require(queue.playingNext.first)
         let items = order.nextCardItems
 
-        // The Up next label comes first, the card under it.
+        // The Up next label comes first, then the card under its own section's heading.
         #expect(items.first?.id == .afterThat)
-        #expect(items.dropFirst().first?.id == .nextCard)
-        #expect(items.dropFirst().first?.entry == next)
+        #expect(items.dropFirst().first?.id == .header(.playingNext))
+        #expect(items.dropFirst(2).first?.id == .nextCard)
+        #expect(items.dropFirst(2).first?.entry == next)
         #expect(!items.map(\.id).contains(.entry(next.id)))
         #expect(items.filter { $0.entry?.id == next.id }.count == 1)
         #expect(items.first { $0.id == .entry(queue.playingNext[1].id) }?.index == 1)
@@ -473,7 +474,7 @@ struct QueueListOrderTests {
         queue.clearAutoplay()
         let order = QueueListOrder(queue: queue, autoplayRows: [], showsAutoplay: true)
 
-        #expect(order.nextCardItems.map(\.id) == [.afterThat, .nextCard])
+        #expect(order.nextCardItems.map(\.id) == [.afterThat, .header(.playingNext), .nextCard])
         // The roomy layout retains its empty reorder destinations.
         #expect(order.items.map(\.id).contains(.header(.continuePlaying)))
     }
@@ -552,8 +553,9 @@ struct QueueListOrderTests {
         let moving = try #require(queue.playingNext.last)
         var final = order.nextCardItems.map(\.id)
         final.removeAll { $0 == .entry(moving.id) }
-        let header = try #require(final.firstIndex(of: .header(.playingNext)))
-        final.insert(.entry(moving.id), at: header + 1)
+        // Right under the card: second in Playing Next, whose heading is above the card.
+        let card = try #require(final.firstIndex(of: .nextCard))
+        final.insert(.entry(moving.id), at: card + 1)
 
         let plan = order.moves(fromNextCardOrder: final)
         apply(plan, to: &queue)
@@ -594,8 +596,9 @@ struct QueueListOrderTests {
         let moving = try #require(queue.autoplay.last)
         var final = order.nextCardItems.map(\.id)
         final.removeAll { $0 == .entry(moving.id) }
-        let header = try #require(final.firstIndex(of: .header(.continuePlaying)))
-        final.insert(.entry(moving.id), at: header + 1)
+        // The card is Continue Playing's first song, under its heading; right under the card is its second.
+        let card = try #require(final.firstIndex(of: .nextCard))
+        final.insert(.entry(moving.id), at: card + 1)
 
         let plan = order.moves(fromNextCardOrder: final)
         apply(plan, to: &queue)
@@ -635,7 +638,7 @@ struct QueueListOrderTests {
         controls.swapAt(1, 2)
         var headers = original
         let context = try #require(headers.firstIndex(of: .header(.continuePlaying)))
-        headers.swapAt(2, context)
+        headers.swapAt(1, context)
 
         #expect(order.moves(fromNextCardOrder: card).isEmpty)
         #expect(order.moves(fromNextCardOrder: controls).isEmpty)

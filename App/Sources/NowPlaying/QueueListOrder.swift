@@ -67,21 +67,24 @@ struct QueueListOrder {
         items.first { $0.entry != nil && $0.section != nil && ($0.section != .autoplay || isAutoplayOn) }
     }
 
-    /// The portrait presentation keeps reorder boundaries internally: the Up next label, the card under it,
-    /// then only populated groups.
+    /// The portrait presentation keeps reorder boundaries internally: the Up next label, then the card as the first
+    /// song under the heading of the section it comes from, then only populated groups. Above the heading, a song
+    /// just queued seemed to vanish from Playing Next once it was next.
     var nextCardItems: [Item] {
         let card = nextCard
         let remaining = items.filter { $0.id != card?.id }
         let populated = Set(remaining.compactMap { $0.entry != nil || $0.id == .autoplayLoading ? $0.section : nil })
         var result = Array(items.prefix { $0.section == nil })
         result.append(Item(section: .playingNext, entry: nil, index: 0, presentationID: .afterThat))
-        if var card {
+        if var card, let section = card.section {
+            result.append(Item(section: section, entry: nil, index: 0))
             card.presentationID = .nextCard
             result.append(card)
         }
         result.append(
             contentsOf: remaining.filter { item in
                 guard let section = item.section else { return false }
+                if item.entry == nil, item.id == .header(section), section == card?.section { return false }
                 return item.entry != nil || populated.contains(section)
             })
         return result
@@ -120,7 +123,8 @@ struct QueueListOrder {
 
         var sections: [PlayQueue.Section: [ID]] = [:]
         if let card = nextCard, let section = card.section { sections[section] = [card.id] }
-        var section: PlayQueue.Section?
+        // The rows right after the card belong to the card's own section, whose heading is above it.
+        var section: PlayQueue.Section? = nextCard?.section
         for id in finalOrder.dropFirst(controls + 1) {
             switch id {
             case .header(let nextSection): section = nextSection
