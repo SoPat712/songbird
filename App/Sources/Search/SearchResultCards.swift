@@ -105,6 +105,28 @@ struct SearchCoverTile: View {
         return origin?.provider.name ?? String(localized: "Artist")
     }
 
+    private var isAlbum: Bool {
+        if case .album = hit { true } else { false }
+    }
+
+    private func sourceLabel(_ origin: SearchResultOrigin, text: String) -> some View {
+        HStack(spacing: 4) {
+            SongProviderIcon(provider: origin.provider, size: 16)
+            Text(text)
+                .lineLimit(1)
+        }
+        .font(.caption)
+        .foregroundStyle(.secondary)
+    }
+
+    /// "Apple Music · 14 songs", "Your library · 2 songs": the count tells a partial library copy from the full one.
+    private func sourceLine(_ origin: SearchResultOrigin) -> String {
+        let place = hit.searchIsLibrary ? String(localized: "Your library") : origin.provider.name
+        guard case .album(let album) = hit, let count = album.songCount, count > 0 else { return place }
+        let songs = String(AttributedString(localized: "^[\(count) song](inflect: true)").characters)
+        return "\(place) · \(songs)"
+    }
+
     var body: some View {
         Button(action: open) {
             VStack(alignment: .leading, spacing: 6) {
@@ -116,20 +138,23 @@ struct SearchCoverTile: View {
                             placeholder: hit.searchPlaceholder
                         )
                     }
-                    .overlay(alignment: .bottomTrailing) {
-                        if showsSource, let origin {
-                            SongProviderIcon(provider: origin.provider, size: 14)
-                                .padding(8)
-                        }
-                    }
                     .accessibilityHidden(true)
                 Text(hit.displaySearchTitle)
                     .font(showsSource ? .system(size: gridTitleSize, weight: .semibold) : .footnote.weight(.semibold))
                     .fixedSize(horizontal: false, vertical: true)
-                Text(subtitle)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                // Where the result is, in words beside its mark: a mark alone in the cover's corner was too small to
+                // tell Apple Music from the library when the same album came from both.
+                if showsSource, let origin, !isAlbum {
+                    sourceLabel(origin, text: subtitle)
+                } else {
+                    Text(subtitle)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                if showsSource, let origin, isAlbum {
+                    sourceLabel(origin, text: sourceLine(origin))
+                }
             }
             // Its own height, so the cover is always as wide as the tile: offered the row's height, a tile with a
             // title or subtitle on more lines fitted its square into what was left, and one "charli" album drew
@@ -142,7 +167,7 @@ struct SearchCoverTile: View {
         .foregroundStyle(.primary)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(hit.displaySearchTitle), \(subtitle)")
-        .accessibilityValue(hit.searchSourceLabel(origin))
+        .accessibilityValue(isAlbum && origin != nil ? origin.map(sourceLine) ?? "" : hit.searchSourceLabel(origin))
         .accessibilityHint(hit.searchIsArtist ? String(localized: "Open artist") : String(localized: "Open album"))
         .modifier(SearchArtistLinkMenu(hit: hit, origin: origin))
         .modifier(SearchAlbumMenu(hit: hit))

@@ -139,7 +139,8 @@ enum AllstarrSearch {
                         id: AllstarrSearch.pageID(libraryId: album.libraryId, aliases: album.aliases, id: album.id),
                         title: album.title, artist: album.artists?.first?.name ?? "", year: album.year,
                         artworkURL: AllstarrSearch.cover(
-                            album.artwork?.url, libraryId: album.libraryId, connection: connection)
+                            album.artwork?.url, libraryId: album.libraryId, connection: connection),
+                        songCount: album.songCount
                     ))
             }
             if let artist {
@@ -192,6 +193,7 @@ enum AllstarrSearch {
         let artists: [BatchTrack.Ref]?
         let year: Int?
         let artwork: BatchTrack.Artwork?
+        let songCount: Int?
         let libraryId: String?
         let aliases: [String]?
     }
