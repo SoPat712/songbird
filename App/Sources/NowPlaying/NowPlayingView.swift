@@ -30,6 +30,8 @@ struct NowPlayingView: View {
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.lyricsKaraokeControls) private var karaokeControls
     @State private var mode = NowPlayingMode.lyrics
+    /// Where turning lyrics off goes: back to the queue when they were opened from it, otherwise the cover.
+    @State private var lyricsReturnMode = NowPlayingMode.cover
     /// Lyrics and Up next in the order they were opened, so closing one returns to the other when it was open first.
     @State private var pageTrail = NowPlayingPageTrail<NowPlayingMode>()
     /// The sideways drag that the title and the cover follow together.
@@ -1447,7 +1449,7 @@ struct NowPlayingView: View {
             },
             onNext: player.next,
             // The lyrics trade places with the cover; Up next closes back to what it was opened over.
-            onToggleLyrics: { selectMode(showsLyrics ? .cover : .lyrics) },
+            onToggleLyrics: { selectMode(showsLyrics ? lyricsReturnMode : .lyrics) },
             onToggleQueue: { selectMode(showsQueue ? pageTrail.under ?? .cover : .queue) },
             onSleepTimer: { showsSleepTimer = true },
             onHideControls: { hideControls(manually: true, hidesCover: true) },
@@ -1487,6 +1489,7 @@ struct NowPlayingView: View {
     private func selectMode(_ requestedMode: NowPlayingMode) {
         let destination = requestedMode == .lyrics && !supportsLyrics ? NowPlayingMode.cover : requestedMode
         guard destination != mode else { return }
+        if destination == .lyrics { lyricsReturnMode = mode == .queue ? .queue : .cover }
         #if DEBUG
         StallContext.note("\(mode) to \(destination)")
         #endif
