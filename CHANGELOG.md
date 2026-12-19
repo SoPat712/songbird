@@ -1,11 +1,11 @@
 # Changelog
 
-What changed in each release of Songbird, in plain language. Versions follow [semantic versioning](https://semver.org);
-each TestFlight or App Store build is tagged.
+What changed in each release of Songbird, in plain words. Versions follow [semantic versioning](https://semver.org), and
+every TestFlight or App Store build gets a tag.
 
 ## Unreleased: 1.0.0
 
-The first public release.
+The first public release!
 
 - Plays your music from a Jellyfin, Navidrome or other OpenSubsonic server, on iPhone, iPad, Apple Watch and CarPlay.
 - Synced lyrics with word-by-word timing where the server has it, on the lock screen and Apple Watch too.

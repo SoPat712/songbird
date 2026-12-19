@@ -1,14 +1,14 @@
 ## What this changes
 
-<!-- One change per pull request: what it does and why. -->
+<!-- One change per pull request please: what it does and why. -->
 
 ## How it was checked
 
-<!-- Tests run, servers tried (Jellyfin, Navidrome, allstarr), devices. -->
+<!-- Which tests you ran, which servers you tried (Jellyfin, Navidrome, allstarr), and on what devices. -->
 
 ## Screenshots
 
-<!-- For anything visible: before and after, light and dark. Crop out anything personal. -->
+<!-- For anything you can see: before and after, light and dark. Crop out anything personal. -->
 
 - [ ] `scripts/test-mac.sh` passes
 - [ ] Works on a plain Jellyfin or OpenSubsonic server

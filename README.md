@@ -21,58 +21,62 @@ Jellyfin · OpenSubsonic (Navidrome and friends) · [allstarr](https://github.co
   <img src="docs/images/lyrics.png" width="23%" alt="Synced lyrics on Now Playing">
 </p>
 
-Songbird is built entirely with Apple's own frameworks to feel like it belongs on the system: Liquid Glass,
-Dynamic Type, VoiceOver, the Lock Screen and Dynamic Island, widgets, Siri, CarPlay and the Watch. It talks only to
-the server you sign in to. There is no account to create, no analytics and no tracking.
 
-> **Status:** in active development and not yet on the App Store. You can build it from source today.
+I wanted a music app for my own server that felt like it actually belonged on the iPhone, so I built one. Songbird
+uses Apple's own frameworks for everything: Liquid Glass, Dynamic Type, VoiceOver, the Lock Screen and Dynamic Island,
+widgets, Siri, CarPlay and the Watch. It only talks to the server you sign in to. There's no account to make, no
+analytics and no tracking.
+
+> **Status:** still in active development, and not on the App Store yet. You can build it from source today, just
+> expect some rough edges!
 
 ## Features
 
 **Playback**
-- Gapless playback, crossfade that steps aside inside live and continuous albums, and loudness normalization by
+- Gapless playback, crossfade (it stays out of the way on live and continuous albums), and loudness normalization by
   track or album
-- A 10-band equalizer with presets, separate streaming and download quality for Wi-Fi and cellular, and a
-  low-data mode
-- Streams start fast and seek instantly through a progressive cache; sleep timer; AirPlay and Google Cast
+- A 10-band equalizer with presets, separate streaming and download quality for Wi-Fi and cellular, and a low-data
+  mode
+- Streams start fast and seeking is instant thanks to a progressive cache; sleep timer; AirPlay and Google Cast
 
 **Lyrics**
-- Word-by-word synced lyrics with duets, singer labels and background vocals; tap a line to jump to it
-- Karaoke: on-device vocal removal, so you can sing over the song
-- Lyrics translation on the device, and the current line on the Lock Screen and in the Dynamic Island (optional)
+- Word-by-word synced lyrics with duets, singer labels and background vocals. Tap a line to jump to it
+- Karaoke mode: the singer's voice gets removed right on your phone, so you can sing over the song
+- On-device lyrics translation, and the current line on the Lock Screen and in the Dynamic Island if you want it
 
 **Now Playing**
-- A living background drawn from the cover's colors that moves with the music
-- Liner notes on the back of the cover, an Apple-style queue (Playing Next, Continue Playing, Autoplay), and
-  swipe gestures you can set
+- A background made from the cover's colors that moves with the music
+- Liner notes on the back of the cover, an Apple-style queue (Playing Next, Continue Playing, Autoplay), and swipe
+  gestures you can change
 
 **Library and offline**
 - Home, Library, Search and playlists, with favorites, recently played and new releases
-- Downloads of songs, albums and playlists, favorites that download themselves, offline mode and a storage
+- Download songs, albums and playlists, have your favorites download themselves, plus an offline mode and a storage
   manager
-- Several accounts and servers, each with as many addresses as you like (the reachable one is used); Quick
-  Connect sign-in
+- Multiple accounts and servers, each with as many addresses as you want (Songbird uses whichever one answers), and
+  Quick Connect sign-in
 
-**Everywhere**
-- CarPlay, an Apple Watch app with lyrics and controls, Home Screen and Lock Screen widgets, Control Center,
-  Siri and Shortcuts, Driving mode, and an iPad layout
-- Scrobbling to Last.fm and ListenBrainz, and song links to share
+**Everywhere else**
+- CarPlay, an Apple Watch app with lyrics and controls, Home Screen and Lock Screen widgets, Control Center, Siri and
+  Shortcuts, Driving mode, and an iPad layout
+- Scrobbling to Last.fm and ListenBrainz, and song links you can share
 
 **With allstarr**
 
-When your Jellyfin server runs [allstarr](https://github.com/SoPat712/allstarr), Songbird lights up a For You tab:
-mixes made for you, new releases from artists you follow, listening stats, where each song plays from, and ways to
-fix a wrong song or wrong lyrics. Without allstarr none of it shows, and every screen still looks complete.
+If your Jellyfin server runs [allstarr](https://github.com/SoPat712/allstarr) (my other project!), Songbird gets a For
+You tab: mixes made for you, new releases from artists you follow, listening stats, where each song is actually
+playing from, and a way to fix a wrong song or wrong lyrics. Without allstarr none of that shows up, and every screen
+still looks complete. Plain Jellyfin and Navidrome always come first.
 
 ## Requirements
 
-- iPhone or iPad on iOS 26 or later; Apple Watch on watchOS 26 or later for the Watch app
+- An iPhone or iPad on iOS 26 or later, and an Apple Watch on watchOS 26 or later for the Watch app
 - A [Jellyfin](https://jellyfin.org) server, or a server that speaks the [OpenSubsonic](https://opensubsonic.netlify.app)
-  API such as [Navidrome](https://www.navidrome.org)
+  API like [Navidrome](https://www.navidrome.org)
 
 ## Building
 
-You need Xcode 27 (iOS 26 SDK or later) and [mise](https://mise.jdx.dev).
+You'll need Xcode 27 (iOS 26 SDK or later) and [mise](https://mise.jdx.dev).
 
 ```bash
 git clone https://github.com/SoPat712/songbird.git
@@ -82,30 +86,30 @@ mise exec -- tuist install         # Swift package dependencies
 mise exec -- tuist generate        # generates and opens Songbird.xcworkspace
 ```
 
-Run the `Songbird` scheme on a simulator straight away. To run on your own iPhone, pick your team under
-Signing & Capabilities, or set `SONGBIRD_DEVELOPMENT_TEAM` and use `scripts/build-device.sh`.
-[CONTRIBUTING.md](CONTRIBUTING.md) covers tests, debug routes and the project's conventions, and
-[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) explains how the code is organized.
+The `Songbird` scheme runs on a simulator right away. To run it on your own iPhone, pick your team under Signing &
+Capabilities, or set `SONGBIRD_DEVELOPMENT_TEAM` and run `scripts/build-device.sh`. [CONTRIBUTING.md](CONTRIBUTING.md)
+has the tests, debug routes and conventions, and [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) explains how the code
+fits together.
 
 ## Privacy
 
-Songbird connects to the servers you add and to nothing else unless you turn it on (scrobbling, casting, song
-links). It has no analytics, crash-reporting or advertising SDKs, and your passwords and tokens stay in the
-Keychain.
+Songbird connects to the servers you add, and nothing else unless you turn it on (scrobbling, casting, song links).
+No analytics, crash reporting or ad SDKs, and your passwords and tokens stay in the Keychain. Your music is your
+business!
 
 ## Contributing
 
-Bug reports, ideas and pull requests are welcome. Please read [CONTRIBUTING.md](CONTRIBUTING.md) first, and report
-security issues privately as described in [SECURITY.md](SECURITY.md).
+Bug reports, ideas and pull requests are all welcome. Please read [CONTRIBUTING.md](CONTRIBUTING.md) first, and if you
+find a security problem, report it privately like [SECURITY.md](SECURITY.md) says (please don't open an issue for it).
 
 ## Support
 
-Songbird is free and open source. If you enjoy it, you can support its development on
+Songbird is free and open source, and it'll stay that way. If you enjoy it and want to help out, you can support it on
 [GitHub Sponsors](https://github.com/sponsors/SoPat712), [Ko-fi](https://ko-fi.com/joshpatra) or
-[Buy Me a Coffee](https://buymeacoffee.com/treeman183).
+[Buy Me a Coffee](https://buymeacoffee.com/treeman183). Thank you!
 
 ## License
 
 Songbird is licensed under the [GNU Affero General Public License v3.0](LICENSE), with an
-[additional permission](LICENSE-EXCEPTION.md) that allows distribution through app stores as long as the source
-stays available. Code adapted from other projects keeps its own license in its folder.
+[additional permission](LICENSE-EXCEPTION.md) that lets it ship through app stores as long as the source stays
+available. Code adapted from other projects keeps its own license in its folder.

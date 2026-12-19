@@ -1,7 +1,8 @@
 # Architecture
 
-Songbird is a SwiftUI app split into local frameworks. The project is described in Swift by [Tuist](https://tuist.dev)
-(`Project.swift`); the Xcode project and workspace are generated from it and never committed.
+A quick tour of how Songbird is put together, so you know where to look. It's a SwiftUI app split into local
+frameworks. The project is described in Swift with [Tuist](https://tuist.dev) (`Project.swift`), and the Xcode project
+and workspace get generated from that, so they're never committed.
 
 ## Targets
 
@@ -35,8 +36,8 @@ Songbird is a SwiftUI app split into local frameworks. The project is described 
 
 ## Principles
 
-- **Plain servers first.** Everything works against Jellyfin or an OpenSubsonic server such as Navidrome. allstarr
-  features appear only when the server announces them, and vanish cleanly when it doesn't.
+- **Plain servers first.** Everything works on Jellyfin or an OpenSubsonic server like Navidrome. allstarr features only
+  show up when the server says it has them, and disappear cleanly when it doesn't.
 - **Swift concurrency throughout.** Swift 6 with complete strict concurrency; the engine, caches and database are
   actors; screens use `@Observable` models passed through the SwiftUI environment.
 - **Few dependencies.** GRDB, Apple's OpenAPI runtime and HTTP types. No analytics, crash reporting or advertising
