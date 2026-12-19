@@ -77,7 +77,7 @@ enum PlaybackFailureCause: Equatable {
             switch failure {
             case .network(let reason): self = reason == "decode" ? .song : .connection
             case .httpStatus(let status): self = Self.isTemporary(status) ? .connection : .song
-            case .noLength, .cancelled: self = .song
+            case .noLength, .cancelled, .unplayable: self = .song
             }
         case let failure as ProgressiveDecoder.Failure:
             switch failure {

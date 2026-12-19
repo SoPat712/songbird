@@ -20,6 +20,8 @@ public final class ProgressiveDecoder: PCMSource, LoadingReporting {
         case invalidURL
         /// The server rejected the request.
         case httpStatus(Int)
+        /// The server said no source can play the song, and that waiting won't change it.
+        case unplayable
         /// The stream ended without producing audio.
         case noAudio
         /// The stream did not become ready before the opening deadline.

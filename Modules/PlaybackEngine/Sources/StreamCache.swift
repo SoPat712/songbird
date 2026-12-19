@@ -279,6 +279,9 @@ public final class StreamCache: NSObject, @unchecked Sendable, StreamNetworkChan
 
     public enum Failure: Error, Equatable {
         case httpStatus(Int)
+        /// The server said no source can play the song, and that waiting won't change it (allstarr's
+        /// `X-Allstarr-Playback: unplayable`).
+        case unplayable
         case noLength
         case cancelled
         case network(String)
@@ -1117,6 +1120,11 @@ extension StreamCache: StreamSessionClient {
         default:
             // Written down on its own: the retry that follows is logged as a reset, like a dropped connection.
             record(event: "status", reason: "http-\(http.statusCode)")
+            if StreamResponse.saysUnplayable(http) {
+                failDownload(.unplayable, reason: "reset")
+                completionHandler(.cancel)
+                return
+            }
             let retryable = http.statusCode == 408 || http.statusCode == 429 || (500...599).contains(http.statusCode)
             if retryable {
                 if http.statusCode != 408 { serverErrors += 1 }
@@ -1212,5 +1220,15 @@ extension StreamCache: StreamSessionClient {
         }
         completed = takeCompletion()
         condition.broadcast()
+    }
+}
+
+/// What a stream's answer says beyond its status.
+enum StreamResponse {
+    /// A 503 says the server is busy or between restarts, which waiting fixes, unless allstarr marks it as lasting:
+    /// no source may play the song (each off, manual-only or without an account). Then the song is skipped at once,
+    /// rather than held on "Waiting for server". Every other 503, a plain server's restart included, still waits.
+    static func saysUnplayable(_ response: HTTPURLResponse) -> Bool {
+        response.value(forHTTPHeaderField: "X-Allstarr-Playback")?.lowercased() == "unplayable"
     }
 }

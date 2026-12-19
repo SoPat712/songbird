@@ -133,6 +133,9 @@ struct PlaybackFailureCauseTests {
 
         #expect(PlaybackFailureCause(DownloadPlaybackError.unavailableOffline) == .song)
         #expect(PlaybackFailureCause(StreamCache.Failure.httpStatus(404)) == .song)
+        // allstarr's lasting 503 ("no source can play this") skips at once; a bare 503 still waits.
+        #expect(PlaybackFailureCause(StreamCache.Failure.unplayable) == .song)
+        #expect(PlaybackFailureCause(ProgressiveDecoder.Failure.unplayable) == .song)
         #expect(PlaybackFailureCause(StreamCache.Failure.network("decode")) == .song)
         #expect(PlaybackFailureCause(StreamDecoder.Failure.read(-1)) == .song)
         #expect(PlaybackFailureCause(URLError(.badServerResponse)) == .song)

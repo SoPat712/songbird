@@ -992,7 +992,7 @@ final class ProgressiveStream: NSObject, @unchecked Sendable, StreamNetworkChang
     private func failureReason(_ error: Failure) -> String {
         switch error {
         case .timedOut: "stall"
-        case .network, .httpStatus: "reset"
+        case .network, .httpStatus, .unplayable: "reset"
         case .noAudio: "EOF"
         default: "decode"
         }
@@ -1725,6 +1725,11 @@ extension ProgressiveStream: URLSessionDataDelegate {
         guard (200..<300).contains(http.statusCode) else {
             // Written down on its own: the retry that follows is logged as a reset, like a dropped connection.
             log(event: "status", reason: "http-\(http.statusCode)")
+            if StreamResponse.saysUnplayable(http) {
+                fail(.unplayable)
+                completionHandler(.cancel)
+                return
+            }
             serverErrorStatus = http.statusCode
             if http.statusCode == 408 || http.statusCode == 429 || (500...599).contains(http.statusCode) {
                 endResponse(error: .httpStatus(http.statusCode), reason: "reset")
