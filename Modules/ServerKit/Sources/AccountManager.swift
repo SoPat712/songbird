@@ -271,7 +271,7 @@ public final class AccountManager {
                 serverMetadata = metadata
                 savedMusicCapabilities = musicFeatures
                 for (id, value) in metadata where value.kind == .subsonic {
-                    capabilities[id] = nil
+                    setCapabilities(nil, for: id)
                     launchCapabilities[id] = nil
                 }
                 isLoaded = true
@@ -568,7 +568,7 @@ public final class AccountManager {
         publishTrustedCertificates(for: saved.id)
         currentAccountId = saved.id
         OfflineGate.follow(account: currentAccountId)
-        activeAddress[saved.id] = server.address
+        setActiveAddress(server.address, for: saved.id)
         await finishCommittedSignIn(saved, verifiedServer: server)
         return saved
     }
@@ -616,11 +616,11 @@ public final class AccountManager {
         addressChecks[accountId]?.cancel()
         addressChecks[accountId] = nil
         userImageTasks[accountId]?.cancel()
-        capabilities[accountId] = nil
+        setCapabilities(nil, for: accountId)
         launchCapabilities[accountId] = nil
         knownCapabilities.remove(accountId)
-        reachability[accountId] = nil
-        activeAddress[accountId] = nil
+        setReachability(nil, for: accountId)
+        setActiveAddress(nil, for: accountId)
         userImageTags[accountId] = nil
         loadedUserImages.remove(accountId)
         credentialGenerations[accountId] = nil
@@ -895,7 +895,7 @@ public final class AccountManager {
                 guard !pendingSignOuts.contains(accountId), accounts.contains(where: { $0.id == accountId }) else {
                     return
                 }
-                activeAddress[accountId] = address
+                setActiveAddress(address, for: accountId)
                 let connection = JellyfinConnection(
                     baseURL: address, authorization: authorization(for: accountId),
                     deviceId: identity.deviceId, userId: account.userId, isAllstarr: account.isAllstarr,
@@ -926,7 +926,7 @@ public final class AccountManager {
             ), !Task.isCancelled, !pendingSignOuts.contains(account.id), activeAddress[account.id] == nil,
             accounts.contains(where: { $0.id == account.id && $0.addresses.contains(summary.address) })
         else { return }
-        activeAddress[account.id] = summary.address
+        setActiveAddress(summary.address, for: account.id)
     }
 
     /// The current account's active authenticated connection, once an address is available.
@@ -1156,7 +1156,7 @@ public final class AccountManager {
         // Trust given at the removed address goes with it.
         publishTrustedCertificates(for: accountId)
         guard activeAddress[accountId] == address else { return }
-        activeAddress[accountId] = nil
+        setActiveAddress(nil, for: accountId)
         await refresh(saved)
     }
 
@@ -1261,12 +1261,12 @@ public final class AccountManager {
         let permittedAddresses = saved.addresses.filter { (try? policy.validate($0)) != nil }
         var state = reachability[account.id] ?? ReachabilityState()
         let probeID = quietly ? nil : state.beginChecking()
-        if probeID != nil { reachability[account.id] = state }
+        if probeID != nil { setReachability(state, for: account.id) }
         defer {
             // An address edit can supersede this check without starting another.
             if let probeID, var latest = reachability[account.id] {
                 latest.complete(nil, probeID: probeID)
-                reachability[account.id] = latest
+                setReachability(latest, for: account.id)
             }
         }
         let summary: ServerSummary? =
@@ -1288,20 +1288,20 @@ public final class AccountManager {
         }
         if let probeID {
             state.complete(summary != nil, probeID: probeID)
-            reachability[account.id] = state
+            setReachability(state, for: account.id)
         } else if summary != nil {
             var found = reachability[account.id] ?? ReachabilityState()
             found.resolve(.reachable)
-            reachability[account.id] = found
+            setReachability(found, for: account.id)
         }
         guard let summary, summary.id == saved.serverId else {
             if quietly { return false }
-            activeAddress[account.id] = nil
+            setActiveAddress(nil, for: account.id)
             // A failed connection cannot discover features; retain the last persisted decision.
-            knownCapabilities.insert(account.id)
+            markCapabilitiesKnown(account.id)
             return false
         }
-        activeAddress[account.id] = summary.address
+        setActiveAddress(summary.address, for: account.id)
         let address = summary.address
         if serverKind(for: account.id) == .subsonic {
             await updateSubsonicCapabilities(account: saved, address: address, refreshId: refreshId)
@@ -1319,6 +1319,24 @@ public final class AccountManager {
         return true
     }
 
+    // Each write below notifies every view that reads the dictionary, equal value or not, and every song row reads
+    // the current connection: a refresh that found nothing new still redrew every list, hidden tabs included.
+    private func setActiveAddress(_ address: URL?, for id: UUID) {
+        if activeAddress[id] != address { activeAddress[id] = address }
+    }
+
+    private func setCapabilities(_ found: AllstarrCapabilities?, for id: UUID) {
+        if capabilities[id] != found { capabilities[id] = found }
+    }
+
+    private func markCapabilitiesKnown(_ id: UUID) {
+        if !knownCapabilities.contains(id) { knownCapabilities.insert(id) }
+    }
+
+    private func setReachability(_ state: ReachabilityState?, for id: UUID) {
+        if reachability[id] != state { reachability[id] = state }
+    }
+
     private func updateCapabilities(
         account: Account, address: URL, policy: TransportSecurityPolicy, refreshId: UUID
     ) async {
@@ -1334,15 +1352,15 @@ public final class AccountManager {
                 customHeaders: customHeaders(for: account.id)
             )
         } catch {
-            if isCurrentRefresh(refreshId, for: account.id) { knownCapabilities.insert(account.id) }
+            if isCurrentRefresh(refreshId, for: account.id) { markCapabilitiesKnown(account.id) }
             return
         }
         guard isCurrentRefresh(refreshId, for: account.id),
             let savedAccounts = try? database.accounts(),
             var updated = savedAccounts.first(where: { $0.id == account.id })
         else { return }
-        capabilities[account.id] = found
-        knownCapabilities.insert(account.id)
+        setCapabilities(found, for: account.id)
+        markCapabilitiesKnown(account.id)
         if !hadKnownCapabilities { launchCapabilities[account.id] = found }
         if updated.isAllstarr != (found != nil) {
             updated.isAllstarr = found != nil
@@ -1376,22 +1394,22 @@ public final class AccountManager {
     private func updateSubsonicCapabilities(account: Account, address: URL, refreshId: UUID) async {
         guard isCurrentRefresh(refreshId, for: account.id) else { return }
         guard let connection = musicConnection(for: account.id)?.subsonic else {
-            knownCapabilities.insert(account.id)
+            markCapabilitiesKnown(account.id)
             return
         }
         do {
             _ = try await connection.loadCapabilities()
         } catch {
-            if isCurrentRefresh(refreshId, for: account.id) { knownCapabilities.insert(account.id) }
+            if isCurrentRefresh(refreshId, for: account.id) { markCapabilitiesKnown(account.id) }
             return
         }
         guard isCurrentRefresh(refreshId, for: account.id), activeAddress[account.id] == address,
             let native = connection.serverCapabilities
         else { return }
         let featureSave = persistMusicCapabilities(connection.capabilities, for: account.id)
-        capabilities[account.id] = nil
+        setCapabilities(nil, for: account.id)
         launchCapabilities[account.id] = nil
-        knownCapabilities.insert(account.id)
+        markCapabilitiesKnown(account.id)
         let metadata = serverMetadata[account.id]
         let detected = DetectedMusicServer(
             summary: ServerSummary(
