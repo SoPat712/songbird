@@ -13,4 +13,10 @@ final class BrowseRouter {
     func show(_ value: some Hashable) {
         path.append(AnyHashable(value))
     }
+
+    /// Swaps the page on top for another, as when an album's versions menu opens a different edition: Back still
+    /// leads where it led before.
+    func replaceTop(with value: some Hashable) {
+        if path.isEmpty { path.append(AnyHashable(value)) } else { path[path.count - 1] = AnyHashable(value) }
+    }
 }

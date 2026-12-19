@@ -29,9 +29,11 @@ struct AlbumView: View {
             }
         }
 
+        let shown = model.shownDetail
+
         AlbumContent(
             summary: summary,
-            detail: model.detail ?? prefetched,
+            detail: shown ?? prefetched,
             isLoading: model.isLoading,
             hasError: model.hasError,
             isOffline: OfflinePages.isOffline(accounts: accounts),
@@ -39,7 +41,7 @@ struct AlbumView: View {
             currentTrackID: player.currentTrack?.id,
             play: { index, shuffle in
                 guard openedSource == source,
-                    let detail = model.detail, !detail.tracks.isEmpty
+                    let detail = model.shownDetail, !detail.tracks.isEmpty
                 else { return }
                 var tracks = detail.tracks.map(\.track)
                 var start = index
@@ -61,8 +63,11 @@ struct AlbumView: View {
             retry: {
                 await model.load(
                     id: summary.id, connection: connection, accountID: source.accountID, capabilities: capabilities)
+                async let twins: Void = model.loadTwins(
+                    id: summary.id, connection: connection, accountID: source.accountID, capabilities: capabilities)
                 await model.loadShelves(
                     id: summary.id, connection: connection, accountID: source.accountID, capabilities: capabilities)
+                await twins
             },
             featuredOn: model.featuredOn,
             suggestions: accounts.musicFeatures.showsSimilarAlbums ? model.suggestions : [],
@@ -72,7 +77,7 @@ struct AlbumView: View {
             canShowArtist: model.artist != nil,
             addToQueue: { next in
                 guard openedSource == source,
-                    let detail = model.detail
+                    let detail = model.shownDetail
                 else { return }
                 let tracks = detail.tracks.map(\.track)
                 // Offline only the songs on this iPhone go to the queue, as Play does: the others can't play.
@@ -121,9 +126,17 @@ struct AlbumView: View {
                 guard openedSource == source else { return false }
                 libraryFailure = failure
                 return true
+            },
+            twins: model.twins,
+            openTwin: { twin in
+                guard openedSource == source, let pageID = twin.pageID else { return }
+                router.replaceTop(
+                    with: AlbumSummary(
+                        id: pageID, title: twin.title, artist: (model.detail?.summary ?? summary).artist,
+                        year: twin.year, artworkURL: twin.artworkURL, songCount: twin.songCount))
             }
         )
-        .songSelectionHost(selection, songs: model.detail?.tracks ?? [])
+        .songSelectionHost(selection, songs: shown?.tracks ?? [])
         .reloadsWhenShownAgain {
             guard openedSource == source else { return }
             await model.load(
@@ -151,17 +164,20 @@ struct AlbumView: View {
             #if DEBUG
             if !Task.isCancelled { UITestRouteSession.shared.loaded("album-first") }
             #endif
+            async let twins: Void = model.loadTwins(
+                id: summary.id, connection: connection, accountID: source.accountID, capabilities: capabilities)
             await model.loadShelves(
                 id: summary.id, connection: connection, accountID: source.accountID, capabilities: capabilities)
+            await twins
             guard !Task.isCancelled else { return }
             model.finishedLoading(id: summary.id, source: source, capabilities: capabilities, startedAt: started)
         }
-        .onChange(of: model.detail?.tracks.map(\.id), initial: true) {
-            factsStore?.prefetch(model.detail?.tracks.map(\.id) ?? [])
+        .onChange(of: shown?.tracks.map(\.id), initial: true) {
+            factsStore?.prefetch(model.shownDetail?.tracks.map(\.id) ?? [])
         }
         .onChange(of: factsStore?.generation) {
             guard openedSource?.accountID == accounts.currentAccountId else { return }
-            factsStore?.prefetch(model.detail?.tracks.map(\.id) ?? [])
+            factsStore?.prefetch(model.shownDetail?.tracks.map(\.id) ?? [])
         }
         .onChange(of: accounts.currentAccountId) {
             mixMessage = nil
@@ -214,6 +230,9 @@ struct AlbumContent: View {
     var openMix: @MainActor (AllstarrAppearance) -> Void = { _ in }
     /// Shows a failed Add to Library or Request for Library from the menu; false when it couldn't.
     var reportLibraryFailure: @MainActor (LibraryAdditionFailure) -> Bool = { _ in false }
+    /// The service albums a library album is or could be, for the versions row under the header.
+    var twins: AllstarrAlbumTwins? = nil
+    var openTwin: @MainActor (AllstarrAlbumTwins.Twin) -> Void = { _ in }
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.locale) private var locale
@@ -244,6 +263,12 @@ struct AlbumContent: View {
                     geometry.size.height
                 } action: { height in
                     headerHeight = height
+                }
+
+                if let twins, detail != nil {
+                    AlbumVersionsRow(twins: twins, open: openTwin)
+                        .frame(maxWidth: readingContentWidth)
+                        .transition(.opacity)
                 }
 
                 PlaceholderReveal(isPlaceholder: detail == nil && isLoading) {
@@ -698,6 +723,10 @@ private final class AlbumModel {
     private(set) var featuredOn: [AlbumFeature]?
     private(set) var suggestions: [AlbumSuggestion]?
     private(set) var openingMixID: String?
+    /// The service albums this library album is or could be (allstarr), nil until known or where nothing is.
+    private(set) var twins: AllstarrAlbumTwins?
+    /// The last twins per album and account, so coming back to an album shows its full song list at once.
+    private static var knownTwins: [String: AllstarrAlbumTwins] = [:]
     private var cacheAccountID: UUID?
     private var cacheItemID: String?
     private var generation = UUID()
@@ -739,6 +768,53 @@ private final class AlbumModel {
         suggestions = nil
         openingMixID = nil
         mixRequest = nil
+        twins = nil
+    }
+
+    /// The album as the page lists it: with a proven service album, its songs the library lacks join the library's
+    /// own in album order, so a library album of two songs plays as the whole album. Rows keep the library's songs
+    /// first where two share a place.
+    var shownDetail: AlbumDetail? {
+        guard var detail, let twins, twins.serviceAlbum != nil, !twins.missingSongs.isEmpty else { return detail }
+        let own = Set(detail.tracks.map(\.id))
+        let missing = twins.missingSongs.filter { !own.contains($0.id) }
+        guard !missing.isEmpty else { return detail }
+        let places =
+            (detail.tracks.enumerated().map { (0, $0.offset, $0.element) })
+            + missing.enumerated().map { (1, $0.offset, $0.element) }
+        detail.tracks = places.sorted { first, second in
+            let a = (first.2.track.discNumber ?? 1, first.2.track.trackNumber ?? Int.max, first.0, first.1)
+            let b = (second.2.track.discNumber ?? 1, second.2.track.trackNumber ?? Int.max, second.0, second.1)
+            return a < b
+        }.map(\.2)
+        detail.songCount = detail.tracks.count
+        detail.totalDuration += missing.compactMap(\.track.duration).reduce(0, +)
+        return detail
+    }
+
+    /// Asks allstarr which service album this library album is, once the page is up: the server asks the services
+    /// for up to 2.5 s, which must never hold up the songs.
+    func loadTwins(
+        id: String, connection: MusicAccountConnection?, accountID: UUID?, capabilities: AllstarrCapabilities?
+    ) async {
+        guard let jellyfin = connection?.jellyfin, cacheItemID == id, !id.hasPrefix("ext-"),
+            Self.supports(.albumTwins, connection: connection, capabilities: capabilities),
+            !OfflinePages.isOffline(accountID: accountID)
+        else { return }
+        let key = "\(accountID?.uuidString ?? "-"):\(id)"
+        if twins == nil, let known = Self.knownTwins[key] { twins = known }
+        let request = generation
+        let found: AllstarrAlbumTwins?
+        do {
+            found = try await AllstarrService(connection: jellyfin, capabilities: capabilities).albumTwins(
+                libraryAlbumID: id)
+        } catch {
+            // A slow or failed read keeps what was shown.
+            return
+        }
+        guard generation == request, cacheItemID == id, !Task.isCancelled else { return }
+        Self.knownTwins[key] = found
+        if twins != found { withAnimation(SongbirdMotion.large) { twins = found } }
     }
 
     func load(

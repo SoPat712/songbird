@@ -1,0 +1,64 @@
+import Foundation
+import SongbirdModels
+import Testing
+
+@testable import ServerKit
+
+/// Shapes from Allstarr's client contract for a library album read with `albumTwins`.
+struct AllstarrAlbumTwinsTests {
+    private let connection = JellyfinConnection(
+        baseURL: URL(string: "https://jfm.example.com")!, authorization: "test-authorization", deviceId: "device-1",
+        userId: "user-1", isAllstarr: true)
+
+    private static func song(_ id: String, title: String, disc: Int, track: Int, lastPlayed: String = "null") -> String
+    {
+        #"{"id":"trk_\#(id)","aliases":["ext-spotiflac-deezer-song-\#(id)"],"isExternal":true,"libraryItemId":null,"provider":{"id":"deezer","name":"Deezer","iconUrl":null,"glyphUrl":null},"externalIds":{},"title":"\#(title)","artists":[{"id":"art_1","name":"Ada Mirren","aliases":["ext-spotiflac-deezer-artist-1"]}],"albumArtists":[],"featuring":[],"album":{"id":"alb_service","name":"Number Two","aliases":["ext-spotiflac-deezer-album-77"]},"disc":\#(disc),"track":\#(track),"durationMs":200000,"year":2020,"explicit":false,"artwork":null,"format":null,"trackGainDb":null,"albumGainDb":null,"saved":false,"playCount":null,"lastPlayedAt":\#(lastPlayed),"keep":{"state":"none","progress":null},"match":null,"lyrics":{"available":false,"format":null,"source":null}}"#
+    }
+
+    /// Every library song is on one Deezer album: the songs the library lacks come with their place on it, and the
+    /// album opens by the older id its songs name, since the album itself sends only allstarr's.
+    @Test func aProvenAlbumBringsItsMissingSongsInAlbumOrder() throws {
+        let body = #"""
+            {"album":{"id":"alb_lib","title":"Number Two"},"tracks":[],
+             "serviceAlbum":{"id":"alb_service","title":"Number Two","artwork":{"url":"/allstarr/v1/artwork/77"},
+               "provider":{"id":"deezer","name":"Deezer","iconUrl":"/allstarr/v1/providers/deezer/icon","glyphUrl":null},
+               "year":2020,"songCount":4,"by":"songs"},
+             "missingSongs":[\#(Self.song("2", title: "Second", disc: 1, track: 2)),
+                             \#(Self.song("4", title: "Fourth", disc: 1, track: 4, lastPlayed: "\"2026-12-01T10:00:00Z\""))]}
+            """#
+        let twins = try #require(try AllstarrAlbumTwins.decode(Data(body.utf8), connection: connection))
+
+        let album = try #require(twins.serviceAlbum)
+        #expect(album.id == "alb_service" && album.pageID == "ext-spotiflac-deezer-album-77")
+        #expect(album.provider?.name == "Deezer" && album.year == 2020 && album.songCount == 4)
+        #expect(twins.missingSongs.map(\.track.title) == ["Second", "Fourth"])
+        #expect(twins.missingSongs.map(\.id) == ["ext-spotiflac-deezer-song-2", "ext-spotiflac-deezer-song-4"])
+        #expect(twins.missingSongs.map(\.track.trackNumber) == [2, 4])
+        #expect(twins.couldBe.isEmpty)
+    }
+
+    /// Nothing proven: the albums it could be, each with the server's reason. One that names only allstarr's id
+    /// is kept, without a page to open.
+    @Test func unprovenAlbumsComeWithTheirReasons() throws {
+        let body = #"""
+            {"album":{"id":"alb_lib","title":"Number Two"},
+             "couldBe":[{"id":"alb_a","title":"Number Two (Deluxe)","artwork":null,"aliases":["ext-spotiflac-deezer-album-9"],
+                         "provider":{"id":"deezer","name":"Deezer"},"songCount":14,"reason":"Same title and artist. Has 1 of the 2 songs here."},
+                        {"id":"alb_b","title":"Number Two","artwork":null,"reason":""},
+                        {"title":"broken"}]}
+            """#
+        let twins = try #require(try AllstarrAlbumTwins.decode(Data(body.utf8), connection: connection))
+
+        #expect(twins.serviceAlbum == nil && twins.missingSongs.isEmpty)
+        #expect(twins.couldBe.map(\.id) == ["alb_a", "alb_b"])
+        #expect(twins.couldBe.map(\.pageID) == ["ext-spotiflac-deezer-album-9", nil])
+        #expect(twins.couldBe[0].reason == "Same title and artist. Has 1 of the 2 songs here.")
+        #expect(twins.couldBe[1].reason == nil)
+    }
+
+    /// A service album, nothing found, or a slow service: none of the three fields, so nothing to show.
+    @Test func anAnswerWithoutTwinsIsNil() throws {
+        let body = #"{"album":{"id":"alb_lib","title":"Number Two"},"tracks":[]}"#
+        #expect(try AllstarrAlbumTwins.decode(Data(body.utf8), connection: connection) == nil)
+    }
+}

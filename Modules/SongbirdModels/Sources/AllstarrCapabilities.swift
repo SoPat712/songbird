@@ -220,6 +220,9 @@ public struct AllstarrCapabilities: Hashable, Codable, Sendable {
         /// A service album says which library album it is proven to be, or could be, and which of its rows are the
         /// listener's (`libraryAlbum`, `couldBe`, `ownedTracks` on `GET /allstarr/v1/albums/{id}`).
         case albumIdentity
+        /// A library album says which service album it is proven to be, with the songs the library lacks, or which
+        /// it could be (`serviceAlbum`, `missingSongs`, `couldBe` on `GET /allstarr/v1/albums/{libraryAlbumId}`).
+        case albumTwins
         /// Search as you type (`GET /allstarr/v1/search`): ranked snapshots, each replacing the last.
         case search
         /// A download at a converted quality comes as a file with a length and byte ranges, so it picks up where a
