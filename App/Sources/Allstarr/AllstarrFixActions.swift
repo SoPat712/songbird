@@ -258,6 +258,8 @@ struct AllstarrFixSheet: View {
     @Environment(AccountManager.self) private var accounts
     @Environment(\.dismiss) private var dismiss
     @State private var openedSource: ItemFactsConnectionID?
+    /// One service for the sheet's life: a new one on every account refresh made the open sheet redraw its cards.
+    @State private var openedService: AllstarrService?
 
     private var source: ItemFactsConnectionID {
         ItemFactsConnectionID(
@@ -275,7 +277,8 @@ struct AllstarrFixSheet: View {
                     capabilities: accounts.currentCapabilities
                 )
             {
-                let service = AllstarrService(connection: connection, capabilities: accounts.currentCapabilities)
+                let service =
+                    openedService ?? AllstarrService(connection: connection, capabilities: accounts.currentCapabilities)
                 switch destination {
                 case .wrongSong:
                     WrongSongSheet(track: track, service: service, source: source)
@@ -291,7 +294,14 @@ struct AllstarrFixSheet: View {
         .presentationCornerRadius(22)
         .preferredColorScheme(.dark)
         .task(id: source) {
-            if let openedSource, openedSource != source { dismiss() } else { openedSource = source }
+            if let openedSource, openedSource != source {
+                dismiss()
+            } else {
+                openedSource = source
+                if openedService == nil, let connection = accounts.currentConnection {
+                    openedService = AllstarrService(connection: connection, capabilities: accounts.currentCapabilities)
+                }
+            }
         }
         .onChange(of: source) { dismiss() }
         .onChange(of: accounts.currentConnection?.isAllstarr) { dismiss() }

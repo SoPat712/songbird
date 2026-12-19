@@ -437,8 +437,8 @@ struct WrongLyricsContent: View {
                 else { return false }
                 let lyrics = loadsVersionLyrics ? cachedLyrics[version.sourceId]?.lyrics : version.lyrics
                 let hasLyrics =
-                    lyrics?.lines.contains { !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty } ?? false
-                let hasPreview = !(version.preview ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                    lyrics?.lines.contains { $0.text.contains { !$0.isWhitespace } } ?? false
+                let hasPreview = (version.preview ?? "").contains { !$0.isWhitespace }
                 return !hasLyrics && !hasPreview
             }.map(\.id))
     }
