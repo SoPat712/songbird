@@ -1,0 +1,250 @@
+import Ambience
+import DesignSystem
+import PlaybackEngine
+import Player
+import SongbirdModels
+import SwiftUI
+
+/// A small card over the lyrics, under the song's title, that says what plays next. It slides in from the right
+/// 15 seconds before the end, stays through the switch (the new song's colors spread out of it, as they do from the
+/// queue's next-song card), then names the new next song for 6 seconds and leaves. A tap opens the queue; a swipe
+/// to the right sends it away until the switch, and two swipes in a row keep it away for the rest of the session.
+/// Skip takes the song out of the queue and the card flips to the one after.
+///
+/// It reads the queue and the clock itself, so its timing never redraws the player's page.
+struct LyricsUpNextCard: View {
+    /// Lyrics are on screen, the queue isn't, and the song doesn't repeat.
+    let isActive: Bool
+    let onOpenQueue: @MainActor () -> Void
+    /// Whether the card is on screen, for the field behind the page to grow out of it.
+    var onShowingChange: @MainActor (Bool) -> Void = { _ in }
+
+    nonisolated static let settingKey = "nowPlaying.upNextOverLyrics"
+
+    @Environment(PlayerController.self) private var player
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @AppStorage(Self.settingKey) private var isOn = true
+    @ScaledMetric(relativeTo: .caption2) private var labelSize: CGFloat = 10.5
+    @ScaledMetric(relativeTo: .subheadline) private var titleSize: CGFloat = 15
+    @ScaledMetric(relativeTo: .caption) private var artistSize: CGFloat = 12.5
+    @ScaledMetric(relativeTo: .body) private var coverSide: CGFloat = 40
+
+    /// Within the last 15 seconds of the song.
+    @State private var isNearEnd = false
+    /// The card names the new next song after a switch, until this passes.
+    @State private var afterSwitchUntil: ContinuousClock.Instant?
+    /// The song the listener swiped the card away for; it stays away until that song's turn comes.
+    @State private var dismissedEntryID: UUID?
+    @State private var dragOffset: CGFloat = 0
+    @State private var colors: ArtworkPalette?
+    @State private var previousFrameNow: (@MainActor () -> CGRect?)?
+    /// The entry the card last told the field about.
+    @State private var claimedID: UUID?
+    @State private var frame: CGRect?
+    /// Swipes in a row without a card that stayed; two keep the card away until the app is next opened.
+    @MainActor private static var swipesInARow = 0
+    @MainActor private static var isOffForSession = false
+
+    private static let leadTime: TimeInterval = 15
+    private static let afterSwitch: Duration = .seconds(6)
+
+    /// The song that plays next: Playing Next, then the rest of what's playing, then Autoplay.
+    private var next: QueueEntry? {
+        let queue = player.queue
+        return (queue.playingNext + queue.continuePlaying + (queue.isAutoplayOn ? queue.autoplay : [])).first
+    }
+
+    private var isShowing: Bool {
+        guard isOn, isActive, !Self.isOffForSession, let next else { return false }
+        if afterSwitchUntil != nil { return true }
+        return isNearEnd && dismissedEntryID != next.id
+    }
+
+    var body: some View {
+        let showing = isShowing
+        ZStack(alignment: .topTrailing) {
+            if showing, let next {
+                card(next)
+                    .offset(x: dragOffset)
+                    .transition(reduceMotion ? .opacity : .move(edge: .trailing).combined(with: .opacity))
+            }
+        }
+        .animation(reduceMotion ? .easeInOut(duration: 0.25) : NowPlayingTransition.panel, value: showing)
+        .onChange(of: showing, initial: true) { _, now in
+            onShowingChange(now)
+            if !now { releasePlace() }
+        }
+        .onChange(of: player.currentTrack?.id) { songChanged() }
+        .task(id: afterSwitchUntil) {
+            guard let until = afterSwitchUntil else { return }
+            do { try await Task.sleep(until: until, clock: .continuous) } catch { return }
+            afterSwitchUntil = nil
+            Self.swipesInARow = 0
+        }
+        .task {
+            // Sampled here, outside observation, so playback never redraws the card or the page per audio update.
+            repeat {
+                let duration = player.duration
+                let anchor = player.timingAnchor
+                let position = max(
+                    0, anchor.position(at: PlaybackTimingAnchor.currentHostTime) - anchor.outputLatency)
+                let remaining = duration.flatMap { $0.isFinite && $0 > 0 ? $0 - position : nil }
+                let near = remaining.map { $0 > 0 && $0 <= Self.leadTime } ?? false
+                if isNearEnd != near { isNearEnd = near }
+                do { try await Task.sleep(for: .milliseconds(500)) } catch { return }
+            } while !Task.isCancelled
+        }
+        .onDisappear { releasePlace() }
+    }
+
+    private func card(_ entry: QueueEntry) -> some View {
+        let ink = colors?.primaryText ?? .white
+        let title = MediaTitleFormatting.song(entry.track.title)
+        let artist = MediaTitleFormatting.artist(entry.track.artist)
+        return HStack(spacing: 10) {
+            ArtworkImage(url: entry.track.artworkURL, item: entry.track.coverItem, cornerRadius: 8)
+                .frame(width: coverSide, height: coverSide)
+                .id(entry.id)
+                .transition(reduceMotion ? .opacity : .flip)
+            VStack(alignment: .leading, spacing: 0) {
+                Text("Up next")
+                    .textCase(.uppercase)
+                    .font(.system(size: labelSize, weight: .bold))
+                    .tracking(0.5)
+                    .foregroundStyle(ink.opacity(0.62))
+                Group {
+                    Text(title)
+                        .font(.system(size: titleSize, weight: .semibold))
+                    Text(artist)
+                        .font(.system(size: artistSize))
+                        .foregroundStyle(ink.opacity(0.66))
+                }
+                .lineLimit(1)
+            }
+            .id(entry.id)
+            .transition(reduceMotion ? .opacity : .push(from: .trailing))
+            .frame(maxWidth: .infinity, alignment: .leading)
+            Button {
+                skip(entry)
+            } label: {
+                Text("Skip")
+                    .font(.footnote.weight(.semibold))
+                    .padding(.horizontal, 12)
+                    .frame(minHeight: 30)
+                    .background(.white.opacity(0.18), in: .capsule)
+                    // A full-size touch area around the small pill.
+                    .frame(minWidth: 44, minHeight: 44)
+                    .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+        }
+        .foregroundStyle(ink)
+        .padding(.leading, 9)
+        .padding(.trailing, 8)
+        .frame(width: 262, alignment: .leading)
+        .frame(minHeight: 58)
+        .clipped()
+        .glassEffect(.regular.tint((colors?.background ?? .black).opacity(0.45)), in: .rect(cornerRadius: 20))
+        .contentShape(.rect(cornerRadius: 20))
+        .onTapGesture { onOpenQueue() }
+        .gesture(
+            DragGesture(minimumDistance: 12)
+                .onChanged { value in dragOffset = max(0, value.translation.width) }
+                .onEnded { value in
+                    if value.translation.width > 60 || value.predictedEndTranslation.width > 140 {
+                        swipeAway(entry)
+                    } else {
+                        withAnimation(NowPlayingTransition.panel) { dragOffset = 0 }
+                    }
+                }
+        )
+        .animation(reduceMotion ? .easeInOut(duration: 0.2) : .spring(duration: 0.45, bounce: 0.1), value: entry.id)
+        .onGeometryChange(for: CGRect.self) {
+            $0.frame(in: .global)
+        } action: { frame in
+            self.frame = frame
+            claimPlace(for: entry, frame: frame)
+        }
+        .onChange(of: entry.id) {
+            if let frame { claimPlace(for: entry, frame: frame) }
+        }
+        .task(id: entry.track.artworkURL) {
+            // The colors, and the field the page will grow out of the card, are made before the switch.
+            let cover = player.coverWhenPlaying(entry.track)
+            var loaded = ArtworkPalette.cached(for: cover)
+            if loaded == nil { loaded = await ArtworkPalette.load(from: cover) }
+            guard !Task.isCancelled else { return }
+            withAnimation(.easeInOut(duration: 0.3)) { colors = loaded?.nowPlaying }
+            _ = await AmbientWindow.prepare(artworkURL: cover)
+        }
+        .padding(.top, 8)
+        .padding(.trailing, 14)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(String(localized: "Up next, \(title) by \(artist)"))
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAction { onOpenQueue() }
+        .accessibilityAction(named: "Remove from Queue") { skip(entry) }
+        .accessibilityAction(named: "Open Queue") { onOpenQueue() }
+    }
+
+    /// Takes the song out of the queue (one from Autoplay also tells Autoplay, as removing it in the queue does);
+    /// the card flips to the song after, or leaves when there's none.
+    private func skip(_ entry: QueueEntry) {
+        player.remove(entry.id)
+    }
+
+    private func swipeAway(_ entry: QueueEntry) {
+        Self.swipesInARow += 1
+        if Self.swipesInARow >= 2 { Self.isOffForSession = true }
+        withAnimation(reduceMotion ? .easeInOut(duration: 0.2) : NowPlayingTransition.panel) {
+            dismissedEntryID = entry.id
+            afterSwitchUntil = nil
+        }
+        dragOffset = 0
+    }
+
+    private func songChanged() {
+        if isShowing, dismissedEntryID == nil { Self.swipesInARow = 0 }
+        dismissedEntryID = nil
+        // The new next song, once the switch has happened.
+        afterSwitchUntil = player.currentTrack == nil ? nil : .now + Self.afterSwitch
+    }
+
+    /// Tells the field behind the page where the card is, so the coming song's colors grow out of it.
+    private func claimPlace(for entry: QueueEntry, frame: CGRect) {
+        let place = AmbientPlace.shared
+        // The queue's list says where its own card is; that answer comes back when this card leaves.
+        if claimedID == nil { previousFrameNow = place.cardFrameNow ?? { nil } }
+        claimedID = entry.id
+        place.card = AmbientPlace.Card(id: entry.id, artworkURL: player.coverWhenPlaying(entry.track), frame: frame)
+        place.cardFrameNow = { [frame] in frame }
+    }
+
+    /// Gives the place back to the queue's card.
+    private func releasePlace() {
+        guard let claimedID else { return }
+        AmbientPlace.shared.cardFrameNow = previousFrameNow
+        previousFrameNow = nil
+        if AmbientPlace.shared.card?.id == claimedID { AmbientPlace.shared.card = nil }
+        self.claimedID = nil
+    }
+}
+
+extension AnyTransition {
+    /// A cover turning over to the next song's.
+    fileprivate static var flip: AnyTransition {
+        .asymmetric(
+            insertion: .modifier(active: CoverFlip(angle: -90), identity: CoverFlip(angle: 0)),
+            removal: .modifier(active: CoverFlip(angle: 90), identity: CoverFlip(angle: 0)))
+    }
+}
+
+private struct CoverFlip: ViewModifier {
+    let angle: Double
+
+    func body(content: Content) -> some View {
+        content
+            .rotation3DEffect(.degrees(angle), axis: (x: 0, y: 1, z: 0), perspective: 0.6)
+            .opacity(abs(angle) < 90 ? 1 : 0)
+    }
+}

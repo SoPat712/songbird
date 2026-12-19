@@ -259,6 +259,7 @@ private struct SettingsContent: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.isPadDevice) private var isPadDevice
     @AppStorage(NowPlayingBeatLevels.settingKey) private var colorsMoveWithMusic = true
+    @AppStorage(LyricsUpNextCard.settingKey) private var showsUpNextOverLyrics = true
     @AppStorage(LyricsActivityBridge.settingKey) private var lyricsOnLockScreen = false
     /// The same switch as the translate button on the lyrics.
     @AppStorage("lyricsShowsTranslations") private var translatesLyrics = false
@@ -470,6 +471,12 @@ private struct SettingsContent: View {
                     .accessibilityHint(
                         "Shows a translation under lyrics in another language. The translate button on the lyrics changes the same setting."
                     )
+                SettingsDivider()
+                settingsToggle(
+                    String(localized: "Up next over lyrics"), symbol: "text.line.first.and.arrowtriangle.forward",
+                    isOn: $showsUpNextOverLyrics
+                )
+                .accessibilityHint("Near the end of a song, a small card over the lyrics says what plays next.")
                 SettingsDivider()
             }
             settingsToggle(

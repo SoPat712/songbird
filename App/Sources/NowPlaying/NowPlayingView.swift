@@ -32,6 +32,8 @@ struct NowPlayingView: View {
     @State private var mode = NowPlayingMode.lyrics
     /// Where turning lyrics off goes: back to the queue when they were opened from it, otherwise the cover.
     @State private var lyricsReturnMode = NowPlayingMode.cover
+    /// The up-next card over the lyrics is on screen, so the coming song's colors grow out of it.
+    @State private var upNextCardShows = false
     /// Lyrics and Up next in the order they were opened, so closing one returns to the other when it was open first.
     @State private var pageTrail = NowPlayingPageTrail<NowPlayingMode>()
     /// The sideways drag that the title and the cover follow together.
@@ -429,7 +431,7 @@ struct NowPlayingView: View {
                         crossfadePalette: crossfadePalette,
                         crossfade: ambientCrossfade,
                         levels: colorsMoveWithMusic ? NowPlayingBeatLevels.following(player) : nil,
-                        place: .shared, spreadsFromCard: showsQueue
+                        place: .shared, spreadsFromCard: showsQueue || upNextCardShows
                     )
                 }
                 if usesTabletLayout, geometry.size.width >= 700, !dynamicTypeSize.isAccessibilitySize {
@@ -1040,6 +1042,18 @@ struct NowPlayingView: View {
                     .allowsHitTesting(presentedPane == .lyrics)
                     .accessibilityHidden(presentedPane != .lyrics)
                     .transition(.identity)
+                    .overlay(alignment: .topTrailing) {
+                        // Phones in portrait: the card sits under the title, over the lyrics' first lines.
+                        if !isPadDevice, !isPhoneLandscape, !wideLayoutIsActive {
+                            LyricsUpNextCard(
+                                isActive: presentedPane == .lyrics && player.queue.repeatMode != .one,
+                                onOpenQueue: { selectMode(.queue) },
+                                onShowingChange: { shows in
+                                    if upNextCardShows != shows { upNextCardShows = shows }
+                                }
+                            )
+                        }
+                    }
             }
             if queuePane.isMounted {
                 queuePaneContent(height: height)
