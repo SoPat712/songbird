@@ -21,6 +21,7 @@ filter:
     - GetArtists
     - GetAlbumArtists
     - GetMusicGenres
+    - GetGenres
     - GetLatestMedia
     - GetResumeItems
     - GetSuggestions
