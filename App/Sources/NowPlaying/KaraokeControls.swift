@@ -49,12 +49,10 @@ struct KaraokeMicrophoneButton: View {
         .accessibilityLabel("Karaoke")
         .accessibilityValue(controls.isOn ? String(localized: "On") : String(localized: "Off"))
         .accessibilityHint(
-            controls.failureNeedsConnection
-                ? KaraokeNeedsSongNote.spoken
-                : controls.showsFailure
-                    ? String(localized: "Couldn't load karaoke")
-                    : controls.isOn
-                        ? String(localized: "Touch and hold to turn karaoke off") : String(localized: "Opens the mixer")
+            controls.showsFailure
+                ? KaraokeFailureNote.spoken(needsConnection: controls.failureNeedsConnection)
+                : controls.isOn
+                    ? String(localized: "Touch and hold to turn karaoke off") : String(localized: "Opens the mixer")
         )
         .accessibilityAddTraits(controls.isOn ? .isSelected : [])
         .accessibilityAction(named: "Turn karaoke off") { if controls.isOn { controls.holdMicrophone() } }
@@ -62,19 +60,31 @@ struct KaraokeMicrophoneButton: View {
     }
 }
 
-/// Above the panel when karaoke needs a complete local song to start without service.
-struct KaraokeNeedsSongNote: View {
+/// Beside the microphone when karaoke couldn't run: why, and what to do about it.
+struct KaraokeFailureNote: View {
+    let needsConnection: Bool
     let foreground: Color
 
-    static var spoken: String {
-        String(localized: "Karaoke needs the whole song. Download it, or try again once you’re online.")
+    static func title(needsConnection: Bool) -> String {
+        needsConnection
+            ? String(localized: "Karaoke needs the whole song") : String(localized: "Couldn't play karaoke")
+    }
+
+    static func detail(needsConnection: Bool) -> String {
+        needsConnection
+            ? String(localized: "Download it, or try again once you're online")
+            : String(localized: "Try again, or download karaoke again in Settings")
+    }
+
+    static func spoken(needsConnection: Bool) -> String {
+        "\(title(needsConnection: needsConnection)). \(detail(needsConnection: needsConnection))."
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text("Karaoke needs the whole song")
+            Text(Self.title(needsConnection: needsConnection))
                 .font(.subheadline.weight(.semibold))
-            Text("Download it, or try again once you’re online")
+            Text(Self.detail(needsConnection: needsConnection))
                 .font(.caption)
                 .opacity(0.7)
         }
@@ -101,8 +111,9 @@ struct KaraokePanelControls: ViewModifier {
                 .sensoryFeedback(.selection, trigger: controls.toggleFeedback)
                 .sensoryFeedback(.error, trigger: controls.failureFeedback)
                 .modifier(KaraokePanelNote(foreground: foreground, isEnabled: showsNote))
-                .onChange(of: controls.failureNeedsConnection) { _, needsConnection in
-                    if needsConnection { AccessibilityNotification.Announcement(KaraokeNeedsSongNote.spoken).post() }
+                .onChange(of: controls.failureFeedback) {
+                    let message = KaraokeFailureNote.spoken(needsConnection: controls.failureNeedsConnection)
+                    AccessibilityNotification.Announcement(message).post()
                 }
                 .onChange(of: controls.modelState, initial: true) { controls.modelStateDidChange() }
                 .onDisappear { controls.hideSliders() }
@@ -123,8 +134,8 @@ struct KaraokePanelNote: ViewModifier {
 
     func body(content: Content) -> some View {
         content.overlay(alignment: Alignment(horizontal: .karaokeMicrophone, vertical: isAbove ? .top : .bottom)) {
-            if isEnabled, controls?.failureNeedsConnection == true {
-                KaraokeNeedsSongNote(foreground: foreground)
+            if isEnabled, let controls, controls.showsFailure {
+                KaraokeFailureNote(needsConnection: controls.failureNeedsConnection, foreground: foreground)
                     .frame(maxWidth: 280)
                     .alignmentGuide(.karaokeMicrophone) { $0.width * microphoneFraction }
                     .alignmentGuide(isAbove ? .top : .bottom) { isAbove ? $0[.bottom] + 8 : $0[.top] - 8 }

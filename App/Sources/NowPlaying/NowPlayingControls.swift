@@ -205,7 +205,7 @@ struct NowPlayingControls: View, Equatable {
         }
         .modifier(KaraokePanelControls(foreground: foreground))
         .animation(panelAnimation, value: karaokeControls?.showsSliders)
-        .animation(NowPlayingTransition.fade, value: karaokeControls?.failureNeedsConnection)
+        .animation(NowPlayingTransition.fade, value: karaokeControls?.showsFailure)
         .animation(isPadDevice ? nil : panelAnimation, value: player?.remoteDeviceName != nil)
         // No grabber on the panel: one was tried and felt unnatural. A swipe down still hides it.
         .overlay(alignment: .top) {
