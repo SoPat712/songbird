@@ -63,6 +63,8 @@ public struct ArtworkImage: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var loadedImage: ArtworkDecodedImage?
     @State private var loadedRequest: ArtworkImageRequest?
+    /// Whose cover the image on screen is (`item`), so a new address for the same album or song keeps it up.
+    @State private var loadedItem: String?
     /// The cover that couldn't load, so it shows the note instead of loading forever.
     @State private var failedURL: URL?
 
@@ -126,21 +128,26 @@ public struct ArtworkImage: View {
         .accessibilityHidden(true)
     }
 
-    /// Whether the image on screen is the request's cover: the same address, or an earlier version of the same
-    /// cover, which stays until the newer one has loaded.
+    /// Whether the image on screen is the request's cover: the same address, an earlier version of the same cover,
+    /// or the cover of the same album or song under another address, which stays until the new one has loaded. A
+    /// song's own details often name its cover by a different address than the list it was queued from, just after
+    /// it starts; the player's cover went blank and shimmered for most of a second over the same picture.
     private func holds(_ request: ArtworkImageRequest) -> Bool {
         loadedRequest?.url == request.url || CoverVersions.isSameCover(loadedRequest?.url, request.url)
+            || (item != nil && loadedItem == item && request.url != nil)
     }
 
     private func load(_ request: ArtworkImageRequest) async {
         if !holds(request) {
             loadedImage = nil
             loadedRequest = nil
+            loadedItem = nil
         }
         guard let url = request.url, request.pixelSize > 0 else { return }
         if let cached = ArtworkPipeline.shared.cachedImage(for: request) {
             loadedImage = cached
             loadedRequest = request
+            loadedItem = item
             return
         }
         do {
@@ -149,6 +156,7 @@ public struct ArtworkImage: View {
             withAnimation(reduceMotion ? nil : .easeIn(duration: 0.2)) {
                 loadedImage = image
                 loadedRequest = request
+                loadedItem = item
             }
         } catch is CancellationError {
             // A cancelled request keeps the placeholder or an already loaded size.
@@ -162,6 +170,7 @@ public struct ArtworkImage: View {
             {
                 loadedImage = image
                 loadedRequest = request
+                loadedItem = item
                 return
             }
             // A failed one stops shimmering and shows the note.
