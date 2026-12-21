@@ -75,6 +75,16 @@ struct AllstarrAlbumTwinsTests {
         #expect(twins.serviceSources.map(\.isAvailable) == [false, true])
     }
 
+    @Test func twoServicesOfOneNameAreBothListed() throws {
+        let body = #"""
+            {"versions":[{"id":"alb_a","title":"Unbroken","provider":{"id":"tidal","name":"Tidal"},"aliases":["ext-tidal-album-5"]},
+                         {"id":"alb_b","title":"Unbroken","provider":{"id":"spotiflac-tidal","name":"Tidal"},
+                          "aliases":["ext-spotiflac-tidal-album-5"]}]}
+            """#
+        let twins = try #require(try AllstarrAlbumTwins.decode(Data(body.utf8), connection: connection))
+        #expect(twins.serviceSources.map(\.id) == ["alb_a", "alb_b"])
+    }
+
     /// An older server's single proven album is the only source.
     @Test func withoutAListTheProvenAlbumStandsAlone() throws {
         let body = #"""

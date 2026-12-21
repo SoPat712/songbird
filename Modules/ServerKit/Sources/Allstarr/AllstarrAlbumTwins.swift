@@ -60,13 +60,14 @@ public struct AllstarrAlbumTwins: Hashable, Sendable {
         self.versions = versions
     }
 
-    /// The services the album opens on, one per service: the server's list, or the proven album alone.
+    /// The services the album opens on, one per service: the server's list, or the proven album alone. Services are
+    /// told apart by id, since an extension can carry the same name as a built-in service.
     public var serviceSources: [Twin] {
         var seen: Set<String> = []
         let listed = versions.isEmpty ? [serviceAlbum].compactMap { $0 } : versions
         return listed.filter { twin in
             guard twin.pageID != nil else { return false }
-            return seen.insert((twin.provider?.name ?? twin.id).lowercased()).inserted
+            return seen.insert(twin.provider?.id ?? twin.id).inserted
         }
     }
 
