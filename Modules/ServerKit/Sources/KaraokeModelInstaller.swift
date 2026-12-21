@@ -250,19 +250,19 @@ public struct KaraokeModelInstaller: KaraokeModelInstalling {
         var errorDescription: String? {
             switch self {
             case .archiveSizeMismatch:
-                String(localized: "The model download was incomplete. Retry the download.")
+                String(localized: "The download didn't finish correctly. Try again.")
             case .archiveHashMismatch:
-                String(localized: "The model checksum did not match. Retry the download.")
+                String(localized: "The download didn't finish correctly. Try again.")
             case .invalidArchive:
-                String(localized: "The model archive could not be opened. Retry the download.")
+                String(localized: "The download didn't finish correctly. Try again.")
             case .invalidCompiledModel:
-                String(localized: "The downloaded model is invalid. Try downloading it again.")
+                String(localized: "The download didn't finish correctly. Try again.")
             case .invalidInstalledRecord:
-                String(localized: "The saved model information is invalid. Delete the model and download it again.")
+                String(localized: "Remove the model and download it again.")
             case .versionAlreadyInstalled:
                 String(
                     localized:
-                        "The server changed this model without changing its version. Ask the server administrator to publish a new version."
+                        "Your server's karaoke model needs an update. Ask its admin."
                 )
             }
         }
