@@ -1158,6 +1158,7 @@ private struct QueueCollectionHeader: View {
     private func sectionTitle(_ title: String) -> some View {
         Text(title)
             .font(.headline.bold())
+            .modifier(QueueHeaderFit())
             .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
             .accessibilityAddTraits(.isHeader)
     }
@@ -1166,6 +1167,7 @@ private struct QueueCollectionHeader: View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             Text("Playing Next")
                 .font(.headline.bold())
+                .modifier(QueueHeaderFit())
                 .accessibilityAddTraits(.isHeader)
             Spacer(minLength: 0)
             Button(action: onClear) {
@@ -1193,6 +1195,7 @@ private struct QueueCollectionHeader: View {
             } else {
                 Text("Continue Playing")
                     .font(.headline.bold())
+                    .modifier(QueueHeaderFit())
                 if let contextTitle {
                     Text("from \(contextTitle)")
                         .font(.subheadline.weight(.semibold))
@@ -1206,6 +1209,14 @@ private struct QueueCollectionHeader: View {
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isHeader)
         .contentShape(.rect)
+    }
+}
+
+/// A section label keeps to its one line: its row's height is worked out ahead for one line of headline text, so at
+/// the largest sizes "Playing Next" was cut to "Playing…". It shrinks a little instead.
+private struct QueueHeaderFit: ViewModifier {
+    func body(content: Content) -> some View {
+        content.lineLimit(1).minimumScaleFactor(0.6)
     }
 }
 
