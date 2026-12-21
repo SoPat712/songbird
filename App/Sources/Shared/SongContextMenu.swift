@@ -485,7 +485,7 @@ extension SongContextMenuModifier {
             )
         else { return nil }
         let inLibrary = SongRowSwipeButton(
-            .addToLibrary, title: String(localized: "In Your Library"), symbol: "checkmark", isEnabled: false
+            .addToLibrary, title: String(localized: "In your library"), symbol: "checkmark", isEnabled: false
         ) {}
         guard LibraryAdditionPresentation.isStreaming(song.id) else { return inLibrary }
         let albumState = song.track.albumId.flatMap { albumId in

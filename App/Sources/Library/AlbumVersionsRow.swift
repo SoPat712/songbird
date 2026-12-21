@@ -30,7 +30,7 @@ struct AlbumVersionsMenu<Label: View>: View {
         accounts?.currentCapabilities?.library?.provider.name ?? String(localized: "Your library")
     }
 
-    private func isShown(_ twin: AllstarrAlbumTwins.Twin) -> Bool {
+    private func isOnPage(_ twin: AllstarrAlbumTwins.Twin) -> Bool {
         twin.pageID != nil && twin.pageID == libraryChoice?.servicePageID
     }
 
@@ -63,7 +63,7 @@ struct AlbumVersionsMenu<Label: View>: View {
                 }
                 // Every service the album is on, in the listener's search order.
                 ForEach(twins.serviceSources) { twin in
-                    let isShown = isShown(twin)
+                    let isShown = isOnPage(twin)
                     Button {
                         if !isShown { open(twin) }
                     } label: {
@@ -80,7 +80,7 @@ struct AlbumVersionsMenu<Label: View>: View {
             if !others.isEmpty {
                 Section("Other Versions") {
                     ForEach(others) { twin in
-                        let isShown = isShown(twin)
+                        let isShown = isOnPage(twin)
                         Button {
                             if !isShown { open(twin) }
                         } label: {
