@@ -27,6 +27,9 @@ struct PlaylistView: View {
     @State private var showsPlaybackError = false
     @State private var factsPrefetch = FactsPrefetcher()
     @State private var selection = SongSelection()
+    @State private var showsRename = false
+    @State private var renameText = ""
+    @State private var showsDeleteConfirmation = false
 
     init(summary: PlaylistSummary, showsBackButton: Bool = true) {
         self.summary = summary
@@ -39,7 +42,7 @@ struct PlaylistView: View {
         let source = LibrarySourceID(accountID: accounts.currentAccountId, musicConnection: connection)
         PlaylistContent(
             summary: model.detail?.summary ?? summary,
-            headerTitle: summary.name,
+            headerTitle: model.detail?.summary.name ?? summary.name,
             detail: model.detail,
             rows: model.rows,
             source: source,
@@ -102,6 +105,11 @@ struct PlaylistView: View {
             },
             move: model.move,
             delete: model.delete,
+            rename: {
+                renameText = model.detail?.summary.name ?? summary.name
+                showsRename = true
+            },
+            deletePlaylist: { showsDeleteConfirmation = true },
             showsBackButton: showsBackButton,
             isRefreshing: model.isLoading,
             isReloadingInPlace: model.isReloadingInPlace,
@@ -146,6 +154,43 @@ struct PlaylistView: View {
             enqueueRequest = UUID()
             model.clear()
             dismiss()
+        }
+        .alert("Rename Playlist", isPresented: $showsRename) {
+            TextField("Name", text: $renameText)
+                .textInputAutocapitalization(.words)
+                .accessibilityLabel("Playlist name")
+            Button("Cancel", role: .cancel) {}
+            Button("Rename") {
+                let name = renameText
+                Task {
+                    // A pin keeps its own copy of the playlist, which the Library tiles and the sidebar show.
+                    guard await model.rename(to: name), pins.isPinned(summary.id), let renamed = model.detail?.summary
+                    else { return }
+                    pins.pin(renamed)
+                }
+            }
+            .disabled(renameText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+        }
+        // Asked first, like every other removal: the playlist is gone from the server for every device.
+        .confirmationDialog(
+            "Delete \(model.detail?.summary.name ?? summary.name)?", isPresented: $showsDeleteConfirmation,
+            titleVisibility: .visible
+        ) {
+            Button("Delete Playlist", role: .destructive) {
+                Task {
+                    guard await model.deletePlaylist() else { return }
+                    if pins.isPinned(summary.id) { pins.unpin(summary.id) }
+                    dismiss()
+                }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("It's removed from your server for every device. The songs stay in your library.")
+        }
+        .alert("Couldn't delete playlist", isPresented: $model.showsDeleteError) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text("Please try again.")
         }
         .alert("Couldn't save playlist", isPresented: $model.showsEditError) {
             Button("OK", role: .cancel) {}
@@ -348,6 +393,8 @@ private struct PlaylistContent: View {
     let edit: () -> Void
     let move: (IndexSet, Int) -> Void
     let delete: (IndexSet) -> Void
+    var rename: () -> Void = {}
+    var deletePlaylist: () -> Void = {}
     var showsBackButton = true
     var isRefreshing = false
     /// A reload behind the rows leaves Sort usable: choosing an order replaces the reload.
@@ -550,6 +597,8 @@ private struct PlaylistContent: View {
                     .disabled(isSaving || isRefreshing || isPreparingSort)
                     .accessibilityLabel(
                         isEditing ? String(localized: "Done editing playlist") : String(localized: "Edit playlist"))
+                    Button("Rename…", systemImage: "character.cursor.ibeam", action: rename)
+                        .disabled(isSaving || isRefreshing || isPreparingSort)
                 }
                 Button("Play Next", systemImage: "text.line.first.and.arrowtriangle.forward") { addToQueue(true) }
                     .disabled(!isOrderReady || rows.isEmpty || isSaving)
@@ -565,6 +614,11 @@ private struct PlaylistContent: View {
                 PlaylistHideMenuItem(playlist: summary)
                 PlaylistDownloadMenuItems(
                     playlist: summary, detail: detail.flatMap { $0.entries.count >= $0.summary.songCount ? $0 : nil })
+                if supportsEditing, detail?.canEdit == true {
+                    Divider()
+                    Button("Delete Playlist", systemImage: "trash", role: .destructive, action: deletePlaylist)
+                        .disabled(isSaving || isRefreshing)
+                }
             } label: {
                 navigationIcon("ellipsis")
             }

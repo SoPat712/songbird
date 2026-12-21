@@ -62,6 +62,7 @@ final class PlaylistModel {
     private(set) var nextStartIndex = 0
     private(set) var total = 0
     var showsEditError = false
+    var showsDeleteError = false
     var showsSortError = false
 
     @ObservationIgnored private var entries = PlaylistEntryCollection()
@@ -120,6 +121,7 @@ final class PlaylistModel {
         isSaving = false
         hasError = false
         showsEditError = false
+        showsDeleteError = false
         showsSortError = false
         nextStartIndex = 0
         total = 0
@@ -545,6 +547,51 @@ final class PlaylistModel {
                 }
                 showsEditError = true
             }
+        }
+    }
+
+    /// Renames the playlist on the server. False when it couldn't be saved, which the page reports.
+    func rename(to name: String) async -> Bool {
+        let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty, !isSaving, !isPreparingSort, let current = detail, current.canEdit, let library else {
+            return false
+        }
+        guard name != current.summary.name else { return true }
+        let request = generation
+        isSaving = true
+        defer { if generation == request { isSaving = false } }
+        do {
+            try await library.renamePlaylist(id: current.summary.id, name: name)
+            guard generation == request else { return false }
+            // Only the name changes in place: pages that loaded during the request stay in the detail.
+            detail?.summary.name = name
+            PlaylistChanges.record(current.summary.id)
+            PlaylistListChanges.shared.renamed()
+            await saveFirstPage()
+            return true
+        } catch {
+            guard generation == request else { return false }
+            showsEditError = true
+            return false
+        }
+    }
+
+    /// Deletes the playlist on the server. False when it couldn't be deleted, which the page reports.
+    func deletePlaylist() async -> Bool {
+        guard !isSaving, let current = detail, current.canEdit, let library else { return false }
+        let request = generation
+        isSaving = true
+        defer { if generation == request { isSaving = false } }
+        do {
+            try await library.deletePlaylist(id: current.summary.id)
+            guard generation == request else { return false }
+            PlaylistChanges.record(current.summary.id)
+            PlaylistListChanges.shared.deleted(current.summary.id)
+            return true
+        } catch {
+            guard generation == request else { return false }
+            showsDeleteError = true
+            return false
         }
     }
 

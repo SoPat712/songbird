@@ -115,6 +115,12 @@ struct PlaylistsView: View {
                 await pins.refresh()
             }
         }
+        // A playlist renamed or deleted on its own page: a deleted one leaves at once, then the names load again.
+        .onChange(of: PlaylistListChanges.shared.revision) {
+            let deleted = PlaylistListChanges.shared.deletedIDs
+            playlists.removeAll { deleted.contains($0.id) }
+            Task { await load() }
+        }
         // A playlist brought back from Settings returns with the next list.
         .onChange(of: accounts.hiddenPlaylists.ids(for: accounts.currentAccountId)) { hidden, now in
             guard !hidden.isSubset(of: now) else { return }
@@ -139,7 +145,8 @@ struct PlaylistsView: View {
                 [PlaylistSummary].self, accountID: source.accountID, key: "playlists")
         {
             guard generation == request, !Task.isCancelled else { return }
-            playlists = cached
+            // A copy from before a delete on this phone would bring the playlist back until the server answers.
+            playlists = cached.filter { !PlaylistListChanges.shared.deletedIDs.contains($0.id) }
             hasSnapshot = true
         }
         guard generation == request, !Task.isCancelled else { return }
@@ -152,7 +159,7 @@ struct PlaylistsView: View {
                     .value
             {
                 guard generation == request, !Task.isCancelled else { return }
-                playlists = saved
+                playlists = saved.filter { !PlaylistListChanges.shared.deletedIDs.contains($0.id) }
                 hasSnapshot = true
             }
             // Nothing saved: the playlists downloaded whole stand in, so they are still found from Playlists.

@@ -39,6 +39,23 @@ enum PlaylistChanges {
     static func lastChange(_ playlistID: String) -> ContinuousClock.Instant? { changes[playlistID] }
 }
 
+/// A playlist renamed or deleted from its own page. The Playlists list loads once per account, so it listens here
+/// to drop a deleted playlist at once and read the names again.
+@MainActor
+@Observable
+final class PlaylistListChanges {
+    static let shared = PlaylistListChanges()
+    private(set) var revision = 0
+    private(set) var deletedIDs: Set<String> = []
+
+    func renamed() { revision += 1 }
+
+    func deleted(_ playlistID: String) {
+        deletedIDs.insert(playlistID)
+        revision += 1
+    }
+}
+
 /// The songs whose facts a long list asks for ahead of its rows: a window around the rows on screen,
 /// not every song, so a long playlist doesn't push its first rows' badges out of the facts cache.
 enum FactsPrefetchWindow {
