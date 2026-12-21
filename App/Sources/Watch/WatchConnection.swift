@@ -77,7 +77,14 @@ final class WatchConnection: NSObject, WCSessionDelegate, @unchecked Sendable {
     @MainActor
     private static func answer(_ request: WatchRequest) async -> WatchReply {
         do {
-            _ = try await SongbirdIntentRuntime.shared.ready()
+            // The player's own controls and state wait for the saved queue, not for the server: opened from the Watch
+            // the iPhone said nothing was playing, and in a dead spot it refused to pause.
+            switch request {
+            case .browse, .artwork, .command(.play), .command(.setSaved):
+                _ = try await SongbirdIntentRuntime.shared.ready()
+            case .state, .command, .lyrics:
+                _ = try await SongbirdIntentRuntime.shared.readyPlayer()
+            }
         } catch PlaybackIntentError.signedOut {
             if case .state = request { return .state(WatchPhoneState(account: .signedOut)) }
             return .failed(.signedOut)

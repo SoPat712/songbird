@@ -6,12 +6,12 @@ struct SongbirdShortcuts: AppShortcutsProvider {
             intent: PlayPlaylistIntent(),
             phrases: [
                 "Play \(\.$playlist) in \(.applicationName)"
-            ], shortTitle: "Play playlist", systemImageName: "music.note.list")
+            ], shortTitle: "Play Playlist", systemImageName: "music.note.list")
         AppShortcut(
             intent: ShuffleLibraryIntent(),
             phrases: [
                 "Shuffle my library in \(.applicationName)"
-            ], shortTitle: "Shuffle library", systemImageName: "shuffle")
+            ], shortTitle: "Shuffle Library", systemImageName: "shuffle")
         AppShortcut(
             intent: PauseSongbirdIntent(),
             phrases: [
@@ -21,34 +21,34 @@ struct SongbirdShortcuts: AppShortcutsProvider {
             intent: NextSongIntent(),
             phrases: [
                 "Next song in \(.applicationName)"
-            ], shortTitle: "Next song", systemImageName: "forward.end.fill")
+            ], shortTitle: "Next Song", systemImageName: "forward.end.fill")
         AppShortcut(
             intent: WhatsPlayingIntent(),
             phrases: [
                 "What's playing in \(.applicationName)"
-            ], shortTitle: "What's playing", systemImageName: "waveform")
+            ], shortTitle: "What's Playing", systemImageName: "waveform")
         AppShortcut(
             intent: PlayFavoritesIntent(),
             phrases: [
                 "Shuffle my favorites in \(.applicationName)",
                 "Play my favorites in \(.applicationName)",
-            ], shortTitle: "Shuffle favorites", systemImageName: "star.fill")
+            ], shortTitle: "Shuffle Favorites", systemImageName: "star.fill")
         AppShortcut(
             intent: FavoriteCurrentSongIntent(),
             phrases: [
                 "\(\.$change) this song in \(.applicationName)",
                 "Favorite the current song in \(.applicationName)",
-            ], shortTitle: "Favorite song", systemImageName: "star")
+            ], shortTitle: "Favorite Song", systemImageName: "star")
         AppShortcut(
             intent: SetSleepTimerIntent(),
             phrases: [
                 "Set a sleep timer in \(.applicationName)",
                 "Start a sleep timer in \(.applicationName)",
-            ], shortTitle: "Sleep timer", systemImageName: "moon.fill")
+            ], shortTitle: "Sleep Timer", systemImageName: "moon.fill")
         AppShortcut(
             intent: CancelSleepTimerIntent(),
             phrases: [
                 "Turn off the sleep timer in \(.applicationName)"
-            ], shortTitle: "Sleep timer off", systemImageName: "moon")
+            ], shortTitle: "Turn Off Sleep Timer", systemImageName: "moon")
     }
 }

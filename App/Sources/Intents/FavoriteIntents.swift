@@ -20,7 +20,7 @@ enum FavoriteChange: String, AppEnum {
 /// Sets the playing song's favorite as Now Playing's star and the lock screen's button do. A set value rather than a
 /// toggle, because a shortcut runs without showing the star and can't tell which way a toggle would go.
 struct FavoriteCurrentSongIntent: AppIntent {
-    static let title: LocalizedStringResource = "Favorite the current song in Songbird"
+    static let title: LocalizedStringResource = "Favorite Current Song"
     static let description = IntentDescription("Favorite or unfavorite the song that's playing.")
 
     @Parameter(title: "Favorite", default: .favorite) var change: FavoriteChange
@@ -58,7 +58,7 @@ struct FavoriteCurrentSongIntent: AppIntent {
 }
 
 struct PlayFavoritesIntent: AudioPlaybackIntent {
-    static let title: LocalizedStringResource = "Shuffle my favorites in Songbird"
+    static let title: LocalizedStringResource = "Shuffle My Favorites"
     static let description = IntentDescription("Shuffle the songs you've favorited.")
 
     @MainActor
