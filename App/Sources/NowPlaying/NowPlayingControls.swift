@@ -1094,61 +1094,86 @@ private struct NowPlayingScrubber: View {
     }
 
     private var timeLabels: some View {
-        let layout =
-            dynamicTypeSize.isAccessibilitySize
-            ? AnyLayout(VStackLayout(spacing: 4))
-            : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 8))
-        return layout {
-            timeLabel(NowPlayingTime.string(elapsed), alignment: .leading)
-            if player?.isWaitingForConnection == true {
-                Text(
-                    player?.isWaitingForServer == true
-                        ? player?.serverWaitDetail ?? String(localized: "Waiting for the server")
-                        : String(localized: "Waiting for connection")
-                )
-                .foregroundStyle(color)
-                .frame(maxWidth: .infinity)
-                .multilineTextAlignment(.center)
-            } else if let error = player?.lastError {
-                Text(error)
-                    .foregroundStyle(color)
-                    .frame(maxWidth: .infinity)
-                    .multilineTextAlignment(.center)
-            } else if isPadDevice, let deviceName = player?.remoteDeviceName {
-                Text("Playing on \(deviceName)")
-                    .foregroundStyle(color)
-                    .frame(maxWidth: .infinity)
-                    .multilineTextAlignment(.center)
-                // A pill still dimmed from the previous song keeps its place until this song's label is known.
-            } else if showsSource || sourcePill?.shown != nil, let track {
-                SongPlaybackSourceLine(
-                    track: track, showsDetails: $showsSourceDetails, quality: playbackQuality, color: color,
-                    state: sourcePill
-                )
-                .frame(maxWidth: .infinity)
-                .multilineTextAlignment(.center)
-                .onGeometryChange(for: CGRect.self) { geometry in
-                    geometry.frame(in: .named(touchSpace)).insetBy(dx: 0, dy: -15)
-                } action: {
-                    sourceBounds = $0
+        Group {
+            if dynamicTypeSize.isAccessibilitySize {
+                // The two times share a line, at the bar's two ends, with the source or quality under them: as three
+                // rows they ran into the playback buttons at the largest sizes.
+                VStack(spacing: 4) {
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        elapsedLabel
+                        Spacer(minLength: 0)
+                        remainingLabel
+                    }
+                    timeMiddle(isStacked: true)
                 }
-                .onDisappear { sourceBounds = .zero }
-            } else if let qualityText {
-                Text(qualityText)
-                    .fontWeight(.semibold)
-                    .foregroundStyle(color.opacity(0.85))
-                    .frame(maxWidth: .infinity)
-                    .multilineTextAlignment(.center)
-                    .accessibilityHidden(true)
             } else {
-                Spacer(minLength: 0)
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    elapsedLabel
+                    timeMiddle(isStacked: false)
+                    remainingLabel
+                }
             }
-            timeLabel(total > 0 ? "-\(NowPlayingTime.string(total - elapsed))" : "–:––", alignment: .trailing)
         }
         .font(isTabletLayout ? .caption : .caption2)
         .monospacedDigit()
         .foregroundStyle(color.opacity(0.68))
         .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private var elapsedLabel: some View {
+        timeLabel(NowPlayingTime.string(elapsed), alignment: .leading)
+    }
+
+    private var remainingLabel: some View {
+        timeLabel(total > 0 ? "-\(NowPlayingTime.string(total - elapsed))" : "–:––", alignment: .trailing)
+    }
+
+    /// What sits between the times: a wait or an error, the device playing, the song's source or its quality.
+    @ViewBuilder
+    private func timeMiddle(isStacked: Bool) -> some View {
+        if player?.isWaitingForConnection == true {
+            Text(
+                player?.isWaitingForServer == true
+                    ? player?.serverWaitDetail ?? String(localized: "Waiting for the server")
+                    : String(localized: "Waiting for connection")
+            )
+            .foregroundStyle(color)
+            .frame(maxWidth: .infinity)
+            .multilineTextAlignment(.center)
+        } else if let error = player?.lastError {
+            Text(error)
+                .foregroundStyle(color)
+                .frame(maxWidth: .infinity)
+                .multilineTextAlignment(.center)
+        } else if isPadDevice, let deviceName = player?.remoteDeviceName {
+            Text("Playing on \(deviceName)")
+                .foregroundStyle(color)
+                .frame(maxWidth: .infinity)
+                .multilineTextAlignment(.center)
+            // A pill still dimmed from the previous song keeps its place until this song's label is known.
+        } else if showsSource || sourcePill?.shown != nil, let track {
+            SongPlaybackSourceLine(
+                track: track, showsDetails: $showsSourceDetails, quality: playbackQuality, color: color,
+                state: sourcePill
+            )
+            .frame(maxWidth: .infinity)
+            .multilineTextAlignment(.center)
+            .onGeometryChange(for: CGRect.self) { geometry in
+                geometry.frame(in: .named(touchSpace)).insetBy(dx: 0, dy: -15)
+            } action: {
+                sourceBounds = $0
+            }
+            .onDisappear { sourceBounds = .zero }
+        } else if let qualityText {
+            Text(qualityText)
+                .fontWeight(.semibold)
+                .foregroundStyle(color.opacity(0.85))
+                .frame(maxWidth: .infinity)
+                .multilineTextAlignment(.center)
+                .accessibilityHidden(true)
+        } else if !isStacked {
+            Spacer(minLength: 0)
+        }
     }
 
     private func timeLabel(_ value: String, alignment: HorizontalAlignment) -> some View {
