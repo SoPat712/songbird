@@ -268,7 +268,7 @@ private struct NowPlayingSongArtwork: View {
     }
 }
 
-private struct SongArtworkFace: AnimatableModifier, Sendable {
+struct SongArtworkFace: AnimatableModifier, Sendable {
     var angle: Double
     let front: Bool
     let crossfade: Bool

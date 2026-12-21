@@ -114,10 +114,8 @@ struct LyricsUpNextCard: View {
         let title = MediaTitleFormatting.song(entry.track.title)
         let artist = MediaTitleFormatting.artist(entry.track.artist)
         return HStack(spacing: 10) {
-            ArtworkImage(url: entry.track.artworkURL, item: entry.track.coverItem, cornerRadius: 8)
+            UpNextCardCover(track: entry.track, entryID: entry.id)
                 .frame(width: coverSide, height: coverSide)
-                .id(entry.id)
-                .transition(reduceMotion ? .opacity : .flip)
             VStack(alignment: .leading, spacing: 0) {
                 Text("Up next")
                     .textCase(.uppercase)
@@ -243,21 +241,38 @@ struct LyricsUpNextCard: View {
     }
 }
 
-extension AnyTransition {
-    /// A cover turning over to the next song's.
-    fileprivate static var flip: AnyTransition {
-        .asymmetric(
-            insertion: .modifier(active: CoverFlip(angle: -90), identity: CoverFlip(angle: 0)),
-            removal: .modifier(active: CoverFlip(angle: 90), identity: CoverFlip(angle: 0)))
+/// The card's cover turning over to the next song's as Now Playing's own cover does when the song changes: one
+/// half turn with the new cover on its back, the same spring and depth. It was two quarter turns of its own, quicker
+/// and flatter than the cover it stands for.
+private struct UpNextCardCover: View {
+    let track: PlayableTrack
+    let entryID: UUID
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var front: PlayableTrack?
+    @State private var back: PlayableTrack?
+    @State private var showsFront = true
+    @State private var angle: Double = 0
+
+    var body: some View {
+        ZStack {
+            face(front ?? track).modifier(SongArtworkFace(angle: angle, front: true, crossfade: reduceMotion))
+            face(back ?? track).modifier(SongArtworkFace(angle: angle, front: false, crossfade: reduceMotion))
+        }
+        .onChange(of: entryID, initial: true) { old, new in
+            guard old != new, front != nil else {
+                front = track
+                back = track
+                return
+            }
+            showsFront.toggle()
+            if showsFront { front = track } else { back = track }
+            withAnimation(reduceMotion ? SongbirdMotion.quick : .spring(duration: 0.55, bounce: 0.1)) {
+                angle += 180
+            }
+        }
     }
-}
 
-private struct CoverFlip: ViewModifier {
-    let angle: Double
-
-    func body(content: Content) -> some View {
-        content
-            .rotation3DEffect(.degrees(angle), axis: (x: 0, y: 1, z: 0), perspective: 0.6)
-            .opacity(abs(angle) < 90 ? 1 : 0)
+    private func face(_ track: PlayableTrack) -> some View {
+        ArtworkImage(url: track.artworkURL, item: track.coverItem, cornerRadius: 8)
     }
 }
