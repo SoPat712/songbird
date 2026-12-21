@@ -52,6 +52,8 @@ public struct JellyfinAuthClient: ServerAuthenticating {
             return try result.signInResult()
         } catch HTTPFailure.status(let code) where code == 401 || code == 400 {
             throw ServerError.wrongCredentials
+        } catch HTTPFailure.status {
+            throw ServerError.serverProblem
         }
     }
 
@@ -65,6 +67,8 @@ public struct JellyfinAuthClient: ServerAuthenticating {
             return QuickConnectSession(code: state.Code, secret: state.Secret)
         } catch HTTPFailure.status(401) {
             throw ServerError.quickConnectDisabled
+        } catch HTTPFailure.status {
+            throw ServerError.serverProblem
         }
     }
 
@@ -75,14 +79,23 @@ public struct JellyfinAuthClient: ServerAuthenticating {
             return state.Authenticated ?? false
         } catch HTTPFailure.status(404) {
             throw ServerError.quickConnectExpired
+        } catch HTTPFailure.status {
+            throw ServerError.serverProblem
         }
     }
 
     public func finishQuickConnect(at address: URL, secret: String) async throws -> SignInResult {
         struct Body: Encodable { let Secret: String }
-        let result: AuthenticationResult = try await post(
-            address, "Users/AuthenticateWithQuickConnect", body: Body(Secret: secret))
-        return try result.signInResult()
+        do {
+            let result: AuthenticationResult = try await post(
+                address, "Users/AuthenticateWithQuickConnect", body: Body(Secret: secret))
+            return try result.signInResult()
+        } catch HTTPFailure.status(let code) where [400, 401, 404].contains(code) {
+            // The approval was used up or timed out between the last look and this one.
+            throw ServerError.quickConnectExpired
+        } catch HTTPFailure.status {
+            throw ServerError.serverProblem
+        }
     }
 
     // MARK: - Transport
@@ -144,6 +157,8 @@ public struct JellyfinAuthClient: ServerAuthenticating {
         let (data, response) = try await securityPolicy.data(for: request, session: session)
         guard let http = response as? HTTPURLResponse else { throw ServerError.unreachable }
         if (500..<600).contains(http.statusCode) { throw ServerError.serverProblem }
+        // Jellyfin answers so for an account that is turned off or outside its hours, by password and by code.
+        if http.statusCode == 403 { throw ServerError.signInNotAllowed }
         guard (200..<300).contains(http.statusCode) else { throw HTTPFailure.status(http.statusCode) }
         do {
             return try JSONDecoder().decode(Response.self, from: data)

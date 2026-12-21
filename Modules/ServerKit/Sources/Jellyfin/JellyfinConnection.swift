@@ -29,14 +29,18 @@ public struct JellyfinConnection: Sendable {
     /// The listener's own headers for a server behind a protected address, such as Cloudflare Access service
     /// tokens. They go with every request to the server, beneath Songbird's own (`headers`).
     public let customHeaders: CustomHeaders
+    /// Hears of answers that refuse the account's sign-in, for connections of a saved account.
+    let signInWatch: SignInWatch?
 
     /// Creates a connection without placing credentials in resource URLs.
     public init(
         baseURL: URL, authorization: String, deviceId: String, userId: String, isAllstarr: Bool,
         securityPolicy: TransportSecurityPolicy = TransportSecurityPolicy(),
         credentialGeneration: UUID? = nil, musicLibraryIds: [String] = [], hiddenPlaylistIds: Set<String> = [],
-        allstarrTrackLyrics: Bool = false, customHeaders: CustomHeaders = CustomHeaders()
+        allstarrTrackLyrics: Bool = false, customHeaders: CustomHeaders = CustomHeaders(),
+        signInWatch: SignInWatch? = nil
     ) {
+        self.signInWatch = signInWatch
         self.allstarrTrackLyrics = allstarrTrackLyrics
         self.customHeaders = customHeaders
         self.baseURL = baseURL
@@ -56,7 +60,7 @@ public struct JellyfinConnection: Sendable {
             baseURL: baseURL, authorization: authorization, deviceId: deviceId, userId: userId,
             isAllstarr: isAllstarr, securityPolicy: securityPolicy, credentialGeneration: credentialGeneration,
             hiddenPlaylistIds: hiddenPlaylistIds, allstarrTrackLyrics: allstarrTrackLyrics,
-            customHeaders: customHeaders
+            customHeaders: customHeaders, signInWatch: signInWatch
         )
     }
 
@@ -149,6 +153,8 @@ public struct JellyfinAuthenticationMiddleware: ClientMiddleware {
         if connection.isAllstarr, let name = HTTPField.Name(AllstarrHeaders.titleMarkers) {
             request.headerFields[name] = AllstarrHeaders.titleMarkersNone
         }
-        return try await next(request, body, baseURL)
+        let answer = try await next(request, body, baseURL)
+        connection.signInWatch?.note(status: answer.0.status.code)
+        return answer
     }
 }
