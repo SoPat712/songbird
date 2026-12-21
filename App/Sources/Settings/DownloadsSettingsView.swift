@@ -20,6 +20,7 @@ struct DownloadsSettingsView: View {
         case idle
         case listing
         case asking(songs: [PlayableTrack], bytes: Int64)
+        case empty
         case failed
     }
 
@@ -118,6 +119,11 @@ struct DownloadsSettingsView: View {
         switch libraryDownload {
         case .idle, .listing:
             return LibraryQuestion()
+        case .empty:
+            return LibraryQuestion(
+                title: String(localized: "Nothing to download"),
+                message: String(localized: "Your library has no songs yet.")
+            )
         case .failed:
             return LibraryQuestion(
                 title: String(localized: "Couldn't list your library"),
@@ -133,7 +139,7 @@ struct DownloadsSettingsView: View {
                     title: String(localized: "Your library doesn't fit at this quality"),
                     message: String(
                         localized:
-                            "\(Self.songs(songs.count)) at \(name) take about \(size), and this \(ThisDevice.name) has \(free) free. Choose a smaller download quality."
+                            "\(Self.songs(songs.count)) need about \(size). This \(ThisDevice.name) has \(free) free. Choose a smaller quality."
                     )
                 )
             }
@@ -141,7 +147,7 @@ struct DownloadsSettingsView: View {
                 title: String(localized: "Download \(Self.songs(songs.count))?"),
                 message: String(
                     localized:
-                        "About \(size) at \(name). This iPhone has \(free) free. Songs already here keep the copy they have."
+                        "About \(size) at \(name). This \(ThisDevice.name) has \(free) free. Songs already downloaded stay as they are."
                 ),
                 songs: songs
             )
@@ -152,7 +158,7 @@ struct DownloadsSettingsView: View {
         Binding(
             get: {
                 switch libraryDownload {
-                case .asking, .failed: true
+                case .asking, .empty, .failed: true
                 case .idle, .listing: false
                 }
             },
@@ -170,7 +176,7 @@ struct DownloadsSettingsView: View {
             do {
                 let songs = try await downloads.librarySongs()
                 let estimate = DownloadSizeEstimate.estimate(for: songs, quality: quality, capabilities: capabilities)
-                libraryDownload = songs.isEmpty ? .failed : .asking(songs: songs, bytes: estimate.bytes)
+                libraryDownload = songs.isEmpty ? .empty : .asking(songs: songs, bytes: estimate.bytes)
             } catch {
                 libraryDownload = .failed
             }
@@ -298,16 +304,14 @@ private struct DownloadsSettingsContent: View {
                 }
             }
 
-            // It asks first: one tap used to remove every download. With nothing downloaded there is nothing to
-            // remove, and a dimmed red button only read as broken.
+            // It asks first, since it removes every download. With nothing downloaded it is left out: a dimmed red
+            // row reads as broken.
             if hasDownloads {
                 SettingsCard {
                     SettingsDestructiveRow(
                         title: String(localized: "Remove All Downloads"),
                         question: String(localized: "Remove all downloads?"),
-                        message: String(
-                            localized:
-                                "Every downloaded song leaves this device. Your library on the server stays as it is."),
+                        message: String(localized: "Your library on the server isn't affected."),
                         isDisabled: false, action: removeAll
                     )
                 }
@@ -509,6 +513,11 @@ private struct DownloadsCollectionRow: View {
             return MediaTitleFormatting.artist(collection.subtitle)
         case .songs:
             return MediaTitleFormatting.artist(collection.subtitle)
+        // Counted here: the stored line has no singular and can't be translated.
+        case .playlist where !collection.itemIds.isEmpty:
+            let songs = String(
+                AttributedString(localized: "^[\(collection.itemIds.count) song](inflect: true)").characters)
+            return String(localized: "Playlist · \(songs)")
         case .playlist, .savedSongs: break
         }
         if !collection.subtitle.isEmpty { return collection.subtitle }
@@ -543,7 +552,9 @@ extension DownloadCollection {
         switch kind {
         case .album: MediaTitleFormatting.album(title)
         case .songs: MediaTitleFormatting.song(title)
-        case .playlist, .savedSongs: title
+        case .playlist: title
+        // The stored title is the engine's own name for the list, not the one shown elsewhere.
+        case .savedSongs: String(localized: "Favorites")
         }
     }
 }
