@@ -130,12 +130,12 @@ struct AlbumShelfTile<Artwork: View>: View {
             artwork
                 .frame(width: 120, height: 120)
                 .accessibilityHidden(true)
-            // Two lines reserved for every title, so the captions beside each other line up.
+            // One line, as Apple Music's shelves have, so the captions beside each other line up with no gap: two
+            // lines reserved for every title left an empty line under each short one, the caption floating below.
             Text(title)
                 .font(.footnote.weight(.semibold))
                 .foregroundStyle(.primary)
-                .lineLimit(
-                    dynamicTypeSize.isAccessibilitySize ? 99 : 2, reservesSpace: !dynamicTypeSize.isAccessibilitySize)
+                .lineLimit(dynamicTypeSize.isAccessibilitySize ? 99 : 1)
             if !caption.isEmpty || badge != nil {
                 HStack(alignment: .center, spacing: 4) {
                     if let badge {
