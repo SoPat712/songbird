@@ -1,5 +1,6 @@
 import Foundation
 import SongbirdModels
+import SubsonicAPI
 import Testing
 
 @testable import ServerKit
@@ -101,6 +102,19 @@ struct KeptLibraryWritesTests {
         await kept.keep(.follow, itemId: "artist", isOn: true, accountId: account)
         await kept.forget(.follow, itemId: "artist", accountId: account)
         #expect(await store(directory).writes(for: account).isEmpty)
+    }
+
+    @Test func aSubsonicServerThatCouldNotBeAskedKeepsTheWrite() {
+        let kept: [SwiftSonicError] = [
+            .network(URLError(.networkConnectionLost)), .network(URLError(.cancelled)),
+            .httpError(statusCode: 503, endpoint: "star", serverHost: nil),
+            .rateLimited(retryAfter: nil, endpoint: "star", serverHost: nil),
+        ]
+        for error in kept {
+            if case .kept = KeptLibraryWrites.outcome(of: error) {} else { Issue.record("\(error) keeps the write") }
+        }
+        let refused = SwiftSonicError.httpError(statusCode: 404, endpoint: "star", serverHost: nil)
+        if case .refused = KeptLibraryWrites.outcome(of: refused) {} else { Issue.record("a 404 is a refusal") }
     }
 
     @Test func onlyAServerThatCouldNotBeAskedCountsAsUnreachable() {

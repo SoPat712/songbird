@@ -106,7 +106,13 @@ final class ServerReconnector {
         guard !downloads.settings.offlineMode, let account = accounts.currentAccount else { return }
         let before = accounts.currentMusicConnection?.baseURL
         let isSubsonic = accounts.serverKind(for: account.id) == .subsonic
-        let answered = await accounts.refresh(account, waitForCapabilityRefresh: false, quietly: !isSubsonic)
+        var answered = await accounts.refresh(account, waitForCapabilityRefresh: false, quietly: true)
+        if isSubsonic, !answered {
+            // These checks are the only sign that a Subsonic server went away, but one missed answer isn't it.
+            do { try await Task.sleep(for: .seconds(3)) } catch { return }
+            guard !downloads.settings.offlineMode, accounts.currentAccountId == account.id else { return }
+            answered = await accounts.refresh(account, waitForCapabilityRefresh: false)
+        }
         guard accounts.currentAccountId == account.id else { return }
         if isSubsonic || accounts.currentMusicConnection?.baseURL != before {
             await downloads.activate(accountId: account.id, musicConnection: accounts.currentMusicConnection)

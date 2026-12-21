@@ -53,15 +53,17 @@ struct QuickConnectView: View {
                         .foregroundStyle(SongbirdColor.accent)
                         .accessibilityElement(children: .ignore)
                         .accessibilityLabel("Code \(code.map(String.init).joined(separator: " "))")
-                        HStack(spacing: SongbirdSpacing.s) {
-                            LoadingDots(size: .small)
-                                .controlSize(.small)
-                                .accessibilityHidden(true)
-                            Text("Waiting for approval…")
-                                .fixedSize(horizontal: false, vertical: true)
+                        if errorMessage == nil {
+                            HStack(spacing: SongbirdSpacing.s) {
+                                LoadingDots(size: .small)
+                                    .controlSize(.small)
+                                    .accessibilityHidden(true)
+                                Text("Waiting for approval…")
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
                         }
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
                     } else if errorMessage == nil {
                         LoadingDots().padding()
                     }
@@ -133,7 +135,15 @@ struct QuickConnectView: View {
             // Poll every 3 s for up to 10 minutes; leaving the screen cancels the task.
             for _ in 0..<200 {
                 try await Task.sleep(for: .seconds(3))
-                if try await authentication.isQuickConnectApproved(at: server.address, secret: started.secret) {
+                let isApproved: Bool
+                do {
+                    isApproved = try await authentication.isQuickConnectApproved(
+                        at: server.address, secret: started.secret)
+                } catch  where KeptLibraryWrites.isUnreachable(error) || error as? ServerError == .serverProblem {
+                    // One missed answer, as when approving in another app on this phone; the code is still good.
+                    continue
+                }
+                if isApproved {
                     let result = try await authentication.finishQuickConnect(at: server.address, secret: started.secret)
                     try await accounts.addAccount(
                         server: server, result: result, allowsInsecureHTTP: allowsInsecureHTTP,

@@ -55,6 +55,8 @@ public struct SubsonicAuthClient: ServerAuthenticating {
             throw ServerError.wrongCredentials
         } catch SubsonicLibraryError.apiKeyAuthenticationUnavailable {
             throw SubsonicLibraryError.apiKeyAuthenticationUnavailable
+        } catch  where KeptLibraryWrites.isUnreachable(error) {
+            throw ServerError.unreachable
         } catch {
             // Native error payloads and URL-loading errors may carry signed URLs or server text.
             throw ServerError.serverProblem

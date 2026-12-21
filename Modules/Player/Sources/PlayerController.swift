@@ -2037,7 +2037,8 @@ public final class PlayerController {
                 do {
                     lists = [try await serverAutoplay(entry.track.id, limit, Array(recent.dropFirst()), exclude)]
                 } catch {
-                    Self.autoplayLogger.notice("request failed: \(String(describing: error), privacy: .public)")
+                    Self.autoplayLogger.notice(
+                        "request failed: \((error as NSError).domain, privacy: .public) \((error as NSError).code)")
                     lists = [nil]
                 }
             } else {

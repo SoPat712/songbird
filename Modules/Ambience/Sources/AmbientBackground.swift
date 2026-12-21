@@ -393,7 +393,8 @@ public struct AmbientBackground: View {
                 }
                 try Task.checkCancellation()
                 logger.notice(
-                    "cover failed attempt=\(attempt) error=\(String(describing: error), privacy: .public)")
+                    "cover failed attempt=\(attempt) error=\((error as NSError).domain, privacy: .public) \((error as NSError).code)"
+                )
                 if attempt == Self.coverAttempts { throw error }
                 try await Task.sleep(for: .seconds(delay))
                 delay *= 3

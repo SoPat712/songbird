@@ -27,12 +27,12 @@ extension SubsonicLibrary {
                 let entries = try await client.getPlaylist(id: value.id).entry ?? []
                 guard
                     entries.contains(where: { allowed.contains($0.id) })
-                        || (entries.isEmpty && value.owner == connection.username)
+                        || (entries.isEmpty && isOwn(value.owner))
                 else { continue }
             }
             filtered.append(
                 LibraryPlaylist(
-                    summary: playlistSummary(value), kind: value.owner == connection.username ? .yours : .shared))
+                    summary: playlistSummary(value), kind: isOwn(value.owner) ? .yours : .shared))
         }
         let result = LibraryPlaylists(all: all, filtered: filtered, hiddenIds: connection.hiddenPlaylistIds)
         if let progress { await progress(result) }
@@ -326,7 +326,12 @@ extension SubsonicLibrary {
     /// The listener's own playlist, unless the server marks it read-only: a smart playlist is the listener's but
     /// its songs come from its rules, and allstarr's mixes refuse every change.
     fileprivate func isEditable(owner: String?, readonly: Bool?) -> Bool {
-        owner == connection.username && readonly != true
+        isOwn(owner) && readonly != true
+    }
+
+    /// Servers match usernames in any letter case, and an older one may name no owner at all.
+    fileprivate func isOwn(_ owner: String?) -> Bool {
+        owner.map { $0.caseInsensitiveCompare(connection.username) == .orderedSame } ?? true
     }
 }
 

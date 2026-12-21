@@ -541,9 +541,9 @@ final class PlaylistModel {
                     await rebuildEntries(request: request)
                 } catch {
                     guard generation == request else { return }
-                    detail = nil
-                    rows = []
-                    hasError = true
+                    // The server can't say what it kept: the songs stay, in the order it last gave.
+                    detail = previous
+                    await rebuildEntries(request: request)
                 }
                 showsEditError = true
             }

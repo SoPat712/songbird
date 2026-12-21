@@ -291,8 +291,10 @@ struct SignInView: View {
                     reportError(transportError.localizedDescription)
                 } else {
                     reportError(
-                        (error as? ServerError)?.localizedDescription
-                            ?? ServerError.wrongCredentials.localizedDescription)
+                        // Only the server can say the password is wrong; a dropped connection can't.
+                        (error as? ServerError
+                            ?? (KeptLibraryWrites.isUnreachable(error) ? .unreachable : .serverProblem))
+                            .localizedDescription)
                 }
             }
         }

@@ -85,8 +85,7 @@ struct CastStreamBuilder: Sendable {
                 URLQueryItem(name: "audioBitRate", value: "320000"),
                 URLQueryItem(name: "enableAudioVbrEncoding", value: "false"),
                 URLQueryItem(name: "enableRedirection", value: "false"),
-                URLQueryItem(name: "api_key", value: try accessToken()),
-            ]
+            ] + (try tokenQuery())
         return (try encodedURL(components), contentType(for: track))
     }
 
@@ -108,9 +107,16 @@ struct CastStreamBuilder: Sendable {
             return url
         }
         artwork.queryItems =
-            (artwork.queryItems ?? []).filter { $0.name.lowercased() != "api_key" }
-            + [URLQueryItem(name: "api_key", value: try accessToken())]
+            (artwork.queryItems ?? []).filter { !["api_key", "apikey"].contains($0.name.lowercased()) }
+            + (try tokenQuery())
         return try encodedURL(artwork)
+    }
+
+    /// A receiver sends no headers, so the address carries the token. Jellyfin 12 reads only `ApiKey` unless its
+    /// older sign-in is turned on; other servers may know only the older name.
+    private func tokenQuery() throws -> [URLQueryItem] {
+        let token = try accessToken()
+        return [URLQueryItem(name: "ApiKey", value: token), URLQueryItem(name: "api_key", value: token)]
     }
 
     private func accessToken() throws -> String {

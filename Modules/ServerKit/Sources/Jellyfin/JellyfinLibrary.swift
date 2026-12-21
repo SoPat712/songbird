@@ -169,7 +169,7 @@ public struct JellyfinLibrary: Sendable {
             artworkURL: artwork,
             trackGain: item.normalizationGain,
             albumGain: albumGain,
-            container: item.container ?? source?.container,
+            container: Self.container(source?.container) ?? Self.container(item.container),
             bitrate: source?.bitrate.map(Int.init)
         )
     }
@@ -182,6 +182,16 @@ public struct JellyfinLibrary: Sendable {
         return try await albumGains.gain(for: albumId, cachedOnly: cachedOnly) { [self] in
             try await jellyfinItem(id: albumId).normalizationGain
         }
+    }
+
+    /// One container name. Jellyfin gives an MP4 family file's own field as every name it could go by
+    /// ("mov,mp4,m4a,3gp,3g2,mj2"), which matched no format Songbird plays, so M4A songs were converted to MP3.
+    static func container(_ value: String?) -> String? {
+        guard let names = value?.lowercased().split(separator: ",").map(String.init), let first = names.first else {
+            return nil
+        }
+        guard names.count > 1 else { return value }
+        return ["m4a", "mp4"].first(where: names.contains) ?? first
     }
 
     /// Reads the first audio stream's codec and resolution, falling back to the container.

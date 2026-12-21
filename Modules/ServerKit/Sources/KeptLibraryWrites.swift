@@ -1,6 +1,7 @@
 import Foundation
 import OpenAPIRuntime
 import SongbirdModels
+import SubsonicAPI
 
 /// A heart or a follow made while the server couldn't be asked.
 public struct KeptLibraryWrite: Codable, Hashable, Sendable {
@@ -126,6 +127,15 @@ public final class KeptLibraryWrites {
     public nonisolated static func isUnreachable(_ error: any Error) -> Bool {
         var underlying = error
         while let wrapped = underlying as? ClientError { underlying = wrapped.underlyingError }
+        if let subsonic = underlying as? SwiftSonicError {
+            switch subsonic {
+            case .network(let failure): underlying = failure
+            // A restarting server's proxy, or one asking for patience: nothing was refused.
+            case .rateLimited: return true
+            case .httpError(let status, _, _): return [502, 503, 504].contains(status)
+            default: return false
+            }
+        }
         guard let failure = underlying as? URLError else { return false }
         return [
             .notConnectedToInternet, .networkConnectionLost, .timedOut, .cannotConnectToHost, .cannotFindHost,
@@ -133,10 +143,18 @@ public final class KeptLibraryWrites {
         ].contains(failure.code)
     }
 
+    /// A send iOS or the app stopped, as when the phone locks; the client wraps it, and it is no refusal.
+    private nonisolated static func isCancellation(_ error: any Error) -> Bool {
+        var underlying = error
+        while let wrapped = underlying as? ClientError { underlying = wrapped.underlyingError }
+        if case .network(let failure)? = underlying as? SwiftSonicError { underlying = failure }
+        return underlying is CancellationError || (underlying as? URLError)?.code == .cancelled
+    }
+
     /// What became of a write the app just tried to send.
     public nonisolated static func outcome(of error: (any Error)?) -> Outcome {
         guard let error else { return .sent }
-        if error is CancellationError { return .kept }
+        if isCancellation(error) { return .kept }
         return isUnreachable(error) ? .kept : .refused
     }
 }

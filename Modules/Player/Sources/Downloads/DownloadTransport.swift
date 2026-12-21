@@ -281,6 +281,13 @@ final class BackgroundDownloadTransport: NSObject, URLSessionDownloadDelegate, S
         )
     }
 
+    /// Whether a content type is text for reading rather than a song.
+    static func isPage(_ mimeType: String) -> Bool {
+        let type = mimeType.lowercased()
+        return type.hasPrefix("text/")
+            || ["application/json", "application/xml", "application/xhtml+xml"].contains(type)
+    }
+
     func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didFinishDownloadingTo location: URL) {
         guard let id = DownloadTaskID(description: downloadTask.taskDescription) else { return }
         guard !isFinished(downloadTask) else { return }
@@ -292,6 +299,11 @@ final class BackgroundDownloadTransport: NSObject, URLSessionDownloadDelegate, S
             // What was saved is the server's error page. The engine decides what the status means for the song.
             let retryAfter = NetworkRetryPolicy.retryAfter(response.value(forHTTPHeaderField: "Retry-After"))
             finish(.refused(id, status: response.statusCode, retryAfter: retryAfter), task: downloadTask)
+            return
+        }
+        // A Subsonic server's error, or a public Wi-Fi's sign-in page, also arrives as a success.
+        if let type = downloadTask.response?.mimeType, Self.isPage(type) {
+            finish(.failed(id, resumeData: nil, retryable: true), task: downloadTask)
             return
         }
         do {

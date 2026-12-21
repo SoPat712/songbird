@@ -207,7 +207,7 @@ public actor SwiftSonicClient {
                 let list = extEnvelope.payload?.openSubsonicExtensions ?? []
                 extensionMap = Dictionary(uniqueKeysWithValues: list.map { ($0.name, $0.versions) })
             } catch {
-                logger.warning("getOpenSubsonicExtensions unavailable — extension list will be empty (\(String(describing: error), privacy: .public))")
+                logger.warning("getOpenSubsonicExtensions unavailable — extension list will be empty (\((error as NSError).domain, privacy: .public) \((error as NSError).code))")
             }
         }
 

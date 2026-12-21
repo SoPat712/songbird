@@ -193,7 +193,8 @@ struct LyricsTranslationHost: View {
             } catch {
                 guard !Task.isCancelled, self.revision == revision else { return }
                 LyricsTranslationBatch.logger.info(
-                    "Server lyrics translation unavailable: \(String(describing: error), privacy: .public)")
+                    "Server lyrics translation unavailable: \((error as NSError).domain, privacy: .public) \((error as NSError).code)"
+                )
             }
         }
         guard !Task.isCancelled, self.revision == revision else { return }
@@ -281,7 +282,8 @@ struct LyricsTranslationHost: View {
         } catch {
             guard !Task.isCancelled else { return }
             LyricsTranslationBatch.logger.info(
-                "Server lyrics translation refresh failed: \(String(describing: error), privacy: .public)")
+                "Server lyrics translation refresh failed: \((error as NSError).domain, privacy: .public) \((error as NSError).code)"
+            )
         }
     }
 
@@ -307,7 +309,8 @@ struct LyricsTranslationHost: View {
             try await LyricsTranslationCache.shared.store(expanded, for: completed.key, lines: completed.sourceLines)
         } catch {
             LyricsTranslationBatch.logger.error(
-                "Lyrics translation cache write failed: \(String(describing: error), privacy: .public)")
+                "Lyrics translation cache write failed: \((error as NSError).domain, privacy: .public) \((error as NSError).code)"
+            )
         }
     }
 }
@@ -344,7 +347,8 @@ private struct LyricsTranslationBatch: Sendable {
                 } catch {
                     guard !Task.isCancelled else { break }
                     logger.error(
-                        "Lyrics translation language check failed: \(String(describing: error), privacy: .public)")
+                        "Lyrics translation language check failed: \((error as NSError).domain, privacy: .public) \((error as NSError).code)"
+                    )
                     isSupported = false
                 }
             }
@@ -372,7 +376,9 @@ private struct LyricsTranslationBatch: Sendable {
                 await completion(batch.id, translations)
             } catch {
                 guard !Task.isCancelled else { return }
-                logger.error("Lyrics translation failed: \(String(describing: error), privacy: .public)")
+                logger.error(
+                    "Lyrics translation failed: \((error as NSError).domain, privacy: .public) \((error as NSError).code)"
+                )
                 await completion(batch.id, nil)
             }
         }
