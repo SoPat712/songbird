@@ -1050,6 +1050,129 @@ struct KaraokePlaybackTests {
     private func rms(_ samples: [Float]) -> Double {
         sqrt(samples.reduce(0.0) { $0 + Double($1) * Double($1) } / Double(samples.count))
     }
+
+    /// After an install the GPU's first prediction compiles its shaders for most of a minute; the CPU splits meanwhile.
+    @Test func aSlowFirstGPUPredictionSplitsOnTheCPUMeanwhile() async throws {
+        let loads = KaraokeSeparatorLoadGate()
+        let gpu = KaraokeOpenGate()
+        let karaoke = KaraokePlayback()
+        defer { karaoke.setEnabled(false) }
+        karaoke.standInDelay = .zero
+        karaoke.loadSeparation = { try await loads.load($0, vocalsURL: $1, units: $2) }
+        karaoke.warmSeparation = { _, _, _, predicting in
+            await predicting(true)
+            await gpu.wait()
+            await predicting(false)
+            return stemStreamIdentity
+        }
+        karaoke.configure(
+            url: URL(filePath: "/unused models/main.mlmodelc"),
+            vocalsURL: URL(filePath: "/unused models/vocals.mlmodelc"), computeUnits: .cpuAndGPU
+        )
+        karaoke.setEnabled(true)
+        #expect(karaoke.state == .loading)
+        await loads.waitForLoads(1)
+        let request = await loads.requests[0]
+        #expect(request.units == .cpuOnly)
+        #expect(request.vocalsURL == nil)
+        let standIn = try #require(karaoke.standInTask)
+        await loads.finish(0)
+        await standIn.value
+        #expect(karaoke.state == .ready)
+        #expect(karaoke.splitsOnCPU)
+
+        // The app going to the background and back meanwhile loads nothing more: the GPU load is still running.
+        karaoke.setInBackground(true)
+        karaoke.setInBackground(false)
+        #expect(karaoke.unitsTask == nil)
+
+        let warming = try #require(karaoke.modelTask)
+        await gpu.open()
+        await warming.value
+        #expect(karaoke.state == .ready)
+        #expect(!karaoke.splitsOnCPU)
+        #expect(karaoke.modelTask == nil)
+        #expect(karaoke.unitsTask == nil)
+        #expect(await loads.requests.count == 1)
+    }
+
+    @Test func aQuickFirstGPUPredictionLoadsNothingOnTheCPU() async throws {
+        let loads = KaraokeSeparatorLoadGate()
+        let karaoke = KaraokePlayback()
+        defer { karaoke.setEnabled(false) }
+        karaoke.loadSeparation = { try await loads.load($0, vocalsURL: $1, units: $2) }
+        karaoke.warmSeparation = { _, _, _, predicting in
+            await predicting(true)
+            await predicting(false)
+            return stemStreamIdentity
+        }
+        karaoke.configure(url: URL(filePath: "/unused models/main.mlmodelc"), computeUnits: .cpuAndGPU)
+        karaoke.setEnabled(true)
+        let warming = try #require(karaoke.modelTask)
+        await warming.value
+        #expect(karaoke.state == .ready)
+        #expect(!karaoke.splitsOnCPU)
+        #expect(karaoke.standInTask == nil)
+        #expect(await loads.requests.isEmpty)
+    }
+
+    @Test(arguments: [false, true])
+    func aFailedGPULoadLeavesTheCPUStandInSplitting(failsBeforeTheStandInLoads: Bool) async throws {
+        let loads = KaraokeSeparatorLoadGate()
+        let gpu = KaraokeOpenGate()
+        let karaoke = KaraokePlayback()
+        defer { karaoke.setEnabled(false) }
+        karaoke.standInDelay = .zero
+        karaoke.loadSeparation = { try await loads.load($0, vocalsURL: $1, units: $2) }
+        karaoke.warmSeparation = { _, _, _, predicting in
+            await predicting(true)
+            await gpu.wait()
+            throw StemSeparationError.invalidLength
+        }
+        karaoke.configure(url: URL(filePath: "/unused models/main.mlmodelc"), computeUnits: .cpuAndGPU)
+        karaoke.setEnabled(true)
+        await loads.waitForLoads(1)
+        let standIn = try #require(karaoke.standInTask)
+        let warming = try #require(karaoke.modelTask)
+        if failsBeforeTheStandInLoads {
+            await gpu.open()
+            await warming.value
+            #expect(karaoke.state == .loading)
+        }
+        await loads.finish(0)
+        await standIn.value
+        if !failsBeforeTheStandInLoads {
+            await gpu.open()
+            await warming.value
+        }
+        #expect(karaoke.state == .ready)
+        #expect(karaoke.splitsOnCPU)
+        #expect(karaoke.modelTask == nil)
+    }
+
+    @Test func aFailedGPULoadAndStandInTurnKaraokeOff() async throws {
+        let loads = KaraokeSeparatorLoadGate()
+        let karaoke = KaraokePlayback()
+        defer { karaoke.setEnabled(false) }
+        karaoke.standInDelay = .zero
+        karaoke.loadSeparation = { try await loads.load($0, vocalsURL: $1, units: $2) }
+        let gpu = KaraokeOpenGate()
+        karaoke.warmSeparation = { _, _, _, predicting in
+            await predicting(true)
+            await gpu.wait()
+            throw StemSeparationError.invalidLength
+        }
+        karaoke.configure(url: URL(filePath: "/unused models/main.mlmodelc"), computeUnits: .cpuAndGPU)
+        karaoke.setEnabled(true)
+        await loads.waitForLoads(1)
+        let standIn = try #require(karaoke.standInTask)
+        let warming = try #require(karaoke.modelTask)
+        await gpu.open()
+        await warming.value
+        await loads.finish(0, succeeds: false)
+        await standIn.value
+        #expect(karaoke.state == .failed)
+    }
 }
 
 private final class KaraokeSchedulingQueue: Sendable {
@@ -1132,5 +1255,21 @@ private actor KaraokeSeparationGate {
     func releaseFirstSegment() {
         first?.resume()
         first = nil
+    }
+}
+
+private actor KaraokeOpenGate {
+    private var isOpen = false
+    private var waiters: [CheckedContinuation<Void, Never>] = []
+
+    func wait() async {
+        guard !isOpen else { return }
+        await withCheckedContinuation { waiters.append($0) }
+    }
+
+    func open() {
+        isOpen = true
+        for waiter in waiters { waiter.resume() }
+        waiters.removeAll()
     }
 }

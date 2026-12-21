@@ -51,7 +51,12 @@ final class KaraokePlayback {
     /// The vocals-only model run beside the main one, when the phone has it.
     @ObservationIgnored private var vocalsURL: URL?
     @ObservationIgnored private var computeUnits: MLComputeUnits = .cpuAndGPU
-    @ObservationIgnored private var modelTask: Task<Void, Never>?
+    @ObservationIgnored private(set) var modelTask: Task<Void, Never>?
+    /// The main model on the CPU, splitting while the GPU compiles its shaders.
+    @ObservationIgnored private(set) var standInTask: Task<Void, Never>?
+    /// How long the GPU's first prediction may run before the CPU stands in. Once iOS has the shaders it takes
+    /// about 0.2 s on an iPhone 17 Pro.
+    @ObservationIgnored var standInDelay: Duration = .seconds(1)
     @ObservationIgnored private var modelRevision = UUID()
     @ObservationIgnored private var separator: StemSeparation?
     @ObservationIgnored private var enabled = false
@@ -81,11 +86,39 @@ final class KaraokePlayback {
         let model = try await StemSeparator(compiledModelURL: url, computeUnits: units)
         var vocals: StemSeparator?
         if let vocalsURL { vocals = try? await StemSeparator(compiledModelURL: vocalsURL, computeUnits: units) }
+        // The first prediction is the slow one (it compiles the GPU's shaders after an install); it runs here, not
+        // on the song.
+        let silence = [Float](repeating: 0, count: StemSegmentPlan.segmentLength)
+        _ = try await model.separateSegment(left: silence, right: silence)
+        if let loaded = vocals, (try? await loaded.separateSegment(left: silence, right: silence)) == nil {
+            vocals = nil
+        }
         return KaraokePlayback.separation(model, vocals: vocals)
     }
+    /// Loads the models and runs their first prediction, reporting when the main model's begins and ends. Offline
+    /// tests supply their own.
+    @ObservationIgnored var warmSeparation:
+        @Sendable (URL, URL?, MLComputeUnits, @escaping @Sendable (Bool) async -> Void) async throws -> StemSeparation =
+            { url, vocalsURL, units, predicting in
+                let model = try await StemSeparator(compiledModelURL: url, computeUnits: units)
+                let silence = [Float](repeating: 0, count: StemSegmentPlan.segmentLength)
+                await predicting(true)
+                _ = try await model.separateSegment(left: silence, right: silence)
+                await predicting(false)
+                // A vocals model that won't load leaves karaoke on the main model alone.
+                var vocals: StemSeparator?
+                if let vocalsURL,
+                    let loaded = try? await StemSeparator(compiledModelURL: vocalsURL, computeUnits: units),
+                    (try? await loaded.separateSegment(left: silence, right: silence)) != nil
+                {
+                    vocals = loaded
+                }
+                return KaraokePlayback.separation(model, vocals: vocals)
+            }
 
     deinit {
         modelTask?.cancel()
+        standInTask?.cancel()
         unitsTask?.cancel()
     }
 
@@ -181,6 +214,7 @@ final class KaraokePlayback {
         modelRevision = UUID()
         modelTask?.cancel()
         modelTask = nil
+        cancelStandIn()
         cancelSeparatorLoad()
         separator = nil
         splitsOnCPU = false
@@ -207,8 +241,9 @@ final class KaraokePlayback {
     }
 
     private func loadSeparatorIfNeeded() {
+        // While the first load runs, its GPU model takes over from a CPU stand-in when it is ready.
         guard enabled, state == .ready, computeUnits != .cpuOnly,
-            separator != nil, unitsTask == nil, let url
+            separator != nil, unitsTask == nil, modelTask == nil, let url
         else { return }
         if isInBackground, !splitsOnCPU {
             loadSeparator(url: url, vocalsURL: nil, units: .cpuOnly, onCPU: true)
@@ -223,21 +258,15 @@ final class KaraokePlayback {
         let revision = modelRevision
         let units = computeUnits
         let vocalsURL = vocalsURL
+        let warm = warmSeparation
+        let report: @Sendable (Bool) async -> Void = { [weak self] predicting in
+            await self?.firstPrediction(predicting, units: units, revision: revision)
+        }
         modelTask = Task.detached(priority: .utility) { [weak self] in
             do {
-                let model = try await StemSeparator(compiledModelURL: url, computeUnits: units)
-                let silence = [Float](repeating: 0, count: StemSegmentPlan.segmentLength)
-                _ = try await model.separateSegment(left: silence, right: silence)
-                // A vocals model that won't load leaves karaoke on the main model alone.
-                var vocals: StemSeparator?
-                if let vocalsURL,
-                    let loaded = try? await StemSeparator(compiledModelURL: vocalsURL, computeUnits: units),
-                    (try? await loaded.separateSegment(left: silence, right: silence)) != nil
-                {
-                    vocals = loaded
-                }
+                let separate = try await warm(url, vocalsURL, units, report)
                 try Task.checkCancellation()
-                await self?.loaded(model, vocals: vocals, revision: revision)
+                await self?.loaded(separate, revision: revision)
             } catch is CancellationError {
                 return
             } catch {
@@ -246,10 +275,67 @@ final class KaraokePlayback {
         }
     }
 
-    private func loaded(_ model: StemSeparator, vocals: StemSeparator?, revision: UUID) {
+    /// After each install the GPU's first prediction compiles the model's Metal shaders: about 900 of them, 46 s on
+    /// an iPhone 17 Pro, against 0.2 s once iOS has them. When it runs long, the main model splits on the CPU
+    /// meanwhile (faster than the song plays) and the GPU takes over when it is ready.
+    private func firstPrediction(_ predicting: Bool, units: MLComputeUnits, revision: UUID) {
+        guard revision == modelRevision else { return }
+        guard predicting else {
+            // The rest of the GPU load takes seconds; a stand-in still loading isn't worth finishing.
+            if separator == nil { cancelStandIn() }
+            return
+        }
+        guard units != .cpuOnly, standInTask == nil, let url else { return }
+        let delay = standInDelay
+        let load = loadSeparation
+        standInTask = Task.detached(priority: .userInitiated) { [weak self] in
+            do {
+                try await Task.sleep(for: delay)
+                let separate = try await load(url, nil, .cpuOnly)
+                try Task.checkCancellation()
+                await self?.standInLoaded(separate, revision: revision)
+            } catch is CancellationError {
+                return
+            } catch {
+                await self?.standInFailed(revision: revision)
+            }
+        }
+    }
+
+    private func standInLoaded(_ separate: @escaping StemSeparation, revision: UUID) {
+        guard revision == modelRevision else { return }
+        standInTask = nil
+        // Also when the GPU load has failed meanwhile (it does in the background): the CPU keeps karaoke going.
+        guard separator == nil else { return }
+        separator = separate
+        splitsOnCPU = true
+        state = .ready
+        onReady?()
+    }
+
+    private func standInFailed(revision: UUID) {
+        guard revision == modelRevision else { return }
+        standInTask = nil
+        // The GPU load may still finish; if it has already failed, nothing can split.
+        if modelTask == nil, separator == nil { failed(revision: revision) }
+    }
+
+    private func cancelStandIn() {
+        standInTask?.cancel()
+        standInTask = nil
+    }
+
+    private func loaded(_ separate: @escaping StemSeparation, revision: UUID) {
         guard revision == modelRevision else { return }
         modelTask = nil
-        separator = Self.separation(model, vocals: vocals)
+        cancelStandIn()
+        if separator != nil, splitsOnCPU {
+            // The CPU stand-in has been splitting. In the background it carries on, and the GPU loads again on
+            // return; iOS refuses GPU work there anyway.
+            if !isInBackground { swapSeparator(separate, onCPU: false) }
+            return
+        }
+        separator = separate
         splitsOnCPU = computeUnits == .cpuOnly
         state = .ready
         loadSeparatorIfNeeded()
@@ -269,6 +355,9 @@ final class KaraokePlayback {
     private func failed(revision: UUID) {
         guard revision == modelRevision else { return }
         modelTask = nil
+        // A CPU stand-in splitting, or still loading, carries on; the GPU is tried again on the next return to the
+        // foreground.
+        if separator != nil || standInTask != nil { return }
         state = .failed
         cancelStreams()
         isHolding = false
@@ -279,6 +368,7 @@ final class KaraokePlayback {
     func useSeparator(_ separate: @escaping StemSeparation) {
         modelTask?.cancel()
         modelTask = nil
+        cancelStandIn()
         cancelSeparatorLoad()
         modelRevision = UUID()
         stemCache.removeAll()
