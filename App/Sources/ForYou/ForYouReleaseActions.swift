@@ -73,7 +73,7 @@ final class ForYouReleaseActions {
                 guard !album.tracks.isEmpty else {
                     information = ForYouReleaseInformation(
                         release: release, source: source, intent: intent,
-                        message: String(localized: "This release doesn't have playable songs in your library yet.")
+                        message: String(localized: "None of its songs can be played yet.")
                     )
                     return
                 }
@@ -89,8 +89,7 @@ final class ForYouReleaseActions {
             else { return }
             information = ForYouReleaseInformation(
                 release: release, source: source, intent: intent,
-                message: String(
-                    localized: "This release is from an artist you follow. We couldn't open it in your library.")
+                message: String(localized: "Couldn't play this release. Try again.")
             )
         }
     }

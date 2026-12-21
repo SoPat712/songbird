@@ -485,6 +485,9 @@ final class ForYouModel {
             if let accountID = requestSource?.home.accountID {
                 let snapshot = ForYouReleaseSnapshot(ForYouReleaseInbox(releases: releases, artists: followedArtists))
                 try? await ResponseCache.shared.save(snapshot, accountID: accountID, key: "for-you.releases")
+                // The copy shown offline too, or the artist was back once the server couldn't be reached.
+                await SavedPages.saveSnapshot(
+                    snapshot, accountID: accountID, key: "for-you.releases", store: savedPages)
             }
         } catch {
             guard !Task.isCancelled, isCurrentSource(), source == requestSource,

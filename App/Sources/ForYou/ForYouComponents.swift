@@ -74,7 +74,7 @@ struct ForYouMixTile: View {
                 }
                 .padding(.trailing, 8)
                 .frame(
-                    maxWidth: .infinity, minHeight: height, maxHeight: mix.isFromYourServices ? nil : height,
+                    maxWidth: .infinity, minHeight: height, maxHeight: height,
                     alignment: .leading
                 )
                 .background(Color(.secondarySystemBackground))
@@ -103,8 +103,16 @@ struct ForYouMixTile: View {
                     if let provider = mix.serviceProvider {
                         SongProviderIcon(provider: provider, size: serviceIconSize)
                     }
-                    Text(mix.serviceLine)
-                        .fixedSize(horizontal: false, vertical: true)
+                    if dynamicTypeSize.isAccessibilitySize {
+                        Text(mix.serviceLine)
+                            .fixedSize(horizontal: false, vertical: true)
+                    } else {
+                        // One line, so it fits the tile under a name of two: the whole of it, or the service alone.
+                        ViewThatFits(in: .horizontal) {
+                            Text(mix.serviceLine).lineLimit(1)
+                            Text(mix.serviceName).lineLimit(1)
+                        }
+                    }
                 }
                 .font(.caption)
                 .foregroundStyle(.secondary)
@@ -118,7 +126,7 @@ struct ForYouMixTile: View {
                 }
             }
         }
-        .fixedSize(horizontal: false, vertical: dynamicTypeSize.isAccessibilitySize || mix.isFromYourServices)
+        .fixedSize(horizontal: false, vertical: dynamicTypeSize.isAccessibilitySize)
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
@@ -285,7 +293,7 @@ struct ForYouReleaseCard: View {
         Button(action: open) {
             VStack(alignment: .leading, spacing: 4) {
                 ArtworkImage(url: release.coverURL, cornerRadius: SongbirdRadius.cover, placeholder: .album)
-                    .frame(width: 120, height: 120)
+                    .frame(width: ShelfCover.regular, height: ShelfCover.regular)
                     .overlay {
                         if isLoading {
                             Group {
@@ -308,7 +316,7 @@ struct ForYouReleaseCard: View {
                     .padding(.top, -2)
             }
             .fixedSize(horizontal: false, vertical: true)
-            .frame(width: 120, alignment: .leading)
+            .frame(width: ShelfCover.regular, alignment: .leading)
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
@@ -331,8 +339,7 @@ struct ForYouSectionMessage: View {
 
     var body: some View {
         if let retry {
-            // A part of the page that failed looks as it does everywhere (`InlineLoadError`,
-            // since 2026-11-30). It had a left-aligned look of its own here.
+            // A part of the page that failed looks as it does everywhere.
             InlineLoadError(message: title, spokenRetryLabel: String(localized: "\(title). Try again"), retry: retry)
                 .frame(maxWidth: .infinity)
         } else {

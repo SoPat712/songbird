@@ -173,7 +173,7 @@ struct ListeningTileGrid: View {
 }
 
 /// A song on a listening page: the row every list of songs uses (`SongRowLabel`), with its rank before it and what
-/// the page counts after it, plays or how long ago (since 2026-11-30; it was a larger row of its own).
+/// the page counts after it, plays or how long ago.
 struct ListeningSongRow: View {
     let rank: Int?
     let track: PlayableTrack
@@ -524,6 +524,7 @@ struct ListeningMeterRow: View {
     let value: String
     var accessibilityValue: String?
     var badge: String?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -546,7 +547,7 @@ struct ListeningMeterRow: View {
                     .monospacedDigit()
                     .foregroundStyle(.secondary)
                     .contentTransition(.numericText())
-                    .animation(.smooth(duration: 0.5), value: value)
+                    .animation(reduceMotion ? nil : .smooth(duration: 0.5), value: value)
             }
             ListeningMeter(fraction: fraction)
         }
