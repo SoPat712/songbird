@@ -141,7 +141,7 @@ struct URLSessionReportTransport: PendingReportTransport {
         if let connection = musicConnection.jellyfin {
             try await send(report, connection: connection)
         } else {
-            // The native reporter owns delivery after enqueue; its protocol exposes no acknowledgement.
+            // Throws when the server never got the report, which then stays in the queue.
             try await nativeDelivery.send(report, connection: musicConnection)
         }
     }
@@ -254,9 +254,15 @@ private actor NativeReportDelivery {
             if report.kind == "stopped" {
                 account.earlierStarts[report.sessionId] = nil
                 reporters[report.accountId] = account
-                await reporter.heardEarlier(
-                    track: track, playSessionId: report.sessionId, positionSeconds: report.position, startedAt: began
-                )
+                do {
+                    try await deliver(
+                        .heardEarlier(positionSeconds: report.position, startedAt: began), track, report, to: reporter)
+                } catch {
+                    if reporters[report.accountId]?.scope == connection.scope {
+                        reporters[report.accountId]?.earlierStarts[report.sessionId] = began
+                    }
+                    throw error
+                }
             } else {
                 // A session that never stops (the app was closed mid-song) must not pile up here.
                 if account.earlierStarts.count > 512 { account.earlierStarts.removeAll() }
@@ -268,282 +274,59 @@ private actor NativeReportDelivery {
         let startsSession = account.sessions.insert(report.sessionId).inserted
         if report.kind == "stopped" { account.sessions.remove(report.sessionId) }
         reporters[report.accountId] = account
-        let method: MusicPlaybackMethod = report.method == "Transcode" ? .transcode : .directPlay
-        // A start delivered before termination may already be gone from the durable queue.
-        if startsSession {
-            await reporter.started(
-                track: track, playSessionId: report.sessionId, positionSeconds: report.position,
-                isPaused: report.isPaused, method: method
-            )
-        }
-        switch report.kind {
-        case "progress":
-            await reporter.progress(
-                track: track, playSessionId: report.sessionId, positionSeconds: report.position,
-                isPaused: report.isPaused, method: method
-            )
-        case "stopped":
-            await reporter.stopped(track: track, playSessionId: report.sessionId, positionSeconds: report.position)
-        default: break
-        }
-    }
-}
-
-actor PendingReportQueue {
-    private let makeDatabase: @Sendable () throws -> AppDatabase
-    private let transport: any PendingReportTransport
-    private var database: AppDatabase?
-    private var connections: [UUID: MusicAccountConnection] = [:]
-    private var currentAccountId: UUID?
-    private var online = false
-    private var flushing = false
-    private var pendingGeneration: UInt64 = 0
-
-    private struct PlayKey: Hashable {
-        let accountId: UUID
-        let sessionId: String
-        let itemId: String
-
-        init(_ report: PendingReportRecord) {
-            accountId = report.accountId
-            sessionId = report.sessionId
-            itemId = report.itemId
-        }
-    }
-
-    private struct Refusals {
-        var count = 0
-        var retryAt = Date.distantPast
-    }
-
-    /// A play refused this many times is given up on.
-    private static let refusalLimit = 3
-    /// Plays the server turned down, which wait while the others go out.
-    private var refusals: [PlayKey: Refusals] = [:]
-    private let refusalWait: TimeInterval
-
-    init(
-        database: @escaping @Sendable () throws -> AppDatabase,
-        transport: any PendingReportTransport = URLSessionReportTransport(), refusalWait: TimeInterval = 300
-    ) {
-        makeDatabase = database
-        self.refusalWait = refusalWait
-        self.transport = transport
-    }
-
-    func configure(accountId: UUID, connection: JellyfinConnection, online: Bool) async {
-        await configure(accountId: accountId, musicConnection: MusicAccountConnection(connection), online: online)
-    }
-
-    func configure(accountId: UUID, musicConnection connection: MusicAccountConnection, online: Bool) async {
-        connections[accountId] = connection
-        currentAccountId = accountId
-        self.online = online
-        await flush()
-    }
-
-    func setOnline(_ online: Bool) async {
-        self.online = online
-        if online { await flush() }
-    }
-
-    func enqueue(_ report: PendingReportRecord, connection: JellyfinConnection) async throws {
-        try await enqueue(report, musicConnection: MusicAccountConnection(connection))
-    }
-
-    func enqueue(_ report: PendingReportRecord, musicConnection connection: MusicAccountConnection) async throws {
-        connections[report.accountId] = connection
-        try await enqueue(report)
-    }
-
-    /// Keeps a report made while the account has no server to send it to, as when the app was opened with no
-    /// connection. It goes out once the account's server is known again (`configure`).
-    func enqueue(_ report: PendingReportRecord) async throws {
-        let database = try openDatabase()
-        // Commit the replacement before removing the last durable position.
-        try database.enqueueReport(report)
-        pendingGeneration &+= 1
-        if report.kind == "progress" {
-            // A cleanup failure leaves both events durable for the next flush.
-            _ = try? coalescedReports(accountId: report.accountId, database: database)
-        }
-        Task { await flush() }
-    }
-
-    func flush() async {
-        guard !flushing, online else { return }
-        flushing = true
-        defer { flushing = false }
         do {
-            let database = try openDatabase()
-            while online, let accountId = currentAccountId, let connection = connections[accountId] {
-                var pending = try coalescedReports(accountId: accountId, database: database)
-                guard !pending.isEmpty else { return }
-                let generation = pendingGeneration
-                var standsFor: [UUID: [UUID]] = [:]
-                if let server = connection.jellyfin, datesEarlierPlays(server, accountId: accountId, database: database)
-                {
-                    let split = EarlierPlays.split(pending)
-                    var start = 0
-                    while start < split.plays.count {
-                        guard online, currentAccountId == accountId else { return }
-                        let batch = Array(split.plays[start..<min(start + EarlierPlays.batchSize, split.plays.count)])
-                        try await transport.send(batch.map(\.play), connection: server)
-                        for id in batch.flatMap(\.reports) { try database.deletePendingReport(id: id) }
-                        start += batch.count
-                    }
-                    pending = split.live
-                    standsFor = split.standsFor
-                    // Reports that arrived meanwhile are looked at together with these on the next pass. So is
-                    // everything left after an upload: it took time, and a start sent late says where its song
-                    // is by the clock (`EarlierPlays.split`), which must be the clock after the upload, not before.
-                    if generation != pendingGeneration || !split.plays.isEmpty { continue }
-                }
-                // What is left waits for its session to speak again or end, or for its next try after a refusal.
-                pending.removeAll(where: isWaitingAfterRefusal)
-                guard !pending.isEmpty else { return }
-                var dropped: Set<PlayKey> = []
-                for report in pending {
-                    guard online else { return }
-                    // An enqueue can supersede this snapshot while delivery is suspended.
-                    if currentAccountId != accountId || generation != pendingGeneration { break }
-                    // Refused earlier in this pass.
-                    if isWaitingAfterRefusal(report) || dropped.contains(PlayKey(report)) { continue }
-                    do {
-                        try await transport.send(report, musicConnection: connection)
-                    } catch is PlaybackReportRefusal {
-                        if try dropsAfterRefusal(report, database: database) { dropped.insert(PlayKey(report)) }
-                        continue
-                    }
-                    refusals[PlayKey(report)] = nil
-                    try database.deletePendingReport(id: report.id)
-                    for id in standsFor[report.id] ?? [] { try database.deletePendingReport(id: id) }
-                }
+            // A start delivered before termination may already be gone from the durable queue.
+            if startsSession {
+                try await deliver(
+                    .started(positionSeconds: report.position, isPaused: report.isPaused), track, report, to: reporter)
+            }
+            switch report.kind {
+            case "progress":
+                try await deliver(
+                    .progress(positionSeconds: report.position, isPaused: report.isPaused), track, report, to: reporter)
+            case "stopped":
+                try await deliver(.stopped(positionSeconds: report.position), track, report, to: reporter)
+            default: break
             }
         } catch {
-            // Leave undelivered events durable for the next connection.
-        }
-    }
-
-    private func isWaitingAfterRefusal(_ report: PendingReportRecord) -> Bool {
-        (refusals[PlayKey(report)]?.retryAt ?? .distantPast) > .now
-    }
-
-    /// Sets a refused play aside so it doesn't hold up the ones after it, and drops it once it has had its tries.
-    /// Returns whether it was dropped.
-    private func dropsAfterRefusal(_ report: PendingReportRecord, database: AppDatabase) throws -> Bool {
-        let key = PlayKey(report)
-        var refused = refusals[key] ?? Refusals()
-        refused.count += 1
-        guard refused.count >= Self.refusalLimit else {
-            refused.retryAt = .now.addingTimeInterval(refusalWait)
-            refusals[key] = refused
-            return false
-        }
-        for waiting in try database.pendingReports(accountId: report.accountId) where PlayKey(waiting) == key {
-            try database.deletePendingReport(id: waiting.id)
-        }
-        refusals[key] = nil
-        return true
-    }
-
-    /// Whether the account's server takes a play heard earlier as one dated play: allstarr with `datedPlays`, by
-    /// the features the account manager last saved for it.
-    private func datesEarlierPlays(_ connection: JellyfinConnection, accountId: UUID, database: AppDatabase) -> Bool {
-        guard connection.isAllstarr else { return false }
-        let capabilities = try? database.setting(
-            AllstarrCapabilities.self, forKey: "allstarrCapabilities.\(accountId.uuidString)"
-        )
-        return capabilities?.supports(.datedPlays) == true
-    }
-
-    private func coalescedReports(accountId: UUID, database: AppDatabase) throws -> [PendingReportRecord] {
-        let pending = try database.pendingReports(accountId: accountId)
-        var latestProgress: Set<PlayKey> = []
-        var retained: [PendingReportRecord] = []
-        for report in pending.reversed() {
-            if report.kind == "progress" {
-                guard latestProgress.insert(PlayKey(report)).inserted else {
-                    try database.deletePendingReport(id: report.id)
-                    continue
+            // The same report comes again, so the session goes back to what it was before this one.
+            if reporters[report.accountId]?.scope == connection.scope {
+                if startsSession {
+                    reporters[report.accountId]?.sessions.remove(report.sessionId)
+                } else if report.kind == "stopped" {
+                    reporters[report.accountId]?.sessions.insert(report.sessionId)
                 }
             }
-            retained.append(report)
+            throw error
         }
-        return Array(retained.reversed())
     }
 
-    private func openDatabase() throws -> AppDatabase {
-        if let database { return database }
-        let database = try makeDatabase()
-        try database.migrateDownloads()
-        self.database = database
-        return database
-    }
-}
-
-/// A playback reporter that persists events before attempting server delivery.
-public actor DownloadPlaybackReporter: PlaybackReporting {
-    private let accountId: UUID
-    /// Nil while the account's server isn't known: the plays are kept and sent when it is.
-    private let connection: MusicAccountConnection?
-    private let queue: PendingReportQueue
-
-    init(accountId: UUID, connection: JellyfinConnection, queue: PendingReportQueue) {
-        self.init(accountId: accountId, musicConnection: MusicAccountConnection(connection), queue: queue)
-    }
-
-    init(accountId: UUID, musicConnection connection: MusicAccountConnection?, queue: PendingReportQueue) {
-        self.accountId = accountId
-        self.connection = connection
-        self.queue = queue
-    }
-
-    /// Records the start of a play, including when the server is unavailable.
-    public func started(
-        track: PlayableTrack, playSessionId: String, positionSeconds: TimeInterval, isPaused: Bool,
-        method: MusicPlaybackMethod
-    ) async {
-        await record(
-            "started", track: track, sessionId: playSessionId, position: positionSeconds, paused: isPaused,
-            method: method)
-    }
-
-    /// Persists the latest position and pause state for delivery in session order.
-    public func progress(
-        track: PlayableTrack, playSessionId: String, positionSeconds: TimeInterval, isPaused: Bool,
-        method: MusicPlaybackMethod
-    ) async {
-        await record(
-            "progress", track: track, sessionId: playSessionId, position: positionSeconds, paused: isPaused,
-            method: method)
-    }
-
-    /// Records a completed or interrupted play for delivery when online.
-    public func stopped(track: PlayableTrack, playSessionId: String, positionSeconds: TimeInterval) async {
-        await record(
-            "stopped", track: track, sessionId: playSessionId, position: positionSeconds, paused: true,
-            method: .directPlay)
-    }
-
-    private func record(
-        _ kind: String, track: PlayableTrack, sessionId: String, position: TimeInterval, paused: Bool,
-        method: MusicPlaybackMethod
-    ) async {
-        let playMethod: String =
-            switch method {
-            case .directPlay: "DirectPlay"
-            case .transcode: "Transcode"
-            }
-        let record = PendingReportRecord(
-            accountId: accountId, sessionId: sessionId, itemId: track.id, kind: kind,
-            position: position.isFinite ? max(0, position) : 0,
-            isPaused: paused, method: playMethod, duration: track.duration
-        )
-        if let connection {
-            try? await queue.enqueue(record, musicConnection: connection)
-        } else {
-            try? await queue.enqueue(record)
+    /// Throws only when the report didn't reach the server and may be sent again. One the server turned down, or may
+    /// already have, is done with: sending it again could count a play twice.
+    private func deliver(
+        _ event: PlaybackReportEvent, _ track: PlayableTrack, _ report: PendingReportRecord,
+        to reporter: any MusicPlaybackReporting
+    ) async throws {
+        if let subsonic = reporter as? SubsonicPlaybackReporter {
+            let delivery = await subsonic.deliver(event, track: track, playSessionId: report.sessionId)
+            if delivery == .notSent { throw URLError(.cannotConnectToHost) }
+            return
+        }
+        let method: MusicPlaybackMethod = report.method == "Transcode" ? .transcode : .directPlay
+        switch event {
+        case .started(let position, let isPaused):
+            await reporter.started(
+                track: track, playSessionId: report.sessionId, positionSeconds: position, isPaused: isPaused,
+                method: method)
+        case .progress(let position, let isPaused):
+            await reporter.progress(
+                track: track, playSessionId: report.sessionId, positionSeconds: position, isPaused: isPaused,
+                method: method)
+        case .stopped(let position):
+            await reporter.stopped(track: track, playSessionId: report.sessionId, positionSeconds: position)
+        case .heardEarlier(let position, let startedAt):
+            await reporter.heardEarlier(
+                track: track, playSessionId: report.sessionId, positionSeconds: position, startedAt: startedAt)
         }
     }
 }
