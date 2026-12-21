@@ -282,6 +282,10 @@ class Tour:
         return True
 
     def build_and_install(self):
+        # Looking at more screens of the same build needs neither a compile nor the build slot of a shared Mac.
+        if os.environ.get("SONGBIRD_SIM_REUSE_BUILD") == "1":
+            print("Using the app already installed.", flush=True)
+            return self.container() is not None
         print("Building Songbird Debug (log: " + str(BUILD_LOG) + ")...", flush=True)
         BUILD_LOG.parent.mkdir(parents=True, exist_ok=True)
         with BUILD_LOG.open("w", encoding="utf-8") as log:
