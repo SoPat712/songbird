@@ -88,6 +88,15 @@ struct SavedItemsView: View {
                             // The placeholder stands in while the first page loads.
                         } else if isLoading, !isRefreshing {
                             MoreRowsLoading(spokenLabel: String(localized: "Loading more favorites"))
+                        } else if hasError, !visibleItems.isEmpty {
+                            InlineLoadError(
+                                message: String(localized: "Couldn't load favorites"),
+                                spokenRetryLabel: String(localized: "Try loading favorites again"),
+                                retry: { await retry(connection: connection, source: source) }
+                            )
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 12)
+                            .transition(.opacity)
                         } else if hasError {
                             PageLoadError(
                                 title: String(localized: "Couldn't load favorites"),
@@ -115,8 +124,8 @@ struct SavedItemsView: View {
                 .padding(.horizontal, 16)
             }
             .padding(.bottom, 20)
+            .pageReadingWidth()
         }
-        .phoneLandscapeReadingWidth()
         .background(Color(.systemBackground))
         .navigationTitle(title)
         .hiddenNavigationTitle()

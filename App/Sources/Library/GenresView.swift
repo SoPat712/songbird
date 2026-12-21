@@ -14,44 +14,52 @@ struct GenresView: View {
 
     var body: some View {
         let source = accounts.currentLibrarySource
-        let isCurrent = loadedSource == source
-        // Drawn like Library's other lists: the big title scrolls with the rows, and the bar's title shows once
-        // it has gone.
+        let isCurrent = loadedSource != nil && loadedSource?.accountID == source.accountID
+        let shown = isCurrent ? genres : []
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 0) {
-                BrowseContentTitle(title: String(localized: "Genres"))
-                    .padding(.horizontal, SongbirdSpacing.page)
-                    .padding(.bottom, 8)
-                if isCurrent {
-                    ForEach(genres, id: \.self) { genre in
-                        NavigationLink(value: AnyHashable(genre)) {
-                            GenreRow(title: genre.title)
-                        }
-                        .buttonStyle(.plain)
+                LibraryPageHeader(
+                    title: String(localized: "Genres"),
+                    count: isCurrent && !(shown.isEmpty && (isLoading || hasError)) ? shown.count : nil,
+                    spokenCount: String(
+                        AttributedString(localized: "^[\(shown.count) genre](inflect: true)").characters)
+                )
+                ForEach(shown, id: \.self) { genre in
+                    NavigationLink(value: AnyHashable(genre)) {
+                        GenreRow(title: genre.title)
                     }
+                    .buttonStyle(.plain)
+                }
+                if hasError, !shown.isEmpty {
+                    InlineLoadError(
+                        message: String(localized: "Couldn't load genres"),
+                        spokenRetryLabel: String(localized: "Try loading genres again")
+                    ) { await load(source) }
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 12)
                 }
             }
             .padding(.bottom, 20)
-            .phoneLandscapeReadingWidth()
+            .pageReadingWidth()
         }
         .overlay {
-            if !isCurrent || (isLoading && genres.isEmpty) {
-                ProgressView()
-            } else if hasError, genres.isEmpty {
-                ContentUnavailableView {
-                    Label("Couldn't load genres", systemImage: "exclamationmark.triangle")
-                } description: {
-                    Text("Check your connection and try again.")
-                } actions: {
-                    Button("Try Again") { Task { await load(source) } }
+            if shown.isEmpty {
+                if !isCurrent || isLoading {
+                    LoadingDots().accessibilityLabel("Loading genres")
+                } else if hasError {
+                    PageLoadError(
+                        title: String(localized: "Couldn't load genres"),
+                        spokenRetryLabel: String(localized: "Try loading genres again")
+                    ) { await load(source) }
+                } else {
+                    ContentUnavailableView("No genres yet", systemImage: "guitars")
                 }
-            } else if genres.isEmpty {
-                ContentUnavailableView("No genres", systemImage: "guitars")
             }
         }
+        .background(Color(.systemBackground))
         .navigationTitle("Genres")
         .hiddenNavigationTitle()
-        .refreshable { await load(source) }
+        .refreshesItself { await load(source) }
         .task(id: source) { await load(source) }
         .tint(SongbirdColor.accent)
     }
@@ -59,6 +67,8 @@ struct GenresView: View {
     private func load(_ source: LibrarySourceID) async {
         isLoading = true
         hasError = false
+        // Another account's genres never stand in for this one's.
+        if loadedSource?.accountID != source.accountID { genres = [] }
         defer { if loadedSource == source { isLoading = false } }
         guard let connection = accounts.currentMusicConnection else {
             loadedSource = source
@@ -94,10 +104,7 @@ private struct GenreRow: View {
                     .foregroundStyle(.primary)
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 8)
-                Image(systemName: "chevron.right")
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(.tertiary)
-                    .accessibilityHidden(true)
+                RowChevron()
             }
             .padding(.vertical, 13)
             .padding(.trailing, SongbirdSpacing.page)

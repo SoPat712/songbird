@@ -49,6 +49,7 @@ struct ArtistExtrasRequest: Hashable {
 /// Singles & EPs, Appears on, Similar artists and About, below the page's albums.
 struct ArtistPageShelves: View {
     let page: AllstarrArtistPage
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var showsWholeBio = false
     @Environment(\.onPhoneIndex) private var onPhone
 
@@ -80,13 +81,13 @@ struct ArtistPageShelves: View {
                                             url: artist.artworkURL, item: artist.id, cornerRadius: 0,
                                             placeholder: .person
                                         )
-                                        .frame(width: 104, height: 104)
+                                        .frame(width: ShelfCover.artist, height: ShelfCover.artist)
                                         .clipShape(.circle)
                                         Text(MediaTitleFormatting.artist(artist.name))
                                             .font(.footnote.weight(.medium))
                                             .lineLimit(2)
                                             .multilineTextAlignment(.center)
-                                            .frame(width: 104)
+                                            .frame(width: ShelfCover.artist)
                                     }
                                 }
                                 .buttonStyle(.plain)
@@ -107,7 +108,7 @@ struct ArtistPageShelves: View {
                         .lineLimit(showsWholeBio ? nil : 4)
                         .fixedSize(horizontal: false, vertical: true)
                     Button(showsWholeBio ? String(localized: "Less") : String(localized: "More")) {
-                        withAnimation(.snappy) { showsWholeBio.toggle() }
+                        withAnimation(reduceMotion ? nil : SongbirdMotion.large) { showsWholeBio.toggle() }
                     }
                     .font(.subheadline.weight(.semibold))
                     .frame(minHeight: 44)

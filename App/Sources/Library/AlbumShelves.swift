@@ -128,7 +128,7 @@ struct AlbumShelfTile<Artwork: View>: View {
         let badge = provider.flatMap { $0.glyphURL != nil || $0.iconURL != nil ? $0 : nil }
         VStack(alignment: .leading, spacing: 4) {
             artwork
-                .frame(width: 120, height: 120)
+                .frame(width: ShelfCover.regular, height: ShelfCover.regular)
                 .accessibilityHidden(true)
             // One line, as Apple Music's shelves have, so the captions beside each other line up with no gap: two
             // lines reserved for every title left an empty line under each short one, the caption floating below.
@@ -152,7 +152,7 @@ struct AlbumShelfTile<Artwork: View>: View {
             }
         }
         .fixedSize(horizontal: false, vertical: true)
-        .frame(width: 120, alignment: .leading)
+        .frame(width: ShelfCover.regular, alignment: .leading)
         .contentShape(.rect)
     }
 }

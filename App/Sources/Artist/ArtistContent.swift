@@ -109,7 +109,7 @@ struct ArtistContent: View {
                                 .padding(.top, 16)
                                 .frame(maxWidth: readingContentWidth)
                         }
-                        if !shownAlbums(detail).isEmpty {
+                        if !Self.shownAlbums(detail, page: page).isEmpty {
                             albums(detail)
                                 .padding(.top, 16)
                                 .phoneLandscapeReadingWidth()
@@ -402,7 +402,7 @@ struct ArtistContent: View {
                 .padding(.bottom, 2)
                 .revealSlot(1)
             ForEach(0..<5, id: \.self) { index in
-                ShimmerSkeletonRow(index: index, artworkSize: 40, artworkCornerRadius: 5, minHeight: 54)
+                ShimmerSkeletonRow(index: index, minHeight: 60)
                     .padding(.leading, SongbirdSpacing.page)
                     .revealSlot(index + 2)
             }
@@ -444,7 +444,7 @@ struct ArtistContent: View {
 
     /// With allstarr's page, Albums holds only albums (the page's own list, services' included); singles, EPs and
     /// releases led by others move to their own shelves. Without it, the media server's list as it is.
-    private func shownAlbums(_ detail: ArtistDetail) -> [AlbumSummary] {
+    static func shownAlbums(_ detail: ArtistDetail, page: AllstarrArtistPage?) -> [AlbumSummary] {
         guard let page else { return detail.albums }
         if !page.albums.isEmpty { return page.albums }
         let elsewhere = Set((page.singles + page.appearsOn).map(\.id))
@@ -469,7 +469,7 @@ struct ArtistContent: View {
                     alignment: .leading,
                     spacing: AlbumGrid.rowSpacing
                 ) {
-                    ForEach(shownAlbums(detail)) { album in
+                    ForEach(Self.shownAlbums(detail, page: page)) { album in
                         NavigationLink(value: AnyHashable(album)) { AlbumTile(album: album) }
                             .buttonStyle(.plain)
                             .albumContextMenu(album)
@@ -485,7 +485,7 @@ struct ArtistContent: View {
             } else {
                 ScrollView(.horizontal) {
                     LazyHStack(alignment: .top, spacing: 12) {
-                        ForEach(shownAlbums(detail)) { album in
+                        ForEach(Self.shownAlbums(detail, page: page)) { album in
                             NavigationLink(value: AnyHashable(album)) {
                                 // Title and year under the cover, as on a tablet and on every other shelf.
                                 AlbumShelfTile(

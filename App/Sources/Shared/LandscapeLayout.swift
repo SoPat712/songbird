@@ -25,7 +25,24 @@ private struct PhoneLandscapeReadingWidth: ViewModifier {
     }
 }
 
+private struct PageReadingWidth: ViewModifier {
+    let alignment: Alignment
+    @Environment(\.readingContentWidth) private var readingContentWidth
+
+    func body(content: Content) -> some View {
+        content
+            .frame(maxWidth: readingContentWidth, alignment: alignment)
+            .frame(maxWidth: .infinity)
+    }
+}
+
 extension View {
+    /// A list page's content at the comfortable row width, centered: the whole width on a phone, less on its side
+    /// and on a tablet. It goes on the content, so the space beside the rows still scrolls the page.
+    func pageReadingWidth(alignment: Alignment = .center) -> some View {
+        modifier(PageReadingWidth(alignment: alignment))
+    }
+
     /// Centers reading content within the phone's safe area at compact height.
     func phoneLandscapeReadingWidth() -> some View {
         modifier(PhoneLandscapeReadingWidth())

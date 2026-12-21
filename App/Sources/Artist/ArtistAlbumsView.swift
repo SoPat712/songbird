@@ -23,7 +23,8 @@ struct ArtistAlbumsView: View {
                     ? OnPhoneLibrary.shared.index(accountID: source.accountID) : nil
             )
             .task(id: source) {
-                if source != page.source { dismiss() }
+                // A new address or music library is the same artist's page; another account's isn't.
+                if source.accountID != page.source.accountID { dismiss() }
             }
     }
 }
@@ -38,8 +39,10 @@ struct ArtistAlbumsContent: View {
     var body: some View {
         GeometryReader { geometry in
             ScrollView {
-                VStack(alignment: .leading, spacing: 20) {
-                    BrowseContentTitle(title: String(localized: "\(MediaTitleFormatting.artist(artist.name)) · Albums"))
+                VStack(alignment: .leading, spacing: 0) {
+                    LibraryPageHeader(
+                        title: String(localized: "\(MediaTitleFormatting.artist(artist.name)) · Albums"),
+                        count: albums.count, spokenCount: AlbumFormatting.albumCount(albums.count))
                     LazyVGrid(
                         columns: columns(width: geometry.size.width), alignment: .leading, spacing: AlbumGrid.rowSpacing
                     ) {
@@ -57,9 +60,9 @@ struct ArtistAlbumsContent: View {
                                 onPhone.map { !$0.holds(album: album) } ?? false, opening: AnyHashable(album))
                         }
                     }
+                    .padding(.horizontal, SongbirdSpacing.page)
                 }
-                .padding(.horizontal, SongbirdSpacing.page)
-                .padding(.vertical, 20)
+                .padding(.bottom, 20)
             }
         }
         .background(Color(.systemBackground))

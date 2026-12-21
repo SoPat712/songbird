@@ -145,7 +145,7 @@ final class ArtistModel {
             return (uniqueTracks, library, page.songs.count, page.total)
         } catch {
             guard generation == request, !Task.isCancelled else { return nil }
-            actionError = String(localized: "Couldn't load the artist's songs. Please try again.")
+            actionError = String(localized: "Couldn't load the artist's songs. Try again.")
             return nil
         }
     }
@@ -178,7 +178,7 @@ final class ArtistModel {
             await showFavorite(favorite, id: id)
         } catch {
             guard generation == request, !Task.isCancelled else { return }
-            actionError = String(localized: "Couldn't update this artist's favorite status. Please try again.")
+            actionError = String(localized: "Couldn't update this artist's favorite status. Try again.")
         }
     }
 

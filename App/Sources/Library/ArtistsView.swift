@@ -130,8 +130,8 @@ struct ArtistsContent: View {
                         }
                     }
                     .padding(.bottom, 20)
+                    .pageReadingWidth()
                 }
-                .phoneLandscapeReadingWidth()
                 .refreshesItself(automatically: artists.count <= QuietRefreshRule.longestListReloaded) {
                     await refresh()
                 }
@@ -149,6 +149,7 @@ struct ArtistsContent: View {
                         LetterIndexPlacement(inset: indexInset, availableHeight: geometry.size.height) { height in
                             letterIndex(proxy: proxy, height: height, letter: letter)
                         }
+                        .pageReadingWidth(alignment: .trailing)
                     }
                 }
             }
@@ -297,7 +298,7 @@ struct ArtistsContent: View {
                 spokenRetryLabel: String(localized: "Try loading artists again"), retry: retry
             )
         } else {
-            ContentUnavailableView("No artists yet", systemImage: "music.mic")
+            ContentUnavailableView("No artists yet", systemImage: "person")
         }
     }
 

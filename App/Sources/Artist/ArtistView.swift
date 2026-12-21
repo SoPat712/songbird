@@ -75,7 +75,9 @@ struct ArtistView: View {
             },
             showAlbums: {
                 guard currentSource == source, openedSource == source, let detail = model.detail else { return }
-                router.show(ArtistAlbumsPage(artist: artist, albums: detail.albums, source: source))
+                // The albums the page's own shelf holds, a service's included.
+                let albums = ArtistContent.shownAlbums(detail, page: isOffline ? nil : extras.page)
+                router.show(ArtistAlbumsPage(artist: artist, albums: albums, source: source))
             },
             retry: {
                 guard currentSource == source, openedSource == source else { return }
@@ -102,7 +104,7 @@ struct ArtistView: View {
                         } label: {
                             Label(
                                 model.detail?.isFavorite == true
-                                    ? String(localized: "Remove from Favorites") : String(localized: "Favorite"),
+                                    ? String(localized: "Unfavorite") : String(localized: "Favorite"),
                                 systemImage: model.detail?.isFavorite == true ? "star.slash" : "star"
                             )
                         }
@@ -207,7 +209,7 @@ struct ArtistView: View {
                     } catch {
                         guard !Task.isCancelled, currentSource == source, openedSource == source else { return }
                         model.actionError = String(
-                            localized: "Couldn't update this artist's follow status. Please try again.")
+                            localized: "Couldn't update this artist's follow status. Try again.")
                     }
                 }
             }
@@ -263,7 +265,7 @@ struct ArtistView: View {
             ) {
                 guard currentSource == source, openedSource == source, player.playbackRequestToken == requestToken
                 else { return }
-                model.actionError = String(localized: "Couldn't load the artist's songs. Please try again.")
+                model.actionError = String(localized: "Couldn't load the artist's songs. Try again.")
             }
         }
     }
