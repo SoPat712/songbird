@@ -149,7 +149,7 @@ private struct PlaylistContextMenu: ViewModifier {
             .alert("Couldn't load playlist", isPresented: $showsError) {
                 Button("OK", role: .cancel) {}
             } message: {
-                Text("Please try again.")
+                Text("Try again.")
             }
             .alert("Playlist isn't downloaded", isPresented: $showsNotOnPhone) {
                 Button("OK", role: .cancel) {}

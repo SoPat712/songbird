@@ -117,10 +117,14 @@ struct LibraryLandingContent: View {
                     .padding(.top, 8)
 
                 if hasError {
-                    retryMessage("Couldn't load Library", label: "Try loading Library again")
-                        .padding(.horizontal, 16)
-                        .padding(.top, 32)
-                        .transition(.opacity)
+                    InlineLoadError(
+                        message: String(localized: "Couldn't load Library"),
+                        spokenRetryLabel: String(localized: "Try loading Library again")
+                    ) { await refresh() }
+                    .frame(maxWidth: .infinity)
+                    .padding(.horizontal, 16)
+                    .padding(.top, 32)
+                    .transition(.opacity)
                 }
             }
             .animation(reduceMotion ? nil : SongbirdMotion.quick, value: hasError)
@@ -247,9 +251,13 @@ struct LibraryLandingContent: View {
             }
 
             if hasAlbumsError, !hasError {
-                retryMessage("Couldn't load recently added albums", label: "Try loading recently added albums again")
-                    .padding(.horizontal, 16)
-                    .transition(.opacity)
+                InlineLoadError(
+                    message: String(localized: "Couldn't load recently added albums"),
+                    spokenRetryLabel: String(localized: "Try loading recently added albums again")
+                ) { await refresh() }
+                .frame(maxWidth: .infinity)
+                .padding(.horizontal, 16)
+                .transition(.opacity)
             }
         }
         .animation(reduceMotion ? nil : SongbirdMotion.quick, value: recentlyAdded)
@@ -284,21 +292,6 @@ struct LibraryLandingContent: View {
     private var recentTileWidth: CGFloat {
         dynamicTypeSize.isAccessibilitySize ? 220 : isPhoneLandscape ? 168 : 140
     }
-
-    private func retryMessage(_ message: LocalizedStringKey, label: LocalizedStringKey) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Text(message)
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-            Button {
-                Task { await refresh() }
-            } label: {
-                Text("Try Again")
-                    .frame(minWidth: 44, minHeight: 44)
-            }
-            .accessibilityLabel(label)
-        }
-    }
 }
 
 private struct LibraryCategoryRow: View {
@@ -310,7 +303,6 @@ private struct LibraryCategoryRow: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @ScaledMetric(relativeTo: .title2) private var symbolWidth = 28
-    @ScaledMetric(relativeTo: .body) private var chevronSize = 14
 
     var body: some View {
         let layout =
@@ -347,9 +339,7 @@ private struct LibraryCategoryRow: View {
                 }
                 .font(.body.monospacedDigit())
                 .foregroundStyle(.secondary)
-                Image(systemName: "chevron.right")
-                    .font(.system(size: chevronSize, weight: .semibold))
-                    .foregroundStyle(.tertiary)
+                RowChevron()
             }
             .frame(maxWidth: dynamicTypeSize.isAccessibilitySize ? .infinity : nil, alignment: .trailing)
             .accessibilityHidden(true)

@@ -18,6 +18,8 @@ struct AlbumVersionsMenu<Label: View>: View {
 
     /// Only albums whose page can open are offered.
     private var others: [AllstarrAlbumTwins.Twin] { twins.couldBe.filter { $0.pageID != nil } }
+    /// A service's album comes from the server, so offline picking one left an empty page behind.
+    private var isOffline: Bool { accounts.map { OfflinePages.isOffline(accounts: $0) } ?? false }
 
     /// Whether there is any version to open.
     static func offersChoices(_ twins: AllstarrAlbumTwins) -> Bool {
@@ -25,74 +27,67 @@ struct AlbumVersionsMenu<Label: View>: View {
     }
 
     private var libraryName: String {
-        accounts?.currentCapabilities?.library?.provider.name ?? String(localized: "Your Library")
+        accounts?.currentCapabilities?.library?.provider.name ?? String(localized: "Your library")
+    }
+
+    private func isOnPage(_ twin: AllstarrAlbumTwins.Twin) -> Bool {
+        twin.pageID != nil && twin.pageID == libraryChoice?.servicePageID
     }
 
     var body: some View {
         Menu {
             Section {
                 if let libraryChoice, accounts?.currentMusicConnection?.isAllstarr == true {
-                    let librarySongs = libraryChoice.librarySongCount ?? shownSongCount ?? 0
+                    let showsLibrary = libraryChoice.servicePageID == nil
                     Button {
                         libraryChoice.select(false)
                     } label: {
-                        if libraryChoice.showsLibraryOnly || libraryChoice.servicePageID != nil {
-                            Text(verbatim: "allstarr")
-                        } else {
-                            SwiftUI.Label {
-                                Text(verbatim: "allstarr")
-                            } icon: {
-                                Image(systemName: "checkmark")
-                            }
-                        }
-                        Text(songs(librarySongs + twins.missingSongs.count))
+                        choiceTitle("allstarr", isShown: showsLibrary && !libraryChoice.showsLibraryOnly)
+                        if let count = libraryChoice.wholeSongCount { Text(AlbumFormatting.songs(count)) }
                     }
                     // The media server's own songs, when allstarr's album has more of them.
-                    if !twins.missingSongs.isEmpty {
+                    if libraryChoice.offersLibraryOnly {
                         Button {
                             libraryChoice.select(true)
                         } label: {
-                            if libraryChoice.showsLibraryOnly, libraryChoice.servicePageID == nil {
-                                SwiftUI.Label(libraryName, systemImage: "checkmark")
-                            } else {
-                                Text(libraryName)
-                            }
-                            Text(songs(librarySongs))
+                            choiceTitle(libraryName, isShown: showsLibrary && libraryChoice.showsLibraryOnly)
+                            if let count = libraryChoice.librarySongCount { Text(AlbumFormatting.songs(count)) }
                         }
                     }
                 } else {
                     Button {
                     } label: {
                         SwiftUI.Label(libraryName, systemImage: "checkmark")
-                        if let shownSongCount { Text(songs(shownSongCount)) }
+                        if let shownSongCount { Text(AlbumFormatting.songs(shownSongCount)) }
                     }
                 }
                 // Every service the album is on, in the listener's search order.
                 ForEach(twins.serviceSources) { twin in
-                    let name = twin.provider?.name ?? String(localized: "Your Service")
-                    let isShown = twin.pageID == libraryChoice?.servicePageID
+                    let isShown = isOnPage(twin)
                     Button {
                         if !isShown { open(twin) }
                     } label: {
-                        if isShown { SwiftUI.Label(name, systemImage: "checkmark") } else { Text(name) }
+                        choiceTitle(twin.provider?.name ?? String(localized: "Your service"), isShown: isShown)
                         if !twin.isAvailable {
                             Text("Not answering right now")
                         } else if let count = twin.songCount, count > 0 {
-                            Text(songs(count))
+                            Text(AlbumFormatting.songs(count))
                         }
                     }
-                    .disabled(!twin.isAvailable && !isShown)
+                    .disabled(!isShown && (!twin.isAvailable || isOffline))
                 }
             }
             if !others.isEmpty {
                 Section("Other Versions") {
                     ForEach(others) { twin in
+                        let isShown = isOnPage(twin)
                         Button {
-                            open(twin)
+                            if !isShown { open(twin) }
                         } label: {
-                            Text(MediaTitleFormatting.album(twin.title))
+                            choiceTitle(MediaTitleFormatting.album(twin.title), isShown: isShown)
                             Text(details(of: twin))
                         }
+                        .disabled(!isShown && isOffline)
                         .accessibilityHint(twin.reason ?? "")
                     }
                 }
@@ -105,8 +100,9 @@ struct AlbumVersionsMenu<Label: View>: View {
         .accessibilityHint(String(localized: "Shows the album's sources"))
     }
 
-    private func songs(_ count: Int) -> String {
-        String(AttributedString(localized: "^[\(count) song](inflect: true)").characters)
+    @ViewBuilder
+    private func choiceTitle(_ title: String, isShown: Bool) -> some View {
+        if isShown { SwiftUI.Label(title, systemImage: "checkmark") } else { Text(verbatim: title) }
     }
 
     /// "Deezer · 2020 · 10 songs"
@@ -114,9 +110,7 @@ struct AlbumVersionsMenu<Label: View>: View {
         var parts: [String] = []
         if let name = twin.provider?.name { parts.append(name) }
         if let year = twin.year { parts.append(year.formatted(.number.grouping(.never))) }
-        if let count = twin.songCount, count > 0 {
-            parts.append(String(AttributedString(localized: "^[\(count) song](inflect: true)").characters))
-        }
+        if let count = twin.songCount, count > 0 { parts.append(AlbumFormatting.songs(count)) }
         return parts.joined(separator: " · ")
     }
 }
@@ -125,10 +119,18 @@ struct AlbumVersionsMenu<Label: View>: View {
 /// media server's songs.
 struct AlbumLibraryChoice {
     var showsLibraryOnly: Bool
+    /// The two lists' sizes, nil while the library's album hasn't loaded.
     var librarySongCount: Int?
+    var wholeSongCount: Int?
     /// The service album this page shows, when it was picked from the library album's menu.
     var servicePageID: String? = nil
     var select: @MainActor (Bool) -> Void
+
+    /// Only when the two lists differ: otherwise the second entry would show the same songs as the first.
+    var offersLibraryOnly: Bool {
+        guard let librarySongCount, let wholeSongCount else { return false }
+        return wholeSongCount > librarySongCount
+    }
 }
 
 /// One source's mark and name on the album's source line, as the services line draws each of its sources.

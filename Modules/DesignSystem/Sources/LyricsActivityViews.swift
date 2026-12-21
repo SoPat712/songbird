@@ -74,6 +74,7 @@ public struct LyricsActivityLockScreenView: View {
 public struct LyricsActivityLinesView: View {
     let display: LyricsActivityDisplay
     let isLarge: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     public init(display: LyricsActivityDisplay, isLarge: Bool) {
         self.display = display
@@ -97,7 +98,7 @@ public struct LyricsActivityLinesView: View {
                 .minimumScaleFactor(0.75)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .id("line:" + (display.isBreak ? "•" : display.line ?? ""))
-                .transition(.push(from: .bottom))
+                .transition(reduceMotion ? .opacity : .push(from: .bottom))
                 if let next = display.next {
                     Text(verbatim: next)
                         .accessibilityLabel(
@@ -108,7 +109,7 @@ public struct LyricsActivityLinesView: View {
                         .lineLimit(1)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .id("next:" + next)
-                        .transition(.push(from: .bottom))
+                        .transition(reduceMotion ? .opacity : .push(from: .bottom))
                 }
             } else {
                 Text(verbatim: MediaTitleFormatting.song(display.title))

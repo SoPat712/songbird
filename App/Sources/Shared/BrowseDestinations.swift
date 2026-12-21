@@ -141,7 +141,9 @@ private struct BrowseDestination: View {
                     "Account changed", systemImage: "person.crop.circle",
                     description: Text("Return to Search to see this account's results."))
             }
-        case let album as AlbumSummary: AlbumView(summary: album)
+        // A source picked in an album's menu takes the page's place on the path: its own identity starts it over,
+        // where the same view with another album kept the first one's songs and never loaded the second's.
+        case let album as AlbumSummary: AlbumView(summary: album).id(album.id)
         case let artist as ArtistSummary: ArtistView(summary: artist)
         case let playlist as PlaylistSummary: PlaylistView(summary: playlist)
         case let mix as Mix: MixView(mix: mix)

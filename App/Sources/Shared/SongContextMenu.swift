@@ -117,14 +117,6 @@ private struct SongContextMenuModifier: ViewModifier {
         }
         return isFavorite ? String(localized: "Unfavorite") : String(localized: "Favorite")
     }
-    private var keep: ItemFacts.Keep? { facts?.isExternal == true ? facts?.keep : nil }
-    private var favoriteLabel: String {
-        guard knowsFavorite else { return favoriteTitle }
-        if isFavorite, keep?.state == .kept || keep?.state == .inProgress {
-            return SongSaveGlyph.label(isSaved: true, keep: keep)
-        }
-        return isFavorite ? String(localized: "Remove from Favorites") : String(localized: "Favorite")
-    }
     private var isDownloaded: Bool {
         downloads.accountId == accounts.currentAccountId && downloads.isDownloaded(song.id)
     }
@@ -184,12 +176,12 @@ private struct SongContextMenuModifier: ViewModifier {
             .alert("Couldn't save favorite", isPresented: $showsFavoriteError) {
                 Button("OK", role: .cancel) {}
             } message: {
-                Text("Your change wasn't saved. Please try again.")
+                Text("Your change wasn't saved. Try again.")
             }
             .alert("Couldn't download song", isPresented: $showsDownloadError) {
                 Button("OK", role: .cancel) {}
             } message: {
-                Text(downloadError ?? String(localized: "Please try downloading it again."))
+                Text(downloadError ?? String(localized: "Try downloading it again."))
             }
             .libraryFailureAlert($libraryFailure)
             .onAppear { isVisible = true }
@@ -348,7 +340,7 @@ private struct SongContextMenuModifier: ViewModifier {
     private func menuItems(accessibilityOnly: Bool = false) -> SongMenuItems {
         let feedbackGeneration = downloadFeedbackGeneration
         return SongMenuItems(
-            song: currentSong, favoriteTitle: favoriteTitle, favoriteLabel: favoriteLabel,
+            song: currentSong, favoriteTitle: favoriteTitle, favoriteLabel: favoriteTitle,
             canToggleFavorite: favoriteRequest == nil && accounts.currentAccountId != nil && knowsFavorite,
             isUnavailable: isUnavailable, toggleFavorite: toggleFavorite,
             present: { presentation = $0 }, accessibilityOnly: accessibilityOnly,
@@ -443,7 +435,7 @@ extension SongContextMenuModifier {
             }
         case .favorite:
             return SongRowSwipeButton(
-                action, title: favoriteLabel, symbol: isFavorite ? "star.slash" : "star",
+                action, title: favoriteTitle, symbol: isFavorite ? "star.slash" : "star",
                 isEnabled: favoriteRequest == nil && accounts.currentAccountId != nil && knowsFavorite,
                 perform: toggleFavorite
             )
@@ -493,7 +485,7 @@ extension SongContextMenuModifier {
             )
         else { return nil }
         let inLibrary = SongRowSwipeButton(
-            .addToLibrary, title: String(localized: "In Your Library"), symbol: "checkmark", isEnabled: false
+            .addToLibrary, title: String(localized: "In your library"), symbol: "checkmark", isEnabled: false
         ) {}
         guard LibraryAdditionPresentation.isStreaming(song.id) else { return inLibrary }
         let albumState = song.track.albumId.flatMap { albumId in
@@ -584,7 +576,6 @@ struct SongMenuItems: View {
     @State private var downloads = DownloadManager.shared
 
     private var facts: ItemFacts? { factsStore?.facts(for: song.id) }
-    private var keep: ItemFacts.Keep? { facts?.isExternal == true ? facts?.keep : nil }
     private var isFavorite: Bool { song.isFavorite }
 
     var body: some View {
@@ -676,7 +667,6 @@ struct SongMenuItems: View {
         }
         .disabled(!canToggleFavorite)
         .accessibilityLabel(favoriteLabel)
-        .accessibilityHint(isFavorite ? String(localized: "Remove from Favorites") : String(localized: "Favorite"))
     }
 
     private var playlistButton: some View {
@@ -944,7 +934,7 @@ private final class SongDownloadFeedback {
 
     private func finishFailure(_ id: UUID, request: Request, error: String?) {
         requests[id] = nil
-        let reason = error ?? String(localized: "Please try downloading it again.")
+        let reason = error ?? String(localized: "Try downloading it again.")
         let message = String(
             localized: "Couldn't download \(MediaTitleFormatting.song(request.track.title)). \(reason)")
         // A presented alert supplies its own spoken feedback; offscreen requests still announce.
@@ -964,7 +954,7 @@ private final class SongDownloadFeedback {
         case .downloaded:
             return String(localized: "Downloaded")
         case .failed:
-            let reason = error ?? String(localized: "Please try downloading it again.")
+            let reason = error ?? String(localized: "Try downloading it again.")
             return String(localized: "Download failed. \(reason)")
         case nil:
             return nil

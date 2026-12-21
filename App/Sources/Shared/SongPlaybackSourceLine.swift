@@ -143,9 +143,9 @@ struct SongPlaybackSourceLine: View {
         if !source.isExternal {
             route = String(localized: "Playing from \(source.provider?.name ?? String(localized: "your library"))")
         } else if let provider = source.provider {
-            route = String(localized: "Playing from \(provider.name) through allstarr")
+            route = String(localized: "Playing from \(provider.name)")
         } else {
-            route = String(localized: "Playing from a kept copy on your server through allstarr")
+            route = String(localized: "Playing from the copy kept on your server")
         }
         return quality.isEmpty ? route : "\(route), \(quality)"
     }

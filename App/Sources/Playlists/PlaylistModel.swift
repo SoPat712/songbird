@@ -64,7 +64,11 @@ final class PlaylistModel {
     var showsEditError = false
     var showsDeleteError = false
     var showsSortError = false
+    /// The chosen order needed songs that couldn't be loaded, so the list went back to the order it was in.
+    var showsSortFailure = false
 
+    /// The order `rows` are in, which `sort` runs ahead of while the songs an order needs are loading.
+    @ObservationIgnored private var rowSort = PlaylistSortPreference()
     @ObservationIgnored private var entries = PlaylistEntryCollection()
     @ObservationIgnored private var library: (any MusicLibraryClient)?
     @ObservationIgnored private var cacheAccountID: UUID?
@@ -123,6 +127,7 @@ final class PlaylistModel {
         showsEditError = false
         showsDeleteError = false
         showsSortError = false
+        showsSortFailure = false
         nextStartIndex = 0
         total = 0
     }
@@ -360,15 +365,7 @@ final class PlaylistModel {
         sort = preference
         isPreparingSort = true
         hasError = false
-        if let accountID = cacheAccountID, let id = cacheItemID {
-            let previous = preferenceTask
-            preferenceTask = Task { [weak self] in
-                await previous?.value
-                do { try await PlaylistSortStore.shared.save(preference, accountID: accountID, playlistID: id) } catch {
-                    if self?.cacheAccountID == accountID, self?.cacheItemID == id { self?.showsSortError = true }
-                }
-            }
-        }
+        savePreference(preference)
         let request = generation
         let pageID = pageRequest
         sortTask = Task { [weak self] in
@@ -387,10 +384,28 @@ final class PlaylistModel {
                 await prepareRows(request: request, pageID: pageID)
             } catch {
                 guard generation == request, pageRequest == pageID, !Task.isCancelled else { return }
-                // Never expose an incomplete sorted order as the selected sort.
-                rows = []
-                displayedTracks = []
-                hasError = true
+                // An incomplete order is never shown as the one chosen: the songs on screen stay, in the order they
+                // were in.
+                guard !rows.isEmpty else {
+                    hasError = true
+                    return
+                }
+                sort = rowSort
+                savePreference(rowSort)
+                await prepareRows(request: request, pageID: pageID)
+                guard generation == request, pageRequest == pageID, !Task.isCancelled else { return }
+                showsSortFailure = true
+            }
+        }
+    }
+
+    private func savePreference(_ preference: PlaylistSortPreference) {
+        guard let accountID = cacheAccountID, let id = cacheItemID else { return }
+        let previous = preferenceTask
+        preferenceTask = Task { [weak self] in
+            await previous?.value
+            do { try await PlaylistSortStore.shared.save(preference, accountID: accountID, playlistID: id) } catch {
+                if self?.cacheAccountID == accountID, self?.cacheItemID == id { self?.showsSortError = true }
             }
         }
     }
@@ -487,6 +502,7 @@ final class PlaylistModel {
         }.value
         guard generation == request, pageRequest == pageID, !Task.isCancelled else { return }
         rows = prepared.0
+        rowSort = preference
         displayedTracks = prepared.3
         if updateHeader {
             headerSubtitle = prepared.1

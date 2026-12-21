@@ -338,7 +338,7 @@ enum ArtistMatchAnswerResult: Equatable {
             return String(localized: "Some answers weren't saved. Check your connection and try again.")
         }
         if results.contains(.householdFix) {
-            return String(localized: "Your household's admin set one of these. Ask them to change it.")
+            return String(localized: "Your server's admin set one of these. Ask them to change it.")
         }
         return nil
     }

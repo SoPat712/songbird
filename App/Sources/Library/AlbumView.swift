@@ -5,6 +5,7 @@ import Player
 import ServerKit
 import SongbirdModels
 import SwiftUI
+import UIKit
 
 struct AlbumView: View {
     let summary: AlbumSummary
@@ -33,7 +34,10 @@ struct AlbumView: View {
 
         let shown = model.shownDetail
         // On a service's album picked from a library album's source menu, that menu stays.
-        let origin = router.albumOrigins[summary.id]
+        let origin = router.albumOrigins[summary.id].flatMap { $0.accountID == source.accountID ? $0 : nil }
+        let library = AlbumSourceOrigin(
+            accountID: source.accountID, summary: model.detail?.summary ?? summary, library: model.detail,
+            twins: model.twins ?? AllstarrAlbumTwins())
 
         AlbumContent(
             summary: summary,
@@ -42,6 +46,7 @@ struct AlbumView: View {
             hasError: model.hasError,
             isOffline: OfflinePages.isOffline(accounts: accounts),
             serviceDidNotAnswer: model.serviceDidNotAnswer,
+            isStillWaiting: model.isStillWaiting,
             currentTrackID: player.currentTrack?.id,
             play: { index, shuffle in
                 guard openedSource == source,
@@ -142,9 +147,7 @@ struct AlbumView: View {
                 // sign of the pick. Only a copy already loaded (the menu warms it) that has fewer songs than this
                 // page shows is refused, as a wrongly matched one-song release replaced a 15-song album.
                 let sources = origin?.twins ?? model.twins
-                let shownSongs =
-                    origin.map { ($0.librarySongCount ?? 0) + $0.twins.missingSongs.count }
-                    ?? (shown ?? prefetched)?.tracks.count ?? 0
+                let shownSongs = origin?.wholeSongCount ?? shown?.tracks.count ?? 0
                 if sources?.serviceSources.contains(twin) == true, shownSongs > 1, let accountID = source.accountID,
                     let jellyfin = connection?.jellyfin,
                     let service = ExternalAlbumPrefetcher.shared.cached(
@@ -152,23 +155,20 @@ struct AlbumView: View {
                     !service.tracks.isEmpty, service.tracks.count < shownSongs
                 {
                     let name = twin.provider?.name ?? String(localized: "Your service")
-                    let songs = String(
-                        AttributedString(localized: "^[\(service.tracks.count) song](inflect: true)").characters)
+                    let songs = AlbumFormatting.songs(service.tracks.count)
                     twinMessage = String(localized: "\(name) has only \(songs) of this album.")
                     return
                 }
-                if let origin {
-                    router.albumOrigins[pageID] = origin
-                } else if let twins = model.twins {
-                    router.albumOrigins[pageID] = AlbumSourceOrigin(
-                        summary: model.detail?.summary ?? summary, twins: twins,
-                        librarySongCount: model.detail?.tracks.count)
-                }
+                router.albumOrigins[pageID] = origin ?? library
                 router.replaceTop(with: replacement)
             },
             libraryChoice: AlbumLibraryChoice(
-                showsLibraryOnly: model.showsLibraryOnly,
-                librarySongCount: origin.map(\.librarySongCount) ?? model.detail?.tracks.count,
+                // Once the library has every song there is one list, and it is allstarr's.
+                showsLibraryOnly: model.showsLibraryOnly
+                    && (model.twins == nil || model.detail == nil
+                        || library.wholeSongCount != library.librarySongCount),
+                librarySongCount: (origin ?? library).librarySongCount,
+                wholeSongCount: (origin ?? library).wholeSongCount,
                 servicePageID: origin == nil ? nil : summary.id,
                 select: { libraryOnly in
                     guard let origin else {
@@ -266,6 +266,8 @@ struct AlbumContent: View {
     var isOffline = false
     /// The failure was the album's streaming service not answering.
     var serviceDidNotAnswer = false
+    /// The songs are taking long enough that the page says so.
+    var isStillWaiting = false
     let currentTrackID: String?
     /// Nil reads play and pause in the playing row alone, so they don't redraw the whole album.
     var isPlaying: Bool? = nil
@@ -295,6 +297,7 @@ struct AlbumContent: View {
     @Environment(\.locale) private var locale
     @Environment(\.usesTabletLayout) private var usesTabletLayout
     @Environment(\.readingContentWidth) private var readingContentWidth
+    @Environment(\.isPhoneLandscape) private var isPhoneLandscape
     @State private var palette: ArtworkPalette?
     /// The cover's colors, from the shared cache when the cover was sampled before (Now Playing, an earlier
     /// visit), so the header opens in them rather than fading in from grey once the page's own load ends.
@@ -337,7 +340,7 @@ struct AlbumContent: View {
                             .revealSlot(detail.tracks.count)
                     } else if hasError, isOffline {
                         SavedPagePlaceholder(layout: .albumTracks)
-                            .padding(.horizontal, 16)
+                            .padding(.horizontal, SongbirdSpacing.page)
                             .frame(maxWidth: readingContentWidth)
                             .revealSlot(0)
                     } else if hasError {
@@ -351,14 +354,28 @@ struct AlbumContent: View {
                         .revealSlot(0)
                     }
                 } placeholder: {
-                    ShimmerSkeleton(layout: .albumTracks, showsTitle: false)
-                        .padding(.horizontal, 16)
-                        .frame(maxWidth: readingContentWidth)
-                        .accessibilityLabel("Loading songs")
+                    VStack(spacing: 0) {
+                        if isStillWaiting {
+                            Text(DetailServicesRow.stillWaiting(itemID: summary.id, kind: .album))
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                                .multilineTextAlignment(.center)
+                                .padding(.horizontal, SongbirdSpacing.page)
+                                .padding(.top, SongbirdSpacing.xl)
+                                .padding(.bottom, SongbirdSpacing.s)
+                                .transition(.opacity)
+                        }
+                        ShimmerSkeleton(layout: .albumTracks, showsTitle: false)
+                            .padding(.horizontal, SongbirdSpacing.page)
+                            .frame(maxWidth: readingContentWidth)
+                            .accessibilityLabel("Loading songs")
+                    }
+                    .animation(reduceMotion ? nil : SongbirdMotion.quick, value: isStillWaiting)
                 }
             }
             .padding(.bottom, 20)
         }
+        .scrollClipDisabled(isPhoneLandscape)
         .background(Color(.systemBackground))
         .navigationTitle(MediaTitleFormatting.album(album.title))
         .hiddenNavigationTitle()
@@ -617,7 +634,8 @@ private struct AlbumHeader: View {
                 }
                 .foregroundStyle(primaryText)
             }
-            .background(alignment: .bottom) { background.padding(.top, -1000) }
+            // Out to the screen's edges too: beside the notch the page's own color showed as a bar on each side.
+            .background(alignment: .bottom) { background.padding(.top, -1000).padding(.horizontal, -1000) }
         } else {
             portraitHeader
         }
@@ -783,9 +801,7 @@ private struct AlbumHeader: View {
                 .frame(minWidth: 48, minHeight: 48)
                 .disabled(isFavorite == nil || isSavingFavorite)
                 .accessibilityLabel(SongSaveGlyph.label(isSaved: isFavorite == true, keep: keep))
-                .accessibilityHint(
-                    isFavorite == true ? String(localized: "Remove from Library") : String(localized: "Save to Library")
-                )
+                .accessibilityHint(isFavorite == true ? String(localized: "Unfavorite") : "")
                 .task(
                     id: AlbumSaveFactsRequest(ids: detail?.tracks.map(\.id) ?? [], generation: factsStore?.generation)
                 ) {
@@ -825,6 +841,9 @@ private final class AlbumModel {
     private(set) var hasError = false
     /// The page failed because its streaming service didn't answer, not because of the listener's connection.
     private(set) var serviceDidNotAnswer = false
+    /// Nothing has shown and the server is still working on it. A service can take longer than a listener expects
+    /// and still answer, so the page says it is waiting and fills in, where it gave up before.
+    private(set) var isStillWaiting = false
     private(set) var artist: ArtistSummary?
     private(set) var isFavorite: Bool?
     private(set) var isSavingFavorite = false
@@ -870,6 +889,7 @@ private final class AlbumModel {
         detail = nil
         hasError = false
         serviceDidNotAnswer = false
+        isStillWaiting = false
         isLoading = true
         artist = nil
         isFavorite = nil
@@ -886,23 +906,8 @@ private final class AlbumModel {
     /// own in album order, so a library album of two songs plays as the whole album. Rows keep the library's songs
     /// first where two share a place.
     var shownDetail: AlbumDetail? {
-        guard var detail, !showsLibraryOnly, let twins, twins.serviceAlbum != nil, !twins.missingSongs.isEmpty else {
-            return detail
-        }
-        let own = Set(detail.tracks.map(\.id))
-        let missing = twins.missingSongs.filter { !own.contains($0.id) }
-        guard !missing.isEmpty else { return detail }
-        let places =
-            (detail.tracks.enumerated().map { (0, $0.offset, $0.element) })
-            + missing.enumerated().map { (1, $0.offset, $0.element) }
-        detail.tracks = places.sorted { first, second in
-            let a = (first.2.track.discNumber ?? 1, first.2.track.trackNumber ?? Int.max, first.0, first.1)
-            let b = (second.2.track.discNumber ?? 1, second.2.track.trackNumber ?? Int.max, second.0, second.1)
-            return a < b
-        }.map(\.2)
-        detail.songCount = detail.tracks.count
-        detail.totalDuration += missing.compactMap(\.track.duration).reduce(0, +)
-        return detail
+        guard let detail, !showsLibraryOnly, let twins else { return detail }
+        return twins.wholeAlbum(detail)
     }
 
     /// Asks allstarr which service album this library album is, once the page is up: the server asks the services
@@ -914,8 +919,7 @@ private final class AlbumModel {
             Self.supports(.albumTwins, connection: connection, capabilities: capabilities),
             !OfflinePages.isOffline(accountID: accountID)
         else { return }
-        let key = "\(accountID?.uuidString ?? "-"):\(id)"
-        if twins == nil, let known = Self.knownTwins[key] { twins = known }
+        let key = Self.twinsKey(id: id, accountID: accountID)
         let request = generation
         let found: AllstarrAlbumTwins?
         do {
@@ -927,7 +931,13 @@ private final class AlbumModel {
         }
         guard generation == request, cacheItemID == id, !Task.isCancelled else { return }
         Self.knownTwins[key] = found
-        if twins != found { withAnimation(SongbirdMotion.large) { twins = found } }
+        if twins != found {
+            withAnimation(UIAccessibility.isReduceMotionEnabled ? nil : SongbirdMotion.large) { twins = found }
+        }
+    }
+
+    private static func twinsKey(id: String, accountID: UUID?) -> String {
+        "\(accountID?.uuidString ?? "-"):\(id)"
     }
 
     func load(
@@ -944,6 +954,12 @@ private final class AlbumModel {
         cacheAccountID = accountID
         cacheItemID = id
         isSavingFavorite = false
+        // Before the songs, so an album seen before opens with all of them rather than the library's few first.
+        if twins == nil, Self.supports(.albumTwins, connection: connection, capabilities: capabilities),
+            !OfflinePages.isOffline(accountID: accountID)
+        {
+            twins = Self.knownTwins[Self.twinsKey(id: id, accountID: accountID)]
+        }
         let usesPrefetched = detail == nil
         if detail == nil, let accountID, let connection = connection?.jellyfin {
             detail = ExternalAlbumPrefetcher.shared.cached(.init(id: id, accountID: accountID, connection: connection))
@@ -954,6 +970,7 @@ private final class AlbumModel {
             if generation == request {
                 isLoading = false
                 isRefreshingHeader = false
+                isStillWaiting = false
             }
         }
         if detail == nil {
@@ -1021,9 +1038,11 @@ private final class AlbumModel {
         // The artist's other albums sit at the bottom of the page and are a slower query, so the songs show
         // without waiting for them.
         let shelf = Task { try? await connection.musicLibrary.moreFromArtist(ofAlbum: id) }
+        let slow = Task { await noteStillWaiting(id: id, request: request) }
         defer {
             headerState.cancel()
             shelf.cancel()
+            slow.cancel()
         }
         #if DEBUG
         let requested = ContinuousClock.now
@@ -1032,9 +1051,7 @@ private final class AlbumModel {
             var loaded: AlbumDetail
             if let accountID, let jellyfin = connection.jellyfin {
                 loaded = try await ExternalAlbumPrefetcher.shared.load(
-                    .init(id: id, accountID: accountID, connection: jellyfin), usesCache: usesPrefetched,
-                    timeout: id.hasPrefix("ext-") ? .seconds(15) : nil
-                )
+                    .init(id: id, accountID: accountID, connection: jellyfin), usesCache: usesPrefetched)
             } else {
                 loaded = try await connection.musicLibrary.album(id: id, includesMoreFromArtist: false)
             }
@@ -1068,6 +1085,15 @@ private final class AlbumModel {
             return
         }
         await headerState.value
+    }
+
+    /// After 15 seconds with nothing to show, says the page is still waiting. The request carries on.
+    private func noteStillWaiting(id: String, request: UUID) async {
+        try? await Task.sleep(for: .seconds(15))
+        guard !Task.isCancelled, generation == request, detail == nil, isLoading, !isStillWaiting else { return }
+        isStillWaiting = true
+        UIAccessibility.post(
+            notification: .announcement, argument: DetailServicesRow.stillWaiting(itemID: id, kind: .album))
     }
 
     /// Loads "Featured on" and "You may also like" once the album is showing, so they never hold up its songs.
@@ -1132,7 +1158,11 @@ private final class AlbumModel {
     private func showFeatured(appearances: [AllstarrAppearance]?, playlists: [PlaylistAppearance]?) {
         if let playlists, let appearances {
             let featured = AlbumFeature.merged(appearances, playlists: playlists)
-            if featuredOn != featured { withAnimation(SongbirdMotion.large) { featuredOn = featured } }
+            if featuredOn != featured {
+                withAnimation(UIAccessibility.isReduceMotionEnabled ? nil : SongbirdMotion.large) {
+                    featuredOn = featured
+                }
+            }
         } else if featuredOn == nil {
             featuredOn = AlbumFeature.merged(appearances ?? [], playlists: playlists ?? [])
         }

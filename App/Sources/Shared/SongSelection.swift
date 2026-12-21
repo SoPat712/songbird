@@ -17,6 +17,7 @@ extension View {
 private struct SongSelectionHost: ViewModifier {
     let selection: SongSelection
     let songs: [LibraryTrack]
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     func body(content: Content) -> some View {
         content
@@ -24,10 +25,10 @@ private struct SongSelectionHost: ViewModifier {
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 if selection.isSelecting {
                     SongSelectionBar(selection: selection)
-                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                        .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
                 }
             }
-            .animation(SongbirdMotion.quick, value: selection.isSelecting)
+            .animation(reduceMotion ? nil : SongbirdMotion.quick, value: selection.isSelecting)
             .onAppear { selection.pageSongs = songs }
             .onChange(of: songs.map(\.id)) { selection.pageSongs = songs }
             // Picks belong to one visit of the page.
@@ -47,6 +48,7 @@ struct SelectableSongRow<Content: View>: View {
     let content: Content
     let song: LibraryTrack
     let selection: SongSelection
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @ScaledMetric(relativeTo: .title3) private var circleWidth = 24
     private let spacing: CGFloat = 12
 
@@ -56,7 +58,7 @@ struct SelectableSongRow<Content: View>: View {
             Image(systemName: isPicked ? "checkmark.circle.fill" : "circle")
                 .font(.title3)
                 .foregroundStyle(isPicked ? SongbirdColor.accent : Color.secondary)
-                .contentTransition(.symbolEffect(.replace))
+                .contentTransition(reduceMotion ? .identity : .symbolEffect(.replace))
                 .frame(width: circleWidth)
                 .accessibilityHidden(true)
             content
@@ -78,6 +80,7 @@ private struct SongSelectionBar: View {
     @Environment(PlayerController.self) private var player
     @Environment(AccountManager.self) private var accounts
     @Environment(ItemFactsStore.self) private var factsStore: ItemFactsStore?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var addsToPlaylist: [LibraryTrack]?
     @State private var showsFavoriteError = false
     @State private var confirmation: AttributedString?
@@ -103,8 +106,9 @@ private struct SongSelectionBar: View {
             .tint(SongbirdColor.accent)
             HStack(spacing: 6) {
                 action(String(localized: "Play"), systemImage: "play.fill", songs: songs) { songs in
+                    guard let tracks = playable(songs) else { return }
                     player.play(
-                        songs.map(\.track), startingAt: 0,
+                        tracks, startingAt: 0,
                         context: QueueContext(kind: .songs, title: String(localized: "Selected songs")))
                     selection.end()
                 }
@@ -112,13 +116,16 @@ private struct SongSelectionBar: View {
                     String(localized: "Play Last"), systemImage: "text.line.last.and.arrowtriangle.forward",
                     songs: songs
                 ) { songs in
-                    player.playLast(songs.map(\.track))
-                    confirm(AttributedString(localized: "Added to your queue"))
+                    guard let tracks = playable(songs) else { return }
+                    player.playLast(tracks)
+                    confirm(AttributedString(localized: "Added to Queue"))
                 }
                 if accounts.musicFeatures.showsPlaylistEditing {
                     action(String(localized: "Playlist"), systemImage: "text.badge.plus", songs: songs) { songs in
                         addsToPlaylist = songs
                     }
+                    // A playlist is changed on the server, as in a song's menu.
+                    .disabled(OfflinePages.isOffline(accounts: accounts))
                 }
                 action(String(localized: "Favorite"), systemImage: "star", songs: songs) { songs in
                     favorite(songs)
@@ -139,7 +146,7 @@ private struct SongSelectionBar: View {
         .alert("Couldn't save favorites", isPresented: $showsFavoriteError) {
             Button("OK", role: .cancel) {}
         } message: {
-            Text("Some of the songs weren't saved. Please try again.")
+            Text("Some of the songs weren't saved. Try again.")
         }
         .task(id: confirmation) {
             guard confirmation != nil else { return }
@@ -172,8 +179,19 @@ private struct SongSelectionBar: View {
         .disabled(songs.isEmpty)
     }
 
+    /// The picked songs that can play: offline only those on this iPhone. Nil, saying so, when none can.
+    private func playable(_ songs: [LibraryTrack]) -> [PlayableTrack]? {
+        let tracks = songs.map(\.track)
+        guard OfflinePages.isOffline(accounts: accounts) else { return tracks }
+        if let here = OfflinePages.onPhone(tracks, startingAt: nil, accountID: accounts.currentAccountId) {
+            return here.tracks
+        }
+        confirm(AttributedString(localized: "Not on this iPhone"))
+        return nil
+    }
+
     private func confirm(_ words: AttributedString) {
-        withAnimation(SongbirdMotion.quick) { confirmation = words }
+        withAnimation(reduceMotion ? nil : SongbirdMotion.quick) { confirmation = words }
     }
 
     /// Every picked song becomes a favorite; ones that already are stay so. A server that can't be reached keeps the

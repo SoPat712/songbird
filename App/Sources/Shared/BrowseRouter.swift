@@ -28,10 +28,3 @@ final class BrowseRouter {
         if path.isEmpty { path.append(AnyHashable(value)) } else { path[path.count - 1] = AnyHashable(value) }
     }
 }
-
-/// Where a service's album page came from: the library album, its sources and its own number of songs.
-struct AlbumSourceOrigin {
-    let summary: AlbumSummary
-    let twins: AllstarrAlbumTwins
-    let librarySongCount: Int?
-}

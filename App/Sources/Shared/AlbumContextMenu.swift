@@ -31,7 +31,7 @@ private struct AlbumContextMenu: ViewModifier {
             .alert("Couldn't load album", isPresented: $showsError) {
                 Button("OK", role: .cancel) {}
             } message: {
-                Text("Please try again.")
+                Text("Try again.")
             }
             .alert("Album isn't downloaded", isPresented: $showsNotOnPhone) {
                 Button("OK", role: .cancel) {}
@@ -44,7 +44,7 @@ private struct AlbumContextMenu: ViewModifier {
             .alert("Couldn't update Favorites", isPresented: $showsFavoriteError) {
                 Button("OK", role: .cancel) {}
             } message: {
-                Text("Please try again.")
+                Text("Try again.")
             }
             .sheet(item: $playlistSongs) { AddToPlaylistSheet(songs: $0.songs) }
     }

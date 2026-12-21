@@ -134,10 +134,10 @@ struct PlayOnSheet: View {
                 Text(
                     isOffline
                         ? LocalizedStringKey(
-                            "You're offline. Cast devices stream straight from your server, so they work again once it answers."
+                            "You're offline. Cast needs your server."
                         )
                         : LocalizedStringKey(
-                            "Cast devices stream straight from your server, so they need to reach it (home network or a public HTTPS address)."
+                            "Cast devices must be able to reach your server."
                         )
                 )
                 .font(.footnote)
