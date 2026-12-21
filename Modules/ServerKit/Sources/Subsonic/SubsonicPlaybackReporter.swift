@@ -12,13 +12,15 @@ public actor SubsonicPlaybackReporter: MusicPlaybackReporting {
     private struct Session: Sendable {
         let songID: String
         let startedAt: Date
+        /// The server never heard of the start, which may be sent again. The play still dates from it.
+        var startWasLost = false
     }
 
     private let connection: SubsonicConnection
     private var sessions: [String: Session] = [:]
     private var finished: Set<String> = []
     private var finishedOrder: [String] = []
-    private var pending: Task<Void, Never>?
+    private var pending: Task<PlaybackReportDelivery, Never>?
 
     /// Creates a reporter sharing the connection's transport and extension discovery.
     public init(connection: SubsonicConnection) { self.connection = connection }
@@ -28,19 +30,7 @@ public actor SubsonicPlaybackReporter: MusicPlaybackReporting {
         track: PlayableTrack, playSessionId: String, positionSeconds: TimeInterval,
         isPaused: Bool, method: MusicPlaybackMethod
     ) async {
-        guard sessions[playSessionId] == nil, !finished.contains(playSessionId) else { return }
-        let session = Session(songID: track.id, startedAt: .now)
-        sessions[playSessionId] = session
-        enqueue { connection in
-            guard (try? await connection.loadCapabilities()) != nil else { return }
-            try? await connection.writingClient.scrobble(id: track.id, submission: false)
-            if SubsonicConnection.supports("playbackReport", in: connection.serverCapabilities) {
-                try? await connection.writingClient.reportPlayback(
-                    mediaId: track.id, positionMs: Self.milliseconds(positionSeconds),
-                    state: isPaused ? .paused : .playing, ignoreScrobble: true
-                )
-            }
-        }
+        _ = enqueue(.started(positionSeconds: positionSeconds, isPaused: isPaused), track, playSessionId)
     }
 
     /// Enqueues position and pause state when the server offers playback reports.
@@ -48,34 +38,12 @@ public actor SubsonicPlaybackReporter: MusicPlaybackReporting {
         track: PlayableTrack, playSessionId: String, positionSeconds: TimeInterval,
         isPaused: Bool, method: MusicPlaybackMethod
     ) async {
-        guard sessions[playSessionId]?.songID == track.id else { return }
-        enqueue { connection in
-            guard (try? await connection.loadCapabilities()) != nil else { return }
-            guard SubsonicConnection.supports("playbackReport", in: connection.serverCapabilities) else { return }
-            try? await connection.writingClient.reportPlayback(
-                mediaId: track.id, positionMs: Self.milliseconds(positionSeconds),
-                state: isPaused ? .paused : .playing, ignoreScrobble: true
-            )
-        }
+        _ = enqueue(.progress(positionSeconds: positionSeconds, isPaused: isPaused), track, playSessionId)
     }
 
     /// Enqueues a final playback state and one completed scrobble, suppressing duplicate stops.
     public func stopped(track: PlayableTrack, playSessionId: String, positionSeconds: TimeInterval) async {
-        guard let session = sessions[playSessionId], session.songID == track.id else { return }
-        sessions[playSessionId] = nil
-        finish(playSessionId)
-        enqueue { connection in
-            guard (try? await connection.loadCapabilities()) != nil else { return }
-            if SubsonicConnection.supports("playbackReport", in: connection.serverCapabilities) {
-                try? await connection.writingClient.reportPlayback(
-                    mediaId: track.id, positionMs: Self.milliseconds(positionSeconds), state: .stopped,
-                    ignoreScrobble: true
-                )
-            }
-            if Self.counts(positionSeconds, of: track.duration) {
-                try? await connection.writingClient.scrobble(id: track.id, time: session.startedAt, submission: true)
-            }
-        }
+        _ = enqueue(.stopped(positionSeconds: positionSeconds), track, playSessionId)
     }
 
     /// A play heard offline and delivered later: one scrobble dated when it was heard. Without the date the server
@@ -84,18 +52,78 @@ public actor SubsonicPlaybackReporter: MusicPlaybackReporting {
     public func heardEarlier(
         track: PlayableTrack, playSessionId: String, positionSeconds: TimeInterval, startedAt: Date
     ) async {
-        // A session that began while online closes as any other; its start was already dated then.
-        if sessions[playSessionId] != nil {
-            await stopped(track: track, playSessionId: playSessionId, positionSeconds: positionSeconds)
-            return
+        _ = enqueue(.heardEarlier(positionSeconds: positionSeconds, startedAt: startedAt), track, playSessionId)
+    }
+
+    /// Sends a report after those before it and says what became of it, for a caller that keeps plays until the
+    /// server has them. After `.notSent` the same report can be delivered again.
+    public func deliver(
+        _ event: PlaybackReportEvent, track: PlayableTrack, playSessionId: String
+    ) async -> PlaybackReportDelivery {
+        guard let report = enqueue(event, track, playSessionId) else { return .sent }
+        let delivery = await report.task.value
+        guard delivery == .notSent else { return delivery }
+        switch event {
+        case .started: sessions[playSessionId]?.startWasLost = true
+        case .progress: break
+        case .stopped, .heardEarlier:
+            sessions[playSessionId] = report.previousSession
+            finished.remove(playSessionId)
+            finishedOrder.removeAll { $0 == playSessionId }
         }
-        guard !finished.contains(playSessionId) else { return }
-        finish(playSessionId)
-        guard Self.counts(positionSeconds, of: track.duration) else { return }
-        enqueue { connection in
-            guard (try? await connection.loadCapabilities()) != nil else { return }
-            try? await connection.writingClient.scrobble(id: track.id, time: startedAt, submission: true)
+        return delivery
+    }
+
+    private struct Report {
+        let task: Task<PlaybackReportDelivery, Never>
+        /// What was known of the session before this report, to go back to when a stop wasn't sent.
+        let previousSession: Session?
+    }
+
+    /// Nil when the report has nothing to say to the server: a repeated start or stop, or a session it doesn't know.
+    private func enqueue(_ event: PlaybackReportEvent, _ track: PlayableTrack, _ playSessionId: String) -> Report? {
+        let session = sessions[playSessionId]
+        let task: Task<PlaybackReportDelivery, Never>
+        switch event {
+        case .started(let position, let isPaused):
+            guard !finished.contains(playSessionId), session?.startWasLost ?? true else { return nil }
+            sessions[playSessionId] = Session(songID: track.id, startedAt: session?.startedAt ?? .now)
+            task = enqueue { sender in
+                try await sender.writingClient.scrobble(id: track.id, submission: false)
+                await Self.reportState(isPaused ? .paused : .playing, of: track.id, at: position, to: sender)
+            }
+        case .progress(let position, let isPaused):
+            guard session?.songID == track.id else { return nil }
+            task = enqueue { await Self.reportState(isPaused ? .paused : .playing, of: track.id, at: position, to: $0) }
+        case .stopped(let position):
+            guard let session, session.songID == track.id else { return nil }
+            sessions[playSessionId] = nil
+            finish(playSessionId)
+            task = enqueue { sender in
+                await Self.reportState(.stopped, of: track.id, at: position, to: sender)
+                guard Self.counts(position, of: track.duration) else { return }
+                try await sender.writingClient.scrobble(id: track.id, time: session.startedAt, submission: true)
+            }
+        case .heardEarlier(let position, let startedAt):
+            // A session that began while online closes as any other; its start was already dated then.
+            if session != nil { return enqueue(.stopped(positionSeconds: position), track, playSessionId) }
+            guard !finished.contains(playSessionId) else { return nil }
+            finish(playSessionId)
+            guard Self.counts(position, of: track.duration) else { return nil }
+            task = enqueue { try await $0.writingClient.scrobble(id: track.id, time: startedAt, submission: true) }
         }
+        return Report(task: task, previousSession: session)
+    }
+
+    /// The rich playback state, which only says what is playing now: losing one costs nothing, so it never decides
+    /// whether a report was sent.
+    private static func reportState(
+        _ state: SwiftSonicClient.PlaybackReportState, of songID: String, at position: TimeInterval,
+        to connection: SubsonicConnection
+    ) async {
+        guard SubsonicConnection.supports("playbackReport", in: connection.serverCapabilities) else { return }
+        try? await connection.writingClient.reportPlayback(
+            mediaId: songID, positionMs: milliseconds(position), state: state, ignoreScrobble: true)
     }
 
     /// Whether a play that stopped at `position` counts: half the song or four minutes, whichever is less. A song
@@ -106,7 +134,7 @@ public actor SubsonicPlaybackReporter: MusicPlaybackReporting {
         return position >= needed
     }
 
-    func waitForPendingReports() async { await pending?.value }
+    func waitForPendingReports() async { _ = await pending?.value }
 
     private func finish(_ playSessionId: String) {
         finished.insert(playSessionId)
@@ -114,13 +142,28 @@ public actor SubsonicPlaybackReporter: MusicPlaybackReporting {
         if finishedOrder.count > 2_048 { finished.remove(finishedOrder.removeFirst()) }
     }
 
-    private func enqueue(_ operation: @escaping @Sendable (SubsonicConnection) async -> Void) {
+    private func enqueue(
+        _ operation: @escaping @Sendable (SubsonicConnection) async throws -> Void
+    ) -> Task<PlaybackReportDelivery, Never> {
         let previous = pending
         let connection = connection
-        pending = Task.detached(priority: .utility) {
-            await previous?.value
-            await operation(connection)
+        let task = Task.detached(priority: .utility) { () -> PlaybackReportDelivery in
+            _ = await previous?.value
+            do {
+                try await connection.loadCapabilities()
+            } catch {
+                // Nothing of the report itself went out.
+                return .notSent
+            }
+            do {
+                try await operation(connection)
+                return .sent
+            } catch {
+                return PlaybackReportDelivery(failure: error)
+            }
         }
+        pending = task
+        return task
     }
 
     private static func milliseconds(_ seconds: TimeInterval) -> Int {
