@@ -10,6 +10,8 @@ struct AlbumVersionsMenu<Label: View>: View {
     let twins: AllstarrAlbumTwins
     /// How many songs the page shows now, for the checked library entry.
     var shownSongCount: Int? = nil
+    /// On an allstarr server: allstarr's whole album, checked by default, and the media server's own songs.
+    var libraryChoice: AlbumLibraryChoice? = nil
     let open: @MainActor (AllstarrAlbumTwins.Twin) -> Void
     @ViewBuilder let label: () -> Label
     @Environment(AccountManager.self) private var accounts: AccountManager?
@@ -30,10 +32,41 @@ struct AlbumVersionsMenu<Label: View>: View {
     var body: some View {
         Menu {
             Section {
-                Button {
-                } label: {
-                    SwiftUI.Label(libraryName, systemImage: "checkmark")
-                    if let shownSongCount { Text(songs(shownSongCount)) }
+                if let libraryChoice, accounts?.currentMusicConnection?.isAllstarr == true {
+                    let librarySongs = libraryChoice.librarySongCount ?? shownSongCount ?? 0
+                    Button {
+                        libraryChoice.select(false)
+                    } label: {
+                        if libraryChoice.showsLibraryOnly {
+                            Text(verbatim: "allstarr")
+                        } else {
+                            SwiftUI.Label {
+                                Text(verbatim: "allstarr")
+                            } icon: {
+                                Image(systemName: "checkmark")
+                            }
+                        }
+                        Text(songs(librarySongs + twins.missingSongs.count))
+                    }
+                    // The media server's own songs, when allstarr's album has more of them.
+                    if !twins.missingSongs.isEmpty {
+                        Button {
+                            libraryChoice.select(true)
+                        } label: {
+                            if libraryChoice.showsLibraryOnly {
+                                SwiftUI.Label(libraryName, systemImage: "checkmark")
+                            } else {
+                                Text(libraryName)
+                            }
+                            Text(songs(librarySongs))
+                        }
+                    }
+                } else {
+                    Button {
+                    } label: {
+                        SwiftUI.Label(libraryName, systemImage: "checkmark")
+                        if let shownSongCount { Text(songs(shownSongCount)) }
+                    }
                 }
                 if let proven, proven.pageID != nil {
                     Button {
@@ -78,5 +111,30 @@ struct AlbumVersionsMenu<Label: View>: View {
             parts.append(String(AttributedString(localized: "^[\(count) song](inflect: true)").characters))
         }
         return parts.joined(separator: " · ")
+    }
+}
+
+/// Which of the album's two lists the page shows on an allstarr server: allstarr's whole album, or only the
+/// media server's songs.
+struct AlbumLibraryChoice {
+    var showsLibraryOnly: Bool
+    var librarySongCount: Int?
+    var select: @MainActor (Bool) -> Void
+}
+
+/// One source's mark and name on the album's source line, as the services line draws each of its sources.
+struct AlbumSourceLabel: View {
+    let provider: AllstarrProvider
+    var iconStyle: SongProviderIcon.Style = .neutral
+
+    var body: some View {
+        HStack(spacing: 5) {
+            SongProviderIcon(provider: provider, size: 20, style: iconStyle)
+            Text(provider.name).lineLimit(1)
+        }
+        .font(.caption)
+        .padding(.top, 8)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(String(localized: "Source: \(provider.name)"))
     }
 }

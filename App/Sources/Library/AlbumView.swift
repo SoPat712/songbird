@@ -162,7 +162,10 @@ struct AlbumView: View {
                     }
                     router.replaceTop(with: replacement)
                 }
-            }
+            },
+            libraryChoice: AlbumLibraryChoice(
+                showsLibraryOnly: model.showsLibraryOnly, librarySongCount: model.detail?.tracks.count,
+                select: { model.showsLibraryOnly = $0 })
         )
         .songSelectionHost(selection, songs: shown?.tracks ?? [])
         .reloadsWhenShownAgain {
@@ -273,6 +276,7 @@ struct AlbumContent: View {
     /// The service albums a library album is or could be, for the versions row under the header.
     var twins: AllstarrAlbumTwins? = nil
     var openTwin: @MainActor (AllstarrAlbumTwins.Twin) -> Void = { _ in }
+    var libraryChoice: AlbumLibraryChoice? = nil
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.locale) private var locale
@@ -302,7 +306,8 @@ struct AlbumContent: View {
                     showArtist: showArtist,
                     toggleFavorite: toggleFavorite,
                     twins: detail == nil ? nil : twins,
-                    openTwin: openTwin
+                    openTwin: openTwin,
+                    libraryChoice: libraryChoice
                 )
                 .onGeometryChange(for: CGFloat.self) { geometry in
                     geometry.size.height
@@ -571,7 +576,9 @@ private struct AlbumHeader: View {
     let toggleFavorite: @MainActor () -> Void
     var twins: AllstarrAlbumTwins? = nil
     var openTwin: @MainActor (AllstarrAlbumTwins.Twin) -> Void = { _ in }
+    var libraryChoice: AlbumLibraryChoice? = nil
     @Environment(ItemFactsStore.self) private var factsStore: ItemFactsStore?
+    @Environment(AccountManager.self) private var accounts: AccountManager?
     @Environment(\.self) private var environment
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.isPhoneLandscape) private var isPhoneLandscape
@@ -681,9 +688,11 @@ private struct AlbumHeader: View {
             }
             // Where the album is, and when the listener's services have other versions of it, a menu of them.
             if let twins, AlbumVersionsMenu<EmptyView>.offersChoices(twins) {
-                AlbumVersionsMenu(twins: twins, shownSongCount: detail?.tracks.count, open: openTwin) {
+                AlbumVersionsMenu(
+                    twins: twins, shownSongCount: detail?.tracks.count, libraryChoice: libraryChoice, open: openTwin
+                ) {
                     HStack(alignment: .bottom, spacing: 6) {
-                        DetailServicesRow(itemID: summary.id, kind: .album, iconStyle: .nowPlaying(tint: background))
+                        sourceLine
                         Image(systemName: "chevron.up.chevron.down")
                             .font(.caption)
                             .imageScale(.small)
@@ -697,7 +706,7 @@ private struct AlbumHeader: View {
                 // release's does: opened from the menu, it waited on the service from the tap.
                 .prefetchExternalAlbum(id: twins.serviceAlbum?.pageID)
             } else {
-                DetailServicesRow(itemID: summary.id, kind: .album, iconStyle: .nowPlaying(tint: background))
+                sourceLine
                     .foregroundStyle(secondaryText)
             }
         }
@@ -706,6 +715,24 @@ private struct AlbumHeader: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         // The title block settles upward as the album's details arrive beneath it.
         .animation(reduceMotion ? nil : SongbirdMotion.large, value: detail == nil)
+    }
+
+    /// On an allstarr server a library album is allstarr's: it matches the album across the library and the
+    /// listener's services and fills in what the library lacks, so naming the media server undersold it. Showing
+    /// only the library's songs names the media server again; a service's own album names its service.
+    private var showsAllstarrSource: Bool {
+        accounts?.currentMusicConnection?.isAllstarr == true && !summary.id.hasPrefix("ext-")
+            && !summary.id.hasPrefix("alb_") && libraryChoice?.showsLibraryOnly != true
+    }
+
+    @ViewBuilder private var sourceLine: some View {
+        if showsAllstarrSource {
+            AlbumSourceLabel(
+                provider: DetailServicesRow.serviceProvider(id: "allstarr", name: "allstarr"),
+                iconStyle: .nowPlaying(tint: background))
+        } else {
+            DetailServicesRow(itemID: summary.id, kind: .album, iconStyle: .nowPlaying(tint: background))
+        }
     }
 
     private var actions: some View {
@@ -791,6 +818,8 @@ private final class AlbumModel {
     private(set) var openingMixID: String?
     /// The service albums this library album is or could be (allstarr), nil until known or where nothing is.
     private(set) var twins: AllstarrAlbumTwins?
+    /// The listener picked the media server's own songs over allstarr's whole album in the source menu.
+    var showsLibraryOnly = false
     /// The last twins per album and account, so coming back to an album shows its full song list at once.
     private static var knownTwins: [String: AllstarrAlbumTwins] = [:]
     private var cacheAccountID: UUID?
@@ -835,13 +864,16 @@ private final class AlbumModel {
         openingMixID = nil
         mixRequest = nil
         twins = nil
+        showsLibraryOnly = false
     }
 
     /// The album as the page lists it: with a proven service album, its songs the library lacks join the library's
     /// own in album order, so a library album of two songs plays as the whole album. Rows keep the library's songs
     /// first where two share a place.
     var shownDetail: AlbumDetail? {
-        guard var detail, let twins, twins.serviceAlbum != nil, !twins.missingSongs.isEmpty else { return detail }
+        guard var detail, !showsLibraryOnly, let twins, twins.serviceAlbum != nil, !twins.missingSongs.isEmpty else {
+            return detail
+        }
         let own = Set(detail.tracks.map(\.id))
         let missing = twins.missingSongs.filter { !own.contains($0.id) }
         guard !missing.isEmpty else { return detail }
