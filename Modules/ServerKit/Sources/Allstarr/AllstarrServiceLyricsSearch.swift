@@ -206,6 +206,10 @@ extension ServiceLyricSearch {
     }
 
     private struct Response: Decodable {
+        /// The cover a lyrics service found for a hit.
+        struct Artwork: Decodable { let url: String? }
+        enum ArtworkKey: String, CodingKey { case artwork }
+
         struct Hit: Decodable {
             struct Line: Decodable { let text: String }
             struct Highlight: Decodable {
@@ -222,11 +226,7 @@ extension ServiceLyricSearch {
             let matchState: String?
             let artwork: Artwork?
 
-            struct Artwork: Decodable { let url: String? }
-
-            enum CodingKeys: String, CodingKey {
-                case title, artist, line, highlights, provider, track, matchState, artwork
-            }
+            enum CodingKeys: String, CodingKey { case title, artist, line, highlights, provider, track, matchState }
 
             init(from decoder: Decoder) throws {
                 let container = try decoder.container(keyedBy: CodingKeys.self)
@@ -239,7 +239,8 @@ extension ServiceLyricSearch {
                 // title and artist, instead of losing every other hit with it.
                 track = try? container.decodeIfPresent(BatchTrack.self, forKey: .track)
                 matchState = try? container.decodeIfPresent(String.self, forKey: .matchState)
-                artwork = try? container.decodeIfPresent(Artwork.self, forKey: .artwork)
+                artwork = try? decoder.container(keyedBy: ArtworkKey.self).decodeIfPresent(
+                    Artwork.self, forKey: .artwork)
             }
         }
 

@@ -68,11 +68,12 @@ struct AllstarrNowPlayingBatchTests {
     @Test func autoplayLeavesOutASongItCannotReadAndKeepsTheRest() async throws {
         let server = ServerTestSession { request in
             let fixture =
-                try JSONSerialization.jsonObject(with: Data(trackBody(itemId: "seed", malformedLyrics: false).utf8))
-                as! [String: Any]
-            let views = fixture["views"] as! [String: Any]
-            var page = views["autoplay"] as! [String: Any]
-            let tracks = page["tracks"] as! [[String: Any]]
+                try #require(
+                    JSONSerialization.jsonObject(with: Data(trackBody(itemId: "seed", malformedLyrics: false).utf8))
+                        as? [String: Any])
+            let views = try #require(fixture["views"] as? [String: Any])
+            var page = try #require(views["autoplay"] as? [String: Any])
+            let tracks = try #require(page["tracks"] as? [[String: Any]])
             var broken = tracks[0]
             broken["id"] = "trk-broken"
             broken["aliases"] = ["broken"]
