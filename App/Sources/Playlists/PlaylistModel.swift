@@ -195,6 +195,27 @@ final class PlaylistModel {
             total = cached.total
             updatedDate = cached.updatedDate
             await prepareRows(request: request, pageID: pageRequest, updateHeader: true)
+        } else if detail == nil, sort.showsEndFirst, let accountID,
+            let cached = await ResponseCache.shared.load(
+                PlaylistScreenSnapshot.self, accountID: accountID, key: Self.endCacheKey(id))
+        {
+            // Shown newest first, the top of the page is the end of the playlist: its kept copy shows at once.
+            let prepared = await Task.detached(priority: .userInitiated) {
+                (
+                    PlaylistDetail(snapshot: cached.detail),
+                    PlaylistEntryCollection(
+                        entries: cached.detail.entries.map { PlaylistDetail.Entry(snapshot: $0) },
+                        dateAddedByEntryID: cached.dates
+                    )
+                )
+            }.value
+            guard generation == request, !Task.isCancelled else { return }
+            detail = prepared.0
+            entries = prepared.1
+            nextStartIndex = cached.nextStartIndex
+            total = cached.total
+            updatedDate = cached.updatedDate
+            await prepareRows(request: request, pageID: pageRequest, updateHeader: true)
         }
         guard generation == request, !Task.isCancelled else { return }
         // Offline nothing is asked. A playlist that was downloaded whole shows every song it was
@@ -240,7 +261,26 @@ final class PlaylistModel {
             var offset = first.page.nextStartIndex
             var count = first.page.total
             // The first page gives the total, so the rest load a few at a time instead of one by one.
-            let pages = try await library.playlistEntryPages(id: id, from: offset, through: targetCount, total: count)
+            let (pagesFrom, pagesTotal) = (offset, count)
+            async let remaining = library.playlistEntryPages(
+                id: id, from: pagesFrom, through: targetCount, total: pagesTotal)
+            // Newest first, the songs at the top are the playlist's last: that page is asked for beside the rest
+            // and shown as soon as it comes, rather than after the whole playlist.
+            if sort.showsEndFirst, !reloadsInPlace, count > offset {
+                let endStart = max(offset, count - 200)
+                let end = try await library.playlistEntryPage(id: id, startIndex: endStart, limit: 200)
+                try Task.checkCancellation()
+                guard generation == request else { return }
+                entries = PlaylistEntryCollection(entries: end.entries, dateAddedByEntryID: end.dateAddedByEntryID)
+                var shown = first.detail
+                shown.entries = entries.entries
+                detail = shown
+                updatedDate = first.updatedDate
+                total = count
+                await prepareRows(request: request, pageID: pageRequest, updateHeader: true)
+                guard generation == request, !Task.isCancelled else { return }
+            }
+            let pages = try await remaining
             try Task.checkCancellation()
             guard generation == request else { return }
             if !pages.isEmpty {
@@ -572,5 +612,24 @@ final class PlaylistModel {
         guard generation == request, cacheAccountID == accountID, cacheItemID == detail.summary.id else { return }
         try? await ResponseCache.shared.save(
             snapshot, accountID: accountID, key: "playlist-screen:\(detail.summary.id)")
+        guard total > 200, nextStartIndex >= total else { return }
+        let end = await Task.detached(priority: .utility) {
+            var last = detail
+            last.entries = Array(last.entries.suffix(200))
+            let ids = Set(last.entries.map(\.id))
+            return PlaylistScreenSnapshot(
+                detail: last.snapshot, dates: dates.filter { ids.contains($0.key) }, updatedDate: date,
+                nextStartIndex: total, total: total
+            )
+        }.value
+        guard generation == request, cacheAccountID == accountID, cacheItemID == detail.summary.id else { return }
+        try? await ResponseCache.shared.save(end, accountID: accountID, key: Self.endCacheKey(detail.summary.id))
     }
+
+    private static func endCacheKey(_ id: String) -> String { "playlist-screen-end:\(id)" }
+}
+
+extension PlaylistSortPreference {
+    /// The playlist's own order, backwards: the page starts with its last songs.
+    fileprivate var showsEndFirst: Bool { option == .playlistOrder && isReversed }
 }
