@@ -78,14 +78,39 @@ extension JellyfinLibrary {
     }
 
     /// The playlists Add to Playlist offers: every one the server lists but those hidden on this device and
-    /// allstarr's read-only ones, which refuse new songs. The music library filter doesn't apply, so a playlist of
-    /// the listener's never goes missing from it.
+    /// the ones that refuse new songs: allstarr's read-only ones, and other people's the listener may only play. The
+    /// music library filter doesn't apply, so a playlist of the listener's never goes missing from it.
     public func playlistsForAdding() async throws -> [PlaylistSummary] {
         let hidden = connection.hiddenPlaylistIds
-        return try await playlistItems()
-            .filter { !Self.isReadOnlyPlaylist($0) }
+        let items = try await playlistItems().filter { !Self.isReadOnlyPlaylist($0) && !hidden.contains($0.id ?? "") }
+        // Only someone else's playlist says it can't be deleted, so the rights are asked for those alone.
+        let rights = await playlistEditRights(items.filter { $0.canDelete == false }.compactMap(\.id))
+        return
+            try items
+            .filter { item in
+                guard item.canDelete == false else { return true }
+                // One the server couldn't answer for stays: adding to it says what is wrong.
+                let known = item.id.flatMap { rights[$0] } ?? .unknown
+                return known == .editor || known == .unknown
+            }
             .map { try collectionPlaylistSummary(from: $0) }
-            .filter { !hidden.contains($0.id) }
+    }
+
+    /// Reads the listener's rights on several playlists, four at a time.
+    private func playlistEditRights(_ ids: [String]) async -> [String: PlaylistEditRights] {
+        await withTaskGroup(of: (String, PlaylistEditRights).self) { group in
+            var rights: [String: PlaylistEditRights] = [:]
+            var waiting = ids.makeIterator()
+            for _ in 0..<4 {
+                guard let id = waiting.next() else { break }
+                group.addTask { (id, await playlistEditRights(id)) }
+            }
+            while let (id, right) = await group.next() {
+                rights[id] = right
+                if let next = waiting.next() { group.addTask { (next, await playlistEditRights(next)) } }
+            }
+            return rights
+        }
     }
 
     /// Every playlist the server lists for the listener, newest first, with nothing filtered or hidden: what
@@ -256,6 +281,35 @@ extension JellyfinLibrary {
         }
     }
 
+    /// What the listener may do with a playlist's songs. Jellyfin answers its owner with edit rights, someone it is
+    /// shared with by what they were given, and anyone else with "not found".
+    func playlistEditRights(_ id: String) async -> PlaylistEditRights {
+        let response: Operations.GetPlaylistUser.Output
+        do {
+            response = try await client.getPlaylistUser(.init(path: .init(playlistId: id, userId: connection.userId)))
+        } catch {
+            switch Self.status(of: error) {
+            case 404: return .notListed
+            case 403: return .reader
+            default: return .unknown
+            }
+        }
+        switch response {
+        case .ok(let ok):
+            guard let canEdit = (try? ok.body.json)?.canEdit else { return .unknown }
+            return canEdit ? .editor : .reader
+        case .notFound: return .notListed
+        case .forbidden: return .reader
+        default: return .unknown
+        }
+    }
+
+    /// The songs of a playlist in order, copies included, or nil when the server doesn't say.
+    func playlistSongIds(_ id: String) async -> [String]? {
+        guard case .read(let definition) = await playlistDefinition(id) else { return nil }
+        return definition.itemIds
+    }
+
     private static func status(of error: any Error) -> Int? {
         (error as? ClientError)?.response?.status.code
     }
@@ -356,6 +410,16 @@ struct PlaylistCheck: Equatable, Sendable {
     var isShown: Bool { kind == .yours && keepsSongs }
 }
 
+/// What the server says the listener may do with a playlist's songs.
+enum PlaylistEditRights: Sendable {
+    case editor
+    case reader
+    /// The listener has no part in the playlist, or the server doesn't know it.
+    case notListed
+    /// The server couldn't be asked.
+    case unknown
+}
+
 /// The rules the filter applies to what the server says, apart from the requests.
 enum PlaylistFilterRules {
     enum Owner: Equatable, Sendable {
@@ -428,7 +492,7 @@ enum PlaylistFilterRules {
         return digits.count == 32 && (id.count == 32 || id.count == 36) && digits.allSatisfy(\.isHexDigit)
     }
 
-    private static func normalized(_ id: String) -> String {
+    static func normalized(_ id: String) -> String {
         id.lowercased().filter { $0 != "-" }
     }
 }

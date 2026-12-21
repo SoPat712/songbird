@@ -44,12 +44,14 @@ extension JellyfinLibrary {
     public func playlistPresentation(id: String, limit: Int = 200) async throws -> PlaylistPresentation {
         async let itemResponse = client.getItem(.init(path: .init(itemId: id), query: .init(userId: connection.userId)))
         async let firstPage = playlistEntryPage(id: id, startIndex: 0, limit: limit)
+        async let rights = playlistEditRights(id)
         let item = try await itemResponse.ok.body.json
         let page = try await firstPage
         var summary = try collectionPlaylistSummary(from: item)
         summary.songCount = max(summary.songCount, page.total)
+        let canEdit = Self.canEditPlaylist(item, rights: await rights)
         return PlaylistPresentation(
-            detail: PlaylistDetail(summary: summary, entries: page.entries, canEdit: Self.canEditPlaylist(item)),
+            detail: PlaylistDetail(summary: summary, entries: page.entries, canEdit: canEdit),
             page: page,
             updatedDate: item.dateLastMediaAdded ?? item.dateCreated
         )
@@ -71,9 +73,13 @@ extension JellyfinLibrary {
         let items = page.items ?? []
         var entries: [PlaylistDetail.Entry] = []
         var dates: [String: Date] = [:]
+        var copies = PlaylistCopies.Counter()
         for item in items {
-            guard let entryID = item.playlistItemId, !entryID.isEmpty else { throw PlaylistPageError.missingEntryID }
-            entries.append(PlaylistDetail.Entry(id: entryID, song: try collectionTrack(from: item)))
+            guard let serverID = item.playlistItemId, !serverID.isEmpty else { throw PlaylistPageError.missingEntryID }
+            let given = PlaylistDetail.Entry(id: serverID, song: try collectionTrack(from: item))
+            let entry = copies.numbered(given) ?? given
+            let entryID = entry.id
+            entries.append(entry)
             // When the song joined this playlist, where allstarr knows (a synced Spotify or ListenBrainz
             // playlist); otherwise the file's library date, as before.
             dates[entryID] = item.allstarrPlaylistAddedAt ?? item.dateCreated

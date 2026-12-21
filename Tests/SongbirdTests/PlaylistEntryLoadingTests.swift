@@ -59,7 +59,8 @@ struct PlaylistEntryLoadingTests {
         #expect(
             presentation.page.dateAddedByEntryID["entry"] == ISO8601DateFormatter().date(from: "2026-09-01T12:00:00Z"))
         let requests = await transport.requests
-        #expect(requests.count == 2)
+        #expect(requests.count == 3)
+        #expect(requests.filter { $0.operationID == "GetPlaylistUser" }.count == 1)
         #expect(requests.filter { $0.operationID == "GetItem" }.count == 1)
         #expect(requests.filter { $0.operationID == "GetPlaylistItems" }.count == 1)
     }
