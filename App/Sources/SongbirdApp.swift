@@ -126,6 +126,9 @@ private final class AppLaunchModel {
                 do {
                     let database = try await Task.detached { try AppDatabase.makeShared() }.value
                     let prepared = AppSession(database: database, model: await karaokeModel)
+                    // On screen before the server is asked: on a network that never answers that takes seconds, and
+                    // the screen can say so meanwhile. Siri and the Watch still wait for the accounts below.
+                    session = prepared
                     #if DEBUG
                     if !UITestSupport.requiresLaunchPreparation {
                         await prepared.accounts.load(waitForCapabilityRefresh: false)
@@ -133,7 +136,6 @@ private final class AppLaunchModel {
                     #else
                     await prepared.accounts.load(waitForCapabilityRefresh: false)
                     #endif
-                    session = prepared
                     return
                 } catch {
                     Self.logger.error(
@@ -312,6 +314,8 @@ struct RootView: View {
                     MainView(home: home, library: library, forYou: forYou, supportsForYou: launchSupportsForYou)
                         .transition(.opacity)
                 }
+            } else if accounts.isLoaded, accounts.currentAccount != nil {
+                ServerWaitNotice().id(accounts.currentAccountId)
             }
         }
         .task(id: launchRequest) { await prepareLaunch() }
@@ -394,6 +398,30 @@ struct RootView: View {
         withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.3)) {
             preparedAccountID = accounts.currentAccountId
             isPrepared = true
+        }
+    }
+}
+
+/// Says what a launch is waiting for once it takes longer than usual, instead of a screen that stays empty.
+private struct ServerWaitNotice: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var isShown = false
+
+    var body: some View {
+        VStack(spacing: SongbirdSpacing.l) {
+            if isShown {
+                LoadingDots().accessibilityHidden(true)
+                Text("Looking for your server…")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+            }
+        }
+        .padding(SongbirdSpacing.xxl)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .task {
+            do { try await Task.sleep(for: .seconds(1)) } catch { return }
+            withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.3)) { isShown = true }
         }
     }
 }

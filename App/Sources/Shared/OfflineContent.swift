@@ -275,7 +275,10 @@ struct OfflineBanner: View {
                 .buttonStyle(.plain)
                 .disabled(isRetrying)
                 .padding(.vertical, -6)
-                .accessibilityLabel(isRetrying ? "Checking server connection" : "Retry server connection")
+                // Starts with the words on the button, which is what Voice Control listens for.
+                .accessibilityLabel("Try Again")
+                .accessibilityValue(isRetrying ? Text("Checking") : Text(verbatim: ""))
+                .accessibilityHint("Looks for your server")
             } else if let turnOff {
                 Button(action: turnOff) {
                     Text("Turn Off")
@@ -283,7 +286,7 @@ struct OfflineBanner: View {
                 }
                 .buttonStyle(.plain)
                 .padding(.vertical, -6)
-                .accessibilityLabel("Turn off Offline mode")
+                .accessibilityLabel("Turn Off Offline Mode")
             }
         }
         .padding(.horizontal, 14)

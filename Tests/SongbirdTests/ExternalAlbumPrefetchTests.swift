@@ -216,6 +216,29 @@ struct ExternalAlbumPrefetchTests {
         #expect(fixture.loader.ids.count == 1)
     }
 
+    @Test(arguments: [true, false])
+    func aPageGetsItsAlbumOverTheNetworkThePhoneMovedTo(throughOffline: Bool) async throws {
+        let fixture = Fixture()
+        defer { fixture.loader.finishAll() }
+        let network = fixture.prefetcher
+        network.networkChanged(connected: true, expensive: false, constrained: false, interface: "en0")
+        let request = fixture.request("ext-album")
+        let page = Task { try await network.load(request, timeout: .seconds(15)) }
+        try await waitUntil { fixture.loader.ids.count == 1 }
+        // The same network reported again changes nothing.
+        network.networkChanged(connected: true, expensive: false, constrained: false, interface: "en0")
+        #expect(fixture.loader.ids.count == 1)
+        if throughOffline { network.networkChanged(connected: false, expensive: false, constrained: false) }
+        network.networkChanged(
+            connected: true, expensive: !throughOffline, constrained: false,
+            interface: throughOffline ? "en0" : "pdp_ip0")
+        try await waitUntil { fixture.loader.ids.count == 2 }
+        fixture.loader.finishAll()
+        let loaded = try await page.value
+        #expect(loaded.id == request.id)
+        #expect(network.cached(request)?.id == request.id)
+    }
+
     enum BlockedNetwork: Sendable {
         case expensive, constrained, offline
     }

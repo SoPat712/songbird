@@ -2,9 +2,11 @@ import DesignSystem
 import ServerKit
 import SongbirdModels
 import SwiftUI
+import UIKit
 
 struct QuickConnectView: View {
-    let server: ServerSummary
+    /// What was found at the address, so an allstarr server is saved as one from the start.
+    let detection: DetectedMusicServer
     var allowsInsecureHTTP = false
     /// The headers the server was found with, for one behind a protected address; sign-in sends and saves them.
     var customHeaders = CustomHeaders()
@@ -18,7 +20,13 @@ struct QuickConnectView: View {
     @Environment(\.isPhoneLandscape) private var isPhoneLandscape
     @State private var session: QuickConnectSession?
     @State private var errorMessage: String?
+    /// Off where asking again can't help: the server has Quick Connect turned off.
+    @State private var offersNewCode = true
+    /// Counts the codes asked for; each new one starts the wait again.
+    @State private var attempt = 0
     @ScaledMetric(relativeTo: .largeTitle) private var codeSize: CGFloat = 46
+
+    private var server: ServerSummary { detection.summary }
 
     private var code: String? {
         #if DEBUG
@@ -32,14 +40,16 @@ struct QuickConnectView: View {
             VStack(alignment: .leading, spacing: SongbirdSpacing.xl) {
                 VStack(alignment: .leading, spacing: SongbirdSpacing.s) {
                     Text("Quick Connect").font(.largeTitle.bold())
-                    Text("Approve Songbird from a device where you're already signed in. No password needed.")
+                    Text("Approve Songbird on a device that's already signed in.")
                         .foregroundStyle(.secondary)
                 }
 
                 VStack(spacing: SongbirdSpacing.s) {
-                    Text("YOUR CODE")
-                        .font(.footnote.weight(.semibold))
-                        .foregroundStyle(.secondary)
+                    if code != nil || errorMessage == nil {
+                        Text("YOUR CODE")
+                            .font(.footnote.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                    }
                     if let code {
                         ViewThatFits(in: .horizontal) {
                             Text(formatted(code))
@@ -66,12 +76,15 @@ struct QuickConnectView: View {
                         }
                     } else if errorMessage == nil {
                         LoadingDots().padding()
+                            .accessibilityLabel("Getting a code")
                     }
                     if let errorMessage {
                         Text(errorMessage)
                             .font(.subheadline)
                             .foregroundStyle(.red)
                             .multilineTextAlignment(.center)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .padding(.horizontal, SongbirdSpacing.l)
                     }
                 }
                 .frame(maxWidth: .infinity)
@@ -87,25 +100,25 @@ struct QuickConnectView: View {
                 }
 
                 if dynamicTypeSize.isAccessibilitySize || isPhoneLandscape {
-                    cancelButton
+                    buttons
                 }
             }
             .fixedSize(horizontal: false, vertical: true)
             .padding(.horizontal, SongbirdSpacing.xxl)
             .padding(.top, SongbirdSpacing.s)
             .padding(.bottom, SongbirdSpacing.l)
-            .phoneLandscapeReadingWidth()
+            .onboardingWidth()
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if !dynamicTypeSize.isAccessibilitySize && !isPhoneLandscape {
                 OnboardingBottomArea {
-                    cancelButton
+                    buttons
                         .padding(.horizontal, SongbirdSpacing.xxl)
                         .padding(.bottom, SongbirdSpacing.s)
                 }
             }
         }
-        .task {
+        .task(id: attempt) {
             #if DEBUG
             if UITestSupport.route?.isOnboarding == true { return }
             #endif
@@ -114,6 +127,21 @@ struct QuickConnectView: View {
         #if DEBUG
         .debugRouteLoaded("onboarding-quickconnect")
         #endif
+    }
+
+    private var buttons: some View {
+        VStack(spacing: SongbirdSpacing.m) {
+            if errorMessage != nil, offersNewCode {
+                Button {
+                    errorMessage = nil
+                    attempt += 1
+                } label: {
+                    Text("Get New Code").fixedSize(horizontal: false, vertical: true)
+                }
+                .buttonStyle(.songbirdPrimary)
+            }
+            cancelButton
+        }
     }
 
     private var cancelButton: some View {
@@ -131,34 +159,42 @@ struct QuickConnectView: View {
                 at: server.address, allowsInsecureHTTP: allowsInsecureHTTP, customHeaders: customHeaders
             )
             let started = try await authentication.startQuickConnect(at: server.address)
+            try Task.checkCancellation()
             session = started
             // Poll every 3 s for up to 10 minutes; leaving the screen cancels the task.
             for _ in 0..<200 {
                 try await Task.sleep(for: .seconds(3))
-                let isApproved: Bool
+                let result: SignInResult
                 do {
-                    isApproved = try await authentication.isQuickConnectApproved(
-                        at: server.address, secret: started.secret)
+                    guard
+                        try await authentication.isQuickConnectApproved(at: server.address, secret: started.secret)
+                    else { continue }
+                    result = try await authentication.finishQuickConnect(at: server.address, secret: started.secret)
                 } catch  where KeptLibraryWrites.isUnreachable(error) || error as? ServerError == .serverProblem {
                     // One missed answer, as when approving in another app on this phone; the code is still good.
                     continue
                 }
-                if isApproved {
-                    let result = try await authentication.finishQuickConnect(at: server.address, secret: started.secret)
-                    try await accounts.addAccount(
-                        server: server, result: result, allowsInsecureHTTP: allowsInsecureHTTP,
-                        customHeaders: customHeaders, trustedCertificates: trustedCertificates
-                    )
-                    onSignedIn()
-                    return
-                }
+                try await accounts.addAccount(
+                    server: detection, result: result, allowsInsecureHTTP: allowsInsecureHTTP,
+                    customHeaders: customHeaders, trustedCertificates: trustedCertificates
+                )
+                onSignedIn()
+                return
             }
-            errorMessage = ServerError.quickConnectExpired.localizedDescription
-        } catch is CancellationError {
-            return
+            fail(ServerError.quickConnectExpired)
         } catch {
-            errorMessage = (error as? ServerError)?.localizedDescription ?? error.localizedDescription
+            guard !Task.isCancelled else { return }
+            fail(error)
         }
+    }
+
+    /// A code that can't be used any more goes away with the reason in its place.
+    private func fail(_ error: any Error) {
+        let message = SignInFailure.message(for: error)
+        session = nil
+        offersNewCode = error as? ServerError != .quickConnectDisabled
+        errorMessage = message
+        UIAccessibility.post(notification: .announcement, argument: message)
     }
 
     private func formatted(_ code: String) -> String {

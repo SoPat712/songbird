@@ -33,7 +33,7 @@ struct OnboardingFlow: View {
             trustedCertificates: ServerTrustPins = ServerTrustPins()
         )
         case quickConnect(
-            ServerSummary, allowsInsecureHTTP: Bool = false, customHeaders: CustomHeaders = CustomHeaders(),
+            DetectedMusicServer, allowsInsecureHTTP: Bool = false, customHeaders: CustomHeaders = CustomHeaders(),
             trustedCertificates: ServerTrustPins = ServerTrustPins()
         )
     }
@@ -80,14 +80,14 @@ struct OnboardingFlow: View {
                         ) {
                             path.append(
                                 .quickConnect(
-                                    server.summary, allowsInsecureHTTP: allowsInsecureHTTP,
+                                    server, allowsInsecureHTTP: allowsInsecureHTTP,
                                     customHeaders: customHeaders,
                                     trustedCertificates: trustedCertificates
                                 ))
                         }
                     case .quickConnect(let server, let allowsInsecureHTTP, let customHeaders, let trustedCertificates):
                         QuickConnectView(
-                            server: server, allowsInsecureHTTP: allowsInsecureHTTP, customHeaders: customHeaders,
+                            detection: server, allowsInsecureHTTP: allowsInsecureHTTP, customHeaders: customHeaders,
                             trustedCertificates: trustedCertificates, onSignedIn: onFinished
                         )
                     }
@@ -144,7 +144,7 @@ extension OnboardingFlow {
             case "onboarding-server": [.allstarrIntro, .findServer]
             case "onboarding-signin": [.allstarrIntro, .findServer, .signIn(server)]
             case "onboarding-quickconnect":
-                [.allstarrIntro, .findServer, .signIn(server), .quickConnect(server.summary)]
+                [.allstarrIntro, .findServer, .signIn(server), .quickConnect(server)]
             default: []
             }
         _path = State(initialValue: steps)
@@ -270,13 +270,15 @@ private struct OnboardingPreviewAuth: ServerAuthenticating {
 
 #Preview("Quick Connect") {
     OnboardingPreview {
-        QuickConnectView(server: OnboardingSampleData.server, onSignedIn: {})
+        QuickConnectView(
+            detection: DetectedMusicServer(summary: OnboardingSampleData.server), onSignedIn: {})
     }
 }
 
 #Preview("Quick Connect · Accessibility") {
     OnboardingPreview {
-        QuickConnectView(server: OnboardingSampleData.server, onSignedIn: {})
+        QuickConnectView(
+            detection: DetectedMusicServer(summary: OnboardingSampleData.server), onSignedIn: {})
     }
     .dynamicTypeSize(.accessibility5)
 }

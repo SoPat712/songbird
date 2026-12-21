@@ -1,5 +1,6 @@
 import DesignSystem
 import SwiftUI
+import UIKit
 
 struct WelcomeView: View {
     let onContinue: () -> Void
@@ -27,6 +28,7 @@ struct WelcomeView: View {
                             )
                             .accessibilityHidden(true)
                         introduction
+                            .onboardingWidth()
                     }
                 }
             }
@@ -47,14 +49,25 @@ struct WelcomeView: View {
         #endif
     }
 
+    /// The app's own icon as iOS holds it, so a new icon shows here by itself.
+    private static let appIcon: UIImage? = {
+        let icons = Bundle.main.object(forInfoDictionaryKey: "CFBundleIcons") as? [String: Any]
+        let primary = icons?["CFBundlePrimaryIcon"] as? [String: Any]
+        let files = primary?["CFBundleIconFiles"] as? [String] ?? []
+        return (files + ["AppIcon"]).compactMap { UIImage(named: $0) }
+            .max { $0.size.width * $0.scale < $1.size.width * $1.scale }
+    }()
+
     private var introduction: some View {
         VStack(spacing: 0) {
-            // The app's own icon goes here once it exists.
-            RoundedRectangle(cornerRadius: SongbirdRadius.card)
-                .strokeBorder(style: StrokeStyle(lineWidth: 2, dash: [6]))
-                .foregroundStyle(.tertiary)
-                .frame(width: 76, height: 76)
-                .accessibilityHidden(true)
+            if let icon = Self.appIcon {
+                Image(uiImage: icon)
+                    .resizable()
+                    .interpolation(.high)
+                    .frame(width: 76, height: 76)
+                    .clipShape(.rect(cornerRadius: 17, style: .continuous))
+                    .accessibilityHidden(true)
+            }
 
             Text("Songbird")
                 .font(.system(size: titleSize, weight: .heavy))
@@ -67,8 +80,8 @@ struct WelcomeView: View {
 
             VStack(alignment: .leading, spacing: SongbirdSpacing.m) {
                 FeatureRow(
-                    symbol: "quote.bubble", text: String(localized: "Word-by-word lyrics for every song that has them"))
-                FeatureRow(symbol: "server.rack", text: String(localized: "Plays straight from your music server"))
+                    symbol: "quote.bubble", text: String(localized: "Word-by-word lyrics"))
+                FeatureRow(symbol: "server.rack", text: String(localized: "Streams from your own server"))
                 FeatureRow(symbol: "arrow.down.circle", text: String(localized: "Downloads for when you're offline"))
             }
             .padding(.top, 22)
@@ -136,7 +149,7 @@ struct AllstarrIntroView: View {
                 Text("Even better with allstarr")
                     .font(.largeTitle.bold())
                 Text(
-                    "Mixes, extra lyric sources, service icons and karaoke model downloads need an allstarr server. Songbird finds its features automatically."
+                    "allstarr adds mixes, more lyrics and karaoke to your server. Songbird finds it by itself."
                 )
                 .foregroundStyle(.secondary)
 
@@ -166,7 +179,7 @@ struct AllstarrIntroView: View {
             .padding(.horizontal, SongbirdSpacing.xxl)
             .padding(.top, SongbirdSpacing.xl)
             .padding(.bottom, SongbirdSpacing.l)
-            .phoneLandscapeReadingWidth()
+            .onboardingWidth()
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if !dynamicTypeSize.isAccessibilitySize && !isPhoneLandscape {
@@ -207,7 +220,7 @@ struct AllstarrIntroView: View {
             detail: String(localized: "Search and play from the streaming services you've connected."))
         IntroCard(
             symbol: "star.fill", title: String(localized: "Favorites keep a copy"),
-            detail: String(localized: "Songs you favorite are saved on your server, even if a service drops them."))
+            detail: String(localized: "Favorites from streaming services are saved on your server."))
         IntroCard(
             symbol: "wand.and.stars", title: String(localized: "Fix it yourself"),
             detail: String(localized: "Wrong song or wrong lyrics? Pick the right one in two taps."))

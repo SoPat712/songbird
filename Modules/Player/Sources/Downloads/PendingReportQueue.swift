@@ -22,6 +22,18 @@ extension PendingReportTransport {
     }
 }
 
+/// The server read a report and turned it down for good, as for a song it no longer has. Sending the next one still
+/// makes sense, unlike after a dropped line or a server in trouble.
+struct PlaybackReportRefusal: Error, Equatable {
+    let status: Int
+
+    /// Nil for an answer that may change by itself: signing in again, a protected address, a busy server.
+    init?(status: Int) {
+        guard (400..<500).contains(status), ![401, 403, 407, 408, 425, 429].contains(status) else { return nil }
+        self.status = status
+    }
+}
+
 /// A play heard earlier, as allstarr takes it (`POST /allstarr/v1/me/plays`).
 struct DatedPlay: Equatable, Sendable, Encodable {
     var trackId: String
@@ -196,7 +208,9 @@ struct URLSessionReportTransport: PendingReportTransport {
                 playMethod: stopped ? nil : report.method
             ))
         let (_, response) = try await connection.securityPolicy.data(for: request, session: session)
-        guard let response = response as? HTTPURLResponse, (200..<300).contains(response.statusCode) else {
+        guard let status = (response as? HTTPURLResponse)?.statusCode else { throw URLError(.badServerResponse) }
+        guard (200..<300).contains(status) else {
+            if let refusal = PlaybackReportRefusal(status: status) { throw refusal }
             throw URLError(.badServerResponse)
         }
     }
@@ -285,17 +299,35 @@ actor PendingReportQueue {
     private var flushing = false
     private var pendingGeneration: UInt64 = 0
 
-    private struct ProgressKey: Hashable {
+    private struct PlayKey: Hashable {
         let accountId: UUID
         let sessionId: String
         let itemId: String
+
+        init(_ report: PendingReportRecord) {
+            accountId = report.accountId
+            sessionId = report.sessionId
+            itemId = report.itemId
+        }
     }
+
+    private struct Refusals {
+        var count = 0
+        var retryAt = Date.distantPast
+    }
+
+    /// A play refused this many times is given up on.
+    private static let refusalLimit = 3
+    /// Plays the server turned down, which wait while the others go out.
+    private var refusals: [PlayKey: Refusals] = [:]
+    private let refusalWait: TimeInterval
 
     init(
         database: @escaping @Sendable () throws -> AppDatabase,
-        transport: any PendingReportTransport = URLSessionReportTransport()
+        transport: any PendingReportTransport = URLSessionReportTransport(), refusalWait: TimeInterval = 300
     ) {
         makeDatabase = database
+        self.refusalWait = refusalWait
         self.transport = transport
     }
 
@@ -366,14 +398,24 @@ actor PendingReportQueue {
                     // everything left after an upload: it took time, and a start sent late says where its song
                     // is by the clock (`EarlierPlays.split`), which must be the clock after the upload, not before.
                     if generation != pendingGeneration || !split.plays.isEmpty { continue }
-                    // What is left waits for its session to speak again or end.
-                    guard !pending.isEmpty else { return }
                 }
+                // What is left waits for its session to speak again or end, or for its next try after a refusal.
+                pending.removeAll(where: isWaitingAfterRefusal)
+                guard !pending.isEmpty else { return }
+                var dropped: Set<PlayKey> = []
                 for report in pending {
                     guard online else { return }
                     // An enqueue can supersede this snapshot while delivery is suspended.
                     if currentAccountId != accountId || generation != pendingGeneration { break }
-                    try await transport.send(report, musicConnection: connection)
+                    // Refused earlier in this pass.
+                    if isWaitingAfterRefusal(report) || dropped.contains(PlayKey(report)) { continue }
+                    do {
+                        try await transport.send(report, musicConnection: connection)
+                    } catch is PlaybackReportRefusal {
+                        if try dropsAfterRefusal(report, database: database) { dropped.insert(PlayKey(report)) }
+                        continue
+                    }
+                    refusals[PlayKey(report)] = nil
                     try database.deletePendingReport(id: report.id)
                     for id in standsFor[report.id] ?? [] { try database.deletePendingReport(id: id) }
                 }
@@ -381,6 +423,28 @@ actor PendingReportQueue {
         } catch {
             // Leave undelivered events durable for the next connection.
         }
+    }
+
+    private func isWaitingAfterRefusal(_ report: PendingReportRecord) -> Bool {
+        (refusals[PlayKey(report)]?.retryAt ?? .distantPast) > .now
+    }
+
+    /// Sets a refused play aside so it doesn't hold up the ones after it, and drops it once it has had its tries.
+    /// Returns whether it was dropped.
+    private func dropsAfterRefusal(_ report: PendingReportRecord, database: AppDatabase) throws -> Bool {
+        let key = PlayKey(report)
+        var refused = refusals[key] ?? Refusals()
+        refused.count += 1
+        guard refused.count >= Self.refusalLimit else {
+            refused.retryAt = .now.addingTimeInterval(refusalWait)
+            refusals[key] = refused
+            return false
+        }
+        for waiting in try database.pendingReports(accountId: report.accountId) where PlayKey(waiting) == key {
+            try database.deletePendingReport(id: waiting.id)
+        }
+        refusals[key] = nil
+        return true
     }
 
     /// Whether the account's server takes a play heard earlier as one dated play: allstarr with `datedPlays`, by
@@ -395,12 +459,11 @@ actor PendingReportQueue {
 
     private func coalescedReports(accountId: UUID, database: AppDatabase) throws -> [PendingReportRecord] {
         let pending = try database.pendingReports(accountId: accountId)
-        var latestProgress: Set<ProgressKey> = []
+        var latestProgress: Set<PlayKey> = []
         var retained: [PendingReportRecord] = []
         for report in pending.reversed() {
             if report.kind == "progress" {
-                let key = ProgressKey(accountId: report.accountId, sessionId: report.sessionId, itemId: report.itemId)
-                guard latestProgress.insert(key).inserted else {
+                guard latestProgress.insert(PlayKey(report)).inserted else {
                     try database.deletePendingReport(id: report.id)
                     continue
                 }
