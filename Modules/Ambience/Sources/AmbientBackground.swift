@@ -1,6 +1,7 @@
 import CoreGraphics
 import DesignSystem
 import Foundation
+import OSLog
 import SwiftUI
 
 /// The slowly moving, artwork-colored backdrop behind Now Playing.
@@ -352,7 +353,7 @@ public struct AmbientBackground: View {
             if let previewCover {
                 image = previewCover
             } else if let url = request.source.url {
-                image = try await ArtworkPipeline.shared.decodedImage(for: url, pixelSize: 128)
+                image = try await Self.cover(at: url)
             } else {
                 image = nil
             }
@@ -374,6 +375,35 @@ public struct AmbientBackground: View {
             present(AmbientScene(texture: nil, appearance: latestAppearance ?? appearance))
         }
     }
+
+    /// The cover, small, for the field. A failed load is tried again a few times while the song is on: one
+    /// failure on a weak line left the field a single flat color for the whole song, the palette's, which came
+    /// from an earlier load. A copy already decoded at another size, such as the palette's, does as well, since
+    /// the field samples the cover at 48 pixels.
+    private static func cover(at url: URL) async throws -> CGImage {
+        var delay = 1.0
+        for attempt in 1...Self.coverAttempts {
+            do {
+                return try await ArtworkPipeline.shared.decodedImage(for: url, pixelSize: 128)
+            } catch {
+                if let decoded = [600, 256, 1_200].lazy.compactMap({
+                    ArtworkPipeline.shared.cachedDecodedImage(for: url, pixelSize: $0)
+                }).first {
+                    return decoded
+                }
+                try Task.checkCancellation()
+                logger.notice(
+                    "cover failed attempt=\(attempt) error=\(String(describing: error), privacy: .public)")
+                if attempt == Self.coverAttempts { throw error }
+                try await Task.sleep(for: .seconds(delay))
+                delay *= 3
+            }
+        }
+        throw URLError(.cannotDecodeContentData)
+    }
+
+    private static let coverAttempts = 4
+    private static let logger = Logger(subsystem: "me.joshpatra.songbird", category: "artwork")
 
     private func present(_ scene: AmbientScene) {
         guard isVisible, scenePhase == .active, !reduceMotion, var composition = blend else {
