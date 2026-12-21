@@ -298,20 +298,23 @@ private struct DownloadsSettingsContent: View {
                 }
             }
 
-            // It asked nothing before 2026-11-30: one tap removed every download.
-            SettingsCard {
-                SettingsDestructiveRow(
-                    title: String(localized: "Remove All Downloads"),
-                    question: String(localized: "Remove all downloads?"),
-                    message: String(
-                        localized:
-                            "Every downloaded song leaves this device. Your library on the server stays as it is."),
-                    isDisabled: !hasDownloads, action: removeAll
-                )
+            // It asks first: one tap used to remove every download. With nothing downloaded there is nothing to
+            // remove, and a dimmed red button only read as broken.
+            if hasDownloads {
+                SettingsCard {
+                    SettingsDestructiveRow(
+                        title: String(localized: "Remove All Downloads"),
+                        question: String(localized: "Remove all downloads?"),
+                        message: String(
+                            localized:
+                                "Every downloaded song leaves this device. Your library on the server stays as it is."),
+                        isDisabled: false, action: removeAll
+                    )
+                }
+                .listRowInsets(EdgeInsets(top: 18, leading: 16, bottom: 20, trailing: 16))
+                .listRowSeparator(.hidden)
+                .listRowBackground(Color.clear)
             }
-            .listRowInsets(EdgeInsets(top: 18, leading: 16, bottom: 20, trailing: 16))
-            .listRowSeparator(.hidden)
-            .listRowBackground(Color.clear)
         }
         .listStyle(.plain)
         // Removed downloads leave the list, and new ones join it, instead of popping.
