@@ -80,6 +80,8 @@ struct InsecureAddressWarning: View {
 }
 
 struct InsecureSignInBanner: View {
+    /// Only a server that has Quick Connect may be told about it.
+    var offersQuickConnect = false
     @ScaledMetric(relativeTo: .subheadline) private var detailSize: CGFloat = 14
 
     var body: some View {
@@ -92,9 +94,17 @@ struct InsecureSignInBanner: View {
                 Text("Not secure")
                     .font(.subheadline.bold())
                     .foregroundStyle(InsecureConnectionStyle.red)
-                Text("Your password will be sent without encryption. Quick Connect signs you in without sending it.")
-                    .font(.system(size: detailSize))
-                    .foregroundStyle(.secondary)
+                Group {
+                    if offersQuickConnect {
+                        Text(
+                            "Your password will be sent without encryption. Quick Connect signs you in without sending it."
+                        )
+                    } else {
+                        Text("Your password will be sent without encryption.")
+                    }
+                }
+                .font(.system(size: detailSize))
+                .foregroundStyle(.secondary)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)

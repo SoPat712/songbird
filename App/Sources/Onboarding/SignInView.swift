@@ -41,7 +41,7 @@ struct SignInView: View {
                 Text("Sign In")
                     .font(isInsecure ? .system(size: titleSize, weight: .heavy) : .largeTitle.bold())
 
-                if isInsecure { InsecureSignInBanner() }
+                if isInsecure { InsecureSignInBanner(offersQuickConnect: quickConnectAvailable) }
 
                 if !users.isEmpty && !isInsecure {
                     VStack(alignment: .leading, spacing: SongbirdSpacing.m) {
@@ -75,6 +75,7 @@ struct SignInView: View {
                                     }
                                     .buttonStyle(.plain)
                                     .accessibilityLabel(user.name)
+                                    .accessibilityAddTraits(username == user.name ? .isSelected : [])
                                 }
                             }
                             .padding(6)
@@ -145,7 +146,7 @@ struct SignInView: View {
                         VStack { Divider() }
                     }
                     Button(action: onQuickConnect) {
-                        Label("Use Quick Connect", systemImage: "qrcode")
+                        Label("Use Quick Connect", systemImage: "number.square")
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     .buttonStyle(.songbirdTinted)
@@ -162,7 +163,7 @@ struct SignInView: View {
             .padding(.horizontal, SongbirdSpacing.xxl)
             .padding(.top, isInsecure ? 20 : SongbirdSpacing.s)
             .padding(.bottom, SongbirdSpacing.l)
-            .phoneLandscapeReadingWidth()
+            .onboardingWidth()
         }
         .scrollDismissesKeyboard(.interactively)
         .navigationTitle("Sign In")
@@ -175,9 +176,14 @@ struct SignInView: View {
             }
             #endif
             guard detection?.kind != .subsonic else { return }
-            if !isInsecure { users = (try? await authentication.publicUsers(at: server.address)) ?? [] }
-            quickConnectAvailable = (try? await authentication.isQuickConnectEnabled(at: server.address)) ?? false
+            // Side by side: a slow list of users must not hold Quick Connect back.
+            async let hasQuickConnect = offersQuickConnect()
+            async let listed = publicUsers()
+            quickConnectAvailable = await hasQuickConnect
+            users = await listed ?? users
         }
+        .onChange(of: username) { errorMessage = nil }
+        .onChange(of: password) { errorMessage = nil }
         .onDisappear {
             signInTask?.cancel()
             signInTask = nil
@@ -241,6 +247,26 @@ struct SignInView: View {
             at: server.address, allowsInsecureHTTP: allowsInsecureHTTP, customHeaders: customHeaders)
     }
 
+    /// The people the server lists for sign-in, or nil when it couldn't be asked. An unencrypted connection shows
+    /// none.
+    private func publicUsers() async -> [PublicUser]? {
+        guard !isInsecure else { return [] }
+        return try? await authentication.publicUsers(at: server.address)
+    }
+
+    /// Whether the server, plain Jellyfin or allstarr, has Quick Connect on. One missed answer is asked for again,
+    /// since without one the button never shows.
+    private func offersQuickConnect() async -> Bool {
+        for _ in 0..<2 {
+            do {
+                return try await authentication.isQuickConnectEnabled(at: server.address)
+            } catch {
+                guard KeptLibraryWrites.isUnreachable(error), !Task.isCancelled else { return false }
+            }
+        }
+        return false
+    }
+
     private func signIn() {
         guard !username.isEmpty, !isSigningIn else { return }
         let request = UUID()
@@ -287,15 +313,7 @@ struct SignInView: View {
                 onSignedIn()
             } catch {
                 guard !Task.isCancelled, signInRequest == request else { return }
-                if let transportError = error as? TransportSecurityError {
-                    reportError(transportError.localizedDescription)
-                } else {
-                    reportError(
-                        // Only the server can say the password is wrong; a dropped connection can't.
-                        (error as? ServerError
-                            ?? (KeptLibraryWrites.isUnreachable(error) ? .unreachable : .serverProblem))
-                            .localizedDescription)
-                }
+                reportError(SignInFailure.message(for: error, usesAPIKey: usesAPIKey))
             }
         }
     }
