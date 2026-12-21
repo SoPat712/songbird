@@ -537,9 +537,10 @@ struct NowPlayingView: View {
             if canHideControls { restartIdleTimer() } else { showControls() }
         }
         .modifier(KaraokeIdleTimerReset(controls: karaokeControls) { restartIdleTimer() })
-        // What the player did by itself (a song it couldn't play and skipped, a weaker line), as the pages under
-        // Now Playing say it: this cover hides their pill.
-        .additionNotice(nil, playback: player.playbackNotice)
+        // What the pages under Now Playing say in their pill, said here too, since this cover hides it: an add to
+        // the library ("Adding …", added, couldn't add) and what the player did by itself (a song it couldn't
+        // play and skipped, a weaker line). An add started from the player showed nothing until it was closed.
+        .additionNotice(factsStore?.additionUpdate, playback: player.playbackNotice)
         .onChange(of: player.playbackFailure) {
             guard voiceOverIsRunning, let failure = player.playbackFailure else { return }
             failureAnnouncements.receive(id: failure.id, message: failure.message)
