@@ -150,9 +150,12 @@ struct SettingsSegmentedPicker<Selection: Hashable, Choices: View>: View {
     var body: some View {
         Group {
             if dynamicTypeSize.isAccessibilitySize {
+                // Segments don't fit at accessibility sizes. An inline picker outside a list draws as a wheel in a
+                // tall empty box, so this is a menu naming the choice; the section's title says what it chooses.
                 Picker(title, selection: $selection) { choices }
-                    .pickerStyle(.inline)
+                    .pickerStyle(.menu)
                     .labelsHidden()
+                    .frame(maxWidth: .infinity, alignment: .leading)
             } else {
                 Picker(title, selection: $selection) { choices }
                     .pickerStyle(.segmented)
