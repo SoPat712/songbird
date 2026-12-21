@@ -123,13 +123,23 @@ public final class PlayerController {
     /// Passes the app's compiled model URLs to the local engine; the vocals-only model is optional.
     public func setKaraokeModel(at url: URL?, vocalsAt vocalsURL: URL? = nil, computeUnits: MLComputeUnits = .cpuAndGPU)
     {
+        karaokeModel = KaraokeModelFiles(url: url, vocalsURL: vocalsURL, computeUnits: computeUnits)
         audio.setKaraokeModel(at: url, vocalsAt: vocalsURL, computeUnits: computeUnits)
+    }
+
+    private struct KaraokeModelFiles {
+        let url: URL?
+        let vocalsURL: URL?
+        let computeUnits: MLComputeUnits
     }
 
     /// Warms the configured model without enabling karaoke or changing playback.
     public func warmUpKaraokeModel() { audio.warmUpKaraokeModel() }
     /// The app moved to or from the background (karaoke can't split there; it waits instead of failing).
-    public func setInBackground(_ inBackground: Bool) { audio.setInBackground(inBackground) }
+    public func setInBackground(_ inBackground: Bool) {
+        isInBackground = inBackground
+        audio.setInBackground(inBackground)
+    }
 
     /// One song failure, with a distinct identity even when consecutive messages match.
     public struct PlaybackFailure: Equatable, Sendable {
@@ -163,6 +173,9 @@ public final class PlayerController {
     }
 
     @ObservationIgnored private var audio: AudioPlayer
+    /// Kept for a new engine: iOS can restart its audio system, and everything built on the old one is gone.
+    @ObservationIgnored private var karaokeModel: KaraokeModelFiles?
+    @ObservationIgnored private var isInBackground = false
     /// The library songs' corrections seen lately; their middle is what a streamed song plays at until its own
     /// loudness is known.
     @ObservationIgnored private var loudnessStandIn = LoudnessStandIn.load()
@@ -2764,11 +2777,22 @@ public final class PlayerController {
                 audio.onError = nil
                 audio.onUnderrun = nil
                 audio.stop()
+                let replaced = audio
                 audio = AudioPlayer(resolver: streamResolver, settings: playbackSettings)
                 audio.unmeasuredStreamGain = loudnessStandIn.value
+                audio.measuresLevelsAhead = replaced.measuresLevelsAhead
+                audio.holdsNextSong = replaced.holdsNextSong
+                audio.setInBackground(isInBackground)
+                if let karaokeModel {
+                    audio.setKaraokeModel(
+                        at: karaokeModel.url, vocalsAt: karaokeModel.vocalsURL,
+                        computeUnits: karaokeModel.computeUnits)
+                }
+                audio.karaoke = replaced.karaoke
                 engineLoaded = false
                 bindEngine()
                 updateLevelMetering()
+                sleepTimerFadeDidChange()
                 if queue.current != nil { loadCurrent(at: seconds) }
             } else {
                 audio.seek(to: seconds)
