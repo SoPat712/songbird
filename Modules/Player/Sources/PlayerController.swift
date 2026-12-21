@@ -67,6 +67,9 @@ public final class PlayerController {
     public private(set) var lastError: String?
     /// The latest song failure, retained so browsing can present it even after playback advances.
     public private(set) var playbackFailure: PlaybackFailure?
+    /// The latest radio that couldn't start, with why. Music already playing goes on, and its next update clears
+    /// `lastError`, so that alone was gone before a listener could read it.
+    public private(set) var radioFailure: PlaybackFailure?
     /// Something the player did by itself that the listener should hear of, and that isn't a failure.
     public private(set) var playbackNotice: PlaybackNotice?
     /// The connection dropped, so the song is held where it stopped until it returns.
@@ -120,13 +123,23 @@ public final class PlayerController {
     /// Passes the app's compiled model URLs to the local engine; the vocals-only model is optional.
     public func setKaraokeModel(at url: URL?, vocalsAt vocalsURL: URL? = nil, computeUnits: MLComputeUnits = .cpuAndGPU)
     {
+        karaokeModel = KaraokeModelFiles(url: url, vocalsURL: vocalsURL, computeUnits: computeUnits)
         audio.setKaraokeModel(at: url, vocalsAt: vocalsURL, computeUnits: computeUnits)
+    }
+
+    private struct KaraokeModelFiles {
+        let url: URL?
+        let vocalsURL: URL?
+        let computeUnits: MLComputeUnits
     }
 
     /// Warms the configured model without enabling karaoke or changing playback.
     public func warmUpKaraokeModel() { audio.warmUpKaraokeModel() }
     /// The app moved to or from the background (karaoke can't split there; it waits instead of failing).
-    public func setInBackground(_ inBackground: Bool) { audio.setInBackground(inBackground) }
+    public func setInBackground(_ inBackground: Bool) {
+        isInBackground = inBackground
+        audio.setInBackground(inBackground)
+    }
 
     /// One song failure, with a distinct identity even when consecutive messages match.
     public struct PlaybackFailure: Equatable, Sendable {
@@ -160,6 +173,9 @@ public final class PlayerController {
     }
 
     @ObservationIgnored private var audio: AudioPlayer
+    /// Kept for a new engine: iOS can restart its audio system, and everything built on the old one is gone.
+    @ObservationIgnored private var karaokeModel: KaraokeModelFiles?
+    @ObservationIgnored private var isInBackground = false
     /// The library songs' corrections seen lately; their middle is what a streamed song plays at until its own
     /// loudness is known.
     @ObservationIgnored private var loudnessStandIn = LoudnessStandIn.load()
@@ -432,6 +448,8 @@ public final class PlayerController {
         releaseRemoteTarget()
         cancelAudioSystemRecovery()
         audio.pause()
+        // A sleep fade under way goes on over there; left as it was here, playback came back almost silent.
+        audio.setOutputVolume(1)
         crossfade = nil
         engineLoaded = false
         engineEntryId = nil
@@ -456,6 +474,7 @@ public final class PlayerController {
         }
         if let track = currentTrack { beginReporting(track: track, at: seconds) }
         reloadRemoteQueue()
+        sleepTimerFadeDidChange()
         if isPlaying { startProgressUpdates() }
         updateSystemControls()
     }
@@ -475,6 +494,7 @@ public final class PlayerController {
             return
         }
         if queue.current != nil { loadCurrent(at: seconds) } else { stopEngine() }
+        sleepTimerFadeDidChange()
     }
 
     private func releaseRemoteTarget() {
@@ -598,6 +618,7 @@ public final class PlayerController {
         } else {
             beginPlaybackRequest()
         }
+        dropExpiredSleepTimer()
         // Refreshes can deliver a second result for one play action while its stream is opening.
         installedPlaybackRequestToken = playbackRequestToken
         let insertions = finishQueueRestoration()
@@ -771,6 +792,15 @@ public final class PlayerController {
         }
     }
 
+    /// Whether the song that follows waits for the current one to end, with no crossfade into it.
+    func setHoldsNextSong(_ holds: Bool) {
+        guard audio.holdsNextSong != holds else { return }
+        audio.holdsNextSong = holds
+    }
+
+    /// Whether more of the queue's context is still being loaded behind the songs it holds.
+    var contextHasMore: Bool { contextIsLoading }
+
     /// Master output volume (0…1), ramped; used by the sleep timer's fade.
     func setOutputVolume(_ volume: Float, rampDuration: TimeInterval) {
         if let remoteTarget {
@@ -839,6 +869,7 @@ public final class PlayerController {
         }
         cancelRadio()
         guard !isPlaying else { return }
+        dropExpiredSleepTimer()
         resetPlaybackFailures()
         wasPlayingBeforeInterruption = false
         if isWaitingForContext || pendingAutoplayContinuation != nil {
@@ -1324,7 +1355,7 @@ public final class PlayerController {
             isPlaying = false
             status = .paused
             publishPlaybackFailure(
-                "The server didn't accept your sign-in, so \(track.title) couldn't play. Sign in again in Settings.")
+                "Your server didn't accept your sign-in. Sign in again in Settings.")
             queueDidChange()
             return
         }
@@ -1359,10 +1390,9 @@ public final class PlayerController {
 
     /// The playing song ran out of audio while its stream was still coming. Once is a hiccup. Twice in a short
     /// while, the line brings less than the song plays, and it would go on in bursts of a couple of seconds to its
-    /// end: on a line a quarter too slow for a 24-bit file, a song of 170 s took 279 s in the simulator. (Not what
-    /// was heard on 2026-11-21, as first thought: that song played from the phone's copy.) The stall rule never
-    /// saw it, because bytes kept arriving. The song is asked again from where it is at 128 kbps, and at 64 if that
-    /// runs dry too.
+    /// end: on a line a quarter too slow for a 24-bit file, a song of 170 s took 279 s in the simulator. The stall
+    /// rule never saw it, because bytes kept arriving. The song is asked again from where it is at 128 kbps, and at
+    /// 64 if that runs dry too.
     private func engineRanDry(on track: PlayableTrack) {
         guard engineLoaded, isPlaying, remoteTarget == nil, let entry = queue.current, entry.track.id == track.id,
             let resolver = streamResolver, let session = resolver.current, session.track.id == track.id,
@@ -1401,8 +1431,8 @@ public final class PlayerController {
             let songs = "\(firstFailedTrackTitle ?? track.title) and the next 2 songs"
             publishPlaybackFailure(
                 failuresAllOnServer
-                    ? "Couldn't play \(songs). The server couldn't open them; try again later."
-                    : "Couldn't play \(songs). Check your connection or try again later."
+                    ? "Couldn't play \(songs). Your server couldn't open them. Try again later."
+                    : "Couldn't play \(songs). Check your connection and try again."
             )
             queueDidChange()
             return
@@ -1538,7 +1568,7 @@ public final class PlayerController {
             endConnectionWait()
             isPlaying = false
             status = .paused
-            publishPlaybackFailure("No connection for 10 minutes, so playback stopped.")
+            publishPlaybackFailure("There was no connection for 10 minutes. Press play to try again.")
             updateSystemControls()
             return
         }
@@ -2186,6 +2216,7 @@ public final class PlayerController {
     func startRadio(itemId: String, title: String, seed: PlayableTrack?, fromArtist: Bool = false) {
         let requestToken = beginPlaybackRequest()
         lastError = nil
+        radioFailure = nil
         var requestSimilarTracks = similarTracks
         if fromArtist, let connection = accounts?.currentMusicConnection, connection.subsonic != nil {
             let library = connection.musicLibrary
@@ -2197,7 +2228,7 @@ public final class PlayerController {
             }
         }
         guard let similarTracks = requestSimilarTracks else {
-            radioFailed(title: title)
+            radioFailed(title: title, hasNoSongs: false)
             return
         }
         let requestId = UUID()
@@ -2213,9 +2244,11 @@ public final class PlayerController {
                 else { return }
                 var seen: Set<String> = []
                 let tracks = ((seed.map { [$0] } ?? []) + mix).filter { seen.insert($0.id).inserted }
-                guard !tracks.isEmpty else {
+                // A server with no recommendations answers with nothing, or with the song itself. Playing that
+                // alone would replace the listener's queue and stop after one song.
+                guard tracks.contains(where: { $0.id != itemId }) else {
                     self.cancelRadio()
-                    self.radioFailed(title: title)
+                    self.radioFailed(title: title, hasNoSongs: true)
                     return
                 }
                 self.queue.clearPlayingNext()
@@ -2228,16 +2261,20 @@ public final class PlayerController {
                     self.accounts == nil || self.accounts?.currentAccountId == accountId
                 else { return }
                 self.cancelRadio()
-                self.radioFailed(title: title)
+                self.radioFailed(title: title, hasNoSongs: false)
             }
         }
     }
 
-    private func radioFailed(title: String) {
+    private func radioFailed(title: String, hasNoSongs: Bool) {
         let message = "Couldn't start \(title)."
         lastError = message
         // A queue restored after this would reset the status, so apply the failure after it.
-        if deferUntilQueueRestored({ $0.radioFailed(title: title) }) { return }
+        if deferUntilQueueRestored({ $0.radioFailed(title: title, hasNoSongs: hasNoSongs) }) { return }
+        radioFailure = PlaybackFailure(
+            id: UUID(),
+            message: hasNoSongs
+                ? "Your server has no songs to play with it." : "Check your connection and try again.")
         if !engineLoaded { status = .failed(message) }
     }
 
@@ -2739,11 +2776,22 @@ public final class PlayerController {
                 audio.onError = nil
                 audio.onUnderrun = nil
                 audio.stop()
+                let replaced = audio
                 audio = AudioPlayer(resolver: streamResolver, settings: playbackSettings)
                 audio.unmeasuredStreamGain = loudnessStandIn.value
+                audio.measuresLevelsAhead = replaced.measuresLevelsAhead
+                audio.holdsNextSong = replaced.holdsNextSong
+                audio.setInBackground(isInBackground)
+                if let karaokeModel {
+                    audio.setKaraokeModel(
+                        at: karaokeModel.url, vocalsAt: karaokeModel.vocalsURL,
+                        computeUnits: karaokeModel.computeUnits)
+                }
+                audio.karaoke = replaced.karaoke
                 engineLoaded = false
                 bindEngine()
                 updateLevelMetering()
+                sleepTimerFadeDidChange()
                 if queue.current != nil { loadCurrent(at: seconds) }
             } else {
                 audio.seek(to: seconds)

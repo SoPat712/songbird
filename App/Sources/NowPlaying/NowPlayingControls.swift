@@ -205,7 +205,7 @@ struct NowPlayingControls: View, Equatable {
         }
         .modifier(KaraokePanelControls(foreground: foreground))
         .animation(panelAnimation, value: karaokeControls?.showsSliders)
-        .animation(NowPlayingTransition.fade, value: karaokeControls?.failureNeedsConnection)
+        .animation(NowPlayingTransition.fade, value: karaokeControls?.showsFailure)
         .animation(isPadDevice ? nil : panelAnimation, value: player?.remoteDeviceName != nil)
         // No grabber on the panel: one was tried and felt unnatural. A swipe down still hides it.
         .overlay(alignment: .top) {
@@ -486,7 +486,8 @@ struct NowPlayingControls: View, Equatable {
     private func timerLabel(_ timer: SleepTimer, at date: Date) -> String {
         switch timer.end {
         case .date:
-            NowPlayingTime.string(timer.remaining(at: date) ?? 0)
+            // Rounded up, as the sleep timer's own sheet counts.
+            NowPlayingTime.string((timer.remaining(at: date) ?? 0).rounded(.up))
         case .endOfTrack:
             String(localized: "End of song")
         case .endOfAlbum:
@@ -554,6 +555,7 @@ struct NowPlayingTabletTransport: View {
                     .hoverEffect(.highlight)
                     .keyboardShortcut(.rightArrow, modifiers: .command)
                     .disabled(!canGoNext)
+                    .opacity(canGoNext ? 1 : 0.4)
             }
             .frame(maxWidth: .infinity)
         }
@@ -623,10 +625,20 @@ struct NowPlayingTabletModes: View {
                         .glassEffect(.regular.tint(color.opacity(0.16)).interactive(), in: .circle)
                 }
                 sleepTimerButton
-                modeButton(String(localized: "Driving mode"), symbol: "car", selected: false) {
+                Button {
                     showsDrivingMode = true
+                } label: {
+                    Image(systemName: "car")
+                        .font(.title3.weight(.semibold))
+                        .foregroundStyle(color)
+                        .frame(width: 44, height: 44)
+                        .contentShape(.circle)
+                        .accessibilityHidden(true)
                 }
-                .accessibilityLabel("Driving mode")
+                .buttonStyle(.plain)
+                .glassEffect(.regular.tint(color.opacity(0.16)).interactive(), in: .circle)
+                .accessibilityLabel("Driving Mode")
+                .hoverEffect(.highlight)
             }
         }
         .fullScreenCover(isPresented: $showsDrivingMode) {
@@ -676,7 +688,7 @@ struct NowPlayingTabletModes: View {
 
     private func timerLabel(_ timer: SleepTimer, at date: Date) -> String {
         switch timer.end {
-        case .date: NowPlayingTime.string(timer.remaining(at: date) ?? 0)
+        case .date: NowPlayingTime.string((timer.remaining(at: date) ?? 0).rounded(.up))
         case .endOfTrack: String(localized: "End of song")
         case .endOfAlbum: String(localized: "End of album")
         }
@@ -813,7 +825,7 @@ private struct NowPlayingScrubberBar: View, Animatable, Sendable {
 /// It was one SwiftUI `Canvas`. The playing position changes ten times a second, and every change drew the canvas
 /// again on the main thread, which then waits for the GPU to take the drawing: a millisecond when nothing else
 /// moves, and up to 70 ms each while Up next opens and closes. Pressing the Up next button again and again spent
-/// 82% of the main thread's waiting on this bar (simulator, 2026-11-19, `-SongbirdDebugLayerDraws`). A layer that
+/// 82% of the main thread's waiting on this bar (`-SongbirdDebugLayerDraws`). A layer that
 /// only changes its width is never drawn again at all.
 private struct NowPlayingScrubberBarLayers: UIViewRepresentable {
     let fraction: CGFloat

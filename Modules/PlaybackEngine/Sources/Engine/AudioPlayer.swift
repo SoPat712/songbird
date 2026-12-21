@@ -417,6 +417,17 @@ public final class AudioPlayer {
         service()
     }
 
+    /// Plays the current song to its last sample and hands over to the next one only then, with no overlap and
+    /// nothing of it queued: a pause in `onAdvance` lands exactly between the two songs. An overlap under way
+    /// finishes. Used by a sleep timer that ends with the song.
+    public var holdsNextSong = false {
+        didSet {
+            guard holdsNextSong != oldValue else { return }
+            if holdsNextSong { discardPendingTransition(reason: "next-held") }
+            service()
+        }
+    }
+
     /// Applies EQ and available normalization gains, resolving missing album gains asynchronously.
     /// An overlap already in progress keeps its duration.
     public func apply(_ settings: PlaybackSettings) {
@@ -769,7 +780,9 @@ public final class AudioPlayer {
         guard let error = failed.failure, !failed.retriedPreload, !failed.reportedFailure,
             isPassingStreamFailure(error)
         else { return false }
-        logGlitch("next-retried", "of=\(failed.track.id) error=\(error)")
+        // A URL error's own text holds the stream's address, sign-in and all.
+        logGlitch(
+            "next-retried", "of=\(failed.track.id) error=\((error as NSError).domain) \((error as NSError).code)")
         if transition?.incoming === failed { discardPendingTransition(reason: "next-retried") }
         let replacement = EngineSong(track: failed.track)
         replacement.albumGain = failed.albumGain
@@ -842,7 +855,7 @@ public final class AudioPlayer {
     }
 
     private func planTransition(at frame: AVAudioFramePosition) {
-        guard transition == nil, outgoing == nil, let graph, let song = current, let next,
+        guard !holdsNextSong, transition == nil, outgoing == nil, let graph, let song = current, let next,
             next.failure == nil, !next.chunks.isEmpty,
             let end = song.transitionEndFrame(rate: graph.format.sampleRate)
         else { return }

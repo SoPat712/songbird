@@ -110,7 +110,7 @@ struct PlayerPlaybackFailureTests {
         #expect(!fixture.controller.isPlaying)
         #expect(fixture.controller.position == 0)
         #expect(fixture.audio.currentTrack == nil)
-        let message = "Couldn't play UFO and the next 2 songs. Check your connection or try again later."
+        let message = "Couldn't play UFO and the next 2 songs. Check your connection and try again."
         #expect(fixture.controller.lastError == message)
         #expect(fixture.controller.playbackFailure?.message == message)
 
@@ -143,7 +143,7 @@ struct PlayerPlaybackFailureTests {
         #expect(!fixture.controller.isPlaying)
         #expect(
             fixture.controller.lastError
-                == "Couldn't play broken-3 and the next 2 songs. Check your connection or try again later.")
+                == "Couldn't play broken-3 and the next 2 songs. Check your connection and try again.")
     }
 
     @Test func aFailedSongSkipsPastRepeatOne() async throws {

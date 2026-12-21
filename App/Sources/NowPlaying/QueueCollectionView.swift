@@ -235,7 +235,7 @@ struct QueueCollectionView: UIViewRepresentable {
 
         /// A list nobody can see (its pane isn't the one showing; the cover's page and the lyrics show none of it)
         /// follows a change once Now Playing has been left alone for a moment, not in the change's own frame. On
-        /// a test phone (2026-12-01, `StallStacks`) every song change rebuilt this list twice, once for the queue
+        /// a test phone (`StallStacks`) every song change rebuilt this list twice, once for the queue
         /// and once more when the new song's colors arrived, 17 ms of a 165 ms freeze with the lyrics showing.
         /// Shown sooner, it catches up at once, in the switch that shows it.
         func update(_ next: QueueCollectionView) {

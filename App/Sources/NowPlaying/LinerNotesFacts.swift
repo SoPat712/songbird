@@ -91,7 +91,7 @@ struct LinerNotesFacts: Sendable {
                 switch lyrics.timing {
                 case .word: String(localized: "Word-timed", locale: locale)
                 case .line: String(localized: "Line-timed", locale: locale)
-                case .plain: String(localized: "Unsynced", locale: locale)
+                case .plain: String(localized: "Plain", locale: locale)
                 }
             let value = lyrics.sourceName.flatMap(Self.nonEmpty).map { "\($0) · \(timing)" } ?? timing
             items.append(Item(id: .lyrics, label: String(localized: "Lyrics", locale: locale), value: value))

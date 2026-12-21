@@ -117,8 +117,8 @@ private struct NowPlayingArtworkCover: View {
         )
         .accessibilityHint(
             isCompact || showsNotes
-                ? String(localized: "Double tap to show the cover")
-                : String(localized: "Double tap to show liner notes")
+                ? String(localized: "Shows the cover")
+                : String(localized: "Shows liner notes")
         )
         .accessibilityAddTraits(.isButton)
         .accessibilityAction { onFlip() }
@@ -645,11 +645,9 @@ struct NowPlayingTrackHeader<MenuItems: View>: View {
                 .accessibilityLabel(
                     keep?.state == .kept || keep?.state == .inProgress
                         ? SongSaveGlyph.label(isSaved: isFavorite, keep: keep)
-                        : (isFavorite ? String(localized: "Remove from Favorites") : String(localized: "Favorite"))
+                        : (isFavorite ? String(localized: "Unfavorite") : String(localized: "Favorite"))
                 )
-                .accessibilityHint(
-                    isFavorite ? String(localized: "Remove from Favorites") : String(localized: "Favorite")
-                )
+                .accessibilityHint(isFavorite && keep != nil ? String(localized: "Removes it from your favorites") : "")
                 .disabled(favoriteIsUpdating)
                 .hoverEffect(.highlight)
                 Menu {

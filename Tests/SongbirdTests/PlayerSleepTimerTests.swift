@@ -105,7 +105,7 @@ struct PlayerSleepTimerTests {
     }
 
     @Test(arguments: [false, true])
-    func endOfTrackStopsOnTheFirstRepeatOneCrossfadeHandoff(fadeEnabled: Bool) async throws {
+    func endOfTrackPlaysToItsEndUnderRepeatOneWithCrossfadeOn(fadeEnabled: Bool) async throws {
         let song = track(seconds: 60)
         var settings = PlaybackSettings()
         settings.normalization = .off
@@ -121,17 +121,20 @@ struct PlayerSleepTimerTests {
         let entryId = fixture.controller.queue.current?.id
         let playbackId = fixture.controller.playbackID
         fixture.controller.startSleepTimerAtEndOfTrack()
-        // The repeat's deck is prepared asynchronously, and the handoff reaches the main actor
-        // asynchronously, so render in two steps around the crossfade start (54 s).
+        // The repeat's deck is prepared asynchronously. A crossfade would begin at 54 s; the song plays past it.
         _ = try fixture.audio.render(frames: 50 * 44_100)
         try await fixture.audio.prepareForRendering()
-        _ = try fixture.audio.render(frames: 4 * 44_100 + 22_050)
+        _ = try fixture.audio.render(frames: 8 * 44_100)
+        #expect(fixture.controller.sleepTimer?.end == .endOfTrack)
+        #expect(fixture.audio.crossfade == nil)
+        #expect(fixture.controller.playbackID == playbackId)
+        #expect(fixture.controller.isPlaying)
+        _ = try fixture.audio.render(frames: 2 * 44_100 + 22_050)
         try await playerEventually { fixture.controller.sleepTimer == nil }
         #expect(fixture.controller.queue.current?.id == entryId)
-        #expect(fixture.controller.playbackID != playbackId)
-        #expect(fixture.controller.sleepTimer == nil)
         #expect(!fixture.controller.isPlaying)
-        #expect(fixture.audio.position < 1)
+        // Paused at the seam: at the song's end, or at the start of its repeat with nothing of it played.
+        #expect(fixture.audio.position < 0.5 || fixture.audio.position > 59)
     }
 
     @Test func endOfAlbumFadesOnlyItsLastQueuedSong() async throws {

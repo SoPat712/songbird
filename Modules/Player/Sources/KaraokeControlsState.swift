@@ -247,7 +247,7 @@ public final class KaraokeControlsState {
     }
 
     private func activate(expanded: Bool) {
-        guard modelState != .failed else {
+        guard !preparationFailed else {
             fail()
             return
         }
@@ -261,6 +261,11 @@ public final class KaraokeControlsState {
         if !isOn {
             isOn = true
             player?.karaoke = levels
+        }
+        // Turning on loads a model that failed before again; only one that can't even begin is still failed here.
+        guard modelState != .failed else {
+            fail()
+            return
         }
         // The mic shows progress in the output row until the model is ready to open the mixer.
         guard modelState == .ready else {
@@ -288,7 +293,7 @@ public final class KaraokeControlsState {
         failureTask?.cancel()
         failureTask = Task { [weak self] in
             // Long enough to read the sentence beside the mic.
-            do { try await Task.sleep(for: .seconds(needsConnection ? 3 : 1.5)) } catch { return }
+            do { try await Task.sleep(for: .seconds(3)) } catch { return }
             self?.showsFailure = false
             self?.failureNeedsConnection = false
         }

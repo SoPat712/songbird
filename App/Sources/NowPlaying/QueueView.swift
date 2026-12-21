@@ -229,8 +229,8 @@ struct QueueButtons: View {
     private var repeatValue: String {
         switch queue.repeatMode {
         case .off: String(localized: "Off")
-        case .all: String(localized: "Repeat all")
-        case .one: String(localized: "Repeat one")
+        case .all: String(localized: "Repeat All")
+        case .one: String(localized: "Repeat One")
         }
     }
 

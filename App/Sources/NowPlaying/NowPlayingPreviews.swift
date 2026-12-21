@@ -206,6 +206,7 @@ private struct NowPlayingPreview: View {
     /// `-SongbirdDebugTimingBar` opens the lyrics timing bar above the controls, starting at
     /// `-SongbirdDebugTimingOffset` seconds (0 when absent), as Now Playing places it.
     @ViewBuilder private var debugTimingBar: some View {
+        #if DEBUG
         if mode == .lyrics, ProcessInfo.processInfo.arguments.contains("-SongbirdDebugTimingBar") {
             LyricsTimingBar(
                 offset: UserDefaults.standard.double(forKey: "SongbirdDebugTimingOffset"), color: palette.primaryText,
@@ -214,6 +215,7 @@ private struct NowPlayingPreview: View {
             .padding(.horizontal, 24)
             .padding(.bottom, controlsHeight + 6)
         }
+        #endif
     }
 
     var body: some View {

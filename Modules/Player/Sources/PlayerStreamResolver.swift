@@ -633,7 +633,7 @@ enum DownloadPlaybackError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .unavailableOffline: "This song isn't downloaded. Connect to your server to play it."
-        case .noConnection: "No connection."
+        case .noConnection: "There's no connection. Try again once you're online."
         }
     }
 }

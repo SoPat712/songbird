@@ -177,7 +177,7 @@ private struct MiniPlayerContent: View {
             .accessibilityLabel(
                 "\(MediaTitleFormatting.song(track.title)), \(MediaTitleFormatting.artist(track.artist))"
             )
-            .accessibilityHint("Show Now Playing")
+            .accessibilityHint("Shows Now Playing")
             .accessibilityValue(
                 isWaitingForConnection
                     ? waitingLabel

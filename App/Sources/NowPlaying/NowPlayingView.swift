@@ -408,7 +408,7 @@ struct NowPlayingView: View {
             .alert("Couldn't save favorite", isPresented: $showsFavoriteError) {
                 Button("OK", role: .cancel) {}
             } message: {
-                Text("Your change wasn't saved. Please try again.")
+                Text("Your change wasn't saved. Try again.")
             }
             .sensoryFeedback(.impact(weight: .light), trigger: playPauseFeedback)
             .accessibilityAction(.escape) { dismiss() }
@@ -542,10 +542,12 @@ struct NowPlayingView: View {
         // play and skipped, a weaker line). An add started from the player showed nothing until it was closed.
         .additionNotice(factsStore?.additionUpdate, playback: player.playbackNotice)
         .onChange(of: player.playbackFailure) {
-            guard voiceOverIsRunning, let failure = player.playbackFailure else { return }
+            // Playback that stopped shows an alert, which VoiceOver reads by itself.
+            guard voiceOverIsRunning, let failure = player.playbackFailure, failure.skipped else { return }
             failureAnnouncements.receive(id: failure.id, message: failure.message)
             announcePlaybackFailure()
         }
+        .modifier(NowPlayingFailureAlert(isActive: isVisible))
         .onChange(of: canAnnouncePlaybackFailure) {
             announcePlaybackFailure()
         }
@@ -1350,7 +1352,7 @@ struct NowPlayingView: View {
         let favoriteLabel =
             isFavorite && (keep?.state == .kept || keep?.state == .inProgress)
             ? SongSaveGlyph.label(isSaved: true, keep: keep) : favoriteTitle
-        // Waits only for a save in flight or a state nobody knows yet. With no server the heart is kept and sent
+        // Waits only for a save in flight or a state nobody knows yet. With no server the star is kept and sent
         // later, as the song menus do; the star was greyed out offline even when the phone knew the song's state.
         let favoriteIsKnown = favoriteOverride != nil || factsStore?.isFavorite(for: track.id) != nil || detail != nil
         let favoriteIsUpdating = favoriteRequest != nil || !favoriteIsKnown
@@ -2458,7 +2460,7 @@ struct NowPlayingView: View {
     #endif
 
     private func toggleFavorite() {
-        // With no server found the heart is kept on the phone and sent later (`KeptLibraryWrites`).
+        // With no server found the star is kept on the phone and sent later (`KeptLibraryWrites`).
         guard favoriteRequest == nil, let track = player.currentTrack,
             let accountId = accounts.currentAccountId
         else { return }
@@ -2541,9 +2543,8 @@ struct NowPlayingQueueHeader<MenuItems: View>: View {
                 }
                 .buttonStyle(NowPlayingGlyphButtonStyle())
                 .accessibilityLabel(favoriteLabel)
-                .accessibilityHint(
-                    isFavorite ? String(localized: "Remove from Favorites") : String(localized: "Favorite")
-                )
+                // A copy kept on the server names itself in the label, which then doesn't say what a tap does.
+                .accessibilityHint(isFavorite && keep != nil ? String(localized: "Removes it from your favorites") : "")
                 .disabled(favoriteIsUpdating)
                 Menu {
                     menuItems()
@@ -2642,7 +2643,7 @@ private struct NowPlayingQueuePreview: View {
                     track: entry.track, entryID: entry.id,
                     presentation: presentation,
                     detail: nil, palette: palette, isFavorite: isFavorite,
-                    favoriteLabel: isFavorite ? "Remove from Favorites" : "Favorite", favoriteIsUpdating: false,
+                    favoriteLabel: isFavorite ? "Unfavorite" : "Favorite", favoriteIsUpdating: false,
                     keep: nil, tablet: false, includesArtwork: true, onArtwork: {},
                     onFavorite: { isFavorite.toggle() }, onArtist: nil, onAlbum: nil
                 ) { EmptyView() }
@@ -3261,6 +3262,40 @@ struct NowPlayingLyricsContent: View, Equatable {
         guard reveal.animates else { return nil }
         let duration = reveal.isShown && !reduceMotion ? 0.38 : 0.2
         return .easeOut(duration: duration).delay(reveal.isShown && !reduceMotion ? reveal.delay : 0)
+    }
+}
+
+/// Says why playback stopped, or a radio didn't start, over the player: the pages underneath leave it to this cover, and
+/// without it the music just stopped. A skipped song has its own pill.
+private struct NowPlayingFailureAlert: ViewModifier {
+    let isActive: Bool
+    @Environment(PlayerController.self) private var player
+    @State private var alert: Message?
+
+    private struct Message: Equatable {
+        let title: String
+        let message: String
+    }
+
+    func body(content: Content) -> some View {
+        content
+            .onChange(of: player.playbackFailure) {
+                guard isActive, !DrivingModeView.isShowing, let failure = player.playbackFailure, !failure.skipped
+                else { return }
+                alert = Message(title: String(localized: "Playback stopped"), message: failure.message)
+            }
+            .onChange(of: player.radioFailure) {
+                guard isActive, let failure = player.radioFailure else { return }
+                alert = Message(title: String(localized: "Couldn't start radio"), message: failure.message)
+            }
+            .alert(
+                alert?.title ?? "",
+                isPresented: Binding(get: { alert != nil }, set: { if !$0 { alert = nil } }), presenting: alert
+            ) { _ in
+                Button("OK", role: .cancel) {}
+            } message: { alert in
+                Text(alert.message)
+            }
     }
 }
 
