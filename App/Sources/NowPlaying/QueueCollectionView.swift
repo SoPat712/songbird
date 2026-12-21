@@ -85,10 +85,12 @@ struct QueueCollectionView: UIViewRepresentable {
 
             var isEditable: Bool { entry != nil && section != nil && isEnabled }
 
-            func height(_ heights: QueueListHeights, cardHeight: CGFloat, showsNextCard: Bool) -> CGFloat {
+            func height(
+                _ heights: QueueListHeights, cardHeight: CGFloat, showsNextCard: Bool, buttonCount: Int
+            ) -> CGFloat {
                 if id == .nextCard { return cardHeight }
                 // The worded buttons with a little air around them.
-                if id == .afterThat { return CGFloat(heights.header) + 10 }
+                if id == .afterThat { return CGFloat(heights.buttons(count: buttonCount)) }
                 if id == .autoplayLoading { return CGFloat(heights.song) * 3 }
                 if entry != nil { return CGFloat(heights.song) }
                 if id == .header(.continuePlaying), !showsNextCard {
@@ -421,7 +423,9 @@ struct QueueCollectionView: UIViewRepresentable {
         }
 
         private func height(of row: Row) -> CGFloat {
-            row.height(heights, cardHeight: cardHeight, showsNextCard: parent.showsNextCard)
+            row.height(
+                heights, cardHeight: cardHeight, showsNextCard: parent.showsNextCard,
+                buttonCount: parent.accounts?.musicFeatures.showsRadio != false ? 3 : 2)
         }
 
         private func upcomingAnchor(in rows: [Row]) -> ID {

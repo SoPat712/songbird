@@ -676,6 +676,17 @@ struct QueueListHeightsTests {
         #expect(heights.continuePlaying(hasContext: true) == 145)
     }
 
+    @Test func queueButtonsKeepOneLineUntilTheyStack() {
+        let standard = QueueListHeights(subheadline: 18, footnote: 15, headline: 20, isAccessibilitySize: false)
+        #expect(standard.buttons(count: 3) == 54)
+        #expect(standard.buttons(count: 2) == 54)
+
+        // Stacked, each button keeps its 44-point touch height, or more for its text, with 8 points between.
+        let stacked = QueueListHeights(subheadline: 42.2, footnote: 36.2, headline: 46.2, isAccessibilitySize: true)
+        #expect(stacked.buttons(count: 3) == 45 * 3 + 16 + 18)
+        #expect(stacked.buttons(count: 2) == 45 * 2 + 8 + 18)
+    }
+
     @Test func historyHeightIncludesAHeaderOnlyForNonemptyHistory() {
         let heights = QueueListHeights(subheadline: 18, footnote: 15, headline: 20, isAccessibilitySize: false)
 
