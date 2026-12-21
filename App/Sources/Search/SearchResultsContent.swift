@@ -117,7 +117,8 @@ struct SearchResultsContent: View {
                         LyricSearchResults(
                             query: query, hits: lyricHits, artworkURLs: lyricArtworkURLs,
                             isLoading: isLoading, hasError: hasError, playingID: lyricPlayingID,
-                            play: playLyric, retry: retry, services: serviceLyrics
+                            play: playLyric, retry: retry, services: serviceLyrics,
+                            libraryProvider: libraryProvider
                         )
                     } else {
                         PlaceholderReveal(isPlaceholder: awaitsFirstResults, spacing: 14) {

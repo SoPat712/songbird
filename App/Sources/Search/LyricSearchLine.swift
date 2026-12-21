@@ -56,59 +56,6 @@ enum LyricSearchLine {
         query.split(whereSeparator: \.isWhitespace).count >= sentenceWords
     }
 
-    /// The matches the server's stored-lyrics search found, sorted into what the screen shows.
-    struct Listing {
-        /// The large card: the first match, when it is a strong one.
-        var card: LyricSearchHit?
-        /// Rows for songs of the listener's own library.
-        var library: [LyricSearchHit]
-        /// Rows for songs that aren't in the library but whose lyrics the server holds (streamed before, say).
-        /// They belong with the services' matches: "In your library" over them was untrue.
-        var stored: [LyricSearchHit]
-        /// Library matches kept back under "Show all", and how many library matches there are in all.
-        var hiddenLibrary: Int
-        var libraryTotal: Int
-        /// Matches from outside the library kept back.
-        var hiddenStored: Int
-
-        var cardIsLibrary: Bool { card.map { !$0.isExternal } ?? false }
-        var hidden: Int { hiddenLibrary + hiddenStored }
-    }
-
-    /// Strong matches lead (the server ranks by score), the library's first. When there are some, the loose ones wait under "Show all";
-    /// the first few loose library matches show only when the page would otherwise be empty (`hasOtherMatches`
-    /// says the services have, or may yet have, something).
-    static func listing(
-        _ hits: [LyricSearchHit], for query: String, showsAll: Bool, hasOtherMatches: Bool
-    ) -> Listing {
-        // A strong match in the listener's own library takes the card ahead of a service's: their own copy is the
-        // one they mean, and the services' scores ran a little higher for the same line.
-        let cardIndex =
-            hits.firstIndex { !$0.isExternal && isStrong($0, for: query) }
-            ?? hits.first.flatMap { isStrong($0, for: query) ? 0 : nil }
-        let card = cardIndex.map { hits[$0] }
-        let rest = hits.enumerated().filter { $0.offset != cardIndex }.map(\.element)
-        let library = rest.filter { !$0.isExternal }
-        let stored = rest.filter(\.isExternal)
-        let libraryTotal = hits.count { !$0.isExternal }
-        guard !showsAll else {
-            return Listing(
-                card: card, library: library, stored: stored, hiddenLibrary: 0, libraryTotal: libraryTotal,
-                hiddenStored: 0)
-        }
-        let room = libraryPreview - (card.map { $0.isExternal ? 0 : 1 } ?? 0)
-        var shownLibrary = Array(library.prefix { isStrong($0, for: query) }.prefix(room))
-        let shownStored = stored.filter { isStrong($0, for: query) }
-        if shownLibrary.isEmpty, card == nil, shownStored.isEmpty, !hasOtherMatches {
-            shownLibrary = Array(library.prefix(libraryPreview))
-        }
-        return Listing(
-            card: card, library: shownLibrary, stored: shownStored,
-            hiddenLibrary: library.count - shownLibrary.count, libraryTotal: libraryTotal,
-            hiddenStored: stored.count - shownStored.count
-        )
-    }
-
     /// A match worth the large card: the server scored it as the whole phrase (1 is the whole line or phrase, lower
     /// means only some of the words; allstarr), or the words typed stand together in it.
     static func isStrong(_ hit: LyricSearchHit, for query: String) -> Bool {
@@ -182,5 +129,96 @@ enum LyricSearchLine {
         text.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: Locale(identifier: "en_US_POSIX"))
             .split(whereSeparator: \.isWhitespace)
             .joined(separator: " ")
+    }
+}
+
+/// One row of the Lyrics tab's single list: a match the server holds (the library's, or a song streamed before), or
+/// one a lyrics service found.
+enum LyricSearchEntry: Identifiable, Hashable {
+    case match(LyricSearchHit)
+    case service(ServiceLyricHit)
+
+    var id: String {
+        switch self {
+        case .match(let hit): "match-\(hit.id)"
+        case .service(let hit): "service-\(hit.id)"
+        }
+    }
+}
+
+extension LyricSearchLine {
+    struct MergedListing {
+        var card: LyricSearchEntry?
+        var rows: [LyricSearchEntry]
+        /// Loose matches the server holds, behind "Show more".
+        var hidden: Int
+    }
+
+    /// How well a match holds what was typed: 3 the whole line is it, 2 its words stand together in the line, 1 only
+    /// some of them are there.
+    static func quality(of text: String, context: [String?] = [], score: Double? = nil, for query: String) -> Int {
+        let phrase = words(query)
+        guard !phrase.isEmpty else { return 1 }
+        if words(text) == phrase { return 3 }
+        let pieces: [String] = context.compactMap { $0 } + [text]
+        let around: [String] = words(pieces.joined(separator: " "))
+        if contains(phrase, in: around) { return 2 }
+        return (score ?? 0) >= 0.8 ? 2 : 1
+    }
+
+    private static func contains(_ phrase: [String], in words: [String]) -> Bool {
+        guard words.count >= phrase.count else { return false }
+        let count = phrase.count
+        for start in 0...(words.count - count) where Array(words[start..<(start + count)]) == phrase {
+            return true
+        }
+        return false
+    }
+
+    /// Every source in one list, best match first. Whoever found it, a song whose line is what was typed leads one
+    /// that only has the words in it, and that one leads a song with only some of them. Between two as good, the
+    /// listener's own copy comes first, then each source keeps its own order (the services rank by how well and how
+    /// widely a song is known). The card keeps its song once shown, so a service's answer coming in never swaps it.
+    static func merged(
+        _ hits: [LyricSearchHit], services: [ServiceLyricHit], for query: String, showsAll: Bool,
+        hasOtherMatches: Bool, keepingCard cardID: String? = nil
+    ) -> MergedListing {
+        struct Ranked {
+            var entry: LyricSearchEntry
+            var quality: Int
+            var isOwn: Bool
+            var order: (Int, Int)
+        }
+        let rankedHits = hits.enumerated().map { index, hit in
+            Ranked(
+                entry: .match(hit),
+                quality: quality(of: hit.text, context: [hit.before, hit.after], score: hit.score, for: query),
+                isOwn: !hit.isExternal, order: (0, index))
+        }
+        var shownHits = rankedHits.filter { $0.quality >= 2 || showsAll }
+        if shownHits.isEmpty, services.isEmpty, !hasOtherMatches {
+            shownHits = Array(rankedHits.prefix(libraryPreview))
+        }
+        let shownLibrary = shownHits.compactMap { ranked -> LyricSearchHit? in
+            if case .match(let hit) = ranked.entry { hit } else { nil }
+        }
+        let rankedServices = services.excluding(shownLibrary).enumerated().map { index, hit in
+            Ranked(
+                entry: .service(hit), quality: quality(of: hit.text, for: query),
+                isOwn: hit.track != nil && hit.source == nil, order: (1, index))
+        }
+        var rows = (shownHits + rankedServices).sorted { lhs, rhs in
+            if lhs.quality != rhs.quality { return lhs.quality > rhs.quality }
+            if lhs.isOwn != rhs.isOwn { return lhs.isOwn }
+            return lhs.order < rhs.order
+        }
+        func canLead(_ ranked: Ranked) -> Bool {
+            guard ranked.quality >= 2 else { return false }
+            if case .service(let hit) = ranked.entry { return hit.track != nil }
+            return true
+        }
+        let cardIndex = rows.firstIndex { $0.entry.id == cardID } ?? rows.firstIndex(where: canLead)
+        let card = cardIndex.map { rows.remove(at: $0).entry }
+        return MergedListing(card: card, rows: rows.map(\.entry), hidden: rankedHits.count - shownHits.count)
     }
 }

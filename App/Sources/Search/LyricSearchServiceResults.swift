@@ -88,7 +88,7 @@ struct LyricSearchServiceSection: View {
     }
 }
 
-private struct ServiceLyricRow: View {
+struct ServiceLyricRow: View {
     let hit: ServiceLyricHit
     let lineStart: Int64?
     let hasResolvedLine: Bool

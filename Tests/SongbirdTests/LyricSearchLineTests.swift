@@ -78,89 +78,63 @@ struct LyricSearchLineTests {
         #expect(LyricSearchLine.startMs(for: hit, in: lyrics) == 20_000)
     }
 
-    @Test func onlyAFewOfTheLibrarysMatchesShowUntilAsked() {
-        let hits = (1...8).map { index -> LyricSearchHit in
-            var hit = hit(text: "line \(index)", highlight: "line")
-            hit.itemId = "song-\(index)"
-            return hit
-        }
-        // Every match strong (one word typed): the card and two rows, the rest under Show all.
-        let strong = LyricSearchLine.listing(hits, for: "line", showsAll: false, hasOtherMatches: false)
-        #expect(strong.card?.itemId == "song-1" && strong.cardIsLibrary)
-        #expect(
-            strong.library.map(\.itemId) == ["song-2", "song-3"] && strong.hiddenLibrary == 5
-                && strong.libraryTotal == 8)
-        #expect(LyricSearchLine.listing(hits, for: "line", showsAll: true, hasOtherMatches: false).library.count == 7)
-        #expect(
-            LyricSearchLine.listing(Array(hits.prefix(3)), for: "line", showsAll: false, hasOtherMatches: false).hidden
-                == 0)
-
-        // One real match and loose ones after it: only the real one shows.
-        var mixed = hits
-        for index in mixed.indices.dropFirst() { mixed[index].score = 0.48 }
-        let one = LyricSearchLine.listing(
-            mixed, for: "a phrase that isn't in them", showsAll: false, hasOtherMatches: false)
-        #expect(one.card?.itemId == "song-1" && one.library.isEmpty && one.hidden == 7)
-
-        // Nothing strong anywhere: no card, the first three, the rest under Show all.
-        mixed[0].score = 0.6
-        let loose = LyricSearchLine.listing(
-            mixed, for: "a phrase that isn't in them", showsAll: false, hasOtherMatches: false)
-        #expect(loose.card == nil)
-        #expect(loose.library.map(\.itemId) == ["song-1", "song-2", "song-3"] && loose.hiddenLibrary == 5)
-        // Nothing strong in the library while the services have matches: the loose ones wait, all of them.
-        let waiting = LyricSearchLine.listing(
-            mixed, for: "a phrase that isn't in them", showsAll: false, hasOtherMatches: true)
-        #expect(waiting.library.isEmpty && waiting.hiddenLibrary == 8)
+    private func service(_ id: String, text: String, playable: Bool = true) -> ServiceLyricHit {
+        ServiceLyricHit(
+            id: id, title: id, artist: "Artist \(id)", text: text, highlights: [],
+            provider: AllstarrProvider(id: "lrclib", name: "LRCLIB", iconURL: nil),
+            source: AllstarrProvider(id: "deezer", name: "Deezer", iconURL: nil),
+            track: playable ? PlayableTrack(id: "ext-\(id)", title: id, artist: "Artist \(id)") : nil,
+            trackIDs: ["ext-\(id)"])
     }
 
-    /// The server's stored-lyrics search also finds songs that aren't in the library (streamed before). Seen on
-    /// 2026-11-17: the best match and two more rows stood under "In your library" and none was a library song.
-    @Test func aSongThatIsNotInTheLibraryIsNotListedAsTheLibrarys() {
-        func found(_ id: String, external: Bool, score: Double) -> LyricSearchHit {
-            var hit = hit(text: "something in the way that you walk", highlight: "something")
-            hit.itemId = id
-            hit.isExternal = external
-            hit.score = score
-            if score < 0.8 { hit.text = "the way that I believe in you" }
-            return hit
-        }
-        let hits = [
-            found("ext-walk", external: true, score: 1), found("ext-dreamstate", external: true, score: 1),
-            found("ext-next", external: true, score: 0.7), found("library-loose", external: false, score: 0.65),
-        ]
-        let listing = LyricSearchLine.listing(
-            hits, for: "something in the way that you walk", showsAll: false, hasOtherMatches: true)
-        // The best match keeps the card, wherever it is from, and says so by the group it stands in.
-        #expect(listing.card?.itemId == "ext-walk" && !listing.cardIsLibrary)
-        #expect(listing.stored.map(\.itemId) == ["ext-dreamstate"])
-        #expect(listing.library.isEmpty)
-        #expect(listing.hiddenLibrary == 1 && listing.libraryTotal == 1 && listing.hiddenStored == 1)
-
-        let all = LyricSearchLine.listing(
-            hits, for: "something in the way that you walk", showsAll: true, hasOtherMatches: true)
-        #expect(
-            all.stored.map(\.itemId) == ["ext-dreamstate", "ext-next"] && all.library.map(\.itemId) == ["library-loose"]
-        )
-        #expect(all.hidden == 0)
+    private func match(_ id: String, text: String, external: Bool = false, score: Double = 0.5) -> LyricSearchHit {
+        var found = hit(text: text, highlight: "")
+        found.itemId = id
+        found.title = id
+        found.isExternal = external
+        found.score = score
+        return found
     }
 
-    @Test func aStrongLibraryMatchTakesTheCardAheadOfAHigherScoredServiceMatch() {
-        func found(_ id: String, external: Bool, score: Double) -> LyricSearchHit {
-            var hit = hit(text: "maybe I'll get over you detour", highlight: "detour")
-            hit.itemId = id
-            hit.isExternal = external
-            hit.score = score
-            return hit
-        }
-        let hits = [
-            found("ext-autobahn", external: true, score: 1), found("library-detour", external: false, score: 0.9),
-            found("library-night", external: false, score: 0.85),
-        ]
-        let listing = LyricSearchLine.listing(hits, for: "detour", showsAll: false, hasOtherMatches: true)
-        #expect(listing.card?.itemId == "library-detour" && listing.cardIsLibrary)
-        #expect(listing.library.map(\.itemId) == ["library-night"])
-        #expect(listing.stored.map(\.itemId) == ["ext-autobahn"])
+    @Test func oneListRanksAServiceSongWithTheWholeLineAboveALibrarySongWithSomeWords() {
+        let merged = LyricSearchLine.merged(
+            [match("library-loose", text: "the night goes on", score: 0.85), match("library-some", text: "night")],
+            services: [service("whole", text: "Meet me at the night market"), service("other", text: "nothing here")],
+            for: "meet me at the night market", showsAll: false, hasOtherMatches: true)
+        #expect(merged.card?.id == "service-whole")
+        // A strong library match (the server scored it) leads the services' loose one; the loose library one waits.
+        #expect(merged.rows.map(\.id) == ["match-library-loose", "service-other"])
+        #expect(merged.hidden == 1)
+    }
+
+    @Test func betweenTwoAsGoodTheListenersOwnCopyComesFirst() {
+        let merged = LyricSearchLine.merged(
+            [
+                match("stored", text: "lights are low tonight", external: true),
+                match("own", text: "lights are low again"),
+            ],
+            services: [service("first", text: "when the lights are low")],
+            for: "lights are low", showsAll: false, hasOtherMatches: true)
+        #expect(merged.card?.id == "match-own")
+        #expect(merged.rows.map(\.id) == ["match-stored", "service-first"])
+    }
+
+    @Test func theCardKeepsItsSongWhenABetterAnswerComesIn() {
+        let library = [match("own", text: "lights are low again")]
+        let first = LyricSearchLine.merged(
+            library, services: [], for: "lights are low", showsAll: false, hasOtherMatches: true)
+        let later = LyricSearchLine.merged(
+            library, services: [service("whole", text: "Lights are low")], for: "lights are low", showsAll: false,
+            hasOtherMatches: true, keepingCard: first.card?.id)
+        #expect(first.card?.id == "match-own" && later.card?.id == "match-own")
+        #expect(later.rows.map(\.id) == ["service-whole"])
+    }
+
+    @Test func aServiceSongWithNothingToPlayNeverTakesTheCard() {
+        let merged = LyricSearchLine.merged(
+            [], services: [service("unplayable", text: "lights are low", playable: false)], for: "lights are low",
+            showsAll: false, hasOtherMatches: true)
+        #expect(merged.card == nil && merged.rows.map(\.id) == ["service-unplayable"])
     }
 
     /// The All tab's Lyrics section: only for a typed line, and only songs that

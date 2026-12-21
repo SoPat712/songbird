@@ -14,8 +14,10 @@ struct LyricSearchResults: View {
     let playingID: String?
     let play: @MainActor (LyricSearchHit, Bool) -> Void
     let retry: @MainActor () -> Void
-    /// Songs that lyrics services found for the line, shown as a second group under the library's own.
+    /// Songs that lyrics services found for the line, ranked in with the library's own.
     var services = ServiceLyricGroup()
+    /// The server's mark for the library's own songs; nil on plain Jellyfin, where rows have no marks.
+    var libraryProvider: AllstarrProvider?
     @Environment(AccountManager.self) private var accounts: AccountManager?
     @Environment(LyricsPrefetcher.self) private var lyricsPrefetcher: LyricsPrefetcher?
     @Environment(ItemFactsStore.self) private var itemFacts: ItemFactsStore?
@@ -28,8 +30,12 @@ struct LyricSearchResults: View {
     @State private var preparingServiceID: String?
     /// A service's match tapped while what it plays was still being looked for; it plays once that is known.
     @State private var awaitedServiceID: String?
-    /// The library's matches past the first few, once asked for.
+    /// The loose matches, once asked for.
     @State private var showsAllLibraryHits = false
+    /// The song on the card for this line, kept while more answers come in.
+    @State private var cardID: String?
+    /// The services have been asked for more than 0.6 s; a quicker answer shows no progress line at all.
+    @State private var servicesAreSlow = false
 
     private var source: ItemFactsConnectionID {
         ItemFactsConnectionID(
@@ -57,8 +63,20 @@ struct LyricSearchResults: View {
         .animation(reduceMotion ? nil : SongbirdMotion.small, value: services.hits.map(\.id))
         .animation(reduceMotion ? nil : SongbirdMotion.quick, value: isLoading)
         .animation(reduceMotion ? nil : SongbirdMotion.quick, value: services.isSearching)
+        .onChange(of: listing.card?.id) { _, id in
+            if cardID == nil, let id { cardID = id }
+        }
+        .task(id: services.isSearching) {
+            guard services.isSearching else {
+                servicesAreSlow = false
+                return
+            }
+            do { try await Task.sleep(for: .milliseconds(600)) } catch { return }
+            servicesAreSlow = true
+        }
         .onChange(of: query) {
             playRequestID = UUID()
+            cardID = nil
             showsAllLibraryHits = false
             awaitedServiceID = nil
         }
@@ -77,34 +95,78 @@ struct LyricSearchResults: View {
         .onDisappear { playRequestID = UUID() }
     }
 
+    private var listing: LyricSearchLine.MergedListing {
+        LyricSearchLine.merged(
+            hits, services: services.hits, for: query, showsAll: showsAllLibraryHits,
+            hasOtherMatches: !services.hits.isEmpty || services.isSearching, keepingCard: cardID
+        )
+    }
+
+    /// One list, best match first, whoever found it (`LyricSearchLine.merged`). While the services are asked the
+    /// list ends in one line that says so, and their songs come in from there; the loose matches wait under one
+    /// "Show more" at the end once everything has answered. Two groups put the library's songs over better
+    /// matches from the services, and their placeholder rows jumped about as the answers came.
     @ViewBuilder
     private var matches: some View {
-        // The large card is for a line that is really there. The library's search also returns loose matches, and
-        // a loose one as the "best match" looked wrong.
-        let listing = LyricSearchLine.listing(
-            hits, for: query, showsAll: showsAllLibraryHits,
-            hasOtherMatches: !self.services.hits.isEmpty || self.services.isSearching
-        )
-        // A service's match is left out only where the same song shows above it: one held back under "Show all"
-        // must not take the song off the screen altogether.
-        let services = shownServices(beside: listing)
-        // While the first answer is still on its way the page's placeholder stands for everything: the services'
-        // own heading and placeholder rows drew on top of it.
-        let showsServices =
-            !hasError && !(isLoading && hits.isEmpty)
-            && (services.isShown || !listing.stored.isEmpty || listing.card?.isExternal == true)
-        let showsLibrary = listing.cardIsLibrary || !listing.library.isEmpty || listing.hidden > 0
-
-        // The group that holds the best match comes first.
-        if listing.card?.isExternal == true {
-            if showsServices { servicesGroup(listing, services: services) }
-            if showsLibrary { libraryGroup(listing, showsHeader: true) }
-        } else {
-            // With two groups on screen each one says where its songs come from.
-            if showsLibrary {
-                libraryGroup(listing, showsHeader: showsServices && (listing.cardIsLibrary || !listing.library.isEmpty))
+        let listing = listing
+        let slots = PlaceholderRevealTiming.standard.slots(for: Array(listing.rows.prefix(12).map(\.id)))
+        if let card = listing.card { entryCard(card) }
+        LazyVStack(spacing: 0) {
+            ForEach(listing.rows) { entry in
+                row(entry)
+                    .revealSlot(slots[entry.id])
+                    .transition(.opacity.combined(with: .offset(y: 8)))
             }
-            if showsServices { servicesGroup(listing, services: services) }
+        }
+        .padding(.leading, 16)
+        .padding(.trailing, 4)
+
+        if !hasError, !(isLoading && hits.isEmpty) {
+            if services.isSearching {
+                if listing.card == nil && listing.rows.isEmpty {
+                    ShimmerSkeleton(count: 2, showsTitle: false)
+                        .padding(.horizontal, SongbirdSpacing.page)
+                        .accessibilityLabel("Searching your services")
+                        .transition(.opacity)
+                } else if servicesAreSlow {
+                    HStack(spacing: 8) {
+                        LoadingDots(size: .small, color: .secondary).accessibilityHidden(true)
+                        Text("Searching your services…")
+                            .font(.footnote).foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 10)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .accessibilityElement(children: .combine)
+                    .transition(.opacity)
+                }
+            } else {
+                if listing.hidden > 0 {
+                    Button {
+                        showsAllLibraryHits = true
+                    } label: {
+                        Text("Show \(listing.hidden) more")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(SongbirdColor.accent)
+                            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                            .contentShape(.rect)
+                    }
+                    .buttonStyle(.plain)
+                    .padding(.horizontal, 16)
+                    .transition(.opacity)
+                }
+                if let note = LyricSearchServiceSection.note(unavailable: services.unavailable) {
+                    Text(note)
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 16)
+                        .padding(.top, 10)
+                        .transition(.opacity)
+                }
+            }
         }
 
         if hasError {
@@ -132,6 +194,30 @@ struct LyricSearchResults: View {
     }
 
     @ViewBuilder
+    private func entryCard(_ entry: LyricSearchEntry) -> some View {
+        switch entry {
+        case .match(let best):
+            card(best)
+        case .service(let hit):
+            if let lookup = LyricSearchLine.lookupHit(for: hit) {
+                LyricSearchBestMatch(
+                    hit: hitWithStart(lookup),
+                    artworkURL: hit.track?.artworkURL,
+                    isPreparingPlayback: services.playingID == hit.id
+                        || (preparingServiceID ?? awaitedServiceID) == hit.id,
+                    play: { playServiceHit(hit, fromLine: $0) }
+                )
+                .songSwipes(lookup.libraryTrack(artworkURL: hit.track?.artworkURL))
+                .padding(.horizontal, 16)
+                .padding(.top, 6)
+                .padding(.bottom, 4)
+                .revealSlot(0)
+                .task(id: hit) { await resolveServiceHit(hit) }
+            }
+        }
+    }
+
+    @ViewBuilder
     private func card(_ best: LyricSearchHit) -> some View {
         LyricSearchBestMatch(
             hit: hitWithStart(best),
@@ -148,72 +234,27 @@ struct LyricSearchResults: View {
     }
 
     @ViewBuilder
-    private func rows(_ shown: [LyricSearchHit]) -> some View {
-        if !shown.isEmpty {
-            let slots = PlaceholderRevealTiming.standard.slots(for: hits.prefix(12).map(\.id))
-            LazyVStack(spacing: 0) {
-                ForEach(shown) { hit in
-                    LyricSearchRow(
-                        hit: hitWithStart(hit), artworkURL: artworkURLs[hit.id],
-                        hasResolvedLine: resolvedHits.contains(hit),
-                        play: { playHit(hit, fromLine: $0) }
-                    )
-                    .disabled(playingID == hit.id)
-                    .revealSlot(slots[hit.id])
-                    .task(id: LineLookupRequest(hit: hit, source: source)) { _ = await resolveHit(hit) }
-                }
-            }
-            .padding(.leading, 16)
-            .padding(.trailing, 4)
+    private func row(_ entry: LyricSearchEntry) -> some View {
+        switch entry {
+        case .match(let hit):
+            LyricSearchRow(
+                hit: hitWithStart(hit), artworkURL: artworkURLs[hit.id],
+                hasResolvedLine: resolvedHits.contains(hit),
+                mark: hit.isExternal ? nil : libraryProvider,
+                play: { playHit(hit, fromLine: $0) }
+            )
+            .disabled(playingID == hit.id)
+            .task(id: LineLookupRequest(hit: hit, source: source)) { _ = await resolveHit(hit) }
+        case .service(let hit):
+            let lookup = LyricSearchLine.lookupHit(for: hit)
+            ServiceLyricRow(
+                hit: hit, lineStart: lookup.flatMap { lineStarts[$0] },
+                hasResolvedLine: lookup.map { resolvedHits.contains($0) } ?? true,
+                play: { playServiceHit(hit, fromLine: $0) }, find: { services.find(hit) }
+            )
+            .disabled(services.playingID == hit.id || (preparingServiceID ?? awaitedServiceID) == hit.id)
+            .task(id: hit) { await resolveServiceHit(hit) }
         }
-    }
-
-    /// Songs of the listener's own library: the card when it is one of them, the strong rows, and the way to the
-    /// loose ones.
-    @ViewBuilder
-    private func libraryGroup(_ listing: LyricSearchLine.Listing, showsHeader: Bool) -> some View {
-        if showsHeader {
-            LyricSearchGroupHeader(title: String(localized: "In your library"))
-                .revealSlot(0)
-        }
-        if let best = listing.card, !best.isExternal { card(best) }
-        rows(listing.library)
-        if listing.hidden > 0 {
-            Button {
-                showsAllLibraryHits = true
-            } label: {
-                Text(
-                    listing.hiddenLibrary > 0
-                        ? String(localized: "Show all \(listing.libraryTotal) from your library")
-                        : String(localized: "Show \(listing.hiddenStored) more")
-                )
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(SongbirdColor.accent)
-                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                .contentShape(.rect)
-            }
-            .buttonStyle(.plain)
-            .padding(.horizontal, 16)
-            .transition(.opacity)
-        }
-    }
-
-    /// Songs from outside the library: those whose lyrics the server already holds, then what the lyrics services
-    /// find.
-    @ViewBuilder
-    private func servicesGroup(_ listing: LyricSearchLine.Listing, services: ServiceLyricGroup) -> some View {
-        LyricSearchGroupHeader(title: String(localized: "From your services"))
-            .revealSlot(0)
-        if let best = listing.card, best.isExternal { card(best) }
-        rows(listing.stored)
-        LyricSearchServiceSection(
-            group: services, showsHeader: false,
-            line: { hit in
-                guard let lookup = LyricSearchLine.lookupHit(for: hit) else { return (nil, true) }
-                return (lineStarts[lookup], resolvedHits.contains(lookup))
-            },
-            resolve: resolveServiceHit, play: playServiceHit, preparingID: preparingServiceID ?? awaitedServiceID
-        )
     }
 
     private struct LineLookupRequest: Equatable {
@@ -253,12 +294,6 @@ struct LyricSearchResults: View {
         #else
         _ = resolved
         #endif
-    }
-
-    private func shownServices(beside listing: LyricSearchLine.Listing) -> ServiceLyricGroup {
-        var group = services
-        group.hits = services.hits.excluding([listing.card].compactMap { $0 } + listing.library + listing.stored)
-        return group
     }
 
     /// Plays the match that was tapped before its song was found, or looks it up when nothing was.
@@ -511,6 +546,8 @@ struct LyricSearchRow: View {
     let hit: LyricSearchHit
     let artworkURL: URL?
     let hasResolvedLine: Bool
+    /// Where the song plays from, before the artist, as a service's match has it: the rows share one list.
+    var mark: AllstarrProvider? = nil
     let play: @MainActor (Bool) -> Void
     @ScaledMetric(relativeTo: .body) private var titleSize = 16
 
@@ -577,9 +614,15 @@ struct LyricSearchRow: View {
                 Text(LyricSearchFormatting.quote(hit, font: .footnote.bold(), highlightForeground: .primary))
                     .font(.footnote)
                     .foregroundStyle(.secondary)
-                Text(MediaTitleFormatting.artist(hit.artist))
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
+                HStack(spacing: 5) {
+                    if let mark, mark.iconURL != nil || mark.glyphURL != nil {
+                        SongProviderIcon(provider: mark, size: 14)
+                            .accessibilityHidden(true)
+                    }
+                    Text(MediaTitleFormatting.artist(hit.artist))
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
             }
             .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity, alignment: .leading)
