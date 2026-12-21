@@ -11,66 +11,40 @@ struct SourceLicensesView: View {
                     title: String(localized: "Songbird"),
                     footer: String(
                         localized:
-                            "Songbird is licensed under AGPL-3.0 with an app-store exception. The exception permits app-store distribution when the corresponding source is publicly available and no restrictions are added beyond the store’s own."
+                            "Songbird is licensed under AGPL-3.0 with an app-store exception. The exception permits app-store distribution when the corresponding source is publicly available and no restrictions are added beyond the store's own."
                     )
                 ) {
-                    Link(destination: URL(string: "https://github.com/SoPat712/songbird")!) {
-                        SettingsValueRow(
-                            title: String(localized: "Source code"),
-                            value: String(localized: "GitHub"),
-                            showsDisclosure: true,
-                            symbol: "chevron.left.forwardslash.chevron.right"
-                        )
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Songbird source code on GitHub")
-
+                    repositoryLink("https://github.com/SoPat712/songbird", label: "Songbird source code on GitHub")
                     SettingsDivider()
-
-                    documentLink(.license)
-
+                    textLink(
+                        title: String(localized: "GNU Affero General Public License"), value: "AGPL-3.0",
+                        page: LicenseTextPage(title: "AGPL-3.0", documents: [LicenseDocument("LICENSE", nil)]))
                     SettingsDivider()
-
-                    documentLink(.appStoreException)
+                    textLink(
+                        title: String(localized: "App-store exception"), value: String(localized: "Section 7"),
+                        page: LicenseTextPage(
+                            title: String(localized: "App-store exception"),
+                            documents: [LicenseDocument("LICENSE-EXCEPTION", "md")]))
                 }
 
                 SettingsSection(title: String(localized: "Open source packages")) {
-                    packageLink(
-                        name: "GRDB.swift",
-                        license: "MIT",
-                        repository: "https://github.com/groue/GRDB.swift"
-                    )
-                    SettingsDivider()
-                    packageLink(
-                        name: "swift-openapi-runtime",
-                        license: "Apache-2.0",
-                        repository: "https://github.com/apple/swift-openapi-runtime"
-                    )
-                    SettingsDivider()
-                    packageLink(
-                        name: "swift-openapi-urlsession",
-                        license: "Apache-2.0",
-                        repository: "https://github.com/apple/swift-openapi-urlsession"
-                    )
-                    SettingsDivider()
-                    packageLink(
-                        name: "swift-http-types",
-                        license: "Apache-2.0",
-                        repository: "https://github.com/apple/swift-http-types"
-                    )
-                    SettingsDivider()
-                    packageLink(
-                        name: "swift-collections",
-                        license: "Apache-2.0",
-                        repository: "https://github.com/apple/swift-collections"
-                    )
-                    SettingsDivider()
-                    // The placeholder app icon is Phosphor's "bird" (fill), until the app's own icon replaces it.
-                    packageLink(
-                        name: "Phosphor Icons",
-                        license: "MIT",
-                        repository: "https://github.com/phosphor-icons/core"
-                    )
+                    ForEach(OpenSourcePackage.all, id: \.self) { package in
+                        textLink(
+                            title: package.name, value: package.license,
+                            page: LicenseTextPage(
+                                title: package.name, documents: package.documents, repository: package.repository))
+                        SettingsDivider()
+                    }
+                    // The app icon is Phosphor's "bird" (fill), until the app's own icon replaces it. Its license
+                    // text isn't in this repository, so the row leads to the project instead of a page.
+                    if let url = URL(string: "https://github.com/phosphor-icons/core") {
+                        Link(destination: url) {
+                            SettingsValueRow(title: "Phosphor Icons", value: "MIT", showsDisclosure: true)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Phosphor Icons, MIT license")
+                        .accessibilityHint("Opens its page on GitHub.")
+                    }
                 }
             }
             .padding(.horizontal, 16)
@@ -83,121 +57,84 @@ struct SourceLicensesView: View {
         .tint(SongbirdColor.accent)
     }
 
-    private func documentLink(_ document: SongbirdLicenseDocument) -> some View {
+    private func textLink(title: String, value: String, page: LicenseTextPage) -> some View {
         NavigationLink {
-            SongbirdLicenseDocumentView(document: document)
+            LicenseTextView(page: page)
         } label: {
+            SettingsValueRow(title: title, value: value, showsDisclosure: true)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("\(title), \(value)")
+    }
+}
+
+/// The row that opens a project's source code on GitHub.
+@MainActor @ViewBuilder
+private func repositoryLink(_ address: String, label: LocalizedStringKey) -> some View {
+    if let url = URL(string: address) {
+        Link(destination: url) {
             SettingsValueRow(
-                title: document.title,
-                value: document.shortName,
-                showsDisclosure: true
+                title: String(localized: "Source code"), value: String(localized: "GitHub"), showsDisclosure: true,
+                symbol: "chevron.left.forwardslash.chevron.right"
             )
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("Read \(document.title)")
-    }
-
-    private func packageLink(name: String, license: String, repository: String) -> some View {
-        Link(destination: URL(string: repository)!) {
-            SettingsValueRow(title: name, value: license, showsDisclosure: true)
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel("\(name), \(license) license")
-        .accessibilityHint("Opens the package’s source code repository.")
+        .accessibilityLabel(label)
     }
 }
 
-private enum SongbirdLicenseDocument: Sendable {
-    case license
-    case appStoreException
-
-    var title: String {
-        switch self {
-        case .license: String(localized: "GNU Affero General Public License")
-        case .appStoreException: String(localized: "App-store exception")
-        }
-    }
-
-    var shortName: String {
-        switch self {
-        case .license: "AGPL-3.0"
-        case .appStoreException: String(localized: "Section 7")
-        }
-    }
-
-    private var resourceName: String {
-        switch self {
-        case .license: "LICENSE"
-        case .appStoreException: "LICENSE-EXCEPTION"
-        }
-    }
-
-    private var resourceExtension: String? {
-        switch self {
-        case .license: nil
-        case .appStoreException: "md"
-        }
-    }
-
-    func text(in bundle: Bundle = .main) async -> String? {
-        await Task.detached { () -> String? in
-            let directories: [String?] = ["Licenses", "Resources/Licenses", nil]
-            for directory in directories {
-                guard
-                    let url = bundle.url(
-                        forResource: resourceName,
-                        withExtension: resourceExtension,
-                        subdirectory: directory
-                    ), let text = try? String(contentsOf: url, encoding: .utf8)
-                else {
-                    continue
-                }
-                return text
-            }
-            return nil
-        }.value
-    }
+/// What a license page shows: its texts, and where the project's source is when that isn't Songbird itself.
+private struct LicenseTextPage {
+    let title: String
+    let documents: [LicenseDocument]
+    var repository: String?
 }
 
-private struct SongbirdLicenseDocumentView: View {
-    let document: SongbirdLicenseDocument
-    @State private var documentText: String?
-    @State private var isLoading = true
+private struct LicenseTextView: View {
+    let page: LicenseTextPage
+    /// Nil until the texts have been read; a text that couldn't be read is left out.
+    @State private var texts: [String]?
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 0) {
-                BrowseContentTitle(title: document.shortName)
-                    .padding(.horizontal, 16)
-                if isLoading {
-                    LoadingDots()
-                        .padding(16)
-                        .accessibilityLabel("Loading license text")
-                } else if let documentText {
-                    Text(verbatim: documentText)
-                        .font(.footnote.monospaced())
-                        .textSelection(.enabled)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(16)
+            // Lazy, so a long license isn't laid out before it is reached.
+            LazyVStack(alignment: .leading, spacing: 18) {
+                BrowseContentTitle(title: page.title)
+                if let repository = page.repository {
+                    SettingsCard {
+                        repositoryLink(repository, label: "\(page.title) source code on GitHub")
+                    }
+                }
+                if let texts {
+                    ForEach(texts, id: \.self) { text in
+                        Text(verbatim: text)
+                            .font(.footnote.monospaced())
+                            .textSelection(.enabled)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    if texts.count < page.documents.count {
+                        Text("Couldn't load this text. You can also read it with the source code on GitHub.")
+                            .font(.body)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
                 } else {
-                    Text(
-                        "This license text could not be loaded. You can also read it in Songbird’s source code repository."
-                    )
-                    .font(.body)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(16)
+                    LoadingDots()
+                        .accessibilityLabel("Loading license text")
                 }
             }
+            .padding(.horizontal, 16)
+            .padding(.bottom, 20)
         }
         .phoneLandscapeReadingWidth()
         .settingsTheme()
-        .navigationTitle(document.shortName)
+        .navigationTitle(page.title)
         .hiddenNavigationTitle()
+        .tint(SongbirdColor.accent)
         .task {
-            documentText = await document.text()
-            isLoading = false
+            let documents = page.documents
+            texts = await Task.detached { documents.compactMap { $0.text(in: .main) } }.value
         }
     }
 }
