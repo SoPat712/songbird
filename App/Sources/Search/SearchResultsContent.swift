@@ -54,6 +54,9 @@ struct SearchResultsContent: View {
     var rankedSnapshot: RankedSearchSnapshot?
     /// Nil on plain Jellyfin, where search has no service marks.
     var libraryProvider: AllstarrProvider?
+    /// Ways to finish what is being typed, as chips under the filters (not on the Lyrics tab, where a line is typed).
+    var completions: [String] = []
+    var complete: @MainActor (String) -> Void = { _ in }
     /// The current search has run for more than 0.6 s; quicker ones show no progress line at all.
     @State private var isSlow = false
     @Environment(\.usesTabletLayout) private var usesTabletLayout
@@ -105,6 +108,9 @@ struct SearchResultsContent: View {
     var body: some View {
         VStack(spacing: 0) {
             filters
+            if filter != .lyrics, !completions.isEmpty {
+                SearchCompletionRow(completions: completions, complete: complete)
+            }
             ScrollView {
                 LazyVStack(spacing: 0) {
                     if filter == .lyrics && supportsLyricsSearch {

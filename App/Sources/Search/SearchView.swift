@@ -74,6 +74,16 @@ private struct SearchAccountView: View {
     }
     private var isLyrics: Bool { supportsLyricsSearch && filter == .lyrics }
     private var results: SearchResults? { model.source == source ? model.results : nil }
+    /// The last suggestions found for what is being typed. A keystroke with none keeps the row as it was, so the
+    /// results under it don't jump up and down while typing; the row goes when the field is cleared.
+    @State private var shownCompletions: [String] = []
+    private var completions: [String] {
+        SearchCompletions.completions(
+            for: term,
+            recents: recent.filter { $0.kind == .query }.map(\.title),
+            names: SearchCompletions.names(in: results?.merged ?? [])
+        )
+    }
     /// The start page's picks from the library, once they are this account's.
     private var startShelves: SearchStartShelves? { shelves.scopeKey == source ? shelves : nil }
     private var currentSource: LibrarySourceID {
@@ -140,7 +150,12 @@ private struct SearchAccountView: View {
                     ),
                     isSearchingServices: model.source == source && model.query == term && model.isSearchingServices,
                     rankedSnapshot: model.source == source && model.query == term ? model.rankedSnapshot : nil,
-                    libraryProvider: connection?.isAllstarr == true ? capabilities?.library?.provider : nil
+                    libraryProvider: connection?.isAllstarr == true ? capabilities?.library?.provider : nil,
+                    completions: shownCompletions,
+                    complete: { completion in
+                        query = completion
+                        remember(.init(query: completion))
+                    }
                 )
             }
         }
@@ -157,6 +172,14 @@ private struct SearchAccountView: View {
             prompt: supportsLyricsSearch
                 ? String(localized: "Songs, artists, albums, lyrics") : String(localized: "Songs, artists, albums")
         )
+        // The keyboard's own word suggestions, which the search field left out.
+        .autocorrectionDisabled(false)
+        .onChange(of: completions) { _, completions in
+            if !completions.isEmpty { shownCompletions = completions }
+        }
+        .onChange(of: term.isEmpty) { _, isEmpty in
+            if isEmpty { shownCompletions = [] }
+        }
         .onSubmit(of: .search) {
             guard !term.isEmpty else { return }
             remember(.init(query: term))
