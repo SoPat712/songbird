@@ -97,6 +97,9 @@ struct NowPlayingView: View {
     @State private var detailIsLoading = true
     @State private var albumTrackCount: Int?
     @State private var albumCounts: [String: Int] = [:]
+    /// The next song's details, loaded while this one plays: a skip shows the album's year and "of N" straight
+    /// away instead of adding them half a second later.
+    @State private var upcomingDetail: NowPlayingUpcomingDetail?
     @State private var albumCountsSource: LibrarySourceID?
     @State private var palette = ArtworkPalette.nowPlayingFallback
     @State private var prefetchedPalette: NowPlayingPrefetchedPalette?
@@ -339,6 +342,9 @@ struct NowPlayingView: View {
                 // The palette load shares the artwork cache and doesn't wait for lyrics.
                 debugArtworkIsReady = true
                 #endif
+            }
+            .task(id: upcomingRequest(source: request.source)) {
+                await prefetchUpcoming(upcomingRequest(source: request.source), connection: connection)
             }
             .task(
                 id: NowPlayingPaletteRequest(
@@ -2034,7 +2040,10 @@ struct NowPlayingView: View {
             albumCountsSource = request.source
         }
         albumTrackCount = request.albumID.flatMap { albumCounts[$0] }
-        detail = nil
+        // Shown until the fresh details replace it.
+        detail = upcomingDetail.flatMap {
+            $0.trackID == request.trackID && $0.source == request.source ? $0.detail : nil
+        }
         favoriteOverride = nil
         favoriteRequest = nil
         if wideLayoutIsActive, mode == .details { selectMode(.cover) }
@@ -2042,7 +2051,7 @@ struct NowPlayingView: View {
         applyDebugRouteMode()
         #endif
         showsFavoriteError = false
-        detailIsLoading = true
+        detailIsLoading = detail == nil
         guard let trackID = request.trackID, let connection else {
             detailIsLoading = false
             return
@@ -2058,6 +2067,28 @@ struct NowPlayingView: View {
         guard !Task.isCancelled, activeRequest == request else { return }
         detail = loaded
         detailIsLoading = false
+    }
+
+    private func upcomingRequest(source: LibrarySourceID) -> NowPlayingUpcomingRequest {
+        let next = NowPlayingSongSwipe.neighbour(step: 1, in: player.queue)
+        return NowPlayingUpcomingRequest(
+            trackID: next?.id, albumID: next?.albumId, source: source, isActive: isVisible && scenePhase == .active)
+    }
+
+    /// Loads the next song's details and its album's size, a moment after the playing song's own.
+    private func prefetchUpcoming(_ upcoming: NowPlayingUpcomingRequest, connection: MusicAccountConnection?) async {
+        guard upcoming.isActive, let trackID = upcoming.trackID, let connection else { return }
+        do { try await Task.sleep(for: .milliseconds(600)) } catch { return }
+        let library = connection.musicLibrary
+        if upcomingDetail?.trackID != trackID || upcomingDetail?.source != upcoming.source,
+            let loaded = try? await library.songDetail(id: trackID), !Task.isCancelled
+        {
+            upcomingDetail = NowPlayingUpcomingDetail(trackID: trackID, source: upcoming.source, detail: loaded)
+        }
+        guard let albumID = upcoming.albumID, albumCountsSource == upcoming.source, albumCounts[albumID] == nil,
+            let count = (try? await library.album(id: albumID))?.songCount, count > 0, !Task.isCancelled
+        else { return }
+        albumCounts[albumID] = count
     }
 
     private func loadAlbum(_ library: any MusicLibraryClient, request: NowPlayingRequest) async {
@@ -3435,6 +3466,19 @@ private struct NowPlayingRequest: Hashable {
     let albumID: String?
     let source: LibrarySourceID
     let richLyrics: Bool
+}
+
+private struct NowPlayingUpcomingRequest: Hashable {
+    let trackID: String?
+    let albumID: String?
+    let source: LibrarySourceID
+    let isActive: Bool
+}
+
+private struct NowPlayingUpcomingDetail {
+    let trackID: String
+    let source: LibrarySourceID
+    let detail: SongDetail
 }
 
 private struct NowPlayingFactsRequest: Hashable {
