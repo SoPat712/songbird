@@ -292,7 +292,10 @@ struct AllstarrFixSheet: View {
         .presentationDetents([.large])
         .presentationDragIndicator(.visible)
         .presentationCornerRadius(22)
-        .preferredColorScheme(.dark)
+        .presentationBackground(Color(.systemGroupedBackground))
+        // Dark for this sheet alone. `preferredColorScheme` reaches past the sheet to the window, so a light album
+        // page behind it turned black while the sheet was up.
+        .environment(\.colorScheme, .dark)
         .task(id: source) {
             if let openedSource, openedSource != source {
                 dismiss()
