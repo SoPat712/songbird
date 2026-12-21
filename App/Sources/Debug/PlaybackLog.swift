@@ -10,6 +10,7 @@ import UIKit
 // this is on for them and absent from a release build. One file, `playback.log`, in the Diagnostics folder
 // (pulled the same way as the stall log, see `StallRecorder`), one line an event, tab-separated (time, event):
 // - `state …`: the player's song, status, error, connection wait and notice, each time one of them changes;
+// - `page …`: how long an album's songs took and what became of the wait;
 // - `<category> …`: the app's own stream, engine, network, audio-session and playback-reporting messages, copied
 //   from the system log every few seconds and when the app leaves the screen. The system log keeps them only
 //   minutes on a busy phone and isn't read off it over Wi-Fi; this file is.
@@ -19,6 +20,7 @@ final class PlaybackLog {
 
     private nonisolated static let categories: Set<String> = [
         "stream", "engine", "network", "audio-session", "playback-reporting", "launch", "search", "autoplay", "artwork",
+        "page",
     ]
     private var player: PlayerController?
     private var lastState = ""

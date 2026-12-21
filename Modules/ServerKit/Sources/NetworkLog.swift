@@ -11,6 +11,10 @@ public enum NetworkLog {
 
     static var isEnabled: Bool { UserDefaults.standard.bool(forKey: "SongbirdNetworkLog") }
 
+    /// Requests at least this slow, and failed ones, are logged on every test build: they are what a slow page was
+    /// waiting for, and nobody has the full log on when it happens.
+    private static let slow: TimeInterval = 1
+
     // Route templates prevent user names, item identifiers and custom server prefixes from
     // becoming log text. Unrecognized routes are withheld in full.
     private static let routes = [
@@ -124,7 +128,10 @@ public enum NetworkLog {
             FullNetworkLog.registerServer(url)
         }
         let recordedFull = FullNetworkLog.record(metrics, source: source)
-        guard isEnabled else { return recordedFull }
+        guard isEnabled else {
+            if source == .api { recordTrouble(metrics) }
+            return recordedFull
+        }
         for transaction in metrics.transactionMetrics {
             let start = transaction.fetchStartDate ?? metrics.taskInterval.start
             let end = transaction.responseEndDate ?? metrics.taskInterval.end
@@ -136,6 +143,18 @@ public enum NetworkLog {
             )
         }
         return !metrics.transactionMetrics.isEmpty
+    }
+
+    private static func recordTrouble(_ metrics: URLSessionTaskMetrics) {
+        guard let last = metrics.transactionMetrics.last else { return }
+        let status = (last.response as? HTTPURLResponse)?.statusCode
+        let duration = metrics.taskInterval.duration
+        guard duration >= slow || status.map({ $0 >= 400 }) ?? true else { return }
+        let path = redactedPath(last.request.url?.absoluteString)
+        let answer = status.map(String.init) ?? "none"
+        logger.notice(
+            "\(path, privacy: .public) status=\(answer, privacy: .public) seconds=\(duration, format: .fixed(precision: 2), privacy: .public)"
+        )
     }
 
     /// Covers sessions that do not deliver transaction metrics. Restored tasks have unknown timing.

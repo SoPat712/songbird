@@ -1056,10 +1056,7 @@ private final class AlbumModel {
                 loaded = try await connection.musicLibrary.album(id: id, includesMoreFromArtist: false)
             }
             #if DEBUG
-            // `devicectl … --console` shows it live: how long the album's songs took from the server.
-            print(
-                "ALBUMLOAD \(id) songs after \(requested.duration(to: .now).formatted(.units(allowed: [.milliseconds]))) (cached shown: \(detail != nil))"
-            )
+            PageLog.note("album", id: id, detail == nil ? "songs" : "songs, others shown", since: requested)
             #endif
             try Task.checkCancellation()
             guard generation == request else { return }
@@ -1077,6 +1074,10 @@ private final class AlbumModel {
                 await SavedPages.save(loaded, accountID: accountID, key: "album:\(id)")
             }
         } catch {
+            #if DEBUG
+            PageLog.note(
+                "album", id: id, "failed \((error as NSError).domain) \((error as NSError).code)", since: requested)
+            #endif
             guard generation == request, !Task.isCancelled else { return }
             hasError = true
             serviceDidNotAnswer = ServiceFailure.isTheServices(error, itemID: id)
@@ -1092,6 +1093,9 @@ private final class AlbumModel {
         try? await Task.sleep(for: .seconds(15))
         guard !Task.isCancelled, generation == request, detail == nil, isLoading, !isStillWaiting else { return }
         isStillWaiting = true
+        #if DEBUG
+        PageLog.note("album", id: id, "still waiting after 15 s")
+        #endif
         UIAccessibility.post(
             notification: .announcement, argument: DetailServicesRow.stillWaiting(itemID: id, kind: .album))
     }
