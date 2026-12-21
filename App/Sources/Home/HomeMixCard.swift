@@ -208,7 +208,9 @@ private struct HomeMixCardPanel<Content: View>: View {
         .padding(.trailing, 10)
         .padding(.vertical, dynamicTypeSize.isAccessibilitySize ? 12 : 0)
         .frame(maxWidth: .infinity, minHeight: 76)
-        .glassEffect(.regular, in: .rect(cornerRadius: SongbirdRadius.card))
+        // Dark in light mode too: the words are white, and on light glass over a pale cover they were unreadable.
+        .glassEffect(.regular.tint(.black.opacity(0.38)), in: .rect(cornerRadius: SongbirdRadius.card))
+        .environment(\.colorScheme, .dark)
         .fixedSize(horizontal: false, vertical: true)
     }
 }
