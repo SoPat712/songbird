@@ -19,6 +19,8 @@ actor DownloadEngine {
     private let makeDatabase: @Sendable () throws -> AppDatabase
     private let makeLibrary: @Sendable (JellyfinConnection) -> any MusicLibraryClient
     private let removeFile: @Sendable (URL) throws -> Void
+    /// Whether a finished file plays as its whole song, by its container and the song's length.
+    private let playsWhole: @Sendable (URL, String?, TimeInterval?) -> Bool
     let directory: URL
     private var database: AppDatabase?
     private var transport: (any DownloadTransport)?
@@ -108,7 +110,8 @@ actor DownloadEngine {
         progressInterval: Duration = .milliseconds(250),
         library: @escaping @Sendable (JellyfinConnection) -> any MusicLibraryClient = { $0.musicLibrary },
         removeFile: @escaping @Sendable (URL) throws -> Void = { try FileManager.default.removeItem(at: $0) },
-        resolveSession: URLSession = .api
+        resolveSession: URLSession = .api,
+        playsWhole: @escaping @Sendable (URL, String?, TimeInterval?) -> Bool = { _, _, _ in true }
     ) {
         self.directory = directory
         makeDatabase = database
@@ -118,6 +121,7 @@ actor DownloadEngine {
         self.retryInterval = retryInterval
         self.progressInterval = progressInterval
         self.resolveSession = resolveSession
+        self.playsWhole = playsWhole
     }
 
     func observe(_ observer: @escaping @Sendable (DownloadSnapshot) async -> Void) async {
@@ -473,7 +477,7 @@ actor DownloadEngine {
                 updated.title = playlist.summary.name
                 updated.artworkURL = playlist.summary.artworkURL
                 updated.itemIds = playlist.entries.map(\.song.id)
-                updated.subtitle = "Playlist · \(Set(updated.itemIds).count) songs"
+                updated.subtitle = Self.playlistSubtitle(songCount: Set(updated.itemIds).count)
                 // Songs added to the playlist since come at the quality it was downloaded at, which one download
                 // can choose apart from the account's setting.
                 await enqueue(
@@ -502,7 +506,7 @@ actor DownloadEngine {
                     if page.songs.isEmpty || index >= page.total { break }
                 }
             } catch {
-                errorMessage = "Saved songs couldn't be refreshed. Your downloads are still available."
+                errorMessage = String(localized: "Couldn't refresh your favorites. Your downloads still play.")
             }
         }
         await publish()
@@ -753,7 +757,7 @@ actor DownloadEngine {
                 record.state = "failed"
                 records[key] = record
                 try? database.saveDownload(record)
-                errorMessage = "A song couldn't be downloaded. Try downloading it again."
+                errorMessage = Self.songFailure
             }
         }
         let convertingFull = convertingIsFull
@@ -903,7 +907,28 @@ actor DownloadEngine {
                         Self.container(forContentType: contentType) ?? link?.container
                         ?? (Self.converts(record) ? "aac" : track.container)
                 } else {
-                    container = record.quality == "original" ? track.container : "mp3"
+                    if record.quality != "original" {
+                        container = "mp3"
+                    } else if Self.playsAsItIs(track.container) {
+                        container = track.container
+                    } else {
+                        // Converted, to MP3 unless the server chose otherwise.
+                        container = Self.container(forContentType: contentType) ?? "mp3"
+                    }
+                }
+                // The player makes the same check before it plays a file, so one that fails it was never going to
+                // play offline: an error page sent as audio, or a transfer the server ended early.
+                guard playsWhole(file, container, track.duration) else {
+                    try? FileManager.default.removeItem(at: file)
+                    record.bytes = 0
+                    record.progress = 0
+                    countFailure(&record, key: key, resumeData: nil, retryable: true)
+                    records[key] = record
+                    try? database?.saveDownload(record)
+                    if record.state == "failed" { errorMessage = Self.songFailure }
+                    await publish()
+                    await pump()
+                    return
                 }
                 let path = Self.relativePath(accountId: id.accountId, itemId: id.itemId, container: container)
                 let destination = directory.appending(path: path)
@@ -927,7 +952,8 @@ actor DownloadEngine {
                 record.state = "failed"
                 records[key] = record
                 try? database?.saveDownload(record)
-                errorMessage = "A downloaded file couldn't be saved."
+                errorMessage = String(
+                    localized: "A downloaded song couldn't be saved. Check your storage and try again.")
             }
         case .failed(let id, let data, let retryable):
             let key = Key(accountId: id.accountId, itemId: id.itemId)
@@ -939,7 +965,7 @@ actor DownloadEngine {
             countFailure(&record, key: key, resumeData: data, retryable: retryable)
             records[key] = record
             try? database?.saveDownload(record)
-            if record.state == "failed" { errorMessage = "A song couldn't be downloaded. Try downloading it again." }
+            if record.state == "failed" { errorMessage = Self.songFailure }
         case .stalled(let id, let data):
             let key = Key(accountId: id.accountId, itemId: id.itemId)
             guard var record = records[key], record.taskId == id.attempt,
@@ -992,7 +1018,7 @@ actor DownloadEngine {
             }
             records[key] = record
             try? database?.saveDownload(record)
-            if record.state == "failed" { errorMessage = "A song couldn't be downloaded. Try downloading it again." }
+            if record.state == "failed" { errorMessage = Self.songFailure }
         }
         await publish()
         await pump()
@@ -1192,10 +1218,19 @@ actor DownloadEngine {
         await observer?(snapshot)
     }
 
+    private static var songFailure: String {
+        String(localized: "A song couldn't be downloaded. Try downloading it again.")
+    }
+
+    static func playlistSubtitle(songCount: Int) -> String {
+        songCount == 1 ? String(localized: "Playlist · 1 song") : String(localized: "Playlist · \(songCount) songs")
+    }
+
     static func savedCollection(accountId: UUID, tracks: [PlayableTrack]) -> DownloadCollectionRecord {
         DownloadCollectionRecord(
             accountId: accountId, id: "saved-songs", kind: "savedSongs", title: "Saved songs",
-            subtitle: "\(tracks.count) songs", itemIds: tracks.map(\.id))
+            subtitle: tracks.count == 1 ? String(localized: "1 song") : String(localized: "\(tracks.count) songs"),
+            itemIds: tracks.map(\.id))
     }
 
     private static func transcodeSessionId(for record: DownloadRecord) -> String {
@@ -1228,8 +1263,9 @@ actor DownloadEngine {
             return try Self.request(link: answer.url, connection: connection, allowsCellular: allowsCellular)
         }
         var track = track
-        // Force the explicitly requested download format, including efficient originals.
-        track.container = nil
+        // Force the explicitly requested download format, including efficient originals. An original the player can't
+        // open keeps its format, so the server converts it instead of sending a file that never plays.
+        if quality != .original || playsAsItIs(track.container) { track.container = nil }
         track.bitrate = nil
         let streaming: StreamingQuality =
             switch quality {
@@ -1294,6 +1330,13 @@ actor DownloadEngine {
         case .server(let status, _, _)?: return NetworkRetryPolicy.isTransient(status: status)
         default: return false
         }
+    }
+
+    /// Whether the player opens this kind of file itself: the formats the stream resolvers send unconverted. One
+    /// that isn't named is identified from its bytes.
+    static func playsAsItIs(_ container: String?) -> Bool {
+        guard let container = container?.lowercased() else { return true }
+        return ["flac", "m4a", "mp4", "alac", "aac", "mp3", "wav", "aiff", "aif", "caf"].contains(container)
     }
 
     /// The container a media type stands for, in the names the player opens files by; nil for one that says nothing

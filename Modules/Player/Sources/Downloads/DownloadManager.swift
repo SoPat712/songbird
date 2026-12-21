@@ -69,7 +69,10 @@ public final class DownloadManager {
     private convenience init() {
         let directory = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             .appending(path: "Downloads", directoryHint: .isDirectory)
-        self.init(directory: directory, database: { try AppDatabase.makeShared() }, closesOfflineGate: true)
+        self.init(
+            directory: directory, database: { try AppDatabase.makeShared() }, closesOfflineGate: true,
+            playsWhole: { AudioFileCheck.holdsWholeSong($0, container: $1, duration: $2) }
+        )
     }
 
     init(
@@ -79,12 +82,13 @@ public final class DownloadManager {
         observesNetwork: Bool = true,
         retryInterval: TimeInterval = 2,
         progressInterval: Duration = .milliseconds(250),
-        closesOfflineGate: Bool = false
+        closesOfflineGate: Bool = false,
+        playsWhole: @escaping @Sendable (URL, String?, TimeInterval?) -> Bool = { _, _, _ in true }
     ) {
         self.closesOfflineGate = closesOfflineGate
         engine = DownloadEngine(
             directory: directory, database: database, transport: transport,
-            retryInterval: retryInterval, progressInterval: progressInterval
+            retryInterval: retryInterval, progressInterval: progressInterval, playsWhole: playsWhole
         )
         reports = PendingReportQueue(database: database)
         self.observesNetwork = observesNetwork
@@ -303,7 +307,7 @@ public final class DownloadManager {
             await download(album: detail, quality: quality)
         } catch {
             guard self.accountId == accountId, !(error is CancellationError) else { return }
-            lastError = "This album couldn't be downloaded. Please try again."
+            lastError = String(localized: "This album couldn't be downloaded. Try again.")
             collectionFailure = DownloadCollectionFailure(title: album.title, kind: .album)
         }
     }
@@ -314,7 +318,8 @@ public final class DownloadManager {
         guard let accountId else { return }
         let collection = DownloadCollectionRecord(
             accountId: accountId, id: playlist.summary.id, kind: "playlist", title: playlist.summary.name,
-            subtitle: "Playlist · \(playlist.entries.count) songs", artworkURL: playlist.summary.artworkURL,
+            subtitle: DownloadEngine.playlistSubtitle(songCount: playlist.entries.count),
+            artworkURL: playlist.summary.artworkURL,
             itemIds: playlist.entries.map(\.song.id)
         )
         await engine.enqueue(
@@ -331,7 +336,7 @@ public final class DownloadManager {
             await download(playlist: detail, quality: quality)
         } catch {
             guard self.accountId == accountId, !(error is CancellationError) else { return }
-            lastError = "This playlist couldn't be downloaded. Please try again."
+            lastError = String(localized: "This playlist couldn't be downloaded. Try again.")
             collectionFailure = DownloadCollectionFailure(title: playlist.name, kind: .playlist)
         }
     }
