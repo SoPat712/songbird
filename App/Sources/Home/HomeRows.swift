@@ -182,12 +182,14 @@ struct HomeRecentSongRow: View {
         HStack(spacing: 0) {
             if showsSongContextMenus {
                 playButton.songContextMenu(recent.song, swipes: [])
-                    .modifier(LovedSongMark(song: recent.song))
+                    // The row's margin is the page's: centered in it, as on Search and artist pages. The default
+                    // 20-point gutter put the star against the screen's edge.
+                    .modifier(LovedSongMark(song: recent.song, gutterWidth: SongbirdSpacing.page))
                 SongRowMoreButton(song: recent.song)
                     .accessibilityLabel("More actions for \(MediaTitleFormatting.song(recent.song.track.title))")
             } else {
                 playButton
-                    .modifier(LovedSongMark(song: recent.song))
+                    .modifier(LovedSongMark(song: recent.song, gutterWidth: SongbirdSpacing.page))
                 moreActionsLabel.accessibilityHidden(true)
             }
         }
