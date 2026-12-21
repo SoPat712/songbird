@@ -493,6 +493,13 @@ struct NowPlayingView: View {
             #if DEBUG
             applyDebugRouteMode()
             DebugFrameRecorder.startIfRequested(player: player)
+            // `-SongbirdDebugTimingBar`: opens the timing bar once the lyrics are in, for screenshots of it.
+            if ProcessInfo.processInfo.arguments.contains("-SongbirdDebugTimingBar") {
+                Task {
+                    for _ in 0..<40 where !canAdjustTiming { try? await Task.sleep(for: .milliseconds(250)) }
+                    if canAdjustTiming { showTimingPill() }
+                }
+            }
             debugModeCycleTask?.cancel()
             debugModeCycleTask = Task { await cycleDebugModes() }
             #endif

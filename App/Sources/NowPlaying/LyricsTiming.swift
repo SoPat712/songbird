@@ -75,6 +75,12 @@ enum LyricsDeviceDelays {
 
     /// The output that isn't the phone's own speaker, if one is playing.
     static var current: Device? {
+        #if DEBUG
+        // `-SongbirdDebugOutputName <name>`: acts as if that device were playing, to see the device switch.
+        if let name = UserDefaults.standard.string(forKey: "SongbirdDebugOutputName"), !name.isEmpty {
+            return Device(id: "debug|\(name)", name: name)
+        }
+        #endif
         let builtIn: Set<AVAudioSession.Port> = [.builtInSpeaker, .builtInReceiver]
         guard
             let output = AVAudioSession.sharedInstance().currentRoute.outputs.first(where: {
