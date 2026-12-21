@@ -229,6 +229,8 @@ public final class PlayerController {
     @ObservationIgnored private var installedPlaybackRequestToken: UUID?
     @ObservationIgnored private var consecutivePlaybackFailures = 0
     @ObservationIgnored private var firstFailedTrackTitle: String?
+    /// Every song counted in the run failed on the server (it answered with an error, or said no source can play it).
+    @ObservationIgnored private var failuresAllOnServer = true
     @ObservationIgnored private var connectionWait: ConnectionWait?
     @ObservationIgnored private var playedEntryId: UUID?
     @ObservationIgnored private var decodeRetryEntryId: UUID?
@@ -268,6 +270,8 @@ public final class PlayerController {
     @ObservationIgnored var audioSystemRetryDelays: [Duration] = [
         .zero, .milliseconds(250), .milliseconds(750), .seconds(2),
     ]
+    /// Said when no attempt to take the audio system worked; pressing play tries again.
+    static let audioSystemBusyMessage = "Another app is using audio. Press play to try again."
 
     private struct AutoplayRequest: Equatable {
         let entryId: UUID
@@ -1310,6 +1314,20 @@ public final class PlayerController {
             loadCurrent(at: playbackPosition)
             return
         }
+        // The server turned the account down: each song after this one would fail alike, three skipped, and the
+        // message blamed the connection.
+        if PlaybackFailureCause.isSignInRefused(underlying) {
+            endConnectionWait()
+            stopReporting(at: playbackPosition)
+            stopEngine()
+            queueHasEnded = false
+            isPlaying = false
+            status = .paused
+            publishPlaybackFailure(
+                "The server didn't accept your sign-in, so \(track.title) couldn't play. Sign in again in Settings.")
+            queueDidChange()
+            return
+        }
         // The server answered Songbird's own check while this song was held, and its stream failed again: the
         // connection is fine, and it is this song the server can't open. One song the server answered 500 for sat on
         // "Waiting for connection" for two minutes while everything else played ("Juicy").
@@ -1329,12 +1347,14 @@ public final class PlayerController {
             PlaybackFailureCause(error) == .connection, underlying as? DownloadPlaybackError != .noConnection
         {
             endConnectionWait()
-            skipAfterPlaybackFailure(countsAsSongFailure: true)
+            skipAfterPlaybackFailure(countsAsSongFailure: true, onServer: true)
             return
         }
         if waitForConnection(after: error, entry: entry.id) { return }
         endConnectionWait()
-        skipAfterPlaybackFailure(countsAsSongFailure: PlaybackFailureCause(error) == .song)
+        skipAfterPlaybackFailure(
+            countsAsSongFailure: PlaybackFailureCause(error) == .song,
+            onServer: PlaybackFailureCause.isServerAnswer(error) || PlaybackFailureCause.isUnplayable(error))
     }
 
     /// The playing song ran out of audio while its stream was still coming. Once is a hiccup. Twice in a short
@@ -1361,12 +1381,13 @@ public final class PlayerController {
         loadCurrent(at: playbackPosition)
     }
 
-    private func skipAfterPlaybackFailure(countsAsSongFailure: Bool) {
+    private func skipAfterPlaybackFailure(countsAsSongFailure: Bool, onServer: Bool = false) {
         guard let entry = queue.current, failedEntryId != entry.id else { return }
         let track = entry.track
         failedEntryId = entry.id
         if countsAsSongFailure {
             consecutivePlaybackFailures += 1
+            failuresAllOnServer = (consecutivePlaybackFailures == 1 || failuresAllOnServer) && onServer
             if firstFailedTrackTitle == nil { firstFailedTrackTitle = track.title }
         }
 
@@ -1375,8 +1396,13 @@ public final class PlayerController {
             stopEngine()
             queueHasEnded = false
             status = .paused
+            // Songs the server answered for failed there, not on the connection, so the message doesn't send the
+            // listener to check it.
+            let songs = "\(firstFailedTrackTitle ?? track.title) and the next 2 songs"
             publishPlaybackFailure(
-                "Couldn't play \(firstFailedTrackTitle ?? track.title) and the next 2 songs. Check your connection or try again later."
+                failuresAllOnServer
+                    ? "Couldn't play \(songs). The server couldn't open them; try again later."
+                    : "Couldn't play \(songs). Check your connection or try again later."
             )
             queueDidChange()
             return
@@ -1897,6 +1923,7 @@ public final class PlayerController {
                     if !self.audioSystemRecoveryPending { self.resumeAfterAudioSystemRecovery = false }
                 }
             }
+            var failed = false
             for delay in self.audioSystemRetryDelays {
                 if delay > .zero {
                     do { try await Task.sleep(for: delay) } catch { return }
@@ -1935,8 +1962,15 @@ public final class PlayerController {
                 } catch is CancellationError { return } catch {
                     guard !Task.isCancelled, self.activationRevision == revision else { return }
                     self.holdForAudioSystemFailure(AudioSystemError(error), shouldPlay: shouldPlay)
+                    failed = true
                 }
             }
+            // Every attempt failed, so another app still holds the audio system. Play pressed on the lock screen or
+            // in the car would otherwise do nothing and say nothing; the next retry only comes with the app opening.
+            guard failed, shouldPlay, !Task.isCancelled, self.activationRevision == revision,
+                self.audioSystemRecoveryPending
+            else { return }
+            self.publishPlaybackFailure(PlayerController.audioSystemBusyMessage)
         }
     }
 
@@ -2679,6 +2713,12 @@ public final class PlayerController {
             let resumeRequested = (wasPlayingBeforeInterruption || resumeAfterAudioSystemRecovery) && shouldResume
             wasPlayingBeforeInterruption = false
             interruptionInProgress = false
+            // A call during a hold for the connection (or a retry) found nothing loaded, and the audio system's
+            // retry needs a loaded song: the song loads again instead. The music stayed off after the call.
+            if resumeRequested, !engineLoaded, remoteTarget == nil, queue.current != nil {
+                resume()
+                return
+            }
             retryAudioSystem(shouldPlay: resumeRequested)
         case .outputLost:
             pause()

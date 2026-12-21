@@ -23,6 +23,8 @@ struct PlayerTestSourceSpec: Sendable {
     var failsToOpen = false
     /// Times out as if the server never answered, even with a connection.
     var timesOut = false
+    /// Fails to open with this answer from the server.
+    var openStatus: Int?
 }
 
 /// The phone's network path as the test sources and controller see it.
@@ -72,6 +74,7 @@ func playerTestSources(
         guard !specification.failsToOpen else { throw PlayerTestError.opening }
         guard connection?.isConnected != false else { throw URLError(.notConnectedToInternet) }
         guard !specification.timesOut else { throw URLError(.timedOut) }
+        if let status = specification.openStatus { throw StreamCache.Failure.httpStatus(status) }
         let result = PlayerTestPCMSource(seconds: specification.seconds)
         try result.seek(to: AVAudioFramePosition((startAt * 44_100).rounded()))
         return result

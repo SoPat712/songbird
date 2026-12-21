@@ -454,6 +454,40 @@ struct PlayerControllerTests {
         #expect(Set(upcoming.map(\.track.id)).count == upcoming.count)
     }
 
+    /// The server turned the account down: playback stops on the first song with a sign-in message, instead of
+    /// skipping songs that would all fail alike and blaming the connection.
+    @Test func aRefusedSignInStopsAtOnceAndSaysSo() async throws {
+        let tracks = [track("first"), track("second"), track("third")]
+        var sources = specifications(tracks)
+        for song in tracks { sources[song.id]?.openStatus = 401 }
+        let harness = PlayerTestHarness(specifications: sources, database: try .makeInMemory())
+        defer { harness.audio.stop() }
+        harness.controller.play(tracks)
+        try await harness.audio.prepareForRendering()
+        try await playerEventually { harness.controller.playbackFailure != nil }
+        #expect(
+            harness.controller.playbackFailure?.message
+                == "The server didn't accept your sign-in, so first couldn't play. Sign in again in Settings.")
+        #expect(harness.controller.queue.current?.track.id == "first")
+        #expect(!harness.controller.isPlaying)
+    }
+
+    /// Three songs the server answered with an error stop playback, and the message puts it on the server, not the
+    /// listener's connection.
+    @Test func threeServerFailuresSayTheServerCouldNotOpenThem() async throws {
+        let tracks = [track("first"), track("second"), track("third"), track("fourth")]
+        var sources = specifications(tracks)
+        for song in tracks { sources[song.id]?.openStatus = 404 }
+        let harness = PlayerTestHarness(specifications: sources, database: try .makeInMemory())
+        defer { harness.audio.stop() }
+        harness.controller.play(tracks)
+        try await harness.audio.prepareForRendering()
+        try await playerEventually { harness.controller.playbackFailure?.message.contains("next 2 songs") == true }
+        #expect(
+            harness.controller.playbackFailure?.message
+                == "Couldn't play first and the next 2 songs. The server couldn't open them; try again later.")
+    }
+
     @Test func failedSongShowsAnErrorUntilTheNextSongStarts() async throws {
         let tracks = [track("broken"), track("healthy")]
         var sources = specifications(tracks)
@@ -497,6 +531,31 @@ struct PlayerControllerTests {
         #expect(harness.audio.position >= 5)
         try await playerEventually { !harness.controller.isWaitingForConnection }
         #expect(harness.controller.isPlaying)
+    }
+
+    /// A call while the song was held for the connection: when it ends, the song loads again and plays. Nothing
+    /// was loaded to resume, so the music stayed off after the call.
+    @Test func aCallDuringAConnectionHoldResumesWhenItEnds() async throws {
+        let song = track("first")
+        let connection = PlayerTestConnection(isConnected: false)
+        let harness = PlayerTestHarness(
+            specifications: specifications([song]), database: try .makeInMemory(), connection: connection,
+            connectionRetryDelays: [.seconds(600)]
+        )
+        defer { harness.audio.stop() }
+        harness.controller.play([song])
+        try await harness.audio.prepareForRendering()
+        try await playerEventually { harness.controller.isWaitingForConnection }
+
+        harness.controller.handleAudioSession(.interruptionBegan)
+        #expect(!harness.controller.isPlaying)
+        connection.isConnected = true
+        harness.controller.handleAudioSession(.interruptionEnded(shouldResume: true))
+        #expect(harness.controller.isPlaying)
+        try await harness.audio.prepareForRendering()
+        _ = try harness.audio.render(frames: 4_410)
+        #expect(harness.audio.currentTrack?.id == "first")
+        try await playerEventually { harness.controller.status == .playing }
     }
 
     @Test func theServerAnsweringAgainRetriesTheHeldSongAtOnce() async throws {

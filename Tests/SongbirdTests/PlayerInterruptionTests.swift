@@ -51,8 +51,8 @@ struct PlayerInterruptionTests {
         #expect(fixture.controller.position == position)
         #expect(position == 15)
         #expect(!fixture.controller.isPlaying)
-        #expect(fixture.controller.lastError == nil)
-        #expect(fixture.controller.playbackFailure == nil)
+        let failure = try #require(fixture.controller.playbackFailure)
+        #expect(failure.message == PlayerController.audioSystemBusyMessage)
 
         fails = false
         fixture.controller.handleAudioSession(.interruptionEnded(shouldResume: true))
@@ -62,7 +62,8 @@ struct PlayerInterruptionTests {
         #expect(fixture.controller.position == position)
         #expect(fixture.audio.position == position)
         #expect(log.sources.count == 1)
-        #expect(fixture.controller.playbackFailure == nil)
+        #expect(fixture.controller.playbackFailure == failure)
+        #expect(fixture.controller.lastError == nil)
     }
 
     @Test func endingWithoutAResumeRecommendationPreparesWhilePausedThenResumesAtTheSamePosition() async throws {
@@ -136,17 +137,22 @@ struct PlayerInterruptionTests {
             if fails { throw NSError(domain: "AVAudioSessionErrorDomain", code: 0x2170_7269) }
         }
         fixture.controller.resume()
-        try await playerEventually { attempts == 4 && fixture.controller.status == .paused }
+        try await playerEventually { attempts == 4 && fixture.controller.playbackFailure != nil }
         try await Task.sleep(for: .milliseconds(25))
         #expect(attempts == 4)
+        #expect(fixture.controller.status == .paused)
         #expect(fixture.controller.position == 15)
-        #expect(fixture.controller.playbackFailure == nil)
+        let failure = try #require(fixture.controller.playbackFailure)
+        #expect(failure.message == PlayerController.audioSystemBusyMessage)
+        #expect(fixture.controller.lastError == PlayerController.audioSystemBusyMessage)
 
         fails = false
         fixture.controller.handleAudioSession(.applicationBecameActive)
         try await playerEventually { fixture.controller.status == .playing }
         #expect(attempts == 5)
         #expect(fixture.controller.position == 15)
+        #expect(fixture.controller.playbackFailure == failure)
+        #expect(fixture.controller.lastError == nil)
     }
 
     @Test func routeLossCancelsAutomaticRecoveryAndKeepsThePosition() async throws {

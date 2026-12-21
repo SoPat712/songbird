@@ -42,6 +42,30 @@ enum PlaybackFailureCause: Equatable {
         }
     }
 
+    /// Whether the server said no source can play the song (allstarr's `X-Allstarr-Playback: unplayable`).
+    static func isUnplayable(_ error: any Error) -> Bool {
+        let error = (error as? PlayerStreamFailure)?.underlying ?? error
+        switch error {
+        case StreamCache.Failure.unplayable: return true
+        case ProgressiveDecoder.Failure.unplayable: return true
+        default: return false
+        }
+    }
+
+    /// Whether the server turned the account down (401): every song will fail the same way, so skipping only empties
+    /// the queue, and the listener has to sign in again. A 403 can be one song's (a proxy, a region), so it isn't.
+    static func isSignInRefused(_ error: any Error) -> Bool {
+        let error = (error as? PlayerStreamFailure)?.underlying ?? error
+        switch error {
+        case StreamCache.Failure.httpStatus(401): return true
+        case ProgressiveDecoder.Failure.httpStatus(401): return true
+        case let failure as AllstarrServiceError:
+            if case .server(401, _, _) = failure { return true }
+            return false
+        default: return false
+        }
+    }
+
     /// Whether the server answered the song's requests, with an error or by closing them at once: it is reachable,
     /// so a song held for it waits on the server (its source failing), not on the connection.
     static func isServerAnswer(_ error: any Error) -> Bool {
