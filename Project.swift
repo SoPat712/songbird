@@ -61,6 +61,13 @@ let swiftSettings: SettingsDictionary = [
     // macOS builds (engine tests) sign to run locally; no Mac provisioning needed.
     "CODE_SIGN_IDENTITY[sdk=macosx*]": "-",
 ]
+/// A framework's privacy manifest. Apple reads one from each dynamic framework that calls an API needing a stated
+/// reason (UserDefaults, file dates, uptime, disk space), so a module that starts using one needs this and an entry
+/// in its `Resources/PrivacyInfo.xcprivacy`.
+func privacyManifest(_ name: String) -> ResourceFileElements {
+    ["Modules/\(name)/Resources/PrivacyInfo.xcprivacy"]
+}
+
 
 func module(
     _ name: String,
@@ -187,16 +194,19 @@ let project = Project(
             ],
             settings: .settings(base: swiftSettings)
         ),
-        module("SongbirdModels", destinations: coreDestinations, deploymentTargets: coreDeploymentTargets),
+        module(
+            "SongbirdModels", destinations: coreDestinations, deploymentTargets: coreDeploymentTargets,
+            resources: privacyManifest("SongbirdModels")),
         // Built for the Mac too, where nothing of it is drawn: the unit tests of its covers, colors and shapes
         // run there with all the others (they compiled to nothing while the Mac couldn't import it).
         module(
             "DesignSystem", destinations: coreDestinations, deploymentTargets: coreDeploymentTargets,
             dependencies: [
                 .target(name: "SongbirdModels")
-            ]),
+            ], resources: privacyManifest("DesignSystem")),
         // Artwork-driven visuals, kept in their own module so their licensing can differ later.
-        module("Ambience", dependencies: [.target(name: "DesignSystem")]),
+        module(
+            "Ambience", dependencies: [.target(name: "DesignSystem")], resources: privacyManifest("Ambience")),
         module(
             "Casting", destinations: coreDestinations, deploymentTargets: coreDeploymentTargets,
             dependencies: [
@@ -234,7 +244,7 @@ let project = Project(
             "PlaybackEngine", destinations: coreDestinations, deploymentTargets: coreDeploymentTargets,
             dependencies: [
                 .target(name: "SongbirdModels")
-            ]),
+            ], resources: privacyManifest("PlaybackEngine")),
         module("LyricsKit", destinations: watchSharedDestinations, deploymentTargets: watchSharedDeploymentTargets),
         // The iPhone–Watch protocol: messages, state and the lyrics schedule, with no WatchConnectivity code.
         module("WatchLink", destinations: watchSharedDestinations, deploymentTargets: watchSharedDeploymentTargets),
@@ -295,7 +305,7 @@ let project = Project(
                 .target(name: "PlaybackEngine"),
                 .target(name: "ServerKit"),
                 .target(name: "Persistence"),
-            ]),
+            ], resources: privacyManifest("Player")),
         module(
             "ServerKit", destinations: coreDestinations, deploymentTargets: coreDeploymentTargets,
             dependencies: [
@@ -309,7 +319,7 @@ let project = Project(
                 .external(name: "OpenAPIRuntime"),
                 .external(name: "OpenAPIURLSession"),
                 .external(name: "HTTPTypes"),
-            ]),
+            ], resources: privacyManifest("ServerKit")),
         .target(
             name: "SongbirdTests",
             destinations: [.mac],
