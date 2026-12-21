@@ -8,6 +8,9 @@ import UIKit
 /// simulator's pace. The simulator's own recorder stalls whenever the CPU guard pauses it, and a recorder that is
 /// killed can leave it busy until the simulator restarts.
 ///
+/// With `-SongbirdDebugFramesByTime` the frames are named by milliseconds since recording began instead, for
+/// following one moment across a song change (positions start again at zero with each song).
+///
 /// With `-SongbirdDebugFrameStep <ms>` on a playing fixture (`-SongbirdDebugFixturePlays`), the lyrics' clock stands
 /// still and moves on by that much after each saved frame, so every moment of the song is caught however slowly the
 /// simulator runs. The sweep, the lit words and which line is current follow the clock exactly; line changes and
@@ -26,6 +29,8 @@ final class DebugFrameRecorder: NSObject {
     private let folder: URL
     private var link: CADisplayLink?
     private var lastPosition = -1
+    private let byTime = ProcessInfo.processInfo.arguments.contains("-SongbirdDebugFramesByTime")
+    private let began = ProcessInfo.processInfo.systemUptime
     private var phase = 0
 
     /// - Parameter fixturePosition: Where a fixture's song starts, for naming its frames.
@@ -69,6 +74,8 @@ final class DebugFrameRecorder: NSObject {
             phase = 0
             save(position: fixturePosition + hostTime - LyricsDebug.fixtureStart, afterScreenUpdates: true)
             Self.steppedHostTime = hostTime + step
+        } else if byTime {
+            save(position: ProcessInfo.processInfo.systemUptime - began, afterScreenUpdates: false)
         } else if let player, player.isPlaying {
             // The lyrics draw from this same clock, so a frame's name is the moment its sweep shows.
             save(
