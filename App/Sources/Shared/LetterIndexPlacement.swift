@@ -64,6 +64,39 @@ enum LetterIndexNavigation {
         guard let total else { return max(0, offset) }
         return max(0, min(offset, total - pageSize))
     }
+
+    /// What the index draws in one letter's place.
+    enum Mark: Equatable, Sendable {
+        case letter, dot, none
+    }
+
+    /// Which letters the index draws when a letter gets `slot` points. A short list area, as on a phone on its
+    /// side, has no room for all 27 and they ran into each other: then every second, third or later letter shows,
+    /// with a dot midway between two, as the system's index does. Each still answers a finger. The `marked` letter
+    /// always shows, and the index always ends in "#" unless the marked one stands too close to it.
+    static func marks(slot: Double, letterHeight: Double, marked: String) -> [Mark] {
+        guard slot > 0 else { return letters.map { _ in .none } }
+        guard slot < letterHeight else { return letters.map { _ in .letter } }
+        // Room for a dot between two letters that show.
+        let stride = max(2, Int(((letterHeight * 1.6) / slot).rounded(.up)))
+        let markedIndex = letters.firstIndex(of: marked)
+        let last = letters.count - 1
+        var shown = Set(Swift.stride(from: 0, through: last, by: stride))
+        shown = shown.filter { $0 == last || Double(last - $0) * slot >= letterHeight }
+        shown.insert(last)
+        if let markedIndex {
+            shown = shown.filter { abs(Double($0 - markedIndex)) * slot >= letterHeight }
+            shown.insert(markedIndex)
+        }
+        var marks = letters.indices.map { shown.contains($0) ? Mark.letter : .none }
+        let ordered = shown.sorted()
+        for (first, second) in zip(ordered, ordered.dropFirst()) {
+            // Half a letter and the dot's own room on each side.
+            guard Double(second - first) * slot >= letterHeight * 1.5 else { continue }
+            marks[(first + second) / 2] = .dot
+        }
+        return marks
+    }
 }
 
 #if canImport(UIKit)
@@ -101,7 +134,7 @@ struct LetterIndexPlacement<Index: View>: View {
     }
 }
 
-/// The A–Z slider shared by Artists and Songs: all 27 letters in grey, the current one marked, letters with
+/// The A–Z slider shared by Artists and Songs: the letters that fit in grey, the current one marked, letters with
 /// nothing under them faded, and a big letter beside the thumb while dragging, since the thumb covers the strip.
 struct LetterIndexBar: View {
     static let letters = LetterIndexNavigation.letters
@@ -127,19 +160,37 @@ struct LetterIndexBar: View {
     var body: some View {
         let slot = height / CGFloat(Self.letters.count)
         let marked = dragged ?? current
+        let letterHeight = letterSize + 1
+        let marks = LetterIndexNavigation.marks(slot: slot, letterHeight: letterHeight, marked: marked)
+        let pill = max(slot, letterHeight + 2)
         VStack(spacing: 0) {
-            ForEach(Self.letters, id: \.self) { letter in
+            ForEach(Array(zip(Self.letters, marks)), id: \.0) { letter, mark in
                 let isMarked = letter == marked
-                Text(letter)
-                    .font(.system(size: isMarked ? letterSize + 1 : letterSize, weight: isMarked ? .bold : .semibold))
-                    .foregroundStyle(isMarked ? AnyShapeStyle(SongbirdColor.onAccent) : letterStyle(letter))
-                    .frame(width: 16, height: slot)
-                    .background {
-                        if isMarked {
-                            RoundedRectangle(cornerRadius: min(7, slot / 2), style: .continuous)
-                                .fill(SongbirdColor.accent)
-                        }
+                Group {
+                    switch mark {
+                    case .letter:
+                        Text(letter)
+                            .font(
+                                .system(
+                                    size: isMarked ? letterSize + 1 : letterSize,
+                                    weight: isMarked ? .bold : .semibold)
+                            )
+                            .foregroundStyle(isMarked ? AnyShapeStyle(SongbirdColor.onAccent) : letterStyle(letter))
+                            .fixedSize()
+                    case .dot:
+                        Circle().fill(.tertiary).frame(width: 3, height: 3)
+                    case .none:
+                        Color.clear
                     }
+                }
+                .frame(width: 16, height: slot)
+                .background {
+                    if isMarked {
+                        RoundedRectangle(cornerRadius: min(7, pill / 2), style: .continuous)
+                            .fill(SongbirdColor.accent)
+                            .frame(height: pill)
+                    }
+                }
             }
         }
         .padding(.trailing, 6)

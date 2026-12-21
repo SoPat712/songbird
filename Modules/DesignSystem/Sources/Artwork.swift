@@ -151,9 +151,6 @@ public struct ArtworkImage: View {
     }
 
     private func load(_ request: ArtworkImageRequest) async {
-        #if DEBUG
-        let wasHeld = holds(request)
-        #endif
         if !holds(request) {
             loadedImage = nil
             loadedRequest = nil
@@ -166,6 +163,22 @@ public struct ArtworkImage: View {
             loadedItem = item
             return
         }
+        // A failure that asking again could mend is asked again for as long as the cover is on screen: the view's
+        // task ends when it scrolls away.
+        var failures = 0
+        while !Task.isCancelled {
+            guard let error = await fetch(url, for: request, wasHeld: holds(request)) else { return }
+            failures += 1
+            // A failed one stops shimmering and shows the note.
+            failedURL = url
+            guard ArtworkRetry.isWorthRetrying(error) else { return }
+            try? await Task.sleep(for: ArtworkRetry.delay(afterFailures: failures))
+        }
+    }
+
+    /// Loads and shows the cover. Nil once it shows, or once the request was cancelled, which keeps the placeholder
+    /// or an already loaded size.
+    private func fetch(_ url: URL, for request: ArtworkImageRequest, wasHeld: Bool) async -> (any Error)? {
         #if DEBUG
         let waitStart = Date()
         ArtworkWaitDebug.note(
@@ -185,10 +198,12 @@ public struct ArtworkImage: View {
                 loadedRequest = request
                 loadedItem = item
             }
+            failedURL = nil
+            return nil
         } catch is CancellationError {
-            // A cancelled request keeps the placeholder or an already loaded size.
+            return nil
         } catch {
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled else { return nil }
             // The newest version couldn't be fetched, offline say: the version the page came with is still a cover.
             if let given = self.url, given != url,
                 let image = try? await ArtworkPipeline.shared.image(
@@ -198,10 +213,9 @@ public struct ArtworkImage: View {
                 loadedImage = image
                 loadedRequest = request
                 loadedItem = item
-                return
+                return nil
             }
-            // A failed one stops shimmering and shows the note.
-            if !Task.isCancelled { failedURL = url }
+            return Task.isCancelled ? nil : error
         }
     }
 }
