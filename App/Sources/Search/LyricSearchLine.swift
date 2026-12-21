@@ -75,14 +75,19 @@ enum LyricSearchLine {
         var hidden: Int { hiddenLibrary + hiddenStored }
     }
 
-    /// Strong matches lead (the server ranks by score). When there are some, the loose ones wait under "Show all";
+    /// Strong matches lead (the server ranks by score), the library's first. When there are some, the loose ones wait under "Show all";
     /// the first few loose library matches show only when the page would otherwise be empty (`hasOtherMatches`
     /// says the services have, or may yet have, something).
     static func listing(
         _ hits: [LyricSearchHit], for query: String, showsAll: Bool, hasOtherMatches: Bool
     ) -> Listing {
-        let card = hits.first.flatMap { isStrong($0, for: query) ? $0 : nil }
-        let rest = hits.dropFirst(card == nil ? 0 : 1)
+        // A strong match in the listener's own library takes the card ahead of a service's: their own copy is the
+        // one they mean, and the services' scores ran a little higher for the same line.
+        let cardIndex =
+            hits.firstIndex { !$0.isExternal && isStrong($0, for: query) }
+            ?? hits.first.flatMap { isStrong($0, for: query) ? 0 : nil }
+        let card = cardIndex.map { hits[$0] }
+        let rest = hits.enumerated().filter { $0.offset != cardIndex }.map(\.element)
         let library = rest.filter { !$0.isExternal }
         let stored = rest.filter(\.isExternal)
         let libraryTotal = hits.count { !$0.isExternal }

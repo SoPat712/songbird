@@ -145,6 +145,24 @@ struct LyricSearchLineTests {
         #expect(all.hidden == 0)
     }
 
+    @Test func aStrongLibraryMatchTakesTheCardAheadOfAHigherScoredServiceMatch() {
+        func found(_ id: String, external: Bool, score: Double) -> LyricSearchHit {
+            var hit = hit(text: "maybe I'll get over you detour", highlight: "detour")
+            hit.itemId = id
+            hit.isExternal = external
+            hit.score = score
+            return hit
+        }
+        let hits = [
+            found("ext-autobahn", external: true, score: 1), found("library-detour", external: false, score: 0.9),
+            found("library-night", external: false, score: 0.85),
+        ]
+        let listing = LyricSearchLine.listing(hits, for: "detour", showsAll: false, hasOtherMatches: true)
+        #expect(listing.card?.itemId == "library-detour" && listing.cardIsLibrary)
+        #expect(listing.library.map(\.itemId) == ["library-night"])
+        #expect(listing.stored.map(\.itemId) == ["ext-autobahn"])
+    }
+
     /// The All tab's Lyrics section: only for a typed line, and only songs that
     /// really have its words together.
     @Test func theAllTabShowsLyricsOnlyForATypedLineThatASongReallyHas() {
