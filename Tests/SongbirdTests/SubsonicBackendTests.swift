@@ -108,8 +108,8 @@ struct SubsonicBackendTests {
         #expect(result.songs.map(\.track.title) == ["Song 000", "Song 001", "Song 002"])
         let requests = await transport.requests
         let searches = requests.filter { $0.endpoint == "search3" }
-        #expect(searches.count == 2)
-        #expect(searches.map { $0.query["songOffset"] } == [["0"], ["500"]])
+        // The short page isn't taken for the end; the empty one after it is.
+        #expect(searches.map { $0.query["songOffset"] } == [["0"], ["500"], ["501"]])
         for request in searches {
             #expect(request.query["query"] == [""])
             #expect(request.query["songCount"] == ["500"])
@@ -132,9 +132,9 @@ struct SubsonicBackendTests {
         #expect(result.songs.map(\.id) == ["common", "first"])
         let requests = await transport.requests
         let searches = requests.filter { $0.endpoint == "search3" }
-        #expect(searches.count == 2)
-        #expect(searches.map { $0.query["musicFolderId"] } == [["one"], ["two"]])
-        #expect(searches.allSatisfy { $0.query["songOffset"] == ["0"] && $0.query["query"] == [""] })
+        #expect(searches.map { $0.query["musicFolderId"] } == [["one"], ["one"], ["two"], ["two"]])
+        #expect(searches.map { $0.query["songOffset"] } == [["0"], ["2"], ["0"], ["1"]])
+        #expect(searches.allSatisfy { $0.query["query"] == [""] })
     }
 
     @Test func unavailableEmptySearchFallsBackToAlbumSongCatalogs() async throws {
@@ -151,7 +151,8 @@ struct SubsonicBackendTests {
         #expect(searches.count == 1)
         #expect(searches.first?.query["query"] == [""])
         let albumLists = requests.filter { $0.endpoint == "getAlbumList2" }
-        #expect(albumLists.count == 1)
+        // This server ignores the offset; the page that repeats the first one ends the list.
+        #expect(albumLists.map { $0.query["offset"] } == [["0"], ["2"]])
         #expect(albumLists.first?.query["type"] == ["alphabeticalByName"])
         #expect(albumLists.first?.query["size"] == ["500"])
         let albums = requests.filter { $0.endpoint == "getAlbum" }
@@ -581,19 +582,17 @@ struct SubsonicBackendTests {
         let connection = connection(transport: transport)
         let playlists: any MusicLibraryPlaylists = SubsonicLibrary(connection: connection)
         let before = try await playlists.playlist(id: "playlist-1")
-        let revisionBeforeRename = connection.state.revision
+        let revision = connection.state.revision
 
         try await playlists.renamePlaylist(id: "playlist-1", name: "Evening drive")
-        let revisionAfterRename = connection.state.revision
         let renamed = try await playlists.playlist(id: "playlist-1")
         try await playlists.deletePlaylist(id: "playlist-1")
-        let revisionAfterDelete = connection.state.revision
 
         #expect(renamed.summary.name == "Evening drive")
         #expect(renamed.entries.map(\.id) == before.entries.map(\.id))
         #expect(renamed.entries.map(\.song.id) == before.entries.map(\.song.id))
-        #expect(revisionBeforeRename != revisionAfterRename)
-        #expect(revisionAfterRename != revisionAfterDelete)
+        // No list of songs, albums or artists changes with a playlist, so none is read again.
+        #expect(connection.state.revision == revision)
         let requests = await transport.requests
         let edits = requests.filter { ["updatePlaylist", "deletePlaylist"].contains($0.endpoint) }
         #expect(edits.map(\.endpoint) == ["updatePlaylist", "deletePlaylist"])
@@ -1452,10 +1451,11 @@ private actor SubsonicCatalogTransport: HTTPTransport {
             case 0:
                 songs = (1...500).reversed().map { ["id": "song-\($0)", "title": String(format: "Song %03d", $0)] }
             case 500: songs = [["id": "song-0", "title": "Song 000"]]
+            case 501: songs = []
             default: throw URLError(.badServerResponse)
             }
         case .overlappingFolders:
-            guard offset == 0 else { throw URLError(.badServerResponse) }
+            guard offset == 0 else { return try jsonResponse(payload: ["searchResult3": [:] as [String: Any]]) }
             switch query["musicFolderId"]?.first {
             case "one": songs = [["id": "common", "title": "Common"], ["id": "first", "title": "First"]]
             case "two": songs = [["id": "common", "title": "Common"]]

@@ -26,6 +26,16 @@ public struct SubsonicLibrary: MusicLibraryBrowsing, MusicLibrarySearching, Musi
     /// Discards catalog snapshots after a server edit or an explicit refresh.
     public func invalidateReads() { state.invalidate() }
 
+    /// What the server says about its last scan, which changes when its library does; nil while it scans or when it
+    /// doesn't say.
+    func libraryMark() async -> String? {
+        guard let status = try? await writingClient.getScanStatus(), !status.scanning,
+            status.count != nil || status.lastScan != nil
+        else { return nil }
+        return [status.count.map(String.init), status.lastScan.map { String($0.timeIntervalSince1970) }]
+            .map { $0 ?? "" }.joined(separator: ":")
+    }
+
     /// Builds a signed cover-art URL using the server's cover-art ID as the image tag.
     /// Subsonic requires authentication in this URL; the account password is never included.
     public func artworkURL(itemId: String, tag: String?, width: Int = 600) -> URL? {
@@ -127,7 +137,7 @@ public struct SubsonicLibrary: MusicLibraryBrowsing, MusicLibrarySearching, Musi
             id: album.id, title: album.name, artist: album.displayArtist ?? album.artist ?? "",
             year: album.year ?? album.releaseDate?.year,
             artworkURL: artworkURL(itemId: album.id, tag: album.coverArt), dateAdded: album.created,
-            songCount: album.songCount
+            songCount: album.songCount > 0 ? album.songCount : album.song?.count
         )
     }
 
@@ -214,6 +224,7 @@ final class SubsonicLibraryState: Sendable {
     let songs = SubsonicCatalogCache<[Song]>()
     let albums = SubsonicCatalogCache<[AlbumID3]>()
     let artists = SubsonicCatalogCache<[ArtistID3]>()
+    let songOrder = SubsonicSongOrder()
 
     var revision: UUID { metadata.withLock { $0.revision } }
 
@@ -228,6 +239,31 @@ final class SubsonicLibraryState: Sendable {
         metadata.withLock {
             $0.songs[song.id] = song
         }
+    }
+
+    /// Records a favorite the server has just taken in everything already read: reading a large library again for
+    /// one heart takes a request for each 500 songs.
+    func setStarred(_ date: Date?, id: String, kind: MusicItemKind) async {
+        switch kind {
+        case .song:
+            metadata.withLock {
+                guard $0.songs[id] != nil else { return }
+                $0.songs[id]?.starred = date
+            }
+            await songs.edit { Self.starring($0, id: id) { $0.starred = date } }
+        case .album: await albums.edit { Self.starring($0, id: id) { $0.starred = date } }
+        case .artist: await artists.edit { Self.starring($0, id: id) { $0.starred = date } }
+        case .playlist: break
+        }
+    }
+
+    private static func starring<Item: Identifiable>(
+        _ items: [Item], id: Item.ID, change: (inout Item) -> Void
+    ) -> [Item] {
+        guard let index = items.firstIndex(where: { $0.id == id }) else { return items }
+        var items = items
+        change(&items[index])
+        return items
     }
 
     func song(id: String) -> Song? { metadata.withLock { $0.songs[id] } }
@@ -261,31 +297,5 @@ final class SubsonicLibraryState: Sendable {
     private struct PlaylistOccurrences: Sendable {
         let songs: [String]
         let ids: [String]
-    }
-}
-
-actor SubsonicCatalogCache<Value: Sendable> {
-    private var pending: (id: UUID, revision: UUID, task: Task<Value, any Error>)?
-    private var cached: (revision: UUID, value: Value, expires: ContinuousClock.Instant)?
-
-    func value(revision: UUID, load: @escaping @Sendable () async throws -> Value) async throws -> Value {
-        try Task.checkCancellation()
-        if let cached, cached.revision == revision, cached.expires > ContinuousClock().now { return cached.value }
-        if let pending, pending.revision == revision { return try await pending.task.value }
-        let id = UUID()
-        let task = Task { try await load() }
-        pending = (id, revision, task)
-        do {
-            let value = try await task.value
-            if pending?.id == id {
-                cached = (revision, value, ContinuousClock().now.advanced(by: .seconds(15)))
-                pending = nil
-            }
-            try Task.checkCancellation()
-            return value
-        } catch {
-            if pending?.id == id { pending = nil }
-            throw error
-        }
     }
 }
