@@ -40,6 +40,9 @@ struct DrivingModeView: View {
                     next: player.next,
                     openShortcut: { shortcut = $0 }
                 )
+                // Everything here is large already; at the accessibility sizes the words pushed the play button off
+                // the screen, where a driver would have to scroll for it.
+                .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
             }
         }
         .preferredColorScheme(.dark)

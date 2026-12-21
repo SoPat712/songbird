@@ -141,7 +141,11 @@ struct ListeningStatTile: View {
         }
         .fixedSize(horizontal: false, vertical: true)
         .padding(14)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        // Two tiles in a row match heights; one on its own is as tall as its words.
+        .frame(
+            maxWidth: .infinity, maxHeight: dynamicTypeSize.isAccessibilitySize ? nil : .infinity,
+            alignment: .topLeading
+        )
         .listeningCard()
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(tile.title)

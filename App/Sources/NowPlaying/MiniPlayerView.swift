@@ -82,7 +82,6 @@ private struct MiniPlayerContent: View {
 
     @Environment(\.usesTabletLayout) private var usesTabletLayout
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var playPauseFeedback = false
     @State private var swipeOffset: CGFloat = 0
     @State private var skipFeedback = false
@@ -159,9 +158,12 @@ private struct MiniPlayerContent: View {
                                 .transition(.opacity)
                         }
                     }
-                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
+                    .lineLimit(1)
                     .truncationMode(.tail)
                     .fixedSize(horizontal: false, vertical: true)
+                    // The bar keeps its height at every text size, as the tab bar under it does: text larger than
+                    // two lines of it have room for showed only the middle of a title.
+                    .dynamicTypeSize(...DynamicTypeSize.xLarge)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .animation(SongbirdMotion.quick, value: rows)
                     .animation(SongbirdMotion.quick, value: isWaitingForConnection)

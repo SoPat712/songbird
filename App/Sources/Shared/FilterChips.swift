@@ -14,6 +14,7 @@ struct FilterChips<Value: Hashable>: View {
     var animates = true
     let title: (Value) -> String
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @ScaledMetric(relativeTo: .subheadline) private var fontSize: CGFloat = 14
 
     var body: some View {
@@ -37,7 +38,8 @@ struct FilterChips<Value: Hashable>: View {
                     .accessibilityLabel(title(option))
                     .accessibilityAddTraits(isSelected ? [.isSelected] : [])
                     // The 44-point target overlaps the rows above and below instead of pushing them away.
-                    .padding(.vertical, -4)
+                    // Large text fills that height, and the row would cut its edges off.
+                    .padding(.vertical, dynamicTypeSize.isAccessibilitySize ? 0 : -4)
                 }
             }
             .padding(.horizontal, margin)

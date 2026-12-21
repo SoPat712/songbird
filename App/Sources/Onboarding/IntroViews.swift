@@ -230,13 +230,16 @@ struct AllstarrIntroView: View {
 private struct FeatureRow: View {
     let symbol: String
     let text: String
+    /// Grows with the text, up to where the words still have most of the row.
+    @ScaledMetric(relativeTo: .body) private var scaledSide: CGFloat = 32
+    private var side: CGFloat { min(scaledSide, 56) }
 
     var body: some View {
         HStack(spacing: SongbirdSpacing.m) {
             Image(systemName: symbol)
-                .font(.body.weight(.semibold))
+                .font(.system(size: side * 0.53, weight: .semibold))
                 .foregroundStyle(SongbirdColor.accent)
-                .frame(width: 32, height: 32)
+                .frame(width: side, height: side)
                 .background(SongbirdColor.accentTint, in: .rect(cornerRadius: SongbirdRadius.coverRow))
                 .accessibilityHidden(true)
             Text(text)

@@ -974,12 +974,8 @@ struct NowPlayingMetadata: View {
                     chip(String(localized: "Track \(number.formatted(.number.grouping(.never)))"))
                 }
             }
-            if let detail {
-                chip(
-                    String(
-                        localized:
-                            "Played \(detail.withAllstarrListening(factsStore).song.playCount.formatted(.number.grouping(.never)))×"
-                    ))
+            if let plays = detail?.withAllstarrListening(factsStore).song.playCount, plays > 0 {
+                chip(String(localized: "Played \(plays.formatted(.number.grouping(.never)))×"))
             }
         }
         .foregroundStyle(color)
