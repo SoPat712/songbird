@@ -181,7 +181,7 @@ struct LyricSearchResults: View {
                 Label(
                     query.count < 2
                         ? String(localized: "Search by lyrics") : String(localized: "No lyric matches for “\(query)”"),
-                    systemImage: "text.bubble")
+                    systemImage: "quote.bubble")
             } description: {
                 Text(
                     query.count < 2
@@ -505,7 +505,7 @@ struct LyricSearchBestMatch: View {
     @ViewBuilder private func choices(_ foreground: Color) -> some View {
         if hit.startMs != nil {
             choice(
-                String(localized: "From This Line"), systemImage: "text.bubble", isMain: true, foreground: foreground
+                String(localized: "From This Line"), systemImage: "quote.bubble", isMain: true, foreground: foreground
             ) { play(true) }
             .accessibilityLabel("Play \(MediaTitleFormatting.song(hit.title)) from this line")
         }
@@ -534,7 +534,7 @@ struct LyricSearchBestMatch: View {
             }
             .foregroundStyle(isMain ? Color.black : foreground)
             .padding(.horizontal, 14)
-            .frame(minHeight: 40)
+            .frame(minHeight: 44)
             .background(isMain ? Color.white.opacity(0.92) : foreground.opacity(0.16), in: .capsule)
             .contentShape(.capsule)
         }
