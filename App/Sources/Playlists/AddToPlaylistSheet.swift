@@ -82,14 +82,14 @@ struct AddToPlaylistSheet: View {
                             }
                         }
                         if model.hasLoadError {
-                            Button("Try Again") {
-                                Task {
-                                    await model.load(
-                                        connection: accounts.currentMusicConnection, accountID: source.accountID)
-                                }
+                            InlineLoadError(
+                                message: String(localized: "Couldn't load playlists"),
+                                spokenRetryLabel: String(localized: "Try loading playlists again")
+                            ) {
+                                await model.load(
+                                    connection: accounts.currentMusicConnection, accountID: source.accountID)
                             }
-                            .frame(minHeight: 44)
-                            .accessibilityLabel("Try loading recent playlists again")
+                            .frame(maxWidth: .infinity)
                             .revealSlot(0)
                             .transition(.opacity)
                         }
@@ -133,7 +133,7 @@ struct AddToPlaylistSheet: View {
         ) {
             Button("OK", role: .cancel) {}
         } message: {
-            Text(model.errorMessage ?? String(localized: "Please try again."))
+            Text(model.errorMessage ?? String(localized: "Try again."))
         }
         .task(id: source) {
             await AccountResponseCache.shared.use(accounts)
@@ -201,25 +201,6 @@ private struct SelectedPlaylistSongsCard: View {
         .padding(10)
         .background(Color(.secondarySystemBackground), in: .rect(cornerRadius: SongbirdRadius.control))
         .accessibilityElement(children: .combine)
-    }
-}
-
-/// Adds songs to a playlist without repeating ones it already has; the sheet and Siri share it.
-@MainActor
-enum PlaylistAdditions {
-    /// The requested songs the playlist already has, and the rest in request order.
-    static func check(
-        _ songIDs: [String], in playlistID: String, library: any MusicLibraryClient
-    ) async throws -> (existing: Set<String>, missing: [String]) {
-        let membership = try await library.playlistMembership(of: songIDs, inPlaylist: playlistID)
-        var seen = membership
-        return (membership, songIDs.filter { seen.insert($0).inserted })
-    }
-
-    /// Appends the missing songs and marks the playlist changed, so its screen reloads when shown.
-    static func write(_ missing: [String], to playlistID: String, library: any MusicLibraryClient) async throws {
-        try await library.add(missing, toPlaylist: playlistID)
-        PlaylistChanges.record(playlistID)
     }
 }
 
@@ -317,7 +298,7 @@ private final class AddToPlaylistModel {
             return playlist.name
         } catch {
             guard generation == request, !Task.isCancelled else { return nil }
-            errorMessage = String(localized: "The songs couldn't be added. Please try again.")
+            errorMessage = String(localized: "The songs couldn't be added. Try again.")
             return nil
         }
     }
@@ -331,12 +312,23 @@ private final class AddToPlaylistModel {
         do {
             var seen: Set<String> = []
             let ids = songs.map(\.id).filter { seen.insert($0).inserted }
-            let playlist = try await library.createPlaylist(named: name, itemIds: ids)
+            // Only a list read from the server just now tells a playlist this makes from one that was there.
+            let known = isLoading || hasLoadError ? nil : Set(playlists.map(\.id))
+            let result = try await PlaylistCreation.shared.create(
+                named: name, accountID: cacheAccountID, known: known,
+                list: { try await library.playlistsForAdding() },
+                make: { try await library.createPlaylist(named: name, itemIds: ids) })
+            if result.wasFound {
+                let (_, missing) = try await PlaylistAdditions.check(ids, in: result.playlist.id, library: library)
+                if !missing.isEmpty {
+                    try await PlaylistAdditions.write(missing, to: result.playlist.id, library: library)
+                }
+            }
             guard generation == request else { return nil }
-            return playlist.name
+            return result.playlist.name
         } catch {
             guard generation == request, !Task.isCancelled else { return nil }
-            errorMessage = String(localized: "The playlist couldn't be created. Please try again.")
+            errorMessage = String(localized: "The playlist couldn't be created. Try again.")
             return nil
         }
     }

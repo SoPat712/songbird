@@ -88,7 +88,7 @@ struct PlaylistsView: View {
         .alert("Couldn't create playlist", isPresented: $showsCreateError) {
             Button("OK", role: .cancel) {}
         } message: {
-            Text("Please try again.")
+            Text("Try again.")
         }
         .task(id: PlaylistsLoad(source: source, isOffline: isOffline)) {
             await AccountResponseCache.shared.use(accounts)
@@ -215,9 +215,17 @@ struct PlaylistsView: View {
         isCreating = true
         Task { @MainActor in
             do {
-                let playlist = try await connection.musicLibrary.createPlaylist(named: trimmed, itemIds: [])
+                // Only a list read from the server just now tells a playlist this makes from one that was there.
+                let known = isLoading || hasError ? nil : Set(playlists.map(\.id))
+                let library = connection.musicLibrary
+                let playlist = try await PlaylistCreation.shared.create(
+                    named: trimmed, accountID: source.accountID, known: known,
+                    list: { try await library.playlists() },
+                    make: { try await library.createPlaylist(named: trimmed, itemIds: []) }
+                ).playlist
                 guard source == accounts.currentLibrarySource else { return }
                 isCreating = false
+                playlists.removeAll { $0.id == playlist.id }
                 playlists.insert(playlist, at: 0)
                 router.show(playlist)
             } catch {
@@ -314,11 +322,22 @@ private struct PlaylistsContent: View {
                                 comment: "Library playlists by other people that the listener follows."), followed)
                     }
                     if hasError {
-                        errorState
-                            .revealSlot(0)
-                            .transition(.opacity)
+                        // A failed refresh leaves the list up, with a quiet line under it.
+                        Group {
+                            if allPlaylists.isEmpty {
+                                errorState
+                            } else {
+                                InlineLoadError(
+                                    message: String(localized: "Couldn't load playlists"),
+                                    spokenRetryLabel: String(localized: "Try loading playlists again"), retry: retry
+                                )
+                                .padding(20)
+                            }
+                        }
+                        .revealSlot(0)
+                        .transition(.opacity)
                     } else if hasNothingSaved, allPlaylists.isEmpty, !isLoading {
-                        SavedPagePlaceholder(artworkSize: 56, artworkCornerRadius: SongbirdRadius.cover)
+                        SavedPagePlaceholder(artworkSize: 48)
                             .padding(.horizontal, 16)
                             .revealSlot(0)
                             .transition(.opacity)
@@ -328,7 +347,7 @@ private struct PlaylistsContent: View {
                             .transition(.opacity)
                     }
                 } placeholder: {
-                    ShimmerSkeleton(showsTitle: false, artworkSize: 56, artworkCornerRadius: 10)
+                    ShimmerSkeleton(showsTitle: false, artworkSize: 48, rowVerticalPadding: 8)
                         .padding(.horizontal, 16)
                         .accessibilityLabel("Loading playlists")
                 }

@@ -190,22 +190,27 @@ struct PlaylistView: View {
         .alert("Couldn't delete playlist", isPresented: $model.showsDeleteError) {
             Button("OK", role: .cancel) {}
         } message: {
-            Text("Please try again.")
+            Text("Try again.")
         }
         .alert("Couldn't save playlist", isPresented: $model.showsEditError) {
             Button("OK", role: .cancel) {}
         } message: {
-            Text("Your change couldn't be saved. Please try again.")
+            Text("Your change couldn't be saved. Try again.")
         }
         .alert("Couldn't load all songs", isPresented: $showsPlaybackError) {
             Button("OK", role: .cancel) {}
         } message: {
-            Text("Please try again. Songs already loaded can keep playing.")
+            Text("Try again. Songs already loaded can keep playing.")
         }
-        .alert("Couldn't remember playlist sort", isPresented: $model.showsSortError) {
+        .alert("Couldn't save the sort order", isPresented: $model.showsSortError) {
             Button("OK", role: .cancel) {}
         } message: {
-            Text("Your display order is available for this visit. It couldn't be saved for next time.")
+            Text("It stays until you leave this playlist.")
+        }
+        .alert("Couldn't sort playlist", isPresented: $model.showsSortFailure) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text("Some of its songs couldn't be loaded. Check your connection and try again.")
         }
     }
 
