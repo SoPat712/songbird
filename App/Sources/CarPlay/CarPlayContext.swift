@@ -77,10 +77,35 @@ final class CarPlayContext: NSObject, CPInterfaceControllerDelegate {
     /// Pushes a page, keeping its controller alive while its template is in the car's stack.
     func push(_ template: CPTemplate, owner: AnyObject? = nil, then completion: (() -> Void)? = nil) {
         if let owner { pages.append(Page(template: template, owner: owner)) }
-        interface.pushTemplate(template, animated: true) { [weak self] success, _ in
-            if !success { self?.pages.removeAll { $0.template === template } }
-            completion?()
+        makeRoom { [weak self] in
+            guard let self else { return }
+            self.interface.pushTemplate(template, animated: true) { [weak self] success, _ in
+                if !success { self?.pages.removeAll { $0.template === template } }
+                completion?()
+            }
         }
+    }
+
+    /// Pushes a page over Now Playing, keeping Now Playing under it when the stack is already full: artists, an
+    /// artist and an album fill it, and Up Next then did nothing.
+    func pushOverNowPlaying(_ template: CPTemplate, owner: AnyObject) {
+        let nowPlaying = CPNowPlayingTemplate.shared
+        let stack = interface.templates
+        guard interface.topTemplate === nowPlaying, stack.count >= CarPlayDepth.maximum,
+            let index = CarPlayDepth.popIndex(depth: stack.count, adding: 2)
+        else { return push(template, owner: owner) }
+        interface.pop(to: stack[index], animated: false) { [weak self] _, _ in
+            self?.interface.pushTemplate(nowPlaying, animated: false) { [weak self] _, _ in
+                self?.push(template, owner: owner)
+            }
+        }
+    }
+
+    /// Drops the page on screen when CarPlay would refuse one more on top of it; Back then goes to the page before.
+    private func makeRoom(then push: @escaping () -> Void) {
+        let stack = interface.templates
+        guard let index = CarPlayDepth.popIndex(depth: stack.count) else { return push() }
+        interface.pop(to: stack[index], animated: false) { _, _ in push() }
     }
 
     /// Opens Now Playing after a list starts playback, as CarPlay's audio guidelines ask.
@@ -90,7 +115,7 @@ final class CarPlayContext: NSObject, CPInterfaceControllerDelegate {
         if interface.templates.contains(where: { $0 === nowPlaying }) {
             interface.pop(to: nowPlaying, animated: true) { _, _ in }
         } else {
-            interface.pushTemplate(nowPlaying, animated: true) { _, _ in }
+            makeRoom { [weak self] in self?.interface.pushTemplate(nowPlaying, animated: true) { _, _ in } }
         }
     }
 
@@ -100,6 +125,8 @@ final class CarPlayContext: NSObject, CPInterfaceControllerDelegate {
     }
 
     func showAlert(_ title: String) {
+        // CarPlay presents one template at a time; the message already up is the one to answer.
+        guard interface.presentedTemplate == nil else { return }
         let alert = CPAlertTemplate(
             titleVariants: [title],
             actions: [
@@ -108,6 +135,11 @@ final class CarPlayContext: NSObject, CPInterfaceControllerDelegate {
                 }
             ])
         interface.presentTemplate(alert, animated: true) { _, _ in }
+    }
+
+    /// Before the first server check ends there is no server to ask, and a tap did nothing.
+    func showStillLooking() {
+        showAlert(String(localized: "Still looking for your music server. Try again in a moment."))
     }
 
     func templateDidAppear(_ aTemplate: CPTemplate, animated: Bool) {
@@ -131,7 +163,7 @@ final class CarPlayContext: NSObject, CPInterfaceControllerDelegate {
     /// Whether a page built for `source` still plays for the current account. The account decides, not the whole
     /// source: a page opened before the address changed (home Wi-Fi to the outside address) or the car went offline
     /// ignored every tap, with nothing said.
-    private func isCurrentAccount(_ source: LibrarySourceID) -> Bool {
+    func isCurrentAccount(_ source: LibrarySourceID) -> Bool {
         source.accountID != nil && source.accountID == accounts.currentAccountId
     }
 
@@ -149,7 +181,7 @@ final class CarPlayContext: NSObject, CPInterfaceControllerDelegate {
     }
 
     /// Plays a list's songs for the account it was built for, then shows Now Playing.
-    func play(_ tracks: [PlayableTrack], startingAt index: Int, context: QueueContext, source: LibrarySourceID) {
+    func play(_ tracks: [PlayableTrack], startingAt index: Int, context: QueueContext?, source: LibrarySourceID) {
         guard isCurrentAccount(source), tracks.indices.contains(index),
             let playable = playableOffline(tracks, startingAt: index)
         else { return }
@@ -434,7 +466,7 @@ struct CarPlayMessage {
             subtitle = nil
         case .nothingDownloaded:
             title = String(localized: "Nothing downloaded yet")
-            subtitle = String(localized: "Download an album or playlist on your iPhone to listen offline.")
+            subtitle = String(localized: "Downloaded albums and playlists appear here.")
         case .offline:
             title = String(localized: "You're offline")
             subtitle = String(localized: "This needs a connection to your music server.")

@@ -61,8 +61,8 @@ extension ActivityViewContext<LyricsActivityAttributes> {
 }
 
 /// The cover the app wrote for the lyric: a 144-pixel JPEG of a few kilobytes in the shared container's caches, sized
-/// for the Lock Screen (iOS drops a Live Activity whose images are larger than it shows them). The first version read
-/// the home-screen widget's cover through its snapshot and showed none in the island on a test phone (2026-12-03).
+/// for the Lock Screen (iOS drops a Live Activity whose images are larger than it shows them). The home-screen
+/// widget's cover, read through its snapshot, never showed in the island.
 enum LyricsActivityArtwork {
     nonisolated(unsafe) private static var reported: Set<String> = []
 

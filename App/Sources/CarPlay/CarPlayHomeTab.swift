@@ -147,9 +147,7 @@ final class CarPlayHomeTab: CarPlayTabContent {
             display.rows.recentSongs.map { songs in
                 songs.prefix(counts[1]).map { recent in
                     context.songRow(recent.song.track) { [weak context] in
-                        guard let context, context.source == source else { return }
-                        context.player.play([recent.song.track])
-                        context.showNowPlaying()
+                        context?.play([recent.song.track], startingAt: 0, context: nil, source: source)
                     }
                 }
             } ?? display.rows.recent.prefix(counts[1]).map { recentRow($0, context: context) }

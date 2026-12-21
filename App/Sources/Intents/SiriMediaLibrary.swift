@@ -164,22 +164,20 @@ final class SiriMediaLibrary {
     func setAffinity(liked: Bool, song identifier: SiriMediaIdentifier?) async -> Result<Void, SiriMediaFailure> {
         await answer {
             let session = try await self.session()
-            guard !session.isOffline, let connection = session.connection else { throw SiriMediaFailure.unavailable }
-            let track = try await self.song(identifier, in: session, connection: connection)
+            // With no server the change is kept on the phone and sent later, as the star's is.
+            let track = try await self.song(identifier, in: session)
             let facts = SongbirdIntentRuntime.shared.itemFacts
             do {
                 if !liked {
-                    let isSaved =
-                        if let known = facts?.isFavorite(for: track.id) {
-                            known
-                        } else {
-                            try await connection.musicLibrary.songDetail(id: track.id).song.isFavorite
-                        }
-                    guard isSaved else { return }
+                    var isSaved = facts?.isFavorite(for: track.id)
+                    if isSaved == nil, !session.isOffline, let connection = session.connection {
+                        isSaved = try await connection.musicLibrary.songDetail(id: track.id).song.isFavorite
+                    }
+                    guard isSaved != false else { return }
                 }
                 try await SongFavorites.setFavorite(
                     liked, for: track,
-                    source: LibrarySourceID(accountID: session.accountID, musicConnection: connection),
+                    source: LibrarySourceID(accountID: session.accountID, musicConnection: session.connection),
                     accounts: session.accounts, factsStore: facts
                 )
             } catch {
@@ -195,7 +193,7 @@ final class SiriMediaLibrary {
         await answer {
             let session = try await self.session()
             guard !session.isOffline, let connection = session.connection else { throw SiriMediaFailure.unavailable }
-            let track = try await self.song(identifier, in: session, connection: connection)
+            let track = try await self.song(identifier, in: session)
             guard case .one(let playlist) = try await self.playlistMatch(named: name, in: session) else {
                 throw SiriMediaFailure.notFound
             }
@@ -432,7 +430,8 @@ final class SiriMediaLibrary {
             try checkSession(session)
             let action = SiriPlaySearch(
                 SiriMediaQuery(meansNowPlaying: request.query?.meansNowPlaying == true),
-                hasPausedQueue: player.currentTrack != nil && player.status == .paused
+                // A song still loading or stopped by a dropped connection has a queue worth keeping too.
+                hasPausedQueue: player.currentTrack != nil && player.status != .playing && player.status != .idle
             )
             let media: SiriMediaIdentifier = action == .resume ? .resume : .library
             try await start(.media(media), request: request, in: session)
@@ -655,13 +654,12 @@ final class SiriMediaLibrary {
 
     // MARK: Songs and playlists
 
-    private func song(
-        _ identifier: SiriMediaIdentifier?, in session: Session, connection: MusicAccountConnection
-    ) async throws -> PlayableTrack {
+    private func song(_ identifier: SiriMediaIdentifier?, in session: Session) async throws -> PlayableTrack {
         switch identifier {
         case .song(let id):
             if let found = foundSongs[id] { return found }
             if let current = session.player.currentTrack, current.id == id { return current }
+            guard !session.isOffline, let connection = session.connection else { throw SiriMediaFailure.unavailable }
             do {
                 return try await connection.musicLibrary.songDetail(id: id).song.track
             } catch {

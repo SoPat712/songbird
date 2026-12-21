@@ -125,7 +125,8 @@ struct SongbirdTimelineProvider: TimelineProvider {
         }
         let selection = WidgetArtworkSelection(family: context.family)
         Task.detached(priority: .userInitiated) {
-            let snapshot = WidgetSharedData.loadSnapshot()
+            var snapshot = WidgetSharedData.loadSnapshot()
+            snapshot.nowPlaying = WidgetPlaybackSteps.steps(for: snapshot.nowPlaying, now: .now).first?.playing
             completion(
                 SongbirdWidgetEntry(
                     date: .now, snapshot: snapshot,
@@ -139,15 +140,12 @@ struct SongbirdTimelineProvider: TimelineProvider {
             let now = Date.now
             let snapshot = WidgetSharedData.loadSnapshot()
             let images = WidgetSharedData.loadArtwork(for: snapshot, selection: selection)
-            var entries = [SongbirdWidgetEntry(date: now, snapshot: snapshot, images: images)]
             // The ring advances using local timeline entries; the rectangular bar uses a system timer.
             // App playback events also reload this timeline immediately.
-            if let playing = snapshot.nowPlaying, playing.isPlaying, let duration = playing.duration {
-                for minute in 1..<15 {
-                    let date = now.addingTimeInterval(TimeInterval(minute * 60))
-                    entries.append(SongbirdWidgetEntry(date: date, snapshot: snapshot, images: images))
-                    if playing.elapsed(at: date) >= duration { break }
-                }
+            let entries = WidgetPlaybackSteps.steps(for: snapshot.nowPlaying, now: now).map { step in
+                var shown = snapshot
+                shown.nowPlaying = step.playing
+                return SongbirdWidgetEntry(date: step.date, snapshot: shown, images: images)
             }
             completion(Timeline(entries: entries, policy: .after(now.addingTimeInterval(15 * 60))))
         }
@@ -173,7 +171,7 @@ extension WidgetSnapshot {
                     id: "widget-preview-rotation",
                     title: String(localized: "Heavy Rotation", comment: "Sample content shown in the widget gallery."),
                     subtitle: String(
-                        localized: "50 songs · refreshed 4:00 AM",
+                        localized: "50 songs",
                         comment: "Sample content shown in the widget gallery."), kind: .playlist),
                 Item(
                     id: "widget-preview-longlost",
@@ -182,9 +180,9 @@ extension WidgetSnapshot {
                     kind: .playlist),
                 Item(
                     id: "widget-preview-halcyon",
-                    title: String(localized: "Just Dropped", comment: "Sample content shown in the widget gallery."),
+                    title: String(localized: "Road Trip", comment: "Sample content shown in the widget gallery."),
                     subtitle: String(
-                        localized: "9 new releases", comment: "Sample content shown in the widget gallery."),
+                        localized: "24 songs", comment: "Sample content shown in the widget gallery."),
                     kind: .playlist),
             ]
         )

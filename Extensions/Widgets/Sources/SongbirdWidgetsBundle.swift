@@ -21,7 +21,7 @@ struct NowPlayingWidget: Widget {
                 .containerBackground(for: .widget) { Color.clear }
         }
         .configurationDisplayName("Now playing")
-        .description("Your current song, playback controls, and listening progress.")
+        .description("The current song, with controls.")
         .supportedFamilies([.systemSmall, .accessoryCircular, .accessoryRectangular])
         .contentMarginsDisabled()
         .containerBackgroundRemovable(false)
@@ -36,7 +36,7 @@ struct RecentlyPlayedWidget: Widget {
                 .containerBackground(.background, for: .widget)
         }
         .configurationDisplayName("Recently played")
-        .description("Return to albums and playlists you’ve listened to recently.")
+        .description("Return to albums and playlists you've listened to recently.")
         .supportedFamilies([.systemMedium])
         .contentMarginsDisabled()
     }
@@ -49,8 +49,8 @@ struct PinnedPlaylistsWidget: Widget {
                 .environment(\.widgetArtworkImages, entry.images)
                 .containerBackground(.background, for: .widget)
         }
-        .configurationDisplayName("Made for you")
-        .description("Open your pinned playlists, with a featured artwork mosaic.")
+        .configurationDisplayName("Pinned playlists")
+        .description("Your pinned playlists.")
         .supportedFamilies([.systemLarge])
         .contentMarginsDisabled()
     }

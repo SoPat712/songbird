@@ -54,6 +54,8 @@ actor SiriVocabulary {
         INVocabulary.shared().setVocabularyStrings(NSOrderedSet(array: titles), of: .mediaPlaylistTitle)
         defaults.set(digest, forKey: Self.playlistsKey)
         defaults.set(accountID.uuidString, forKey: Self.accountKey)
+        // "Play <playlist> in Songbird" knows only the names it was last given, on every kind of server.
+        SongbirdShortcuts.updateAppShortcutParameters()
     }
 
     private func use(librarySize songs: Int) {

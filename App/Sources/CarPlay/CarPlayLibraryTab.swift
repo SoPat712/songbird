@@ -86,7 +86,7 @@ final class CarPlayLibraryTab: CarPlayTabContent {
         }
         guard let library = context.library else {
             done()
-            return context.showAlert(String(localized: "Still looking for your music server. Try again in a moment."))
+            return context.showStillLooking()
         }
         let defaults = UserDefaults.standard
         switch category {
@@ -151,7 +151,7 @@ final class CarPlayLibraryTab: CarPlayTabContent {
                 [PlaylistSummary].self, accountID: source.accountID, key: "playlists")
             var playlists = cached
             if playlists == nil { playlists = try? await library.playlists() }
-            guard source == context.source else { return done() }
+            guard context.isCurrentAccount(source) else { return done() }
             guard let playlists else {
                 done()
                 return context.showAlert(String(localized: "Couldn't load playlists. Try again."))
@@ -184,7 +184,7 @@ final class CarPlayLibraryTab: CarPlayTabContent {
         let source = context.source
         Task {
             let cached = await ScreenResponseCache.loadPage(Item.self, accountID: source.accountID, key: cacheKey)
-            guard source == context.source else { return done() }
+            guard context.isCurrentAccount(source) else { return done() }
             let page = CarPlayPagedList(
                 title: title, context: context, items: cached?.items ?? [], total: cached?.total,
                 empty: empty, fetch: fetch, makeRow: makeRow

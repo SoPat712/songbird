@@ -17,6 +17,9 @@ struct NowPlayingScreen: View {
                 }
             }
             .overlay(alignment: .top) { notice }
+        } else if model.isStarting {
+            ProgressView("Starting")
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
             VStack(spacing: 8) {
                 Image(systemName: "music.note")
@@ -28,6 +31,8 @@ struct NowPlayingScreen: View {
                 Button("Library") { model.path = [.library] }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+            // A play from the library that failed returns here, where it used to say nothing.
+            .overlay(alignment: .top) { notice }
         }
     }
 
@@ -59,9 +64,11 @@ struct NowPlayingScreen: View {
     /// Says why taps aren't landing, in place of guessing.
     @ViewBuilder
     private var notice: some View {
-        if !model.isReachable || model.failure != nil {
-            let failure = model.isReachable ? model.failure ?? .unavailable : .unavailable
-            Label(failure.notice, systemImage: failure.symbol)
+        if model.isOutOfReach || model.failure != nil {
+            let failure = model.isOutOfReach ? .unavailable : model.failure ?? .unavailable
+            // The iPhone answers with its app closed, so out of reach means the iPhone itself: too far away, off,
+            // or not unlocked since it restarted.
+            Label(model.isOutOfReach ? "iPhone not connected" : failure.notice, systemImage: failure.symbol)
                 .font(.caption2)
                 .padding(.horizontal, 8)
                 .padding(.vertical, 4)
@@ -121,7 +128,7 @@ struct NowPlayingToolbar: ToolbarContent {
     var body: some ToolbarContent {
         ToolbarItemGroup(placement: .bottomBar) {
             let saved = now.isSaved == true
-            Button(saved ? "Remove from Favorites" : "Favorite", systemImage: saved ? "star.fill" : "star") {
+            Button(saved ? "Unfavorite" : "Favorite", systemImage: saved ? "star.fill" : "star") {
                 model.setSaved(!saved)
             }
             .foregroundStyle(.primary)
@@ -139,13 +146,12 @@ struct NowPlayingToolbar: ToolbarContent {
 
 extension WatchFailure {
     /// A short line for why a tap didn't land. Each reason has its own: a play that failed because the server
-    /// didn't answer and one refused because the iPhone has no account read differently, and neither is fixed by
-    /// opening Songbird.
+    /// didn't answer and one refused because the iPhone has no account read differently.
     var notice: LocalizedStringKey {
         switch self {
         case .signedOut: "Sign in on your iPhone"
         case .offline: "Server unavailable"
-        case .unavailable: "Open Songbird on your iPhone"
+        case .unavailable: "iPhone didn't respond"
         case .notFound: "No longer available"
         case .invalid: "Can't do that from Apple Watch"
         }
@@ -156,7 +162,7 @@ extension WatchFailure {
         switch self {
         case .signedOut: "Sign in to Songbird on your iPhone."
         case .offline: "Your music server is unavailable."
-        case .unavailable: "Open Songbird on your iPhone."
+        case .unavailable: "Your iPhone didn't respond. Keep it nearby and try again."
         case .notFound: "This is no longer available."
         case .invalid: "This can't be opened on Apple Watch."
         }

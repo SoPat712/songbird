@@ -9,6 +9,8 @@ public protocol WatchMusicSource: AnyObject, Sendable {
     func start()
     /// Answers one request, or throws `WatchFailure` (including `.unavailable` when nothing answers in time).
     func send(_ request: WatchRequest) async throws -> WatchReply
+    /// Returns once everything already on its way has arrived, or after a few seconds.
+    func waitForDelivery() async
 }
 
 public enum WatchSourceEvent: Hashable, Sendable {
@@ -18,6 +20,8 @@ public enum WatchSourceEvent: Hashable, Sendable {
 }
 
 extension WatchMusicSource {
+    public func waitForDelivery() async {}
+
     /// Performs a command and returns the state after it.
     public func perform(_ command: WatchCommand) async throws -> WatchPhoneState {
         switch try await send(.command(command)) {

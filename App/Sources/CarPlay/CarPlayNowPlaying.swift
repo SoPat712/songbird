@@ -75,7 +75,7 @@ final class CarPlayNowPlayingController: NSObject, CPNowPlayingTemplateObserver 
         MainActor.assumeIsolated {
             guard let context else { return }
             let page = CarPlayUpNextPage(context: context)
-            context.push(page.list.template, owner: page)
+            context.pushOverNowPlaying(page.list.template, owner: page)
         }
     }
 

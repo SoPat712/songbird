@@ -13,7 +13,7 @@ struct SongbirdWatchWidgets: WidgetBundle {
 /// The matching declaration in the Watch app sends the command to the iPhone; WidgetKit runs playback intents in
 /// the app, so this one only stands in for it here.
 struct TogglePhonePlaybackIntent: AudioPlaybackIntent {
-    static var title: LocalizedStringResource { "Play or pause Songbird" }
+    static var title: LocalizedStringResource { "Play or Pause" }
     static var description: IntentDescription { "Play or pause the song Songbird is playing on your iPhone." }
 
     func perform() async throws -> some IntentResult {

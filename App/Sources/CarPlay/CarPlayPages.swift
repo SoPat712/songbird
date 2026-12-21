@@ -11,6 +11,13 @@ final class CarPlayTracks {
     var tracks: [PlayableTrack]
 
     init(_ tracks: [PlayableTrack]) { self.tracks = tracks }
+
+    /// Where a tapped row's song is in `tracks`. A list shows a song once however often it holds it, so after a
+    /// repeat a row's own place is behind the song's, and the tap played another one.
+    func index(of id: String, listedAt row: Int) -> Int {
+        if tracks.indices.contains(row), tracks[row].id == id { return row }
+        return tracks.firstIndex { $0.id == id } ?? row
+    }
 }
 
 // MARK: Rows
@@ -85,8 +92,11 @@ extension CarPlayContext {
         Task {
             if isOffline {
                 let downloaded = await downloadedLibrary()
-                guard source == self.source else { return done() }
-                guard let tracks = downloaded.albums.first(where: { ($0.first?.albumId ?? $0.first?.id) == id }) else {
+                guard isCurrentAccount(source) else { return done() }
+                // Songs kept from listening count as much as downloads, as on the phone's page.
+                let kept = OnPhoneLibrary.shared.album(id: id, accountID: source.accountID)?.tracks.map(\.track)
+                let tracks = kept ?? downloaded.albums.first { ($0.first?.albumId ?? $0.first?.id) == id }
+                guard let tracks else {
                     done()
                     return showAlert(String(localized: "This album isn't on this iPhone."))
                 }
@@ -94,11 +104,15 @@ extension CarPlayContext {
             }
             let key = "album:\(id)"
             let cached = await ScreenResponseCache.load(AlbumDetail.self, accountID: source.accountID, key: key)
-            guard source == self.source, let library else { return done() }
+            guard isCurrentAccount(source) else { return done() }
+            guard let library else {
+                done()
+                return showStillLooking()
+            }
             var detail = cached
             if detail == nil {
                 detail = try? await library.album(id: id)
-                guard source == self.source else { return done() }
+                guard isCurrentAccount(source) else { return done() }
             }
             guard let detail else {
                 done()
@@ -112,7 +126,9 @@ extension CarPlayContext {
             ) { context, song, index, _ in
                 // Every song shares the album's cover, so album rows go without one.
                 context.songRow(song.track, showsArtwork: false) { [weak context] in
-                    context?.play(songs.tracks, startingAt: index, context: albumContext, source: source)
+                    context?.play(
+                        songs.tracks, startingAt: songs.index(of: song.id, listedAt: index), context: albumContext,
+                        source: source)
                 }
             }
             push(page.list.template, owner: page, then: done)
@@ -144,12 +160,16 @@ extension CarPlayContext {
         Task {
             let key = "carplay.playlist:\(summary.id)"
             let cached = await ScreenResponseCache.load(PlaylistDetail.self, accountID: source.accountID, key: key)
-            guard source == self.source, let library else { return done() }
+            guard isCurrentAccount(source) else { return done() }
+            guard let library else {
+                done()
+                return showStillLooking()
+            }
             let limit = min(CarPlayPagedList<PlaylistDetail.Entry>.pageSize, max(1, maximumItemCount - 1))
             var detail = cached
             if detail == nil {
                 detail = try? await library.playlist(id: summary.id, entryLimit: limit)
-                guard source == self.source else { return done() }
+                guard isCurrentAccount(source) else { return done() }
             }
             guard let detail else {
                 done()
@@ -196,17 +216,31 @@ extension CarPlayContext {
     func openArtist(id: String, name: String, then done: @escaping () -> Void) {
         let source = self.source
         guard !isOffline else {
-            done()
-            return showAlert(String(localized: "Artists need a connection to your music server."))
+            // The artist's albums on this iPhone, as the phone's page shows offline.
+            let here = OnPhoneLibrary.shared.artist(
+                ArtistSummary(id: id, name: name), accountID: source.accountID)
+            guard let here, !here.albums.isEmpty else {
+                done()
+                return showAlert(String(localized: "Nothing by this artist is on this iPhone."))
+            }
+            let page = CarPlayPagedList(
+                title: MediaTitleFormatting.artist(name), context: self, items: here.albums,
+                empty: CarPlayMessage(.nothingDownloaded), fetch: nil
+            ) { context, album, _, _ in context.albumRow(album) }
+            return push(page.list.template, owner: page, then: done)
         }
         Task {
             let key = "artist:\(id)"
             let cached = await ScreenResponseCache.load(ArtistDetail.self, accountID: source.accountID, key: key)
-            guard source == self.source, let library else { return done() }
+            guard isCurrentAccount(source) else { return done() }
+            guard let library else {
+                done()
+                return showStillLooking()
+            }
             var detail = cached
             if detail == nil {
                 detail = try? await library.artist(id: id)
-                guard source == self.source else { return done() }
+                guard isCurrentAccount(source) else { return done() }
             }
             guard let detail else {
                 done()
@@ -230,12 +264,15 @@ extension CarPlayContext {
     func openMix(_ mix: Mix, then done: @escaping () -> Void) {
         let source = self.source
         let mixContext = QueueContext(kind: .mix, id: mix.id, title: mix.title)
+        let songs = CarPlayTracks(mix.tracks)
         let page = CarPlayPagedList(
             title: mix.title, context: self, items: mix.tracks,
             empty: CarPlayMessage(String(localized: "No songs in this mix yet")), fetch: nil
         ) { context, track, index, _ in
             context.songRow(track) { [weak context] in
-                context?.play(mix.tracks, startingAt: index, context: mixContext, source: source)
+                context?.play(
+                    songs.tracks, startingAt: songs.index(of: track.id, listedAt: index), context: mixContext,
+                    source: source)
             }
         }
         push(page.list.template, owner: page, then: done)
@@ -251,10 +288,13 @@ extension CarPlayContext {
             empty: CarPlayMessage(.nothingDownloaded), fetch: nil
         ) { context, track, _, _ in
             context.songRow(track, showsArtwork: false) { [weak context] in
-                // Only finished downloads play, as offline Home does; one removed since stays out.
-                let playable = tracks.filter { DownloadManager.shared.isDownloaded($0.id) }
-                guard let context, let start = playable.firstIndex(where: { $0.id == track.id }) else { return }
-                context.play(playable, startingAt: start, context: albumContext, source: source)
+                // Only songs on this iPhone play, as offline Home does; one removed since stays out.
+                let tapped = tracks.firstIndex { $0.id == track.id }
+                guard let context,
+                    let here = OfflinePages.onPhone(tracks, startingAt: tapped, accountID: source.accountID),
+                    let start = here.start
+                else { return }
+                context.play(here.tracks, startingAt: start, context: albumContext, source: source)
             }
         }
         push(page.list.template, owner: page, then: done)
@@ -264,13 +304,16 @@ extension CarPlayContext {
     func showDownloadedPlaylist(_ collection: DownloadCollection, then done: @escaping () -> Void) {
         let source = self.source
         let tracks = collection.tracks.filter { DownloadManager.shared.isDownloaded($0.id) }
+        let songs = CarPlayTracks(tracks)
         let playlistContext = QueueContext(kind: .playlist, id: collection.itemId, title: collection.title)
         let page = CarPlayPagedList(
             title: collection.title, context: self, items: tracks,
             empty: CarPlayMessage(.nothingDownloaded), fetch: nil
         ) { context, track, index, _ in
             context.songRow(track) { [weak context] in
-                context?.play(tracks, startingAt: index, context: playlistContext, source: source)
+                context?.play(
+                    songs.tracks, startingAt: songs.index(of: track.id, listedAt: index), context: playlistContext,
+                    source: source)
             }
         }
         push(page.list.template, owner: page, then: done)

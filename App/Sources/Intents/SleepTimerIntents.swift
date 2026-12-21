@@ -19,7 +19,7 @@ enum SleepTimerStop: String, AppEnum {
 
 /// Starts the same timer as the sheet in Now Playing, replacing one that is running.
 struct SetSleepTimerIntent: AudioPlaybackIntent {
-    static let title: LocalizedStringResource = "Set a sleep timer in Songbird"
+    static let title: LocalizedStringResource = "Set Sleep Timer"
     static let description = IntentDescription("Pause music after a set time, or at the end of the song or album.")
 
     @Parameter(title: "Stop", default: .afterTime) var stop: SleepTimerStop
@@ -37,7 +37,7 @@ struct SetSleepTimerIntent: AudioPlaybackIntent {
 
     @MainActor
     func perform() async throws -> some IntentResult & ProvidesDialog {
-        let (_, player) = try await SongbirdIntentRuntime.shared.ready()
+        let player = try await SongbirdIntentRuntime.shared.readyPlayer()
         let request: SleepTimerRequest =
             switch stop {
             case .afterTime: .length(minutes: minutes)
@@ -49,8 +49,6 @@ struct SetSleepTimerIntent: AudioPlaybackIntent {
             player.startSleepTimer(minutes: length)
             return .result(dialog: "Music stops in \(SleepTimerLength.text(minutes: length)).")
         case .endOfSong, .endOfAlbum:
-            // A launch from Shortcuts may arrive before the saved queue is back, and the song's end needs the song.
-            await player.waitForQueueRestoration()
             guard player.currentTrack != nil else { throw PlaybackIntentError.nothingPlaying }
             if request == .endOfSong {
                 player.startSleepTimerAtEndOfTrack()
@@ -65,12 +63,12 @@ struct SetSleepTimerIntent: AudioPlaybackIntent {
 }
 
 struct CancelSleepTimerIntent: AudioPlaybackIntent {
-    static let title: LocalizedStringResource = "Turn off the sleep timer in Songbird"
+    static let title: LocalizedStringResource = "Turn Off Sleep Timer"
     static let description = IntentDescription("Turn off Songbird's sleep timer and keep the music playing.")
 
     @MainActor
     func perform() async throws -> some IntentResult & ProvidesDialog {
-        let (_, player) = try await SongbirdIntentRuntime.shared.ready()
+        let player = try await SongbirdIntentRuntime.shared.readyPlayer()
         guard player.sleepTimer != nil else { return .result(dialog: "There's no sleep timer on.") }
         player.cancelSleepTimer()
         return .result(dialog: "The sleep timer is off.")
