@@ -449,6 +449,9 @@ struct SongDetailsContent: View {
                 .font(.caption)
                 .foregroundStyle(.primary.opacity(0.65))
             }
+            // A caption that wraps ("through allstarr · saved on your server") keeps its lines at the left edge;
+            // the sheet's centered alignment set its second line in the middle.
+            .multilineTextAlignment(.leading)
             .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity, alignment: .leading)
             qualityBadge(quality)
