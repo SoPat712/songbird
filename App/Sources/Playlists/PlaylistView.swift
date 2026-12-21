@@ -358,6 +358,7 @@ private struct PlaylistContent: View {
     @Environment(\.usesTabletLayout) private var usesTabletLayout
     @Environment(\.isPhoneLandscape) private var isPhoneLandscape
     @Environment(\.readingContentWidth) private var readingContentWidth
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var headerScroll = PlaylistHeaderScroll()
     @State private var palette: ArtworkPalette?
     @State private var coverIsUnderStatusBar = true
@@ -384,7 +385,11 @@ private struct PlaylistContent: View {
                             < PlaylistCoverHeader.portraitCoverHeight(for: geometry.size.width)
                             - geometry.safeAreaInsets.top
                 } action: { _, isUnderStatusBar in
-                    coverIsUnderStatusBar = isUnderStatusBar
+                    // The buttons over the cover change from its colors to the page's: eased, they turned black
+                    // in one frame.
+                    withAnimation(reduceMotion ? nil : SongbirdMotion.quick) {
+                        coverIsUnderStatusBar = isUnderStatusBar
+                    }
                 }
                 .onScrollGeometryChange(for: CGFloat.self) { geometry in
                     max(0, -(geometry.contentOffset.y + geometry.contentInsets.top))
