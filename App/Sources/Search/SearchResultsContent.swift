@@ -197,6 +197,16 @@ struct SearchResultsContent: View {
     }
 
     @ViewBuilder private var resultsList: some View {
+        if hasError, hasResults {
+            // Over the last search's results: under them it was off the screen, and they looked like the answer.
+            InlineLoadError(
+                message: String(localized: "Couldn't load results"),
+                spokenRetryLabel: String(localized: "Try searching again"), retry: { retry() }
+            )
+            .frame(maxWidth: .infinity)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 8)
+        }
         RankedSearchRows(
             query: query, hits: hits, top: top, filter: filter, playingID: playingID,
             isInteracting: isTouchingResults || isScrollingResults, isAtTop: resultsAreAtTop,
@@ -210,7 +220,7 @@ struct SearchResultsContent: View {
         )
         .id("\(query)-\(filter.rawValue)")
 
-        if hasError {
+        if hasError, !hasResults {
             PageLoadError(
                 title: String(localized: "Couldn't load results"),
                 spokenRetryLabel: String(localized: "Try searching again"), retry: { retry() }
@@ -392,7 +402,9 @@ private struct RankedSearchRows: View {
             case .lyrics: EmptyView()
             }
 
-            if shown.isEmpty && shownTop == nil && shownLyrics.isEmpty && lyrics.isEmpty && showsEmpty {
+            let isEmpty =
+                filter == .all ? searchAllIsEmpty(top: shownTop, hits: shown) : shown.isEmpty && shownTop == nil
+            if isEmpty && shownLyrics.isEmpty && lyrics.isEmpty && showsEmpty {
                 ContentUnavailableView {
                     Label("No results for “\(query)”", systemImage: "magnifyingglass")
                 } description: {
