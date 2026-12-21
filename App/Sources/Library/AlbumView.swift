@@ -135,33 +135,24 @@ struct AlbumView: View {
                 let replacement = AlbumSummary(
                     id: pageID, title: twin.title, artist: (model.detail?.summary ?? summary).artist,
                     year: twin.year, artworkURL: twin.artworkURL, songCount: twin.songCount)
-                // "Open Full Album" swaps this page for the service's. A service page that came back shorter than
-                // this one (a 1-song "Unbroken" from Tidal in place of 15 songs) would lose songs the listener
-                // already sees here, so this page stays and says why. The album loads while the menu is on
-                // screen, so this is normally answered at once.
+                // Picking a service swaps this page for the service's album at once: its page names the service and
+                // shows stand-in rows while the songs load, where waiting here kept the library's page up with no
+                // sign of the pick. Only a copy already loaded (the menu warms it) that has fewer songs than this
+                // page shows is refused, as a wrongly matched one-song release replaced a 15-song album.
                 let shownSongs = (shown ?? prefetched)?.tracks.count ?? 0
-                guard twin == model.twins?.serviceAlbum, shownSongs > 1, let accountID = source.accountID,
-                    let jellyfin = connection?.jellyfin
-                else {
-                    router.replaceTop(with: replacement)
+                if twin == model.twins?.serviceAlbum, shownSongs > 1, let accountID = source.accountID,
+                    let jellyfin = connection?.jellyfin,
+                    let service = ExternalAlbumPrefetcher.shared.cached(
+                        .init(id: pageID, accountID: accountID, connection: jellyfin)),
+                    !service.tracks.isEmpty, service.tracks.count < shownSongs
+                {
+                    let name = twin.provider?.name ?? String(localized: "Your service")
+                    let songs = String(
+                        AttributedString(localized: "^[\(service.tracks.count) song](inflect: true)").characters)
+                    twinMessage = String(localized: "\(name) has only \(songs) of this album.")
                     return
                 }
-                Task {
-                    let service = try? await ExternalAlbumPrefetcher.shared.load(
-                        .init(id: pageID, accountID: accountID, connection: jellyfin), timeout: .seconds(15))
-                    guard !Task.isCancelled, openedSource == source else { return }
-                    if let service, !service.tracks.isEmpty, service.tracks.count < shownSongs {
-                        let name = twin.provider?.name ?? String(localized: "Your service")
-                        let songs = String(
-                            AttributedString(localized: "^[\(service.tracks.count) song](inflect: true)").characters)
-                        twinMessage = String(
-                            localized:
-                                "\(name) has only \(songs) of this album."
-                        )
-                        return
-                    }
-                    router.replaceTop(with: replacement)
-                }
+                router.replaceTop(with: replacement)
             },
             libraryChoice: AlbumLibraryChoice(
                 showsLibraryOnly: model.showsLibraryOnly, librarySongCount: model.detail?.tracks.count,
