@@ -10,6 +10,8 @@ struct AlbumTrackRow: View {
     let isCurrent: Bool
     /// Nil follows the player; only the current row reads it.
     var isPlaying: Bool? = nil
+    /// The album mixes the listener's songs with streamed ones, so the listener's carry the server's mark.
+    var marksOwnSongs = false
     let play: @MainActor () -> Void
     @Environment(PlayerController.self) private var player: PlayerController?
     @Environment(ItemFactsStore.self) private var factsStore: ItemFactsStore?
@@ -98,7 +100,7 @@ struct AlbumTrackRow: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
 
-                SongRowAccessories(itemId: track.id, song: track)
+                SongRowAccessories(itemId: track.id, song: track, marksOwnSongs: marksOwnSongs)
             }
             .padding(.vertical, 8)
             .frame(minHeight: 60)
