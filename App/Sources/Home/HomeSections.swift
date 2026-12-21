@@ -175,9 +175,9 @@ struct HomeSections: View {
                     }
                     .padding(.horizontal, SongbirdSpacing.page)
                 } else {
-                    HStack(alignment: .bottom) {
+                    HStack(alignment: .center) {
                         storedMixHeading(allMixes)
-                        Spacer(minLength: 12)
+                        Spacer(minLength: 8)
                         if !usesGrid { AllstarrBrandChip() }
                     }
                     .padding(.horizontal, SongbirdSpacing.page)
@@ -234,18 +234,29 @@ struct HomeSections: View {
         return !onPhone.holds(playlistID: mix.summary.playlistId) && !onPhone.holds(anyOf: savedMixSongs[mix.id] ?? [])
     }
 
+    /// The title and when the mixes were refreshed share one line where they fit, and stack where they don't (large
+    /// text): two lines took room above the cards for one short fact.
     private func storedMixHeading(_ mixes: [HomeStoredMix]) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            madeForYouTitle(opensList: mixes.count > 2, showsMore: mixes.count > Self.storedMixLimit)
-            if let updatedAt = mixes.compactMap(\.summary.updatedAt).max() {
-                Text(
-                    "Refreshed \(HomeFormatting.relativeTime(updatedAt, now: now, locale: locale, calendar: calendar, timeZone: timeZone))"
-                )
-                .font(.footnote)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
+        let title = madeForYouTitle(opensList: mixes.count > 2, showsMore: mixes.count > Self.storedMixLimit)
+        let updatedAt = mixes.compactMap(\.summary.updatedAt).max()
+        return ViewThatFits(in: .horizontal) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                title
+                if let updatedAt { refreshed(updatedAt, compact: true).lineLimit(1) }
+            }
+            VStack(alignment: .leading, spacing: 0) {
+                title
+                if let updatedAt { refreshed(updatedAt, compact: false).fixedSize(horizontal: false, vertical: true) }
             }
         }
+    }
+
+    private func refreshed(_ date: Date, compact: Bool) -> some View {
+        Text(
+            "Refreshed \(HomeFormatting.relativeTime(date, now: now, compact: compact, locale: locale, calendar: calendar, timeZone: timeZone))"
+        )
+        .font(.footnote)
+        .foregroundStyle(.secondary)
     }
 
     /// The title opens the whole list where the cards are a long row to swipe through, in the same
