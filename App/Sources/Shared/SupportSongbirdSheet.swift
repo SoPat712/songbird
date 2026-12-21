@@ -91,31 +91,47 @@ struct SupportSongbirdSheet: View {
         }
     }
 
+    private func tipSymbol(_ tier: TipTier, selected: Bool) -> some View {
+        Image(systemName: tier.symbol)
+            .font(.title3.weight(.semibold))
+            .foregroundStyle(selected ? SongbirdColor.accent : .white)
+            .frame(height: 28)
+            .accessibilityHidden(true)
+    }
+
+    @ViewBuilder
+    private func tipWords(_ tier: TipTier) -> some View {
+        Text(tier.name)
+            .font(.subheadline.weight(.semibold))
+            .fixedSize(horizontal: false, vertical: true)
+        Text("Coming soon")
+            .font(.caption)
+            .foregroundStyle(.white.opacity(0.6))
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
     private func tipTile(_ tier: TipTier) -> some View {
         let selected = selectedTier == tier
-        let layout =
-            dynamicTypeSize.isAccessibilitySize
-            ? AnyLayout(HStackLayout(spacing: 8))
-            : AnyLayout(VStackLayout(spacing: 4))
-
         return Button {
             withAnimation(reduceMotion ? nil : .spring(response: 0.3, dampingFraction: 0.8)) {
                 selectedTier = tier
             }
         } label: {
-            layout {
-                Image(systemName: tier.symbol)
-                    .font(.title3.weight(.semibold))
-                    .foregroundStyle(selected ? SongbirdColor.accent : .white)
-                    .frame(height: 28)
-                    .accessibilityHidden(true)
-                Text(tier.name)
-                    .font(.subheadline.weight(.semibold))
-                    .fixedSize(horizontal: false, vertical: true)
-                Text("Coming soon")
-                    .font(.caption)
-                    .foregroundStyle(.white.opacity(0.6))
-                    .fixedSize(horizontal: false, vertical: true)
+            Group {
+                if dynamicTypeSize.isAccessibilitySize {
+                    // The name and "Coming soon" share a column beside the symbol: three across, at the largest
+                    // sizes both broke mid-word ("Medi/um").
+                    HStack(spacing: 12) {
+                        tipSymbol(tier, selected: selected)
+                        VStack(alignment: .leading, spacing: 2) { tipWords(tier) }
+                        Spacer(minLength: 0)
+                    }
+                } else {
+                    VStack(spacing: 4) {
+                        tipSymbol(tier, selected: selected)
+                        tipWords(tier)
+                    }
+                }
             }
             .padding(.horizontal, 8)
             .padding(.vertical, 14)
