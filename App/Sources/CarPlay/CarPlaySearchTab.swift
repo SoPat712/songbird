@@ -48,7 +48,7 @@ final class CarPlaySearchTab: CarPlayTabContent {
             [CarPlayListSection(header: String(localized: "Recent searches").carPlayHeader, rows: Array(rows))],
             ifEmpty: CarPlayMessage(
                 String(localized: "No recent searches"),
-                subtitle: String(localized: "Searches you make on your iPhone appear here.")
+                subtitle: String(localized: "Your searches appear here.")
             ))
     }
 
@@ -97,7 +97,10 @@ final class CarPlaySearchTab: CarPlayTabContent {
             return context.playNow(
                 track, context: QueueContext(kind: .search, title: recent.title), source: context.source)
         }
-        guard let library = context.library else { return done() }
+        guard let library = context.library else {
+            done()
+            return context.showStillLooking()
+        }
         let source = context.source
         Task {
             defer { done() }
@@ -124,13 +127,16 @@ final class CarPlaySearchTab: CarPlayTabContent {
                 ))
             return context.push(page.template, owner: page, then: done)
         }
-        guard let library = context.library else { return done() }
+        guard let library = context.library else {
+            done()
+            return context.showStillLooking()
+        }
         Task {
             guard let results = try? await library.search(query, limit: 40) else {
                 done()
                 return context.showAlert(String(localized: "Couldn't search. Check your connection and try again."))
             }
-            guard source == context.source else { return done() }
+            guard context.isCurrentAccount(source) else { return done() }
             let page = CarPlayList(title: query, context: context)
             let sections = Self.sections(for: results, query: query, source: source, context: context)
             page.show(

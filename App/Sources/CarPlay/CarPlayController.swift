@@ -49,13 +49,17 @@ final class CarPlayController: NSObject, CPTabBarTemplateDelegate {
         let runtime = SongbirdIntentRuntime.shared
         while !Task.isCancelled {
             // Opens the database and accounts as Siri and widgets do; a signed-out session still has accounts.
-            _ = try? await runtime.ready()
+            _ = try? await runtime.readyPlayer()
+            // In Offline mode there is no server to wait for, and the car sat on "Opening Songbird…" for it.
+            if let accounts = runtime.accounts, !OfflinePages.isOffline(accounts: accounts) {
+                _ = try? await runtime.ready()
+            }
+            guard !Task.isCancelled else { return }
             if let accounts = runtime.accounts, let player = runtime.player, accounts.isLoaded {
                 return begin(accounts: accounts, player: player)
             }
             showStatus(
-                String(localized: "Open Songbird on your iPhone"),
-                subtitle: String(localized: "Songbird couldn't open your library.")
+                String(localized: "Couldn't open your library"), subtitle: String(localized: "Trying again…")
             )
             do { try await Task.sleep(for: .seconds(3)) } catch { return }
         }
@@ -98,7 +102,10 @@ final class CarPlayController: NSObject, CPTabBarTemplateDelegate {
             tabBar = nil
             shownTabs = []
             accountID = nil
-            return showStatus(String(localized: "Open Songbird on your iPhone to sign in"))
+            // Apple's CarPlay rules allow naming the problem but not asking the driver to pick up the iPhone.
+            return showStatus(
+                String(localized: "You're not signed in"),
+                subtitle: String(localized: "Songbird plays from your own music server."))
         }
         if accountID != state.account.accountID {
             // Pages opened for the previous account can't play for this one.
