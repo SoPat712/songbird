@@ -316,6 +316,7 @@ private struct RankedSearchRows: View {
                         isPreparingPlayback: lyricPlayingID == line.id,
                         play: { playLyric(line, $0) }
                     )
+                    .songSwipes(line.libraryTrack(artworkURL: lyricArtworkURLs[line.id]))
                     .padding(.horizontal, 16)
                     .padding(.top, 6)
                     .padding(.bottom, 4)

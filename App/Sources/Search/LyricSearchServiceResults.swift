@@ -143,6 +143,11 @@ private struct ServiceLyricRow: View {
                 Button("From the Start") { play(false) }
             }
         }
+        // Once its song is found, a service's match swipes like every song row.
+        .songSwipes(
+            LibraryTrack(track: hit.track ?? PlayableTrack(id: "", title: "", artist: "")), isEnabled: isPlayable,
+            gutter: 18
+        )
         .overlay(alignment: .bottom) {
             Rectangle()
                 .fill(Color(.separator))

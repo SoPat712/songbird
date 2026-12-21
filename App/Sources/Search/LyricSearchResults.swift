@@ -139,6 +139,7 @@ struct LyricSearchResults: View {
             isPreparingPlayback: playingID == best.id,
             play: { playHit(best, fromLine: $0) }
         )
+        .songSwipes(best.libraryTrack(artworkURL: artworkURLs[best.id]))
         .padding(.horizontal, 16)
         .padding(.top, 6)
         .padding(.bottom, 4)
@@ -552,14 +553,9 @@ struct LyricSearchRow: View {
             }
             Button("From the Start") { play(false) }
         }
-        .modifier(
-            LovedSongMark(
-                song: LibraryTrack(
-                    track: PlayableTrack(
-                        id: hit.itemId, title: hit.title, artist: hit.artist, album: hit.album,
-                        albumId: hit.albumId, artworkURL: artworkURL
-                    )), gutterWidth: 18)
-        )
+        .modifier(LovedSongMark(song: hit.libraryTrack(artworkURL: artworkURL), gutterWidth: 18))
+        // A song found by its lyrics swipes like every song row: Add to Queue and the rest.
+        .songSwipes(hit.libraryTrack(artworkURL: artworkURL), gutter: 18)
         .overlay(alignment: .bottom) {
             Rectangle()
                 .fill(Color(.separator))
@@ -671,5 +667,14 @@ enum LyricSearchFormatting {
             result[lower..<upper].foregroundColor = highlightForeground
         }
         return result
+    }
+}
+
+extension LyricSearchHit {
+    /// The song a lyric match is, for the actions every song row has.
+    func libraryTrack(artworkURL: URL?) -> LibraryTrack {
+        LibraryTrack(
+            track: PlayableTrack(
+                id: itemId, title: title, artist: artist, album: album, albumId: albumId, artworkURL: artworkURL))
     }
 }
