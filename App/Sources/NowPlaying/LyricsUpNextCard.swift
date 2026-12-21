@@ -18,6 +18,9 @@ struct LyricsUpNextCard: View {
     let onOpenQueue: @MainActor () -> Void
     /// Whether the card is on screen, for the field behind the page to grow out of it.
     var onShowingChange: @MainActor (Bool) -> Void = { _ in }
+    /// The room the lyrics leave at their top while the card names the new song's next one: the new song's first
+    /// lines start below the card rather than under it, and glide up once it leaves.
+    var onLyricsTopInsetChange: @MainActor (CGFloat) -> Void = { _ in }
 
     nonisolated static let settingKey = "nowPlaying.upNextOverLyrics"
 
@@ -41,11 +44,13 @@ struct LyricsUpNextCard: View {
     /// The entry the card last told the field about.
     @State private var claimedID: UUID?
     @State private var frame: CGRect?
+    @State private var cardHeight: CGFloat = 0
     /// Swipes in a row without a card that stayed; two keep the card away until the app is next opened.
     @MainActor private static var swipesInARow = 0
     @MainActor private static var isOffForSession = false
 
     private static let leadTime: TimeInterval = 15
+    private static let topPadding: CGFloat = 8
     private static let afterSwitch: Duration = .seconds(6)
 
     /// The song that plays next: Playing Next, then the rest of what's playing, then Autoplay.
@@ -58,6 +63,12 @@ struct LyricsUpNextCard: View {
         guard isOn, isActive, !Self.isOffForSession, let next else { return false }
         if afterSwitchUntil != nil { return true }
         return isNearEnd && dismissedEntryID != next.id
+    }
+
+    /// Only after the switch: before it the line being sung sits a third of the way down, and the card covers lines
+    /// already sung.
+    private var lyricsTopInset: CGFloat {
+        isShowing && afterSwitchUntil != nil && cardHeight > 0 ? cardHeight + Self.topPadding + 6 : 0
     }
 
     var body: some View {
@@ -74,6 +85,7 @@ struct LyricsUpNextCard: View {
             onShowingChange(now)
             if !now { releasePlace() }
         }
+        .onChange(of: lyricsTopInset, initial: true) { _, inset in onLyricsTopInsetChange(inset) }
         .onChange(of: player.currentTrack?.id) { songChanged() }
         .task(id: afterSwitchUntil) {
             guard let until = afterSwitchUntil else { return }
@@ -163,6 +175,7 @@ struct LyricsUpNextCard: View {
             $0.frame(in: .global)
         } action: { frame in
             self.frame = frame
+            if cardHeight != frame.height { cardHeight = frame.height }
             claimPlace(for: entry, frame: frame)
         }
         .onChange(of: entry.id) {
@@ -177,7 +190,7 @@ struct LyricsUpNextCard: View {
             withAnimation(.easeInOut(duration: 0.3)) { colors = loaded?.nowPlaying }
             _ = await AmbientWindow.prepare(artworkURL: cover)
         }
-        .padding(.top, 8)
+        .padding(.top, Self.topPadding)
         .padding(.trailing, 14)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(String(localized: "Up next, \(title) by \(artist)"))

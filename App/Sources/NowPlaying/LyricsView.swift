@@ -228,6 +228,8 @@ struct LyricsView: View {
     var loadingReveal: LyricsLoadingReveal?
     /// Extra room at the trailing edge, for the timing pill.
     var trailingInset: CGFloat = 0
+    /// Room above the first line on phones, where the up-next card stands after a switch.
+    var topInset: CGFloat = 0
 
     @Environment(PlayerController.self) private var player: PlayerController?
     @Environment(\.lyricsArtworkPalette) private var artworkPalette
@@ -350,7 +352,7 @@ struct LyricsView: View {
                 lyrics: lyrics, position: position, onSeek: onSeek, writtenBy: writtenBy,
                 onBrowsingChange: onBrowsingChange, onScroll: onScroll, onEmptySpaceTap: onEmptySpaceTap,
                 controlsOverlayHeight: controlsOverlayHeight,
-                reveal: reveal, loadingReveal: loadingReveal, trailingInset: trailingInset
+                reveal: reveal, loadingReveal: loadingReveal, trailingInset: trailingInset, topInset: topInset
             )
         } else {
             currentRenderer
@@ -459,7 +461,9 @@ struct LyricsView: View {
                     .padding(.trailing, trailingPadding)
                     // Text and renderer overflow must never widen or re-center the scroll content.
                     .frame(width: geometry.size.width, alignment: .leading)
-                    .padding(.top, lyrics.timing == .plain || startsLyricsAtTop ? 12 : readingHeight * 0.33)
+                    .padding(
+                        .top, lyrics.timing == .plain || startsLyricsAtTop ? 12 + topInset : readingHeight * 0.33
+                    )
                     // Unsynced lyrics scroll their last line up clear of the buttons' column above the controls.
                     .padding(
                         .bottom, lyrics.timing == .plain ? Self.plainButtonsRoom + 24 : geometry.size.height * 0.65

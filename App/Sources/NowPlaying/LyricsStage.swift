@@ -30,6 +30,8 @@ struct LyricsStage: View {
     var reveal: LyricsReveal = .shown
     var loadingReveal: LyricsLoadingReveal?
     var trailingInset: CGFloat = 0
+    /// Room above the first line, where the up-next card stands after a switch; phones in portrait only.
+    var topInset: CGFloat = 0
 
     @Environment(PlayerController.self) private var player: PlayerController?
     @Environment(\.lyricsAreOnStage) private var isOnStage
@@ -193,6 +195,8 @@ struct LyricsStage: View {
             }
             .onChange(of: isTabletLayout) { updateViewport(viewportSize) }
             .onChange(of: trailingInset) { updateViewport(viewportSize) }
+            // Eased as the controls' height is: the first lines glide up when the card leaves.
+            .onChange(of: topInset) { updateViewport(viewportSize, animated: startsLyricsAtTop) }
             .onChange(of: writtenBy) { updateCredits() }
             .onChange(of: reduceMotion) {
                 updateAppearance(immediate: true)
@@ -565,7 +569,7 @@ struct LyricsStage: View {
         let readingHeight = isPhoneLandscape ? max(44, size.height - controlsOverlayHeight) : size.height
         scene.updateViewport(
             size: size, leading: leadingPadding, trailing: trailingPadding,
-            top: startsLyricsAtTop ? 12 : readingHeight * 0.33,
+            top: startsLyricsAtTop ? 12 + topInset : readingHeight * 0.33,
             bottom: size.height * 0.65, readingFraction: (startsLyricsAtTop ? 0.30 : 0.33) * visibleFraction,
             accessibilityTopInset: dynamicTypeSize.isAccessibilitySize ? 56 : nil,
             controlsHeight: controlsOverlayHeight, startsAtTop: startsLyricsAtTop, at: now

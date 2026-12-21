@@ -34,6 +34,7 @@ struct NowPlayingView: View {
     @State private var lyricsReturnMode = NowPlayingMode.cover
     /// The up-next card over the lyrics is on screen, so the coming song's colors grow out of it.
     @State private var upNextCardShows = false
+    @State private var upNextLyricsInset: CGFloat = 0
     /// Lyrics and Up next in the order they were opened, so closing one returns to the other when it was open first.
     @State private var pageTrail = NowPlayingPageTrail<NowPlayingMode>()
     /// The sideways drag that the title and the cover follow together.
@@ -1050,6 +1051,9 @@ struct NowPlayingView: View {
                                 onOpenQueue: { selectMode(.queue) },
                                 onShowingChange: { shows in
                                     if upNextCardShows != shows { upNextCardShows = shows }
+                                },
+                                onLyricsTopInsetChange: { inset in
+                                    if upNextLyricsInset != inset { upNextLyricsInset = inset }
                                 }
                             )
                         }
@@ -1154,6 +1158,7 @@ struct NowPlayingView: View {
             // The timing bar sits on top of the controls, so the current line stays above both.
             controlsOverlayHeight: overlayHeight + (showsTimingPill ? timingBarHeight + 8 : 0),
             reveal: lyricsReveal,
+            topInset: isPhoneLandscape || wideLayoutIsActive ? 0 : upNextLyricsInset,
             actionsKey: isPhoneLandscape ? 1 : 0
         )
         .equatable()
@@ -2849,6 +2854,8 @@ struct NowPlayingLyricsContent: View, Equatable {
     var reveal: LyricsReveal = .shown
     /// Extra room at the trailing edge, for the timing pill.
     var trailingInset: CGFloat = 0
+    /// Extra room above the first line, for the up-next card.
+    var topInset: CGFloat = 0
     /// What the actions read from Now Playing besides its state (phone landscape), so a skipped redraw never keeps
     /// actions made for another layout.
     var actionsKey: Int = 0
@@ -2859,7 +2866,7 @@ struct NowPlayingLyricsContent: View, Equatable {
             && lhs.color == rhs.color && lhs.hasFailed == rhs.hasFailed
             && lhs.isWaitingForConnection == rhs.isWaitingForConnection && lhs.writtenBy == rhs.writtenBy
             && lhs.controlsOverlayHeight == rhs.controlsOverlayHeight
-            && lhs.reveal == rhs.reveal && lhs.trailingInset == rhs.trailingInset
+            && lhs.reveal == rhs.reveal && lhs.trailingInset == rhs.trailingInset && lhs.topInset == rhs.topInset
     }
 
     @Environment(PlayerController.self) private var player: PlayerController?
@@ -2903,7 +2910,7 @@ struct NowPlayingLyricsContent: View, Equatable {
                     writtenBy: writtenBy, onBrowsingChange: onBrowsingChange, onScroll: onScroll,
                     onEmptySpaceTap: onEmptySpaceTap, controlsOverlayHeight: controlsOverlayHeight,
                     reveal: reveal,
-                    loadingReveal: loadingReveal, trailingInset: trailingInset
+                    loadingReveal: loadingReveal, trailingInset: trailingInset, topInset: topInset
                 )
             } else {
                 placeholder
