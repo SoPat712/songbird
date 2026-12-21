@@ -10,7 +10,7 @@ working notes and takes precedence over this file. The folder isn't part of the 
 
 ## Build and test
 
-- Toolchain: Xcode 27 with the iOS 26 SDK, and [mise](https://mise.jdx.dev) for the pinned Tuist version.
+- Toolchain: Xcode 27 (the app runs on iOS 26 and later), and [mise](https://mise.jdx.dev) for the pinned Tuist version.
 - Generate the workspace: `mise install`, `mise exec -- tuist install`, `mise exec -- tuist generate`.
 - Unit tests run natively on macOS, without a simulator: `scripts/test-mac.sh` (extra arguments go to
   `xcodebuild`, e.g. `-only-testing:SongbirdTests/PersistenceTests`). Run the smallest set that proves a change,
@@ -40,6 +40,8 @@ Nothing tied to one machine or person lives in the repository. Scripts read thes
   the database. No third-party architecture frameworks.
 - Package dependencies are limited to GRDB, Apple's OpenAPI runtime and HTTP types. Code adopted from other
   projects is copied into its own module with its license beside it (for example `Modules/SubsonicAPI`).
+  Every package and copied project needs its license text in `App/Resources/Licenses` and an entry in
+  `App/Sources/Settings/SourceLicenseDocuments.swift`.
 - Every feature has to work on a plain Jellyfin or OpenSubsonic server. Features that need allstarr stay behind
   the server's announced capabilities and disappear cleanly when it isn't there.
 - Comments explain why the code is the way it is. Keep them about the code: no names, dates of conversations or

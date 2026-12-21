@@ -35,8 +35,8 @@ analytics and no tracking.
 **Playback**
 - Gapless playback, crossfade (it stays out of the way on live and continuous albums), and loudness normalization by
   track or album
-- A 10-band equalizer with presets, separate streaming and download quality for Wi-Fi and cellular, and a low-data
-  mode
+- A 10-band equalizer with presets, separate streaming quality for Wi-Fi and cellular, a download quality, and a
+  low-data mode
 - Streams start fast and seeking is instant thanks to a progressive cache; sleep timer; AirPlay and Google Cast
 
 **Lyrics**
@@ -76,7 +76,7 @@ still looks complete. Plain Jellyfin and Navidrome always come first.
 
 ## Building
 
-You'll need Xcode 27 (iOS 26 SDK or later) and [mise](https://mise.jdx.dev).
+You'll need Xcode 27 and [mise](https://mise.jdx.dev).
 
 ```bash
 git clone https://github.com/SoPat712/songbird.git
@@ -112,4 +112,5 @@ Songbird is free and open source, and it'll stay that way. If you enjoy it and w
 
 Songbird is licensed under the [GNU Affero General Public License v3.0](LICENSE), with an
 [additional permission](LICENSE-EXCEPTION.md) that lets it ship through app stores as long as the source stays
-available. Code adapted from other projects keeps its own license in its folder.
+available. Code adapted from other projects keeps its own license in its folder, and the app shows every license under
+Settings › Source code & licenses.

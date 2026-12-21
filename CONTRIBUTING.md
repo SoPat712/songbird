@@ -41,6 +41,9 @@ and app groups in `Project.swift` locally, and just don't commit that change.
 
 - `scripts/test-mac.sh` runs every unit test natively on macOS, no simulator needed. Pass `-only-testing:` to run just
   the suite you're working on, then run everything once before you open a pull request.
+- Some files in `Tests/SongbirdTests` are symlinks to app sources: the app itself doesn't build for macOS, so plain
+  logic is compiled straight into the tests. To test another such file, link it the same way, and keep it free of
+  UIKit.
 - DEBUG builds can open any screen directly: launch with `-SongbirdDebugRoute <route>`. The `fixture-*` routes use
   sample data and don't need a server, and `scripts/sim-tour.py --routes fixture-lyrics,fixture-home` screenshots them
   in the simulator.
@@ -68,7 +71,8 @@ and app groups in `Project.swift` locally, and just don't commit that change.
   and VoiceOver labels on everything you can tap.
 - Everything has to work on a plain Jellyfin or OpenSubsonic server. Anything that needs allstarr stays behind the
   capabilities the server announces.
-- New dependencies need a really good reason. Songbird has very few on purpose.
+- New dependencies need a really good reason. Songbird has very few on purpose. One that does go in, or a new version
+  of one, brings its license text along in `App/Resources/Licenses`.
 - Don't commit personal data: real server addresses, account names, device IDs, signing teams or credentials. Tests
   and previews use made-up values like `jfm.example.com`.
 
