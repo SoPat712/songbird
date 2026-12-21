@@ -599,6 +599,38 @@ struct AudioPlayerTests {
         #expect(advances == ["second"])
     }
 
+    /// The decoder reads seconds ahead; a stream that failed cut off the audio it had already decoded.
+    @Test func aStreamFailurePlaysTheAudioAlreadyDecodedBeforeReportingIt() async throws {
+        let length = 4 * Self.framesPerSecond
+        let failsAt = 8 * 8_192
+        let player = player([
+            "broken": .init(
+                frames: AVAudioFramePosition(length), signal: .constant(0.5),
+                readFailureAt: AVAudioFramePosition(failsAt))
+        ])
+        defer { player.stop() }
+        var cursor = 0
+        var reportedAt: [Int] = []
+        var finishes = 0
+        player.onError = { _, _ in reportedAt.append(cursor) }
+        player.onFinished = { finishes += 1 }
+        player.load(track("broken", frames: length), next: nil)
+        try await player.prepareForRendering()
+        // The decoder has already reached the failing read, about a second and a half in.
+        #expect(reportedAt.isEmpty)
+        #expect(player.status == .playing)
+
+        let samples = try render(player, frames: 2 * Self.framesPerSecond) { cursor = $0 }
+        let audible = samples.firstIndex { abs($0 - 0.5) > 1e-6 } ?? samples.count
+        // What was decoded before the failing read plays. The decoder converts 8,192 frames at a time, and a read
+        // that fails loses the conversion it was part of, so up to two of those may be missing.
+        #expect(audible >= failsAt - 16_384 && audible <= failsAt)
+        #expect(peakError(samples[audible...], from: 0) < 1e-6)
+        #expect(reportedAt.count == 1)
+        if let reported = reportedAt.first { #expect(reported >= audible - 1_024) }
+        #expect(finishes == 1)
+    }
+
     @Test func pauseResumeAndStopKeepThePlaybackPositionConsistent() async throws {
         let length = 2 * Self.framesPerSecond
         let player = player(["first": .init(frames: AVAudioFramePosition(length), signal: .constant(0.25))])

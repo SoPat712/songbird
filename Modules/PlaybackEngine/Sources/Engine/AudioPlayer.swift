@@ -690,7 +690,7 @@ public final class AudioPlayer {
                 rebaseScheduledAudio(reason: "outgoing-failed")
                 continue
             }
-            if let error = song.failure {
+            if let error = song.failure, !holdsFailure(of: song, error: error, at: now) {
                 reportFailure(of: song, error: error)
                 continue
             }
@@ -799,6 +799,19 @@ public final class AudioPlayer {
         default:
             return NetworkRetryPolicy.isTransient(error)
         }
+    }
+
+    /// The decoder reads seconds ahead, so a stream that fails has audio still to play. Like an end of stream, its
+    /// failure waits until that audio has played instead of cutting it off. Only the audio system's own errors stop
+    /// playback at once, since they mean the output itself has to be prepared again.
+    private func holdsFailure(of song: EngineSong, error: any Error, at frame: AVAudioFramePosition) -> Bool {
+        guard !song.reportedFailure, song.startFrame != nil, playbackErrorCategory(for: error) != .audioSystem else {
+            return false
+        }
+        // Audio decoded just before the failure may not have been taken yet; feeding stops once a song has failed.
+        song.refresh()
+        let played = song.played(at: frame)
+        return song.chunks.contains { $0.end > played }
     }
 
     private func shouldPreload(_ song: EngineSong, at frame: AVAudioFramePosition) -> Bool {
@@ -968,7 +981,9 @@ public final class AudioPlayer {
         }
         let threshold = refillsAfterUnderrun ? 2.0 : 0.5
         let underfilled = [current, outgoing].compactMap { $0 }.first { active in
-            let complete = active.snapshot.ended && active.scheduledThrough >= active.snapshot.generated
+            // A failed song plays out what it decoded, as one that ended does; waiting for more would never end.
+            let complete =
+                (active.snapshot.ended || active.failure != nil) && active.scheduledThrough >= active.snapshot.generated
             let seconds = Double(max(0, active.scheduledThrough - active.played(at: frame))) / graph.format.sampleRate
             return !complete && seconds < threshold
         }
