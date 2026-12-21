@@ -552,7 +552,6 @@ struct MainView: View {
                             NavigationStack(path: $libraryRouter.path) {
                                 LibraryChipPageView(page: LibraryChipPage(selection: section))
                                     .offlineContent(.library)
-                                    .toolbar { mainTabActions }
                                     .browseDestinations()
                             }
                             .environment(libraryRouter)
@@ -589,7 +588,6 @@ struct MainView: View {
                     NavigationStack(path: $libraryRouter.path) {
                         LibraryView(model: library)
                             .offlineContent(.library)
-                            .toolbar { mainTabActions }
                             .browseDestinations()
                     }
                     .environment(libraryRouter)
@@ -604,7 +602,6 @@ struct MainView: View {
                 NavigationStack(path: $searchRouter.path) {
                     SearchView()
                         .offlineContent(.search)
-                        .toolbar { mainTabActions }
                         .browseDestinations()
                 }
                 .environment(searchRouter)
@@ -703,7 +700,6 @@ struct MainView: View {
             NavigationStack(path: $forYouRouter.path) {
                 ForYouView(model: forYou)
                     .offlineContent(.forYou)
-                    .toolbar { mainTabActions }
                     .browseDestinations()
                     #if DEBUG
                 .debugRouteLoaded("for-you")
@@ -731,6 +727,8 @@ struct MainView: View {
         }
     }
 
+    /// AirPlay, the tip jar and the profile, on Home only: the other tabs give their room to their own content,
+    /// and Now Playing has its own AirPlay button.
     @ToolbarContentBuilder
     private var mainTabActions: some ToolbarContent {
         ToolbarItem(placement: .topBarTrailing) {
