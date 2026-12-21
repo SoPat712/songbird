@@ -432,6 +432,8 @@ public final class PlayerController {
         releaseRemoteTarget()
         cancelAudioSystemRecovery()
         audio.pause()
+        // A sleep fade under way goes on over there; left as it was here, playback came back almost silent.
+        audio.setOutputVolume(1)
         crossfade = nil
         engineLoaded = false
         engineEntryId = nil
@@ -456,6 +458,7 @@ public final class PlayerController {
         }
         if let track = currentTrack { beginReporting(track: track, at: seconds) }
         reloadRemoteQueue()
+        sleepTimerFadeDidChange()
         if isPlaying { startProgressUpdates() }
         updateSystemControls()
     }
@@ -475,6 +478,7 @@ public final class PlayerController {
             return
         }
         if queue.current != nil { loadCurrent(at: seconds) } else { stopEngine() }
+        sleepTimerFadeDidChange()
     }
 
     private func releaseRemoteTarget() {
@@ -598,6 +602,7 @@ public final class PlayerController {
         } else {
             beginPlaybackRequest()
         }
+        dropExpiredSleepTimer()
         // Refreshes can deliver a second result for one play action while its stream is opening.
         installedPlaybackRequestToken = playbackRequestToken
         let insertions = finishQueueRestoration()
@@ -771,6 +776,15 @@ public final class PlayerController {
         }
     }
 
+    /// Whether the song that follows waits for the current one to end, with no crossfade into it.
+    func setHoldsNextSong(_ holds: Bool) {
+        guard audio.holdsNextSong != holds else { return }
+        audio.holdsNextSong = holds
+    }
+
+    /// Whether more of the queue's context is still being loaded behind the songs it holds.
+    var contextHasMore: Bool { contextIsLoading }
+
     /// Master output volume (0…1), ramped; used by the sleep timer's fade.
     func setOutputVolume(_ volume: Float, rampDuration: TimeInterval) {
         if let remoteTarget {
@@ -839,6 +853,7 @@ public final class PlayerController {
         }
         cancelRadio()
         guard !isPlaying else { return }
+        dropExpiredSleepTimer()
         resetPlaybackFailures()
         wasPlayingBeforeInterruption = false
         if isWaitingForContext || pendingAutoplayContinuation != nil {

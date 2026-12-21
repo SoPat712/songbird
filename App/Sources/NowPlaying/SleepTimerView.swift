@@ -133,7 +133,7 @@ struct SleepTimerContent: View {
                     .font(isPopover ? .subheadline : .system(size: fadeLabelSize))
                     .fixedSize(horizontal: false, vertical: true)
             }
-            .tint(isPopover ? SongbirdColor.accent : color)
+            .tint(SongbirdColor.accent)
             .padding(.horizontal, 14)
             .padding(.vertical, isPopover ? 7 : 8)
             .frame(minHeight: 46)
@@ -162,7 +162,7 @@ struct SleepTimerContent: View {
                 : AnyLayout(HStackLayout(spacing: 12))
             layout {
                 VStack(alignment: .leading, spacing: 0) {
-                    Text("Music stops in")
+                    Text(countdownTitle)
                         .font(.footnote.weight(.semibold))
                         .foregroundStyle(color.opacity(0.7))
                     Text(countdownText(at: timeline.date))
@@ -307,6 +307,15 @@ struct SleepTimerContent: View {
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
+    /// Reads on into the line under it: "Music stops in 14:59", "Music stops at End of song".
+    private var countdownTitle: String {
+        switch timer?.end {
+        case nil: String(localized: "Sleep timer")
+        case .date: String(localized: "Music stops in")
+        case .endOfTrack, .endOfAlbum: String(localized: "Music stops at")
+        }
     }
 
     private func countdownText(at date: Date) -> String {

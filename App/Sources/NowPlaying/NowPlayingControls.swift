@@ -486,7 +486,8 @@ struct NowPlayingControls: View, Equatable {
     private func timerLabel(_ timer: SleepTimer, at date: Date) -> String {
         switch timer.end {
         case .date:
-            NowPlayingTime.string(timer.remaining(at: date) ?? 0)
+            // Rounded up, as the sleep timer's own sheet counts.
+            NowPlayingTime.string((timer.remaining(at: date) ?? 0).rounded(.up))
         case .endOfTrack:
             String(localized: "End of song")
         case .endOfAlbum:
@@ -676,7 +677,7 @@ struct NowPlayingTabletModes: View {
 
     private func timerLabel(_ timer: SleepTimer, at date: Date) -> String {
         switch timer.end {
-        case .date: NowPlayingTime.string(timer.remaining(at: date) ?? 0)
+        case .date: NowPlayingTime.string((timer.remaining(at: date) ?? 0).rounded(.up))
         case .endOfTrack: String(localized: "End of song")
         case .endOfAlbum: String(localized: "End of album")
         }
