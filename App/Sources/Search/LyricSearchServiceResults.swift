@@ -206,6 +206,8 @@ struct ServiceLyricRow: View {
             }
         }
         .frame(width: 44, height: 44)
+        // The dots are wider than the play glyph; at the row's edge they ran into the scroll bar.
+        .padding(.trailing, 10)
         .accessibilityHidden(true)
     }
 }
