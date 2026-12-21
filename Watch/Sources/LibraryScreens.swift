@@ -29,7 +29,7 @@ extension WatchLibraryList {
         switch self {
         case .playlists: "music.note.list"
         case .albums: "square.stack"
-        case .artists: "music.mic"
+        case .artists: "person"
         }
     }
 }

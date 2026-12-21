@@ -14,9 +14,10 @@ struct SongbirdWatchApp: App {
                 .task { model.start() }
                 .onChange(of: scenePhase) { _, phase in
                     // A Watch app wakes with whatever context arrived while it slept; ask for the latest too.
-                    if phase == .active { model.refresh() }
+                    if phase == .active { model.becameActive() }
                 }
         }
+        .backgroundTask(.watchConnectivity) { [model] in await model.receiveInBackground() }
     }
 }
 

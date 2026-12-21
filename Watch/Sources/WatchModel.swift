@@ -38,6 +38,11 @@ final class WatchModel {
 
     private(set) var state: WatchPhoneState?
     private(set) var isReachable = false
+    /// The iPhone has stayed out of reach for a moment. Opening the app always starts out of reach, so saying so at
+    /// once would flash the message every time.
+    private(set) var isOutOfReach = false
+    /// Music picked from the library is on its way.
+    private(set) var isStarting = false
     /// The playing song's lyrics, once fetched; kept through a refresh of the same song's.
     private(set) var lyrics: WatchLyrics?
     /// False only while the first answer from the iPhone may still be coming, so the app never waits on a spinner.
@@ -57,6 +62,10 @@ final class WatchModel {
     @ObservationIgnored private var recentLyrics: [String: WatchLyrics] = [:]
     @ObservationIgnored private var failureTask: Task<Void, Never>?
     @ObservationIgnored private var widgetSnapshot: WatchWidgetSnapshot?
+    @ObservationIgnored private var widgetTask: Task<Void, Never>?
+    @ObservationIgnored private var reachTask: Task<Void, Never>?
+    /// Commands tapped and not answered yet.
+    @ObservationIgnored private var unanswered = 0
 
     init(source: any WatchMusicSource) {
         self.source = source
@@ -77,21 +86,54 @@ final class WatchModel {
         sending = Task { [weak self] in
             for await command in stream { await self?.run(command) }
         }
-        refresh()
+        becameActive()
         Task { [weak self] in
             try? await Task.sleep(for: .seconds(4))
             self?.isSettled = true
         }
     }
 
+    /// The app is on screen: catch up, and give the iPhone a moment to come in reach before saying it hasn't.
+    func becameActive() {
+        isOutOfReach = false
+        if !isReachable { noticeOutOfReach() }
+        refresh()
+    }
+
     /// Asks for the latest state: when the app opens, and when the iPhone comes back in reach.
     func refresh() {
         Task {
-            defer { isSettled = true }
-            guard case .state(let state)? = try? await source.send(.state) else { return }
+            // A failure settles nothing by itself: right after launch the iPhone isn't in reach yet, and the
+            // unavailable screen flashed before the first answer. `start` ends the wait.
+            guard let reply = try? await source.send(.state) else { return }
             // Not a command's reply: a tap made while it was on its way stays.
-            apply(state, isReply: false)
+            if case .state(let state) = reply { apply(state, isReply: false) }
+            isSettled = true
         }
+    }
+
+    /// Woken in the background with something the iPhone sent: takes it in and updates the Smart Stack card, which
+    /// otherwise kept the song from the last time the app was open.
+    func receiveInBackground() async {
+        start()
+        await source.waitForDelivery()
+        // The state reaches this model through the events stream, a moment after it is delivered.
+        try? await Task.sleep(for: .milliseconds(300))
+        await widgetTask?.value
+    }
+
+    private func noticeOutOfReach() {
+        reachTask?.cancel()
+        reachTask = Task { [weak self] in
+            do { try await Task.sleep(for: .seconds(2)) } catch { return }
+            guard let self else { return }
+            self.isOutOfReach = !self.isReachable
+        }
+    }
+
+    private func send(_ command: WatchCommand) {
+        unanswered += 1
+        commands?.yield(command)
     }
 
     var nowPlaying: WatchNowPlaying? { state?.nowPlaying }
@@ -109,7 +151,7 @@ final class WatchModel {
             now.isPlaying.toggle()
             now.anchor = now.anchor.moving(now.isPlaying, from: .now)
         }
-        commands?.yield(.togglePlayPause)
+        send(.togglePlayPause)
     }
 
     /// The Smart Stack's play/pause: there's no screen to show a guess on, so it waits for the iPhone's answer.
@@ -118,21 +160,21 @@ final class WatchModel {
         apply(try await source.perform(.togglePlayPause), isReply: true)
     }
 
-    func next() { commands?.yield(.next) }
+    func next() { send(.next) }
 
-    func previous() { commands?.yield(.previous) }
+    func previous() { send(.previous) }
 
     func seek(to position: TimeInterval) {
         edit { now in
             now.anchor = WatchPlaybackAnchor(position: position, date: .now, rate: now.anchor.rate)
         }
-        commands?.yield(.seek(to: position))
+        send(.seek(to: position))
     }
 
     func setSaved(_ saved: Bool) {
         guard let song = nowPlaying?.song else { return }
         edit { $0.isSaved = saved }
-        commands?.yield(.setSaved(saved, songID: song.id))
+        send(.setSaved(saved, songID: song.id))
     }
 
     func jump(to entry: WatchQueueEntry) {
@@ -150,12 +192,13 @@ final class WatchModel {
             state.sentAt = .now
             self.state = state
         }
-        commands?.yield(.jump(to: entry.id))
+        send(.jump(to: entry.id))
         showNowPlaying()
     }
 
     func play(_ collection: WatchCollection, index: Int?, songID: String?, shuffle: Bool) {
-        commands?.yield(.play(collection, index: index, songID: songID, shuffle: shuffle))
+        isStarting = true
+        send(.play(collection, index: index, songID: songID, shuffle: shuffle))
         showNowPlaying()
     }
 
@@ -175,9 +218,15 @@ final class WatchModel {
     }
 
     private func run(_ command: WatchCommand) async {
+        defer { if case .play = command { isStarting = false } }
         do {
-            apply(try await source.perform(command), isReply: true)
+            let state = try await source.perform(command)
+            unanswered -= 1
+            // A reply to an earlier tap would undo what a later one already shows; the last reply carries them all.
+            guard unanswered == 0 else { return }
+            apply(state, isReply: true)
         } catch {
+            unanswered -= 1
             show(error as? WatchFailure ?? .unavailable)
             // Puts back what the iPhone actually has.
             refresh()
@@ -202,6 +251,12 @@ final class WatchModel {
         case .reachable(let reachable):
             let cameBack = reachable && !isReachable
             isReachable = reachable
+            if reachable {
+                reachTask?.cancel()
+                isOutOfReach = false
+            } else {
+                noticeOutOfReach()
+            }
             if cameBack { refresh() }
         }
     }
@@ -210,6 +265,8 @@ final class WatchModel {
     private func apply(_ newState: WatchPhoneState, isReply: Bool) {
         if !isReply, let state, newState.sentAt <= state.sentAt { return }
         if state != newState { state = newState }
+        // Pages of the account that signed out can't open or play for the next one.
+        if newState.account == .signedOut { path = [] }
         isSettled = true
         updateLyrics()
         updateWidgets()
@@ -222,7 +279,10 @@ final class WatchModel {
         )
         guard snapshot != widgetSnapshot else { return }
         widgetSnapshot = snapshot
-        Task {
+        let earlier = widgetTask
+        widgetTask = Task {
+            // In order, so a quick play and pause can't leave the older state on the card.
+            await earlier?.value
             await Task.detached(priority: .utility) { try? snapshot.write() }.value
             WidgetCenter.shared.reloadTimelines(ofKind: WatchWidgetSnapshot.nowPlayingKind)
         }

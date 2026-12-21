@@ -50,6 +50,13 @@ final class PhoneLink: NSObject, WCSessionDelegate, WatchMusicSource, @unchecked
         }
     }
 
+    func waitForDelivery() async {
+        let session = WCSession.default
+        for _ in 0..<50 where session.activationState != .activated || session.hasContentPending {
+            do { try await Task.sleep(for: .milliseconds(100)) } catch { return }
+        }
+    }
+
     // MARK: WCSessionDelegate
 
     func session(

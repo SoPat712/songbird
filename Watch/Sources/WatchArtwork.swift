@@ -65,6 +65,13 @@ struct CoverView: View {
     @Environment(WatchModel.self) private var model
     @State private var loaded: CGImage?
     @State private var isMissing = false
+    /// Raised when the iPhone comes back in reach, to ask again for a cover that didn't come.
+    @State private var attempt = 0
+
+    private struct Load: Hashable {
+        let key: WatchArtwork.Key?
+        let attempt: Int
+    }
 
     var body: some View {
         let key = url.map { WatchArtwork.Key(url: $0, pixels: pixels) }
@@ -83,7 +90,7 @@ struct CoverView: View {
         }
         .frame(width: size, height: size)
         .clipShape(shape)
-        .task(id: key) {
+        .task(id: Load(key: key, attempt: attempt)) {
             loaded = nil
             isMissing = false
             guard let key, model.artwork.image(for: key) == nil else { return }
@@ -91,6 +98,9 @@ struct CoverView: View {
             guard !Task.isCancelled else { return }
             loaded = image
             isMissing = image == nil
+        }
+        .onChange(of: model.isReachable) { _, reachable in
+            if reachable, isMissing, key != nil { attempt += 1 }
         }
         .accessibilityHidden(true)
     }
