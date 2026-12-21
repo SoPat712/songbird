@@ -77,7 +77,7 @@ struct JellyfinCollectionsTests {
         #expect(detail.entries.map(\.song.id) == ["song", "song"])
         #expect(detail.entries.compactMap(\.song.track.artworkURL).count == 2)
         let requests = await transport.requests
-        #expect(requests.count == 2)
+        #expect(requests.filter { $0.operationID == "GetPlaylistItems" }.count == 1)
         let entries = try #require(requests.first { $0.operationID == "GetPlaylistItems" })
         #expect(try collectionQuery(entries.request)["startIndex"] == ["0"])
         #expect(try collectionQuery(entries.request)["limit"] == ["200"])

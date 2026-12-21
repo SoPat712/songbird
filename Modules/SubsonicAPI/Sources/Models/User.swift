@@ -83,7 +83,7 @@ public struct User: Decodable, Sendable {
         username             = try  c.decode(String.self,  forKey: .username)
         email                = try? c.decode(String.self,  forKey: .email)
         scrobblingEnabled    = try? c.decode(Bool.self,    forKey: .scrobblingEnabled)
-        maxBitRate           = try? c.decode(Int.self,     forKey: .maxBitRate)
+        maxBitRate           = try? c.decodeIfPresent(Int.self, forKey: .maxBitRate)
         adminRole            = (try? c.decode(Bool.self,   forKey: .adminRole))            ?? false
         settingsRole         = (try? c.decode(Bool.self,   forKey: .settingsRole))         ?? false
         downloadRole         = (try? c.decode(Bool.self,   forKey: .downloadRole))         ?? false
@@ -96,7 +96,7 @@ public struct User: Decodable, Sendable {
         jukeboxRole          = (try? c.decode(Bool.self,   forKey: .jukeboxRole))          ?? false
         shareRole            = (try? c.decode(Bool.self,   forKey: .shareRole))            ?? false
         videoConversionRole  = (try? c.decode(Bool.self,   forKey: .videoConversionRole))  ?? false
-        folder               = try? c.decode([Int].self,   forKey: .folder)
+        folder               = try? c.decodeIfPresent([Int].self, forKey: .folder)
     }
 }
 

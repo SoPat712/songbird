@@ -203,7 +203,7 @@ struct PlaylistOrderingTests {
         collection.append(contentsOf: [changedFirst, second, third, fourth])
 
         #expect(collection.entries.map(\.id) == ["first", "second", "third", "fourth"])
-        #expect(collection.entries.map(\.song.id) == ["repeat", "second", "repeat", "fourth"])
+        #expect(collection.entries.map(\.song.id) == ["repeat", "song-second", "repeat", "song-fourth"])
         #expect(collection.entries.first?.song.track.title == "Original")
     }
 
@@ -251,7 +251,7 @@ struct PlaylistOrderingTests {
             id: id,
             song: LibraryTrack(
                 track: PlayableTrack(
-                    id: trackID ?? id, title: title, artist: artist, album: album, duration: duration
+                    id: trackID ?? "song-\(id)", title: title, artist: artist, album: album, duration: duration
                 ))
         )
     }

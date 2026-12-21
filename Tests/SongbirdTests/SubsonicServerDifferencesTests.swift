@@ -140,7 +140,7 @@ struct SubsonicServerDifferencesTests {
             default: nil
             }
         }
-        let results = try await server.library().search("cafe", limit: 10, libraryOnly: true, session: .shared)
+        let results = try await server.library().search("cafe", limit: 10, libraryOnly: true, session: .api)
         #expect(results.merged.map(\.id) == ["playlist-1"])
     }
 

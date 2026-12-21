@@ -78,7 +78,10 @@ struct PlayerSleepTimerBoundaryTests {
         let songs = [track("one", album: "album"), track("two", album: "album")]
         let fixture = try PlayerRegressionFixture(tracks: songs)
         defer { fixture.cleanUp() }
-        fixture.controller.play(songs, startingAt: 1)
+        fixture.controller.play(songs)
+        try await fixture.audio.prepareForRendering()
+        // Only a song that was played can be gone back to.
+        fixture.controller.next()
         try await fixture.audio.prepareForRendering()
         fixture.controller.startSleepTimerAtEndOfAlbum()
         #expect(fixture.audio.holdsNextSong)

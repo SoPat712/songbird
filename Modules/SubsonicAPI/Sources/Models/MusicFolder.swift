@@ -24,11 +24,8 @@ public struct MusicFolder: Codable, Sendable, Identifiable {
     /// answer failed to decode, and the app took a server whose folders it couldn't read for one it couldn't reach.
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
-        if let number = try? container.decode(Int.self, forKey: .id) {
-            id = String(number)
-        } else {
-            id = try container.decode(String.self, forKey: .id)
-        }
+        // Text decoding here takes numbers too, while a number read from an id that is text comes out as zero.
+        id = try container.decode(String.self, forKey: .id)
         name = try container.decodeIfPresent(String.self, forKey: .name)
     }
 }

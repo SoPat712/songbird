@@ -261,7 +261,9 @@ struct JellyfinLibraryPagingTests {
         #expect(detail.entries.last?.id == "entry-199")
         #expect(Set(detail.entries.map(\.song.id)) == ["song-shared"])
         let firstRequests = await transport.requests
-        #expect(firstRequests.count == 2)
+        // Metadata, the listener's rights and the page.
+        #expect(firstRequests.count == 3)
+        #expect(firstRequests.filter { $0.operationID == "GetPlaylistItems" }.count == 1)
         #expect(firstRequests.filter { $0.operationID == "GetItem" }.count == 1)
         let metadata = try #require(firstRequests.first { $0.operationID == "GetItem" })
         #expect(try pagingRequestURL(metadata.request).path == "/Items/playlist-1")
@@ -277,7 +279,7 @@ struct JellyfinLibraryPagingTests {
         #expect(Set(next.entries.map(\.song.id)) == ["song-shared"])
         #expect(Set((detail.entries + next.entries).map(\.id)).count == 400)
         let allRequests = await transport.requests
-        #expect(allRequests.count == 3)
+        #expect(allRequests.count == 4)
         let nextPage = try #require(allRequests.last)
         try expectEntryPageRequest(nextPage, startIndex: 200, limit: 200)
     }
