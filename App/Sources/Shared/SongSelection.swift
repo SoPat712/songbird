@@ -48,6 +48,7 @@ struct SelectableSongRow<Content: View>: View {
     let content: Content
     let song: LibraryTrack
     let selection: SongSelection
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @ScaledMetric(relativeTo: .title3) private var circleWidth = 24
     private let spacing: CGFloat = 12
 
@@ -57,7 +58,7 @@ struct SelectableSongRow<Content: View>: View {
             Image(systemName: isPicked ? "checkmark.circle.fill" : "circle")
                 .font(.title3)
                 .foregroundStyle(isPicked ? SongbirdColor.accent : Color.secondary)
-                .contentTransition(.symbolEffect(.replace))
+                .contentTransition(reduceMotion ? .identity : .symbolEffect(.replace))
                 .frame(width: circleWidth)
                 .accessibilityHidden(true)
             content

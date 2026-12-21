@@ -95,7 +95,7 @@ struct LibrarySongRow: View {
     var body: some View {
         Group {
             if showsContextMenu {
-                button.songRowMenus(song, gutter: 18)
+                button.songRowMenus(song, gutter: SongbirdSpacing.page)
             } else {
                 HStack(spacing: 0) {
                     button
@@ -106,7 +106,7 @@ struct LibrarySongRow: View {
                         .frame(width: 44, height: 44)
                         .accessibilityHidden(true)
                 }
-                .modifier(LovedSongMark(song: song, gutterWidth: 18))
+                .modifier(LovedSongMark(song: song, gutterWidth: SongbirdSpacing.page))
             }
         }
         .overlay(alignment: .bottom) {

@@ -32,7 +32,9 @@ struct AlbumsView: View {
 
         AlbumsContent(
             albums: isCurrent ? model.albums : [],
-            total: isCurrent ? model.total : nil,
+            // A Subsonic server lists albums a page at a time without saying how many there are: its total is one
+            // more than what has loaded, so there's no count to show before the last page.
+            total: isCurrent && !(model.hasMore && connection.map { $0.jellyfin == nil } == true) ? model.total : nil,
             isLoading: !isCurrent || (model.isLoading && !model.isRefreshing),
             hasError: isCurrent && model.hasError,
             hasNothingSaved: isCurrent && isOffline && model.hasNothingSaved,
@@ -247,7 +249,7 @@ private final class AlbumsModel {
     private(set) var sort = AlbumSort.recentlyAdded
     private var generation = UUID()
     private var nextStartIndex = 0
-    private var hasMore = false
+    private(set) var hasMore = false
     private var failedOperation: FailedOperation?
 
     private enum FailedOperation: Equatable {
