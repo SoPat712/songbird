@@ -93,7 +93,7 @@ struct SettingsView: View {
                 }
             }(),
             crossfadeValue: SettingsFormatting.crossfade(player.playbackSettings.crossfadeSeconds),
-            preset: player.playbackSettings.equalizer.preset,
+            preset: player.equalizerState.isEnabled ? player.equalizerState.curve.preset : nil,
             downloadBytes: downloads.storage.totalBytes,
             cacheBytes: cacheBytes,
             offlineMode: offlineMode,
@@ -146,7 +146,7 @@ struct SettingsView: View {
         .navigationDestination(isPresented: $debugShowsDestination) {
             switch UITestSupport.route?.name {
             case "accounts": AccountsView(close: close)
-            // `settings-playback:mini` opens the Mini player rows page, `:tuning` the test-build tuning.
+            // `settings-playback:mini` opens the Mini player page, `:tuning` the test-build tuning.
             case "settings-playback":
                 PlaybackSettingsView(
                     page: UITestSupport.route?.query == "mini"
@@ -247,7 +247,8 @@ private struct SettingsContent: View {
     let quality: StreamingQuality
     var loudnessValue = ""
     var crossfadeValue = ""
-    let preset: EqualizerSettings.Preset
+    /// Nil while the equalizer is off.
+    let preset: EqualizerSettings.Preset?
     let downloadBytes: Int64
     /// The song cache, covers and saved screens; nil until measured.
     var cacheBytes: Int64? = nil
@@ -313,15 +314,20 @@ private struct SettingsContent: View {
                     .buttonStyle(.plain)
                     .accessibilityLabel("Tip jar")
                     SettingsDivider()
-                    Link(destination: URL(string: "https://github.com/SoPat712/songbird/issues")!) {
-                        SettingsValueRow(
-                            title: String(localized: "Report a Bug"), value: String(localized: "GitHub Issues"),
-                            showsDisclosure: true, symbol: "ladybug"
-                        )
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Report a Songbird bug")
-                    .accessibilityHint("Opens GitHub Issues.")
+                    webRow(
+                        String(localized: "Support"), symbol: "questionmark.circle",
+                        address: "https://sopat712.github.io/songbird/support/")
+                    SettingsDivider()
+                    webRow(
+                        String(localized: "Report a Bug"), value: String(localized: "GitHub Issues"),
+                        symbol: "ladybug", address: "https://github.com/SoPat712/songbird/issues")
+                    SettingsDivider()
+                    webRow(
+                        String(localized: "Privacy policy"), symbol: "hand.raised",
+                        address: "https://sopat712.github.io/songbird/privacy/")
+                    SettingsDivider()
+                    SettingsValueRow(title: String(localized: "Version"), value: Self.version, symbol: "info.circle")
+                        .accessibilityElement(children: .combine)
                 }
             }
             .padding(.horizontal, 16)
@@ -332,6 +338,28 @@ private struct SettingsContent: View {
         .navigationTitle("Settings")
         .hiddenNavigationTitle()
         .tint(SongbirdColor.accent)
+    }
+
+    /// A row that opens a page of Songbird's site or project in the browser.
+    @ViewBuilder
+    private func webRow(_ title: String, value: String = "", symbol: String, address: String) -> some View {
+        if let url = URL(string: address) {
+            Link(destination: url) {
+                SettingsValueRow(title: title, value: value, showsDisclosure: true, symbol: symbol)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(title)
+            .accessibilityValue(value)
+            .accessibilityHint("Opens in your browser.")
+        }
+    }
+
+    /// "1.0.0 (12)": the version and build a bug report needs.
+    private static var version: String {
+        let info = Bundle.main.infoDictionary
+        let version = info?["CFBundleShortVersionString"] as? String ?? ""
+        guard let build = info?["CFBundleVersion"] as? String else { return version }
+        return "\(version) (\(build))"
     }
 
     private var quickCard: some View {
@@ -402,15 +430,19 @@ private struct SettingsContent: View {
             } label: {
                 SettingsValueRow(
                     title: String(localized: "Equalizer"),
-                    value: SettingsFormatting.presetName(preset),
+                    value: equalizerValue,
                     showsDisclosure: true,
                     symbol: "slider.vertical.3"
                 )
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Equalizer")
-            .accessibilityValue(SettingsFormatting.presetName(preset))
+            .accessibilityValue(equalizerValue)
         }
+    }
+
+    private var equalizerValue: String {
+        preset.map(SettingsFormatting.presetName) ?? String(localized: "Off", comment: "Equalizer turned off.")
     }
 
     private var playback: some View {
@@ -469,32 +501,31 @@ private struct SettingsContent: View {
                 // and the lyrics' Translate button, which changes the same setting, shows on every server.
                 settingsToggle(String(localized: "Translate lyrics"), symbol: "translate", isOn: $translatesLyrics)
                     .accessibilityHint(
-                        "Shows a translation under lyrics in another language. The translate button on the lyrics changes the same setting."
+                        "Shows a translation under lyrics in another language."
                     )
                 SettingsDivider()
                 settingsToggle(
-                    String(localized: "Up next over lyrics"), symbol: "text.line.first.and.arrowtriangle.forward",
+                    String(localized: "Up next over lyrics"), symbol: "text.line.last.and.arrowtriangle.forward",
                     isOn: $showsUpNextOverLyrics
                 )
-                .accessibilityHint("Near the end of a song, a small card over the lyrics says what plays next.")
+                .accessibilityHint("Shows the next song near the end of this one.")
                 SettingsDivider()
             }
             settingsToggle(
                 String(localized: "Colors move with the music"), symbol: "sparkles", isOn: $colorsMoveWithMusic
             )
-            .accessibilityHint(
-                "The background's colors swell and move with the beat. They stay still while Reduce Motion is on.")
-            SettingsDivider()
-            settingsToggle(
-                String(localized: "Lyrics on the Lock Screen"), symbol: "lock.fill", isOn: $lyricsOnLockScreen
-            )
-            .accessibilityHint(
-                "While music plays, the line being sung shows on the Lock Screen and in the Dynamic Island."
-            )
-            .onChange(of: lyricsOnLockScreen) { LyricsActivityBridge.current?.settingChanged() }
+            .accessibilityHint("They stay still while Reduce Motion is on.")
+            if supportsLyrics {
+                SettingsDivider()
+                settingsToggle(
+                    String(localized: "Lyrics on the Lock Screen"), symbol: "lock.fill", isOn: $lyricsOnLockScreen
+                )
+                .accessibilityHint("Shows the line being sung, in the Dynamic Island too.")
+                .onChange(of: lyricsOnLockScreen) { LyricsActivityBridge.current?.settingChanged() }
+            }
             SettingsDivider()
             pageRow(
-                String(localized: "Mini player rows"), value: "", symbol: "rectangle.bottomthird.inset.filled",
+                String(localized: "Mini player"), value: "", symbol: "rectangle.bottomthird.inset.filled",
                 page: .miniPlayer)
             #if DEBUG
             SettingsDivider()
@@ -504,9 +535,9 @@ private struct SettingsContent: View {
                 SettingsDivider()
                 settingsToggle(
                     String(localized: "Sweep line-timed lyrics"),
-                    symbol: "text.line.first.and.arrowtriangle.forward", isOn: $sweepsLineTimed
+                    symbol: "highlighter", isOn: $sweepsLineTimed
                 )
-                .accessibilityHint("Lyrics timed by line fill in as the line plays instead of lighting all at once.")
+                .accessibilityHint("Fills each line in as it plays.")
             }
         }
     }
@@ -764,8 +795,6 @@ private struct AccountStatusLine: View {
     }
 }
 
-/// Opens allstarr's web dashboard in an in-app browser at its own address. Everyone signs in there, with the
-/// dashboard's own sign-in, which works in the in-app browser and is kept between visits.
 /// The stats page, from Settings, for a server whose For You doesn't show them.
 private struct ListeningSettingsRow: View {
     var body: some View {
@@ -782,6 +811,8 @@ private struct ListeningSettingsRow: View {
     }
 }
 
+/// Opens allstarr's web dashboard in an in-app browser at its own address. Everyone signs in there, with the
+/// dashboard's own sign-in, which works in the in-app browser and is kept between visits.
 private struct AllstarrDashboardSection: View {
     let dashboard: AllstarrDashboard
     var historyImports: AllstarrHistoryImports? = nil
@@ -798,7 +829,7 @@ private struct AllstarrDashboardSection: View {
                 )
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("Open allstarr dashboard")
+            .accessibilityLabel("Open Dashboard")
             if let historyImports {
                 SettingsDivider()
                 ListeningImportsSettingsRow(client: historyImports)
@@ -886,7 +917,7 @@ private struct HeartActionRow: View {
         .task {
             if action == nil { await load() }
         }
-        // A failed save went back to the earlier choice without a word, as if the tap hadn't registered.
+        // Going back to the earlier choice silently would look as if the tap hadn't registered.
         .alert("Couldn't change this setting", isPresented: $saveFailed) {
             Button("OK", role: .cancel) {}
         } message: {

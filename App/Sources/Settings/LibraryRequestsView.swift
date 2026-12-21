@@ -126,7 +126,7 @@ private struct LibraryRequestsContent: View {
                 SettingsSection(
                     title: String(localized: "In progress"),
                     footer: requiresApproval
-                        ? String(localized: "Your server's admin approves requests in allstarr's dashboard.") : nil
+                        ? String(localized: "Your server's admin approves requests.") : nil
                 ) {
                     rows(open)
                 }
@@ -194,12 +194,10 @@ private struct LibraryRequestsContent: View {
         SettingsCard {
             VStack(alignment: .leading, spacing: 4) {
                 SettingsRowText(text: String(localized: "Nothing added or requested yet"))
-                Text(
-                    "Add a streaming song or album to your library from its menu, or request it, and it shows up here."
-                )
-                .font(.subheadline)
-                .foregroundStyle(.white.opacity(0.6))
-                .fixedSize(horizontal: false, vertical: true)
+                Text("Songs and albums you add to your library show up here.")
+                    .font(.subheadline)
+                    .foregroundStyle(.white.opacity(0.6))
+                    .fixedSize(horizontal: false, vertical: true)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 14)

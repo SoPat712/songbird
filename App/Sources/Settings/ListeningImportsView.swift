@@ -173,22 +173,22 @@ private struct ListeningImportsContent: View {
     }
 
     private func importSection(_ entry: AllstarrHistoryImport) -> some View {
-        SettingsSection(title: entry.displayFileName ?? entry.importId ?? String(localized: "Import")) {
-            SettingsValueRow(title: String(localized: "Source"), value: entry.format ?? "—")
-            SettingsDivider()
-            SettingsValueRow(
-                title: String(localized: "Expires"),
-                value: entry.expiresAt?.formatted(date: .abbreviated, time: .shortened) ?? "—"
-            )
-            SettingsDivider()
-            SettingsValueRow(title: String(localized: "Plays"), value: entry.importedRows?.formatted() ?? "—")
-            SettingsDivider()
-            SettingsValueRow(title: String(localized: "Matched"), value: entry.resolvedRows?.formatted() ?? "—")
-            SettingsDivider()
-            SettingsValueRow(title: String(localized: "State"), value: entry.state ?? "—")
-            if let jobState = entry.jobState {
-                SettingsDivider()
-                SettingsValueRow(title: String(localized: "Job state"), value: jobState)
+        // Only what the server said: a row for something it left out would hold a dash.
+        let rows: [(title: String, value: String)] = [
+            (String(localized: "Source"), ListeningImportFormatting.source(entry.format)),
+            (String(localized: "Status"), ListeningImportFormatting.status(entry.state)),
+            (String(localized: "Plays"), entry.importedRows?.formatted()),
+            (String(localized: "Matched"), entry.resolvedRows?.formatted()),
+            (String(localized: "Expires"), entry.expiresAt?.formatted(date: .abbreviated, time: .shortened)),
+        ].compactMap { row in row.1.map { (row.0, $0) } }
+        return SettingsSection(title: entry.displayFileName ?? String(localized: "Import")) {
+            if rows.isEmpty {
+                SettingsValueRow(title: String(localized: "No details yet"), value: "")
+            }
+            ForEach(Array(rows.enumerated()), id: \.offset) { index, row in
+                if index > 0 { SettingsDivider() }
+                SettingsValueRow(title: row.title, value: row.value)
+                    .accessibilityElement(children: .combine)
             }
         }
     }
@@ -199,24 +199,22 @@ private struct ListeningImportsContent: View {
                 Task { await recheck() }
             } label: {
                 SettingsValueRow(
-                    title: String(localized: "Check Unmatched Plays Again"),
+                    title: String(localized: "Match Again"),
                     value: isRechecking ? String(localized: "Checking…") : ""
                 )
             }
             .buttonStyle(.plain)
             .disabled(isRechecking)
-            .accessibilityLabel("Check Unmatched Plays Again")
+            .accessibilityLabel("Match Again")
             .accessibilityValue(isRechecking ? String(localized: "Checking") : "")
             if let result = recheckResult {
                 SettingsDivider()
                 SettingsValueRow(title: String(localized: "Songs"), value: result.songs?.formatted() ?? "—")
                 SettingsDivider()
-                SettingsValueRow(title: String(localized: "Unchecked"), value: result.unchecked?.formatted() ?? "—")
-                SettingsDivider()
-                SettingsValueRow(title: String(localized: "Doubtful"), value: result.doubtful?.formatted() ?? "—")
-                SettingsDivider()
                 SettingsValueRow(
-                    title: String(localized: "Doubtful plays"), value: result.doubtfulPlays?.formatted() ?? "—")
+                    title: String(localized: "Not checked yet"), value: result.unchecked?.formatted() ?? "—")
+                SettingsDivider()
+                SettingsValueRow(title: String(localized: "Unsure"), value: result.doubtful?.formatted() ?? "—")
             }
             if recheckFailed {
                 SettingsDivider()
@@ -237,8 +235,8 @@ private struct ListeningImportsContent: View {
         [AllstarrHistoryImport].self,
         from: Data(
             #"""
-            [{"importId":"history-1","displayFileName":"Listening history.json","preview":{"format":"spotify"},
-              "expiresAt":"2026-12-01T12:00:00Z","importedRows":7209,"resolvedRows":7000,"state":2,"jobState":"completed"}]
+            [{"importId":"history-1","displayFileName":"Listening history.json","preview":{"format":"spotify-extended-streaming-history"},
+              "expiresAt":"2026-12-01T12:00:00Z","importedRows":7209,"resolvedRows":7000,"state":3,"jobState":"completed"}]
             """#.utf8))
     NavigationStack {
         ListeningImportsContent(imports: imports, supportsRecheck: true, reload: {}, recheck: {})

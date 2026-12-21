@@ -1,0 +1,45 @@
+import Foundation
+import Testing
+
+/// The license texts the app has to carry are files beside the code, so a renamed or forgotten one shows here and
+/// not as an error on the page.
+struct SourceLicenseDocumentsTests {
+    private let root = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+        .deletingLastPathComponent()
+
+    private func bundled(_ name: String) throws -> String {
+        try String(contentsOf: root.appending(path: "App/Resources/Licenses/\(name)"), encoding: .utf8)
+    }
+
+    @Test(arguments: OpenSourcePackage.all)
+    func everyPackageCarriesItsLicenseText(package: OpenSourcePackage) throws {
+        let license = try bundled(#require(package.documents.first).fileName)
+        #expect(license.contains(package.license == "MIT" ? "Permission is hereby granted" : "Apache License"))
+        #expect(package.license != "MIT" || license.contains("Copyright"))
+        for document in package.documents { #expect(try !bundled(document.fileName).isEmpty) }
+    }
+
+    @Test func copiesMatchTheirOriginals() throws {
+        let originals = [
+            "SwiftSonic-LICENSE.txt": "Modules/SubsonicAPI/LICENSE", "LICENSE": "LICENSE",
+            "LICENSE-EXCEPTION.md": "LICENSE-EXCEPTION.md",
+        ]
+        for (copy, original) in originals {
+            let text = try String(contentsOf: root.appending(path: original), encoding: .utf8)
+            #expect(try bundled(copy) == text, "\(copy) differs from \(original)")
+        }
+    }
+
+    /// A package added to the project has to be added to the list too.
+    @Test func everyResolvedPackageIsListed() throws {
+        struct Resolved: Decodable {
+            struct Pin: Decodable { let identity: String }
+            let pins: [Pin]
+        }
+        let data = try Data(contentsOf: root.appending(path: "Tuist/Package.resolved"))
+        let listed = Set(OpenSourcePackage.all.map { $0.name.lowercased() })
+        for pin in try JSONDecoder().decode(Resolved.self, from: data).pins {
+            #expect(listed.contains(pin.identity.lowercased()), "\(pin.identity) is missing from the licenses page")
+        }
+    }
+}

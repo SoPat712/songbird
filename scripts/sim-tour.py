@@ -131,21 +131,21 @@ ROUTES = SIGNED_OUT_ROUTES + (
     "support",
     "play-on",
 )
-# The only routes the server owner's own account may visit (to measure with a real library and history, with
-# nothing destructive on that account). Each only browses: nothing here plays a song (playback reports plays and scrobbles), hearts,
+# The only routes a real account may visit, read-only (to measure with a real library and history, with nothing
+# destructive on that account). Each only browses: nothing here plays a song (playback reports plays and scrobbles), hearts,
 # edits a playlist, reports a problem or changes a setting.
 OWNER_READ_ONLY_ROUTES = (
     "home", "home-scrolled", "for-you", "library", "playlists", "playlist-first", "artists", "artist-first",
     "albums", "album-first", "songs", "search", "search-results:a", "search-results:charli", "search-results:bunny",
     "search-lyrics:love", "song-details-first",
 )
-# Routes a `--keep-state` run may open. The saved account could be any earlier run's, the owner's included, so only
+# Routes a `--keep-state` run may open. The saved account could be any earlier run's, a real one included, so only
 # pages that change nothing by being shown.
 KEEP_STATE_ROUTES = OWNER_READ_ONLY_ROUTES + ("you", "on-device", "favorites", "settings-storage", "settings-downloads", "play-on")
 # SwiftUI context menus cannot be opened through the route interface.
 SKIPPED_ROUTES = ("song-menu-first",)
 # Routes that write something as the signed-in listener and undo it (`follow-probe` follows and unfollows one
-# artist). Run only when named, never as part of the whole tour, and never on the owner's account.
+# artist). Run only when named, never as part of the whole tour, and never on a real account.
 PROBE_ROUTES = ("follow-probe",)
 PASSES = (
     ("light", "light", "large"),
@@ -268,7 +268,7 @@ class Tour:
                 if self.listener == "2":
                     source = key.replace("JELLYFIN_LISTENER_", "JELLYFIN_LISTENER2_")
                 elif self.listener == "owner":
-                    # The server owner's account, for read-only speed rounds only (OWNER_READ_ONLY_ROUTES).
+                    # A real account (JELLYFIN_ADMIN_*), read-only, to time a real library (OWNER_READ_ONLY_ROUTES).
                     source = key.replace("JELLYFIN_LISTENER_", "JELLYFIN_ADMIN_")
                 value = self.server if key == "JELLYFIN_URL" and self.server else read_value(ACCOUNTS, source)
                 if not value:
@@ -400,7 +400,7 @@ class Tour:
         if self.network_log:
             args += ["-SongbirdNetworkLog", "YES"]
         if self.network_log_full:
-            # Every request's exact path, timing and size (DEBUG), for the speed rounds; no headers or tokens.
+            # Every request's exact path, timing and size (DEBUG), for timing pages; no headers or tokens.
             args += ["-SongbirdNetworkLog", "YES", "-SongbirdNetworkLogFull", "YES"]
         if self.subsonic_demo:
             args += ["-SongbirdDebugSubsonicDemo"]
@@ -484,7 +484,7 @@ def parse_arguments():
                         help="start from the app's saved state instead of signing in fresh: for checks that build on an "
                              "earlier run, such as pages after download-album:<n>@offline turned Offline mode on")
     parser.add_argument("--listener", choices=("1", "2", "owner"), default="1",
-                        help="account: 1 = JELLYFIN_LISTENER_*, 2 = JELLYFIN_LISTENER2_*, owner = the server owner's account "
+                        help="account: 1 = JELLYFIN_LISTENER_*, 2 = JELLYFIN_LISTENER2_*, owner = a real account, read-only "
                              "(JELLYFIN_ADMIN_*), allowed only on read-only routes and the dark pass")
     arguments = parser.parse_args()
     routes = set(ROUTES)
@@ -503,12 +503,12 @@ def parse_arguments():
         if unknown:
             parser.error("unknown routes: " + ", ".join(sorted(unknown)))
     if arguments.listener == "owner":
-        # Never anything destructive on the owner's account: an explicit read-only list, and no default "all routes".
+        # Never anything destructive on a real account: an explicit read-only list, and no default "all routes".
         if not arguments.routes:
             parser.error("--listener owner needs --routes from the read-only list")
         unsafe = routes - set(OWNER_READ_ONLY_ROUTES)
         if unsafe:
-            parser.error("not allowed on the owner's account: " + ", ".join(sorted(unsafe)))
+            parser.error("not allowed on a real account: " + ", ".join(sorted(unsafe)))
         if arguments.passes != "dark":
             parser.error("--listener owner runs only --passes dark")
     if arguments.keep_state:

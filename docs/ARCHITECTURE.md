@@ -11,7 +11,7 @@ and workspace get generated from that, so they're never committed.
 | `Songbird` | The iPhone and iPad app: screens, navigation, CarPlay scene, App Intents and Siri. Code in `App/Sources`, one folder per area (Home, Library, Search, Now Playing, For You, Settings, …). |
 | `SongbirdWidgets` | Home Screen and Lock Screen widgets, Control Center controls and the lyrics Live Activity (`Extensions/Widgets`). |
 | `SongbirdWatch`, `SongbirdWatchWidgets` | The Apple Watch app (now playing, lyrics, up next, library) and its Smart Stack card (`Watch/`). |
-| `SongbirdTests`, `PlaybackEngineTests` | Unit tests. Most modules also build for macOS so these run natively, without a simulator. |
+| `SongbirdTests`, `PlaybackEngineTests` | Unit tests. Most modules also build for macOS so these run natively, without a simulator. Plain logic from the app is symlinked into `Tests/SongbirdTests`. |
 | `SongbirdUITests` | On-device tests for touch and hitch measurements. |
 
 ## Modules
@@ -44,6 +44,12 @@ and workspace get generated from that, so they're never committed.
   SDKs.
 - **Debug routes.** DEBUG builds open any screen directly (`-SongbirdDebugRoute <route>`), with fixture data for
   the ones that need no server, so screens can be checked and screenshotted in the simulator.
+
+## Privacy manifests
+
+The app, widgets and Watch app each have a `PrivacyInfo.xcprivacy`, and so does every framework that calls one of the
+APIs Apple wants a reason for (`Modules/<name>/Resources`). If a module starts using `UserDefaults`, file dates, system
+uptime or free disk space, add it there and in `Project.swift`.
 
 ## Regenerating the API clients
 

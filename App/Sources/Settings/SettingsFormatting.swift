@@ -16,7 +16,7 @@ enum SettingsFormatting {
 
     static func qualityDescription(_ quality: StreamingQuality) -> String {
         switch quality {
-        case .original: String(localized: "Original (lossless)")
+        case .original: String(localized: "Original")
         case .high: String(localized: "High · 320 kbps")
         case .normal: String(localized: "Normal · 192 kbps")
         case .low: String(localized: "Low · 128 kbps")

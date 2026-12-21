@@ -93,14 +93,11 @@ private struct EqualizerContent: View {
                     presetChips
                     bands
                     preamp
-                    VStack(alignment: .leading, spacing: 0) {
-                        Text(SettingsFormatting.presetDescription(equalizer.preset))
-                        Text("Changing any band switches to Custom.")
-                    }
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.horizontal, 4)
+                    Text(SettingsFormatting.presetDescription(equalizer.preset))
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.horizontal, 4)
                 }
                 .disabled(!isEnabled)
                 .opacity(isEnabled ? 1 : 0.5)

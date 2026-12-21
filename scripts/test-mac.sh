@@ -1,10 +1,10 @@
 #!/bin/sh
-# Runs every unit test natively on macOS (no simulator, so only the compiler slot).
+# Runs every unit test natively on macOS (no simulator).
 set -eu
 cd "$(dirname "$0")/.."
 DERIVED="${SONGBIRD_DERIVED_DATA:-$HOME/.local/share/songbird/DerivedData-mac}"
-# The CPU guard stops the test process while the Mac is busy, so a test's one-minute limit is measured against
-# time it spent stopped. Ten minutes here; Tests/*/TestPatience.swift reads it (xcodebuild strips the prefix).
+# A test's usual limit is one minute, which a busy Mac or a tool that pauses the tests can use up. Ten minutes
+# here; Tests/*/TestPatience.swift reads it (xcodebuild strips the prefix).
 export TEST_RUNNER_SONGBIRD_TEST_MINUTES="${TEST_RUNNER_SONGBIRD_TEST_MINUTES:-10}"
 mise exec -- tuist generate --no-open >/dev/null
 exec xcodebuild \
