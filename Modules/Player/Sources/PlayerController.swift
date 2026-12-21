@@ -924,6 +924,27 @@ public final class PlayerController {
             queueDidChange()
             return
         }
+        // Skipping faster than Autoplay refills used to end playback on the last song. It waits for the next
+        // songs instead, as the end of a song does, and asks again if no request is out.
+        if queue.upcomingCount == 0, queue.needsAutoplay, similarTracks != nil, remoteTarget == nil {
+            guard pendingAutoplayContinuation == nil else { return }
+            let wasPlaying = isPlaying
+            stopReporting(at: oldPosition)
+            stopEngine()
+            pendingAutoplayContinuation = queue.current?.id
+            queueHasEnded = false
+            isPlaying = wasPlaying
+            position = oldPosition
+            status = wasPlaying ? .buffering : .paused
+            if autoplayTask == nil {
+                autoplayRetryTask?.cancel()
+                autoplayRetryTask = nil
+                lastAutoplayRequest = nil
+            }
+            Self.autoplayLogger.notice("skip at end: waits for autoplay, request out=\(self.autoplayTask != nil)")
+            queueDidChange()
+            return
+        }
         let next = queue.advance(userInitiated: true)
         guard let next else {
             stopReporting(at: oldPosition)
@@ -1798,6 +1819,7 @@ public final class PlayerController {
     }
 
     private static let preloadLogger = Logger(subsystem: "me.joshpatra.songbird", category: "engine")
+    private static let autoplayLogger = Logger(subsystem: "me.joshpatra.songbird", category: "autoplay")
 
     private func refreshNext(force: Bool = false) {
         // The next two songs' first seconds wait in memory, so a quick skip, or a second one, starts at once. Here
@@ -1962,22 +1984,32 @@ public final class PlayerController {
                 && accounts?.currentCapabilities?.supports(.autoplaySeeds) == true ? autoplayTracks : nil
         let seeds = serverAutoplay == nil && renewing ? recent : [entry.track.id]
         let exclude = serverAutoplay == nil ? [] : autoplayExclusionHints(replacing: exclusions)
+        // A renewed list asks for more, so enough are left once the songs it replaces are taken out; so does a
+        // second try after a list that was all songs already played.
+        let limit = renewing || autoplayRetries > 0 ? 40 : 20
+        let asked = ContinuousClock.now
+        Self.autoplayLogger.notice(
+            "request seed=\(entry.track.id, privacy: .public) limit=\(limit) seeds=\(serverAutoplay == nil ? seeds.count : recent.count) server=\(serverAutoplay != nil) upcoming=\(self.queue.upcomingCount)"
+        )
         autoplayTask = Task { [weak self] in
-            // A renewed list asks for more, so enough are left once the songs it replaces are taken out.
-            let limit = renewing ? 40 : 20
-            let lists: [[PlayableTrack]?] =
-                if let serverAutoplay {
-                    [try? await serverAutoplay(entry.track.id, limit, Array(recent.dropFirst()), exclude)]
-                } else {
-                    await withTaskGroup(of: (Int, [PlayableTrack]?).self) { group in
-                        for (index, seed) in seeds.enumerated() {
-                            group.addTask { (index, try? await similarTracks(seed, limit)) }
-                        }
-                        var lists = [[PlayableTrack]?](repeating: nil, count: seeds.count)
-                        for await (index, list) in group { lists[index] = list }
-                        return lists
-                    }
+            let lists: [[PlayableTrack]?]
+            if let serverAutoplay {
+                do {
+                    lists = [try await serverAutoplay(entry.track.id, limit, Array(recent.dropFirst()), exclude)]
+                } catch {
+                    Self.autoplayLogger.notice("request failed: \(String(describing: error), privacy: .public)")
+                    lists = [nil]
                 }
+            } else {
+                lists = await withTaskGroup(of: (Int, [PlayableTrack]?).self) { group in
+                    for (index, seed) in seeds.enumerated() {
+                        group.addTask { (index, try? await similarTracks(seed, limit)) }
+                    }
+                    var lists = [[PlayableTrack]?](repeating: nil, count: seeds.count)
+                    for await (index, list) in group { lists[index] = list }
+                    return lists
+                }
+            }
             guard let self, self.autoplayRequestId == requestId else { return }
             self.autoplayTask = nil
             self.autoplayRequestId = nil
@@ -1986,6 +2018,11 @@ public final class PlayerController {
                 self.requestAutoplay()
                 return
             }
+            let elapsed = asked.duration(to: .now).components
+            let returned = lists.map { $0.map { "\($0.count)" } ?? "failed" }.joined(separator: ",")
+            Self.autoplayLogger.notice(
+                "answer seed=\(entry.track.id, privacy: .public) returned=\(returned, privacy: .public) ms=\(elapsed.seconds * 1000 + elapsed.attoseconds / 1_000_000_000_000_000)"
+            )
             guard lists.contains(where: { $0 != nil }) else {
                 // The server didn't answer: a list being replaced stays as it was; an empty one asks again soon.
                 self.lastAutoplayRequest = nil
@@ -2017,6 +2054,17 @@ public final class PlayerController {
                 // A server with few similar songs may have nothing new: then the same songs in a new order.
                 let fresh = recommendations.filter { !exclusions.contains($0.id) }
                 recommendations = fresh.count >= 5 ? Array(fresh.prefix(20)) : recommendations.shuffled()
+            }
+            Self.autoplayLogger.notice(
+                "picked seed=\(entry.track.id, privacy: .public) count=\(recommendations.count) upcoming=\(self.queue.upcomingCount)"
+            )
+            if !replacing, recommendations.isEmpty, self.queue.upcomingCount == 0 {
+                // Everything that came back was played already: ask again for more before the queue runs out,
+                // rather than not again until the song changes.
+                self.lastAutoplayRequest = nil
+                self.retryAutoplay()
+                self.finishAutoplayContinuation()
+                return
             }
             self.autoplayRetries = 0
             if replacing {

@@ -319,6 +319,54 @@ struct PlayerControllerTests {
         #expect(harness.audio.currentTrack?.id == "similar-1")
     }
 
+    @Test func skippingPastTheLastSongWaitsForAutoplayInsteadOfEnding() async throws {
+        let song = track("song")
+        let recommendations = [track("similar-1"), track("similar-2"), track("similar-3")]
+        let similar = PlayerTestSimilarTracks(result: recommendations, suspended: true)
+        let harness = PlayerTestHarness(
+            specifications: specifications([song] + recommendations), database: try .makeInMemory(),
+            similar: similar, autoplay: true
+        )
+        defer { harness.audio.stop() }
+        harness.controller.play([song])
+        try await playerEventually { await similar.requests.count == 1 }
+        harness.controller.next()
+        #expect(harness.controller.queue.current?.track.id == "song")
+        #expect(harness.controller.status == .buffering)
+        #expect(harness.controller.isPlaying)
+        // A second skip while waiting changes nothing and asks nothing more.
+        harness.controller.next()
+        #expect(harness.controller.queue.current?.track.id == "song")
+        #expect(await similar.requests.count == 1)
+        await similar.release()
+        try await playerEventually { harness.controller.queue.current?.track.id == "similar-1" }
+        #expect(harness.controller.isPlaying)
+        try await harness.audio.prepareForRendering()
+        #expect(harness.audio.currentTrack?.id == "similar-1")
+    }
+
+    @Test func skippingPastTheLastSongAsksAgainWhenNoRequestIsOut() async throws {
+        let song = track("song")
+        let recommendations = [track("similar-1"), track("similar-2"), track("similar-3")]
+        let similar = PlayerTestSimilarTracks(result: recommendations, suspended: true, fails: true)
+        let harness = PlayerTestHarness(
+            specifications: specifications([song] + recommendations), database: try .makeInMemory(),
+            similar: similar, autoplay: true
+        )
+        defer { harness.audio.stop() }
+        harness.controller.play([song])
+        try await playerEventually { await similar.requests.count == 1 }
+        await similar.release()
+        try await playerEventually { !harness.controller.isLoadingAutoplay }
+        // The failed request waits 15 s to try again; a skip at the end asks at once.
+        await similar.hold()
+        harness.controller.next()
+        try await playerEventually { await similar.requests.count == 2 }
+        #expect(harness.controller.status == .buffering)
+        await similar.release()
+        try await playerEventually { harness.controller.queue.current?.track.id == "similar-1" }
+    }
+
     @Test(arguments: [PlayQueue.Section.playingNext, .continuePlaying, .autoplay])
     func movingAnUnderfilledAutoplayRetriesWithoutDuplicatingTheMovedSong(_ destination: PlayQueue.Section) async throws
     {
