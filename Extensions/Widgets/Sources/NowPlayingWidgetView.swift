@@ -35,6 +35,18 @@ private struct SmallNowPlayingView: View {
     var body: some View {
         ZStack(alignment: .bottom) {
             WidgetArtwork(file: playing?.artworkFile, itemID: playing?.id ?? "")
+                .mask {
+                    if renderingMode == .fullColor {
+                        Rectangle()
+                    } else {
+                        // Tinted and clear widgets draw every color as one, so a band behind the title would hide
+                        // it. The cover fades out above the title instead.
+                        LinearGradient(
+                            stops: [
+                                .init(color: .black, location: 0.5), .init(color: .clear, location: 0.72),
+                            ], startPoint: .top, endPoint: .bottom)
+                    }
+                }
             HStack(alignment: .bottom, spacing: 0) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(playing.map { MediaTitleFormatting.song($0.title) } ?? String(localized: "Nothing playing"))
@@ -73,8 +85,6 @@ private struct SmallNowPlayingView: View {
             .background {
                 if renderingMode == .fullColor {
                     Color.black.opacity(contrast == .increased ? 1 : 0.78)
-                } else {
-                    Color(.systemBackground)
                 }
             }
         }

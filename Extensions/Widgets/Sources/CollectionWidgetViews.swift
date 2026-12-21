@@ -37,7 +37,8 @@ struct RecentlyPlayedWidgetView: View {
                         : String(localized: "Opens playlist in Songbird"))
             } else {
                 HStack(alignment: .top, spacing: 10) {
-                    ForEach(Array(snapshot.recentlyPlayed.prefix(4))) { item in
+                    let shown = Array(snapshot.recentlyPlayed.prefix(4))
+                    ForEach(shown) { item in
                         Link(destination: WidgetSharedData.collectionURL(for: item, accountID: snapshot.accountID)) {
                             VStack(alignment: .leading, spacing: 4) {
                                 WidgetArtwork(file: item.artworkFile, itemID: item.id)
@@ -57,6 +58,10 @@ struct RecentlyPlayedWidgetView: View {
                             item.kind == .album
                                 ? String(localized: "Opens album in Songbird")
                                 : String(localized: "Opens playlist in Songbird"))
+                    }
+                    // Fewer than four keep the size and place they have in a full row.
+                    ForEach(shown.count..<4, id: \.self) { _ in
+                        Color.clear.frame(maxWidth: .infinity, maxHeight: 1).accessibilityHidden(true)
                     }
                 }
             }
@@ -84,7 +89,7 @@ struct PinnedPlaylistsWidgetView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            WidgetHeader(title: "Made for you")
+            WidgetHeader(title: "Pinned playlists")
             if let hero = snapshot.pinnedPlaylists.first {
                 Link(destination: WidgetSharedData.collectionURL(for: hero, accountID: snapshot.accountID)) {
                     PlaylistHero(item: hero)
@@ -108,8 +113,8 @@ struct PinnedPlaylistsWidgetView: View {
                 }
             } else {
                 WidgetEmptyState(
-                    symbol: "pin", message: "Pin playlists in Songbird to keep your favorites here.",
-                    accessibleMessage: "Pin playlists in Songbird.")
+                    symbol: "pin", message: "Playlists you pin in Songbird appear here.",
+                    accessibleMessage: "Playlists you pin appear here.")
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)

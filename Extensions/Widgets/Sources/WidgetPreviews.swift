@@ -13,7 +13,7 @@ import WidgetKit
     SongbirdWidgetEntry.preview
 }
 
-#Preview("Made for you", as: .systemLarge) {
+#Preview("Pinned playlists", as: .systemLarge) {
     PinnedPlaylistsWidget()
 } timeline: {
     SongbirdWidgetEntry.preview
@@ -37,7 +37,7 @@ import WidgetKit
         .containerBackground(.background, for: .widget)
 }
 
-#Preview("Made for you, tinted", traits: .fixedLayout(width: 360, height: 378)) {
+#Preview("Pinned playlists, tinted", traits: .fixedLayout(width: 360, height: 378)) {
     PinnedPlaylistsWidgetView(snapshot: SongbirdWidgetEntry.preview.snapshot)
         .environment(\.widgetRenderingMode, .accented)
         .containerBackground(.background, for: .widget)
