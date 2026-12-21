@@ -23,7 +23,8 @@ struct SetSleepTimerIntent: AudioPlaybackIntent {
     static let description = IntentDescription("Pause music after a set time, or at the end of the song or album.")
 
     @Parameter(title: "Stop", default: .afterTime) var stop: SleepTimerStop
-    @Parameter(title: "Minutes", default: 30, inclusiveRange: (1, SleepTimerRequest.longestMinutes))
+    // App Intents reads the range at build time, so it must be a literal: the longest the sheet's wheel sets.
+    @Parameter(title: "Minutes", default: 30, inclusiveRange: (1, 1439))
     var minutes: Int
 
     static var parameterSummary: some ParameterSummary {
