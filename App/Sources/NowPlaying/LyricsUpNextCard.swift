@@ -252,22 +252,40 @@ private struct UpNextCardCover: View {
     @State private var back: PlayableTrack?
     @State private var showsFront = true
     @State private var angle: Double = 0
+    @State private var turnID: UUID?
+
+    private struct Subject: Equatable {
+        let entryID: UUID
+        let track: PlayableTrack
+    }
 
     var body: some View {
         ZStack {
             face(front ?? track).modifier(SongArtworkFace(angle: angle, front: true, crossfade: reduceMotion))
             face(back ?? track).modifier(SongArtworkFace(angle: angle, front: false, crossfade: reduceMotion))
         }
-        .onChange(of: entryID, initial: true) { old, new in
-            guard old != new, front != nil else {
+        .onChange(of: Subject(entryID: entryID, track: track), initial: true) { old, new in
+            guard front != nil else {
                 front = track
                 back = track
                 return
             }
+            // The same song with newer details, or a second skip during the turn: only the face coming round
+            // changes. Swapping the face in view mid-turn made the picture jump.
+            guard old.entryID != new.entryID, turnID == nil else {
+                if showsFront { front = track } else { back = track }
+                return
+            }
             showsFront.toggle()
             if showsFront { front = track } else { back = track }
-            withAnimation(reduceMotion ? SongbirdMotion.quick : .spring(duration: 0.55, bounce: 0.1)) {
+            let id = UUID()
+            turnID = id
+            withAnimation(
+                reduceMotion ? SongbirdMotion.quick : .spring(duration: 0.55, bounce: 0.1), completionCriteria: .removed
+            ) {
                 angle += 180
+            } completion: {
+                if turnID == id { turnID = nil }
             }
         }
     }
