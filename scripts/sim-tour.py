@@ -153,6 +153,9 @@ PASSES = (
     # Signs in as plain Jellyfin (allstarr detection off) to check every screen without allstarr.
     ("dark-plain", "dark", "large"),
     ("dark-accessibility-extra-large", "dark", "accessibility-extra-large"),
+    # The largest sizes, where layouts break first: the biggest standard size and the biggest accessibility size.
+    ("dark-extra-extra-extra-large", "dark", "extra-extra-extra-large"),
+    ("dark-accessibility-extra-extra-extra-large", "dark", "accessibility-extra-extra-extra-large"),
     ("dark-landscape", "dark", "large"),
 )
 
