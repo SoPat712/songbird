@@ -220,6 +220,12 @@ struct SettingsValueRow: View {
 /// A row that removes something: its words in red at the
 /// row's left, and always a question before it acts. It stands in a card with other rows, or in a `SettingsCard`
 /// of its own.
+extension SongbirdColor {
+    /// The words of a row that removes something, on a card tinted by the song. The system's red is dark enough to
+    /// sink into the middle-bright tints; this lighter one keeps about twice its contrast there.
+    static let destructiveOnTint = Color(red: 1, green: 0.71, blue: 0.67)
+}
+
 struct SettingsDestructiveRow: View {
     let title: String
     /// What it frees or removes, at the row's end.
@@ -239,7 +245,7 @@ struct SettingsDestructiveRow: View {
         } label: {
             HStack(spacing: 12) {
                 SettingsRowText(text: title)
-                    .foregroundStyle(Color(.systemRed))
+                    .foregroundStyle(SongbirdColor.destructiveOnTint)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 if !value.isEmpty {
                     Text(value)
