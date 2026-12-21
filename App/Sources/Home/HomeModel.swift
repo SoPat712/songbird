@@ -336,6 +336,7 @@ final class HomeModel {
             emptySections = []
             if previous == nil || previous?.accountID != source.accountID {
                 savedMixSongs = [:]
+                notedPlay = nil
                 feed = nil
                 storedMixes = source.supportsMixes ? [] : nil
                 releases = []
