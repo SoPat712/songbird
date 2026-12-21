@@ -5,8 +5,15 @@ import SongbirdModels
 import SwiftUI
 import UIKit
 
-/// Large playback controls and listening shortcuts for driving mode.
+extension Color {
+    /// Driving Mode's near-black page, dark enough for a car at night.
+    static let drivingBackground = Color(red: 11 / 255, green: 11 / 255, blue: 13 / 255)
+}
+
+/// Large playback controls and listening shortcuts for Driving Mode.
 struct DrivingModeView: View {
+    /// It says itself when playback stops, so the player underneath doesn't as well.
+    static var isShowing = false
     @Environment(PlayerController.self) private var player
     @Environment(AccountManager.self) private var accounts
     @Environment(\.dismiss) private var dismiss
@@ -37,12 +44,16 @@ struct DrivingModeView: View {
         }
         .preferredColorScheme(.dark)
         .onAppear {
+            Self.isShowing = true
             if previousIdleTimerSetting == nil {
                 previousIdleTimerSetting = UIApplication.shared.isIdleTimerDisabled
             }
             UIApplication.shared.isIdleTimerDisabled = true
         }
-        .onDisappear { restoreIdleTimer() }
+        .onDisappear {
+            Self.isShowing = false
+            restoreIdleTimer()
+        }
         .onChange(of: scenePhase) {
             if scenePhase == .active {
                 UIApplication.shared.isIdleTimerDisabled = true
@@ -51,11 +62,14 @@ struct DrivingModeView: View {
             }
         }
         .onChange(of: accounts.currentAccountId) { shortcut = nil }
-        .onChange(of: player.playbackFailure, initial: true) {
-            playbackFailure = player.playbackFailure
+        // Only what happens while driving, and only when the music stopped: a skipped song goes by in the pill.
+        .onChange(of: player.playbackFailure) {
+            guard let failure = player.playbackFailure, !failure.skipped else { return }
+            playbackFailure = failure
         }
+        .additionNotice(nil, playback: player.playbackNotice)
         .alert(
-            "Playback",
+            "Playback stopped",
             isPresented: Binding(
                 get: { playbackFailure != nil },
                 set: { if !$0 { playbackFailure = nil } }

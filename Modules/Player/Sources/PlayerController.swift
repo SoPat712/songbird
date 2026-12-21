@@ -67,6 +67,9 @@ public final class PlayerController {
     public private(set) var lastError: String?
     /// The latest song failure, retained so browsing can present it even after playback advances.
     public private(set) var playbackFailure: PlaybackFailure?
+    /// The latest radio that couldn't start, with why. Music already playing goes on, and its next update clears
+    /// `lastError`, so that alone was gone before a listener could read it.
+    public private(set) var radioFailure: PlaybackFailure?
     /// Something the player did by itself that the listener should hear of, and that isn't a failure.
     public private(set) var playbackNotice: PlaybackNotice?
     /// The connection dropped, so the song is held where it stopped until it returns.
@@ -2201,6 +2204,7 @@ public final class PlayerController {
     func startRadio(itemId: String, title: String, seed: PlayableTrack?, fromArtist: Bool = false) {
         let requestToken = beginPlaybackRequest()
         lastError = nil
+        radioFailure = nil
         var requestSimilarTracks = similarTracks
         if fromArtist, let connection = accounts?.currentMusicConnection, connection.subsonic != nil {
             let library = connection.musicLibrary
@@ -2212,7 +2216,7 @@ public final class PlayerController {
             }
         }
         guard let similarTracks = requestSimilarTracks else {
-            radioFailed(title: title)
+            radioFailed(title: title, hasNoSongs: false)
             return
         }
         let requestId = UUID()
@@ -2228,9 +2232,11 @@ public final class PlayerController {
                 else { return }
                 var seen: Set<String> = []
                 let tracks = ((seed.map { [$0] } ?? []) + mix).filter { seen.insert($0.id).inserted }
-                guard !tracks.isEmpty else {
+                // A server with no recommendations answers with nothing, or with the song itself. Playing that
+                // alone would replace the listener's queue and stop after one song.
+                guard tracks.contains(where: { $0.id != itemId }) else {
                     self.cancelRadio()
-                    self.radioFailed(title: title)
+                    self.radioFailed(title: title, hasNoSongs: true)
                     return
                 }
                 self.queue.clearPlayingNext()
@@ -2243,16 +2249,20 @@ public final class PlayerController {
                     self.accounts == nil || self.accounts?.currentAccountId == accountId
                 else { return }
                 self.cancelRadio()
-                self.radioFailed(title: title)
+                self.radioFailed(title: title, hasNoSongs: false)
             }
         }
     }
 
-    private func radioFailed(title: String) {
+    private func radioFailed(title: String, hasNoSongs: Bool) {
         let message = "Couldn't start \(title)."
         lastError = message
         // A queue restored after this would reset the status, so apply the failure after it.
-        if deferUntilQueueRestored({ $0.radioFailed(title: title) }) { return }
+        if deferUntilQueueRestored({ $0.radioFailed(title: title, hasNoSongs: hasNoSongs) }) { return }
+        radioFailure = PlaybackFailure(
+            id: UUID(),
+            message: hasNoSongs
+                ? "Your server has no songs to play with it." : "Check your connection and try again.")
         if !engineLoaded { status = .failed(message) }
     }
 
