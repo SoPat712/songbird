@@ -86,6 +86,11 @@ public final class ArtworkPipeline {
     }
 
     private let images = NSCache<NSString, ArtworkDecodedImage>()
+    /// Covers kept decoded outside the cache until the next `hold` call: the big player cover's neighbours.
+    /// `images` drops entries in no set order, and more under memory pressure; on the phone the next song's cover
+    /// was often gone by the skip, so the cover turned in on an empty tile and its picture faded in after.
+    @ObservationIgnored private var held: [NSString: ArtworkDecodedImage] = [:]
+    @ObservationIgnored private var holdTask: Task<Void, Never>?
     private let palettes = NSCache<NSURL, ArtworkCachedPalette>()
     private let imageRequests = ArtworkRequestPool<ImageKey, ArtworkDecodedImage>()
     private let paletteRequests = ArtworkRequestPool<ArtworkRequestKey, ArtworkPalette?>()
@@ -244,7 +249,31 @@ public final class ArtworkPipeline {
     }
 
     private func cachedImage(for key: ImageKey) -> ArtworkDecodedImage? {
-        images.object(forKey: key.cacheKey)
+        images.object(forKey: key.cacheKey) ?? held[key.cacheKey]
+    }
+
+    /// Keeps these covers decoded at the size a view of `size` points shows them, until the next call replaces
+    /// them, so a view that shows one of them later has it at once.
+    public func hold(_ covers: [(url: URL?, item: String?)], size: CGSize, scale: CGFloat) {
+        let pixelSize = ArtworkImageRequest(url: nil, size: size, scale: scale).pixelSize
+        let wanted = covers.compactMap { cover -> (url: URL, key: NSString)? in
+            guard let source = currentCover(cover.url, item: cover.item), pixelSize > 0 else { return nil }
+            let url = asked(CoverVersions.shared.current(asked(source)))
+            let key = ImageKey(url: url, pixelSize: pixelSize, authorizationRevision: requestRevision(for: url))
+            return (url, key.cacheKey)
+        }
+        let keys = Set(wanted.map(\.key))
+        held = held.filter { keys.contains($0.key) }
+        holdTask?.cancel()
+        holdTask = Task { [weak self] in
+            for cover in wanted where !Task.isCancelled {
+                guard let self, self.held[cover.key] == nil else { continue }
+                guard let image = try? await self.image(for: cover.url, pixelSize: pixelSize, asGiven: true),
+                    !Task.isCancelled
+                else { continue }
+                self.held[cover.key] = image
+            }
+        }
     }
 
     private func store(_ image: ArtworkDecodedImage, for key: ImageKey) {

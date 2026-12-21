@@ -247,12 +247,14 @@ struct LyricsUpNextCard: View {
 private struct UpNextCardCover: View {
     let track: PlayableTrack
     let entryID: UUID
+    @Environment(PlayerController.self) private var player
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var front: PlayableTrack?
     @State private var back: PlayableTrack?
     @State private var showsFront = true
     @State private var angle: Double = 0
     @State private var turnID: UUID?
+    @State private var probe = CoverTurnProbe()
 
     private struct Subject: Equatable {
         let entryID: UUID
@@ -261,7 +263,8 @@ private struct UpNextCardCover: View {
 
     var body: some View {
         ZStack {
-            face(front ?? track).modifier(SongArtworkFace(angle: angle, front: true, crossfade: reduceMotion))
+            face(front ?? track).modifier(
+                SongArtworkFace(angle: angle, front: true, crossfade: reduceMotion, probe: probe))
             face(back ?? track).modifier(SongArtworkFace(angle: angle, front: false, crossfade: reduceMotion))
         }
         .onChange(of: Subject(entryID: entryID, track: track), initial: true) { old, new in
@@ -270,9 +273,9 @@ private struct UpNextCardCover: View {
                 back = track
                 return
             }
-            // The same song with newer details, or a second skip during the turn: only the face coming round
-            // changes. Swapping the face in view mid-turn made the picture jump.
-            guard old.entryID != new.entryID, turnID == nil else {
+            // The same song with newer details, or a second skip while the face coming round is out of view: only
+            // that face changes. Swapping the face in view made the picture jump; once it shows, a skip turns again.
+            guard old.entryID != new.entryID, turnID == nil || probe.shows(restAngle: showsFront ? 0 : 180) else {
                 if showsFront { front = track } else { back = track }
                 return
             }
@@ -280,10 +283,16 @@ private struct UpNextCardCover: View {
             if showsFront { front = track } else { back = track }
             let id = UUID()
             turnID = id
+            // Turn the way the big cover turns: after a skip back the song this card showed is still waiting in
+            // the queue; after a skip forward it is playing.
+            let queue = player.queue
+            let isPrevious = (queue.playingNext + queue.continuePlaying + queue.autoplay).contains {
+                $0.id == old.entryID
+            }
             withAnimation(
-                reduceMotion ? SongbirdMotion.quick : .spring(duration: 0.55, bounce: 0.1), completionCriteria: .removed
+                reduceMotion ? SongbirdMotion.quick : .spring(SongArtworkFace.turn), completionCriteria: .removed
             ) {
-                angle += 180
+                angle += isPrevious ? -180 : 180
             } completion: {
                 if turnID == id { turnID = nil }
             }

@@ -46,6 +46,19 @@ enum ArtworkPlaceholderDebug {
         return hash % UInt64(dropsEvery) == 0
     }
 }
+
+/// `-SongbirdDebugCoverLog YES`: prints when a large cover (over 700 pixels) has nothing to show and how long its
+/// picture takes, to find covers that blink on the device.
+enum ArtworkWaitDebug {
+    static let isOn = UserDefaults.standard.bool(forKey: "SongbirdDebugCoverLog")
+
+    static func note(_ text: String, pixels: Int) {
+        guard isOn, pixels > 700 else { return }
+        print(
+            "COVERLOG \(String(format: "%.3f", Date().timeIntervalSince1970.truncatingRemainder(dividingBy: 1000))) \(text)"
+        )
+    }
+}
 #endif
 
 /// Album or song artwork from a URL: cached in memory and on disk, with a soft placeholder while
@@ -138,6 +151,9 @@ public struct ArtworkImage: View {
     }
 
     private func load(_ request: ArtworkImageRequest) async {
+        #if DEBUG
+        let wasHeld = holds(request)
+        #endif
         if !holds(request) {
             loadedImage = nil
             loadedRequest = nil
@@ -150,9 +166,20 @@ public struct ArtworkImage: View {
             loadedItem = item
             return
         }
+        #if DEBUG
+        let waitStart = Date()
+        ArtworkWaitDebug.note(
+            "wait \(url.absoluteString.suffix(70)) px \(request.pixelSize) \(wasHeld ? "showing the old picture" : "EMPTY")",
+            pixels: request.pixelSize)
+        #endif
         do {
             let image = try await ArtworkPipeline.shared.image(for: url, pixelSize: request.pixelSize)
             try Task.checkCancellation()
+            #if DEBUG
+            ArtworkWaitDebug.note(
+                "loaded \(url.lastPathComponent) after \(Int(Date().timeIntervalSince(waitStart) * 1000)) ms",
+                pixels: request.pixelSize)
+            #endif
             withAnimation(reduceMotion ? nil : .easeIn(duration: 0.2)) {
                 loadedImage = image
                 loadedRequest = request

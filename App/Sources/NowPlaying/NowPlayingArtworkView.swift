@@ -169,11 +169,15 @@ private struct NowPlayingSongArtwork: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(PlayerController.self) private var player: PlayerController?
     @Environment(NowPlayingSongSwipe.self) private var swipe: NowPlayingSongSwipe?
+    @Environment(\.displayScale) private var displayScale
     @State private var frontTrack: PlayableTrack?
     @State private var backTrack: PlayableTrack?
     @State private var showsFront = true
     @State private var angle = 0.0
     @State private var transitionID: UUID?
+    @State private var probe = CoverTurnProbe()
+    /// The neighbours `hold` was last given, as the queue named them.
+    @State private var heldTracks: [PlayableTrack] = []
 
     var body: some View {
         let progress = followsSwipe ? swipe?.progress ?? 0 : 0
@@ -199,7 +203,7 @@ private struct NowPlayingSongArtwork: View {
                     url: (frontTrack ?? track).artworkURL, item: (frontTrack ?? track).coverItem,
                     cornerRadius: cornerRadius
                 )
-                .modifier(SongArtworkFace(angle: angle, front: true, crossfade: reduceMotion))
+                .modifier(SongArtworkFace(angle: angle, front: true, crossfade: reduceMotion, probe: probe))
                 ArtworkImage(
                     url: (backTrack ?? track).artworkURL, item: (backTrack ?? track).coverItem,
                     cornerRadius: cornerRadius
@@ -220,24 +224,69 @@ private struct NowPlayingSongArtwork: View {
             if !isEnabled { reset() }
         }
         .onChange(of: reduceMotion) { reset() }
+        // The songs either side stay decoded, so the face a skip turns in shows its picture from the start
+        // (`ArtworkPipeline.hold`). Only the big cover: the small one beside the title needs a smaller size.
+        .task(id: heldCovers) {
+            guard side >= Self.holdsFrom else { return }
+            heldTracks = heldCovers
+            ArtworkPipeline.shared.hold(
+                heldCovers.map { (url: $0.artworkURL, item: $0.coverItem) }, size: CGSize(width: side, height: side),
+                scale: displayScale)
+        }
+        .onDisappear {
+            guard side >= Self.holdsFrom else { return }
+            ArtworkPipeline.shared.hold([], size: .zero, scale: displayScale)
+        }
+    }
+
+    private static let holdsFrom: CGFloat = 200
+
+    private var heldCovers: [PlayableTrack] {
+        guard let queue = player?.queue else { return [] }
+        return [-1, 1].compactMap { NowPlayingSongSwipe.neighbour(step: $0, in: queue) }
     }
 
     private func update(from oldTrack: PlayableTrack, to newTrack: PlayableTrack) {
         // A song a swipe brought in was under the old cover a moment ago: it takes the top place as it is.
         guard isEnabled, frontTrack != nil, !(followsSwipe && swipe?.arrivedTrackID == newTrack.id) else {
+            #if DEBUG
+            ArtworkCoverDebug.note(
+                "reset to \(newTrack.title) (enabled \(isEnabled), swiped \(swipe?.arrivedTrackID == newTrack.id))")
+            #endif
             reset()
             return
         }
-        if oldTrack.id != newTrack.id, transitionID == nil {
+        #if DEBUG
+        ArtworkCoverDebug.note(
+            "\(oldTrack.id == newTrack.id ? "same song" : "new song") \(newTrack.title), turning \(transitionID != nil), "
+                + "cover \(newTrack.artworkURL?.lastPathComponent ?? "none")")
+        #endif
+        // During a turn, a newer song takes the face coming round while that face is still out of view; once it
+        // shows, the newer song needs another half turn.
+        let isComingRoundInView = probe.shows(restAngle: showsFront ? 0 : 180)
+        if oldTrack.id != newTrack.id, transitionID == nil || isComingRoundInView {
             showsFront.toggle()
-            setIncoming(newTrack)
+            // The queue and the song's own details can name one cover by two addresses (the music server's and
+            // the server in front of it): the face turns in with the address that was held, and the song's own
+            // takes over without a blank in between (`ArtworkImage` keeps the same cover while it loads).
+            let incoming = (heldTracks + heldCovers).first { $0.id == newTrack.id } ?? newTrack
+            setIncoming(incoming)
+            #if DEBUG
+            let face = ArtworkPipeline.shared.currentCover(incoming.artworkURL, item: incoming.coverItem)
+            ArtworkCoverDebug.note(
+                "face \(face?.absoluteString.suffix(70) ?? "none"), held \(heldTracks.map(\.title)), "
+                    + "next \(heldCovers.map(\.title))")
+            #endif
             let id = UUID()
             transitionID = id
             let isPrevious =
                 player?.queue.history.last?.track.id != oldTrack.id
                 && player?.queue.peekNext()?.id == oldTrack.id
+            #if DEBUG
+            ArtworkCoverDebug.note("turn \(isPrevious ? "backwards" : "forwards") to \(newTrack.title)")
+            #endif
             withAnimation(
-                reduceMotion ? SongbirdMotion.quick : .spring(duration: 0.55, bounce: 0.1),
+                reduceMotion ? SongbirdMotion.quick : .spring(SongArtworkFace.turn),
                 completionCriteria: .removed
             ) {
                 angle += isPrevious ? -180 : 180
@@ -246,7 +295,8 @@ private struct NowPlayingSongArtwork: View {
                 transitionID = nil
             }
         } else {
-            // A skip during the turn replaces its far face instead of adding another turn.
+            // Newer details for the same song, or a skip while the face coming round is out of view: only that
+            // face changes.
             setIncoming(newTrack)
         }
     }
@@ -268,10 +318,29 @@ private struct NowPlayingSongArtwork: View {
     }
 }
 
+extension SongArtworkFace {
+    /// The half turn a cover makes for each song change.
+    static let turn = Spring(duration: 0.55, bounce: 0.1)
+}
+
+/// The angle a turning cover is drawn at, as its face last drew it: what is on screen, which a clock can't tell
+/// when a busy moment holds the turn back. Written while drawing, so reading it changes nothing on screen.
+@MainActor
+final class CoverTurnProbe {
+    var angle = 0.0
+
+    /// Whether the face shown at rest at `restAngle` (0 for the front, 180 for the back) is turned towards the
+    /// viewer now.
+    func shows(restAngle: Double) -> Bool {
+        cos((angle - restAngle) * .pi / 180) > 0
+    }
+}
+
 struct SongArtworkFace: AnimatableModifier, Sendable {
     var angle: Double
     let front: Bool
     let crossfade: Bool
+    var probe: CoverTurnProbe?
 
     nonisolated var animatableData: Double {
         get { angle }
@@ -279,6 +348,7 @@ struct SongArtworkFace: AnimatableModifier, Sendable {
     }
 
     func body(content: Content) -> some View {
+        let _ = probe.map { $0.angle = angle }
         let faceAngle = angle - (front ? 0 : 180)
         let facing = cos(faceAngle * .pi / 180)
         content
@@ -1064,3 +1134,17 @@ private struct NowPlayingCoverPreview: View {
     NowPlayingCoverPreview(showsNotes: true)
         .dynamicTypeSize(.accessibility5)
 }
+
+#if DEBUG
+/// `-SongbirdDebugCoverLog YES`: what the big cover does with each song change, beside the artwork's own wait log.
+enum ArtworkCoverDebug {
+    static let isOn = UserDefaults.standard.bool(forKey: "SongbirdDebugCoverLog")
+
+    static func note(_ text: String) {
+        guard isOn else { return }
+        print(
+            "COVERLOG \(String(format: "%.3f", Date().timeIntervalSince1970.truncatingRemainder(dividingBy: 1000))) cover: \(text)"
+        )
+    }
+}
+#endif

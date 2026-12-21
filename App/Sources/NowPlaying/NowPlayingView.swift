@@ -2261,6 +2261,22 @@ struct NowPlayingView: View {
                 try await pause(3)
                 // `-SongbirdDebugSkipsPairs`: some seconds on a song (the gap, at least five), then two skips a second
                 // apart, three times: the quick second skip that was silent far from the server.
+                // `-SongbirdDebugSkipsTwice`: on the cover, a second skip at three points in the first's half turn
+                // (before and after it is edge-on), to watch the cover follow both.
+                if ProcessInfo.processInfo.arguments.contains("-SongbirdDebugSkipsTwice") {
+                    selectMode(.cover)
+                    for (round, second) in [0.08, 0.2, 0.35].enumerated() {
+                        try await pause(3)
+                        DebugHitchProbe.mark("skip twice #\(round + 1) first")
+                        player.next()
+                        try await pause(second)
+                        DebugHitchProbe.mark("skip twice #\(round + 1) second")
+                        player.next()
+                    }
+                    try await pause(3)
+                    DebugHitchProbe.mark("skips done")
+                    return
+                }
                 if ProcessInfo.processInfo.arguments.contains("-SongbirdDebugSkipsPairs") {
                     for round in 1...3 {
                         try await pause(max(5, gap))
