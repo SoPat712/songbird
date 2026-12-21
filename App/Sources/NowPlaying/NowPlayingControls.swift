@@ -555,6 +555,7 @@ struct NowPlayingTabletTransport: View {
                     .hoverEffect(.highlight)
                     .keyboardShortcut(.rightArrow, modifiers: .command)
                     .disabled(!canGoNext)
+                    .opacity(canGoNext ? 1 : 0.4)
             }
             .frame(maxWidth: .infinity)
         }
@@ -624,10 +625,20 @@ struct NowPlayingTabletModes: View {
                         .glassEffect(.regular.tint(color.opacity(0.16)).interactive(), in: .circle)
                 }
                 sleepTimerButton
-                modeButton(String(localized: "Driving mode"), symbol: "car", selected: false) {
+                Button {
                     showsDrivingMode = true
+                } label: {
+                    Image(systemName: "car")
+                        .font(.title3.weight(.semibold))
+                        .foregroundStyle(color)
+                        .frame(width: 44, height: 44)
+                        .contentShape(.circle)
+                        .accessibilityHidden(true)
                 }
-                .accessibilityLabel("Driving mode")
+                .buttonStyle(.plain)
+                .glassEffect(.regular.tint(color.opacity(0.16)).interactive(), in: .circle)
+                .accessibilityLabel("Driving Mode")
+                .hoverEffect(.highlight)
             }
         }
         .fullScreenCover(isPresented: $showsDrivingMode) {

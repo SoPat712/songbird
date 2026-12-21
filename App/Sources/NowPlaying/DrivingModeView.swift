@@ -135,7 +135,7 @@ private struct DrivingModeContent: View {
                     .padding(.horizontal, 20)
             }
         }
-        .background(Color(red: 11 / 255, green: 11 / 255, blue: 13 / 255).ignoresSafeArea())
+        .background(Color.drivingBackground.ignoresSafeArea())
         .foregroundStyle(.white)
         .tint(SongbirdColor.accent)
     }
