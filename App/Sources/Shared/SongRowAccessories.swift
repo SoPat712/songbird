@@ -477,7 +477,7 @@ struct SongProviderIcon: View {
 }
 
 @MainActor
-private final class SongProviderIconCache {
+final class SongProviderIconCache {
     static let shared = SongProviderIconCache()
     private let images = NSCache<NSString, UIImage>()
     private var pending: [String: Task<UIImage?, Never>] = [:]

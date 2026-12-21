@@ -117,10 +117,13 @@ public struct InitialAvatar: View {
 /// it, a star until then.
 public struct AllstarrChip: View {
     let mark: Image?
+    /// A one-color glyph takes the text's tint; allstarr's full-color mark keeps its own colors.
+    let tintsMark: Bool
     @ScaledMetric(relativeTo: .caption) private var markSize: CGFloat = 12
 
-    public init(mark: Image? = nil) {
+    public init(mark: Image? = nil, tintsMark: Bool = true) {
         self.mark = mark
+        self.tintsMark = tintsMark
     }
 
     public var body: some View {
@@ -128,7 +131,7 @@ public struct AllstarrChip: View {
             if let mark {
                 mark
                     .resizable()
-                    .renderingMode(.template)
+                    .renderingMode(tintsMark ? .template : .original)
                     .interpolation(.high)
                     .scaledToFit()
                     .frame(width: markSize, height: markSize)
