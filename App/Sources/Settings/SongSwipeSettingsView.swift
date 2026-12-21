@@ -302,6 +302,7 @@ private struct SongSwipeSampleRow: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             Image(systemName: "ellipsis")
                 .font(.body.weight(.semibold))
+                .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
                 .foregroundStyle(.secondary)
                 .frame(width: 44, height: 44)
                 .accessibilityHidden(true)

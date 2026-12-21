@@ -6,12 +6,14 @@ import SwiftUI
 // The parts every song row shares: star gutter · cover with its download badge · title with E /
 // subtitle with the duration · source icon · •••.
 
-/// The ••• that ends every song row: the song's menu, the same one a long press opens.
 /// The "…" a song row opens its actions from.
 struct SongRowMoreLabel: View {
     var body: some View {
         Image(systemName: "ellipsis")
             .font(.body.weight(.semibold))
+            // Its 44-point frame stays put, so past the largest standard size the glyph stops growing: at accessibility
+            // sizes it filled the frame and ran into the source mark beside it.
+            .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
             .foregroundStyle(.secondary)
             .frame(width: 44, height: 44)
             .contentShape(.rect)
@@ -27,6 +29,7 @@ struct SongRowMoreSpace: View {
     }
 }
 
+/// The ••• that ends every song row: the song's menu, the same one a long press opens.
 struct SongRowMoreButton: View {
     let song: LibraryTrack
     /// For rows whose song doesn't know whether it's a favorite (On this iPhone), the menu asks the server.

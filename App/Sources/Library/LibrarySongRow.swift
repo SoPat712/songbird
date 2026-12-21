@@ -101,6 +101,7 @@ struct LibrarySongRow: View {
                     button
                     Image(systemName: "ellipsis")
                         .font(.body.weight(.semibold))
+                        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
                         .foregroundStyle(.secondary)
                         .frame(width: 44, height: 44)
                         .accessibilityHidden(true)
