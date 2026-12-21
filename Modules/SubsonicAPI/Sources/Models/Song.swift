@@ -93,7 +93,7 @@ public struct Song: Codable, Sendable, Identifiable, Equatable, Hashable {
     public let created: Date?
 
     /// Date starred by the current user, if starred.
-    public let starred: Date?
+    public var starred: Date?
 
     /// The album ID.
     public let albumId: String?

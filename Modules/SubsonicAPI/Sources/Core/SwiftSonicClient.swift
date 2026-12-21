@@ -183,7 +183,8 @@ public actor SwiftSonicClient {
     ///
     /// If `ping` succeeds but `getOpenSubsonicExtensions` returns an error (e.g. the
     /// server claims OpenSubsonic but hasn't implemented the endpoint), capabilities
-    /// are stored with an empty extension map rather than throwing.
+    /// are stored with an empty extension map rather than throwing. When the endpoint
+    /// didn't answer at all, `extensionsAreKnown` is false and the next load asks again.
     ///
     /// ```swift
     /// try await client.fetchCapabilities()
@@ -200,13 +201,17 @@ public actor SwiftSonicClient {
         // sets openSubsonic=true but hasn't implemented the endpoint), we proceed
         // with an empty map rather than throwing.
         var extensionMap: [String: [Int]] = [:]
+        var extensionsAreKnown = true
         if pingEnvelope.isOpenSubsonic == true {
             do {
                 let extEnvelope: SubsonicEnvelope<OpenSubsonicExtensionsPayload> =
                     try await performDecode(endpoint: "getOpenSubsonicExtensions", params: [:])
                 let list = extEnvelope.payload?.openSubsonicExtensions ?? []
-                extensionMap = Dictionary(uniqueKeysWithValues: list.map { ($0.name, $0.versions) })
+                extensionMap = Dictionary(list.map { ($0.name, $0.versions) }) { $0 + $1 }
+            } catch is CancellationError {
+                throw CancellationError()
             } catch {
+                extensionsAreKnown = (error as? SwiftSonicError)?.isDefiniteAnswer ?? false
                 logger.warning("getOpenSubsonicExtensions unavailable — extension list will be empty (\((error as NSError).domain, privacy: .public) \((error as NSError).code))")
             }
         }
@@ -216,7 +221,8 @@ public actor SwiftSonicClient {
             isOpenSubsonic: pingEnvelope.isOpenSubsonic ?? false,
             serverType: pingEnvelope.serverType,
             serverVersion: pingEnvelope.serverVersion,
-            extensions: extensionMap
+            extensions: extensionMap,
+            extensionsAreKnown: extensionsAreKnown
         )
 
         logger.debug("Capabilities loaded: version=\(pingEnvelope.version) openSubsonic=\(pingEnvelope.isOpenSubsonic ?? false)")
@@ -235,7 +241,7 @@ public actor SwiftSonicClient {
     /// ```
     @discardableResult
     public func loadCapabilities() async throws -> ServerCapabilities {
-        if let cached = serverCapabilities { return cached }
+        if let cached = serverCapabilities, cached.extensionsAreKnown { return cached }
         try await fetchCapabilities()
         return serverCapabilities ?? .legacy()
     }
@@ -262,7 +268,8 @@ public actor SwiftSonicClient {
     func performDecode<P: SubsonicPayload>(
         endpoint: String,
         params: [String: String],
-        multiParams: [String: [String]] = [:]
+        multiParams: [String: [String]] = [:],
+        postsForm: Bool = false
     ) async throws -> SubsonicEnvelope<P> {
         var attempt = 0
 
@@ -273,7 +280,7 @@ public actor SwiftSonicClient {
 
             do {
                 let envelope: SubsonicEnvelope<P> = try await executeOnce(
-                    endpoint: endpoint, params: params, multiParams: multiParams
+                    endpoint: endpoint, params: params, multiParams: multiParams, postsForm: postsForm
                 )
                 let duration = Date().timeIntervalSince(startTime)
                 metricsCollector?.record(.succeeded(endpoint: endpoint, attempt: attempt, duration: duration))
@@ -313,9 +320,10 @@ public actor SwiftSonicClient {
     func performVoid(
         endpoint: String,
         params: [String: String] = [:],
-        multiParams: [String: [String]] = [:]
+        multiParams: [String: [String]] = [:],
+        postsForm: Bool = false
     ) async throws -> SubsonicEnvelope<EmptyPayload> {
-        try await performDecode(endpoint: endpoint, params: params, multiParams: multiParams)
+        try await performDecode(endpoint: endpoint, params: params, multiParams: multiParams, postsForm: postsForm)
     }
 
     /// Returns the raw envelope (used by fetchCapabilities to read top-level fields).
@@ -354,10 +362,11 @@ public actor SwiftSonicClient {
     private func executeOnce<P: SubsonicPayload>(
         endpoint: String,
         params: [String: String],
-        multiParams: [String: [String]]
+        multiParams: [String: [String]],
+        postsForm: Bool
     ) async throws -> SubsonicEnvelope<P> {
         var request = try requestBuilder.request(
-            endpoint: endpoint, params: params, multiParams: multiParams
+            endpoint: endpoint, params: params, multiParams: multiParams, postsForm: postsForm
         )
         // Defence-in-depth: apply request timeout directly on the URLRequest so that
         // custom HTTPTransport implementations also honour the configured value.
@@ -392,18 +401,10 @@ public actor SwiftSonicClient {
         let envelope: SubsonicEnvelope<P>
         do {
             let decoder = JSONDecoder()
-            // .iso8601 does not handle fractional seconds in the swift test CLI (macOS
-            // Foundation). Use a custom strategy that tries fractional seconds first,
-            // then falls back to the basic format for servers that omit them.
+            // Optional dates, which are nearly all of them, never get here: see TolerantDecoding.
             decoder.dateDecodingStrategy = .custom { dec in
-                let container = try dec.singleValueContainer()
-                let string = try container.decode(String.self)
-                let withFractional = ISO8601DateFormatter()
-                withFractional.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-                if let date = withFractional.date(from: string) { return date }
-                let basic = ISO8601DateFormatter()
-                basic.formatOptions = [.withInternetDateTime]
-                if let date = basic.date(from: string) { return date }
+                let string = try dec.singleValueContainer().decode(String.self)
+                if let date = SubsonicDate.parse(string) { return date }
                 throw DecodingError.dataCorrupted(
                     DecodingError.Context(
                         codingPath: dec.codingPath,
@@ -419,7 +420,7 @@ public actor SwiftSonicClient {
         if envelope.status == .failed, let rawError = envelope.error {
             throw SwiftSonicError.api(SubsonicAPIError(
                 code: SubsonicErrorCode(rawValue: rawError.code) ?? .unknown,
-                message: rawError.message,
+                message: rawError.message ?? "",
                 helpURL: rawError.helpUrl.flatMap { URL(string: $0) },
                 endpoint: endpoint,
                 serverHost: configuration.serverURL.host

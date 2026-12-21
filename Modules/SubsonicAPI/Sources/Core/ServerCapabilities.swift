@@ -78,6 +78,10 @@ public struct ServerCapabilities: Sendable {
     /// Use ``supports(_:)-9q8rp`` or ``supports(_:version:)-7q2n5`` rather than querying this directly.
     public let extensions: [String: [Int]]
 
+    /// `false` when the server didn't answer the question of its extensions, so an empty
+    /// ``extensions`` says nothing about what it offers.
+    public let extensionsAreKnown: Bool
+
     // MARK: - Derived view
 
     /// The OpenSubsonic extensions as a typed array.
@@ -133,12 +137,14 @@ public struct ServerCapabilities: Sendable {
         isOpenSubsonic: Bool,
         serverType: String?,
         serverVersion: String?,
-        extensions: [String: [Int]]
+        extensions: [String: [Int]],
+        extensionsAreKnown: Bool = true
     ) {
         self.apiVersion     = apiVersion
         self.isOpenSubsonic = isOpenSubsonic
         self.serverType     = serverType
         self.serverVersion  = serverVersion
         self.extensions     = extensions
+        self.extensionsAreKnown = extensionsAreKnown
     }
 }

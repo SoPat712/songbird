@@ -42,7 +42,7 @@ public struct AlbumID3: Codable, Sendable, Identifiable, Equatable, Hashable {
     public let created: Date?
 
     /// Date the current user starred this album, if starred.
-    public let starred: Date?
+    public var starred: Date?
 
     /// Release year.
     public let year: Int?

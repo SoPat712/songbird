@@ -124,6 +124,20 @@ public extension SwiftSonicError {
         }
     }
 
+    /// Whether the server itself answered the request, so asking again gets the same answer.
+    ///
+    /// `false` when the request may not have arrived, and for a server or proxy in trouble.
+    var isDefiniteAnswer: Bool {
+        switch self {
+        case .api, .decoding:
+            return true
+        case .httpError(let statusCode, _, _):
+            return statusCode == 501 || !(500...599).contains(statusCode)
+        case .network, .rateLimited, .invalidConfiguration, .insecureRedirect:
+            return false
+        }
+    }
+
     /// Whether this error indicates an authentication or authorisation failure.
     var isAuthenticationFailure: Bool {
         switch self {

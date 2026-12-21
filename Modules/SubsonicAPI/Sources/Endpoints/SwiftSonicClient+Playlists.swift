@@ -31,13 +31,13 @@ private struct PlaylistPayload: SubsonicPayload {
 
 // MARK: - Playlist endpoints
 
-public extension SwiftSonicClient {
+extension SwiftSonicClient {
 
     /// Returns all playlists accessible by the current user.
     ///
     /// - Parameter username: If specified, returns playlists for that user (admin only).
     /// - Returns: An array of ``Playlist`` objects.
-    func getPlaylists(username: String? = nil) async throws -> [Playlist] {
+    public func getPlaylists(username: String? = nil) async throws -> [Playlist] {
         var params: [String: String] = [:]
         if let v = username { params["username"] = v }
 
@@ -50,7 +50,7 @@ public extension SwiftSonicClient {
     ///
     /// - Parameter id: The ID of the playlist to fetch.
     /// - Returns: A ``PlaylistWithSongs`` containing the playlist metadata and its entries.
-    func getPlaylist(id: String) async throws -> PlaylistWithSongs {
+    public func getPlaylist(id: String) async throws -> PlaylistWithSongs {
         let envelope: SubsonicEnvelope<PlaylistPayload> =
             try await performDecode(endpoint: "getPlaylist", params: ["id": id])
 
@@ -80,14 +80,17 @@ public extension SwiftSonicClient {
     ///   - playlistId: The ID of an existing playlist to replace. When provided, the
     ///     playlist's songs are replaced with `songIds`.
     ///   - songIds: Song IDs to populate the playlist with, in order.
-    /// - Returns: The created or updated ``PlaylistWithSongs``.
+    ///   - postsForm: Sends the parameters as a form; only for a server that advertises `formPost`.
+    /// - Returns: The created or updated ``PlaylistWithSongs``, or `nil` from a server whose
+    ///   API is older than 1.14, which answers success alone.
     /// - Throws: ``SwiftSonicError/invalidConfiguration(_:)`` when both `name` and `playlistId` are `nil`.
     @discardableResult
-    func createPlaylist(
+    public func createPlaylist(
         name: String? = nil,
         playlistId: String? = nil,
-        songIds: [String] = []
-    ) async throws -> PlaylistWithSongs {
+        songIds: [String] = [],
+        postsForm: Bool = false
+    ) async throws -> PlaylistWithSongs? {
         guard name != nil || playlistId != nil else {
             throw SwiftSonicError.invalidConfiguration(
                 "createPlaylist requires either 'name' (create mode) or 'playlistId' (replace mode)"
@@ -103,18 +106,9 @@ public extension SwiftSonicClient {
         let multiParams: [String: [String]] = songIds.isEmpty ? [:] : ["songId": songIds]
 
         let envelope: SubsonicEnvelope<PlaylistPayload> =
-            try await performDecode(endpoint: "createPlaylist", params: params, multiParams: multiParams)
-
-        guard let playlist = envelope.payload?.playlist else {
-            throw SwiftSonicError.decoding(
-                DecodingError.valueNotFound(
-                    PlaylistWithSongs.self,
-                    DecodingError.Context(codingPath: [], debugDescription: "Missing payload in createPlaylist response")
-                ),
-                rawData: Data()
-            )
-        }
-        return playlist
+            try await performDecode(
+                endpoint: "createPlaylist", params: params, multiParams: multiParams, postsForm: postsForm)
+        return envelope.payload?.playlist
     }
 
     /// Updates an existing playlist.
@@ -128,13 +122,15 @@ public extension SwiftSonicClient {
     ///   - isPublic: Whether the playlist should be publicly visible.
     ///   - songIdsToAdd: Song IDs to append to the playlist.
     ///   - songIndexesToRemove: Zero-based indexes of songs to remove.
-    func updatePlaylist(
+    ///   - postsForm: Sends the parameters as a form; only for a server that advertises `formPost`.
+    public func updatePlaylist(
         id: String,
         name: String? = nil,
         comment: String? = nil,
         isPublic: Bool? = nil,
         songIdsToAdd: [String] = [],
-        songIndexesToRemove: [Int] = []
+        songIndexesToRemove: [Int] = [],
+        postsForm: Bool = false
     ) async throws {
         var params: [String: String] = ["playlistId": id]
         if let v = name      { params["name"]    = v }
@@ -145,13 +141,14 @@ public extension SwiftSonicClient {
         if !songIdsToAdd.isEmpty         { multiParams["songIdToAdd"]         = songIdsToAdd }
         if !songIndexesToRemove.isEmpty  { multiParams["songIndexToRemove"]   = songIndexesToRemove.map(String.init) }
 
-        try await performVoid(endpoint: "updatePlaylist", params: params, multiParams: multiParams)
+        try await performVoid(
+            endpoint: "updatePlaylist", params: params, multiParams: multiParams, postsForm: postsForm)
     }
 
     /// Deletes a playlist.
     ///
     /// - Parameter id: The ID of the playlist to delete.
-    func deletePlaylist(id: String) async throws {
+    public func deletePlaylist(id: String) async throws {
         try await performVoid(endpoint: "deletePlaylist", params: ["id": id])
     }
 }

@@ -67,7 +67,8 @@ public struct SubsonicConnection: Sendable {
         case .apiKey(let key):
             auth = .apiKey(key)
         }
-        let configuration = ServerConfiguration(serverURL: baseURL, auth: auth, clientName: "Songbird")
+        let configuration = ServerConfiguration(
+            serverURL: baseURL, auth: auth, clientName: "Songbird", requestTimeout: Self.requestTimeout)
         self.configuration = configuration
         let underlying = transport ?? SubsonicSessionTransport(session: .api, securityPolicy: securityPolicy)
         let secured = SubsonicPolicyTransport(underlying: underlying, securityPolicy: securityPolicy)
@@ -79,7 +80,8 @@ public struct SubsonicConnection: Sendable {
         } else {
             transportIdentity = .shared
         }
-        let client = SwiftSonicClient(configuration: configuration, transport: secured)
+        let client = SwiftSonicClient(
+            configuration: configuration, transport: secured, retryPolicy: Self.readRetries)
         self.client = client
         // Writes and scrobbles have no idempotency key, so an ambiguous delivery must not be retried.
         writingClient = SwiftSonicClient(configuration: configuration, transport: secured, retryPolicy: .none)
@@ -87,6 +89,11 @@ public struct SubsonicConnection: Sendable {
         state = SubsonicLibraryState()
         playlistEdits = SubsonicPlaylistEdits()
     }
+
+    /// A read gives up after two tries of this many seconds; the client's own three tries of thirty left a page
+    /// loading for a minute and a half before it said anything.
+    private static let requestTimeout: TimeInterval = 20
+    private static let readRetries = RetryPolicy(maxAttempts: 2)
 
     /// The last discovered server metadata, including implementation and OpenSubsonic information.
     public var serverCapabilities: SubsonicAPI.ServerCapabilities? { discovery.current }
@@ -102,7 +109,7 @@ public struct SubsonicConnection: Sendable {
         try Task.checkCancellation()
         let native = try await discovery.load()
         try Task.checkCancellation()
-        if case .apiKey = credentials, !Self.supports("apiKeyAuthentication", in: native) {
+        if case .apiKey = credentials, !Self.takesAPIKeys(native) {
             throw SubsonicLibraryError.apiKeyAuthenticationUnavailable
         }
         return Self.musicCapabilities(native)
@@ -141,12 +148,13 @@ public struct SubsonicConnection: Sendable {
             transport: SubsonicPolicyTransport(
                 underlying: SubsonicSessionTransport(session: session, securityPolicy: securityPolicy),
                 securityPolicy: securityPolicy
-            )
+            ),
+            retryPolicy: Self.readRetries
         )
     }
 
     func mediaURL(endpoint: String, parameters: [String: String]) throws -> URL {
-        if case .apiKey = credentials, !Self.supports("apiKeyAuthentication", in: serverCapabilities) {
+        if case .apiKey = credentials, !Self.takesAPIKeys(serverCapabilities) {
             throw SubsonicLibraryError.apiKeyAuthenticationUnavailable
         }
         // Reuse the client's signing without exposing its password or duplicating its token algorithm.
@@ -174,6 +182,17 @@ public struct SubsonicConnection: Sendable {
         capabilities?.extensions[name]?.contains { $0 >= 1 } == true
     }
 
+    /// While the server's extensions are unknown, the ping it accepted with the key says as much.
+    private static func takesAPIKeys(_ capabilities: SubsonicAPI.ServerCapabilities?) -> Bool {
+        supports("apiKeyAuthentication", in: capabilities) || capabilities?.extensionsAreKnown == false
+    }
+
+    /// Whether to ask for lyrics by song: also while the server's extensions are unknown, or one failed request
+    /// would take lyrics out of the app until the next connection.
+    static func mayHaveSongLyrics(_ capabilities: SubsonicAPI.ServerCapabilities?) -> Bool {
+        supports("songLyrics", in: capabilities) || capabilities?.extensionsAreKnown == false
+    }
+
     static func apiVersion(_ version: String, atLeast major: Int, _ minor: Int, _ patch: Int = 0) -> Bool {
         let parts = version.split(separator: ".").map { Int($0) ?? 0 }
         let value = ((parts.first ?? 0), parts.count > 1 ? parts[1] : 0, parts.count > 2 ? parts[2] : 0)
@@ -183,7 +202,7 @@ public struct SubsonicConnection: Sendable {
     private static func musicCapabilities(_ native: SubsonicAPI.ServerCapabilities?) -> MusicServerCapabilities {
         MusicServerCapabilities(
             jumpBackIn: native.map { apiVersion($0.apiVersion, atLeast: 1, 8) } ?? false,
-            lyrics: supports("songLyrics", in: native),
+            lyrics: mayHaveSongLyrics(native),
             similarTracks: native.map { apiVersion($0.apiVersion, atLeast: 1, 11) } ?? false,
             playlistEditing: true, musicFolders: true
         )
@@ -206,6 +225,10 @@ public enum SubsonicLibraryError: LocalizedError, Equatable, Sendable {
     case invalidPlaylistPosition
     /// A native ID was observed for multiple item kinds that the shared item API cannot distinguish.
     case ambiguousItemIdentity
+    /// The playlist holds entries that couldn't be read, so its positions aren't the server's.
+    case unreadablePlaylistEntries
+    /// The server refused the length of the playlist's new order.
+    case playlistTooLongToReorder
     /// The address did not return a Subsonic response.
     case notSubsonic
     /// None of the candidate addresses matched the requested server identity.
@@ -221,6 +244,9 @@ public enum SubsonicLibraryError: LocalizedError, Equatable, Sendable {
         case .stalePlaylistEntry: "This playlist changed. Reload it before editing its songs."
         case .invalidPlaylistPosition: "That playlist position is no longer available."
         case .ambiguousItemIdentity: "This server uses the same identity for different kinds of music items."
+        case .unreadablePlaylistEntries:
+            "Some of this playlist's songs couldn't be read, so its songs can't be moved or removed here."
+        case .playlistTooLongToReorder: "This playlist is too long for your server to reorder."
         case .notSubsonic: "That address did not return a Subsonic response."
         case .unreachable: "Couldn't reach a Subsonic server at those addresses."
         }
@@ -231,19 +257,26 @@ private actor SubsonicCapabilityDiscovery {
     private let client: SwiftSonicClient
     private nonisolated let snapshot = Mutex<SubsonicAPI.ServerCapabilities?>(nil)
     private var pending: Task<SubsonicAPI.ServerCapabilities, any Error>?
+    private var loaded: ContinuousClock.Instant?
+
+    /// How long an answer without the server's extensions stands before they are asked for again.
+    private static let retryPause: Duration = .seconds(30)
 
     init(client: SwiftSonicClient) { self.client = client }
 
     nonisolated var current: SubsonicAPI.ServerCapabilities? { snapshot.withLock { $0 } }
 
     func load() async throws -> SubsonicAPI.ServerCapabilities {
-        if let current { return current }
+        if let current, current.extensionsAreKnown || loaded.map({ $0.duration(to: .now) < Self.retryPause }) ?? false {
+            return current
+        }
         if let pending { return try await pending.value }
         let task = Task { [client] in try await client.loadCapabilities() }
         pending = task
         do {
             let capabilities = try await task.value
             snapshot.withLock { $0 = capabilities }
+            loaded = .now
             pending = nil
             return capabilities
         } catch {
