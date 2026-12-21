@@ -20,12 +20,20 @@ extension SubsonicLibrary {
         case .artist: type = .alphabeticalByArtist
         case .year: type = .byYear
         }
-        let values = try await client.getAlbumList2(
+        let found = try await client.getAlbumList2Page(
             type: type, size: limit, offset: startIndex, musicFolderId: connection.musicFolderIds.first
         )
+        let values = found.items
         let next = startIndex.addingReportingOverflow(values.count)
         guard !next.overflow, next.partialValue < Int.max else { throw SubsonicLibraryError.invalidPage }
-        return (values.map(albumSummary), next.partialValue + (values.count == limit ? 1 : 0))
+        // The page carries no total. Library's counts have usually read every album by now; before that, one more
+        // than loaded says only that more may follow.
+        if !values.isEmpty, let known = await state.albums.known(revision: state.revision)?.count,
+            known > next.partialValue
+        {
+            return (values.map(albumSummary), known)
+        }
+        return (values.map(albumSummary), next.partialValue + (found.received == limit ? 1 : 0))
     }
 
     /// Loads an album's songs, audio metadata and optional other releases by its artist.
@@ -40,7 +48,9 @@ extension SubsonicLibrary {
         }
         return AlbumDetail(
             summary: albumSummary(value), genres: Self.genres(value.genres, fallback: value.genre),
-            songCount: value.songCount, totalDuration: TimeInterval(value.duration),
+            songCount: value.songCount > 0 ? value.songCount : songs.count,
+            totalDuration: TimeInterval(
+                value.duration > 0 ? value.duration : songs.reduce(0) { $0 + max(0, $1.duration ?? 0) }),
             playCount: value.playCount ?? tracks.reduce(0) { $0 + $1.playCount }, quality: quality,
             releaseDate: Self.date(value.releaseDate) ?? Self.date(value.originalReleaseDate),
             label: value.recordLabels?.first?.name, tracks: tracks,
@@ -98,7 +108,10 @@ extension SubsonicLibrary {
         if SubsonicConnection.apiVersion(connection.serverCapabilities?.apiVersion ?? "", atLeast: 1, 13) {
             do {
                 songs = try await client.getTopSongs(artist: value.name, count: 50)
-            } catch  where Self.isUnavailable(error) {}
+            } catch {
+                // Top songs come from an outside service on most servers; its trouble must not hide the albums.
+                try Task.checkCancellation()
+            }
         }
         if !songs.isEmpty, !connection.musicFolderIds.isEmpty {
             let allowed = Set(try await allSongs().map(\.id))
@@ -125,8 +138,10 @@ extension SubsonicLibrary {
     ) async throws -> (songs: [LibraryTrack], total: Int) {
         try validatePage(startIndex: startIndex, limit: limit)
         try await prepare()
-        let values = try await allSongs().sorted { Self.songOrder($0, $1, sort: sort) }
-        return (try page(values, startIndex: startIndex, limit: limit).map { libraryTrack($0) }, values.count)
+        let catalog = try await songCatalog()
+        let positions = await state.songOrder.positions(of: catalog, sort: sort)
+        let shown = try page(positions, startIndex: startIndex, limit: limit)
+        return (shown.map { libraryTrack(catalog.value[$0]) }, positions.count)
     }
 
     /// Loads original audio properties, replay gain and contributor credits for one song.
@@ -251,7 +266,7 @@ extension SubsonicLibrary {
 
     /// Loads overview sections independently so one unavailable endpoint does not hide other sections.
     public func libraryOverview() async -> LibraryOverviewSections {
-        async let songs = try? allSongs().count
+        async let songs = try? songTotal()
         async let albums = try? allAlbums().count
         async let artists = try? allArtists().count
         async let lists = try? playlists().count
@@ -266,7 +281,7 @@ extension SubsonicLibrary {
 
     /// Loads landing counts and recent stars independently.
     public func libraryLanding(limit: Int = 2) async -> LibraryLandingSections {
-        async let songs = try? allSongs().count
+        async let songs = try? songTotal()
         async let albums = try? allAlbums().count
         async let lists = try? playlists().count
         async let saved = try? recentlySaved(limit: limit)
@@ -278,7 +293,7 @@ extension SubsonicLibrary {
     /// Counts catalog records using paged ID3 lists because Subsonic supplies no count endpoint.
     public func libraryCounts() async throws -> (songs: Int, albums: Int, playlists: Int) {
         try await prepare()
-        async let songs = allSongs().count
+        async let songs = songTotal()
         async let albums = allAlbums().count
         async let lists = playlists().count
         return try await (songs, albums, lists)
@@ -286,74 +301,110 @@ extension SubsonicLibrary {
 }
 
 extension SubsonicLibrary {
-    func allSongs() async throws -> [Song] {
+    func allSongs() async throws -> [Song] { try await songCatalog().value }
+
+    func songCatalog() async throws -> SubsonicCatalogCache<[Song]>.Snapshot {
         try await prepare()
-        return try await state.songs.value(revision: state.revision) { [self] in
+        return try await state.songs.value(revision: state.revision, mark: libraryMark) { [self] in
+            var values: [Song] = []
             do {
-                var values: [Song] = []
                 for folder in connection.folderScopes {
-                    var offset = 0
-                    var seen: Set<String> = []
-                    while true {
-                        try Task.checkCancellation()
-                        let batch =
-                            try await client.search3(
-                                "", artistCount: 0, albumCount: 0, songCount: 500, songOffset: offset,
-                                musicFolderId: folder
-                            ).song ?? []
-                        let previous = seen.count
-                        seen.formUnion(batch.map(\.id))
-                        guard batch.isEmpty || seen.count > previous else { throw URLError(.cannotParseResponse) }
-                        values = Self.unique(values + batch)
-                        offset += batch.count
-                        if batch.count < 500 { break }
+                    values += try await Self.everyPage { offset in
+                        let found = try await client.search3(
+                            "", artistCount: 0, albumCount: 0, songCount: Self.pageSize, songOffset: offset,
+                            musicFolderId: folder
+                        )
+                        return SubsonicPage(items: found.song ?? [], received: found.songsReceived)
                     }
                 }
-                return values.filter { $0.isDir != true && $0.isVideo != true }
             } catch  where Self.emptySearchUnavailable(error) {
-                var values: [Song] = []
-                for album in try await allAlbums() {
-                    try Task.checkCancellation()
-                    values += try await client.getAlbum(id: album.id).song ?? []
-                }
-                return Self.unique(values).filter { $0.isDir != true && $0.isVideo != true }
+                values = []
             }
+            // A server that searches by words finds nothing for an empty search, or refuses it.
+            if values.isEmpty { values = try await songs(ofAlbums: try await allAlbums().map(\.id)) }
+            return Self.unique(values).filter { $0.isDir != true && $0.isVideo != true }
         }
     }
 
     func allAlbums() async throws -> [AlbumID3] {
         try await prepare()
-        return try await state.albums.value(revision: state.revision) { [self] in
+        return try await state.albums.value(revision: state.revision, mark: libraryMark) { [self] in
             var values: [AlbumID3] = []
             for folder in connection.folderScopes {
-                var offset = 0
-                var seen: Set<String> = []
-                while true {
-                    try Task.checkCancellation()
-                    let batch = try await client.getAlbumList2(
-                        type: .alphabeticalByName, size: 500, offset: offset, musicFolderId: folder
-                    )
-                    let previous = seen.count
-                    seen.formUnion(batch.map(\.id))
-                    guard batch.isEmpty || seen.count > previous else { throw URLError(.cannotParseResponse) }
-                    values = Self.unique(values + batch)
-                    offset += batch.count
-                    if batch.count < 500 { break }
+                values += try await Self.everyPage { offset in
+                    try await client.getAlbumList2Page(
+                        type: .alphabeticalByName, size: Self.pageSize, offset: offset, musicFolderId: folder)
                 }
             }
-            return values
-        }
+            return Self.unique(values)
+        }.value
     }
 
     func allArtists() async throws -> [ArtistID3] {
         try await prepare()
-        return try await state.artists.value(revision: state.revision) { [self] in
+        return try await state.artists.value(revision: state.revision, mark: libraryMark) { [self] in
             var values: [ArtistID3] = []
             for folder in connection.folderScopes {
                 try Task.checkCancellation()
                 values += try await client.getArtists(musicFolderId: folder).flatMap(\.artist)
             }
             return Self.unique(values)
+        }.value
+    }
+
+    /// How many songs the library holds, added up from its albums: listing every song to count them takes a request
+    /// for each 500.
+    func songTotal() async throws -> Int {
+        let total = try await allAlbums().reduce(0) { $0 + max(0, $1.songCount) }
+        return total > 0 ? total : try await allSongs().count
+    }
+
+    /// The most a server gives in one page, by the API's own limit.
+    static let pageSize = 500
+
+    /// Loads a list to its end, in its order. A page shorter than asked for isn't the end: a server may give fewer at
+    /// a time, and an item that couldn't be read is missing from it. Only an empty page is, or one that repeats what
+    /// came before, from a server that ignores the offset.
+    static func everyPage<Item: Identifiable & Sendable>(
+        _ load: (Int) async throws -> SubsonicPage<Item>
+    ) async throws -> [Item] where Item.ID == String {
+        var values: [Item] = []
+        var seen: Set<String> = []
+        var offset = 0
+        var mayHaveEnded = false
+        while true {
+            try Task.checkCancellation()
+            let page: SubsonicPage<Item>
+            do {
+                page = try await load(offset)
+            } catch let error as SwiftSonicError {
+                // Some servers refuse an offset past the end instead of answering with nothing.
+                guard mayHaveEnded, case .api = error, !error.isAuthenticationFailure else { throw error }
+                return values
+            }
+            guard page.received > 0 else { return values }
+            let new = page.items.filter { seen.insert($0.id).inserted }
+            if new.isEmpty {
+                // Whole pages that repeat would leave the rest of the library out without a word.
+                guard mayHaveEnded else { throw URLError(.cannotParseResponse) }
+                return values
+            }
+            values += new
+            offset += page.received
+            mayHaveEnded = page.received < pageSize
+        }
+    }
+
+    /// The songs of these albums, in the albums' order, reading a few albums at a time.
+    func songs(ofAlbums ids: [String]) async throws -> [Song] {
+        try await withThrowingTaskGroup(of: (Int, [Song]).self) { group in
+            var found: [Int: [Song]] = [:]
+            for (index, id) in ids.enumerated() {
+                if index >= 4, let (position, songs) = try await group.next() { found[position] = songs }
+                group.addTask { (index, try await client.getAlbum(id: id).song ?? []) }
+            }
+            for try await (position, songs) in group { found[position] = songs }
+            return Self.unique(ids.indices.flatMap { found[$0] ?? [] })
         }
     }
 
@@ -365,12 +416,7 @@ extension SubsonicLibrary {
                     || song.albumArtists?.contains { $0.id == artist.id } == true
             }
         }
-        var values: [Song] = []
-        for album in artist.album ?? [] {
-            try Task.checkCancellation()
-            values += try await client.getAlbum(id: album.id).song ?? []
-        }
-        return Self.unique(values)
+        return try await songs(ofAlbums: (artist.album ?? []).map(\.id))
     }
 
     func otherAlbums(_ album: AlbumID3) async throws -> [AlbumSummary] {

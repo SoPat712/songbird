@@ -35,8 +35,11 @@ public struct ServerProbe: ServerProbing {
         components.scheme = "http"
         if let http = components.url { urls.append(http) }
         if components.port == nil {
-            components.port = 8096
-            if let jellyfinDefault = components.url { urls.append(jellyfinDefault) }
+            // Jellyfin's usual port, then Navidrome's.
+            for port in [8096, 4533] {
+                components.port = port
+                if let url = components.url { urls.append(url) }
+            }
         }
         return urls
     }
@@ -150,32 +153,60 @@ public struct ServerProbe: ServerProbing {
         )
     }
 
-    /// Returns the first recognized server and its product metadata.
+    /// How long an earlier address may still answer once a later one has.
+    private static let earlierAddressGrace: Duration = .seconds(1)
+
+    /// Returns the recognized server and its product metadata. The candidates are in order of preference and asked
+    /// together: one computer can run Jellyfin and Navidrome side by side, and which of them a bare address means
+    /// must not depend on which answers a moment sooner.
     public func firstDetected(
         _ candidates: [URL], timeout: TimeInterval = 6,
         securityPolicy: TransportSecurityPolicy = TransportSecurityPolicy()
     ) async throws -> DetectedMusicServer {
         guard !candidates.isEmpty else { throw ServerError.badAddress }
-        return try await withThrowingTaskGroup(of: (server: DetectedMusicServer?, error: ServerError?).self) { group in
-            for address in candidates {
+        enum Answer: Sendable {
+            case server(DetectedMusicServer, Int)
+            case nothing(Int, ServerError?)
+            case graceOver
+        }
+        return try await withThrowingTaskGroup(of: Answer.self) { group in
+            for (index, address) in candidates.enumerated() {
                 group.addTask {
                     do {
-                        return (try await detect(at: address, timeout: timeout, securityPolicy: securityPolicy), nil)
+                        return .server(
+                            try await detect(at: address, timeout: timeout, securityPolicy: securityPolicy), index)
                     } catch {
-                        return (nil, error as? ServerError)
+                        return .nothing(index, error as? ServerError)
                     }
                 }
             }
             var refused = false
             var tooOld: ServerError?
-            for try await result in group {
+            var waiting = Set(candidates.indices)
+            var found: (server: DetectedMusicServer, index: Int)?
+            for try await answer in group {
                 try Task.checkCancellation()
-                if let server = result.server {
-                    group.cancelAll()
-                    return server
+                switch answer {
+                case .server(let server, let index):
+                    waiting.remove(index)
+                    if found == nil {
+                        group.addTask {
+                            try? await Task.sleep(for: Self.earlierAddressGrace)
+                            return .graceOver
+                        }
+                    }
+                    if index < found?.index ?? .max { found = (server, index) }
+                case .nothing(let index, let error):
+                    waiting.remove(index)
+                    refused = refused || error == .accessRefused
+                    if case .jellyfinTooOld = error { tooOld = error }
+                case .graceOver:
+                    waiting.removeAll()
                 }
-                refused = refused || result.error == .accessRefused
-                if case .jellyfinTooOld = result.error { tooOld = result.error }
+                if let found, !waiting.contains(where: { $0 < found.index }) {
+                    group.cancelAll()
+                    return found.server
+                }
             }
             try Task.checkCancellation()
             // The most telling answer wins: a server found but too old, then an address that turned Songbird away.
@@ -291,6 +322,10 @@ public enum ServerError: LocalizedError, Equatable {
     case signInNotAllowed
     /// Jellyfin before 10.9 lacks the routes that albums, artists, favorites and playlists are read from.
     case jellyfinTooOld(version: String)
+    /// The server takes no signed sign-in for this listener: most often their password is checked elsewhere (LDAP).
+    case signInMethodRefused
+    /// An API key the server doesn't know or no longer accepts.
+    case wrongAPIKey
     /// The server could not complete the request; signing in again may work later.
     case serverProblem
     case quickConnectDisabled
@@ -308,6 +343,11 @@ public enum ServerError: LocalizedError, Equatable {
                     "This address answered, but not as a music server. If it's protected, add its headers under Advanced."
             )
         case .wrongCredentials: String(localized: "That username and password didn't work.")
+        case .signInMethodRefused:
+            String(
+                localized:
+                    "This server doesn't take your password from Songbird. If it offers API keys, sign in with one.")
+        case .wrongAPIKey: String(localized: "That API key didn't work.")
         case .signInNotAllowed:
             String(
                 localized:

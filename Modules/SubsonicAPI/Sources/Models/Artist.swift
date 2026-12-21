@@ -27,7 +27,7 @@ public struct ArtistID3: Codable, Sendable, Identifiable, Equatable, Hashable {
     public let coverArt: String?
 
     /// The date the user starred this artist, if starred.
-    public let starred: Date?
+    public var starred: Date?
 
     /// The user's rating for this artist (1–5), if set.
     public let userRating: Int?

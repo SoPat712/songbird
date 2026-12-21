@@ -31,9 +31,9 @@ public struct SearchResult2: Decodable, Sendable {
 
     public init(from decoder: any Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
-        artist = try c.decodeLossily([Song].self, forKey: .artist)
-        album  = try c.decodeLossily([Song].self, forKey: .album)
-        song   = try c.decodeLossily([Song].self, forKey: .song)
+        artist = try c.decodeIfPresent([Song].self, forKey: .artist)
+        album = try c.decodeIfPresent([Song].self, forKey: .album)
+        song = try c.decodeIfPresent([Song].self, forKey: .song)
     }
 }
 
@@ -50,6 +50,8 @@ public struct SearchResult3: Decodable, Sendable {
     public let album: [AlbumID3]?
     /// Matching songs.
     public let song: [Song]?
+    /// How many songs the server sent, those that couldn't be read included: the next page starts after them.
+    public let songsReceived: Int
 
     private enum CodingKeys: String, CodingKey {
         case artist, album, song
@@ -57,8 +59,10 @@ public struct SearchResult3: Decodable, Sendable {
 
     public init(from decoder: any Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
-        artist = try c.decodeLossily([ArtistID3].self, forKey: .artist)
-        album  = try c.decodeLossily([AlbumID3].self, forKey: .album)
-        song   = try c.decodeLossily([Song].self, forKey: .song)
+        artist = try c.decodeIfPresent([ArtistID3].self, forKey: .artist)
+        album = try c.decodeIfPresent([AlbumID3].self, forKey: .album)
+        let songs = try c.decodeList(of: Song.self, forKey: .song)
+        song = songs?.elements
+        songsReceived = songs?.received ?? 0
     }
 }

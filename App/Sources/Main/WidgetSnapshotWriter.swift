@@ -1,5 +1,6 @@
 import AppIntents
 import CryptoKit
+import DesignSystem
 import Foundation
 import ImageIO
 import Observation
@@ -22,6 +23,10 @@ final class WidgetSnapshotWriter {
     private var recent: [WidgetSnapshot.Item] = []
     private var artwork: [String: URL] = [:]
     private var playlistArtwork: [String: [URL]] = [:]
+    /// The first playlists of a server that keeps no pins, once loaded.
+    private var unpinnedPlaylists: [PlaylistSummary]?
+    /// What the playlist widget last showed for this account, until its playlists are known again.
+    private var savedPlaylists: [WidgetSnapshot.Item] = []
     private var heroPlaylistID: String?
     private var heroTask: Task<Void, Never>?
     private var playbackAnchor: WidgetSnapshot.NowPlaying?
@@ -106,7 +111,7 @@ final class WidgetSnapshotWriter {
     private func observe() {
         withObservationTracking {
             _ = accounts.currentAccountId
-            _ = accounts.currentConnection?.baseURL
+            _ = accounts.currentMusicConnection?.baseURL
             _ = accounts.isLoaded
             _ = accounts.pendingSignOuts
             _ = pins.playlists
@@ -122,7 +127,7 @@ final class WidgetSnapshotWriter {
         let accountID = accounts.currentAccountId.flatMap {
             accounts.pendingSignOuts.contains($0) ? nil : $0
         }
-        let address = accounts.currentConnection?.baseURL
+        let address = accounts.currentMusicConnection?.baseURL
         if sourceID != accountID || sourceURL != address {
             sourceID = accountID
             sourceURL = address
@@ -131,6 +136,8 @@ final class WidgetSnapshotWriter {
             recent = []
             artwork = [:]
             playlistArtwork = [:]
+            unpinnedPlaylists = nil
+            savedPlaylists = []
             heroPlaylistID = nil
             heroTask?.cancel()
             playbackAnchor = nil
@@ -160,6 +167,7 @@ final class WidgetSnapshotWriter {
                         (self.recent + saved.recentlyPlayed).filter {
                             seen.insert("\($0.kind.rawValue):\($0.id)").inserted
                         }.prefix(8))
+                    self.savedPlaylists = saved.pinnedPlaylists
                 }
                 self.isRestoring = false
                 self.update()
@@ -167,6 +175,7 @@ final class WidgetSnapshotWriter {
                 guard self.revision == version, !Task.isCancelled else { return }
                 await PlaylistPinStore.sharingRefreshes { await self.pins.refresh() }
                 while !Task.isCancelled, self.revision == version {
+                    await self.refreshUnpinnedPlaylists(revision: version)
                     await self.refreshRecent(revision: version)
                     do { try await Task.sleep(for: .seconds(300)) } catch { return }
                 }
@@ -225,12 +234,28 @@ final class WidgetSnapshotWriter {
         }
     }
 
+    /// The playlists the widget shows: the pinned ones, or the first of a server that has no place to keep pins,
+    /// where the widget would otherwise stay empty.
+    private var shownPlaylists: [PlaylistSummary] {
+        accounts.musicFeatures.showsPlaylistPins ? pins.playlists : unpinnedPlaylists ?? []
+    }
+
+    private func refreshUnpinnedPlaylists(revision version: Int) async {
+        guard !accounts.musicFeatures.showsPlaylistPins, let connection = accounts.currentMusicConnection,
+            let playlists = try? await connection.musicLibrary.playlists(),
+            revision == version, !Task.isCancelled
+        else { return }
+        unpinnedPlaylists = Array(playlists.prefix(6))
+        updateHeroArtwork()
+        update()
+    }
+
     private func updateHeroArtwork() {
-        let id = pins.playlists.first?.id
+        let id = shownPlaylists.first?.id
         guard heroPlaylistID != id else { return }
         heroPlaylistID = id
         heroTask?.cancel()
-        guard let id, let connection = accounts.currentConnection else { return }
+        guard let id, let connection = accounts.currentMusicConnection else { return }
         let version = revision
         heroTask = Task { [weak self] in
             do {
@@ -261,7 +286,7 @@ final class WidgetSnapshotWriter {
         if context?.kind == .playlist, let id = context?.id,
             lastContextID != id, let title = context?.title
         {
-            let playlist = pins.playlists.first { $0.id == id }
+            let playlist = shownPlaylists.first { $0.id == id }
             prepend(
                 WidgetSnapshot.Item(
                     id: id, title: title,
@@ -281,7 +306,7 @@ final class WidgetSnapshotWriter {
     }
 
     private func refreshRecent(revision version: Int) async {
-        guard let connection = accounts.currentConnection else { return }
+        guard let connection = accounts.currentMusicConnection else { return }
         do {
             // What Home loaded moments ago is what the server would say again.
             let sections: (jumpBackIn: [JumpBackInItem], recentlyPlayed: [RecentPlay])
@@ -329,7 +354,9 @@ final class WidgetSnapshotWriter {
 
     private func imageFile(_ url: URL?) -> String? {
         guard let url, let sourceID else { return nil }
-        let digest = SHA256.hash(data: Data("\(sourceID.uuidString):\(url.absoluteString)".utf8))
+        // A Subsonic cover's address is signed anew at each launch; named after it, every cover was a new file.
+        let identity = ArtworkCacheIdentity.url(for: url).absoluteString
+        let digest = SHA256.hash(data: Data("\(sourceID.uuidString):\(identity)".utf8))
         let file = "widget-artwork/" + digest.map { String(format: "%02x", $0) }.joined() + ".jpg"
         artwork[file] = url
         return file
@@ -342,7 +369,7 @@ final class WidgetSnapshotWriter {
         let now = Date.now
         var playing = playbackAnchor
         playing?.artworkFile = imageFile(player.currentTrack?.artworkURL)
-        let playlists = pins.playlists.prefix(6).map { playlist in
+        var playlists = shownPlaylists.prefix(6).map { playlist in
             WidgetSnapshot.Item(
                 id: playlist.id, title: playlist.name,
                 subtitle: String(
@@ -350,6 +377,7 @@ final class WidgetSnapshotWriter {
                 kind: .playlist, artworkFile: imageFile(playlist.artworkURL),
                 artworkFiles: (playlistArtwork[playlist.id] ?? []).compactMap { imageFile($0) })
         }
+        if !accounts.musicFeatures.showsPlaylistPins, unpinnedPlaylists == nil { playlists = savedPlaylists }
         let snapshot = WidgetSnapshot(
             updatedAt: now, accountID: sourceID, nowPlaying: playing,
             recentlyPlayed: recent, pinnedPlaylists: playlists)
@@ -361,7 +389,7 @@ final class WidgetSnapshotWriter {
     }
 
     private func cacheArtwork() {
-        guard artworkTask == nil, let connection = accounts.currentConnection else { return }
+        guard artworkTask == nil, let connection = accounts.currentMusicConnection else { return }
         let images = artwork
         let version = revision
         artworkTask = Task { [weak self] in
@@ -492,7 +520,7 @@ private actor WidgetSnapshotStore {
             to: destination, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
     }
 
-    func cache(_ images: [String: URL], connection: JellyfinConnection, revision version: Int) async -> Bool {
+    func cache(_ images: [String: URL], connection: MusicAccountConnection, revision version: Int) async -> Bool {
         guard let container, revision == version else { return false }
         var changed = false
         for (file, url) in images {

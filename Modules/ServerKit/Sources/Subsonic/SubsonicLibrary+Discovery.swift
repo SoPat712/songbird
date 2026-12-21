@@ -4,13 +4,15 @@ import SongbirdModels
 import SubsonicAPI
 
 extension SubsonicLibrary {
-    /// Searches native ID3 artists, albums and songs, merging their separate result groups.
+    /// Searches native ID3 artists, albums and songs, merging their separate result groups, and the names of the
+    /// playlists, which the server's own search leaves out.
     public func search(
         _ term: String, limit: Int = 40, libraryOnly: Bool, session: URLSession
     ) async throws -> SearchResults {
         guard limit > 0, let query = Self.nonempty(term) else { return SearchResults(top: nil, merged: []) }
         try await prepare()
         let searchClient = connection.client(for: session)
+        async let namedPlaylists = try? playlists(named: query, client: searchClient)
         var hits: [SearchHit] = []
         for folder in connection.folderScopes {
             let result = try await searchClient.search3(
@@ -21,6 +23,8 @@ extension SubsonicLibrary {
             hits += (result.album ?? []).map { .album(albumSummary($0)) }
             hits += (result.artist ?? []).map { .artist(artistSummary($0)) }
         }
+        hits += (await namedPlaylists ?? []).map { .playlist($0) }
+        try Task.checkCancellation()
         let ordered = Self.unique(hits).enumerated().sorted { lhs, rhs in
             let left = Self.searchRank(lhs.element, query: query)
             let right = Self.searchRank(rhs.element, query: query)
@@ -60,8 +64,6 @@ extension SubsonicLibrary {
     public func setFavorite(_ isFavorite: Bool, itemId: String, kind: MusicItemKind) async throws {
         guard kind != .playlist else { throw SubsonicLibraryError.unsupportedOperation }
         try await prepare()
-        invalidateReads()
-        defer { invalidateReads() }
         let songs = kind == .song ? [itemId] : []
         let albums = kind == .album ? [itemId] : []
         let artists = kind == .artist ? [itemId] : []
@@ -70,27 +72,40 @@ extension SubsonicLibrary {
         } else {
             try await writingClient.unstar(songIds: songs, albumIds: albums, artistIds: artists)
         }
+        await state.setStarred(isFavorite ? .now : nil, id: itemId, kind: kind)
     }
 
-    /// Returns recommendations for a song's artist; the Subsonic endpoint takes an artist ID.
+    /// Returns recommendations for a song's artist; the Subsonic endpoint takes an artist ID. The server gets them
+    /// from an outside service, which may be off or not know the artist; then other songs of the same genre follow,
+    /// or a radio would end with the song it began with.
     public func similarTracks(to itemId: String, limit: Int = 20) async throws -> [PlayableTrack] {
         guard limit > 0 else { return [] }
         try await prepare()
         guard capabilities.similarTracks else { return [] }
         let song = try await client.getSong(id: itemId)
         state.remember(song)
-        guard let artistID = song.artistId ?? song.artists?.first?.id else { return [] }
-        do {
-            var songs = try await client.getSimilarSongs2(
-                id: artistID, count: min(500, limit + (limit < Int.max ? 1 : 0)))
-            if !connection.musicFolderIds.isEmpty {
+        // One more than asked for, since the seed may be among them.
+        let count = limit < 500 ? limit + 1 : 500
+        var songs: [Song] = []
+        if let artistID = song.artistId ?? song.artists?.first?.id {
+            do {
+                songs = try await client.getSimilarSongs2(id: artistID, count: count)
+            } catch let error as SwiftSonicError where error.isDefiniteAnswer && !error.isAuthenticationFailure {
+                try Task.checkCancellation()
+            }
+            if !songs.isEmpty, !connection.musicFolderIds.isEmpty {
                 let allowed = Set(try await allSongs().map(\.id))
                 songs = songs.filter { allowed.contains($0.id) }
             }
-            return Self.unique(songs).filter { $0.id != itemId }.prefix(limit).map { libraryTrack($0).track }
-        } catch  where Self.isUnavailable(error) {
-            return []
         }
+        songs.removeAll { $0.id == itemId }
+        if songs.isEmpty, let genre = Self.genres(song.genres, fallback: song.genre).first {
+            for folder in connection.folderScopes {
+                songs += try await client.getRandomSongs(size: count, genre: genre, musicFolderId: folder)
+            }
+            if connection.folderScopes.count > 1 { songs.shuffle() }
+        }
+        return Self.unique(songs).filter { $0.id != itemId }.prefix(limit).map { libraryTrack($0).track }
     }
 
     /// Returns recently played albums when the server also supplies their actual playback dates.
@@ -144,7 +159,7 @@ extension SubsonicLibrary {
     /// Loads structured lyrics first, then falls back to the legacy artist/title lookup.
     public func lyrics(itemId: String, allstarrRich: Bool) async throws -> LyricsKit.Lyrics? {
         try await prepare()
-        if SubsonicConnection.supports("songLyrics", in: connection.serverCapabilities) {
+        if SubsonicConnection.mayHaveSongLyrics(connection.serverCapabilities) {
             do {
                 let sets = try await client.getLyricsBySongId(id: itemId).structuredLyrics
                 let populated = sets.filter { $0.line.contains { Self.nonempty($0.value) != nil } }
@@ -195,6 +210,13 @@ extension SubsonicLibrary {
             let right = $1.date ?? .distantPast
             return left != right ? left > right : $0.hit.id < $1.hit.id
         }
+    }
+
+    fileprivate func playlists(named query: String, client: SwiftSonicClient) async throws -> [PlaylistSummary] {
+        try await client.getPlaylists().filter {
+            !connection.hiddenPlaylistIds.contains($0.id)
+                && $0.name.range(of: query, options: [.caseInsensitive, .diacriticInsensitive]) != nil
+        }.map(playlistSummary)
     }
 
     fileprivate static func searchRank(_ hit: SearchHit, query: String) -> Int {

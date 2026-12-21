@@ -164,7 +164,7 @@ struct SecureServerProbeTests {
     func localBareHostsKeepHTTPFallbacks(host: String) {
         #expect(
             ServerProbe.candidates(for: host).map(\.absoluteString) == [
-                "https://\(host)", "http://\(host)", "http://\(host):8096",
+                "https://\(host)", "http://\(host)", "http://\(host):8096", "http://\(host):4533",
             ])
     }
 
@@ -177,6 +177,7 @@ struct SecureServerProbeTests {
         #expect(
             ServerProbe.candidates(for: "nas.local/jellyfin").map(\.absoluteString) == [
                 "https://nas.local/jellyfin", "http://nas.local/jellyfin", "http://nas.local:8096/jellyfin",
+                "http://nas.local:4533/jellyfin",
             ])
     }
 

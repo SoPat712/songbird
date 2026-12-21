@@ -33,6 +33,20 @@ public enum AlbumListType: String, Sendable {
     case byGenre
 }
 
+// MARK: - Page
+
+/// A page of a longer list. `received` counts the items the server sent, those that couldn't be read
+/// included, which is where the next page starts.
+public struct SubsonicPage<Item: Sendable>: Sendable {
+    public let items: [Item]
+    public let received: Int
+
+    public init(items: [Item], received: Int) {
+        self.items = items
+        self.received = received
+    }
+}
+
 // MARK: - Lists endpoints
 
 extension SwiftSonicClient {
@@ -69,6 +83,22 @@ extension SwiftSonicClient {
         genre: String? = nil,
         musicFolderId: String? = nil
     ) async throws -> [AlbumID3] {
+        try await getAlbumList2Page(
+            type: type, size: size, offset: offset, fromYear: fromYear, toYear: toYear, genre: genre,
+            musicFolderId: musicFolderId
+        ).items
+    }
+
+    /// The same list with the number of albums the server sent, for paging through all of them.
+    public func getAlbumList2Page(
+        type: AlbumListType,
+        size: Int? = nil,
+        offset: Int? = nil,
+        fromYear: Int? = nil,
+        toYear: Int? = nil,
+        genre: String? = nil,
+        musicFolderId: String? = nil
+    ) async throws -> SubsonicPage<AlbumID3> {
         var params: [String: String] = ["type": type.rawValue]
         if let size { params["size"] = String(size) }
         if let offset { params["offset"] = String(offset) }
@@ -79,7 +109,7 @@ extension SwiftSonicClient {
 
         let envelope: SubsonicEnvelope<AlbumList2Payload> =
             try await performDecode(endpoint: "getAlbumList2", params: params)
-        return envelope.payload?.albumList2.album ?? []
+        return envelope.payload?.albumList2.album ?? SubsonicPage(items: [], received: 0)
     }
 
     // MARK: getRandomSongs
@@ -246,7 +276,14 @@ extension SwiftSonicClient {
 // MARK: - Response payloads (internal)
 
 struct AlbumList2Container: Decodable, Sendable {
-    let album: [AlbumID3]?
+    let album: SubsonicPage<AlbumID3>?
+
+    private enum CodingKeys: String, CodingKey { case album }
+
+    init(from decoder: any Decoder) throws {
+        let list = try decoder.container(keyedBy: CodingKeys.self).decodeList(of: AlbumID3.self, forKey: .album)
+        album = list.map { SubsonicPage(items: $0.elements, received: $0.received) }
+    }
 }
 
 struct AlbumList2Payload: SubsonicPayload {

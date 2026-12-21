@@ -1130,12 +1130,27 @@ public final class AccountManager {
         let allowed = candidates.filter { (try? policy.validate($0)) != nil }
         guard !allowed.isEmpty else { throw AddressError.needsHTTPS }
         let summary: ServerSummary
-        do {
-            summary = try await nativeProbe(for: accountId).firstReachable(allowed, timeout: 6, securityPolicy: policy)
-        } catch {
-            throw AddressError.unreachable
+        if serverKind(for: accountId) == .subsonic {
+            let storageId = credentialStorageID(for: accountId)
+            guard let credentials = StoredSubsonicCredentials.decode(tokens.cachedToken(for: storageId)) else {
+                throw AddressError.noAccount
+            }
+            summary = try await SubsonicAddressCheck(
+                account: account, credentials: credentials, productName: serverMetadata[accountId]?.productName,
+                current: musicConnection(for: accountId)?.subsonic, securityPolicy: policy,
+                transport: subsonicTransport
+            ).firstMatch(among: allowed)
+        } else {
+            let accountProbe = nativeProbe(for: accountId)
+            do {
+                // Another server on the same computer may answer sooner at a port of its own.
+                summary = try await accountProbe.firstReachable(
+                    allowed, timeout: 6, securityPolicy: policy, serverId: account.serverId)
+            } catch {
+                let other = try? await accountProbe.firstReachable(allowed, timeout: 6, securityPolicy: policy)
+                throw other == nil ? AddressError.unreachable : AddressError.differentServer
+            }
         }
-        guard summary.id == account.serverId else { throw AddressError.differentServer }
         if serverKind(for: accountId) == .allstarr {
             let found = try? await detector.capabilities(
                 at: summary.address, authorization: authorization(for: accountId), securityPolicy: policy,
@@ -1546,7 +1561,13 @@ public final class AccountManager {
     }
 
     private func nativeProbe(for accountId: UUID) -> any ServerProbing {
-        if serverKind(for: accountId) == .subsonic { return SubsonicServerProbe(transport: subsonicTransport) }
+        if serverKind(for: accountId) == .subsonic {
+            guard let account = accounts.first(where: { $0.id == accountId }) else {
+                return SubsonicServerProbe(transport: subsonicTransport)
+            }
+            return SubsonicServerProbe(
+                transport: subsonicTransport, serverId: account.serverId, addresses: account.addresses)
+        }
         let headers = customHeaders(for: accountId)
         return headers.isEmpty ? probe : probe.withCustomHeaders(headers)
     }

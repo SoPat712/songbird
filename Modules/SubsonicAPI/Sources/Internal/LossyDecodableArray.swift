@@ -17,6 +17,13 @@ private let _lossyDecodingLogger = Logger(subsystem: "SwiftSonic", category: "De
 struct LossyDecodableArray<Element: Decodable & Sendable>: Decodable, Sendable {
 
     let elements: [Element]
+    /// How many items the server sent, those that couldn't be read included.
+    let received: Int
+
+    init(elements: [Element], received: Int) {
+        self.elements = elements
+        self.received = received
+    }
 
     // Never throws — catches Element decode failures internally.
     private struct Wrapper: Decodable {
@@ -47,19 +54,6 @@ struct LossyDecodableArray<Element: Decodable & Sendable>: Decodable, Sendable {
         }
 
         self.elements = result
-    }
-}
-
-// MARK: - KeyedDecodingContainer helper
-
-extension KeyedDecodingContainer {
-    /// Decodes an optional array lossily — skips malformed items instead of
-    /// failing the entire array.
-    func decodeLossily<T: Decodable & Sendable>(
-        _ type: [T].Type,
-        forKey key: Key
-    ) throws -> [T]? {
-        guard contains(key) else { return nil }
-        return try decodeIfPresent(LossyDecodableArray<T>.self, forKey: key)?.elements
+        self.received = result.count + skipped
     }
 }

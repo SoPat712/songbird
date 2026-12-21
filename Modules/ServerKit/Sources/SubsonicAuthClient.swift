@@ -52,7 +52,7 @@ public struct SubsonicAuthClient: ServerAuthenticating {
         } catch is CancellationError {
             throw CancellationError()
         } catch let error as SwiftSonicError where error.isAuthenticationFailure {
-            throw ServerError.wrongCredentials
+            throw ServerError.signInFailure(error, credentials: credentials)
         } catch SubsonicLibraryError.apiKeyAuthenticationUnavailable {
             throw SubsonicLibraryError.apiKeyAuthenticationUnavailable
         } catch  where KeptLibraryWrites.isUnreachable(error) {
@@ -60,6 +60,38 @@ public struct SubsonicAuthClient: ServerAuthenticating {
         } catch {
             // Native error payloads and URL-loading errors may carry signed URLs or server text.
             throw ServerError.serverProblem
+        }
+    }
+}
+
+extension ServerError {
+    /// What a refused Subsonic sign-in means for the listener. A server that won't take a signed password (41, 42)
+    /// refuses the right one too, so it isn't called wrong.
+    fileprivate static func signInFailure(_ error: SwiftSonicError, credentials: SubsonicCredentials) -> ServerError {
+        if case .apiKey = credentials { return .wrongAPIKey }
+        guard case .api(let detail) = error else { return .wrongCredentials }
+        switch detail.code {
+        case .tokenAuthNotSupportedForLDAP, .authMechanismNotSupported: return .signInMethodRefused
+        case .invalidAPIKey: return .wrongAPIKey
+        case .conflictingAuthMechanisms: return .serverProblem
+        default: return .wrongCredentials
+        }
+    }
+
+    /// Whether a server turned the account's saved sign-in down, as after a changed password: every request fails
+    /// the same way until the listener signs in again. A Subsonic server says so inside an ordinary answer (codes
+    /// 40 to 44, HTTP 200), so the status alone doesn't show it. Code 50 and HTTP 403 refuse one operation, not
+    /// the sign-in.
+    public static func refusesSignIn(_ error: any Error) -> Bool {
+        switch error {
+        case let error as ServerError:
+            return [.wrongCredentials, .signInMethodRefused, .wrongAPIKey].contains(error)
+        case SwiftSonicError.api(let detail):
+            return (40...44).contains(detail.code.rawValue)
+        case SwiftSonicError.httpError(let status, _, _):
+            return status == 401
+        default:
+            return false
         }
     }
 }

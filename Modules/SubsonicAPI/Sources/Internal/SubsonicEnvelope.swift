@@ -52,7 +52,8 @@ struct DynamicKey: CodingKey {
 
 struct RawErrorBody: Decodable, Sendable {
     let code: Int
-    let message: String
+    /// Absent from some servers' errors; the code is what callers act on.
+    let message: String?
     let helpUrl: String?
 }
 

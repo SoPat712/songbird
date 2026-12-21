@@ -144,22 +144,23 @@ extension SubsonicLibrary {
         return value.changed ?? value.created
     }
 
-    /// Appends song IDs in order after verifying ownership.
+    /// Appends song IDs in order after verifying ownership. A server that takes no form gets a long list in several
+    /// requests; when one of them fails, the songs of those before it are in the playlist.
     public func add(_ itemIds: [String], toPlaylist playlistId: String) async throws {
         guard !itemIds.isEmpty else { return }
         try await prepare()
         try await connection.playlistEdits.perform { [self] in
             let value = try await client.getPlaylist(id: playlistId)
             try requireEditable(value)
-            let existingIDs = state.entryIDs(for: value)
-            invalidateReads()
-            defer { invalidateReads() }
-            try await writingClient.updatePlaylist(id: playlistId, songIdsToAdd: itemIds)
-            let generation = UUID().uuidString
-            state.rememberPlaylist(
-                id: playlistId, songs: (value.entry ?? []).map(\.id) + itemIds,
-                entryIDs: existingIDs + itemIds.indices.map { "\(generation):\($0)" }
-            )
+            var occurrences = state.entryIDs(for: value)
+            var songs = (value.entry ?? []).map(\.id)
+            for batch in batches(of: itemIds, parameter: "songIdToAdd") {
+                try await writingClient.updatePlaylist(id: playlistId, songIdsToAdd: batch, postsForm: postsForm)
+                let generation = UUID().uuidString
+                songs += batch
+                occurrences += batch.indices.map { "\(generation):\($0)" }
+                state.rememberPlaylist(id: playlistId, songs: songs, entryIDs: occurrences)
+            }
         }
     }
 
@@ -170,17 +171,21 @@ extension SubsonicLibrary {
         try await connection.playlistEdits.perform { [self] in
             let value = try await client.getPlaylist(id: playlistId)
             try requireEditable(value)
-            let existingIDs = state.entryIDs(for: value)
-            let positions = try Set(entryIds.map { try position(of: $0, in: existingIDs) }).sorted(by: >)
-            invalidateReads()
-            defer { invalidateReads() }
-            try await writingClient.updatePlaylist(id: playlistId, songIndexesToRemove: positions)
-            let removed = Set(positions)
-            state.rememberPlaylist(
-                id: playlistId,
-                songs: (value.entry ?? []).enumerated().filter { !removed.contains($0.offset) }.map(\.element.id),
-                entryIDs: existingIDs.enumerated().filter { !removed.contains($0.offset) }.map(\.element)
-            )
+            try requireReadable(value)
+            var occurrences = state.entryIDs(for: value)
+            var songs = (value.entry ?? []).map(\.id)
+            // From the end, so that a batch leaves the positions of those after it as they were.
+            let positions = try Set(entryIds.map { try position(of: $0, in: occurrences) }).sorted(by: >)
+            for batch in batches(of: positions.map(String.init), parameter: "songIndexToRemove") {
+                let removed = batch.compactMap { Int($0) }
+                try await writingClient.updatePlaylist(
+                    id: playlistId, songIndexesToRemove: removed, postsForm: postsForm)
+                for position in removed {
+                    songs.remove(at: position)
+                    occurrences.remove(at: position)
+                }
+                state.rememberPlaylist(id: playlistId, songs: songs, entryIDs: occurrences)
+            }
         }
     }
 
@@ -191,6 +196,7 @@ extension SubsonicLibrary {
         try await connection.playlistEdits.perform { [self] in
             let value = try await client.getPlaylist(id: playlistId)
             try requireEditable(value)
+            try requireReadable(value)
             var occurrences = state.entryIDs(for: value)
             let from = try position(of: entryId, in: occurrences)
             var songs = (value.entry ?? []).map(\.id)
@@ -200,10 +206,15 @@ extension SubsonicLibrary {
             songs.insert(song, at: index)
             let occurrence = occurrences.remove(at: from)
             occurrences.insert(occurrence, at: index)
-            invalidateReads()
-            defer { invalidateReads() }
-            let updated = try await writingClient.createPlaylist(playlistId: playlistId, songIds: songs)
-            guard (updated.entry?.map(\.id) ?? songs) == songs else {
+            let updated: PlaylistWithSongs?
+            do {
+                updated = try await writingClient.createPlaylist(
+                    playlistId: playlistId, songIds: songs, postsForm: postsForm)
+            } catch  where refusesLength(error, of: songs) {
+                // The order can only be written whole; in parts, a dropped connection would lose songs.
+                throw SubsonicLibraryError.playlistTooLongToReorder
+            }
+            guard (updated?.entry?.map(\.id) ?? songs) == songs else {
                 state.forgetPlaylist(id: playlistId)
                 throw SubsonicLibraryError.stalePlaylistEntry
             }
@@ -215,10 +226,36 @@ extension SubsonicLibrary {
     public func createPlaylist(named name: String, itemIds: [String]) async throws -> PlaylistSummary {
         try await prepare()
         return try await connection.playlistEdits.perform { [self] in
-            invalidateReads()
-            defer { invalidateReads() }
-            let value = try await writingClient.createPlaylist(name: name, songIds: itemIds)
-            return playlistSummary(value)
+            let parts = batches(of: itemIds, parameter: "songId")
+            // A server older than API 1.14 doesn't say which playlist it made: the one that wasn't there before.
+            let answersWithPlaylist = SubsonicConnection.apiVersion(
+                connection.serverCapabilities?.apiVersion ?? "", atLeast: 1, 14)
+            let before = answersWithPlaylist ? nil : Set(try await client.getPlaylists().map(\.id))
+            let made = try await writingClient.createPlaylist(
+                name: name, songIds: parts.first ?? [], postsForm: postsForm)
+            let id: String
+            if let made {
+                guard parts.count > 1 else { return playlistSummary(made) }
+                id = made.id
+            } else {
+                // Without that comparison, an older playlist of the same name could be taken for the new one.
+                guard let before,
+                    let match = try await client.getPlaylists().first(where: {
+                        $0.name == name && isOwn($0.owner) && !before.contains($0.id)
+                    })
+                else { throw URLError(.cannotParseResponse) }
+                id = match.id
+            }
+            do {
+                for batch in parts.dropFirst() {
+                    try await writingClient.updatePlaylist(id: id, songIdsToAdd: batch)
+                }
+            } catch {
+                // Reported as failed, so half of it must not stay behind.
+                try? await writingClient.deletePlaylist(id: id)
+                throw error
+            }
+            return playlistSummary(try await client.getPlaylist(id: id))
         }
     }
 
@@ -230,8 +267,6 @@ extension SubsonicLibrary {
         try await connection.playlistEdits.perform { [self] in
             let value = try await client.getPlaylist(id: id)
             try requireEditable(value)
-            invalidateReads()
-            defer { invalidateReads() }
             try await writingClient.updatePlaylist(id: id, name: name, comment: comment, isPublic: isPublic)
         }
     }
@@ -247,8 +282,6 @@ extension SubsonicLibrary {
         try await connection.playlistEdits.perform { [self] in
             let value = try await client.getPlaylist(id: id)
             try requireEditable(value)
-            invalidateReads()
-            defer { invalidateReads() }
             try await writingClient.deletePlaylist(id: id)
             state.forgetPlaylist(id: id)
         }
@@ -270,7 +303,7 @@ extension SubsonicLibrary {
         }
     }
 
-    fileprivate func playlistSummary(_ value: SubsonicAPI.Playlist) -> PlaylistSummary {
+    func playlistSummary(_ value: SubsonicAPI.Playlist) -> PlaylistSummary {
         return PlaylistSummary(
             id: value.id, name: value.name, songCount: value.songCount, duration: TimeInterval(value.duration),
             artworkURL: artworkURL(itemId: value.id, tag: value.coverArt), dateCreated: value.created
@@ -315,6 +348,45 @@ extension SubsonicLibrary {
     fileprivate func position(of entryID: String, in ids: [String]) throws -> Int {
         guard let position = ids.firstIndex(of: entryID) else { throw SubsonicLibraryError.stalePlaylistEntry }
         return position
+    }
+
+    /// Whether song lists go in a request's body, where their length doesn't matter.
+    fileprivate var postsForm: Bool { SubsonicConnection.supports("formPost", in: connection.serverCapabilities) }
+
+    /// Splits values into requests whose addresses stay well under the 8 KB many servers and proxies allow.
+    fileprivate func batches(of values: [String], parameter: String) -> [[String]] {
+        guard !postsForm, !values.isEmpty else { return values.isEmpty ? [] : [values] }
+        var batches: [[String]] = [[]]
+        var length = 0
+        for value in values {
+            let added = Self.queryLength(value, parameter: parameter)
+            if length + added > Self.longestQuery, batches.last?.isEmpty == false {
+                batches.append([])
+                length = 0
+            }
+            batches[batches.count - 1].append(value)
+            length += added
+        }
+        return batches
+    }
+
+    private static let longestQuery = 6_000
+
+    private static func queryLength(_ value: String, parameter: String) -> Int {
+        parameter.count + 2 + (value.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? value).utf8.count
+    }
+
+    /// Whether a server or the proxy before it turned a request down for its length. Some answer an ordinary 400.
+    fileprivate func refusesLength(_ error: any Error, of songs: [String]) -> Bool {
+        guard !postsForm, case .httpError(let status, _, _)? = error as? SwiftSonicError else { return false }
+        if [413, 414, 431].contains(status) { return true }
+        return status == 400
+            && songs.reduce(0) { $0 + Self.queryLength($1, parameter: "songId") } > Self.longestQuery
+    }
+
+    /// Positions and orders are only the server's while every entry was read.
+    fileprivate func requireReadable(_ value: PlaylistWithSongs) throws {
+        guard value.unreadableEntries == 0 else { throw SubsonicLibraryError.unreadablePlaylistEntries }
     }
 
     fileprivate func requireEditable(_ value: PlaylistWithSongs) throws {

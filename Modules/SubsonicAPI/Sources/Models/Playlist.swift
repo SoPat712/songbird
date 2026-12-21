@@ -86,6 +86,9 @@ public struct PlaylistWithSongs: Decodable, Sendable, Identifiable, Equatable, H
     public let readonly: Bool?
     /// The ordered list of tracks in this playlist.
     public let entry: [Song]?
+    /// Entries the server sent that couldn't be read. While there are any, a position in ``entry`` isn't the
+    /// server's, and writing the list back would drop them.
+    public let unreadableEntries: Int
 
     // MARK: Public initializer
 
@@ -115,6 +118,25 @@ public struct PlaylistWithSongs: Decodable, Sendable, Identifiable, Equatable, H
         self.coverArt  = coverArt
         self.readonly  = readonly
         self.entry     = entry
+        self.unreadableEntries = 0
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id)
+        name = try c.decode(String.self, forKey: .name)
+        comment = try c.decodeIfPresent(String.self, forKey: .comment)
+        owner = try c.decodeIfPresent(String.self, forKey: .owner)
+        isPublic = try c.decodeIfPresent(Bool.self, forKey: .isPublic)
+        songCount = try c.decode(Int.self, forKey: .songCount)
+        duration = try c.decode(Int.self, forKey: .duration)
+        created = try c.decodeIfPresent(Date.self, forKey: .created)
+        changed = try c.decodeIfPresent(Date.self, forKey: .changed)
+        coverArt = try c.decodeIfPresent(String.self, forKey: .coverArt)
+        readonly = try c.decodeIfPresent(Bool.self, forKey: .readonly)
+        let entries = try c.decodeList(of: Song.self, forKey: .entry)
+        entry = entries?.elements
+        unreadableEntries = entries.map { $0.received - $0.elements.count } ?? 0
     }
 
     enum CodingKeys: String, CodingKey {

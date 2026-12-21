@@ -43,12 +43,15 @@ final class RequestBuilder: Sendable {
     ///   - params: Endpoint-specific query parameters (do not include auth or common params).
     ///   - multiParams: Parameters that can appear multiple times (e.g. `songIdToAdd`).
     ///     Each key maps to an array of values; one `URLQueryItem` is appended per value.
+    ///   - postsForm: Sends every parameter, authentication included, as a form in the body
+    ///     (OpenSubsonic `formPost`), for lists of songs too long for an address.
     /// - Returns: A ready-to-execute `URLRequest`.
     /// - Throws: `SwiftSonicError.invalidConfiguration` if the URL cannot be constructed.
     func request(
         endpoint: String,
         params: [String: String] = [:],
-        multiParams: [String: [String]] = [:]
+        multiParams: [String: [String]] = [:],
+        postsForm: Bool = false
     ) throws -> URLRequest {
         var components = URLComponents()
         components.scheme = configuration.serverURL.scheme
@@ -89,7 +92,7 @@ final class RequestBuilder: Sendable {
             }
         }
 
-        components.queryItems = queryItems
+        if !postsForm { components.queryItems = queryItems }
 
         guard let url = components.url else {
             throw SwiftSonicError.invalidConfiguration(
@@ -97,7 +100,23 @@ final class RequestBuilder: Sendable {
             )
         }
 
-        return URLRequest(url: url)
+        var request = URLRequest(url: url)
+        if postsForm {
+            request.httpMethod = "POST"
+            request.setValue("application/x-www-form-urlencoded; charset=utf-8", forHTTPHeaderField: "Content-Type")
+            request.httpBody = Data(Self.form(queryItems).utf8)
+        }
+        return request
+    }
+
+    /// Everything but unreserved characters is escaped: in a form, `+`, `&` and `=` have meanings of their own.
+    private static func form(_ items: [URLQueryItem]) -> String {
+        let unreserved = CharacterSet(
+            charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~")
+        func escaped(_ text: String) -> String {
+            text.addingPercentEncoding(withAllowedCharacters: unreserved) ?? ""
+        }
+        return items.map { escaped($0.name) + "=" + escaped($0.value ?? "") }.joined(separator: "&")
     }
 
     /// Builds an authenticated media URL (stream, download, coverArt) without making a
