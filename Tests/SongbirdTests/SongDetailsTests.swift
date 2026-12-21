@@ -47,6 +47,22 @@ struct SongDetailsTests {
         #expect(detail.quality.sampleRate == 44_100)
     }
 
+    /// A tag with only a year arrives as January 1 at midnight UTC; the details show the year, not a made-up day.
+    @Test(arguments: ["2025-01-01T00:00:00Z", "2025-01-01T00:00:00.0000000Z", "0001-01-01T00:00:00Z"])
+    func aYearOnlyDateShowsNoDay(premiere: String) async throws {
+        let detail = try await load(
+            #"{"Id":"song","Type":"Audio","Name":"Northbound","ProductionYear":2025,"PremiereDate":"\#(premiere)"}"#)
+        #expect(detail.releaseDate == nil)
+        #expect(detail.year == 2025)
+    }
+
+    @Test func aJanuaryReleaseWithATimeKeepsItsDay() async throws {
+        let detail = try await load(
+            #"{"Id":"song","Type":"Audio","Name":"Northbound","ProductionYear":2025,"PremiereDate":"2025-01-03T00:00:00Z"}"#
+        )
+        #expect(detail.releaseDate == (try date("2025-01-03T00:00:00Z")))
+    }
+
     @Test func missingMetadataStaysUnknown() async throws {
         let detail = try await load(#"{"Id":"song","Type":"Audio","Name":"Northbound","ProductionYear":2021}"#)
 

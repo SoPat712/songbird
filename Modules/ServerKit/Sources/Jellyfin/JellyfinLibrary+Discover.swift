@@ -25,6 +25,28 @@ public struct HomeSectionResults: Sendable {
 }
 
 extension JellyfinLibrary {
+    /// A release date worth showing as a day. Servers store "unknown" as year 1, and a tag with only a year as
+    /// midnight UTC on January 1 of it ("Released Jan 1, 2025" for a song out in March); both leave the year alone.
+    /// The year a release date names, for an item whose only date is a year-only tag; none for Jellyfin's year 1.
+    static func releaseYear(_ date: Date?) -> Int? {
+        guard let date else { return nil }
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = .gmt
+        let year = calendar.component(.year, from: date)
+        return year >= 1000 ? year : nil
+    }
+
+    static func releaseDate(_ date: Date?) -> Date? {
+        guard let date else { return nil }
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = .gmt
+        let parts = calendar.dateComponents([.year, .month, .day, .hour, .minute, .second], from: date)
+        guard let year = parts.year, year >= 1000 else { return nil }
+        let isYearOnly =
+            parts.month == 1 && parts.day == 1 && parts.hour == 0 && parts.minute == 0 && parts.second == 0
+        return isYearOnly ? nil : date
+    }
+
     /// Loads Home sections independently so an unavailable request cannot discard another section.
     public func homeSections(now: Date = .now) async -> HomeSectionResults {
         async let mixes = try? homeMixes(now: now)
@@ -247,16 +269,13 @@ extension JellyfinLibrary {
         return SongDetail(
             song: song,
             albumTitle: item.album,
-            year: item.productionYear.map(Int.init),
+            year: item.productionYear.map(Int.init) ?? Self.releaseYear(item.premiereDate),
             quality: audioQuality(from: item),
             lastPlayed: item.userData?.value1.lastPlayedDate,
             credits: Self.discoverCredits(from: item.people ?? []),
             genres: item.genres ?? [],
             tags: item.tags ?? [],
-            // Servers store "unknown" as year 1; only real dates are shown.
-            releaseDate: item.premiereDate.flatMap {
-                Calendar(identifier: .gregorian).component(.year, from: $0) >= 1000 ? $0 : nil
-            },
+            releaseDate: Self.releaseDate(item.premiereDate),
             labels: (item.studios ?? []).compactMap { studio in
                 guard let name = studio.name?.trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty else {
                     return nil
