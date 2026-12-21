@@ -9,10 +9,14 @@ struct ForYouDailyMixCard: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @ScaledMetric(relativeTo: .subheadline) private var titleSize: CGFloat = 14
 
+    /// At the two largest sizes a single word of a title ("Electronic") is wider than the usual card and broke
+    /// mid-word, so the card, cover and all, is wider there.
+    private var width: CGFloat { dynamicTypeSize >= .accessibility4 ? 260 : 150 }
+
     var body: some View {
         Button(action: open) {
             VStack(alignment: .leading, spacing: 5) {
-                ForYouMixArtwork(mix: mix, size: 150, cornerRadius: SongbirdRadius.cover, isLoading: isLoading)
+                ForYouMixArtwork(mix: mix, size: width, cornerRadius: SongbirdRadius.cover, isLoading: isLoading)
                 Text(mix.summary.name)
                     .font(.system(size: titleSize, weight: .semibold))
                     .foregroundStyle(.primary)
@@ -26,7 +30,7 @@ struct ForYouDailyMixCard: View {
                 }
             }
             .fixedSize(horizontal: false, vertical: true)
-            .frame(width: 150, alignment: .leading)
+            .frame(width: width, alignment: .leading)
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
