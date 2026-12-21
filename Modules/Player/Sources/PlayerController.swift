@@ -2148,11 +2148,11 @@ public final class PlayerController {
         sleepTimerPlaybackFinished()
     }
 
-    func startRadio(itemId: String, title: String, seed: PlayableTrack?) {
+    func startRadio(itemId: String, title: String, seed: PlayableTrack?, fromArtist: Bool = false) {
         let requestToken = beginPlaybackRequest()
         lastError = nil
         var requestSimilarTracks = similarTracks
-        if seed == nil, let connection = accounts?.currentMusicConnection, connection.subsonic != nil {
+        if fromArtist, let connection = accounts?.currentMusicConnection, connection.subsonic != nil {
             let library = connection.musicLibrary
             requestSimilarTracks = { artistId, limit in
                 // Native similar-song requests need a song even when radio starts from an artist.

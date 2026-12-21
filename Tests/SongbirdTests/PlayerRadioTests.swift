@@ -53,6 +53,24 @@ struct PlayerRadioTests {
         #expect(fixture.controller.queue.continuePlaying.map(\.track) == [mix[1]])
     }
 
+    /// Album radio asks for songs like the album's first and plays the mix, not the album's own first song.
+    @Test func albumRadioMixesFromItsFirstSongWithoutPlayingIt() async throws {
+        let first = track("Opener")
+        let mix = [track("First"), track("Second")]
+        let recommendations = PlayerTestSimilarTracks(result: mix)
+        let fixture = try PlayerRegressionFixture(
+            tracks: [first] + mix,
+            similar: {
+                try await recommendations.tracks(to: $0, limit: $1)
+            })
+        defer { fixture.cleanUp() }
+        fixture.controller.startRadio(albumTitle: "Record", firstSong: first)
+        try await playerEventually { fixture.controller.queue.context?.title == "Record Radio" }
+        #expect(await recommendations.requests == [first.id])
+        #expect(fixture.controller.queue.current?.track == mix[0])
+        #expect(fixture.controller.queue.continuePlaying.map(\.track) == [mix[1]])
+    }
+
     @Test func replacingPlaybackDiscardsPendingRadioResultsAndErrors() async throws {
         for fails in [false, true] {
             let seed = track("Seed")

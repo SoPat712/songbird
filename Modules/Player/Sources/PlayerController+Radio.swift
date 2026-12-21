@@ -8,6 +8,12 @@ extension PlayerController {
     }
     /// Plays an instant mix built from the artist.
     public func startRadio(artist: ArtistSummary) {
-        startRadio(itemId: artist.id, title: "\(MediaTitleFormatting.artist(artist.name)) Radio", seed: nil)
+        startRadio(
+            itemId: artist.id, title: "\(MediaTitleFormatting.artist(artist.name)) Radio", seed: nil, fromArtist: true)
+    }
+    /// Plays songs like the album's, without the album: a mix from its first song, which every server can make one
+    /// from (a Subsonic server has no mix for an album).
+    public func startRadio(albumTitle: String, firstSong: PlayableTrack) {
+        startRadio(itemId: firstSong.id, title: "\(MediaTitleFormatting.album(albumTitle)) Radio", seed: nil)
     }
 }

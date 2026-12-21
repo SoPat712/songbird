@@ -72,6 +72,10 @@ private struct AlbumContextMenu: ViewModifier {
             isFavorite ? String(localized: "Unfavorite") : String(localized: "Favorite"),
             systemImage: isFavorite ? "star.slash" : "star"
         ) { setFavorite(!isFavorite) }
+        if accounts.musicFeatures.showsRadio, !OfflinePages.isOffline(accounts: accounts) {
+            Button("Start Radio", systemImage: "dot.radiowaves.left.and.right") { perform(.radio) }
+                .disabled(isLoading)
+        }
         if router != nil, !OfflinePages.isOffline(accounts: accounts) {
             Button("Go to Artist", systemImage: "person") { perform(.artist) }
                 .disabled(isLoading)
@@ -139,6 +143,10 @@ private struct AlbumContextMenu: ViewModifier {
                     return
                 }
                 let tracks = songs.map(\.track)
+                if action == .radio, let first = tracks.first {
+                    player.startRadio(albumTitle: album.title, firstSong: first)
+                    return
+                }
                 switch action {
                 case .play, .shuffle:
                     player.play(
@@ -151,7 +159,7 @@ private struct AlbumContextMenu: ViewModifier {
                 case .next:
                     player.playNext(tracks)
                     QueueConfirmation.show(next: true)
-                case .artist, .playlist: break
+                case .artist, .playlist, .radio: break
                 }
             } catch {
                 guard source == currentSource else { return }
@@ -191,7 +199,7 @@ private struct AlbumContextMenu: ViewModifier {
     }
 }
 
-private enum AlbumMenuAction { case play, shuffle, queue, next, artist, playlist }
+private enum AlbumMenuAction { case play, shuffle, queue, next, artist, playlist, radio }
 
 /// The songs of the album touched, for the Add to Playlist sheet.
 private struct AlbumPlaylistSongs: Identifiable {
