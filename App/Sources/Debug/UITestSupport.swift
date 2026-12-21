@@ -777,6 +777,7 @@ final class UITestRouteSession {
         deadlineTask?.cancel()
         // The phone has no marker reader; the console shows how a route ended.
         print("ROUTE \(route.name) \(status)")
+        if status == "ready" { DebugAutoScroll.startIfRequested() }
         Task { await UITestSupport.writeMarker(route: route, status: status) }
     }
 

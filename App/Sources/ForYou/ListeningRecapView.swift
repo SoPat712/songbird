@@ -33,6 +33,9 @@ struct ListeningRecapPage: View {
         )
         .environment(\.listeningContext, context)
         .environment(\.listeningSource, source.home)
+        #if DEBUG
+        .debugRouteLoaded("for-you-recap", when: isCurrent && model.stats[request] != nil)
+        #endif
         .task(id: ListeningTaskID(source: source, request: request)) {
             await AccountResponseCache.shared.use(accounts)
             guard !Task.isCancelled, source == currentSource else { return }
