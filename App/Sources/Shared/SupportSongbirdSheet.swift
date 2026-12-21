@@ -72,6 +72,8 @@ struct SupportSongbirdSheet: View {
     private var heart: some View {
         Image(systemName: "heart.fill")
             .font(.title2)
+            // A mark in a fixed circle: grown with accessibility text it covered the circle it sits in.
+            .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
             .foregroundStyle(SongbirdColor.onAccent)
             .frame(width: 56, height: 56)
             .background(SongbirdColor.accent, in: .circle)

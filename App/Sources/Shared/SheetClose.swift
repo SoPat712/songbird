@@ -14,6 +14,9 @@ struct SheetCloseButton: View {
         Button(action: close) {
             Image(systemName: "xmark")
                 .font(.body.weight(.semibold))
+                // The circle stays 44 points, as the system's close button does, so past the largest standard
+                // size the ✕ stops growing: at accessibility sizes it spilled out of its circle.
+                .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
                 .frame(width: 44, height: 44)
                 .contentShape(.circle)
                 .accessibilityHidden(true)
