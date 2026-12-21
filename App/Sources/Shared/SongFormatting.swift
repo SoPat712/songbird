@@ -58,10 +58,10 @@ enum SongFormatting {
         switch facts?.keep.state {
         case .kept: retention = String(localized: "saved on your server")
         case .inProgress: retention = String(localized: "saving on your server")
-        case .failed: retention = String(localized: "couldn’t save on your server")
+        case .failed: retention = String(localized: "couldn't save on your server")
         case .some(.none), nil: retention = facts?.saved == true ? String(localized: "saved to your library") : nil
         }
-        return joined([String(localized: "through allstarr"), retention])
+        return retention
     }
 
     static func confidence(_ value: Double?) -> String? {

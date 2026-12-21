@@ -154,20 +154,12 @@ struct ArtistMatchSheet: View {
                     subjectCard
                         .padding(.horizontal, 16)
                         .padding(.top, 8)
-                    Text(
-                        isServiceArtist
-                            ? LocalizedStringKey(
-                                "Select each of yours that's this artist. Tap › to see their page first; looking never joins them."
-                            )
-                            : LocalizedStringKey(
-                                "Select every one that's the same artist. Tap › to see their page first; looking never joins them."
-                            )
-                    )
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-                    .padding(.horizontal, 30)
-                    .padding(.top, 16)
-                    .padding(.bottom, 7)
+                    Text("Select the ones that are the same artist. Tap › to look first.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .padding(.horizontal, 30)
+                        .padding(.top, 16)
+                        .padding(.bottom, 7)
                     VStack(spacing: 0) {
                         ForEach(Array(entries.enumerated()), id: \.element.id) { index, entry in
                             if index > 0 { Divider().padding(.leading, 112) }
@@ -320,7 +312,7 @@ struct ArtistMatchSheet: View {
             .disabled(isChanging)
             .accessibilityElement(children: .combine)
             .accessibilityAddTraits(isOn ? [.isSelected, .isButton] : .isButton)
-            .accessibilityHint(isOn ? "Selected. Double-tap to leave it out" : "Double-tap to select it")
+            .accessibilityHint(isOn ? "Deselects it" : "Selects it")
             Button {
                 open(entry)
             } label: {

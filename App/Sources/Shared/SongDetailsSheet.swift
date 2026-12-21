@@ -454,18 +454,18 @@ struct SongDetailsContent: View {
                             ? provider?.name ?? String(localized: "Your library") : String(localized: "Your library")
                 )
                 .font(.system(size: sourceSize, weight: .bold))
-                Text(
-                    playsKeptCopy
-                        ? keptCopyDescription
-                        : facts?.isExternal == true
-                            ? SongFormatting.sourceDescription(facts: facts, playback: playback)
-                                ?? String(localized: "through allstarr")
-                            : String(localized: "Jellyfin server")
-                )
-                .font(.caption)
-                .foregroundStyle(.primary.opacity(0.65))
+                if let caption = playsKeptCopy
+                    ? keptCopyDescription
+                    : facts?.isExternal == true
+                        ? SongFormatting.sourceDescription(facts: facts, playback: playback)
+                        : String(localized: "Your server")
+                {
+                    Text(caption)
+                        .font(.caption)
+                        .foregroundStyle(.primary.opacity(0.65))
+                }
             }
-            // A caption that wraps ("through allstarr · saved on your server") keeps its lines at the left edge;
+            // A caption that wraps ("saved on your server · first from Deezer") keeps its lines at the left edge;
             // the sheet's centered alignment set its second line in the middle.
             .multilineTextAlignment(.leading)
             .fixedSize(horizontal: false, vertical: true)
@@ -547,7 +547,8 @@ struct SongDetailsContent: View {
             ? AnyLayout(VStackLayout(spacing: 8))
             : AnyLayout(HStackLayout(alignment: .top, spacing: 8))
         return layout {
-            statistic(playCount.formatted(), label: String(localized: "plays"))
+            statistic(
+                playCount.formatted(), label: playCount == 1 ? String(localized: "play") : String(localized: "plays"))
             statistic(
                 lastPlayed.map(shortDate)
                     ?? (playCount == 0

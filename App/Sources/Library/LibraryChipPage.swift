@@ -103,7 +103,7 @@ struct LibraryChipPageView: View {
             .alert("Couldn't shuffle albums", isPresented: $showsShuffleError) {
                 Button("OK", role: .cancel) {}
             } message: {
-                Text("Please try again. Songs already loaded can keep playing.")
+                Text("Try again. Songs already loaded can keep playing.")
             }
     }
 

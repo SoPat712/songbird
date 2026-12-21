@@ -84,7 +84,7 @@ struct SongsView: View {
         .alert("Couldn't load all songs", isPresented: $showsPlaybackError) {
             Button("OK", role: .cancel) {}
         } message: {
-            Text("Please try again. Songs already loaded can keep playing.")
+            Text("Try again. Songs already loaded can keep playing.")
         }
     }
 
