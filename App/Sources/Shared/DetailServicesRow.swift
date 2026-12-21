@@ -130,6 +130,14 @@ struct DetailServicesRow: View {
         return String(localized: "\(ForYouFormatting.serviceName(provider)) didn't answer")
     }
 
+    /// What an item's page says while a slow answer is still on its way: "Still waiting for JioSaavn…".
+    static func stillWaiting(itemID: String, kind: Kind) -> String {
+        guard let provider = externalProviderID(of: itemID, kind: kind) else {
+            return String(localized: "Still waiting for your server…")
+        }
+        return String(localized: "Still waiting for \(ForYouFormatting.serviceName(provider))…")
+    }
+
     var body: some View {
         let providers = providers
         Group {
