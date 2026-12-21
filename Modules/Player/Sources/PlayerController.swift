@@ -1674,7 +1674,7 @@ public final class PlayerController {
             endConnectionWait()
         }
         if reportSession?.resolution.track.id == track?.id { reportSession?.position = position }
-        if metadataChanged { updateSystemControls() }
+        if metadataChanged || nowPlaying?.hasDrifted(from: position) == true { updateSystemControls() }
     }
 
     private func synchronizeLyricsClock() {

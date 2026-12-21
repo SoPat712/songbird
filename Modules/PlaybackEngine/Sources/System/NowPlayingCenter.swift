@@ -98,6 +98,23 @@ public final class NowPlayingCenter {
         if let url { artworkSource?.prepare(url) }
     }
 
+    /// Whether what the system was last told has moved more than a second from where the song is. A car stereo
+    /// over Bluetooth draws its progress from the elapsed time and rate it was given; a seek that changed neither
+    /// the song nor its state (restarting it from the car) left the car's bar where it was.
+    public func hasDrifted(from position: TimeInterval) -> Bool {
+        guard let elapsed = info[MPNowPlayingInfoPropertyElapsedPlaybackTime] as? TimeInterval else { return false }
+        let rate = info[MPNowPlayingInfoPropertyPlaybackRate] as? Double ?? 0
+        return Self.drifts(
+            elapsed: elapsed, rate: rate, since: ProcessInfo.processInfo.systemUptime - updatedAt, position: position)
+    }
+
+    /// Where the system's clock puts the song against where it is, past a second either way.
+    public nonisolated static func drifts(
+        elapsed: TimeInterval, rate: Double, since: TimeInterval, position: TimeInterval
+    ) -> Bool {
+        abs(elapsed + rate * max(0, since) - position) > 1
+    }
+
     /// Removes metadata and cancels any artwork request for the current track.
     public func clear() {
         artworkTask?.cancel()

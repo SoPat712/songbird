@@ -6,6 +6,15 @@ import Testing
 @testable import PlaybackEngine
 
 struct NowPlayingInfoTests {
+    /// A restart from the car left its progress bar where it was: the system is told again once its clock is a
+    /// second off the song's.
+    @Test func theSystemIsToldAgainOnceItsClockIsASecondOff() {
+        #expect(!NowPlayingCenter.drifts(elapsed: 120, rate: 1, since: 2, position: 122.4))
+        #expect(NowPlayingCenter.drifts(elapsed: 120, rate: 1, since: 2, position: 0.3))
+        #expect(!NowPlayingCenter.drifts(elapsed: 40, rate: 0, since: 30, position: 40))
+        #expect(NowPlayingCenter.drifts(elapsed: 40, rate: 0, since: 30, position: 70))
+    }
+
     private let track = PlayableTrack(
         id: "track-1", title: "Song", artist: "Artist", album: "Album", duration: 240
     )
