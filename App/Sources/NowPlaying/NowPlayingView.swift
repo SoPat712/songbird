@@ -2742,6 +2742,7 @@ private struct NowPlayingBrowseView: View {
             }
             .browseDestinations()
         }
+        .additionNoticeInSheet()
         .environment(router)
     }
 }

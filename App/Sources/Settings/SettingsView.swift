@@ -20,6 +20,7 @@ struct YouSheet: View {
         }
         // One song-colored background for the whole sheet, so pushing a page keeps its motion.
         .settingsSheetTheme()
+        .additionNoticeInSheet()
         .modifier(SignOutFailureAlert(failedAccount: $signOut.failedAccount, isEnabled: true))
         .onAppear {
             signOut.isShowingAccounts = true

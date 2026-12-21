@@ -105,6 +105,7 @@ struct AddToPlaylistSheet: View {
         .phoneLandscapeReadingWidth()
         .background(Color(.systemBackground))
         .tint(SongbirdColor.accent)
+        .additionNoticeInSheet()
         .presentationDetents([.large])
         .presentationDragIndicator(.visible)
         .presentationCornerRadius(22)

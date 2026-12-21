@@ -271,4 +271,10 @@ extension View {
     ) -> some View {
         modifier(AdditionNoticeOverlay(update: update, playback: playback))
     }
+
+    /// Shows the same notices on a sheet, which covers the ones on the screen under it. That screen goes on taking
+    /// in the store's updates; the board is shared, so a notice put away in one place is gone from both.
+    func additionNoticeInSheet() -> some View {
+        additionNotice(nil)
+    }
 }

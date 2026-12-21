@@ -72,6 +72,7 @@ struct SongDetailsSheet: View {
             lyricsSources: factsStore?.lyricsSources(for: song.id),
             supportsLyrics: accounts.musicFeatures.showsLyrics
         )
+        .additionNoticeInSheet()
         .presentationDetents([.large])
         .presentationDragIndicator(.visible)
         .presentationCornerRadius(36)
