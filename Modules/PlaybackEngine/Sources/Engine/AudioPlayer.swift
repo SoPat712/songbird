@@ -780,7 +780,9 @@ public final class AudioPlayer {
         guard let error = failed.failure, !failed.retriedPreload, !failed.reportedFailure,
             isPassingStreamFailure(error)
         else { return false }
-        logGlitch("next-retried", "of=\(failed.track.id) error=\(error)")
+        // A URL error's own text holds the stream's address, sign-in and all.
+        logGlitch(
+            "next-retried", "of=\(failed.track.id) error=\((error as NSError).domain) \((error as NSError).code)")
         if transition?.incoming === failed { discardPendingTransition(reason: "next-retried") }
         let replacement = EngineSong(track: failed.track)
         replacement.albumGain = failed.albumGain
