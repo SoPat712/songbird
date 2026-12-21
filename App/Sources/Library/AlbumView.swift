@@ -239,11 +239,14 @@ struct AlbumContent: View {
     @Environment(\.usesTabletLayout) private var usesTabletLayout
     @Environment(\.readingContentWidth) private var readingContentWidth
     @State private var palette: ArtworkPalette?
+    /// The cover's colors, from the shared cache when the cover was sampled before (Now Playing, an earlier
+    /// visit), so the header opens in them rather than fading in from grey once the page's own load ends.
+    private var shownPalette: ArtworkPalette? { palette ?? ArtworkPalette.cached(for: album.artworkURL) }
     @State private var headerHeight: CGFloat = 0
     @State private var headerIsVisible = true
 
     private var album: AlbumSummary { detail?.summary ?? summary }
-    private var navigationForeground: Color { headerIsVisible ? (palette?.primaryText ?? .white) : .primary }
+    private var navigationForeground: Color { headerIsVisible ? (shownPalette?.primaryText ?? .white) : .primary }
 
     var body: some View {
         ScrollView {
@@ -251,7 +254,7 @@ struct AlbumContent: View {
                 AlbumHeader(
                     summary: album,
                     detail: detail,
-                    palette: palette,
+                    palette: shownPalette,
                     isFavorite: isFavorite,
                     isSavingFavorite: isSavingFavorite,
                     canShowArtist: canShowArtist,
@@ -302,7 +305,9 @@ struct AlbumContent: View {
         .navigationTitle(MediaTitleFormatting.album(album.title))
         .hiddenNavigationTitle()
         .toolbar { navigationControls }
-        .toolbarColorScheme(headerIsVisible ? (palette?.isDark == false ? .light : .dark) : nil, for: .navigationBar)
+        .toolbarColorScheme(
+            headerIsVisible ? (shownPalette?.isDark == false ? .light : .dark) : nil, for: .navigationBar
+        )
         .onScrollGeometryChange(for: Bool.self) { geometry in
             geometry.contentOffset.y + geometry.contentInsets.top < max(1, headerHeight)
         } action: { _, isVisible in
