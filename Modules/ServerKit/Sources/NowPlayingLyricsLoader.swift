@@ -74,6 +74,8 @@ public final class NowPlayingLyricsLoader {
     private let stored: (@MainActor (NowPlayingLyricsRequest) async -> Lyrics?)?
     /// How long a lookup without a connection waits before its next try, by the number of tries so far.
     private let retryDelay: @Sendable (Int) -> Duration
+    /// Whether the phone has a network, so a server that doesn't answer isn't taken for being offline.
+    private let isOnline: @Sendable () -> Bool
     private let store: @MainActor (Lyrics, NowPlayingLyricsRequest) async -> Void
 
     /// The song the current lyrics belong to.
@@ -157,8 +159,10 @@ public final class NowPlayingLyricsLoader {
             Lyrics?,
         stored: (@MainActor (NowPlayingLyricsRequest) async -> Lyrics?)? = nil,
         store: @escaping @MainActor (Lyrics, NowPlayingLyricsRequest) async -> Void = { _, _ in },
-        retryDelay: @escaping @Sendable (Int) -> Duration = NowPlayingLyricsLoader.retryDelay
+        retryDelay: @escaping @Sendable (Int) -> Duration = NowPlayingLyricsLoader.retryDelay,
+        isOnline: @escaping @Sendable () -> Bool = { NetworkMonitor.shared.isConnected }
     ) {
+        self.isOnline = isOnline
         self.cached = cached
         self.loader = loader
         self.stored = stored
@@ -288,7 +292,8 @@ public final class NowPlayingLyricsLoader {
                         self.fail()
                         return
                     }
-                    self.waitForConnection()
+                    // With a network the server was only slow or out of reach: "back online" would be wrong.
+                    if self.isOnline() { self.keepTrying(after: tries) } else { self.waitForConnection() }
                     let delay = self.retryDelay(tries)
                     tries += 1
                     do { try await Task.sleep(for: delay) } catch { return }
@@ -316,6 +321,12 @@ public final class NowPlayingLyricsLoader {
 
     private func fail() {
         state = lyrics.map { .showing($0, refreshing: false) } ?? .failed
+    }
+
+    /// The phone has a network but the server didn't answer: the dots stay through the first retry, then it says
+    /// it couldn't load them, and the lookup keeps trying either way.
+    private func keepTrying(after tries: Int) {
+        if tries > 0 { fail() }
     }
 
     private func waitForConnection() {

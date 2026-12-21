@@ -33,6 +33,9 @@ public final class NetworkMonitor: Sendable {
     private let monitor: NWPathMonitor
     private let state = Mutex(State())
 
+    /// One for readers that only ask whether the phone has a network at all.
+    public static let shared = NetworkMonitor()
+
     /// Starts observing paths on a background queue.
     public init() {
         monitor = NWPathMonitor()

@@ -325,7 +325,7 @@ struct NowPlayingLyricsLoaderTests {
             cached: { _, _ in nil },
             loader: { request, _, _ in
                 try await probe.load(itemId: request.itemId, selection: request.selection)
-            }, retryDelay: { _ in .zero })
+            }, retryDelay: { _ in .zero }, isOnline: { false })
         model.update(request(), connection: connection)
         await probe.waitForCalls(1)
         probe.complete(0, with: .failure(URLError(.notConnectedToInternet)))
@@ -340,6 +340,29 @@ struct NowPlayingLyricsLoaderTests {
 
         #expect(model.state == .showing(replacement, refreshing: false))
         #expect(probe.calls.count == 3)
+    }
+
+    /// A server that timed out while the phone had Wi-Fi said "Lyrics will load when you're back online".
+    @Test func aSlowServerWithANetworkKeepsLoadingThenSaysItCouldntInsteadOfOffline() async {
+        let probe = NowPlayingLyricsProbe()
+        let model = NowPlayingLyricsLoader(
+            cached: { _, _ in nil },
+            loader: { request, _, _ in
+                try await probe.load(itemId: request.itemId, selection: request.selection)
+            }, retryDelay: { _ in .zero }, isOnline: { true })
+        model.update(request(), connection: connection)
+        await probe.waitForCalls(1)
+        probe.complete(0, with: .failure(URLError(.timedOut)))
+        await probe.waitForCalls(2)
+
+        #expect(model.state == .loading)
+        probe.complete(1, with: .failure(URLError(.timedOut)))
+        await probe.waitForCalls(3)
+        #expect(model.state == .failed)
+        probe.complete(2, with: .success(replacement))
+        await model.loadTask?.value
+
+        #expect(model.state == .showing(replacement, refreshing: false))
     }
 
     @Test func retryDelaysGrowToOnceAMinute() {
