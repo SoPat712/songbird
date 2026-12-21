@@ -528,7 +528,7 @@ struct LyricSearchRow: View {
                 Button {
                     play(false)
                 } label: {
-                    Image(systemName: "backward.end.fill")
+                    Image(systemName: "play.fill")
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(.secondary)
                         .frame(width: 44, height: 44)
