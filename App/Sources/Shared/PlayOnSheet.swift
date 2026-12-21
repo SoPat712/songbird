@@ -282,40 +282,68 @@ struct PlayOnSheet: View {
     private func routeLabel(
         name: String, subtitle: String?, symbol: String, selected: Bool, connecting: Bool = false
     ) -> some View {
-        HStack(spacing: 14) {
-            Image(systemName: symbol)
-                .font(.title3)
-                .frame(width: 44, height: 44)
-                .glassEffect(.regular, in: .circle)
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 3) {
-                Text(name)
-                    .font(.body.weight(.semibold))
-                    .fixedSize(horizontal: false, vertical: true)
-                if let subtitle, !subtitle.isEmpty {
-                    Text(subtitle)
-                        .font(.caption)
-                        .foregroundStyle(foreground.opacity(0.65))
-                        .fixedSize(horizontal: false, vertical: true)
+        Group {
+            if dynamicTypeSize.isAccessibilitySize {
+                // The icon and the mark take a line of their own above the name: beside it, at the largest sizes
+                // they left so little room that "This iPhone" broke mid-word.
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack {
+                        routeSymbol(symbol)
+                        Spacer(minLength: 0)
+                        routeMark(selected: selected, connecting: connecting)
+                    }
+                    routeNames(name: name, subtitle: subtitle)
                 }
-            }
-            Spacer(minLength: 0)
-            if connecting {
-                LoadingDots(size: .small)
-                    .accessibilityLabel("Connecting")
-            } else if selected {
-                Image(systemName: "checkmark.circle.fill")
-                    .font(.title3.weight(.semibold))
-                    .foregroundStyle(SongbirdColor.accent)
-                    .accessibilityHidden(true)
             } else {
-                Image(systemName: "chevron.right")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(foreground.opacity(0.45))
-                    .accessibilityHidden(true)
+                HStack(spacing: 14) {
+                    routeSymbol(symbol)
+                    routeNames(name: name, subtitle: subtitle)
+                    Spacer(minLength: 0)
+                    routeMark(selected: selected, connecting: connecting)
+                }
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func routeSymbol(_ symbol: String) -> some View {
+        Image(systemName: symbol)
+            .font(.title3)
+            .frame(width: 44, height: 44)
+            .glassEffect(.regular, in: .circle)
+            .accessibilityHidden(true)
+    }
+
+    private func routeNames(name: String, subtitle: String?) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(name)
+                .font(.body.weight(.semibold))
+                .fixedSize(horizontal: false, vertical: true)
+            if let subtitle, !subtitle.isEmpty {
+                Text(subtitle)
+                    .font(.caption)
+                    .foregroundStyle(foreground.opacity(0.65))
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func routeMark(selected: Bool, connecting: Bool) -> some View {
+        if connecting {
+            LoadingDots(size: .small)
+                .accessibilityLabel("Connecting")
+        } else if selected {
+            Image(systemName: "checkmark.circle.fill")
+                .font(.title3.weight(.semibold))
+                .foregroundStyle(SongbirdColor.accent)
+                .accessibilityHidden(true)
+        } else {
+            Image(systemName: "chevron.right")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(foreground.opacity(0.45))
+                .accessibilityHidden(true)
+        }
     }
 
     private func rowBackground(selected: Bool) -> some View {
