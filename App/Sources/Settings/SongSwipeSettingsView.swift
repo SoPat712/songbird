@@ -184,6 +184,7 @@ private struct SongSwipeActionRow: View {
     let move: @MainActor (Int) -> Void
     let replace: @MainActor (SongSwipeAction) -> Void
     let remove: @MainActor () -> Void
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
         HStack(spacing: 4) {
@@ -209,7 +210,10 @@ private struct SongSwipeActionRow: View {
                         HStack(spacing: 6) {
                             SettingsRowText(text: action.title)
                                 .foregroundStyle(.white)
-                            if !replacements.isEmpty {
+                                .multilineTextAlignment(.leading)
+                            // The name itself opens the menu; at accessibility sizes the little arrows took the room
+                            // a two-word name needed and pushed it onto two lines.
+                            if !replacements.isEmpty, !dynamicTypeSize.isAccessibilitySize {
                                 Image(systemName: "chevron.up.chevron.down")
                                     .font(.caption2.weight(.semibold))
                                     .foregroundStyle(.white.opacity(0.45))
