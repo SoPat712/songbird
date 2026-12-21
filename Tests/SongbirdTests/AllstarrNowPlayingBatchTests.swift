@@ -65,6 +65,30 @@ struct AllstarrNowPlayingBatchTests {
         #expect(tracks.map(\.id) == ["autoplay", "unplayed"])
     }
 
+    @Test func autoplayLeavesOutASongItCannotReadAndKeepsTheRest() async throws {
+        let server = ServerTestSession { request in
+            let fixture =
+                try JSONSerialization.jsonObject(with: Data(trackBody(itemId: "seed", malformedLyrics: false).utf8))
+                as! [String: Any]
+            let views = fixture["views"] as! [String: Any]
+            var page = views["autoplay"] as! [String: Any]
+            let tracks = page["tracks"] as! [[String: Any]]
+            var broken = tracks[0]
+            broken["id"] = "trk-broken"
+            broken["aliases"] = ["broken"]
+            broken["artists"] = [["id": "artist-2", "name": NSNull()]]
+            var other = tracks[0]
+            other["id"] = "trk-other"
+            other["aliases"] = ["other"]
+            page["tracks"] = [tracks[0], broken, other]
+            return (try response(for: request, status: 200), try JSONSerialization.data(withJSONObject: page))
+        }
+        defer { withExtendedLifetime(server) {} }
+        let library = JellyfinLibrary(connection: nowPlayingConnection(server))
+        let tracks = try await library.freshAllstarrAutoplay(to: "seed", limit: 20, session: server.session)
+        #expect(tracks.map(\.id) == ["autoplay", "other"])
+    }
+
     @Test func autoplaySendsTheSameSeedsAndExclusionsWithEveryPage() async throws {
         let queries = Mutex<[[URLQueryItem]]>([])
         let server = ServerTestSession { request in

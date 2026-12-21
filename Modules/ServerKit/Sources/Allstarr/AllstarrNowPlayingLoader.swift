@@ -1,6 +1,7 @@
 import AllstarrAPI
 import Foundation
 import LyricsKit
+import OSLog
 import PlaybackEngine
 import SongbirdModels
 
@@ -276,6 +277,8 @@ extension AllstarrService {
     }
 }
 
+private let autoplayPageLogger = Logger(subsystem: "me.joshpatra.songbird", category: "autoplay")
+
 // Autoplay generations have their own resource and never share the reusable facts/lyrics batch.
 extension JellyfinLibrary {
     /// `seeds` and `exclude` go with every page of one cursor, as the server's order depends on them; the server allows
@@ -315,6 +318,11 @@ extension JellyfinLibrary {
                 throw AllstarrServiceError.response(status: response.statusCode, data: data)
             }
             let page = try decoder.decode(BatchAutoplay.self, from: data)
+            if let failure = page.failures.first {
+                autoplayPageLogger.notice(
+                    "autoplay page left out \(page.failures.count) of \(page.failures.count + page.tracks.count) songs: \(failure, privacy: .public)"
+                )
+            }
             tracks += page.tracks.compactMap { track in
                 guard !track.aliases.contains(itemId), seen.insert(track.id).inserted else { return nil }
                 return track.playable(connection: connection)
@@ -326,9 +334,57 @@ extension JellyfinLibrary {
     }
 }
 
+/// One song the client can't read is left out rather than losing the whole page: a page that failed to decode
+/// was taken for no answer, and Autoplay ran out while the server had sent two dozen songs.
 private struct BatchAutoplay: Decodable {
     let tracks: [BatchTrack]
+    let failures: [String]
     let next: String?
+
+    private enum CodingKeys: String, CodingKey { case tracks, next }
+
+    private struct Entry: Decodable {
+        let result: Result<BatchTrack, any Error>
+
+        init(from decoder: any Decoder) throws {
+            do {
+                result = .success(try BatchTrack(from: decoder))
+            } catch {
+                result = .failure(error)
+            }
+        }
+    }
+
+    init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        let entries = try container.decode([Entry].self, forKey: .tracks)
+        var tracks: [BatchTrack] = []
+        var failures: [String] = []
+        for entry in entries {
+            switch entry.result {
+            case .success(let track): tracks.append(track)
+            case .failure(let error): failures.append(Self.describe(error))
+            }
+        }
+        self.tracks = tracks
+        self.failures = failures
+        next = try container.decodeIfPresent(String.self, forKey: .next)
+    }
+
+    /// Where in the song the reading failed, without its values.
+    private static func describe(_ error: any Error) -> String {
+        guard let error = error as? DecodingError else { return String(describing: type(of: error)) }
+        func path(_ context: DecodingError.Context) -> String {
+            context.codingPath.map { $0.intValue.map(String.init) ?? $0.stringValue }.joined(separator: ".")
+        }
+        switch error {
+        case .keyNotFound(let key, let context): return "missing \(path(context)).\(key.stringValue)"
+        case .valueNotFound(_, let context): return "null at \(path(context))"
+        case .typeMismatch(let type, let context): return "not \(type) at \(path(context))"
+        case .dataCorrupted(let context): return "unreadable at \(path(context))"
+        @unknown default: return "unreadable"
+        }
+    }
 }
 
 private struct BatchTrackIdentity: Decodable {
