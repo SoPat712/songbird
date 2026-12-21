@@ -22,11 +22,19 @@ public struct ServiceLyricHit: Identifiable, Hashable, Sendable {
     public var trackIDs: Set<String>
     /// The song to play is still being looked for: this is the first of the search's two answers.
     public var isMatching: Bool
+    /// The cover the lyrics service found for the song, there from the first answer on, before a song to play is.
+    public var artworkURL: URL?
+
+    /// The cover the row shows: the service's own while it has one, so it doesn't change to the matched song's
+    /// address under the listener's eyes when the second answer comes.
+    public var cover: URL? { artworkURL ?? track?.artworkURL }
 
     public init(
         id: String, title: String, artist: String, text: String, highlights: [NSRange], provider: AllstarrProvider,
-        source: AllstarrProvider? = nil, track: PlayableTrack?, trackIDs: Set<String>, isMatching: Bool = false
+        source: AllstarrProvider? = nil, track: PlayableTrack?, trackIDs: Set<String>, isMatching: Bool = false,
+        artworkURL: URL? = nil
     ) {
+        self.artworkURL = artworkURL
         self.id = id
         self.title = title
         self.artist = artist
@@ -179,10 +187,22 @@ extension ServiceLyricSearch {
                 },
                 track: track?.playable(connection: connection),
                 trackIDs: track.map { Set([$0.id] + $0.aliases + [$0.libraryItemId].compactMap { $0 }) } ?? [],
-                isMatching: isMatching
+                isMatching: isMatching,
+                artworkURL: Self.cover(result.artwork?.url, connection: connection)
             )
         }
         unavailable = body.providers.filter { $0.state == "unavailable" }.map(\.name)
+    }
+
+    /// The service cover's address on this server, asked at the size a row and the card draw it.
+    static func cover(_ path: String?, connection: JellyfinConnection) -> URL? {
+        guard let url = connection.allstarrResourceURL(path),
+            var components = URLComponents(url: url, resolvingAgainstBaseURL: false)
+        else { return nil }
+        var items = components.queryItems ?? []
+        if !items.contains(where: { $0.name == "w" }) { items.append(URLQueryItem(name: "w", value: "300")) }
+        components.queryItems = items
+        return components.url
     }
 
     private struct Response: Decodable {
@@ -200,8 +220,13 @@ extension ServiceLyricSearch {
             let provider: BatchTrack.Provider
             let track: BatchTrack?
             let matchState: String?
+            let artwork: Artwork?
 
-            enum CodingKeys: String, CodingKey { case title, artist, line, highlights, provider, track, matchState }
+            struct Artwork: Decodable { let url: String? }
+
+            enum CodingKeys: String, CodingKey {
+                case title, artist, line, highlights, provider, track, matchState, artwork
+            }
 
             init(from decoder: Decoder) throws {
                 let container = try decoder.container(keyedBy: CodingKeys.self)
@@ -214,6 +239,7 @@ extension ServiceLyricSearch {
                 // title and artist, instead of losing every other hit with it.
                 track = try? container.decodeIfPresent(BatchTrack.self, forKey: .track)
                 matchState = try? container.decodeIfPresent(String.self, forKey: .matchState)
+                artwork = try? container.decodeIfPresent(Artwork.self, forKey: .artwork)
             }
         }
 

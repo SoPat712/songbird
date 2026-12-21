@@ -109,6 +109,24 @@ struct ServiceLyricSearchTests {
         #expect(!search.settled.hasPending && search.settled.hits.count == 3)
     }
 
+    @Test func eachSongCarriesTheServicesCoverFromTheFirstAnswer() throws {
+        let body = #"""
+            {"resolved":false,"results":[
+              {"title":"Walk","artist":"Griff","line":{"text":"walk"},"highlights":[],"matchState":"pending",
+               "provider":{"id":"neteaselyrics","name":"NetEase","iconUrl":null,"glyphUrl":null},"track":null,
+               "artwork":{"url":"/allstarr/v1/search/lyrics/services/art/abc123"}},
+              {"title":"Higher Than This","artist":"Vallis Alps","line":{"text":"walk"},"highlights":[],
+               "matchState":"pending","provider":{"id":"neteaselyrics","name":"NetEase","iconUrl":null,"glyphUrl":null},
+               "track":null,"artwork":null}
+            ],"providers":[]}
+            """#
+        let search = try ServiceLyricSearch(response: Data(body.utf8), connection: Self.connection())
+        #expect(
+            search.hits.first?.cover?.absoluteString
+                == "https://music.test/music/allstarr/v1/search/lyrics/services/art/abc123?w=300")
+        #expect(search.hits.last?.cover == nil)
+    }
+
     @Test func aServiceThatFoundTheSameSongTwiceGivesTwoRowsWithTheirOwnIds() throws {
         let twice = #"""
             {"query": "walk", "results": [

@@ -202,12 +202,12 @@ struct LyricSearchResults: View {
             if let lookup = LyricSearchLine.lookupHit(for: hit) {
                 LyricSearchBestMatch(
                     hit: hitWithStart(lookup),
-                    artworkURL: hit.track?.artworkURL,
+                    artworkURL: hit.cover,
                     isPreparingPlayback: services.playingID == hit.id
                         || (preparingServiceID ?? awaitedServiceID) == hit.id,
                     play: { playServiceHit(hit, fromLine: $0) }
                 )
-                .songSwipes(lookup.libraryTrack(artworkURL: hit.track?.artworkURL))
+                .songSwipes(lookup.libraryTrack(artworkURL: hit.track?.artworkURL ?? hit.artworkURL))
                 .padding(.horizontal, 16)
                 .padding(.top, 6)
                 .padding(.bottom, 4)

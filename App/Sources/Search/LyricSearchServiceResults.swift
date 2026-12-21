@@ -159,7 +159,7 @@ struct ServiceLyricRow: View {
 
     private var rowLabel: some View {
         HStack(spacing: 12) {
-            ArtworkImage(url: hit.track?.artworkURL, cornerRadius: SongbirdRadius.coverRow)
+            ArtworkImage(url: hit.cover, cornerRadius: SongbirdRadius.coverRow)
                 .frame(width: 44, height: 44)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
