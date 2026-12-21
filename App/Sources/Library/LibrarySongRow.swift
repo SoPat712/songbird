@@ -93,27 +93,21 @@ struct LibrarySongRow: View {
     var marksOwnSongs = true
 
     var body: some View {
-        HStack(spacing: 0) {
-            Group {
-                if showsContextMenu {
-                    button.songContextMenu(song, swipes: [])
-                } else {
-                    button
-                }
-            }
+        Group {
             if showsContextMenu {
-                SongRowMoreButton(song: song)
+                button.songRowMenus(song, gutter: 18)
             } else {
-                Image(systemName: "ellipsis")
-                    .font(.body.weight(.semibold))
-                    .foregroundStyle(.secondary)
-                    .frame(width: 44, height: 44)
-                    .accessibilityHidden(true)
+                HStack(spacing: 0) {
+                    button
+                    Image(systemName: "ellipsis")
+                        .font(.body.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                        .frame(width: 44, height: 44)
+                        .accessibilityHidden(true)
+                }
+                .modifier(LovedSongMark(song: song, gutterWidth: 18))
             }
         }
-        // The star first, so it slides with the row, inside the swiped row's card.
-        .modifier(LovedSongMark(song: song, gutterWidth: 18))
-        .songSwipes(song, isEnabled: showsContextMenu, gutter: 18)
         .overlay(alignment: .bottom) {
             if isLibraryList {
                 Rectangle()

@@ -7,17 +7,24 @@ import SwiftUI
 // subtitle with the duration · source icon · •••.
 
 /// The ••• that ends every song row: the song's menu, the same one a long press opens.
-struct SongRowMoreButton: View {
-    let song: LibraryTrack
-    /// For rows whose song doesn't know whether it's a favorite (On this iPhone), the menu asks the server.
-    var loadsFavorite = false
-
+/// The "…" a song row opens its actions from.
+struct SongRowMoreLabel: View {
     var body: some View {
         Image(systemName: "ellipsis")
             .font(.body.weight(.semibold))
             .foregroundStyle(.secondary)
             .frame(width: 44, height: 44)
             .contentShape(.rect)
+    }
+}
+
+struct SongRowMoreButton: View {
+    let song: LibraryTrack
+    /// For rows whose song doesn't know whether it's a favorite (On this iPhone), the menu asks the server.
+    var loadsFavorite = false
+
+    var body: some View {
+        SongRowMoreLabel()
             .songMenu(song, loadsFavorite: loadsFavorite)
             .accessibilityLabel("More")
             .accessibilityHint("Song actions")

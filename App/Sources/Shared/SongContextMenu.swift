@@ -43,6 +43,16 @@ extension View {
         }
     }
 
+    /// A whole library row from one menu: the long-press menu on the row's button (`self`), the "…" menu beside it,
+    /// the favorite star in the `gutter` and the swipes on the whole row. Rows used to put three of these menus on
+    /// each row (long press, "…", swipes), each with its own copy of the menu's state, alerts and sheet; building
+    /// three copies for every row that came into view made scrolling a long list stutter.
+    func songRowMenus(_ song: LibraryTrack, gutter: CGFloat) -> some View {
+        modifier(
+            SongContextMenuModifier(
+                song: song, showsDownloadStatus: true, loadsFavorite: false, swipeGutter: gutter, isWholeRow: true))
+    }
+
     /// Opens the song's actions from a persistent menu label, sharing the long-press behavior. `loadsFavorite` asks
     /// the server whether the song is a favorite when the row's song doesn't say (as the long-press menu does).
     func songMenu(_ song: LibraryTrack, loadsFavorite: Bool = false) -> some View {
@@ -63,6 +73,8 @@ private struct SongContextMenuModifier: ViewModifier {
     var swipesOnly = false
     /// The margin the row's star stands in, which the swiped row's card reaches over.
     var swipeGutter: CGFloat = 0
+    /// The whole row: long-press menu, "…" menu, star and swipes from this one modifier. See `songRowMenus`.
+    var isWholeRow = false
     // Optional: previews give song rows accounts and a router but no player.
     @Environment(PlayerController.self) private var player: PlayerController?
     @Environment(BrowseRouter.self) private var router: BrowseRouter?
@@ -245,6 +257,43 @@ private struct SongContextMenuModifier: ViewModifier {
                     leading: swipeButtons(.leading), trailing: swipeButtons(.trailing),
                     isEnabled: selection?.isSelecting != true, leadingReach: swipeGutter
                 ) { loadFavorite() }
+        } else if isWholeRow {
+            HStack(spacing: 0) {
+                if let selection, selection.isSelecting {
+                    SelectableSongRow(content: content, song: currentSong, selection: selection)
+                } else {
+                    content
+                        .modifier(
+                            SongDownloadStatus(
+                                title: song.track.title, isDownloaded: isDownloaded && showsDownloadStatus,
+                                isUnavailable: isUnavailable)
+                        )
+                        .modifier(SongRowFactsAccessibility(song: song))
+                        .contextMenu {
+                            menuItems()
+                        } preview: {
+                            SongMenuPreview(song: currentSong)
+                                .onAppear { loadFavorite() }
+                        }
+                        .accessibilityActions {
+                            menuItems(accessibilityOnly: true)
+                        }
+                }
+                Menu {
+                    menuItems()
+                } label: {
+                    SongRowMoreLabel()
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("More")
+                .accessibilityHint("Song actions")
+            }
+            // The star first, so it slides with the row, inside the swiped row's card.
+            .modifier(LovedSongMark(song: song, gutterWidth: swipeGutter))
+            .songRowSwipe(
+                leading: swipeButtons(.leading), trailing: swipeButtons(.trailing),
+                isEnabled: selection?.isSelecting != true, leadingReach: swipeGutter
+            ) { loadFavorite() }
         } else if let selection, selection.isSelecting {
             SelectableSongRow(content: content, song: currentSong, selection: selection)
         } else {
