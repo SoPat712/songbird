@@ -1229,11 +1229,14 @@ private struct NowPlayingScrubber: View {
         }
     }
 
+    /// Also true for a streamed song with a known service and no serving route yet, which the source line names
+    /// as a stand-in (`SongPlaybackSourceLine`), so the center isn't left empty.
     private var showsSource: Bool {
         guard let track, let factsStore else { return false }
-        return factsStore.source(
+        let source = factsStore.source(
             for: factsStore.facts(for: track.id), playback: factsStore.playback(for: track.id), itemId: track.id
-        ).showsPlaybackSource
+        )
+        return source.showsPlaybackSource || (source.isExternal && source.provider != nil)
     }
 
     private var qualityText: String? { quality(spoken: false) }

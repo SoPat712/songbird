@@ -28,10 +28,16 @@ struct SongPlaybackSourceLine: View {
     private var playback: PlaybackFacts? { factsStore?.playback(for: track.id) }
     private var source: ItemFactsSource? { factsStore?.source(for: facts, playback: playback, itemId: track.id) }
 
-    /// The current song's pill once its quality is known.
+    /// The current song's pill once its quality is known. A streamed song whose serving route the server hasn't
+    /// reported names its catalog service as a stand-in: the route can take seconds, or never come for a song the
+    /// stream cache had already fetched, and the label sat empty for the whole song.
     private var current: Pill? {
-        guard let source, source.showsPlaybackSource, playback?.delivered != nil || quality != nil else { return nil }
-        return Pill(trackID: track.id, source: source, text: metadata(source), isFinal: playback?.delivered != nil)
+        guard let source else { return nil }
+        if source.showsPlaybackSource, playback?.delivered != nil || quality != nil {
+            return Pill(trackID: track.id, source: source, text: metadata(source), isFinal: playback?.delivered != nil)
+        }
+        guard source.isExternal, playback == nil, let provider = source.provider else { return nil }
+        return Pill(trackID: track.id, source: source, text: provider.name, isFinal: false)
     }
 
     var body: some View {
