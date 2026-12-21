@@ -200,6 +200,25 @@ struct DownloadsTests {
         await manager.removeAll()
     }
 
+    /// An album or playlist from a list's menu fetches its songs after the menu has closed, so a failure is kept for
+    /// the main screen to tell, named, and nothing is queued.
+    @MainActor
+    @Test func aListDownloadWhoseSongsCantBeFetchedIsKeptForTheMainScreen() async throws {
+        let fixture = try DownloadFixture()
+        defer { fixture.cleanUp() }
+        let manager = DownloadManager(
+            directory: fixture.directory, database: { fixture.database }, transport: fixture.transport,
+            observesNetwork: false
+        )
+        // music.example.test never resolves, so the album's songs can't be fetched.
+        await manager.activate(accountId: fixture.accountId, connection: fixture.connection)
+        await manager.download(
+            album: AlbumSummary(id: "album-1", title: "Brat", artist: "Charli XCX", year: 2024, artworkURL: nil))
+        #expect(manager.collectionFailure?.title == "Brat")
+        #expect(manager.collectionFailure?.kind == .album)
+        #expect(manager.collections.isEmpty)
+    }
+
     @MainActor
     @Test func offlineStateNotifiesOnlyWhenItFlips() async throws {
         let fixture = try DownloadFixture()

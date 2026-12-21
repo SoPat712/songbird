@@ -38,6 +38,9 @@ public final class DownloadManager {
     @ObservationIgnored private var hasNetworkReport = false
     /// A short explanation of the most recent download failure.
     public private(set) var lastError: String?
+    /// An album or playlist whose songs couldn't be fetched to download them. Its menu has closed by then, so the
+    /// app says so from the main screen; rows read `lastError` instead.
+    public private(set) var collectionFailure: DownloadCollectionFailure?
 
     private var downloadedIds: Set<String> = []
     private var itemStates: [String: DownloadItemState] = [:]
@@ -298,7 +301,11 @@ public final class DownloadManager {
             let detail = try await connection.musicLibrary.album(id: album.id)
             guard self.accountId == accountId else { return }
             await download(album: detail, quality: quality)
-        } catch { lastError = "This album couldn't be downloaded. Please try again." }
+        } catch {
+            guard self.accountId == accountId, !(error is CancellationError) else { return }
+            lastError = "This album couldn't be downloaded. Please try again."
+            collectionFailure = DownloadCollectionFailure(title: album.title, kind: .album)
+        }
     }
 
     /// Downloads a playlist and keeps new songs in it downloaded on subsequent refreshes. With `quality`, this
@@ -322,7 +329,11 @@ public final class DownloadManager {
             let detail = try await connection.musicLibrary.playlist(id: playlist.id)
             guard self.accountId == accountId else { return }
             await download(playlist: detail, quality: quality)
-        } catch { lastError = "This playlist couldn't be downloaded. Please try again." }
+        } catch {
+            guard self.accountId == accountId, !(error is CancellationError) else { return }
+            lastError = "This playlist couldn't be downloaded. Please try again."
+            collectionFailure = DownloadCollectionFailure(title: playlist.name, kind: .playlist)
+        }
     }
 
     /// Queues a newly saved song when automatic downloads are enabled for its account.
@@ -607,4 +618,12 @@ private final class DownloadItemState {
     var state: DownloadState
 
     init(state: DownloadState) { self.state = state }
+}
+
+/// An album or playlist download that never started because its songs couldn't be fetched.
+public struct DownloadCollectionFailure: Equatable, Identifiable, Sendable {
+    public enum Kind: Sendable { case album, playlist }
+    public let id = UUID()
+    public let title: String
+    public let kind: Kind
 }

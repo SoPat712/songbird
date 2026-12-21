@@ -213,6 +213,7 @@ struct MainView: View {
             } message: {
                 Text(playbackError ?? "")
             }
+            .modifier(DownloadFailureAlert())
             .fullScreenCover(isPresented: $showsNowPlaying) { nowPlayingCover }
             .environment(\.usesTabletLayout, usesTabletLayout)
             .environment(\.isPadDevice, isPadDevice)
@@ -1034,5 +1035,28 @@ private struct LibraryCopySwap: View {
             // Mounted here: the main view's own chain of modifiers is as long as the compiler will type-check.
             .background { CoverRefresh(player: player) }
             .onChange(of: SearchHandoff.shared.asks) { showSearch() }
+    }
+}
+
+/// An album or playlist downloaded from a list's menu: its songs are fetched after the menu has closed, so a failure
+/// is told from here.
+private struct DownloadFailureAlert: ViewModifier {
+    @State private var failure: DownloadCollectionFailure?
+
+    func body(content: Content) -> some View {
+        content
+            .onChange(of: DownloadManager.shared.collectionFailure) { _, new in
+                if let new { failure = new }
+            }
+            .alert(
+                failure?.kind == .playlist
+                    ? String(localized: "Couldn't download playlist") : String(localized: "Couldn't download album"),
+                isPresented: Binding(get: { failure != nil }, set: { if !$0 { failure = nil } }),
+                presenting: failure
+            ) { _ in
+                Button("OK", role: .cancel) { failure = nil }
+            } message: { failure in
+                Text("Songbird couldn't get the songs in \(failure.title) from your server. Try again in a moment.")
+            }
     }
 }
