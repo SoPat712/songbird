@@ -297,6 +297,7 @@ struct AlbumContent: View {
     @Environment(\.locale) private var locale
     @Environment(\.usesTabletLayout) private var usesTabletLayout
     @Environment(\.readingContentWidth) private var readingContentWidth
+    @Environment(\.isPhoneLandscape) private var isPhoneLandscape
     @State private var palette: ArtworkPalette?
     /// The cover's colors, from the shared cache when the cover was sampled before (Now Playing, an earlier
     /// visit), so the header opens in them rather than fading in from grey once the page's own load ends.
@@ -374,6 +375,7 @@ struct AlbumContent: View {
             }
             .padding(.bottom, 20)
         }
+        .scrollClipDisabled(isPhoneLandscape)
         .background(Color(.systemBackground))
         .navigationTitle(MediaTitleFormatting.album(album.title))
         .hiddenNavigationTitle()
@@ -632,7 +634,8 @@ private struct AlbumHeader: View {
                 }
                 .foregroundStyle(primaryText)
             }
-            .background(alignment: .bottom) { background.padding(.top, -1000) }
+            // Out to the screen's edges too: beside the notch the page's own color showed as a bar on each side.
+            .background(alignment: .bottom) { background.padding(.top, -1000).padding(.horizontal, -1000) }
         } else {
             portraitHeader
         }
