@@ -102,6 +102,25 @@ struct AllstarrSearchTests {
         #expect(snapshot.sources["playlist-lib-playlist"]?.id == "jellyfin")
     }
 
+    /// A service album's artist often has no id there: the name still shows under the album.
+    @Test func aServiceAlbumsArtistWithoutAnIdStillNamesTheAlbum() throws {
+        let line = #"""
+            {"revision":1,"done":true,"providers":["deezer"],"late":[],"top":null,
+             "items":[
+               {"id":"alb_bunny","kind":"album","score":0.8,"source":"deezer","sourceName":"Deezer",
+                "album":{"id":"alb_bunny","title":"Bunny","artists":[{"id":null,"name":"Willie J Healey"}],"year":2023,
+                         "isExternal":true,"artwork":null,"aliases":["ext-deezer-album-1"]}}
+             ],
+             "sections":{"songs":[],"albums":[],"artists":[],"playlists":[]}}
+            """#
+        let snapshot = try AllstarrSearch.snapshot(from: Data(line.utf8), connection: connection, library: library)
+        guard case .album(let album)? = snapshot.items.first else {
+            Issue.record("no album")
+            return
+        }
+        #expect(album.title == "Bunny" && album.artist == "Willie J Healey")
+    }
+
     /// The request names every kind the stream returns.
     @Test func theRequestAsksForEveryKind() throws {
         let request = try AllstarrSearch.request(term: "charli xcx", limit: 40, connection: connection)
