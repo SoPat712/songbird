@@ -88,6 +88,9 @@ struct PlayerPlaybackRetryTests {
         try await fixture.audio.prepareForRendering()
         #expect(streams.starts.count == 10)
         #expect(fixture.controller.playbackFailure?.message == "Couldn't play First. Skipped to the next song.")
+        // Said by the notice pill, which shows over a search field and Now Playing, where an alert can't.
+        #expect(fixture.controller.playbackFailure?.skipped == true)
+        #expect(fixture.controller.playbackNotice?.kind == .skipped(title: "First"))
         #expect(!fixture.controller.isWaitingForConnection)
     }
 

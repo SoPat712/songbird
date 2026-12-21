@@ -173,14 +173,17 @@ struct MainView: View {
                 }
             }
             .onChange(of: player.lastError) {
-                guard !showsNowPlaying, let error = player.lastError else { return }
+                // A skip is told by the notice pill; the alert is for playback that stopped.
+                guard !showsNowPlaying, let error = player.lastError,
+                    !(player.playbackFailure?.skipped == true && player.playbackFailure?.message == error)
+                else { return }
                 playbackError = error
             }
             .onChange(of: showsForYou) {
                 if !showsForYou, selectedDestination == .tab(.forYou) { selectedDestination = .tab(.home) }
             }
             .onChange(of: player.playbackFailure) {
-                guard !showsNowPlaying, let failure = player.playbackFailure else { return }
+                guard !showsNowPlaying, let failure = player.playbackFailure, !failure.skipped else { return }
                 playbackError = failure.message
             }
             .tabBarMinimizeBehavior(player.currentTrack == nil ? .never : .onScrollDown)

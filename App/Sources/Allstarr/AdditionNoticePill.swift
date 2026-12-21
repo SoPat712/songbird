@@ -112,6 +112,11 @@ struct AdditionNoticeOverlay: ViewModifier {
                 kind: .note(symbol: "wifi.exclamationmark"), title: String(localized: "Weak connection"),
                 detail: String(localized: "Playing at lower quality for now")
             )
+        case .skipped(let title):
+            AdditionNotice(
+                kind: .note(symbol: "forward.end"), title: String(localized: "Couldn't play \(title)"),
+                detail: String(localized: "Skipped to the next song")
+            )
         }
     }
 

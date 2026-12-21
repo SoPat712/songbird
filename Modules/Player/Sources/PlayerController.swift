@@ -134,6 +134,9 @@ public final class PlayerController {
         public let id: UUID
         /// The failed song and whether playback skipped or stopped.
         public let message: String
+        /// Playback went on with the next song. That is said by a notice (`PlaybackNotice.skipped`), not an alert:
+        /// an alert can't show over an active search field or Now Playing, and a skip said nothing at all there.
+        public var skipped = false
     }
 
     /// Something the player did by itself, with an identity of its own so the same thing twice is told twice.
@@ -143,6 +146,8 @@ public final class PlayerController {
             case playingOnFromThePhone
             /// The line couldn't carry a song at the chosen quality, so songs are asked small for a while.
             case smallerOnAWeakLine
+            /// A song couldn't be played and the next one plays instead; the title is the song that failed.
+            case skipped(title: String)
         }
 
         public let id: UUID
@@ -1401,13 +1406,13 @@ public final class PlayerController {
         let message = "Couldn't play \(failedSongs). Skipped to the next song."
         if preloadedNext?.id == next.id, queue.repeatMode != .one {
             // The engine cuts to its preload after onError; its advance callback moves the queue once.
-            publishPlaybackFailure(message)
+            publishPlaybackFailure(message, skipped: failedSongs)
         } else {
             queue.advance(userInitiated: true)
             // Replacing the failed song prevents a second advance when onError returns.
             loadCurrent(at: 0)
             sleepTimerDidAdvance(from: entry.id)
-            publishPlaybackFailure(message)
+            publishPlaybackFailure(message, skipped: failedSongs)
         }
     }
 
@@ -1609,9 +1614,10 @@ public final class PlayerController {
         if serverWaitDetail != nil { serverWaitDetail = nil }
     }
 
-    private func publishPlaybackFailure(_ message: String) {
+    private func publishPlaybackFailure(_ message: String, skipped title: String? = nil) {
         lastError = message
-        playbackFailure = PlaybackFailure(id: UUID(), message: message)
+        playbackFailure = PlaybackFailure(id: UUID(), message: message, skipped: title != nil)
+        if let title { playbackNotice = PlaybackNotice(kind: .skipped(title: title)) }
     }
 
     private func resetPlaybackFailures() {
