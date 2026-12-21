@@ -124,7 +124,8 @@ struct SongSwipeSettingsView: View {
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Reset Swipe Actions")
-            .accessibilityHint("Puts back Add to Queue on one side, Add to Library and Download on the other.")
+            .accessibilityHint(
+                "Puts back Play Last and Play Next on one side, Add to Library and Download on the other.")
         }
     }
 
@@ -256,7 +257,7 @@ private struct SongSwipeActionRow: View {
             Image(systemName: symbol)
                 .font(.system(size: 15, weight: .semibold))
                 .foregroundStyle(.white.opacity(isEnabled ? 0.6 : 0.2))
-                .frame(width: 40, height: 44)
+                .frame(width: 44, height: 44)
                 .contentShape(.rect)
         }
         .buttonStyle(.plain)
@@ -265,7 +266,6 @@ private struct SongSwipeActionRow: View {
     }
 }
 
-/// An action's pill in small, in the colors the row will show.
 /// The action's pill as a song row draws it: the side's first in the accent, the others quiet.
 private struct SongSwipeActionGlyph: View {
     let action: SongSwipeAction

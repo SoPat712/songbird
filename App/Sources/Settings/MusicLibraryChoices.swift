@@ -19,15 +19,13 @@ enum MusicLibraryChoices {
     static func footnote(_ libraries: [MusicLibrary], serverKeeps: Bool = false) -> String {
         let lists: String
         if libraries.isEmpty {
-            lists = String(
-                localized: "Home, Library, Search and Shuffle show every music library. Playlists keep every song.")
+            lists = String(localized: "Shows every music library.")
         } else {
             let names = libraries.map(\.name).formatted(.list(type: .and))
-            lists = String(
-                localized: "Home, Library, Search and Shuffle show only \(names). Playlists keep every song.")
+            lists = String(localized: "Shows only \(names). Playlists keep every song.")
         }
         guard serverKeeps else { return lists }
-        return lists + " " + String(localized: "Autoplay and Made for You use the same choice, in every app.")
+        return lists + " " + String(localized: "Autoplay and Made for you follow this too, in every app.")
     }
 
     /// The server's music libraries, keeping chosen ones the list couldn't load.

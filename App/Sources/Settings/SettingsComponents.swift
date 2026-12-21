@@ -93,17 +93,20 @@ struct SettingsCard<Content: View>: View {
 }
 
 struct SettingsSection<Content: View>: View {
-    let title: String
+    /// Nil on a page that holds one group, whose own title already names it.
+    var title: String? = nil
     var footer: String? = nil
     @ViewBuilder var content: Content
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(title)
-                .font(.subheadline.bold())
-                .foregroundStyle(.white)
-                .padding(.leading, 16)
-                .accessibilityAddTraits(.isHeader)
+            if let title {
+                Text(title)
+                    .font(.subheadline.bold())
+                    .foregroundStyle(.white)
+                    .padding(.leading, 16)
+                    .accessibilityAddTraits(.isHeader)
+            }
             SettingsCard { content }
             if let footer {
                 Text(footer)
@@ -217,15 +220,15 @@ struct SettingsValueRow: View {
     }
 }
 
-/// A row that removes something: its words in red at the
-/// row's left, and always a question before it acts. It stands in a card with other rows, or in a `SettingsCard`
-/// of its own.
 extension SongbirdColor {
     /// The words of a row that removes something, on a card tinted by the song. The system's red is dark enough to
     /// sink into the middle-bright tints; this lighter one keeps about twice its contrast there.
     static let destructiveOnTint = Color(red: 1, green: 0.71, blue: 0.67)
 }
 
+/// A row that removes something: its words in red at the
+/// row's left, and always a question before it acts. It stands in a card with other rows, or in a `SettingsCard`
+/// of its own.
 struct SettingsDestructiveRow: View {
     let title: String
     /// What it frees or removes, at the row's end.

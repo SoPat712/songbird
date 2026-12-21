@@ -23,7 +23,7 @@ enum PlaybackSettingsPage: Hashable, Sendable {
         switch self {
         case .quality: String(localized: "Streaming quality")
         case .loudness: String(localized: "Loudness")
-        case .betweenSongs: String(localized: "Between songs")
+        case .betweenSongs: String(localized: "Crossfade")
         case .miniPlayer: String(localized: "Mini player")
         case .testTuning: String(localized: "Test tuning")
         }
@@ -150,9 +150,7 @@ private struct PlaybackSettingsContent: View {
                 BrowseContentTitle(title: page.title)
                 if page == .quality {
                     SettingsSection(
-                        title: String(localized: "Streaming quality"),
-                        footer: String(
-                            localized: "Lower settings ask your server to make a smaller copy while you listen.")
+                        footer: String(localized: "Lower settings use less data.")
                     ) {
                         qualityMenu(String(localized: "On Wi-Fi"), selection: $quality.onWiFi)
                         SettingsDivider()
@@ -163,7 +161,7 @@ private struct PlaybackSettingsContent: View {
                             title: String(localized: "Play original files"),
                             footer: String(
                                 localized:
-                                    "For songs allstarr streams from a service: play the service's own file (like FLAC) instead of a converted copy."
+                                    "Plays the streaming service's own file instead of a smaller copy."
                             )
                         ) {
                             SettingsSegmentedPicker(
@@ -178,7 +176,7 @@ private struct PlaybackSettingsContent: View {
                     }
                 }
                 if page == .betweenSongs {
-                    SettingsSection(title: String(localized: "Between songs")) {
+                    SettingsSection {
                         SettingsValueRow(
                             title: String(localized: "Gapless playback"), value: String(localized: "Always on"))
                         SettingsDivider()
@@ -215,7 +213,7 @@ private struct PlaybackSettingsContent: View {
                     .animation(reduceMotion ? nil : SongbirdMotion.quick, value: crossfadeIsOn)
                 }
                 if page == .loudness {
-                    SettingsSection(title: String(localized: "Loudness")) {
+                    SettingsSection {
                         Toggle(isOn: $normalizationIsOn) {
                             SettingsRowText(text: String(localized: "Volume normalization"))
                         }
@@ -235,11 +233,10 @@ private struct PlaybackSettingsContent: View {
                 }
                 if page == .miniPlayer {
                     SettingsSection(
-                        title: String(localized: "Mini player"),
                         footer: supportsLyrics && miniPlayerRows.needsLyrics
                             ? String(
                                 localized:
-                                    "When there's no timed lyric line to show, the rows show the song title and artist."
+                                    "Without timed lyrics, the rows show title and artist."
                             )
                             : nil
                     ) {
@@ -418,8 +415,6 @@ private struct QualityMenuLabel: View {
 }
 
 #if DEBUG
-/// Test builds only: lets the Now Playing colors follow the beat from audio measured before it plays, to compare by
-/// ear with the standard way (measured after it has played), and sets how early a hit shows.
 /// Test builds only: how near a section label the queue must be going to stop for the label to take it
 /// (`QueueSnap`), to find by feel.
 private struct QueueSnapTuning: View {
@@ -449,6 +444,8 @@ private struct QueueSnapTuning: View {
     }
 }
 
+/// Test builds only: lets the Now Playing colors follow the beat from audio measured before it plays, to compare by
+/// ear with the standard way (measured after it has played), and sets how early a hit shows.
 private struct BeatTimingTuning: View {
     @AppStorage(NowPlayingBeatLevels.aheadKey) private var measuresAhead = false
     @AppStorage(NowPlayingBeatLevels.leadKey) private var lead = NowPlayingBeatLevels.standardLead

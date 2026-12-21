@@ -186,7 +186,6 @@ private struct KaraokeModelSettingsContent: View {
     }
 
     /// The model, what state it is in, and the one thing to do about it at the row's end, as an App Store row has it.
-    /// It was a loose "Download" in purple text under the description, which looked bad.
     private var modelRow: some View {
         let layout =
             dynamicTypeSize.isAccessibilitySize

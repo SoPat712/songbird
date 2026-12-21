@@ -41,7 +41,7 @@ struct MusicLibrarySettingsView: View {
                 do {
                     try await accounts.chooseMusicLibraries(choice, for: accountId)
                 } catch {
-                    // The page goes back to the saved choice; without a word it looked like the tap didn't register.
+                    // The page goes back to the saved choice; done silently, that looks as if the tap didn't register.
                     if draft == saving { saveFailed = true }
                 }
                 if draft == saving { draft = nil }
@@ -104,6 +104,12 @@ private struct MusicLibrarySettingsContent: View {
                             if index > 0 { SettingsDivider() }
                             hiddenRow(playlist)
                         }
+                    }
+                    .transition(.opacity)
+                } else if libraries.count <= 1, selection.isEmpty {
+                    // Unhiding the last playlist would leave the page blank.
+                    SettingsCard {
+                        SettingsValueRow(title: String(localized: "No hidden playlists"), value: "")
                     }
                     .transition(.opacity)
                 }

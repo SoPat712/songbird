@@ -126,7 +126,7 @@ private struct StorageSettingsContent: View {
                     title: String(localized: "Limits"),
                     footer: String(
                         localized:
-                            "Songbird keeps songs you've played so they start without the network. The ones played longest ago go first."
+                            "Songs you've played stay here so they start faster. The oldest go first."
                     )
                 ) {
                     limitMenu(
@@ -145,14 +145,8 @@ private struct StorageSettingsContent: View {
                         question: StorageSettingsFormatting.clearTitle(usage.cacheBytes),
                         // Offline, the songs kept from listening are the only ones besides downloads that play.
                         message: isOffline
-                            ? String(
-                                localized:
-                                    "Downloads stay on this \(ThisDevice.name). You're offline, so the songs kept from listening won't play again until you're back online."
-                            )
-                            : String(
-                                localized:
-                                    "Downloads stay on this \(ThisDevice.name), with their covers and lyrics and the pages saved for offline."
-                            ),
+                            ? String(localized: "Downloads stay. Other songs won't play until you're back online.")
+                            : String(localized: "Your downloads stay."),
                         isDisabled: usage.cacheBytes == 0, action: clearCache
                     )
                 }

@@ -48,7 +48,7 @@ struct ScrobblingView: View {
         ) {
             Button("OK", role: .cancel) { errorMessage = nil }
         } message: {
-            Text(errorMessage ?? String(localized: "Please try again."))
+            Text(errorMessage ?? String(localized: "Try again."))
         }
     }
 
