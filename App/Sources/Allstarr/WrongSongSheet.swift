@@ -117,15 +117,13 @@ struct WrongSongSheet: View {
                 await load()
                 guard !Task.isCancelled else { return }
                 feedback = AllstarrFeedback(
-                    title: String(localized: "Match changed"),
-                    message: String(
-                        localized:
-                            "The match changed while you were choosing. Review the refreshed versions and try again."))
+                    title: String(localized: "The versions changed"),
+                    message: String(localized: "Pick again from the new list."))
             } catch {
                 guard !Task.isCancelled, allstarrRequestIsCurrent(source, accounts: accounts) else { return }
                 feedback = AllstarrFeedback(
-                    title: String(localized: "Couldn't update match"),
-                    message: String(localized: "Your choice wasn't saved. Please try again."))
+                    title: String(localized: "Couldn't change the song"),
+                    message: String(localized: "Your choice wasn't saved. Try again."))
             }
         }
     }
@@ -211,7 +209,7 @@ private struct WrongSongContent: View {
                                 .accessibilityLabel("Try loading song versions again")
                         }
                     } else if review == nil {
-                        Text("Nothing to rematch. This song plays from your own library.")
+                        Text("This song is from your library, so there's nothing to change.")
                             .font(.subheadline)
                             .foregroundStyle(palette.primaryText.opacity(0.65))
                             .fixedSize(horizontal: false, vertical: true)
@@ -275,7 +273,7 @@ private struct WrongSongContent: View {
                 // Not disabled while saving: the dimmed button read as a hang. A second tap is ignored instead.
                 .allowsHitTesting(!isSaving)
                 .accessibilityLabel(
-                    savedAction == .use ? String(localized: "Match saved") : String(localized: "Use This Version"))
+                    savedAction == .use ? String(localized: "Version saved") : String(localized: "Use This Version"))
             }
             if review?.authority.lowercased() == "personal" {
                 Button(action: clear) {

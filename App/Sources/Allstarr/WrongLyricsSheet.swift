@@ -366,7 +366,7 @@ struct WrongLyricsSheet: View {
                 await factsStore?.refresh([song.id])
                 feedback = AllstarrFeedback(
                     title: String(localized: "Couldn't update lyrics"),
-                    message: String(localized: "Your choice wasn't saved, so the lyrics went back. Please try again.")
+                    message: String(localized: "Your choice wasn't saved. Try again.")
                 )
             }
         }
@@ -516,7 +516,7 @@ struct WrongLyricsContent: View {
     private var playbackHeader: some View {
         VStack(spacing: 0) {
             Text(
-                "Swipe to compare. Each version plays along with the song, so you can hear which one fits. Only for you."
+                "Swipe to compare while the song plays. Your choice only affects you."
             )
             .font(.subheadline)
             .foregroundStyle(palette.primaryText.opacity(0.65))
@@ -648,7 +648,7 @@ struct WrongLyricsContent: View {
             .transition(.opacity)
         } else if hasLoadError {
             ContentUnavailableView {
-                Label("Couldn't load lyrics versions", systemImage: "text.bubble")
+                Label("Couldn't load lyrics versions", systemImage: "quote.bubble")
             } actions: {
                 Button("Try Again", action: retry)
                     .frame(minWidth: 44, minHeight: 44)
@@ -656,8 +656,7 @@ struct WrongLyricsContent: View {
             }
         } else if versions.isEmpty {
             ContentUnavailableView(
-                "No lyrics versions", systemImage: "text.bubble",
-                description: Text("No stored lyrics are available for this song."))
+                "No lyrics for this song", systemImage: "quote.bubble")
         } else {
             ScrollView(.horizontal) {
                 LazyHStack(alignment: .top, spacing: 10) {
