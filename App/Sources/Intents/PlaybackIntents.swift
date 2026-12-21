@@ -90,7 +90,7 @@ final class SongbirdIntentRuntime {
 }
 
 enum PlaybackIntentError: LocalizedError {
-    case unavailable, signedOut, offline, empty, changedAccount, missingPlaylist
+    case unavailable, signedOut, offline, empty, changedAccount, missingPlaylist, nothingPlaying, favoriteRefused
 
     var errorDescription: String? {
         switch self {
@@ -100,6 +100,8 @@ enum PlaybackIntentError: LocalizedError {
         case .empty: String(localized: "There are no songs to play.")
         case .changedAccount: String(localized: "The account changed. Please try again.")
         case .missingPlaylist: String(localized: "This playlist belongs to another account or is no longer available.")
+        case .nothingPlaying: String(localized: "Nothing is playing in Songbird.")
+        case .favoriteRefused: String(localized: "Your music server didn't save the favorite. Try again later.")
         }
     }
 }
@@ -200,11 +202,14 @@ struct ShuffleLibraryIntent: AudioPlaybackIntent {
 
 extension SongbirdIntentRuntime {
     /// Uses the same library shuffle for shortcuts and Siri, including downloaded songs while offline.
-    func shuffleLibrary() async throws {
+    func shuffleLibrary() async throws { try await shuffle(.media(.library)) }
+
+    /// Siri's "play my favorites": every favorite, fetched behind the first page, or the downloaded ones offline.
+    func shuffleFavorites() async throws { try await shuffle(.favorites) }
+
+    private func shuffle(_ item: SiriPlayIdentifier) async throws {
         let result = await SiriMediaLibrary.shared.play(
-            SiriPlayRequest(
-                items: [.media(.library)], query: nil, location: .now, shuffle: true, repeatMode: .unspecified
-            ))
+            SiriPlayRequest(items: [item], query: nil, location: .now, shuffle: true, repeatMode: .unspecified))
         switch result {
         case .success: return
         case .failure(.signedOut): throw PlaybackIntentError.signedOut

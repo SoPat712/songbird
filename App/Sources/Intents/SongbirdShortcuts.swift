@@ -27,5 +27,28 @@ struct SongbirdShortcuts: AppShortcutsProvider {
             phrases: [
                 "What's playing in \(.applicationName)"
             ], shortTitle: "What's playing", systemImageName: "waveform")
+        AppShortcut(
+            intent: PlayFavoritesIntent(),
+            phrases: [
+                "Shuffle my favorites in \(.applicationName)",
+                "Play my favorites in \(.applicationName)",
+            ], shortTitle: "Shuffle favorites", systemImageName: "star.fill")
+        AppShortcut(
+            intent: FavoriteCurrentSongIntent(),
+            phrases: [
+                "\(\.$change) this song in \(.applicationName)",
+                "Favorite the current song in \(.applicationName)",
+            ], shortTitle: "Favorite song", systemImageName: "star")
+        AppShortcut(
+            intent: SetSleepTimerIntent(),
+            phrases: [
+                "Set a sleep timer in \(.applicationName)",
+                "Start a sleep timer in \(.applicationName)",
+            ], shortTitle: "Sleep timer", systemImageName: "moon.fill")
+        AppShortcut(
+            intent: CancelSleepTimerIntent(),
+            phrases: [
+                "Turn off the sleep timer in \(.applicationName)"
+            ], shortTitle: "Sleep timer off", systemImageName: "moon")
     }
 }
