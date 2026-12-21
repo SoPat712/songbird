@@ -14,14 +14,16 @@ extension View {
     /// whole row with `songSwipes`, passes none.
     /// `swipeGutter` is the width of the margin the row's favorite star stands in, when it stands outside the row:
     /// the swiped row's card reaches over it, so the star rides inside the card as in Apple Music.
+    /// `moreInset`, when given, also puts the row's "…" menu over the `SongRowMoreSpace` the row keeps at its
+    /// trailing edge, that far in from it, from this same menu instead of a second one.
     func songContextMenu(
         _ song: LibraryTrack, showsDownloadStatus: Bool = true, loadsFavorite: Bool = false,
-        swipes: Set<SongSwipeSettings.Side> = [.leading, .trailing], swipeGutter: CGFloat = 0
+        swipes: Set<SongSwipeSettings.Side> = [.leading, .trailing], swipeGutter: CGFloat = 0, moreInset: CGFloat? = nil
     ) -> some View {
         modifier(
             SongContextMenuModifier(
                 song: song, showsDownloadStatus: showsDownloadStatus, loadsFavorite: loadsFavorite, swipes: swipes,
-                swipeGutter: swipeGutter
+                swipeGutter: swipeGutter, moreInset: moreInset
             ))
     }
 
@@ -75,6 +77,8 @@ private struct SongContextMenuModifier: ViewModifier {
     var swipeGutter: CGFloat = 0
     /// The whole row: long-press menu, "…" menu, star and swipes from this one modifier. See `songRowMenus`.
     var isWholeRow = false
+    /// Where the row's "…" menu goes over its `SongRowMoreSpace`, from the trailing edge. See `songContextMenu`.
+    var moreInset: CGFloat?
     // Optional: previews give song rows accounts and a router but no player.
     @Environment(PlayerController.self) private var player: PlayerController?
     @Environment(BrowseRouter.self) private var router: BrowseRouter?
@@ -295,9 +299,9 @@ private struct SongContextMenuModifier: ViewModifier {
                 isEnabled: selection?.isSelecting != true, leadingReach: swipeGutter
             ) { loadFavorite() }
         } else if let selection, selection.isSelecting {
-            SelectableSongRow(content: content, song: currentSong, selection: selection)
+            SelectableSongRow(content: withMore(content), song: currentSong, selection: selection)
         } else {
-            content
+            withMore(content)
                 .modifier(
                     SongDownloadStatus(
                         title: song.track.title, isDownloaded: isDownloaded && showsDownloadStatus,
@@ -319,6 +323,25 @@ private struct SongContextMenuModifier: ViewModifier {
                     leading: swipeButtons(.leading), trailing: swipeButtons(.trailing), isEnabled: !swipes.isEmpty,
                     leadingReach: swipeGutter
                 ) { loadFavorite() }
+        }
+    }
+
+    @ViewBuilder
+    private func withMore(_ content: Content) -> some View {
+        if let moreInset {
+            content.overlay(alignment: .trailing) {
+                Menu {
+                    menuItems()
+                } label: {
+                    SongRowMoreLabel()
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("More")
+                .accessibilityHint("Song actions")
+                .padding(.trailing, moreInset)
+            }
+        } else {
+            content
         }
     }
 

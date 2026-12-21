@@ -443,7 +443,8 @@ private struct PlaylistContent: View {
                             // The trailing side is the list's delete only while editing; otherwise the row swipes
                             // both ways, as an album's rows do.
                             .songContextMenu(
-                                row.entry.song, swipes: isEditing ? [.leading] : [.leading, .trailing], swipeGutter: 16)
+                                row.entry.song, swipes: isEditing ? [.leading] : [.leading, .trailing], swipeGutter: 16,
+                                moreInset: 0)
                     }
                     .deleteDisabled(!canEditEntries)
                     .moveDisabled(!canEditEntries)
@@ -890,7 +891,8 @@ private struct PlaylistSongRow: View, Equatable {
     var body: some View {
         HStack(spacing: 0) {
             button
-            SongRowMoreButton(song: song)
+            // The "…" comes from the row's menu (`songContextMenu(moreInset:)`).
+            SongRowMoreSpace()
         }
         .overlay(alignment: .bottom) {
             Rectangle()
@@ -951,7 +953,13 @@ private struct PlaylistPreviewContent: View {
                                         track: PlayableTrack(
                                             id: "kindling", title: "Kindling", artist: "The Lantern Choir",
                                             duration: 238
-                                        ), isFavorite: true), gutterWidth: 16))
+                                        ), isFavorite: true), gutterWidth: 16)
+                            )
+                            .songContextMenu(
+                                LibraryTrack(
+                                    track: PlayableTrack(
+                                        id: "kindling", title: "Kindling", artist: "The Lantern Choir", duration: 238),
+                                    isFavorite: true), swipeGutter: 16, moreInset: 0)
                         }
                         .padding(.horizontal, 16)
                         .padding(.top, 6)

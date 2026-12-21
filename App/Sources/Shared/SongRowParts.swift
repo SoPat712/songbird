@@ -18,6 +18,15 @@ struct SongRowMoreLabel: View {
     }
 }
 
+/// The room a row keeps for the "…" its `songContextMenu(moreInset:)` puts there.
+struct SongRowMoreSpace: View {
+    var body: some View {
+        Color.clear
+            .frame(width: 44, height: 44)
+            .accessibilityHidden(true)
+    }
+}
+
 struct SongRowMoreButton: View {
     let song: LibraryTrack
     /// For rows whose song doesn't know whether it's a favorite (On this iPhone), the menu asks the server.
