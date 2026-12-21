@@ -26,8 +26,26 @@ public final class AmbientPlace {
         }
     }
 
-    /// The card for the coming song, while one is on screen.
-    public var card: Card?
+    /// The card for the coming song, while one is on screen. Only a different card or cover tells observers: the
+    /// card reports its frame on every frame it moves, and each of those used to redraw the whole field behind Now
+    /// Playing. Readers that need where the card is right now ask `cardFrameNow`.
+    public var card: Card? {
+        get {
+            _ = cardIdentity
+            return storedCard
+        }
+        set {
+            storedCard = newValue
+            let identity = newValue.map { CardIdentity(id: $0.id, artworkURL: $0.artworkURL) }
+            if identity != cardIdentity { cardIdentity = identity }
+        }
+    }
+    @ObservationIgnored private var storedCard: Card?
+    private var cardIdentity: CardIdentity?
+    private struct CardIdentity: Equatable {
+        var id: UUID
+        var artworkURL: URL?
+    }
     /// The card's frame this instant, from the list that scrolls it: the frame in `card` is from when it was last
     /// laid out.
     @ObservationIgnored public var cardFrameNow: (@MainActor () -> CGRect?)?
