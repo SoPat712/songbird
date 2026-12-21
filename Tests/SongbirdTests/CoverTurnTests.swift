@@ -16,7 +16,8 @@ struct CoverTurnTests {
         let previous = server.url("/Items/previous/Images/Primary")
         let next = server.url("/Items/next/Images/Primary")
         func request(_ url: URL) -> ArtworkImageRequest {
-            ArtworkImageRequest(url: url, size: size, scale: 1, authorizationRevision: pipeline.requestRevision(for: url))
+            ArtworkImageRequest(
+                url: url, size: size, scale: 1, authorizationRevision: pipeline.requestRevision(for: url))
         }
 
         pipeline.hold([(url: previous, item: nil), (url: next, item: nil)], size: size, scale: 1)
