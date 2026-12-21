@@ -257,18 +257,14 @@ struct AlbumContent: View {
                     canShowArtist: canShowArtist,
                     play: play,
                     showArtist: showArtist,
-                    toggleFavorite: toggleFavorite
+                    toggleFavorite: toggleFavorite,
+                    twins: detail == nil ? nil : twins,
+                    openTwin: openTwin
                 )
                 .onGeometryChange(for: CGFloat.self) { geometry in
                     geometry.size.height
                 } action: { height in
                     headerHeight = height
-                }
-
-                if let twins, detail != nil {
-                    AlbumVersionsRow(twins: twins, open: openTwin)
-                        .frame(maxWidth: readingContentWidth)
-                        .transition(.opacity)
                 }
 
                 PlaceholderReveal(isPlaceholder: detail == nil && isLoading) {
@@ -524,6 +520,8 @@ private struct AlbumHeader: View {
     let play: @MainActor (Int?, Bool) -> Void
     let showArtist: @MainActor () -> Void
     let toggleFavorite: @MainActor () -> Void
+    var twins: AllstarrAlbumTwins? = nil
+    var openTwin: @MainActor (AllstarrAlbumTwins.Twin) -> Void = { _ in }
     @Environment(ItemFactsStore.self) private var factsStore: ItemFactsStore?
     @Environment(\.self) private var environment
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -632,8 +630,24 @@ private struct AlbumHeader: View {
                         .transition(.opacity)
                 }
             }
-            DetailServicesRow(itemID: summary.id, kind: .album, iconStyle: .nowPlaying(tint: background))
-                .foregroundStyle(secondaryText)
+            // Where the album is, and when the listener's services have other versions of it, a menu of them.
+            if let twins, AlbumVersionsMenu<EmptyView>.offersChoices(twins) {
+                AlbumVersionsMenu(twins: twins, open: openTwin) {
+                    HStack(alignment: .bottom, spacing: 6) {
+                        DetailServicesRow(itemID: summary.id, kind: .album, iconStyle: .nowPlaying(tint: background))
+                        Image(systemName: "chevron.up.chevron.down")
+                            .font(.caption)
+                            .imageScale(.small)
+                            .padding(.bottom, 3)
+                            .accessibilityHidden(true)
+                    }
+                    .foregroundStyle(secondaryText)
+                }
+                .transition(.opacity)
+            } else {
+                DetailServicesRow(itemID: summary.id, kind: .album, iconStyle: .nowPlaying(tint: background))
+                    .foregroundStyle(secondaryText)
+            }
         }
         .multilineTextAlignment(.leading)
         .fixedSize(horizontal: false, vertical: true)
