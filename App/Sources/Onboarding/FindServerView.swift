@@ -17,6 +17,10 @@ struct FindServerView: View {
     @State private var address = ""
     @State private var isChecking = false
     @State private var errorMessage: String?
+    /// The search has run long enough to say that it is still going.
+    @State private var isTakingLong = false
+    /// The address with http:// written in after HTTPS failed. That edit isn't the listener's, so the message stays.
+    @State private var suggestedAddress: String?
     @State private var checkTask: Task<Void, Never>?
     @State private var checkRequest: UUID?
     @State private var isVisible = false
@@ -63,7 +67,7 @@ struct FindServerView: View {
                 VStack(alignment: .leading, spacing: SongbirdSpacing.s) {
                     Text("Connect to your server")
                         .font(insecureAddress == nil ? .largeTitle.bold() : .system(size: titleSize, weight: .heavy))
-                    Text("Type the address you use for your music server in a browser.")
+                    Text("Enter the address you open your music server with.")
                         .font(insecureAddress == nil ? .body : .system(size: bodySize))
                         .foregroundStyle(.secondary)
                 }
@@ -105,7 +109,7 @@ struct FindServerView: View {
                             .padding(.horizontal, 2)
                             .padding(.top, 2)
                     } else {
-                        Text("You can add a home address and an away address later; Songbird picks the fastest one.")
+                        Text("You can add a second address later.")
                             .font(.footnote)
                             .foregroundStyle(.secondary)
                     }
@@ -114,6 +118,10 @@ struct FindServerView: View {
                             .font(.footnote)
                             .foregroundStyle(.red)
                             .accessibilityFocused($errorIsFocused)
+                    } else if isTakingLong {
+                        Text("Still looking for your server…")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
                     }
                     advancedRow
                 }
@@ -126,7 +134,7 @@ struct FindServerView: View {
             .padding(.horizontal, SongbirdSpacing.xxl)
             .padding(.top, SongbirdSpacing.xl)
             .padding(.bottom, SongbirdSpacing.l)
-            .phoneLandscapeReadingWidth()
+            .onboardingWidth()
         }
         .scrollDismissesKeyboard(.interactively)
         .safeAreaInset(edge: .bottom, spacing: 0) {
@@ -156,11 +164,18 @@ struct FindServerView: View {
                 trust(question)
             }
         }
-        .onChange(of: address) { _, _ in
+        .onChange(of: address) { _, address in
             cancelCheck()
+            if address != suggestedAddress { errorMessage = nil }
         }
         .onChange(of: customHeaders) { _, _ in
             cancelCheck()
+        }
+        .task(id: isChecking) {
+            isTakingLong = false
+            guard isChecking else { return }
+            do { try await Task.sleep(for: .seconds(5)) } catch { return }
+            isTakingLong = true
         }
         .onAppear {
             isVisible = true
@@ -313,7 +328,12 @@ struct FindServerView: View {
         }
         checkRequest = request
         checkTask = Task {
+            // Asked beside the search, so knowing why it failed takes no longer than the search itself.
+            let cause = Task {
+                await ServerSearchFailure.find(at: candidates[0], securityPolicy: policy, customHeaders: headers)
+            }
             defer {
+                cause.cancel()
                 if checkRequest == request {
                     isChecking = false
                     checkTask = nil
@@ -345,20 +365,24 @@ struct FindServerView: View {
                     reportError(ServerError.accessRefused.localizedDescription)
                     return
                 }
+                let failure = await cause.value
+                guard !Task.isCancelled, isVisible, checkRequest == request else { return }
                 if tryingHTTPS || candidates.allSatisfy({ $0.scheme == "https" && !$0.isPrivateNetworkAddress }) {
-                    reportError(
-                        String(
-                            localized:
-                                "Couldn't reach this server using HTTPS. Check its HTTPS address, or review the risks to connect without HTTPS."
-                        ))
-                    if !typedAddress.lowercased().contains("://"),
+                    reportError(failure.message)
+                    if failure.offersInsecureHTTP, !typedAddress.lowercased().contains("://"),
                         var components = candidates.first.flatMap({
                             URLComponents(url: $0, resolvingAgainstBaseURL: false)
                         })
                     {
                         components.scheme = "http"
-                        if let http = components.url { address = http.absoluteString }
+                        if let http = components.url {
+                            suggestedAddress = http.absoluteString
+                            address = http.absoluteString
+                        }
                     }
+                } else if failure == .offline || failure == .localNetworkDenied {
+                    // Several addresses were tried here; only what holds for all of them says more than the search.
+                    reportError(failure.message)
                 } else {
                     reportError((error as? ServerError ?? .unreachable).localizedDescription)
                 }
@@ -395,7 +419,7 @@ struct FindServerView: View {
     /// Says why nothing happened when the listener closed the question without trusting the certificate.
     private func certificateQuestionClosed() {
         if !answeredCertificateQuestion {
-            reportError(String(localized: "This server's certificate isn't trusted, so Songbird didn't connect."))
+            reportError(String(localized: "Songbird didn't connect because you didn't trust this certificate."))
         }
         answeredCertificateQuestion = false
     }
