@@ -93,12 +93,7 @@ struct HomeJumpBackInTile: View {
             .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.vertical, dynamicTypeSize.isAccessibilitySize ? 8 : 0)
-            switch item {
-            case .album, .artist:
-                RowChevron()
-            case .playlist:
-                EmptyView()
-            }
+            RowChevron()
         }
         .padding(.trailing, 8)
         .frame(maxWidth: .infinity, minHeight: artworkSize, alignment: .leading)

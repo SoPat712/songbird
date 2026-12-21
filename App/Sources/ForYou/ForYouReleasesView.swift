@@ -231,7 +231,9 @@ struct ForYouReleasesContent: View {
     }
 
     private var followingDescription: String {
-        guard let followedArtistCount else { return String(localized: "From artists you follow") }
+        guard let followedArtistCount, followedArtistCount > 0 else {
+            return String(localized: "From artists you follow")
+        }
         return String(
             AttributedString(localized: "From ^[\(followedArtistCount) artist](inflect: true) you follow").characters)
     }

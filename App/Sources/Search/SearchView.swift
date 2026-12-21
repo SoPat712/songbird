@@ -73,7 +73,9 @@ private struct SearchAccountView: View {
             && !OfflinePages.isOffline(accounts: accounts)
     }
     private var isLyrics: Bool { supportsLyricsSearch && filter == .lyrics }
-    private var results: SearchResults? { model.source == source ? model.results : nil }
+    private var results: SearchResults? {
+        model.source == source && searchResultsCanStay(from: model.resultsQuery, for: term) ? model.results : nil
+    }
     /// The last suggestions found for what is being typed. A keystroke with none keeps the row as it was, so the
     /// results under it don't jump up and down while typing; the row goes when the field is cleared.
     @State private var shownCompletions: [String] = []

@@ -239,7 +239,7 @@ enum LibraryAdditionPresentation {
             // The server's own sentence says what to do; where it is done goes with it.
             return LibraryAdditionFailure(
                 title: String(localized: "Adding isn't set up yet"),
-                message: String(localized: "\(message) That is in your server's dashboard: Settings, then Library.")
+                message: String(localized: "\(message) Set it up in the dashboard under Settings › Library.")
             )
         }
         let title =
@@ -277,14 +277,16 @@ enum LibraryAdditionPresentation {
     private static func refusalText(_ code: String) -> String? {
         switch code {
         case "notPermitted": return String(localized: "Your server doesn't let this account add to the library.")
-        case "noSource": return String(localized: "allstarr has no source it can add this from.")
+        case "noSource": return String(localized: "allstarr couldn't find this on any of your services.")
         default: return nil
         }
     }
 
-    /// What VoiceOver hears once allstarr has taken an add, since the menu that sent it has closed.
-    static func sentAnnouncement(_ receipt: AllstarrLibraryAdditionReceipt, title: String) -> String {
-        switch receipt.kind {
+    /// What VoiceOver hears once allstarr has taken an add, since the menu that sent it has closed; nil when the add
+    /// has already ended, which its notice announces.
+    static func sentAnnouncement(_ receipt: AllstarrLibraryAdditionReceipt, title: String) -> String? {
+        if let state = receipt.resultingState, state != .adding { return nil }
+        return switch receipt.kind {
         case .request?: String(localized: "Requested \(title) for your library.")
         case .addition?: String(localized: "Adding \(title) to your library.")
         case nil: String(localized: "Sent \(title) to your server.")

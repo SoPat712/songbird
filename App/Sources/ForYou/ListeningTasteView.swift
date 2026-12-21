@@ -296,8 +296,8 @@ struct ListeningTasteContent: View {
     private func nudges(_ nudges: [ListeningTaste.Nudge]) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             ListeningSectionTitle(
-                title: String(localized: "Your nudges"),
-                detail: String(localized: "Steers you've given allstarr by hand")
+                title: String(localized: "Your adjustments"),
+                detail: String(localized: "What you've asked for more or less of")
             )
             VStack(alignment: .leading, spacing: 0) {
                 ForEach(Array(nudges.enumerated()), id: \.offset) { index, nudge in
@@ -430,7 +430,7 @@ struct ListeningTasteContent: View {
         case (let songs?, let library?):
             String(
                 localized:
-                    "Based on \(ListeningFormatting.songs(songs)) you finished, against \(ListeningFormatting.songs(library)) in your library."
+                    "Based on \(ListeningFormatting.songs(songs)) you finished, compared with \(ListeningFormatting.songs(library)) in your library."
             )
         case (let songs?, nil):
             String(localized: "Based on \(ListeningFormatting.songs(songs)) you finished.")
@@ -448,7 +448,7 @@ struct ListeningTasteContent: View {
             Text("Keep listening")
                 .font(.headline)
             Text(
-                "Your sound shows up once you've finished \(sound.requiredSongCount) songs. Play them to the end and allstarr will compare them with your library."
+                "Finish ^[\(sound.requiredSongCount) song](inflect: true) to see how your taste compares with your library."
             )
             .font(.subheadline)
             .foregroundStyle(.secondary)

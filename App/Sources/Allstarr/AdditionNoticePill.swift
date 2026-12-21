@@ -4,12 +4,63 @@ import ServerKit
 import SongbirdModels
 import SwiftUI
 
+/// The add notices of the whole app. One board, whichever screen draws it: with a board each, a problem tapped away
+/// in Now Playing was still on the page under it.
+@MainActor
+@Observable
+final class AdditionNoticeCenter {
+    static let shared = AdditionNoticeCenter()
+
+    private(set) var board = AdditionNoticeBoard()
+
+    /// Takes the store's latest word; nil, as after an account change, takes every notice down.
+    func show(_ update: AllstarrAdditionUpdate?) {
+        guard let update else {
+            board = AdditionNoticeBoard()
+            return
+        }
+        let before = board.shown
+        board.receive(update)
+        announce(since: before)
+    }
+
+    /// An add the server refused, when the screen that sent it is gone or can't show an alert.
+    func showFailure(itemId: String, title: String, unit: AllstarrLibraryUnit, message: String) {
+        show(
+            AllstarrAdditionUpdate(
+                id: UUID().uuidString, itemId: itemId, state: .failed, reason: message,
+                steps: AllstarrAdditionSteps(title: title, unit: unit)
+            ))
+    }
+
+    func tap() -> AdditionNoticeBoard.Shown? {
+        let before = board.shown
+        let tapped = board.tap()
+        announce(since: before)
+        return tapped
+    }
+
+    func leave(_ timed: AdditionNoticeBoard.Shown) {
+        let before = board.shown
+        board.leave(timed)
+        announce(since: before)
+    }
+
+    /// VoiceOver hears how an add ended; its steps are left for the listener to look for.
+    private func announce(since before: AdditionNoticeBoard.Shown?) {
+        guard let shown = board.shown, shown != before, shown.notice.isResult else { return }
+        AccessibilityNotification.Announcement(
+            [shown.notice.title, shown.notice.detail].compactMap { $0 }.joined(separator: ". ")
+        ).post()
+    }
+}
+
 /// The glass pill under the toolbar that says what a library add is doing and how it ended, and what the player
 /// did by itself (it moved on to the music on this iPhone when the connection didn't come back).
 struct AdditionNoticeOverlay: ViewModifier {
     let update: AllstarrAdditionUpdate?
     var playback: PlayerController.PlaybackNotice?
-    @State private var board = AdditionNoticeBoard()
+    private var center: AdditionNoticeCenter { .shared }
     /// The player's notice on screen; it leaves by itself, or at a tap.
     @State private var playbackShown: PlayerController.PlaybackNotice?
     @Environment(\.isPadDevice) private var isPadDevice
@@ -24,7 +75,7 @@ struct AdditionNoticeOverlay: ViewModifier {
         content
             .overlay(alignment: .top) {
                 VStack(spacing: 8) {
-                    if let shown = board.shown {
+                    if let shown = center.board.shown {
                         AdditionNoticePill(notice: shown.notice) { tapped() }
                             .transition(.move(edge: .top).combined(with: .opacity))
                     }
@@ -36,19 +87,19 @@ struct AdditionNoticeOverlay: ViewModifier {
                 .padding(.horizontal, 16)
                 .padding(.top, Self.toolbarClearance)
             }
-            .animation(reduceMotion ? nil : SongbirdMotion.list, value: board.shown)
+            .animation(reduceMotion ? nil : SongbirdMotion.list, value: center.board.shown)
             .animation(reduceMotion ? nil : SongbirdMotion.list, value: playbackShown)
-            .onChange(of: update) { show(update) }
+            .onChange(of: update) { center.show(update) }
             .onChange(of: playback) { if let playback { playbackShown = playback } }
             .task(id: playbackShown) {
                 guard let shown = playbackShown else { return }
                 do { try await Task.sleep(for: .seconds(6)) } catch { return }
                 if playbackShown == shown { playbackShown = nil }
             }
-            .task(id: board.shown) {
+            .task(id: center.board.shown) {
                 // A result goes by itself; a problem waits for a tap. An add that stops sending word (the app was
                 // away, the connection dropped) doesn't sit there for good either.
-                guard let shown = board.shown else { return }
+                guard let shown = center.board.shown else { return }
                 let stay: Duration
                 switch shown.notice.kind {
                 case .done: stay = .seconds(4)
@@ -57,7 +108,7 @@ struct AdditionNoticeOverlay: ViewModifier {
                 case .problem: return
                 }
                 do { try await Task.sleep(for: stay) } catch { return }
-                board.leave(shown)
+                center.leave(shown)
             }
             .sheet(item: $details) { SongDetailsSheet(song: $0) }
             #if DEBUG
@@ -91,7 +142,7 @@ struct AdditionNoticeOverlay: ViewModifier {
             // With the player's own notice beside the add's, to see the two together.
             playbackShown = PlayerController.PlaybackNotice(kind: .playingOnFromThePhone)
             for (stay, update) in script {
-                show(update)
+                center.show(update)
                 do { try await Task.sleep(for: .seconds(stay)) } catch { return }
             }
         }
@@ -120,14 +171,9 @@ struct AdditionNoticeOverlay: ViewModifier {
         }
     }
 
-    private func show(_ update: AllstarrAdditionUpdate?) {
-        guard let update else { return }
-        board.receive(update)
-    }
-
     private func tapped() {
         // The tap puts this notice away; the add's next step brings the pill back.
-        guard let shown = board.tap() else { return }
+        guard let shown = center.tap() else { return }
         // A song's details say the rest. While it is on its way there is nothing more to say yet, and an album
         // has no details sheet.
         if case .working = shown.notice.kind { return }
@@ -147,6 +193,13 @@ struct AdditionNoticeOverlay: ViewModifier {
 private struct AdditionNoticePill: View {
     let notice: AdditionNotice
     let tap: () -> Void
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    /// Round at both ends, until large text makes the pill tall enough for a round end to cut into its words.
+    private var shape: AnyShape {
+        dynamicTypeSize.isAccessibilitySize
+            ? AnyShape(.rect(cornerRadius: SongbirdRadius.cardLarge)) : AnyShape(.capsule)
+    }
 
     var body: some View {
         Button(action: tap) {
@@ -156,12 +209,15 @@ private struct AdditionNoticePill: View {
                 VStack(alignment: .leading, spacing: 1) {
                     Text(notice.title)
                         .font(.subheadline.weight(.semibold))
-                        .lineLimit(1)
+                        // A long name gives way in the middle: how the add went stands at the end.
+                        .lineLimit(dynamicTypeSize.isAccessibilitySize ? 4 : 2)
+                        .truncationMode(.middle)
+                        .fixedSize(horizontal: false, vertical: true)
                     if let detail = notice.detail {
                         Text(detail)
                             .font(.footnote)
                             .foregroundStyle(.secondary)
-                            .lineLimit(2)
+                            .lineLimit(dynamicTypeSize.isAccessibilitySize ? 5 : 2)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }
@@ -171,12 +227,12 @@ private struct AdditionNoticePill: View {
             .padding(.trailing, 22)
             .padding(.vertical, 9)
             .frame(minHeight: 50)
-            .contentShape(.capsule)
+            .contentShape(shape)
         }
         .buttonStyle(.plain)
         // A light tint towards the page keeps the words readable over whatever scrolls under the pill; untinted,
         // the page's own words showed through them.
-        .glassEffect(.regular.tint(Color(.secondarySystemBackground).opacity(0.45)).interactive(), in: .capsule)
+        .glassEffect(.regular.tint(Color(.secondarySystemBackground).opacity(0.45)).interactive(), in: shape)
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isButton)
     }

@@ -45,6 +45,18 @@ func searchIsLink(_ query: String) -> Bool {
     return services.contains { host == $0 || host.hasSuffix("." + $0) }
 }
 
+/// Whether results found for `previous` may stay on screen while `query` is searched, or after its search failed. While
+/// typing they may; around a pasted link they may not, as the first of them would stand as what the link names.
+func searchResultsCanStay(from previous: String, for query: String) -> Bool {
+    previous == query || (!searchIsLink(previous) && !searchIsLink(query))
+}
+
+/// Whether the All tab has nothing under its top. Playlists have no section there, so hits of theirs alone leave it
+/// empty, and the page has to say so.
+func searchAllIsEmpty(top: SearchHit?, hits: [SearchHit]) -> Bool {
+    top == nil && searchAllSections(top: nil, hits: hits).isEmpty
+}
+
 /// Whether every word typed is in the result's own names: its title or name, its artist, and for a song its album.
 /// A word still being typed counts by its start ("charl" for "Charli"). The server also proposes the nearest thing
 /// it has for words that are in no name, such as a line of lyrics, and that was shown as the top result

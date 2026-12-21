@@ -220,14 +220,16 @@ final class SearchModel {
                 }
                 try Task.checkCancellation()
                 guard generation == request else { return }
-                // Nothing arrived for this search: the previous search's results must not stand in for it.
                 if resultsRequest != request {
+                    if streamedResults?.libraryFailed == true {
+                        // The search failed: what the last one found stays under the error.
+                        hasError = true
+                        return
+                    }
+                    // Nothing was found: the previous search's results must not stand in for this one's.
                     results = nil
                     rankedSnapshot = nil
                 }
-                hasError =
-                    snapshotCoalescer?.hasSnapshot != true
-                    && streamedResults?.libraryFailed == true && results?.merged.isEmpty != false
             } else {
                 let loaded = try await connection.musicLibrary.search(query, limit: 40)
                 try Task.checkCancellation()
@@ -239,10 +241,8 @@ final class SearchModel {
             resultsQuery = query
         } catch {
             guard generation == request, !Task.isCancelled else { return }
-            if resultsRequest != request {
-                results = nil
-                rankedSnapshot = nil
-            }
+            // What the last search found stays under the error. A line's matches go: they are told by the line, and
+            // can't be played for another.
             if isLyrics {
                 lyricHits = []
                 lyricArtworkURLs = [:]
@@ -397,7 +397,10 @@ final class SearchModel {
         switch update {
         case .library:
             guard snapshotCoalescer?.hasSnapshot != true,
-                streamedResults?.receive(update, requestID: request) == true
+                streamedResults?.receive(update, requestID: request) == true,
+                // A library that failed has no answer to show: the services' may still come, and until then the last
+                // search's results stay.
+                streamedResults?.libraryFailed == false
             else { return }
             results = streamedResults?.results
             rankedSnapshot = nil

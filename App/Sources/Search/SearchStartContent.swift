@@ -29,6 +29,7 @@ struct SearchStartContent: View {
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.usesTabletLayout) private var usesTabletLayout
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @ScaledMetric(relativeTo: .subheadline) private var chipFontSize = 14
     @ScaledMetric(relativeTo: .body) private var recentTitleSize = 16
     /// The "Can't remember the name?" tip was closed on this iPhone.
@@ -43,7 +44,7 @@ struct SearchStartContent: View {
             .onReceive(NotificationCenter.default.publisher(for: UIPasteboard.changedNotification)) { _ in
                 Task { await checkClipboard() }
             }
-            .animation(.snappy, value: clipboardHasLink)
+            .animation(reduceMotion ? nil : .snappy, value: clipboardHasLink)
     }
 
     private var content: some View {
@@ -125,9 +126,14 @@ struct SearchStartContent: View {
     }
 
     private var pasteLinkCard: some View {
-        HStack(spacing: 12) {
+        // At the largest sizes the button takes a line of its own; beside it the words broke letter by letter.
+        let layout =
+            dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12)) : AnyLayout(HStackLayout(spacing: 12))
+        return layout {
             Image(systemName: "link")
                 .font(.title3.weight(.semibold))
+                .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
                 .foregroundStyle(SongbirdColor.onAccent)
                 .frame(width: 36, height: 36)
                 .background(SongbirdColor.accent, in: .rect(cornerRadius: SongbirdRadius.coverRow))
@@ -190,8 +196,9 @@ struct SearchStartContent: View {
     private var lyricsTipButton: some View {
         Button(action: openLyrics) {
             HStack(spacing: 12) {
-                Image(systemName: "text.bubble")
+                Image(systemName: "quote.bubble")
                     .font(.title3.weight(.semibold))
+                    .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
                     .foregroundStyle(SongbirdColor.onAccent)
                     .frame(width: 36, height: 36)
                     .background(SongbirdColor.accent, in: .rect(cornerRadius: SongbirdRadius.coverRow))

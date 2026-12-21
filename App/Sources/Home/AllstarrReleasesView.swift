@@ -83,7 +83,9 @@ struct HomeReleasesSection: View {
     private var heading: some View {
         SectionHeading(
             title: String(localized: "New releases"),
-            detail: Text("From ^[\(followedArtistCount) artist](inflect: true) you follow"),
+            detail: followedArtistCount > 0
+                ? Text("From ^[\(followedArtistCount) artist](inflect: true) you follow")
+                : Text("From artists you follow"),
             opens: open
         )
     }

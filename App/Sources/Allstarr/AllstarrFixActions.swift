@@ -389,8 +389,7 @@ private struct AllstarrSaveCheckmark: Shape {
 }
 
 /// A button's words on an allstarr sheet, which give way to the turning ring while its save is on the way and to the
-/// checkmark once the server confirmed it. Every fix says it was saved this way, then its sheet closes (since
-/// 2026-11-30; Wrong Song and Report used an alert).
+/// checkmark once the server confirmed it. Every fix says it was saved this way, then its sheet closes.
 struct AllstarrSavingLabel: View {
     let title: String
     let isSaving: Bool

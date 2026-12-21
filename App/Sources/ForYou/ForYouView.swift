@@ -236,13 +236,14 @@ struct ForYouContent: View {
                         .padding(.top, showsMixes ? 24 : 16)
                 }
                 if showsMixes {
-                    if !empty.contains(.madeForYou) {
+                    // The error stands once, under the daily mixes: every shelf of mixes comes with the same answer.
+                    if !empty.contains(.madeForYou), !(mixesFailed && sections.madeForYou.isEmpty) {
                         madeForYou(sections.madeForYou)
                             .padding(.top, 18)
                             .animation(reduceMotion ? nil : SongbirdMotion.quick, value: mixes)
                             .animation(reduceMotion ? nil : SongbirdMotion.quick, value: isLoadingMixes)
                     }
-                    if !sections.yourServices.isEmpty || (isLoadingMixes ?? isLoading) || mixesFailed {
+                    if !sections.yourServices.isEmpty || (isLoadingMixes ?? isLoading) {
                         fromYourServices(sections.yourServices)
                             .padding(.top, 18)
                             .animation(reduceMotion ? nil : SongbirdMotion.quick, value: mixes)
@@ -475,13 +476,6 @@ struct ForYouContent: View {
                     }
                     .scrollIndicators(.hidden)
                 }
-            }
-            if mixesFailed {
-                ForYouSectionMessage(
-                    title: String(localized: "Couldn't load mixes"),
-                    detail: String(localized: "Check your connection and try again."), retry: refresh
-                )
-                .padding(.horizontal, SongbirdSpacing.page)
             }
         }
     }

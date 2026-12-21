@@ -24,7 +24,8 @@ struct SearchCompletionRow: View {
                         .padding(.horizontal, 12)
                         .frame(minHeight: 34)
                         .background(Color(.tertiarySystemFill), in: .capsule)
-                        .contentShape(.capsule)
+                        .frame(minHeight: 44)
+                        .contentShape(.rect)
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel(String(localized: "Search for \(completion)"))
@@ -33,6 +34,8 @@ struct SearchCompletionRow: View {
             .padding(.horizontal, 16)
         }
         .scrollIndicators(.hidden)
-        .padding(.bottom, 8)
+        // The chips' touch area is taller than their shape; the row keeps the shape's spacing.
+        .padding(.top, -5)
+        .padding(.bottom, 3)
     }
 }

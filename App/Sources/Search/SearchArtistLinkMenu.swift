@@ -113,7 +113,7 @@ struct SearchArtistLinkMenu: ViewModifier {
                 refresh?()
             } catch AllstarrArtistLinkError.householdFix {
                 failureFeedback += 1
-                failure = String(localized: "Your household's admin set this one. Ask them to change it.")
+                failure = String(localized: "Your server's admin set this one. Ask them to change it.")
             } catch {
                 failureFeedback += 1
                 failure = String(localized: "Check your connection and try again.")

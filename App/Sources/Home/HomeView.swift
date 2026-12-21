@@ -14,6 +14,7 @@ struct HomeView: View {
     @State private var model: HomeModel
     @State private var actionError: HomeActionError?
     @State private var downloads = DownloadManager.shared
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     init(model: HomeModel = HomeModel()) {
         _model = State(initialValue: model)
@@ -83,7 +84,11 @@ struct HomeView: View {
                         do {
                             if let result = try await model.openMix(mix), source == currentSource {
                                 let tracks = onPhone?.playable(result.tracks) ?? result.tracks
-                                guard !tracks.isEmpty else { return }
+                                guard !tracks.isEmpty else {
+                                    // A play button that did nothing read as a missed tap.
+                                    actionError = .nothingToPlay(isOffline: onPhone != nil)
+                                    return
+                                }
                                 player.play(
                                     tracks, context: QueueContext(kind: .mix, id: result.id, title: result.title))
                             }
@@ -141,7 +146,7 @@ struct HomeView: View {
             guard let track = player.currentTrack else { return }
             do { try await Task.sleep(for: .seconds(30)) } catch { return }
             guard player.currentTrack?.id == track.id, model.source == currentSource else { return }
-            withAnimation(SongbirdMotion.list) { model.notePlayed(track) }
+            withAnimation(reduceMotion ? nil : SongbirdMotion.list) { model.notePlayed(track) }
         }
         .alert(
             actionError?.title ?? String(localized: "Couldn't open mix"),
@@ -174,25 +179,29 @@ private struct HomeLoad: Hashable {
 private enum HomeActionError {
     case mix
     case song(String)
+    case nothingToPlay(isOffline: Bool)
 
     var title: String {
         switch self {
         case .mix: String(localized: "Couldn't open mix")
-        case .song: String(localized: "Playback failed")
+        case .song(let title): String(localized: "Couldn't play \(MediaTitleFormatting.song(title))")
+        case .nothingToPlay: String(localized: "Couldn't play mix")
         }
     }
 
     var message: String {
         switch self {
         case .mix: String(localized: "Try opening this mix again.")
-        case .song(let title): String(localized: "Couldn't play \(MediaTitleFormatting.song(title)).")
+        case .song: String(localized: "Try again.")
+        case .nothingToPlay(isOffline: true): String(localized: "None of its songs are downloaded.")
+        case .nothingToPlay: String(localized: "There aren't any songs in this mix yet. Try again later.")
         }
     }
 
     var dismissLabel: String {
         switch self {
         case .mix: String(localized: "Dismiss mix message")
-        case .song: String(localized: "Dismiss playback message")
+        case .song, .nothingToPlay: String(localized: "Dismiss playback message")
         }
     }
 }

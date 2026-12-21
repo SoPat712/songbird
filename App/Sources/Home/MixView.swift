@@ -90,7 +90,7 @@ struct MixView: View {
         .alert("Couldn't save playlist", isPresented: $showsSaveError) {
             Button("OK", role: .cancel) {}
         } message: {
-            Text("Please try again.")
+            Text("Try again.")
         }
     }
 
@@ -229,7 +229,9 @@ private struct MixContent: View {
                             title: mix.title,
                             // Opened offline with nothing saved, the mix has no count to give.
                             subtitle: mix.tracks.isEmpty && isOffline
-                                ? mix.reason : "\(mix.reason) · \(HomeFormatting.mixMetadata(mix, locale: locale))",
+                                ? mix.reason
+                                : [mix.reason, HomeFormatting.mixMetadata(mix, locale: locale)]
+                                    .filter { !$0.isEmpty }.joined(separator: " · "),
                             coverURLs: coverURLs,
                             width: geometry.size.width,
                             topInset: geometry.safeAreaInsets.top,
@@ -249,6 +251,12 @@ private struct MixContent: View {
                             .padding(.horizontal, 16)
                             .padding(.top, 6)
                             .frame(maxWidth: readingContentWidth)
+                    } else if mix.tracks.isEmpty {
+                        ContentUnavailableView(
+                            "No songs yet", systemImage: "music.note",
+                            description: Text("This mix fills up as you listen.")
+                        )
+                        .padding(.top, 24)
                     }
                     LazyVStack(spacing: 0) {
                         ForEach(Array(mix.tracks.enumerated()), id: \.offset) { index, track in
@@ -268,7 +276,8 @@ private struct MixContent: View {
                                 song: librarySong(track, metadata: metadata),
                                 subtitle: subtitle,
                                 play: { play(index, false) },
-                                showsContextMenu: showsSongContextMenus
+                                showsContextMenu: showsSongContextMenus,
+                                isLibraryList: true
                             )
                         }
                     }

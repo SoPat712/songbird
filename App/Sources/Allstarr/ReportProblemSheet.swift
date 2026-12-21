@@ -96,8 +96,7 @@ struct ReportProblemSheet: View {
                 guard !Task.isCancelled, allstarrRequestIsCurrent(source, accounts: accounts) else { return }
                 feedback = AllstarrFeedback(
                     title: String(localized: "Couldn't send report"),
-                    message: String(
-                        localized: "Your report wasn't sent. Your details are still here so you can try again."))
+                    message: String(localized: "Your details are still here. Try again."))
             }
         }
     }
@@ -176,13 +175,13 @@ private struct ReportProblemContent: View {
                     .disabled(isSending)
                     .accessibilityLabel("Details, optional")
                     if !noteIsValid {
-                        Text("Use no more than 2,000 characters after trimming spaces.")
+                        Text("Keep it under 2,000 characters.")
                             .font(.footnote)
                             .foregroundStyle(.red)
                             .padding(.horizontal, 32)
                             .padding(.top, 8)
                     }
-                    Text("Goes to your server's admin with what was playing and how. Nothing else is shared.")
+                    Text("Sent to your server's admin with details of what was playing.")
                         .font(.footnote)
                         .foregroundStyle(palette.primaryText.opacity(0.65))
                         .padding(.horizontal, 32)
@@ -198,8 +197,7 @@ private struct ReportProblemContent: View {
             .scrollEdgeEffectStyle(.soft, for: .top)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button(role: .close, action: cancel)
-                        .accessibilityLabel("Cancel")
+                    Button("Cancel", role: .cancel, action: cancel)
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button(action: send) {

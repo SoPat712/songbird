@@ -25,14 +25,14 @@ struct AdditionNotice: Equatable {
     }
 
     /// The notice for one word from the server about an add, or nil when there is nothing to tell (an add that was
-    /// cancelled, a song that was in the library all along).
+    /// cancelled).
     init?(_ update: AllstarrAdditionUpdate, now: Date = .now) {
         let steps = update.steps
         let isAlbum = steps.unit == .album
         let name =
             steps.title.flatMap { $0.isEmpty ? nil : $0 }
             ?? (isAlbum ? String(localized: "The album") : String(localized: "The song"))
-        let reason = update.reason.flatMap { $0.isEmpty ? nil : $0 }
+        let reason = Self.sentence(update.reason)
         switch update.state {
         case .adding:
             kind = .working(progress: Self.progress(steps))
@@ -84,8 +84,28 @@ struct AdditionNotice: Equatable {
             kind = .done
             title = String(localized: "\(name) will be added later")
             detail = reason ?? String(localized: "It starts by itself when your add allowance frees up")
-        case .notAdded, .inLibrary:
+        case .inLibrary:
+            kind = .done
+            title = String(localized: "\(name) is already in your library")
+            detail = nil
+        case .notAdded:
             return nil
+        }
+    }
+
+    /// Whether the notice says how the add ended, rather than what it is doing.
+    var isResult: Bool {
+        if case .working = kind { false } else { true }
+    }
+
+    /// A reason as words for the listener. The server sends a sentence, or a bare code ("noSource"): the codes the
+    /// app knows are spelled out and any other is left out, as it says nothing to the listener.
+    static func sentence(_ reason: String?) -> String? {
+        guard let reason = reason?.trimmingCharacters(in: .whitespacesAndNewlines), !reason.isEmpty else { return nil }
+        switch reason {
+        case "noSource": return String(localized: "allstarr couldn't find this on any of your services.")
+        case "notPermitted": return String(localized: "Your server doesn't let this account add to the library.")
+        default: return reason.contains(where: \.isWhitespace) ? reason : nil
         }
     }
 
@@ -130,8 +150,9 @@ struct AdditionNotice: Equatable {
     }
 }
 
-/// Which notice is on screen. A tap puts a notice away, not its add: the add's next step, and its result, show
-/// again.
+/// Which notice is on screen, and which wait behind it when several adds run at once: a result is never replaced
+/// by another add's word before it was seen. A tap puts a notice away, not its add: the add's next step, and its
+/// result, show again. Hearing the same word twice changes nothing.
 struct AdditionNoticeBoard: Equatable {
     struct Shown: Equatable {
         let update: AllstarrAdditionUpdate
@@ -139,32 +160,69 @@ struct AdditionNoticeBoard: Equatable {
     }
 
     private(set) var shown: Shown?
-    /// The notice the listener tapped away. The server may say the same step again, which isn't news.
-    private var putAway: Shown?
+    /// The latest word of each other add, oldest first.
+    private var waiting: [Shown] = []
+    /// By add, the notice that was tapped away, or the result whose time was up. The server may say the same again,
+    /// which isn't news.
+    private var seen: [String: Shown] = [:]
 
     /// Takes one word from the server about an add.
     mutating func receive(_ update: AllstarrAdditionUpdate) {
         guard let notice = AdditionNotice(update) else {
             // The add was cancelled: its notice goes with it.
-            if shown?.update.id == update.id { shown = nil }
+            waiting.removeAll { $0.update.id == update.id }
+            seen[update.id] = nil
+            if shown?.update.id == update.id { showNext() }
             return
         }
-        // A problem stays until tapped, even when another add sends word meanwhile; its own add may replace it.
-        if let shown, shown.notice.kind == .problem, shown.update.id != update.id, notice.kind != .problem { return }
-        if let putAway, putAway.update.id == update.id, putAway.notice == notice { return }
-        putAway = nil
-        shown = Shown(update: update, notice: notice)
+        let said = Shown(update: update, notice: notice)
+        if let before = seen[update.id] {
+            // An add that just went in is of course in the library.
+            if before.notice == notice || (before.update.state == .added && update.state == .inLibrary) { return }
+            seen[update.id] = nil
+        }
+        guard let shown, shown.update.id != update.id else {
+            if let shown, shown.notice.isResult, shown.update.state == .added, update.state == .inLibrary { return }
+            waiting.removeAll { $0.update.id == update.id }
+            self.shown = said
+            return
+        }
+        let isKnown = waiting.contains { $0.update.id == update.id }
+        if !shown.notice.isResult, notice.isResult || !isKnown {
+            // A result, or an add just started, comes before what another add is doing.
+            waiting.removeAll { $0.update.id == update.id }
+            waiting.append(shown)
+            self.shown = said
+        } else if let index = waiting.firstIndex(where: { $0.update.id == update.id }) {
+            waiting[index] = said
+        } else {
+            waiting.append(said)
+        }
     }
 
     /// The listener tapped the notice: it leaves, and what it said is returned.
     mutating func tap() -> Shown? {
-        defer { shown = nil }
-        putAway = shown
-        return shown
+        guard let tapped = shown else { return nil }
+        seen[tapped.update.id] = tapped
+        // Putting away what an add is doing puts away the other adds' steps too, or each tap would bring up the next.
+        if !tapped.notice.isResult { waiting.removeAll { !$0.notice.isResult } }
+        showNext()
+        return tapped
     }
 
     /// A notice's time is up. Only the notice that was timed leaves; a newer one stays.
     mutating func leave(_ timed: Shown) {
-        if shown == timed { shown = nil }
+        guard shown == timed else { return }
+        if timed.notice.isResult { seen[timed.update.id] = timed }
+        showNext()
+    }
+
+    /// Results first, in the order they came, then the add heard from last.
+    private mutating func showNext() {
+        if let index = waiting.firstIndex(where: \.notice.isResult) {
+            shown = waiting.remove(at: index)
+        } else {
+            shown = waiting.popLast()
+        }
     }
 }

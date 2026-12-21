@@ -543,7 +543,7 @@ struct ListeningStatsContent: View {
             tiles.append(
                 ListeningTile(
                     id: "artists", title: String(localized: "Artists"), value: ListeningFormatting.count(artists),
-                    symbol: "music.microphone"
+                    symbol: "person.fill"
                 ))
         }
         if stats.period != .all, let new = stats.newArtistCount, new > 0 {
