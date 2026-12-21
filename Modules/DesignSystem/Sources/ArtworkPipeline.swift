@@ -90,7 +90,7 @@ public final class ArtworkPipeline {
     /// `images` drops entries in no set order, and more under memory pressure; on the phone the next song's cover
     /// was often gone by the skip, so the cover turned in on an empty tile and its picture faded in after.
     @ObservationIgnored private var held: [NSString: ArtworkDecodedImage] = [:]
-    @ObservationIgnored private var holdTask: Task<Void, Never>?
+    @ObservationIgnored private(set) var holdTask: Task<Void, Never>?
     private let palettes = NSCache<NSURL, ArtworkCachedPalette>()
     private let imageRequests = ArtworkRequestPool<ImageKey, ArtworkDecodedImage>()
     private let paletteRequests = ArtworkRequestPool<ArtworkRequestKey, ArtworkPalette?>()
@@ -274,6 +274,11 @@ public final class ArtworkPipeline {
                 self.held[cover.key] = image
             }
         }
+    }
+
+    /// Empties the memory cache, as memory pressure can at any moment; held covers stay.
+    func dropDecodedImages() {
+        images.removeAllObjects()
     }
 
     private func store(_ image: ArtworkDecodedImage, for key: ImageKey) {

@@ -293,7 +293,7 @@ struct ArtworkAuthorizationTests {
     }
 }
 
-private final class ArtworkTestServer: Sendable {
+final class ArtworkTestServer: Sendable {
     struct Reply: Sendable {
         let status: Int
         let data: Data
