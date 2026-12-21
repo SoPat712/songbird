@@ -103,12 +103,13 @@ enum LyricsDeviceDelays {
         NotificationCenter.default.post(name: savedNotification, object: nil)
     }
 
-    static var routeChanges: AnyPublisher<Void, Never> {
-        NotificationCenter.default.publisher(for: AVAudioSession.routeChangeNotification)
-            .map { _ in () }
-            .receive(on: RunLoop.main)
-            .eraseToAnyPublisher()
-    }
+    /// One publisher for every view that follows the output: a new one per redraw would subscribe again each time.
+    static let routeChanges: AnyPublisher<Void, Never> = NotificationCenter.default
+        .publisher(for: AVAudioSession.routeChangeNotification)
+        .map { _ in () }
+        .receive(on: RunLoop.main)
+        .share()
+        .eraseToAnyPublisher()
 }
 
 /// Applies the saved nudges whenever the playing song's lyrics or the output device change, so the mini player and
@@ -149,7 +150,7 @@ struct LyricsTimingSync: ViewModifier {
             let now = LyricsDeviceDelays.current
             if now != device { device = now }
         }
-        .onReceive(NotificationCenter.default.publisher(for: LyricsDeviceDelays.savedNotification)) { _ in
+        .onReceive(LyricsDeviceDelays.saves) { _ in
             savedRevision += 1
         }
     }
@@ -157,6 +158,10 @@ struct LyricsTimingSync: ViewModifier {
 
 extension LyricsDeviceDelays {
     static let savedNotification = Notification.Name("SongbirdLyricsDeviceDelaySaved")
+    static let saves: AnyPublisher<Void, Never> = NotificationCenter.default.publisher(for: savedNotification)
+        .map { _ in () }
+        .share()
+        .eraseToAnyPublisher()
 }
 
 /// A horizontal glass bar above the player controls: ‹ ruler › with the amount in the middle,
