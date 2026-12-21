@@ -15,7 +15,7 @@ public struct PCMSourceFactory: Sendable {
     /// Uses sparse files for seekable originals and progressive decoding for streams of unknown length,
     /// with transcodes kept whole in a file.
     /// The app's streams share one session (`StreamSessions.live`), so a song can start on a connection left open.
-    /// `-SongbirdDebugOwnSessions` gives each stream its own, as before 2026-12-02, so one build can be timed both ways.
+    /// `-SongbirdDebugOwnSessions` gives each stream its own, so one build can be timed both ways.
     public static let live = PCMSourceFactory { stream, startTime in
         try openNetworkSource(
             stream, startTime: startTime, configuration: .default,

@@ -408,7 +408,7 @@ struct NowPlayingView: View {
             .alert("Couldn't save favorite", isPresented: $showsFavoriteError) {
                 Button("OK", role: .cancel) {}
             } message: {
-                Text("Your change wasn't saved. Please try again.")
+                Text("Your change wasn't saved. Try again.")
             }
             .sensoryFeedback(.impact(weight: .light), trigger: playPauseFeedback)
             .accessibilityAction(.escape) { dismiss() }
@@ -1352,7 +1352,7 @@ struct NowPlayingView: View {
         let favoriteLabel =
             isFavorite && (keep?.state == .kept || keep?.state == .inProgress)
             ? SongSaveGlyph.label(isSaved: true, keep: keep) : favoriteTitle
-        // Waits only for a save in flight or a state nobody knows yet. With no server the heart is kept and sent
+        // Waits only for a save in flight or a state nobody knows yet. With no server the star is kept and sent
         // later, as the song menus do; the star was greyed out offline even when the phone knew the song's state.
         let favoriteIsKnown = favoriteOverride != nil || factsStore?.isFavorite(for: track.id) != nil || detail != nil
         let favoriteIsUpdating = favoriteRequest != nil || !favoriteIsKnown
@@ -2460,7 +2460,7 @@ struct NowPlayingView: View {
     #endif
 
     private func toggleFavorite() {
-        // With no server found the heart is kept on the phone and sent later (`KeptLibraryWrites`).
+        // With no server found the star is kept on the phone and sent later (`KeptLibraryWrites`).
         guard favoriteRequest == nil, let track = player.currentTrack,
             let accountId = accounts.currentAccountId
         else { return }
@@ -2543,9 +2543,8 @@ struct NowPlayingQueueHeader<MenuItems: View>: View {
                 }
                 .buttonStyle(NowPlayingGlyphButtonStyle())
                 .accessibilityLabel(favoriteLabel)
-                .accessibilityHint(
-                    isFavorite ? String(localized: "Remove from Favorites") : String(localized: "Favorite")
-                )
+                // A copy kept on the server names itself in the label, which then doesn't say what a tap does.
+                .accessibilityHint(isFavorite && keep != nil ? String(localized: "Removes it from your favorites") : "")
                 .disabled(favoriteIsUpdating)
                 Menu {
                     menuItems()
@@ -2644,7 +2643,7 @@ private struct NowPlayingQueuePreview: View {
                     track: entry.track, entryID: entry.id,
                     presentation: presentation,
                     detail: nil, palette: palette, isFavorite: isFavorite,
-                    favoriteLabel: isFavorite ? "Remove from Favorites" : "Favorite", favoriteIsUpdating: false,
+                    favoriteLabel: isFavorite ? "Unfavorite" : "Favorite", favoriteIsUpdating: false,
                     keep: nil, tablet: false, includesArtwork: true, onArtwork: {},
                     onFavorite: { isFavorite.toggle() }, onArtist: nil, onAlbum: nil
                 ) { EmptyView() }

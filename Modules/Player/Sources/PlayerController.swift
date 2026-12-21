@@ -1355,7 +1355,7 @@ public final class PlayerController {
             isPlaying = false
             status = .paused
             publishPlaybackFailure(
-                "The server didn't accept your sign-in, so \(track.title) couldn't play. Sign in again in Settings.")
+                "Your server didn't accept your sign-in. Sign in again in Settings.")
             queueDidChange()
             return
         }
@@ -1390,10 +1390,9 @@ public final class PlayerController {
 
     /// The playing song ran out of audio while its stream was still coming. Once is a hiccup. Twice in a short
     /// while, the line brings less than the song plays, and it would go on in bursts of a couple of seconds to its
-    /// end: on a line a quarter too slow for a 24-bit file, a song of 170 s took 279 s in the simulator. (Not what
-    /// was heard on 2026-11-21, as first thought: that song played from the phone's copy.) The stall rule never
-    /// saw it, because bytes kept arriving. The song is asked again from where it is at 128 kbps, and at 64 if that
-    /// runs dry too.
+    /// end: on a line a quarter too slow for a 24-bit file, a song of 170 s took 279 s in the simulator. The stall
+    /// rule never saw it, because bytes kept arriving. The song is asked again from where it is at 128 kbps, and at
+    /// 64 if that runs dry too.
     private func engineRanDry(on track: PlayableTrack) {
         guard engineLoaded, isPlaying, remoteTarget == nil, let entry = queue.current, entry.track.id == track.id,
             let resolver = streamResolver, let session = resolver.current, session.track.id == track.id,
@@ -1432,8 +1431,8 @@ public final class PlayerController {
             let songs = "\(firstFailedTrackTitle ?? track.title) and the next 2 songs"
             publishPlaybackFailure(
                 failuresAllOnServer
-                    ? "Couldn't play \(songs). The server couldn't open them; try again later."
-                    : "Couldn't play \(songs). Check your connection or try again later."
+                    ? "Couldn't play \(songs). Your server couldn't open them. Try again later."
+                    : "Couldn't play \(songs). Check your connection and try again."
             )
             queueDidChange()
             return
@@ -1569,7 +1568,7 @@ public final class PlayerController {
             endConnectionWait()
             isPlaying = false
             status = .paused
-            publishPlaybackFailure("No connection for 10 minutes, so playback stopped.")
+            publishPlaybackFailure("There was no connection for 10 minutes. Press play to try again.")
             updateSystemControls()
             return
         }

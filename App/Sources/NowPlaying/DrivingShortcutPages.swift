@@ -291,7 +291,7 @@ private struct DrivingShortcutPage<Content: View>: View {
                     .background(Color(.tertiarySystemBackground), in: .capsule)
             }
             .buttonStyle(DrivingButtonStyle())
-            .accessibilityLabel("Back to driving mode")
+            .accessibilityLabel("Back to Driving Mode")
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }

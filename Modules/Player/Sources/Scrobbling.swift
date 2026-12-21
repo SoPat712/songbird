@@ -128,10 +128,10 @@ private enum ScrobblingError: LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        case .invalidToken: "The service did not accept this connection. Please reconnect."
-        case .missingConfiguration: "Last.fm is not configured."
-        case .rejected: "The service could not accept this request."
-        case .unavailable: "The service is unavailable. Please try again."
+        case .invalidToken: "The service didn't accept your sign-in. Connect again to keep scrobbling."
+        case .missingConfiguration: "Last.fm isn't set up in this version."
+        case .rejected: "The service didn't accept this. Try again."
+        case .unavailable: "The service isn't available. Try again."
         }
     }
 }

@@ -187,7 +187,7 @@ private struct DrivingModeContent: View {
             .padding(.vertical, 7)
             .background(Color(.secondarySystemBackground), in: .capsule)
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel("Driving mode")
+            .accessibilityLabel("Driving Mode")
             .accessibilityAddTraits(.isHeader)
             if !dynamicTypeSize.isAccessibilitySize { Spacer(minLength: 0) }
             Button(action: done) {
@@ -200,7 +200,7 @@ private struct DrivingModeContent: View {
                     .background(Color(.tertiarySystemBackground), in: .capsule)
             }
             .buttonStyle(DrivingButtonStyle())
-            .accessibilityLabel("Done, exit driving mode")
+            .accessibilityLabel("Done, exit Driving Mode")
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }

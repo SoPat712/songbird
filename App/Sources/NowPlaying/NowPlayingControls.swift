@@ -825,7 +825,7 @@ private struct NowPlayingScrubberBar: View, Animatable, Sendable {
 /// It was one SwiftUI `Canvas`. The playing position changes ten times a second, and every change drew the canvas
 /// again on the main thread, which then waits for the GPU to take the drawing: a millisecond when nothing else
 /// moves, and up to 70 ms each while Up next opens and closes. Pressing the Up next button again and again spent
-/// 82% of the main thread's waiting on this bar (simulator, 2026-11-19, `-SongbirdDebugLayerDraws`). A layer that
+/// 82% of the main thread's waiting on this bar (`-SongbirdDebugLayerDraws`). A layer that
 /// only changes its width is never drawn again at all.
 private struct NowPlayingScrubberBarLayers: UIViewRepresentable {
     let fraction: CGFloat

@@ -362,7 +362,9 @@ struct PlayerPlaybackRetryTests {
         try await playerEventually { !fixture.controller.isWaitingForConnection }
         #expect(fixture.controller.status == .paused)
         #expect(fixture.controller.queue.current?.track == songs[0])
-        #expect(fixture.controller.playbackFailure?.message == "No connection for 10 minutes, so playback stopped.")
+        #expect(
+            fixture.controller.playbackFailure?.message
+                == "There was no connection for 10 minutes. Press play to try again.")
     }
 
     @Test func afterHalfAMinuteWithoutTheConnectionThePlayerPlaysOnWithWhatIsOnThePhone() async throws {

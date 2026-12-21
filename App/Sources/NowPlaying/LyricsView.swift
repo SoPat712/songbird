@@ -1870,7 +1870,7 @@ struct LyricsCredits: View {
         switch timing {
         case .word: timingName = String(localized: "word-timed")
         case .line: timingName = String(localized: "line-timed")
-        case .plain: timingName = String(localized: "unsynced")
+        case .plain: timingName = String(localized: "plain")
         }
         guard let source = sourceName?.trimmingCharacters(in: .whitespacesAndNewlines), !source.isEmpty else {
             return timingName
@@ -2406,7 +2406,7 @@ private struct LyricsLineText: View {
             .onChange(of: key, initial: true) {
                 // A line that has never been current shows no sweep, so it needs no model yet: building one for
                 // every row of a new song resolved each line's whole text again (44 ms of the 711 ms that rows
-                // cost in the phone trace of 2026-11-19). Becoming current changes `key` and runs this again, and
+                // cost in a phone trace). Becoming current changes `key` and runs this again, and
                 // from then on the model is kept, so the sweep can fade out.
                 guard key.eligible, isActive || sink.model != nil else {
                     if sink.model != nil { sink.model = nil }
@@ -2722,7 +2722,7 @@ private struct LyricsWordRenderer: TextRenderer {
     /// A still for the Core Animation sweep: no lift and no glow, which the layers add per frame.
     var isPose = false
     /// Extra space between wrapped lines in a pose image, so each line's slice can reach past its line box for letter
-    /// tails and lift without picking up its neighbors' letters (2026-11-12: a y's tail was cut, a g left a seam).
+    /// tails and lift without picking up its neighbors' letters (a y's tail was cut, a g left a seam).
     var lineSeparation: CGFloat = 0
 
     /// White to clear along a smoothstep, so the feather has no visible start or end.
@@ -2963,8 +2963,8 @@ private struct LyricsWordRenderer: TextRenderer {
                     for item in placed where !isUnlit(item) {
                         let lit = item.lit
                         // A little headroom for accents and the rising words, but only within this wrapped line. A
-                        // pose's lines are spread apart, so its mask also keeps the tails of g, y and p (cut before,
-                        // 2026-11-12).
+                        // pose's lines are spread apart, so its mask also keeps the tails of g, y and p, which it
+                        // would cut.
                         let below = isPose && lineSeparation > 0 ? fontSize * 0.45 : 0
                         let span = CGRect(
                             x: item.rect.minX, y: item.lineSpan.lowerBound - fontSize * 0.15,
@@ -3478,7 +3478,7 @@ enum LyricsDebug {
     /// `-SongbirdDebugNoLyricBlur` / `-SongbirdDebugNoLyricMask`: A/B switches for profiling lyric jumps on the phone.
     static let blursLines = !ProcessInfo.processInfo.arguments.contains("-SongbirdDebugNoLyricBlur")
     static let masksEdges = !ProcessInfo.processInfo.arguments.contains("-SongbirdDebugNoLyricMask")
-    /// `-SongbirdDebugLyricBlurPop`: the line becoming current is sharp in one frame, as it was before 2026-11-22.
+    /// `-SongbirdDebugLyricBlurPop`: the line becoming current is sharp in one frame, as it once was.
     static let sharpensAtOnce = ProcessInfo.processInfo.arguments.contains("-SongbirdDebugLyricBlurPop")
     /// `-SongbirdDebugNoLyricRipple`: line changes scroll without the row-by-row wave.
     static let ripples = !ProcessInfo.processInfo.arguments.contains("-SongbirdDebugNoLyricRipple")

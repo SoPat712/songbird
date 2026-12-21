@@ -240,7 +240,7 @@ struct PlayerInterruptionTests {
         #expect(!fixture.controller.isPlaying)
         #expect(
             fixture.controller.playbackFailure?.message
-                == "Couldn't play Song 1 and the next 2 songs. Check your connection or try again later.")
+                == "Couldn't play Song 1 and the next 2 songs. Check your connection and try again.")
     }
 }
 

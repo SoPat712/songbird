@@ -467,7 +467,7 @@ struct PlayerControllerTests {
         try await playerEventually { harness.controller.playbackFailure != nil }
         #expect(
             harness.controller.playbackFailure?.message
-                == "The server didn't accept your sign-in, so first couldn't play. Sign in again in Settings.")
+                == "Your server didn't accept your sign-in. Sign in again in Settings.")
         #expect(harness.controller.queue.current?.track.id == "first")
         #expect(!harness.controller.isPlaying)
     }
@@ -485,7 +485,7 @@ struct PlayerControllerTests {
         try await playerEventually { harness.controller.playbackFailure?.message.contains("next 2 songs") == true }
         #expect(
             harness.controller.playbackFailure?.message
-                == "Couldn't play first and the next 2 songs. The server couldn't open them; try again later.")
+                == "Couldn't play first and the next 2 songs. Your server couldn't open them. Try again later.")
     }
 
     @Test func failedSongShowsAnErrorUntilTheNextSongStarts() async throws {
