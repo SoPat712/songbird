@@ -13,25 +13,21 @@ struct SearchSongRow: View {
     }
 
     var body: some View {
-        HStack(spacing: 0) {
-            Button(action: open) {
-                SongRowLabel(song: song, subtitle: MediaTitleFormatting.artist(song.track.artist))
-            }
-            .buttonStyle(.plain)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(
-                [
-                    MediaTitleFormatting.song(song.track.title),
-                    song.isExplicit == true ? String(localized: "Explicit") : nil, subtitle,
-                ].compactMap { $0 }.joined(separator: ", ")
-            )
-            .accessibilityHint("Play song")
-            .modifier(LovedSongMark(song: song, gutterWidth: 18))
-            .songContextMenu(song, swipes: [])
-            SongRowMoreButton(song: song)
+        Button(action: open) {
+            SongRowLabel(song: song, subtitle: MediaTitleFormatting.artist(song.track.artist))
         }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(
+            [
+                MediaTitleFormatting.song(song.track.title),
+                song.isExplicit == true ? String(localized: "Explicit") : nil, subtitle,
+            ].compactMap { $0 }.joined(separator: ", ")
+        )
+        .accessibilityHint("Play song")
+        // One menu for the long press, the …, the star and the swipes (`songRowMenus`).
+        .songRowMenus(song, gutter: 18)
         .foregroundStyle(.primary)
-        .songSwipes(song, gutter: 18)
         .overlay(alignment: .bottom) {
             Rectangle().fill(Color(.separator)).frame(height: 0.5)
                 .padding(.leading, 56)
