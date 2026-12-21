@@ -324,8 +324,11 @@ private struct QueueControlButton: View {
                     .symbolEffect(.bounce, options: .speed(1.3), value: presses)
                     .symbolEffectsRemoved(reduceMotion)
                     .accessibilityHidden(true)
+                // Side by side, three to a row, the word shrinks a little rather than break ("Auto-play" at the
+                // largest standard size); stacked at accessibility sizes, it has the row's width.
                 Text(title)
-                    .fixedSize(horizontal: false, vertical: true)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
             }
             .font(.footnote.weight(selected ? .bold : .semibold))
             .padding(.horizontal, 4)
