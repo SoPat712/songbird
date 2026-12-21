@@ -162,9 +162,11 @@ struct SleepTimerContent: View {
                 : AnyLayout(HStackLayout(spacing: 12))
             layout {
                 VStack(alignment: .leading, spacing: 0) {
-                    Text(countdownTitle)
-                        .font(.footnote.weight(.semibold))
-                        .foregroundStyle(color.opacity(0.7))
+                    if let countdownTitle {
+                        Text(countdownTitle)
+                            .font(.footnote.weight(.semibold))
+                            .foregroundStyle(color.opacity(0.7))
+                    }
                     Text(countdownText(at: timeline.date))
                         .font(
                             timer?.remaining(at: timeline.date) == nil
@@ -173,7 +175,8 @@ struct SleepTimerContent: View {
                         .monospacedDigit()
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
+                // As tall as with a timer set, so the lengths under it stay put when one is picked.
+                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                 if timer != nil {
                     cancelButton
                 }
@@ -310,9 +313,10 @@ struct SleepTimerContent: View {
     }
 
     /// Reads on into the line under it: "Music stops in 14:59", "Music stops at End of song".
-    private var countdownTitle: String {
+    /// Nil with no timer set: the sheet's own title already says what is off.
+    private var countdownTitle: String? {
         switch timer?.end {
-        case nil: String(localized: "Sleep timer")
+        case nil: nil
         case .date: String(localized: "Music stops in")
         case .endOfTrack, .endOfAlbum: String(localized: "Music stops at")
         }
