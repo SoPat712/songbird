@@ -140,10 +140,11 @@ extension JellyfinLibrary {
         }.numberingCopies()
         var summary = try collectionPlaylistSummary(from: item)
         if entryLimit != nil { summary.songCount = max(summary.songCount, entryPage.total) }
+        let canEdit = Self.canEditPlaylist(item, rights: await rights)
         return PlaylistDetail(
             summary: summary,
             entries: entries,
-            canEdit: Self.canEditPlaylist(item, rights: await rights)
+            canEdit: canEdit, canDelete: item.canDelete ?? canEdit
         )
     }
 
@@ -210,12 +211,26 @@ extension JellyfinLibrary {
                 .init(
                     path: .init(itemId: itemId), query: .init(userId: connection.userId)
                 ))
+            switch response {
+            case .ok: break
+            case .unauthorized: if let notReady = ServerNotReady(status: 401) { throw notReady }
+            case .serviceUnavailable: if let notReady = ServerNotReady(status: 503) { throw notReady }
+            case .undocumented(let status, _): if let notReady = ServerNotReady(status: status) { throw notReady }
+            default: break
+            }
             _ = try response.ok
         } else {
             let response = try await client.unmarkFavoriteItem(
                 .init(
                     path: .init(itemId: itemId), query: .init(userId: connection.userId)
                 ))
+            switch response {
+            case .ok: break
+            case .unauthorized: if let notReady = ServerNotReady(status: 401) { throw notReady }
+            case .serviceUnavailable: if let notReady = ServerNotReady(status: 503) { throw notReady }
+            case .undocumented(let status, _): if let notReady = ServerNotReady(status: status) { throw notReady }
+            default: break
+            }
             _ = try response.ok
         }
         // A song that is playing loses this change when it stops; its stop report sends it again.

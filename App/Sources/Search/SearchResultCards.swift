@@ -26,7 +26,7 @@ struct SearchSongRow: View {
         )
         .accessibilityHint("Play song")
         // One menu for the long press, the …, the star and the swipes (`songRowMenus`).
-        .songRowMenus(song, gutter: 18)
+        .songRowMenus(song, gutter: SongbirdSpacing.page)
         .foregroundStyle(.primary)
         .overlay(alignment: .bottom) {
             Rectangle().fill(Color(.separator)).frame(height: 0.5)

@@ -43,10 +43,11 @@ struct FindServerView: View {
     @ScaledMetric(relativeTo: .body) private var bodySize: CGFloat = 16
 
     init(
-        address: String = "", trustAttempt: UUID,
+        address: String = "", customHeaders: CustomHeaders = CustomHeaders(), trustAttempt: UUID,
         onFound: @escaping (DetectedMusicServer, Bool, CustomHeaders, ServerTrustPins) -> Void
     ) {
         _address = State(initialValue: address)
+        _customHeaders = State(initialValue: customHeaders)
         self.trustAttempt = trustAttempt
         self.onFound = onFound
     }
@@ -363,6 +364,11 @@ struct FindServerView: View {
                 // it asks for are, and they are entered under Advanced on this screen.
                 if (error as? ServerError) == .accessRefused {
                     reportError(ServerError.accessRefused.localizedDescription)
+                    return
+                }
+                // The server was found; another way of connecting won't make it newer.
+                if let tooOld = error as? ServerError, case .jellyfinTooOld = tooOld {
+                    reportError(tooOld.localizedDescription)
                     return
                 }
                 let failure = await cause.value

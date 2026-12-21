@@ -468,10 +468,15 @@ private struct ScrobblingHTTP: Sendable {
         return data
     }
 
+    private static let userAgent: String = {
+        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
+        return "Songbird/\(version ?? "1.0") (https://github.com/SoPat712/songbird)"
+    }()
+
     private func send(_ request: URLRequest) async throws -> Data {
         var request = request
         request.timeoutInterval = 20
-        request.setValue("Songbird/0.1 (https://github.com/SoPat712/songbird)", forHTTPHeaderField: "User-Agent")
+        request.setValue(Self.userAgent, forHTTPHeaderField: "User-Agent")
         let (data, response) = try await TransportSecurityPolicy().data(for: request, session: session)
         guard let response = response as? HTTPURLResponse else { throw ScrobblingError.unavailable }
         switch response.statusCode {

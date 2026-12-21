@@ -728,6 +728,13 @@ public final class ItemFactsStore {
             invalidate([itemId])
             if neededIDs.contains(itemId) { request([itemId]) }
         case .libraryRequestUpdated(let id, let itemId, let state):
+            // An admin's answer can come days after the asking, so the listener is told, by the name in the list of
+            // adds. One the list doesn't hold, or that only says it still waits, has nothing to tell.
+            if state != .requested, let asked = libraryAdditions?.first(where: { $0.id == id }) {
+                additionUpdate = AllstarrAdditionUpdate(
+                    id: id, itemId: itemId, state: state,
+                    steps: AllstarrAdditionSteps(title: asked.title, artist: asked.artist, unit: asked.unit))
+            }
             scheduleLibraryListRefresh()
             let arrived = updateLibrary(itemId: itemId, entryId: id, kind: .request, state: state)
             guard arrived else { return }
@@ -804,6 +811,7 @@ public final class ItemFactsStore {
         libraryAdditionsLoad = UUID()
         libraryAdditionsChangedJobs = [:]
         libraryAdditionsRequested = false
+        additionUpdate = nil
         libraryStates = [:]
         libraryAdditionIds = [:]
         libraryAdditionItems = [:]
@@ -1469,7 +1477,9 @@ extension ItemFactsStore {
             // The notice at the top was drawn only from the server's step events, so an add whose events were
             // late, or didn't carry steps, showed nothing and looked like a tap that did nothing. The receipt
             // starts the notice; the events carry it on. One the events already started is left alone.
-            if let state = receipt.resultingState, additionUpdate?.id != id {
+            // One that failed under the same id is an earlier try's, and this is a new start.
+            let endedBadly = [.failed, .declined, .needsLook].contains(additionUpdate?.state)
+            if let state = receipt.resultingState, additionUpdate?.id != id || endedBadly {
                 additionUpdate = AllstarrAdditionUpdate(
                     id: id, itemId: receipt.itemId ?? itemId, state: state, libraryItemId: receipt.libraryItemId,
                     reason: receipt.reason, steps: AllstarrAdditionSteps(title: title, unit: receipt.unit ?? unit)
@@ -1523,6 +1533,12 @@ extension ItemFactsStore {
             libraryItemId: receipt.libraryItemId, reason: receipt.reason
         )
         if state == .notAdded {
+            // Its notice said "Adding" until it timed out.
+            if additionUpdate?.id == addition.id {
+                additionUpdate = AllstarrAdditionUpdate(
+                    id: addition.id, itemId: addition.itemId, state: .notAdded,
+                    steps: AllstarrAdditionSteps(title: addition.title, unit: addition.unit))
+            }
             libraryAdditions?.removeAll { $0.id == addition.id }
             for song in addition.songs {
                 guard var value = libraryStates[song.itemId], value.state != .added, value.state != .inLibrary,

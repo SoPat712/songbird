@@ -127,6 +127,7 @@ public final class KeptLibraryWrites {
     public nonisolated static func isUnreachable(_ error: any Error) -> Bool {
         var underlying = error
         while let wrapped = underlying as? ClientError { underlying = wrapped.underlyingError }
+        if underlying is ServerNotReady { return true }
         if let subsonic = underlying as? SwiftSonicError {
             switch subsonic {
             case .network(let failure): underlying = failure
@@ -156,5 +157,16 @@ public final class KeptLibraryWrites {
         guard let error else { return .sent }
         if isCancellation(error) { return .kept }
         return isUnreachable(error) ? .kept : .refused
+    }
+}
+
+/// A server that took a write's request and couldn't act on it for now: it is restarting, busy, or no longer knows
+/// the sign-in. The write itself wasn't refused, so it is kept and sent again.
+struct ServerNotReady: Error {
+    let status: Int
+
+    init?(status: Int) {
+        guard [401, 429, 502, 503, 504].contains(status) else { return nil }
+        self.status = status
     }
 }

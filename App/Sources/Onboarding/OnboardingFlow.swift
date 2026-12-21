@@ -11,9 +11,12 @@ import Persistence
 /// Additional accounts start with discovery and share the same explanation of server features.
 struct OnboardingFlow: View {
     let startsWithIntro: Bool
+    /// The account whose sign-in the server no longer takes: its address, headers and name are filled in.
+    var signingInAgain: Account?
     var onCancel: (() -> Void)? = nil
     var onFinished: () -> Void = {}
 
+    @Environment(AccountManager.self) private var accounts
     @State private var path: [Step] = []
     /// Owns the certificates trusted while signing in (`ServerTrust`): they let this flow's requests through from
     /// the search for the server until the account, which then owns them, is saved or the flow is left.
@@ -44,14 +47,19 @@ struct OnboardingFlow: View {
                 if startsWithIntro {
                     WelcomeView { path.append(.allstarrIntro) }
                 } else {
-                    FindServerView(trustAttempt: trustAttempt, onFound: foundServer)
-                        .toolbar {
-                            if path.isEmpty, let onCancel {
-                                ToolbarItem(placement: .cancellationAction) {
-                                    Button("Cancel", action: onCancel)
-                                }
+                    FindServerView(
+                        address: signingInAgain.flatMap { accounts.activeAddress[$0.id] ?? $0.addresses.first }?
+                            .absoluteString ?? "",
+                        customHeaders: signingInAgain.map { accounts.customHeaders(for: $0.id) } ?? CustomHeaders(),
+                        trustAttempt: trustAttempt, onFound: foundServer
+                    )
+                    .toolbar {
+                        if path.isEmpty, let onCancel {
+                            ToolbarItem(placement: .cancellationAction) {
+                                Button("Cancel", action: onCancel)
                             }
                         }
+                    }
                 }
             }
             .toolbarBackground(.hidden, for: .navigationBar)
@@ -76,7 +84,7 @@ struct OnboardingFlow: View {
                         SignInView(
                             server: server.summary, detection: server, allowsInsecureHTTP: allowsInsecureHTTP,
                             customHeaders: customHeaders, trustedCertificates: trustedCertificates,
-                            onSignedIn: onFinished
+                            initialUsername: signingInAgain?.userName ?? "", onSignedIn: onFinished
                         ) {
                             path.append(
                                 .quickConnect(
@@ -117,7 +125,7 @@ struct OnboardingFlow: View {
         _ server: DetectedMusicServer, allowsInsecureHTTP: Bool, customHeaders: CustomHeaders,
         trustedCertificates: ServerTrustPins
     ) {
-        if !startsWithIntro, server.kind != .allstarr {
+        if !startsWithIntro, signingInAgain == nil, server.kind != .allstarr {
             path.append(
                 .accountFeatures(
                     server, allowsInsecureHTTP: allowsInsecureHTTP, customHeaders: customHeaders,

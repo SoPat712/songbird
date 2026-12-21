@@ -189,7 +189,7 @@ struct HomeRecentSongRow: View {
             }
         }
         .padding(.trailing, 3)
-        .songSwipes(recent.song, isEnabled: showsSongContextMenus, gutter: 20)
+        .songSwipes(recent.song, isEnabled: showsSongContextMenus, gutter: SongbirdSpacing.page)
         .overlay(alignment: .bottom) {
             Rectangle()
                 .fill(Color(.separator))

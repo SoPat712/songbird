@@ -325,6 +325,7 @@ final class PlaylistModel {
     /// and the same songs in the same places.
     private func isShown(_ first: PlaylistPresentation) -> Bool {
         guard let detail, first.detail.summary == detail.summary, first.detail.canEdit == detail.canEdit,
+            first.detail.canDelete == detail.canDelete,
             first.updatedDate == updatedDate, first.page.total == total,
             first.page.entries.count <= entries.entries.count
         else { return false }
@@ -594,7 +595,7 @@ final class PlaylistModel {
 
     /// Deletes the playlist on the server. False when it couldn't be deleted, which the page reports.
     func deletePlaylist() async -> Bool {
-        guard !isSaving, let current = detail, current.canEdit, let library else { return false }
+        guard !isSaving, let current = detail, current.canDelete, let library else { return false }
         let request = generation
         isSaving = true
         defer { if generation == request { isSaving = false } }

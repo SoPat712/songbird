@@ -214,6 +214,7 @@ struct MainView: View {
                 Text(playbackError ?? "")
             }
             .modifier(DownloadFailureAlert())
+            .modifier(AccountIssuePrompt(isBlocked: showsYou || showsNowPlaying || playbackError != nil))
             .fullScreenCover(isPresented: $showsNowPlaying) { nowPlayingCover }
             .environment(\.usesTabletLayout, usesTabletLayout)
             .environment(\.isPadDevice, isPadDevice)

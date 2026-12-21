@@ -443,11 +443,22 @@ struct CachedPlaylistDetail: Codable, Sendable {
     let summary: CachedPlaylist
     let entries: [CachedPlaylistEntry]
     let canEdit: Bool
+    let canDelete: Bool
 
     init(_ value: PlaylistDetail) {
         summary = value.summary.snapshot
         entries = value.entries.snapshot
         canEdit = value.canEdit
+        canDelete = value.canDelete
+    }
+
+    init(from decoder: any Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        summary = try values.decode(CachedPlaylist.self, forKey: .summary)
+        entries = try values.decode([CachedPlaylistEntry].self, forKey: .entries)
+        canEdit = try values.decode(Bool.self, forKey: .canEdit)
+        // Playlists saved before the two were told apart.
+        canDelete = try values.decodeIfPresent(Bool.self, forKey: .canDelete) ?? canEdit
     }
 }
 
@@ -458,7 +469,7 @@ extension PlaylistDetail: ResponseCacheable {
         self.init(
             summary: PlaylistSummary(snapshot: snapshot.summary),
             entries: [PlaylistDetail.Entry](snapshot: snapshot.entries),
-            canEdit: snapshot.canEdit
+            canEdit: snapshot.canEdit, canDelete: snapshot.canDelete
         )
     }
 }

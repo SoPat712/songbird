@@ -97,11 +97,19 @@ public struct PlaylistDetail: Hashable, Sendable {
     /// In playlist order.
     public var entries: [Entry]
     public var canEdit: Bool
+    /// Apart from `canEdit`: someone a playlist is shared with may change its songs and not delete it.
+    public var canDelete: Bool
 
-    public init(summary: PlaylistSummary, entries: [Entry], canEdit: Bool) {
+    public init(summary: PlaylistSummary, entries: [Entry], canEdit: Bool, canDelete: Bool) {
         self.summary = summary
         self.entries = entries
         self.canEdit = canEdit
+        self.canDelete = canDelete
+    }
+
+    /// A playlist whose server ties the two together.
+    public init(summary: PlaylistSummary, entries: [Entry], canEdit: Bool) {
+        self.init(summary: summary, entries: entries, canEdit: canEdit, canDelete: canEdit)
     }
 
     public struct Entry: Identifiable, Hashable, Sendable {

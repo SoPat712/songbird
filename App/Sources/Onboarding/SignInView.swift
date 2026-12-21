@@ -13,6 +13,8 @@ struct SignInView: View {
     /// The certificates the listener trusted to reach the server, such as a self-signed one; sign-in saves them
     /// with the account, whatever kind of server it is.
     var trustedCertificates = ServerTrustPins()
+    /// Filled in when signing in again to an account already here.
+    var initialUsername = ""
     let onSignedIn: () -> Void
     let onQuickConnect: () -> Void
 
@@ -183,6 +185,7 @@ struct SignInView: View {
             users = await listed ?? users
         }
         .onChange(of: username) { errorMessage = nil }
+        .onAppear { if username.isEmpty { username = initialUsername } }
         .onChange(of: password) { errorMessage = nil }
         .onDisappear {
             signInTask?.cancel()

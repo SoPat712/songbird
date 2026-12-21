@@ -117,6 +117,17 @@ struct KeptLibraryWritesTests {
         if case .refused = KeptLibraryWrites.outcome(of: refused) {} else { Issue.record("a 404 is a refusal") }
     }
 
+    @Test func aJellyfinServerThatIsBusyOrSignedTheListenerOutKeepsTheWrite() {
+        for status in [401, 429, 502, 503, 504] {
+            guard let error = ServerNotReady(status: status) else {
+                Issue.record("\(status) says the server isn't ready")
+                continue
+            }
+            if case .kept = KeptLibraryWrites.outcome(of: error) {} else { Issue.record("\(status) keeps the write") }
+        }
+        for status in [400, 403, 404, 500] { #expect(ServerNotReady(status: status) == nil) }
+    }
+
     @Test func onlyAServerThatCouldNotBeAskedCountsAsUnreachable() {
         #expect(KeptLibraryWrites.isUnreachable(URLError(.notConnectedToInternet)))
         #expect(KeptLibraryWrites.isUnreachable(URLError(.timedOut)))

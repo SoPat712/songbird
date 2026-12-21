@@ -590,9 +590,9 @@ struct LyricSearchRow: View {
             }
             Button("From the Start") { play(false) }
         }
-        .modifier(LovedSongMark(song: hit.libraryTrack(artworkURL: artworkURL), gutterWidth: 18))
+        .modifier(LovedSongMark(song: hit.libraryTrack(artworkURL: artworkURL), gutterWidth: SongbirdSpacing.page))
         // A song found by its lyrics swipes like every song row: Add to Queue and the rest.
-        .songSwipes(hit.libraryTrack(artworkURL: artworkURL), gutter: 18)
+        .songSwipes(hit.libraryTrack(artworkURL: artworkURL), gutter: SongbirdSpacing.page)
         .overlay(alignment: .bottom) {
             Rectangle()
                 .fill(Color(.separator))

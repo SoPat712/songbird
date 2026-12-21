@@ -51,7 +51,8 @@ extension JellyfinLibrary {
         summary.songCount = max(summary.songCount, page.total)
         let canEdit = Self.canEditPlaylist(item, rights: await rights)
         return PlaylistPresentation(
-            detail: PlaylistDetail(summary: summary, entries: page.entries, canEdit: canEdit),
+            detail: PlaylistDetail(
+                summary: summary, entries: page.entries, canEdit: canEdit, canDelete: item.canDelete ?? canEdit),
             page: page,
             updatedDate: item.dateLastMediaAdded ?? item.dateCreated
         )

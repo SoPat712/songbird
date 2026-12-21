@@ -619,7 +619,7 @@ private struct PlaylistContent: View {
                 PlaylistHideMenuItem(playlist: summary)
                 PlaylistDownloadMenuItems(
                     playlist: summary, detail: detail.flatMap { $0.entries.count >= $0.summary.songCount ? $0 : nil })
-                if supportsEditing, detail?.canEdit == true {
+                if supportsEditing, detail?.canDelete == true {
                     Divider()
                     Button("Delete Playlist", systemImage: "trash", role: .destructive, action: deletePlaylist)
                         .disabled(isSaving || isRefreshing)
