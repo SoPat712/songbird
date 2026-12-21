@@ -32,6 +32,8 @@ struct AlbumView: View {
         }
 
         let shown = model.shownDetail
+        // On a service's album picked from a library album's source menu, that menu stays.
+        let origin = router.albumOrigins[summary.id]
 
         AlbumContent(
             summary: summary,
@@ -129,7 +131,7 @@ struct AlbumView: View {
                 libraryFailure = failure
                 return true
             },
-            twins: model.twins,
+            twins: origin?.twins ?? model.twins,
             openTwin: { twin in
                 guard openedSource == source, let pageID = twin.pageID else { return }
                 let replacement = AlbumSummary(
@@ -139,8 +141,11 @@ struct AlbumView: View {
                 // shows stand-in rows while the songs load, where waiting here kept the library's page up with no
                 // sign of the pick. Only a copy already loaded (the menu warms it) that has fewer songs than this
                 // page shows is refused, as a wrongly matched one-song release replaced a 15-song album.
-                let shownSongs = (shown ?? prefetched)?.tracks.count ?? 0
-                if model.twins?.serviceSources.contains(twin) == true, shownSongs > 1, let accountID = source.accountID,
+                let sources = origin?.twins ?? model.twins
+                let shownSongs =
+                    origin.map { ($0.librarySongCount ?? 0) + $0.twins.missingSongs.count }
+                    ?? (shown ?? prefetched)?.tracks.count ?? 0
+                if sources?.serviceSources.contains(twin) == true, shownSongs > 1, let accountID = source.accountID,
                     let jellyfin = connection?.jellyfin,
                     let service = ExternalAlbumPrefetcher.shared.cached(
                         .init(id: pageID, accountID: accountID, connection: jellyfin)),
@@ -152,11 +157,27 @@ struct AlbumView: View {
                     twinMessage = String(localized: "\(name) has only \(songs) of this album.")
                     return
                 }
+                if let origin {
+                    router.albumOrigins[pageID] = origin
+                } else if let twins = model.twins {
+                    router.albumOrigins[pageID] = AlbumSourceOrigin(
+                        summary: model.detail?.summary ?? summary, twins: twins,
+                        librarySongCount: model.detail?.tracks.count)
+                }
                 router.replaceTop(with: replacement)
             },
             libraryChoice: AlbumLibraryChoice(
-                showsLibraryOnly: model.showsLibraryOnly, librarySongCount: model.detail?.tracks.count,
-                select: { model.showsLibraryOnly = $0 })
+                showsLibraryOnly: model.showsLibraryOnly,
+                librarySongCount: origin.map(\.librarySongCount) ?? model.detail?.tracks.count,
+                servicePageID: origin == nil ? nil : summary.id,
+                select: { libraryOnly in
+                    guard let origin else {
+                        model.showsLibraryOnly = libraryOnly
+                        return
+                    }
+                    if libraryOnly { router.opensLibraryOnly.insert(origin.summary.id) }
+                    router.replaceTop(with: origin.summary)
+                })
         )
         .songSelectionHost(selection, songs: shown?.tracks ?? [])
         .reloadsWhenShownAgain {
@@ -173,6 +194,7 @@ struct AlbumView: View {
                 return
             }
             openedSource = source
+            if router.opensLibraryOnly.remove(summary.id) != nil { model.showsLibraryOnly = true }
             // Coming back from a page pushed on top shows what loaded moments ago; pull to refresh reloads.
             if model.isFresh(id: summary.id, source: source, capabilities: capabilities) {
                 #if DEBUG
@@ -296,7 +318,7 @@ struct AlbumContent: View {
                     play: play,
                     showArtist: showArtist,
                     toggleFavorite: toggleFavorite,
-                    twins: detail == nil ? nil : twins,
+                    twins: detail == nil && libraryChoice?.servicePageID == nil ? nil : twins,
                     openTwin: openTwin,
                     libraryChoice: libraryChoice
                 )
@@ -695,7 +717,10 @@ private struct AlbumHeader: View {
                 .transition(.opacity)
                 // The full album on the service loads while its menu is on screen, as a search result's or a new
                 // release's does: opened from the menu, it waited on the service from the tap.
-                .prefetchExternalAlbum(id: twins.serviceSources.first?.pageID)
+                .prefetchExternalAlbum(
+                    id: twins.serviceSources.first {
+                        $0.isAvailable && $0.pageID != libraryChoice?.servicePageID
+                    }?.pageID)
             } else {
                 sourceLine
                     .foregroundStyle(secondaryText)
@@ -855,7 +880,6 @@ private final class AlbumModel {
         openingMixID = nil
         mixRequest = nil
         twins = nil
-        showsLibraryOnly = false
     }
 
     /// The album as the page lists it: with a proven service album, its songs the library lacks join the library's

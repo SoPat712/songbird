@@ -412,6 +412,15 @@ struct SongDetailsContent: View {
         }
     }
 
+    /// allstarr holds its own copy of a service's song and plays that, so allstarr is the source.
+    private var playsKeptCopy: Bool { facts?.isExternal == true && facts?.keep.state == .kept }
+
+    /// "saved on your server · first from Deezer"
+    private var keptCopyDescription: String {
+        guard let name = provider?.name else { return String(localized: "saved on your server") }
+        return String(localized: "saved on your server · first from \(name)")
+    }
+
     private func sourceTile(_ quality: AudioQuality?) -> some View {
         let layout =
             dynamicTypeSize.isAccessibilitySize
@@ -419,7 +428,10 @@ struct SongDetailsContent: View {
             : AnyLayout(HStackLayout(spacing: 12))
         return layout {
             Group {
-                if let provider {
+                if playsKeptCopy {
+                    SongProviderIcon(
+                        provider: DetailServicesRow.serviceProvider(id: "allstarr", name: "allstarr"), size: 40)
+                } else if let provider {
                     SongProviderIcon(provider: provider, size: 40)
                 } else {
                     Image(systemName: "music.note.house")
@@ -436,15 +448,19 @@ struct SongDetailsContent: View {
                     .font(.caption)
                     .foregroundStyle(.primary.opacity(0.65))
                 Text(
-                    facts?.isExternal == true
-                        ? provider?.name ?? String(localized: "Your library") : String(localized: "Your library")
+                    playsKeptCopy
+                        ? "allstarr"
+                        : facts?.isExternal == true
+                            ? provider?.name ?? String(localized: "Your library") : String(localized: "Your library")
                 )
                 .font(.system(size: sourceSize, weight: .bold))
                 Text(
-                    facts?.isExternal == true
-                        ? SongFormatting.sourceDescription(facts: facts, playback: playback)
-                            ?? String(localized: "through allstarr")
-                        : String(localized: "Jellyfin server")
+                    playsKeptCopy
+                        ? keptCopyDescription
+                        : facts?.isExternal == true
+                            ? SongFormatting.sourceDescription(facts: facts, playback: playback)
+                                ?? String(localized: "through allstarr")
+                            : String(localized: "Jellyfin server")
                 )
                 .font(.caption)
                 .foregroundStyle(.primary.opacity(0.65))

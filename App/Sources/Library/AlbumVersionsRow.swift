@@ -36,7 +36,7 @@ struct AlbumVersionsMenu<Label: View>: View {
                     Button {
                         libraryChoice.select(false)
                     } label: {
-                        if libraryChoice.showsLibraryOnly {
+                        if libraryChoice.showsLibraryOnly || libraryChoice.servicePageID != nil {
                             Text(verbatim: "allstarr")
                         } else {
                             SwiftUI.Label {
@@ -52,7 +52,7 @@ struct AlbumVersionsMenu<Label: View>: View {
                         Button {
                             libraryChoice.select(true)
                         } label: {
-                            if libraryChoice.showsLibraryOnly {
+                            if libraryChoice.showsLibraryOnly, libraryChoice.servicePageID == nil {
                                 SwiftUI.Label(libraryName, systemImage: "checkmark")
                             } else {
                                 Text(libraryName)
@@ -69,17 +69,19 @@ struct AlbumVersionsMenu<Label: View>: View {
                 }
                 // Every service the album is on, in the listener's search order.
                 ForEach(twins.serviceSources) { twin in
+                    let name = twin.provider?.name ?? String(localized: "Your Service")
+                    let isShown = twin.pageID == libraryChoice?.servicePageID
                     Button {
-                        open(twin)
+                        if !isShown { open(twin) }
                     } label: {
-                        Text(twin.provider?.name ?? String(localized: "Your Service"))
+                        if isShown { SwiftUI.Label(name, systemImage: "checkmark") } else { Text(name) }
                         if !twin.isAvailable {
                             Text("Not answering right now")
                         } else if let count = twin.songCount, count > 0 {
                             Text(songs(count))
                         }
                     }
-                    .disabled(!twin.isAvailable)
+                    .disabled(!twin.isAvailable && !isShown)
                 }
             }
             if !others.isEmpty {
@@ -124,6 +126,8 @@ struct AlbumVersionsMenu<Label: View>: View {
 struct AlbumLibraryChoice {
     var showsLibraryOnly: Bool
     var librarySongCount: Int?
+    /// The service album this page shows, when it was picked from the library album's menu.
+    var servicePageID: String? = nil
     var select: @MainActor (Bool) -> Void
 }
 

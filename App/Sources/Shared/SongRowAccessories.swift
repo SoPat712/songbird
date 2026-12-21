@@ -44,13 +44,18 @@ struct SongRowAccessories: View {
             marksOwnSongs && !isStreamed
             ? factsStore?.source(for: facts, itemId: itemId).provider : nil
         HStack(spacing: 6) {
-            // The kept-copy mark comes first, so the streamed mark stays where it is on every other row and the
-            // marks run down the list in one straight line.
-            if let facts, facts.isExternal, facts.keep.state == .kept || facts.keep.state == .inProgress {
+            // The copy's progress comes first, so the source marks run down the list in one straight line.
+            if let facts, facts.isExternal, facts.keep.state == .inProgress {
                 SongKeepGlyph(keep: facts.keep)
                     .modifier(SongAccessoryAppearance())
             }
-            if showsProvider, isStreamed, factsStore?.isEnabled == true {
+            if showsProvider, isStreamed, factsStore?.isEnabled == true, facts?.keep.state == .kept {
+                // allstarr holds its own copy and plays that, so allstarr is the song's source.
+                opensDetails(
+                    SongProviderIcon(
+                        provider: DetailServicesRow.serviceProvider(id: "allstarr", name: "allstarr"), size: 26),
+                    label: "Song details, saved on your server")
+            } else if showsProvider, isStreamed, factsStore?.isEnabled == true {
                 opensDetails(SongStreamedMark(size: 26), label: "Song details, streamed")
             } else if showsProvider, let ownMark {
                 opensDetails(SongProviderIcon(provider: ownMark, size: 26), label: "Song details, in your library")
