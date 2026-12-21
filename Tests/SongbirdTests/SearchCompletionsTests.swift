@@ -20,4 +20,13 @@ struct SearchCompletionsTests {
             for: "beyonce", recents: [], names: ["Beyoncé", "BEYONCÉ", "Beyoncé Live"])
         #expect(completions == ["Beyoncé Live"])
     }
+
+    @Test func whatStandsInBracketsIsntOffered() {
+        let completions = SearchCompletions.completions(
+            for: "detour", recents: [],
+            names: [
+                "Detour (feat. Emmylou Harris)", "detour (Explicit Version)", "Detour - Remastered 2011", "Detours",
+            ])
+        #expect(completions == ["Detours"])
+    }
 }

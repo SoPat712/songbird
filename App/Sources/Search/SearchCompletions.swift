@@ -28,9 +28,11 @@ enum SearchCompletions {
         }
 
         for recent in recents where fold(recent).hasPrefix(folded) { add(recent) }
-        for name in names where name.count <= 40 && fold(name).hasPrefix(folded) { add(name) }
+        // A title's "(feat. …)", "(Explicit)" or "[Remastered]" isn't a way to search: "Detour (feat. Emmylou
+        // Harris)" only repeated the result under it.
+        for name in names.map(plain) where name.count <= 40 && fold(name).hasPrefix(folded) { add(name) }
         if !lastWord.isEmpty {
-            for name in names {
+            for name in names.map(plain) {
                 for piece in name.split(whereSeparator: { $0.isWhitespace || $0 == "(" || $0 == ")" }) {
                     let word = String(piece).trimmingCharacters(in: .punctuationCharacters)
                     guard word.count > lastWord.count, fold(word).hasPrefix(lastWord) else { continue }
@@ -51,6 +53,14 @@ enum SearchCompletions {
             case .playlist(let playlist): [playlist.name]
             }
         }
+    }
+
+    /// A name without what stands in brackets or parentheses, or after " - " ("Song - Remastered 2011").
+    static func plain(_ name: String) -> String {
+        var text = name
+        if let dash = text.range(of: " - ") { text = String(text[..<dash.lowerBound]) }
+        text = text.replacingOccurrences(of: #"\s*[\(\[][^\)\]]*[\)\]]?"#, with: "", options: .regularExpression)
+        return text.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     private static func fold(_ text: String) -> String {
