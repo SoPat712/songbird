@@ -35,8 +35,11 @@ public struct ServerProbe: ServerProbing {
         components.scheme = "http"
         if let http = components.url { urls.append(http) }
         if components.port == nil {
-            components.port = 8096
-            if let jellyfinDefault = components.url { urls.append(jellyfinDefault) }
+            // Jellyfin's usual port, then Navidrome's.
+            for port in [8096, 4533] {
+                components.port = port
+                if let url = components.url { urls.append(url) }
+            }
         }
         return urls
     }
@@ -147,30 +150,58 @@ public struct ServerProbe: ServerProbing {
         )
     }
 
-    /// Returns the first recognized server and its product metadata.
+    /// How long an earlier address may still answer once a later one has.
+    private static let earlierAddressGrace: Duration = .seconds(1)
+
+    /// Returns the recognized server and its product metadata. The candidates are in order of preference and asked
+    /// together: one computer can run Jellyfin and Navidrome side by side, and which of them a bare address means
+    /// must not depend on which answers a moment sooner.
     public func firstDetected(
         _ candidates: [URL], timeout: TimeInterval = 6,
         securityPolicy: TransportSecurityPolicy = TransportSecurityPolicy()
     ) async throws -> DetectedMusicServer {
         guard !candidates.isEmpty else { throw ServerError.badAddress }
-        return try await withThrowingTaskGroup(of: (server: DetectedMusicServer?, refused: Bool).self) { group in
-            for address in candidates {
+        enum Answer: Sendable {
+            case server(DetectedMusicServer, Int)
+            case nothing(Int, refused: Bool)
+            case graceOver
+        }
+        return try await withThrowingTaskGroup(of: Answer.self) { group in
+            for (index, address) in candidates.enumerated() {
                 group.addTask {
                     do {
-                        return (try await detect(at: address, timeout: timeout, securityPolicy: securityPolicy), false)
+                        return .server(
+                            try await detect(at: address, timeout: timeout, securityPolicy: securityPolicy), index)
                     } catch {
-                        return (nil, (error as? ServerError) == .accessRefused)
+                        return .nothing(index, refused: (error as? ServerError) == .accessRefused)
                     }
                 }
             }
             var refused = false
-            for try await result in group {
+            var waiting = Set(candidates.indices)
+            var found: (server: DetectedMusicServer, index: Int)?
+            for try await answer in group {
                 try Task.checkCancellation()
-                if let server = result.server {
-                    group.cancelAll()
-                    return server
+                switch answer {
+                case .server(let server, let index):
+                    waiting.remove(index)
+                    if found == nil {
+                        group.addTask {
+                            try? await Task.sleep(for: Self.earlierAddressGrace)
+                            return .graceOver
+                        }
+                    }
+                    if index < found?.index ?? .max { found = (server, index) }
+                case .nothing(let index, let wasRefused):
+                    waiting.remove(index)
+                    refused = refused || wasRefused
+                case .graceOver:
+                    waiting.removeAll()
                 }
-                refused = refused || result.refused
+                if let found, !waiting.contains(where: { $0 < found.index }) {
+                    group.cancelAll()
+                    return found.server
+                }
             }
             try Task.checkCancellation()
             throw refused ? ServerError.accessRefused : ServerError.unreachable
