@@ -12,7 +12,6 @@ struct AccountsView: View {
     @Environment(AccountManager.self) private var accounts
     @Environment(SignOutPresentation.self) private var signOut
     @State private var addingAccount = false
-    @State private var confirmSignOut = false
     @State private var addingAddress = false
     @State private var addressToRemove: URL?
     @State private var removeAddressFailed = false
@@ -42,7 +41,7 @@ struct AccountsView: View {
                     }
                     ForEach(insecureHosts, id: \.self) { host in
                         Text(
-                            "Connections to \(host) aren't encrypted. Once the server has HTTPS, sign in again with its https:// address."
+                            "Connections to \(host) aren't encrypted. Sign in again with https:// once your server supports it."
                         )
                         .font(.footnote)
                         .foregroundStyle(.secondary)
@@ -68,8 +67,12 @@ struct AccountsView: View {
                     .accessibilityLabel("Add Account")
                     if let current = accounts.currentAccount, !accounts.pendingSignOuts.contains(current.id) {
                         SettingsDivider()
-                        destructiveRow(String(localized: "Sign Out of \(current.userName)")) {
-                            confirmSignOut = true
+                        SettingsDestructiveRow(
+                            title: String(localized: "Sign Out of \(current.userName)"),
+                            question: String(localized: "Sign out?"),
+                            message: String(localized: "Songbird forgets this account on this device.")
+                        ) {
+                            Task { await accounts.signOut(current.id) }
                         }
                     }
                     ForEach(accounts.accounts.filter { accounts.signOutFailures[$0.id] != nil }) { account in
@@ -88,15 +91,6 @@ struct AccountsView: View {
         .navigationTitle("Accounts")
         .hiddenNavigationTitle()
         .tint(SongbirdColor.accent)
-        .confirmationDialog("Sign out?", isPresented: $confirmSignOut) {
-            if let current = accounts.currentAccount {
-                Button("Sign Out of \(current.userName)", role: .destructive) {
-                    Task { await accounts.signOut(current.id) }
-                }
-            }
-        } message: {
-            Text("Songbird forgets this account on this device.")
-        }
         .confirmationDialog(
             "Remove this address?",
             isPresented: Binding(get: { addressToRemove != nil }, set: { if !$0 { addressToRemove = nil } }),
@@ -198,10 +192,7 @@ struct AccountsView: View {
     private func addresses(of account: Account) -> some View {
         SettingsSection(
             title: String(localized: "Server addresses"),
-            footer: String(
-                localized:
-                    "Songbird uses whichever address answers first, so adding your home network address keeps music on your network while you're home."
-            )
+            footer: String(localized: "Songbird uses whichever address answers first.")
         ) {
             ForEach(Array(account.addresses.enumerated()), id: \.element) { index, address in
                 if index > 0 { SettingsDivider() }
@@ -321,7 +312,7 @@ struct AccountsView: View {
     private func destructiveRow(_ title: String, action: @escaping @MainActor () -> Void) -> some View {
         Button(role: .destructive, action: action) {
             SettingsRowText(text: title)
-                .foregroundStyle(.red)
+                .foregroundStyle(Color(.systemRed))
                 .padding(.horizontal, 14)
                 .padding(.vertical, 6)
                 .frame(maxWidth: .infinity, minHeight: 46, alignment: .leading)
@@ -369,7 +360,7 @@ struct SignOutFailureAlert: ViewModifier {
                 Button("OK", role: .cancel) { failedAccount = nil }
             } message: { account in
                 Text(
-                    "Songbird couldn't finish signing out of \(account.userName) on \(account.serverName). Try again to finish removing this account from this device."
+                    "Songbird couldn't finish signing out of \(account.userName) on \(account.serverName). Try again."
                 )
             }
     }
@@ -396,11 +387,7 @@ private struct AccountRow: View {
                             .foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
                         if account.isAllstarr {
-                            Label("allstarr", systemImage: "star.fill")
-                                .labelStyle(.titleAndIcon)
-                                .font(.footnote)
-                                .foregroundStyle(.secondary)
-                                .fixedSize(horizontal: false, vertical: true)
+                            AllstarrBrandChip()
                         }
                         if account.addresses.contains(where: TransportSecurityPolicy.requiresInsecureHTTPApproval) {
                             InsecureAccountBadge()
@@ -421,10 +408,7 @@ private struct AccountRow: View {
                             InsecureAccountBadge()
                         }
                         if account.isAllstarr {
-                            Text("·")
-                            Label("allstarr", systemImage: "star.fill")
-                                .labelStyle(.titleAndIcon)
-                                .fixedSize(horizontal: false, vertical: true)
+                            AllstarrBrandChip().fixedSize()
                         }
                     }
                     .font(.footnote)
@@ -545,7 +529,7 @@ private struct AddServerAddressSheet: View {
         NavigationStack {
             Form {
                 Section {
-                    TextField("Address", text: $input, prompt: Text(verbatim: "http://192.168.1.20:8096"))
+                    TextField("Address", text: $input, prompt: Text(verbatim: "http://192.168.1.20:\(usualPort)"))
                         .keyboardType(.URL)
                         .textContentType(.URL)
                         .textInputAutocapitalization(.never)
@@ -554,6 +538,7 @@ private struct AddServerAddressSheet: View {
                         .focused($isFocused)
                         .onSubmit(add)
                         .disabled(isChecking)
+                        .onChange(of: input) { failure = nil }
                 } footer: {
                     if let failure {
                         Text(failure)
@@ -562,7 +547,7 @@ private struct AddServerAddressSheet: View {
                         Text("Checking that this address reaches \(account.serverName)…")
                     } else {
                         Text(
-                            "Another address for \(account.serverName), such as its address on your home network. Songbird checks that it reaches the same server before adding it."
+                            "Another address for this server, such as your home network address."
                         )
                     }
                 }
@@ -589,6 +574,9 @@ private struct AddServerAddressSheet: View {
         .presentationDetents([.medium])
     }
 
+    /// The port the account's kind of server listens on unless told otherwise, for the example.
+    private var usualPort: String { accounts.serverKind(for: account.id) == .subsonic ? "4533" : "8096" }
+
     private func add() {
         guard !isChecking, !input.trimmingCharacters(in: .whitespaces).isEmpty else { return }
         isChecking = true
@@ -598,7 +586,9 @@ private struct AddServerAddressSheet: View {
                 try await accounts.addAddress(input, to: account.id)
                 dismiss()
             } catch {
-                failure = error.localizedDescription
+                let message = error.localizedDescription
+                failure = message
+                UIAccessibility.post(notification: .announcement, argument: message)
                 isChecking = false
             }
         }

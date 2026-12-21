@@ -499,7 +499,7 @@ struct MainView: View {
         if let playbackError, playbackError.hasPrefix("Couldn't start "), playbackError.hasSuffix(" Radio.") {
             return String(localized: "Couldn't start Radio")
         }
-        return String(localized: "Playback failed")
+        return String(localized: "Couldn't play")
     }
 
     /// The player as the cover presents it. Out of the body's chain, which is as long as the compiler will type-check.

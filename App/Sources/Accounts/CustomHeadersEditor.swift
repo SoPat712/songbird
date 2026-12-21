@@ -62,8 +62,11 @@ struct CustomHeadersEditor: View {
                                 if shownValues.remove(row.id) == nil { shownValues.insert(row.id) }
                             } label: {
                                 Image(systemName: shownValues.contains(row.id) ? "eye.slash" : "eye")
+                                    .frame(width: 44, height: 44)
+                                    .contentShape(.rect)
                                     .accessibilityHidden(true)
                             }
+                            .padding(.vertical, -11)
                             // Borderless, so the row's other taps still reach the field.
                             .buttonStyle(.borderless)
                             .accessibilityLabel(
