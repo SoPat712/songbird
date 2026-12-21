@@ -4,7 +4,7 @@ import ServerKit
 import SongbirdModels
 import SwiftUI
 
-/// Marks a favorite song with a white star in the existing leading gutter without changing the row's layout.
+/// Marks a favorite song with a grey star in the existing leading gutter without changing the row's layout.
 struct LovedSongMark: ViewModifier {
     let song: LibraryTrack?
     var gutterWidth: CGFloat = 20
@@ -27,7 +27,8 @@ struct LovedSongMark: ViewModifier {
                 .overlay(alignment: .leading) {
                     Image(systemName: "star.fill")
                         .font(.system(size: 9.5))
-                        .foregroundStyle(.primary)
+                        // Grey, as Apple Music marks a favorite: black stood out more than the song's own title.
+                        .foregroundStyle(.secondary)
                         .fixedSize()
                         .frame(width: gutterWidth)
                         .offset(

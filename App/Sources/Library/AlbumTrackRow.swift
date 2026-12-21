@@ -62,8 +62,10 @@ struct AlbumTrackRow: View {
                 }
                 .frame(minWidth: numberWidth)
                 .fixedSize(horizontal: true, vertical: false)
-                // The bars replace the number outright; a cross-fade drew them over the number.
-                .transaction { $0.animation = nil }
+                // The bars replace the number outright; a cross-fade drew them over the number. Only that swap goes
+                // unanimated: a blanket transaction also kept the number out of the swipe's slide back, so it sat
+                // still while the row and its star moved through it.
+                .animation(nil, value: isCurrent)
                 .accessibilityHidden(true)
 
                 VStack(alignment: .leading, spacing: 2) {
