@@ -175,6 +175,7 @@ struct QueueNextCard: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 Image(systemName: "forward.end.fill")
                     .font(.subheadline.weight(.semibold))
+                    .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
                     .frame(width: 36, height: 36)
                     .glassEffect(.regular.tint(ink.opacity(0.18)).interactive(), in: .circle)
                     .accessibilityHidden(true)

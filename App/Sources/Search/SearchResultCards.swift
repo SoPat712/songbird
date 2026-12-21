@@ -223,7 +223,7 @@ struct SearchTopResult: View {
                         if isLoading {
                             LoadingDots(size: .small, color: .black)
                         } else {
-                            Image(systemName: "play.fill").font(.body)
+                            Image(systemName: "play.fill").font(.body).dynamicTypeSize(...DynamicTypeSize.xxxLarge)
                         }
                     }
                     .foregroundStyle(.black)

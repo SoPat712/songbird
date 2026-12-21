@@ -564,6 +564,7 @@ struct WrongLyricsContent: View {
                 Button(action: togglePlayback) {
                     Image(systemName: isPlaying ? "pause.fill" : "play.fill")
                         .font(.body)
+                        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
                         .foregroundStyle(palette.background)
                         .frame(width: 40, height: 40)
                         .background(palette.primaryText, in: .circle)

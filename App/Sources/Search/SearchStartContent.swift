@@ -336,6 +336,7 @@ struct SearchStartContent: View {
             if entry.kind == .query {
                 Image(systemName: "magnifyingglass")
                     .font(.body)
+                    .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
                     .foregroundStyle(.secondary)
                     .frame(width: 44, height: 44)
                     .background(Color(.secondarySystemBackground), in: .circle)

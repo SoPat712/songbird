@@ -235,6 +235,7 @@ struct OfflineBanner: View {
         layout {
             Image(systemName: "wifi.slash")
                 .font(.title3)
+                .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
                 .foregroundStyle(.secondary)
                 .frame(width: 36, height: 36)
                 .background(Color(.systemBackground), in: .circle)

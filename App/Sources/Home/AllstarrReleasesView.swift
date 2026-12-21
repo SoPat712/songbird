@@ -168,6 +168,7 @@ private struct HomeReleasesCard: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             Image(systemName: "play.fill")
                 .font(.body)
+                .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
                 .foregroundStyle(palette?.isDark == false ? .black : palette?.background ?? .black)
                 .frame(width: 40, height: 40)
                 .glassEffect(.regular.tint(.white.opacity(0.92)), in: .circle)

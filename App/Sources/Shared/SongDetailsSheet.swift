@@ -424,6 +424,7 @@ struct SongDetailsContent: View {
                 } else {
                     Image(systemName: "music.note.house")
                         .font(.body)
+                        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
                         .frame(width: 36, height: 36)
                         .background(.primary.opacity(0.14), in: .circle)
                 }

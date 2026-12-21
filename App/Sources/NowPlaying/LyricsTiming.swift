@@ -294,6 +294,7 @@ struct LyricsTimingBar: View {
         } label: {
             Image(systemName: "checkmark")
                 .font(.body.weight(.bold))
+                .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
                 .foregroundStyle(color)
                 .frame(width: Self.height, height: Self.height)
                 .contentShape(.circle)
