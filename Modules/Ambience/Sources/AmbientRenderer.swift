@@ -252,6 +252,22 @@ enum AmbientDrawing {
                     }
                 }
             }
+            // A flat cover's own lighter and darker tones drift over it, so the field is seen to move.
+            let bounds = CGRect(origin: .zero, size: size)
+            for (offset, tone) in texture.tones.enumerated() {
+                let layer = layers[(layers.count - 1 - offset) % layers.count]
+                let center = AmbientFieldMotion.position(of: layer, size: size, phase: phase)
+                contents.fill(
+                    Path(bounds),
+                    with: .radialGradient(
+                        Gradient(stops: [
+                            .init(color: tone.color.opacity(0.85), location: 0),
+                            .init(color: tone.color.opacity(0.45), location: 0.45),
+                            .init(color: .clear, location: 1),
+                        ]), center: center, startRadius: 0,
+                        endRadius: max(size.width, size.height) * 0.6 * look.scale(of: offset + 1)
+                    ))
+            }
         }
     }
 

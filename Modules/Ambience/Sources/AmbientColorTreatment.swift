@@ -54,7 +54,7 @@ enum AmbientColorTreatment {
         return adjusted(base, saturation: saturation, lightness: upper)
     }
 
-    private static func adjusted(_ color: RGB, saturation: Double, lightness: Double) -> RGB {
+    static func adjusted(_ color: RGB, saturation: Double, lightness: Double) -> RGB {
         let lightness = min(1, max(0, lightness))
         let chroma = (1 - abs(2 * lightness - 1)) * saturation
         guard color.chroma > 0.0001 else {
