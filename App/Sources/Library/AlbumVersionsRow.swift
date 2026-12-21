@@ -3,13 +3,16 @@ import ServerKit
 import SongbirdModels
 import SwiftUI
 
-/// The other versions of a library album, as a menu on the header's line of where the album is: the album on the
-/// listener's service when it's proven to be this one (its missing songs are already in the list), and the albums
-/// it could be otherwise. Picking one swaps the page to it.
+/// The album's sources, as the menu on the header's line of where the album is: the library's copy, shown now and
+/// checked, and the same album on each of the listener's services it was recognized on. Picking one shows that
+/// source's album in this page's place. Releases that may be other editions follow under their own heading.
 struct AlbumVersionsMenu<Label: View>: View {
     let twins: AllstarrAlbumTwins
+    /// How many songs the page shows now, for the checked library entry.
+    var shownSongCount: Int? = nil
     let open: @MainActor (AllstarrAlbumTwins.Twin) -> Void
     @ViewBuilder let label: () -> Label
+    @Environment(AccountManager.self) private var accounts: AccountManager?
 
     private var proven: AllstarrAlbumTwins.Twin? { twins.serviceAlbum }
     /// Only albums whose page can open are offered.
@@ -20,15 +23,24 @@ struct AlbumVersionsMenu<Label: View>: View {
         twins.serviceAlbum?.pageID != nil || twins.couldBe.contains { $0.pageID != nil }
     }
 
+    private var libraryName: String {
+        accounts?.currentCapabilities?.library?.provider.name ?? String(localized: "Your Library")
+    }
+
     var body: some View {
         Menu {
-            Section(line) {
+            Section {
+                Button {
+                } label: {
+                    SwiftUI.Label(libraryName, systemImage: "checkmark")
+                    if let shownSongCount { Text(songs(shownSongCount)) }
+                }
                 if let proven, proven.pageID != nil {
                     Button {
                         open(proven)
                     } label: {
-                        Text("Open Full Album on \(proven.provider?.name ?? String(localized: "Your Service"))")
-                        Text(details(of: proven))
+                        Text(proven.provider?.name ?? String(localized: "Your Service"))
+                        if let count = proven.songCount, count > 0 { Text(songs(count)) }
                     }
                 }
             }
@@ -50,20 +62,11 @@ struct AlbumVersionsMenu<Label: View>: View {
                 .contentShape(.rect)
         }
         .tint(nil)
-        .accessibilityHint(String(localized: "Shows other versions of this album"))
+        .accessibilityHint(String(localized: "Shows the album's sources"))
     }
 
-    /// "With 4 songs from Deezer", "Also on Deezer" when the library has every song, or "2 other versions".
-    private var line: String {
-        if let proven {
-            let service = proven.provider?.name ?? String(localized: "your service")
-            let missing = twins.missingSongs.count
-            guard missing > 0 else { return String(localized: "Also on \(service)") }
-            let songs = String(AttributedString(localized: "^[\(missing) song](inflect: true)").characters)
-            return String(localized: "With \(songs) from \(service)")
-        }
-        let count = others.count
-        return String(AttributedString(localized: "^[\(count) other version](inflect: true)").characters)
+    private func songs(_ count: Int) -> String {
+        String(AttributedString(localized: "^[\(count) song](inflect: true)").characters)
     }
 
     /// "Deezer · 2020 · 10 songs"

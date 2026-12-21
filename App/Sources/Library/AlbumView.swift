@@ -17,6 +17,8 @@ struct AlbumView: View {
     @State private var selection = SongSelection()
     @State private var openedSource: LibrarySourceID?
     @State private var mixMessage: String?
+    /// Why "Open Full Album" kept this page: the service's copy came back with fewer songs.
+    @State private var twinMessage: String?
     @State private var libraryFailure: LibraryAdditionFailure?
 
     var body: some View {
@@ -130,10 +132,36 @@ struct AlbumView: View {
             twins: model.twins,
             openTwin: { twin in
                 guard openedSource == source, let pageID = twin.pageID else { return }
-                router.replaceTop(
-                    with: AlbumSummary(
-                        id: pageID, title: twin.title, artist: (model.detail?.summary ?? summary).artist,
-                        year: twin.year, artworkURL: twin.artworkURL, songCount: twin.songCount))
+                let replacement = AlbumSummary(
+                    id: pageID, title: twin.title, artist: (model.detail?.summary ?? summary).artist,
+                    year: twin.year, artworkURL: twin.artworkURL, songCount: twin.songCount)
+                // "Open Full Album" swaps this page for the service's. A service page that came back shorter than
+                // this one (a 1-song "Unbroken" from Tidal in place of 15 songs) would lose songs the listener
+                // already sees here, so this page stays and says why. The album loads while the menu is on
+                // screen, so this is normally answered at once.
+                let shownSongs = (shown ?? prefetched)?.tracks.count ?? 0
+                guard twin == model.twins?.serviceAlbum, shownSongs > 1, let accountID = source.accountID,
+                    let jellyfin = connection?.jellyfin
+                else {
+                    router.replaceTop(with: replacement)
+                    return
+                }
+                Task {
+                    let service = try? await ExternalAlbumPrefetcher.shared.load(
+                        .init(id: pageID, accountID: accountID, connection: jellyfin), timeout: .seconds(15))
+                    guard !Task.isCancelled, openedSource == source else { return }
+                    if let service, !service.tracks.isEmpty, service.tracks.count < shownSongs {
+                        let name = twin.provider?.name ?? String(localized: "Your service")
+                        let songs = String(
+                            AttributedString(localized: "^[\(service.tracks.count) song](inflect: true)").characters)
+                        twinMessage = String(
+                            localized:
+                                "\(name) has only \(songs) of this album."
+                        )
+                        return
+                    }
+                    router.replaceTop(with: replacement)
+                }
             }
         )
         .songSelectionHost(selection, songs: shown?.tracks ?? [])
@@ -181,6 +209,7 @@ struct AlbumView: View {
         }
         .onChange(of: accounts.currentAccountId) {
             mixMessage = nil
+            twinMessage = nil
             libraryFailure = nil
             model.clear()
             dismiss()
@@ -196,6 +225,17 @@ struct AlbumView: View {
                 .accessibilityLabel("Dismiss mix message")
         } message: {
             Text(mixMessage ?? "")
+        }
+        .alert(
+            "Album incomplete",
+            isPresented: Binding(
+                get: { twinMessage != nil },
+                set: { if !$0 { twinMessage = nil } }
+            )
+        ) {
+            Button("OK", role: .cancel) { twinMessage = nil }
+        } message: {
+            Text(twinMessage ?? "")
         }
         .libraryFailureAlert($libraryFailure)
     }
@@ -641,7 +681,7 @@ private struct AlbumHeader: View {
             }
             // Where the album is, and when the listener's services have other versions of it, a menu of them.
             if let twins, AlbumVersionsMenu<EmptyView>.offersChoices(twins) {
-                AlbumVersionsMenu(twins: twins, open: openTwin) {
+                AlbumVersionsMenu(twins: twins, shownSongCount: detail?.tracks.count, open: openTwin) {
                     HStack(alignment: .bottom, spacing: 6) {
                         DetailServicesRow(itemID: summary.id, kind: .album, iconStyle: .nowPlaying(tint: background))
                         Image(systemName: "chevron.up.chevron.down")
@@ -653,6 +693,9 @@ private struct AlbumHeader: View {
                     .foregroundStyle(secondaryText)
                 }
                 .transition(.opacity)
+                // The full album on the service loads while its menu is on screen, as a search result's or a new
+                // release's does: opened from the menu, it waited on the service from the tap.
+                .prefetchExternalAlbum(id: twins.serviceAlbum?.pageID)
             } else {
                 DetailServicesRow(itemID: summary.id, kind: .album, iconStyle: .nowPlaying(tint: background))
                     .foregroundStyle(secondaryText)
