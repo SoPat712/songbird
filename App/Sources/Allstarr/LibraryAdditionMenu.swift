@@ -87,9 +87,9 @@ struct AlbumLibraryMenuItems: View {
     }
 }
 
-/// Sends an add or request from a menu. The menu has closed by the time allstarr answers, so success is
-/// announced to VoiceOver (the item's menu shows the new state next time it opens), and a failure goes to
-/// `report`, or is announced when nothing on screen could show it.
+/// Sends an add or request from a menu. The menu has closed by the time allstarr answers: success starts the
+/// add's notice at the top of the screen (from the store's receipt, named by `title`) and is announced to
+/// VoiceOver, and a failure goes to `report`, or is announced when nothing on screen could show it.
 @MainActor
 enum LibraryAdditionSender {
     static func send(
@@ -99,7 +99,7 @@ enum LibraryAdditionSender {
         let generation = store.generation
         Task { @MainActor in
             do {
-                guard let receipt = try await store.addToLibrary(itemId, unit: unit),
+                guard let receipt = try await store.addToLibrary(itemId, unit: unit, title: title),
                     store.generation == generation
                 else { return }
                 UIAccessibility.post(

@@ -347,8 +347,13 @@ struct ItemFactsLibraryAdditionsTests {
         let store = ItemFactsStore(service: service)
         store.librarySession = server.session
 
-        let receipt = try await store.addToLibrary("ext-tapped", unit: .song)
+        let receipt = try await store.addToLibrary("ext-tapped", unit: .song, title: "Northbound")
         #expect(receipt?.state == .adding)
+        // The notice at the top starts from the receipt, before any step event arrives.
+        #expect(store.additionUpdate?.id == "entry")
+        #expect(store.additionUpdate?.state == .adding)
+        #expect(store.additionUpdate?.steps.title == "Northbound")
+        #expect(store.additionUpdate?.steps.unit == .song)
         for id in ["ext-tapped", "ext-song", "trk_sZXh0LXNvbmc"] {
             #expect(store.libraryState(for: id)?.state == .adding)
         }

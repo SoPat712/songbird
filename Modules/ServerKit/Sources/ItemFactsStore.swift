@@ -1425,9 +1425,10 @@ extension ItemFactsStore {
     /// says so in its receipt, which the item shows at once. Events carry it on from there. Trying again after
     /// a failure reuses the same idempotency key, so an add that reached allstarr before its answer was lost
     /// counts once. Nil when the server can't add to the library, or the same add is already on its way.
+    /// `title` names the item in the notice at the top of the screen until the server's own steps arrive.
     @discardableResult
     public func addToLibrary(
-        _ itemId: String, unit: AllstarrLibraryUnit, note: String? = nil
+        _ itemId: String, unit: AllstarrLibraryUnit, note: String? = nil, title: String? = nil
     ) async throws -> AllstarrLibraryAdditionReceipt? {
         await libraryRestorationTask?.value
         guard let service, service.supports(.libraryAdditions), !itemId.isEmpty else { return nil }
@@ -1465,6 +1466,15 @@ extension ItemFactsStore {
         if let id = receipt.id {
             rememberLibraryItems([itemId] + receipt.itemIds, entryId: id)
             if receipt.kind == .request { libraryRequestIds.insert(id) }
+            // The notice at the top was drawn only from the server's step events, so an add whose events were
+            // late, or didn't carry steps, showed nothing and looked like a tap that did nothing. The receipt
+            // starts the notice; the events carry it on. One the events already started is left alone.
+            if let state = receipt.resultingState, additionUpdate?.id != id {
+                additionUpdate = AllstarrAdditionUpdate(
+                    id: id, itemId: receipt.itemId ?? itemId, state: state, libraryItemId: receipt.libraryItemId,
+                    reason: receipt.reason, steps: AllstarrAdditionSteps(title: title, unit: receipt.unit ?? unit)
+                )
+            }
             if let state = receipt.resultingState {
                 updateLibrary(
                     itemId: receipt.itemId ?? itemId, entryId: id,
