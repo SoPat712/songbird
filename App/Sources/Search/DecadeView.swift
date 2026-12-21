@@ -57,10 +57,10 @@ struct DecadeView: View {
             shuffleRequest = UUID()
             isShuffling = false
         }
-        .alert("Couldn't shuffle the \(decade.title)", isPresented: $showsShuffleError) {
+        .alert("Couldn't play the \(decade.title)", isPresented: $showsShuffleError) {
             Button("OK", role: .cancel) {}
         } message: {
-            Text("Please try again.")
+            Text("Try again.")
         }
     }
 
@@ -163,7 +163,7 @@ private struct DecadeContent: View {
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
 
-                // The pair every page about one thing has (a decade had "Shuffle the …" alone until 2026-11-30).
+                // The pair every page about one thing has (a decade once had "Shuffle the …" alone).
                 PlaylistPlaybackButtons(
                     title: String(localized: "the \(decade.title)"),
                     canPlay: !(isLoading || hasError || albums.isEmpty),
@@ -287,12 +287,15 @@ private final class DecadeModel {
     func load(decade: Decade, sort: DecadeSort, connection: MusicAccountConnection?, source: LibrarySourceID) async {
         let request = UUID()
         generation = request
-        self.source = source
-        self.sort = sort
-        albums = []
-        nextStartIndex = 0
+        // The same list asked for again, as when the page is shown again, stays until its answer comes.
+        if self.source != source || self.sort != sort {
+            self.source = source
+            self.sort = sort
+            albums = []
+            nextStartIndex = 0
+            total = nil
+        }
         pager = nil
-        total = nil
         isLoading = true
         hasError = false
         defer { if generation == request { isLoading = false } }
