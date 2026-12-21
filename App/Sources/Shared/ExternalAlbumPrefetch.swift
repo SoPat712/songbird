@@ -44,11 +44,21 @@ final class ExternalAlbumPrefetcher {
         var delay: Task<Void, Never>?
     }
 
-    private struct Load {
-        let token: UUID
-        let task: Task<AlbumDetail, Error>
+    /// One album's running work. The pages waiting for it hold on to this, so they follow when it starts over.
+    @MainActor
+    private final class Load {
+        let request: Request
         let isPrefetch: Bool
         var isRequested = false
+        var token: UUID
+        var task: Task<AlbumDetail, Error>
+
+        init(request: Request, isPrefetch: Bool, token: UUID, task: Task<AlbumDetail, Error>) {
+            self.request = request
+            self.isPrefetch = isPrefetch
+            self.token = token
+            self.task = task
+        }
     }
 
     private struct Cached {
@@ -63,6 +73,8 @@ final class ExternalAlbumPrefetcher {
     private let wait: Wait
     private var monitor: NWPathMonitor?
     private var networkAllowed = false
+    /// What the phone was connected through at the last change: nil before the first one, empty while offline.
+    private var route: String?
     private var visible: [UUID: Request] = [:]
     private var pending: [Key: Pending] = [:]
     private var ready: [Key] = []
@@ -88,8 +100,10 @@ final class ExternalAlbumPrefetcher {
                 let connected = path.status == .satisfied
                 let expensive = path.isExpensive || path.usesInterfaceType(.cellular)
                 let constrained = path.isConstrained
+                let interface = path.availableInterfaces.first?.name
                 Task { @MainActor [weak self] in
-                    self?.networkChanged(connected: connected, expensive: expensive, constrained: constrained)
+                    self?.networkChanged(
+                        connected: connected, expensive: expensive, constrained: constrained, interface: interface)
                 }
             }
             monitor.start(queue: DispatchQueue(label: "me.joshpatra.songbird.album-prefetch-network"))
@@ -119,13 +133,27 @@ final class ExternalAlbumPrefetcher {
         removePending(request.key)
     }
 
-    func networkChanged(connected: Bool, expensive: Bool, constrained: Bool) {
+    /// `interface` names what the phone is connected through, so a move from Wi-Fi to cellular is seen as one.
+    func networkChanged(connected: Bool, expensive: Bool, constrained: Bool, interface: String? = nil) {
         networkAllowed = connected && !expensive && !constrained
+        let newRoute = connected ? interface ?? "network" : ""
+        if connected, let route, route != newRoute { restartRequestedLoads() }
+        route = newRoute
         if networkAllowed {
             for request in visible.values { schedule(request) }
         } else {
             for key in Array(pending.keys) { removePending(key) }
             for load in loads.values where load.isPrefetch && !load.isRequested { load.task.cancel() }
+        }
+    }
+
+    /// A request sent over the old network is never answered and runs into its long limit, and every Retry joined it.
+    /// The albums a page has asked for start over on the new one; pages already waiting get the new answer.
+    private func restartRequestedLoads() {
+        for load in loads.values where load.isRequested {
+            let old = load.task
+            (load.token, load.task) = work(for: load.request, isPrefetch: load.isPrefetch)
+            old.cancel()
         }
     }
 
@@ -157,10 +185,19 @@ final class ExternalAlbumPrefetcher {
             drain()
         }
         removePending(request.key)
-        let task = loads[request.key]?.task ?? start(request, isPrefetch: false)
-        loads[request.key]?.isRequested = true
+        let load = loads[request.key] ?? start(request, isPrefetch: false)
+        load.isRequested = true
         let (results, continuation) = AsyncStream<Result<AlbumDetail, Error>>.makeStream()
-        let waiter = Task { _ = continuation.yield(await task.result) }
+        let waiter = Task {
+            var followed: Task<AlbumDetail, Error>
+            var result: Result<AlbumDetail, Error>
+            repeat {
+                followed = load.task
+                result = await followed.result
+                // Started over after a network change: the answer is the new request's.
+            } while followed != load.task
+            continuation.yield(result)
+        }
         let timer: Task<Void, Never>? = timeout.map { timeout in
             Task { [wait] in
                 do {
@@ -215,10 +252,17 @@ final class ExternalAlbumPrefetcher {
         }
     }
 
-    private func start(_ request: Request, isPrefetch: Bool) -> Task<AlbumDetail, Error> {
+    private func start(_ request: Request, isPrefetch: Bool) -> Load {
+        if isPrefetch { attempted[request.key] = now() }
+        let (token, task) = work(for: request, isPrefetch: isPrefetch)
+        let load = Load(request: request, isPrefetch: isPrefetch, token: token, task: task)
+        loads[request.key] = load
+        return load
+    }
+
+    private func work(for request: Request, isPrefetch: Bool) -> (token: UUID, task: Task<AlbumDetail, Error>) {
         let key = request.key
         let token = UUID()
-        if isPrefetch { attempted[key] = now() }
         let task = Task(priority: isPrefetch ? .background : .userInitiated) { [weak self, loader] in
             do {
                 try Task.checkCancellation()
@@ -231,8 +275,7 @@ final class ExternalAlbumPrefetcher {
                 throw error
             }
         }
-        loads[key] = Load(token: token, task: task, isPrefetch: isPrefetch)
-        return task
+        return (token, task)
     }
 
     private func finished(_ key: Key, token: UUID, detail: AlbumDetail?) {
