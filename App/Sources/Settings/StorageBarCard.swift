@@ -15,6 +15,9 @@ struct StorageBarCard: View {
     let capacityBytes: Int64
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.accessibilityDifferentiateWithoutColor) private var differentiateWithoutColor
+    /// The narrowest a legend column gets, growing with the text: a fixed 96 points split "Downloads" and
+    /// "Library" mid-word at accessibility sizes.
+    @ScaledMetric(relativeTo: .caption) private var legendColumn: CGFloat = 96
 
     private static let otherAppsColor = Color.white.opacity(0.35)
 
@@ -59,7 +62,7 @@ struct StorageBarCard: View {
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 14) { legendItems }
                 LazyVGrid(
-                    columns: [GridItem(.adaptive(minimum: 96), spacing: 14, alignment: .leading)],
+                    columns: [GridItem(.adaptive(minimum: legendColumn), spacing: 14, alignment: .leading)],
                     alignment: .leading, spacing: 6
                 ) { legendItems }
             }
