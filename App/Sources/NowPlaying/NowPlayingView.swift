@@ -1196,7 +1196,7 @@ struct NowPlayingView: View {
     }
 
     private func setTimingOffset(_ offset: TimeInterval) {
-        player.setLyricsOffset(offset)
+        player.setLyricsOffset(offset + LyricsDeviceDelays.delay(for: LyricsDeviceDelays.current))
         guard let lyrics, let itemId = player.currentTrack?.id else { return }
         LyricsTimingOffsets.setOffset(
             offset, for: LyricsTimingOffsets.key(accountId: accounts.currentAccountId, itemId: itemId, lyrics: lyrics)
@@ -2749,18 +2749,92 @@ struct NowPlayingTabletLayout<Artwork: View, Panel: View, Modes: View>: View {
 
 /// Reads the lyrics offset itself: the player republishes the lyrics clock twice a second while playing, and only
 /// the bar needs to follow it.
+/// The timing bar for this song, or, while headphones, a car or a speaker play, for every song on that device:
+/// a switch above the bar picks which. The player's offset is always the two added together.
 private struct NowPlayingLyricsTimingBar: View {
     let color: Color
     let onCommit: @MainActor (TimeInterval) -> Void
     let onDone: @MainActor () -> Void
     let onHeightChange: @MainActor (CGFloat) -> Void
     @Environment(PlayerController.self) private var player
+    @State private var device = LyricsDeviceDelays.current
+    @State private var adjustsDevice = false
+
+    private var deviceDelay: TimeInterval { LyricsDeviceDelays.delay(for: device) }
+    /// The song's own nudge: what the player runs, less the device's saved one.
+    private var songOffset: TimeInterval { LyricsTimingOffsets.clamped(player.lyricsClock.offset - deviceDelay) }
+
+    var body: some View {
+        VStack(spacing: 8) {
+            if let device {
+                Picker(String(localized: "Timing for"), selection: $adjustsDevice) {
+                    Text("This Song").tag(false)
+                    Text(verbatim: device.name).tag(true)
+                }
+                .pickerStyle(.segmented)
+                .frame(maxWidth: 420)
+                .transition(.opacity)
+            }
+            if adjustsDevice, let device {
+                // While the device's ruler moves, the song's nudge stays as it was when the switch was made.
+                DeviceTimingBar(
+                    device: device, songOffset: songOffset, color: color, onDone: onDone,
+                    setOffset: { player.setLyricsOffset($0) }
+                )
+                // A new song brings its own nudge to keep under the device's.
+                .id("\(device.id)|\(player.currentTrack?.id ?? "")")
+            } else {
+                LyricsTimingBar(
+                    offset: songOffset, color: color,
+                    onChange: { player.setLyricsOffset($0 + deviceDelay) }, onCommit: onCommit, onDone: onDone
+                )
+            }
+        }
+        .onGeometryChange(for: CGFloat.self) {
+            $0.size.height
+        } action: {
+            onHeightChange($0)
+        }
+        .onReceive(LyricsDeviceDelays.routeChanges) {
+            let now = LyricsDeviceDelays.current
+            guard now != device else { return }
+            device = now
+            if now == nil { adjustsDevice = false }
+        }
+    }
+}
+
+private struct DeviceTimingBar: View {
+    let device: LyricsDeviceDelays.Device
+    let color: Color
+    let onDone: @MainActor () -> Void
+    let setOffset: @MainActor (TimeInterval) -> Void
+    @State private var songOffset: TimeInterval
+    @State private var delay: TimeInterval
+
+    init(
+        device: LyricsDeviceDelays.Device, songOffset: TimeInterval, color: Color,
+        onDone: @escaping @MainActor () -> Void,
+        setOffset: @escaping @MainActor (TimeInterval) -> Void
+    ) {
+        self.device = device
+        self.color = color
+        self.onDone = onDone
+        self.setOffset = setOffset
+        _songOffset = State(initialValue: songOffset)
+        _delay = State(initialValue: LyricsDeviceDelays.delay(for: device))
+    }
 
     var body: some View {
         LyricsTimingBar(
-            offset: player.lyricsClock.offset, color: color,
-            onChange: { player.setLyricsOffset($0) }, onCommit: onCommit, onDone: onDone,
-            onHeightChange: onHeightChange
+            offset: delay, color: color,
+            onChange: { setOffset(songOffset + $0) },
+            onCommit: { value in
+                delay = value
+                setOffset(songOffset + value)
+                LyricsDeviceDelays.setDelay(value, for: device)
+            },
+            onDone: onDone
         )
     }
 }

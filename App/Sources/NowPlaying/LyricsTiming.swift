@@ -1,3 +1,5 @@
+import AVFAudio
+import Combine
 import CryptoKit
 import DesignSystem
 import Foundation
@@ -59,22 +61,73 @@ enum LyricsTimingOffsets {
     }
 }
 
-/// Applies the saved nudge whenever the playing song's lyrics change, so the mini player and lyrics view
-/// both follow it, with or without Now Playing open.
+/// A nudge per output device (headphones, a car, a speaker), on top of the song's own and of the delay iOS reports
+/// for the device. Some devices, car stereos most of all, report less delay than they have, so their lyrics run
+/// early on every song; one nudge for the device fixes them all. Saved on this device, by the output's identity.
+@MainActor
+enum LyricsDeviceDelays {
+    private static let defaultsKey = "lyricsDeviceDelays"
+
+    struct Device: Equatable {
+        let id: String
+        let name: String
+    }
+
+    /// The output that isn't the phone's own speaker, if one is playing.
+    static var current: Device? {
+        let builtIn: Set<AVAudioSession.Port> = [.builtInSpeaker, .builtInReceiver]
+        guard
+            let output = AVAudioSession.sharedInstance().currentRoute.outputs.first(where: {
+                !builtIn.contains($0.portType)
+            })
+        else { return nil }
+        return Device(id: "\(output.portType.rawValue)|\(output.uid)", name: output.portName)
+    }
+
+    static func delay(for device: Device?) -> TimeInterval {
+        guard let device else { return 0 }
+        return (UserDefaults.standard.dictionary(forKey: defaultsKey)?[device.id] as? Double)
+            .map(LyricsTimingOffsets.clamped) ?? 0
+    }
+
+    static func setDelay(_ delay: TimeInterval, for device: Device) {
+        var saved = UserDefaults.standard.dictionary(forKey: defaultsKey) ?? [:]
+        saved[device.id] = delay == 0 ? nil : delay
+        UserDefaults.standard.set(saved, forKey: defaultsKey)
+        NotificationCenter.default.post(name: savedNotification, object: nil)
+    }
+
+    static var routeChanges: AnyPublisher<Void, Never> {
+        NotificationCenter.default.publisher(for: AVAudioSession.routeChangeNotification)
+            .map { _ in () }
+            .receive(on: RunLoop.main)
+            .eraseToAnyPublisher()
+    }
+}
+
+/// Applies the saved nudges whenever the playing song's lyrics or the output device change, so the mini player and
+/// lyrics view both follow them, with or without Now Playing open.
 struct LyricsTimingSync: ViewModifier {
     let lyrics: Lyrics?
     @Environment(PlayerController.self) private var player
     @Environment(AccountManager.self) private var accounts
+    @State private var device = LyricsDeviceDelays.current
+    /// Bumped when a device's nudge is saved, so the playing song takes it at once.
+    @State private var savedRevision = 0
 
     private struct Subject: Equatable {
         let accountId: UUID?
         let itemId: String?
         let lyrics: Lyrics?
+        let device: LyricsDeviceDelays.Device?
+        let savedRevision: Int
     }
 
     func body(content: Content) -> some View {
         content.onChange(
-            of: Subject(accountId: accounts.currentAccountId, itemId: player.currentTrack?.id, lyrics: lyrics),
+            of: Subject(
+                accountId: accounts.currentAccountId, itemId: player.currentTrack?.id, lyrics: lyrics, device: device,
+                savedRevision: savedRevision),
             initial: true
         ) { _, subject in
             guard let itemId = subject.itemId, let lyrics = subject.lyrics, lyrics.timing != .plain else {
@@ -84,9 +137,20 @@ struct LyricsTimingSync: ViewModifier {
             player.setLyricsOffset(
                 LyricsTimingOffsets.offset(
                     for: LyricsTimingOffsets.key(accountId: subject.accountId, itemId: itemId, lyrics: lyrics)
-                ))
+                ) + LyricsDeviceDelays.delay(for: subject.device))
+        }
+        .onReceive(LyricsDeviceDelays.routeChanges) {
+            let now = LyricsDeviceDelays.current
+            if now != device { device = now }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: LyricsDeviceDelays.savedNotification)) { _ in
+            savedRevision += 1
         }
     }
+}
+
+extension LyricsDeviceDelays {
+    static let savedNotification = Notification.Name("SongbirdLyricsDeviceDelaySaved")
 }
 
 /// A horizontal glass bar above the player controls: ‹ ruler › with the amount in the middle,
