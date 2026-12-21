@@ -44,6 +44,44 @@ struct StreamCacheReconnectTests {
         }
     }
 
+    /// Part of the song downloaded, then the server answered 503 to every reconnect (a restart, a source gone):
+    /// the bytes already here still play, and only a read past them fails, as the server's failure rather than a
+    /// weak line's.
+    @Test func storedAudioStillPlaysAfterTheServerFailsMidSong() async throws {
+        let fixture = try CacheReconnectFixture(
+            replies: [
+                .init(bytes: 2048, completion: .reset), .init(bytes: 0, statusCode: 503),
+                .init(bytes: 0, statusCode: 503), .init(bytes: 0, statusCode: 502),
+            ],
+            policy: StreamReconnectPolicy(delays: [0.01, 0.01], stallTimeout: 8)
+        )
+        defer { fixture.close() }
+        let cache = fixture.cache
+        let pastStored = await Task.detached { () -> StreamCache.Failure? in
+            var buffer = [UInt8](repeating: 0, count: 1024)
+            do {
+                _ = try buffer.withUnsafeMutableBytes { bytes in
+                    guard let base = bytes.baseAddress else { return 0 }
+                    return try cache.read(into: base, offset: 4096, count: 1024)
+                }
+                return nil
+            } catch {
+                return error as? StreamCache.Failure
+            }
+        }.value
+        #expect(pastStored == .network("server"))
+
+        let stored = try await Task.detached { () -> [UInt8] in
+            var buffer = [UInt8](repeating: 0, count: 2048)
+            let count = try buffer.withUnsafeMutableBytes { bytes in
+                guard let base = bytes.baseAddress else { return 0 }
+                return try cache.read(into: base, offset: 0, count: 2048)
+            }
+            return Array(buffer.prefix(count))
+        }.value
+        #expect(stored == Array(fixture.body.prefix(2048)))
+    }
+
     @Test func anEmptyUnknownLengthResponseRetriesInsteadOfFinishingTheSong() async throws {
         let fixture = try CacheReconnectFixture(replies: [
             .init(bytes: 0, ignoresRange: true, declaresLength: false), .init(),

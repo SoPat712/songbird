@@ -367,6 +367,10 @@ public final class StreamCache: NSObject, @unchecked Sendable, StreamNetworkChan
     private var quickRefusals = 0
     /// Requests the server answered with an error status (5xx, 429): it is reachable, and the song is what failed.
     private var serverErrors = 0
+    /// The attempt that just failed was answered with an error status, not dropped: mid-song, a run of them is
+    /// the server failing (a restart, a source gone), which a smaller stream won't fix.
+    private var failedOnServerStatus = false
+    private var answeredWithServerError = false
     // Bytes written since the last reconnect was granted, toward refunding the reconnects.
     private var bytesSinceReconnect: Int64 = 0
     private var reportedFile = false
@@ -652,9 +656,10 @@ public final class StreamCache: NSObject, @unchecked Sendable, StreamNetworkChan
         condition.lock()
         defer { condition.unlock() }
         while true {
-            if let failure { throw failure }
+            if failure == .cancelled { throw Failure.cancelled }
             try interruption?.checkCancellation()
             guard let length = contentLength else {
+                if let failure { throw failure }
                 if task == nil, reconnectWork == nil { request(from: 0) }
                 condition.wait()
                 continue
@@ -672,6 +677,9 @@ public final class StreamCache: NSObject, @unchecked Sendable, StreamNetworkChan
                     throw Failure.network("decode")
                 }
             }
+            // What's stored still plays after the download failed (a dead zone on cellular): only a read past it
+            // stops the song. It used to throw first, and the song stopped minutes before its audio ran out.
+            if let failure { throw failure }
             if reconnectWork != nil {
                 condition.wait()
                 continue
@@ -763,6 +771,8 @@ public final class StreamCache: NSObject, @unchecked Sendable, StreamNetworkChan
     // Call with `condition` locked. No reader can start a request while this work is pending.
     private func reconnect(reason: String) {
         guard failure == nil, reconnectWork == nil else { return }
+        failedOnServerStatus = answeredWithServerError
+        answeredWithServerError = false
         if isFilling {
             retryFill(reason: reason)
             return
@@ -789,7 +799,7 @@ public final class StreamCache: NSObject, @unchecked Sendable, StreamNetworkChan
             if receivedByteCount == 0 {
                 recordStartupRetry(reason: reason, decision: "exhausted", remaining: remaining)
             }
-            let why = receivedByteCount == 0 && serverErrors > 0 ? "server" : reason
+            let why = (receivedByteCount == 0 && serverErrors > 0) || failedOnServerStatus ? "server" : reason
             fail(.network(why), reason: why)
             return
         }
@@ -1127,7 +1137,10 @@ extension StreamCache: StreamSessionClient {
             }
             let retryable = http.statusCode == 408 || http.statusCode == 429 || (500...599).contains(http.statusCode)
             if retryable {
-                if http.statusCode != 408 { serverErrors += 1 }
+                if http.statusCode != 408 {
+                    serverErrors += 1
+                    answeredWithServerError = true
+                }
                 reconnect(reason: "reset")
             } else {
                 failDownload(.httpStatus(http.statusCode), reason: "reset")
