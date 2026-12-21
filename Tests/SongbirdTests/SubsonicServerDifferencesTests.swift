@@ -1,0 +1,394 @@
+import Foundation
+import SongbirdModels
+import SubsonicAPI
+import Synchronization
+import Testing
+
+@testable import Persistence
+@testable import ServerKit
+
+/// Subsonic servers differ in what they send, how much of it and what they refuse. Each of these once lost songs,
+/// failed a screen or sent more than it had to.
+struct SubsonicServerDifferencesTests {
+    @Test(arguments: [
+        ("2024-04-13T00:00:00Z", 1_712_966_400.0), ("2024-04-13T02:00:00+02:00", 1_712_966_400),
+        ("2024-04-12T19:30:00-0430", 1_712_966_400), ("2024-04-13T00:00:00.500000000Z", 1_712_966_400.5),
+        ("2024-04-13T00:00:00", 1_712_966_400), ("2024-04-13", 1_712_966_400), ("1970-01-01T00:00:00Z", 0),
+        ("2024-02-29T23:59:59Z", 1_709_251_199),
+    ])
+    func datesReadInEveryFormServersWrite(text: String, seconds: TimeInterval) async throws {
+        let server = StubSubsonicServer { _ in .payload(#""song":{"id":"1","title":"A","created":"\#(text)"}"#) }
+        let created = try #require(try await server.library().client.getSong(id: "1").created)
+        #expect(abs(created.timeIntervalSince1970 - seconds) < 0.001)
+    }
+
+    @Test func numbersForTextAndMissingCountsDoNotFailTheAnswer() async throws {
+        let server = StubSubsonicServer { _ in
+            .payload(
+                #""albumList2":{"album":[{"id":7,"name":1999,"year":"1999","created":"","starred":"soon"},{"name":"No id"}]}"#
+            )
+        }
+        let page = try await server.library().client.getAlbumList2Page(type: .newest)
+        #expect(page.received == 2)
+        let album = try #require(page.items.first)
+        #expect(page.items.count == 1)
+        #expect(album.id == "7" && album.name == "1999" && album.year == 1999)
+        #expect(album.songCount == 0 && album.created == nil && album.starred == nil)
+    }
+
+    @Test func aPlaylistWithAnUnreadableSongIsNotReorderedOrCutByPosition() async throws {
+        let server = StubSubsonicServer { request in
+            request.endpoint == "getPlaylist"
+                ? .payload(
+                    #""playlist":{"id":"p","name":"Mix","owner":"listener","entry":[{"title":"No id"},{"id":"a","title":"A"},{"id":"b","title":"B"}]}"#
+                ) : nil
+        }
+        let library = server.library()
+        let playlist = try await library.playlist(id: "p")
+        let entry = try #require(playlist.entries.first)
+        await #expect(throws: SubsonicLibraryError.unreadablePlaylistEntries) {
+            try await library.remove(entryIds: [entry.id], fromPlaylist: "p")
+        }
+        #expect(server.requests(to: "updatePlaylist").isEmpty)
+    }
+
+    @Test func longPlaylistEditsGoInAFormWhereTheServerTakesOne() async throws {
+        let server = StubSubsonicServer(extensions: ["formPost"]) { $0.playlistAnswer }
+        let ids = (0..<900).map { "song+\($0)&x" }
+        try await server.library().add(ids, toPlaylist: "p")
+
+        let edits = server.requests(to: "updatePlaylist")
+        let edit = try #require(edits.first)
+        #expect(edits.count == 1 && edit.method == "POST" && edit.url.query == nil)
+        #expect(edit.values["songIdToAdd"] == ids)
+        #expect(edit.values["t"]?.count == 1 && edit.values["p"] == nil)
+    }
+
+    @Test func longPlaylistEditsAreSplitForAServerWithoutForms() async throws {
+        let server = StubSubsonicServer { $0.playlistAnswer }
+        let ids = (0..<900).map { "a-long-song-identity-\($0)" }
+        try await server.library().add(ids, toPlaylist: "p")
+
+        let edits = server.requests(to: "updatePlaylist")
+        #expect(edits.count > 1)
+        #expect(edits.allSatisfy { $0.method == "GET" && $0.url.absoluteString.utf8.count < 8_000 })
+        #expect(edits.flatMap { $0.values["songIdToAdd"] ?? [] } == ids)
+    }
+
+    @Test func aNewPlaylistIsFoundWhenAnOldServerDoesNotReturnIt() async throws {
+        let made = Mutex(false)
+        let old = #"{"id":"old","name":"Mix","owner":"listener"}"#
+        let server = StubSubsonicServer(version: "1.13.0") { request in
+            switch request.endpoint {
+            case "getPlaylists":
+                let new = made.withLock { $0 } ? #",{"id":"new","name":"Mix","owner":"listener"}"# : ""
+                return .payload(#""playlists":{"playlist":[\#(old)\#(new)]}"#)
+            case "createPlaylist":
+                made.withLock { $0 = true }
+                return .payload("")
+            case "getPlaylist": return .payload(#""playlist":{"id":"new","name":"Mix"}"#)
+            default: return nil
+            }
+        }
+        #expect(try await server.library().createPlaylist(named: "Mix", itemIds: ["a"]).id == "new")
+    }
+
+    @Test func pagesShorterThanAskedForDoNotEndTheCatalog() async throws {
+        let server = StubSubsonicServer { request in
+            guard request.endpoint == "getAlbumList2", let offset = request.offset else { return nil }
+            // Three hundred at a time, and one in each page unreadable.
+            let albums = (offset..<min(offset + 300, 700)).map {
+                $0 % 300 == 5 ? #"{"name":"No id"}"# : #"{"id":"\#($0)","name":"Album","songCount":10}"#
+            }
+            return .payload(#""albumList2":{"album":[\#(albums.joined(separator: ","))]}"#)
+        }
+        #expect(try await server.library().allAlbums().count == 697)
+        #expect(server.requests(to: "getAlbumList2").map(\.offset) == [0, 300, 600, 700])
+    }
+
+    @Test func aDroppedConnectionIsNotTakenForTheEndOfTheCatalog() async throws {
+        let server = StubSubsonicServer { request in
+            guard request.endpoint == "getAlbumList2" else { return nil }
+            return request.offset == 0
+                ? .payload(#""albumList2":{"album":[{"id":"1","name":"Album"}]}"#) : .failure(.notConnectedToInternet)
+        }
+        await #expect(throws: (any Error).self) { try await server.library().allAlbums() }
+    }
+
+    @Test func songsAreCountedFromTheirAlbumsWithoutListingThem() async throws {
+        let server = StubSubsonicServer { $0.twoAlbums }
+        #expect(try await server.library().songTotal() == 30)
+        #expect(server.requests(to: "search3").isEmpty)
+    }
+
+    @Test func aFavoriteChangesTheListAlreadyReadInsteadOfReadingItAgain() async throws {
+        let server = StubSubsonicServer { $0.endpoint == "star" ? .payload("") : $0.twoAlbums }
+        let library = server.library()
+        #expect(try await library.allAlbums().allSatisfy { $0.starred == nil })
+        let reads = server.requests(to: "getAlbumList2").count
+        try await library.setFavorite(true, itemId: "2", kind: .album)
+        #expect(try await library.allAlbums().filter { $0.starred != nil }.map(\.id) == ["2"])
+        #expect(server.requests(to: "getAlbumList2").count == reads)
+    }
+
+    @Test func searchFindsPlaylistsByName() async throws {
+        let server = StubSubsonicServer { request in
+            switch request.endpoint {
+            case "search3": .payload(#""searchResult3":{}"#)
+            case "getPlaylists":
+                .payload(#""playlists":{"playlist":[{"id":"1","name":"Café nights"},{"id":"2","name":"Gym"}]}"#)
+            default: nil
+            }
+        }
+        let results = try await server.library().search("cafe", limit: 10, libraryOnly: true, session: .shared)
+        #expect(results.merged.map(\.id) == ["playlist-1"])
+    }
+
+    @Test func aFailedTranscodeNegotiationFallsBackToThePlainStream() async throws {
+        let server = StubSubsonicServer(extensions: ["transcoding"]) { request in
+            request.endpoint == "getTranscodeDecision" ? .status(500) : nil
+        }
+        let source = try await server.resolver().source(for: Self.track)
+        guard case .transcode(let url, _, _) = source else {
+            Issue.record("Reduced quality should still resolve to a transcode")
+            return
+        }
+        #expect(url.lastPathComponent.hasPrefix("stream"))
+    }
+
+    @Test func aRefusedSignInIsNotPlayedAsAStream() async throws {
+        let server = StubSubsonicServer(extensions: ["transcoding"]) { request in
+            request.endpoint == "getTranscodeDecision" ? .error(40) : nil
+        }
+        await #expect(throws: ServerError.wrongCredentials) { try await server.resolver().source(for: Self.track) }
+    }
+
+    @Test(arguments: [
+        (40, ServerError.wrongCredentials), (41, .signInMethodRefused), (42, .signInMethodRefused),
+        (44, .wrongAPIKey),
+    ])
+    func aRefusedSignInSaysWhatTheServerRefused(code: Int, expected: ServerError) async throws {
+        let server = StubSubsonicServer { $0.endpoint == "ping" ? .error(code) : nil }
+        let client = SubsonicAuthClient(transport: server, securityPolicy: TransportSecurityPolicy())
+        await #expect(throws: expected) {
+            try await client.authenticate(
+                at: StubSubsonicServer.address, username: "listener", credentials: .password("fixture-password"))
+        }
+    }
+
+    @Test func unansweredExtensionsAreNotTakenForNone() async throws {
+        let server = StubSubsonicServer { $0.endpoint == "getOpenSubsonicExtensions" ? .status(503) : nil }
+        let connection = server.connection()
+        #expect(try await connection.loadCapabilities().lyrics)
+        #expect(connection.serverCapabilities?.extensionsAreKnown == false)
+
+        let without = StubSubsonicServer { $0.endpoint == "getOpenSubsonicExtensions" ? .status(404) : nil }
+        #expect(try await without.connection().loadCapabilities().lyrics == false)
+    }
+
+    @Test func reportsSayWhetherTheServerHasThem() async throws {
+        let answer = Mutex(StubSubsonicServer.Answer.failure(.notConnectedToInternet))
+        let server = StubSubsonicServer { $0.endpoint == "scrobble" ? answer.withLock { $0 } : nil }
+        let reporter = SubsonicPlaybackReporter(connection: server.connection())
+        func deliver(_ session: String) async -> PlaybackReportDelivery {
+            await reporter.deliver(
+                .heardEarlier(positionSeconds: 200, startedAt: Date(timeIntervalSince1970: 1_000)),
+                track: Self.track, playSessionId: session)
+        }
+
+        #expect(await deliver("one") == .notSent)
+        answer.withLock { $0 = .payload("") }
+        #expect(await deliver("one") == .sent)
+        let sent = server.requests(to: "scrobble").count
+        // Delivered once; a second time it has nothing left to say.
+        #expect(await deliver("one") == .sent)
+        #expect(server.requests(to: "scrobble").count == sent)
+        answer.withLock { $0 = .failure(.timedOut) }
+        #expect(await deliver("two") == .uncertain)
+        answer.withLock { $0 = .error(70) }
+        #expect(await deliver("three") == .refused)
+        answer.withLock { $0 = .error(40) }
+        #expect(await deliver("four") == .notSent)
+    }
+
+    @Test func aStartThatWasNotSentKeepsThePlay() async throws {
+        let answer = Mutex(StubSubsonicServer.Answer.failure(.notConnectedToInternet))
+        let server = StubSubsonicServer { $0.endpoint == "scrobble" ? answer.withLock { $0 } : nil }
+        let reporter = SubsonicPlaybackReporter(connection: server.connection())
+        let start = PlaybackReportEvent.started(positionSeconds: 0, isPaused: false)
+        #expect(await reporter.deliver(start, track: Self.track, playSessionId: "one") == .notSent)
+        answer.withLock { $0 = .payload("") }
+        let stop = PlaybackReportEvent.stopped(positionSeconds: 200)
+        #expect(await reporter.deliver(stop, track: Self.track, playSessionId: "one") == .sent)
+        #expect(server.requests(to: "scrobble").last?.values["submission"] == ["true"])
+    }
+
+    @Test func anotherAddressMustReachTheSameServer() async throws {
+        let home = StubSubsonicServer { $0.twoAlbums }
+        let same = try await check(server: home, product: "Navidrome")
+        #expect(same.id == "saved-server" && same.address == StubSubsonicServer.otherAddress)
+
+        // Another product is told apart before anything signed is sent to it.
+        await #expect(throws: AccountManager.AddressError.differentServer) {
+            _ = try await check(server: home, product: "Gonic")
+        }
+        let strangers = StubSubsonicServer { request in
+            request.url.host() == StubSubsonicServer.otherAddress.host() && request.endpoint == "getAlbumList2"
+                ? .payload(#""albumList2":{"album":[{"id":"9","name":"Other"}]}"#) : request.twoAlbums
+        }
+        await #expect(throws: AccountManager.AddressError.differentServer) {
+            _ = try await check(server: strangers, product: "Navidrome")
+        }
+        let away = StubSubsonicServer { _ in .failure(.cannotConnectToHost) }
+        await #expect(throws: AccountManager.AddressError.unreachable) {
+            _ = try await check(server: away, product: "Navidrome")
+        }
+    }
+
+    @Test func nothingSignedGoesToAnotherProduct() async throws {
+        let server = StubSubsonicServer { _ in nil }
+        _ = try? await check(server: server, product: "Gonic", current: false)
+        #expect(!server.requests.isEmpty)
+        #expect(server.requests.allSatisfy { $0.values["t"] == nil && $0.values["apiKey"] == nil })
+    }
+
+    @Test func eachSavedAddressAnswersAsTheAccountsServer() async throws {
+        let server = StubSubsonicServer { _ in nil }
+        let probe = SubsonicServerProbe(
+            transport: server, serverId: "saved-server",
+            addresses: [StubSubsonicServer.address, StubSubsonicServer.otherAddress])
+        let known = try await probe.summary(at: StubSubsonicServer.otherAddress, timeout: 5)
+        #expect(known.id == "saved-server")
+        let elsewhere = try #require(URL(string: "https://elsewhere.example"))
+        #expect(try await probe.summary(at: elsewhere, timeout: 5).id != "saved-server")
+    }
+
+    private static let track = PlayableTrack(
+        id: "song-1", title: "Northbound", artist: "Juno Reyes", duration: 205, container: "flac")
+
+    private func check(
+        server: StubSubsonicServer, product: String, current: Bool = true
+    ) async throws -> ServerSummary {
+        let account = Account(
+            serverId: "saved-server", serverName: "Music", userId: "listener", userName: "listener",
+            addresses: [StubSubsonicServer.address])
+        return try await SubsonicAddressCheck(
+            account: account, credentials: .password("fixture-password"), productName: product,
+            current: current ? server.connection() : nil, securityPolicy: TransportSecurityPolicy(), transport: server
+        ).firstMatch(among: [StubSubsonicServer.otherAddress])
+    }
+}
+
+private struct StubSubsonicRequest: Sendable {
+    let endpoint: String
+    let url: URL
+    let method: String
+    /// The parameters, from the address or the form in the body.
+    let values: [String: [String]]
+
+    var offset: Int? { (values["offset"] ?? values["songOffset"])?.first.flatMap { Int($0) } }
+
+    /// A playlist of the listener's own that takes every edit.
+    var playlistAnswer: StubSubsonicServer.Answer? {
+        switch endpoint {
+        case "getPlaylist": .payload(#""playlist":{"id":"p","name":"Mix","owner":"listener"}"#)
+        case "updatePlaylist": .payload("")
+        default: nil
+        }
+    }
+
+    var twoAlbums: StubSubsonicServer.Answer? {
+        guard endpoint == "getAlbumList2" else { return nil }
+        return offset ?? 0 > 0
+            ? .payload(#""albumList2":{}"#)
+            : .payload(
+                #""albumList2":{"album":[{"id":"1","name":"One","songCount":10},{"id":"2","name":"Two","songCount":20}]}"#
+            )
+    }
+}
+
+/// Answers each request as one server would; `answer` returns nil for the requests a test doesn't care about.
+private final class StubSubsonicServer: HTTPTransport, Sendable {
+    enum Answer: Sendable {
+        /// What a successful response carries, as the inside of a JSON object.
+        case payload(String)
+        case error(Int)
+        case status(Int)
+        case failure(URLError.Code)
+    }
+
+    static let address = URL(string: "https://music.example/music")!
+    static let otherAddress = URL(string: "https://away.example")!
+
+    private let version: String
+    private let extensions: [String]
+    private let answer: @Sendable (StubSubsonicRequest) -> Answer?
+    private let recorded = Mutex<[StubSubsonicRequest]>([])
+
+    init(
+        version: String = "1.16.1", extensions: [String] = [],
+        answer: @escaping @Sendable (StubSubsonicRequest) -> Answer?
+    ) {
+        self.version = version
+        self.extensions = extensions
+        self.answer = answer
+    }
+
+    var requests: [StubSubsonicRequest] { recorded.withLock { $0 } }
+    func requests(to endpoint: String) -> [StubSubsonicRequest] { requests.filter { $0.endpoint == endpoint } }
+
+    func connection() -> SubsonicConnection {
+        SubsonicConnection(
+            baseURL: Self.address, username: "listener", credentials: .password("fixture-password"), transport: self)
+    }
+
+    func library() -> SubsonicLibrary { SubsonicLibrary(connection: connection()) }
+
+    func resolver() -> SubsonicStreamResolver {
+        SubsonicStreamResolver(
+            connection: connection(), settings: StreamingQualitySettings(onCellular: .normal),
+            networkKind: { .cellular })
+    }
+
+    func data(for request: URLRequest) async throws -> (Data, HTTPURLResponse) {
+        guard let url = request.url else { throw URLError(.badURL) }
+        var parameters = URLComponents()
+        parameters.percentEncodedQuery =
+            request.httpMethod == "POST" && request.value(forHTTPHeaderField: "Content-Type") != "application/json"
+            ? request.httpBody.flatMap { String(bytes: $0, encoding: .utf8) } : url.query(percentEncoded: true)
+        let received = StubSubsonicRequest(
+            endpoint: url.lastPathComponent.replacing(".view", with: ""), url: url,
+            method: request.httpMethod ?? "GET",
+            values: Dictionary(grouping: parameters.queryItems ?? [], by: \.name)
+                .mapValues { $0.map { $0.value ?? "" } })
+        recorded.withLock { $0.append(received) }
+
+        var status = 200
+        var body = #""status":"ok""#
+        switch answer(received) ?? standard(received.endpoint) {
+        case .payload(let payload): if !payload.isEmpty { body += "," + payload }
+        case .error(let code): body = #""status":"failed","error":{"code":\#(code)}"#
+        case .status(let value): status = value
+        case .failure(let code): throw URLError(code)
+        }
+        guard
+            let response = HTTPURLResponse(
+                url: url, statusCode: status, httpVersion: "HTTP/1.1",
+                headerFields: ["Content-Type": "application/json"])
+        else { throw URLError(.badServerResponse) }
+        let envelope =
+            #"{"subsonic-response":{"version":"\#(version)","type":"navidrome","serverVersion":"0.54.4","openSubsonic":true,\#(body)}}"#
+        return (Data(envelope.utf8), response)
+    }
+
+    private func standard(_ endpoint: String) -> Answer {
+        switch endpoint {
+        case "ping": .payload("")
+        case "getOpenSubsonicExtensions":
+            .payload(
+                #""openSubsonicExtensions":["#
+                    + extensions.map { #"{"name":"\#($0)","versions":[1]}"# }.joined(separator: ",") + "]")
+        default: .status(404)
+        }
+    }
+}
