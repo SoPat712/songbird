@@ -320,7 +320,9 @@ struct NowPlayingView: View {
             }
             .task(
                 id: NowPlayingPaletteRequest(
-                    url: player.currentTrack?.artworkURL, isActive: isVisible && scenePhase == .active
+                    url: player.currentTrack?.artworkURL,
+                    cover: ArtworkPipeline.shared.currentCover(player.currentTrack?.artworkURL),
+                    isActive: isVisible && scenePhase == .active
                 )
             ) {
                 guard isVisible, scenePhase == .active else { return }
@@ -329,7 +331,9 @@ struct NowPlayingView: View {
                 #endif
                 let url = player.currentTrack?.artworkURL
                 let loaded: ArtworkPalette
-                if let prefetchedPalette, prefetchedPalette.url == url {
+                if let prefetchedPalette, prefetchedPalette.url == url,
+                    prefetchedPalette.cover == ArtworkPipeline.shared.currentCover(url)
+                {
                     loaded = prefetchedPalette.palette
                 } else {
                     loaded = await ArtworkPalette.load(from: url)?.nowPlaying ?? .nowPlayingFallback
@@ -349,16 +353,18 @@ struct NowPlayingView: View {
             .task(
                 id: NowPlayingPaletteRequest(
                     url: palettePrefetchURL,
+                    cover: ArtworkPipeline.shared.currentCover(palettePrefetchURL),
                     isActive: isVisible && scenePhase == .active
                 )
             ) {
+                let cover = ArtworkPipeline.shared.currentCover(palettePrefetchURL)
                 guard isVisible, scenePhase == .active,
-                    let url = palettePrefetchURL, prefetchedPalette?.url != url
+                    let url = palettePrefetchURL, prefetchedPalette?.url != url || prefetchedPalette?.cover != cover
                 else { return }
                 let loaded = await ArtworkPalette.load(from: url)
                 guard !Task.isCancelled else { return }
                 prefetchedPalette = NowPlayingPrefetchedPalette(
-                    url: url, palette: loaded?.nowPlaying ?? .nowPlayingFallback)
+                    url: url, cover: cover, palette: loaded?.nowPlaying ?? .nowPlayingFallback)
             }
             #if DEBUG
         .onChange(of: debugRouteIsReady, initial: true) {
@@ -3486,13 +3492,18 @@ private struct NowPlayingFactsRequest: Hashable {
     let generation: UUID?
 }
 
+/// The cover's newest address is part of the request: a newer version found while the song plays brings its own
+/// colors. The moving field already followed it, and the colors caught up only when the app came back from the
+/// background.
 private struct NowPlayingPaletteRequest: Hashable {
     let url: URL?
+    let cover: URL?
     let isActive: Bool
 }
 
 private struct NowPlayingPrefetchedPalette {
     let url: URL
+    let cover: URL?
     let palette: ArtworkPalette
 }
 

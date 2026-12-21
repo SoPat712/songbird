@@ -179,7 +179,8 @@ struct LyricsUpNextCard: View {
         .onChange(of: entry.id) {
             if let frame { claimPlace(for: entry, frame: frame) }
         }
-        .task(id: entry.track.artworkURL) {
+        // The newest version of the cover, so a cover found while the card shows brings its colors.
+        .task(id: ArtworkPipeline.shared.currentCover(player.coverWhenPlaying(entry.track))) {
             // The colors, and the field the page will grow out of the card, are made before the switch.
             let cover = player.coverWhenPlaying(entry.track)
             var loaded = ArtworkPalette.cached(for: cover)
