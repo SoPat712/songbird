@@ -210,6 +210,10 @@ final class ProgressiveStream: NSObject, @unchecked Sendable, StreamNetworkChang
     private var ignoresStartTime = false
     private var parser: AudioFileStreamID?
     private var downloadEnded = false
+    /// Where a response ended cleanly short of the library's length, and the reconnect from there was sent.
+    /// A transcode can come out a few seconds shorter than the length the library reports; the server then has
+    /// nothing more to send from that point, and an empty answer there is the song's real end.
+    private var shortEndTime: TimeInterval?
     private var headerBytes: Data?
     private var headerPiece: Int?
     private var leases: Set<UInt64> = []
@@ -696,7 +700,10 @@ final class ProgressiveStream: NSObject, @unchecked Sendable, StreamNetworkChang
         headerBytes = keepsDownload && runs == 0 ? Data() : nil
         downloadEnded = false
         failure = nil
-        if kind != .reconnect { downloadFailure = nil }
+        if kind != .reconnect {
+            downloadFailure = nil
+            shortEndTime = nil
+        }
         resetResponse()
         lastDataAt = clock.now()
         // Reconnects share the original startup allowance; an explicit seek starts a new opening.
@@ -1144,6 +1151,12 @@ final class ProgressiveStream: NSObject, @unchecked Sendable, StreamNetworkChang
         condition.broadcast()
     }
 
+    /// The latest response is the reconnect sent where an earlier one ended short, and it brought no audio.
+    private var answersShortEnd: Bool {
+        guard let shortEnd = shortEndTime, let piece = pieces.last else { return false }
+        return piece.time == shortEnd && !piece.hasAudio && !piece.discards
+    }
+
     // A clean end is the song's end unless it came early or brought no audio.
     private func finishPiece(_ index: Int) {
         let piece = pieces[index]
@@ -1151,7 +1164,15 @@ final class ProgressiveStream: NSObject, @unchecked Sendable, StreamNetworkChang
         let early = expectedDuration.map { end < $0 - 2 } ?? false
         let decoded = piece.inputFormat != nil && piece.encodedFrames > AVAudioFramePosition(piece.primingFrames)
         let stretchHasAudio = hasAudio || pieces.contains { $0.hasAudio }
-        if early {
+        if early, index == pieces.indices.last, answersShortEnd {
+            // The reconnect from where the last response stopped came back without audio: the server holds no
+            // more of the song. Reconnecting again would only loop until the retries ran out and fail a song
+            // whose audio has all arrived. The piece that brought the last audio ends the song too, so its
+            // encoder padding is trimmed if decoding hasn't finished it yet.
+            if let last = pieces.indices.last(where: { pieces[$0].hasAudio }) { pieces[last].reachedEnd = true }
+            pieces[index].reachedEnd = true
+        } else if early {
+            shortEndTime = stretchHasAudio ? downloadEnd.time : nil
             scheduleReconnect(error: .network("The audio stream ended early"), reason: "EOF")
         } else if (!stretchHasAudio || (!piece.hasAudio && expectedDuration == nil)) && !(piece.discards && decoded) {
             scheduleReconnect(error: .noAudio, reason: "EOF")
@@ -1856,7 +1877,8 @@ extension ProgressiveStream: URLSessionDataDelegate {
     private func completeResponse() -> URL?? {
         if let parser {
             let status = AudioFileStreamParseBytes(parser, 0, nil, [])
-            guard status == noErr else {
+            // An empty answer where a short response stopped has nothing to parse; it ends the song cleanly.
+            guard status == noErr || answersShortEnd else {
                 fail(hasAudio ? .parse(status) : .noAudio)
                 return nil
             }

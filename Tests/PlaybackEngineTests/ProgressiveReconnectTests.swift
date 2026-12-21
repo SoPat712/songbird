@@ -305,6 +305,29 @@ struct ProgressiveReconnectTests {
         #expect(ReconnectResponse.requests(path).count == 1)
     }
 
+    /// A transcode can come out seconds shorter than the library's length. The reconnect from where it ended
+    /// brings nothing more, and that is the song's end, not a dropped connection to retry until it fails.
+    @Test func aStreamShorterThanItsLibraryLengthEndsWhenTheServerHasNothingMore() throws {
+        let audio = try ProgressiveDecoderTests.fixture()
+        let path = "/Audio/ext-\(UUID().uuidString)/stream.mp3"
+        let url = ReconnectResponse.register(
+            [
+                .init(data: audio, end: .eof),
+                .init(data: Data(), end: .eof),
+            ], path: path)
+        let expected = Double(ProgressiveDecoderTests.frameCount) / 44_100 + 5
+        let decoder = try open(url, expectedDuration: expected)
+        var frames = 0
+        while let buffer = try decoder.read() { frames += Int(buffer.frameLength) }
+        // The encoder's padding is trimmed only when decoding hadn't finished the first response by the time
+        // the empty answer came; either way the whole song plays.
+        #expect(frames >= ProgressiveDecoderTests.frameCount && frames < ProgressiveDecoderTests.frameCount + 2_304)
+        #expect(decoder.position == Int64(frames))
+        let urls = ReconnectResponse.requests(path).compactMap(\.url)
+        #expect(urls.count == 2)
+        if urls.count == 2 { #expect((startTicks(urls[1]) ?? 0) > 0) }
+    }
+
     @Test func noHeadersDuringStartupDoNotTriggerThePlayingStallTimeout() async throws {
         let path = "/Audio/ext-\(UUID().uuidString)/stream.mp3"
         let url = ReconnectResponse.register(
