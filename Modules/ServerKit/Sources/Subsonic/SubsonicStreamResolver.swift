@@ -20,14 +20,21 @@ public struct SubsonicStreamResolver: MusicStreamResolving {
         self.networkKind = networkKind
     }
 
-    /// Resolves a stream, negotiating with the transcoding extension when the server advertises it.
+    /// Resolves a stream, negotiating with the transcoding extension when the server advertises it and asking for a
+    /// plain stream when that comes to nothing. A refused sign-in throws `ServerError.wrongCredentials`: a stream
+    /// asked for with it would answer HTTP 200 with an error where the audio belongs.
     public func source(for track: PlayableTrack, startOffset: TimeInterval = 0) async throws -> StreamSource {
         guard startOffset.isFinite, startOffset >= 0 else { throw URLError(.badURL) }
-        try await connection.loadCapabilities()
+        do {
+            try await connection.loadCapabilities()
+        } catch  where ServerError.refusesSignIn(error) {
+            throw ServerError.wrongCredentials
+        }
         try Task.checkCancellation()
         let quality = networkKind() == .cellular ? settings.onCellular : settings.onWiFi
         if SubsonicConnection.supports("transcoding", in: connection.serverCapabilities) {
-            return try await negotiatedSource(for: track, quality: quality, startOffset: startOffset)
+            let negotiated = try await negotiatedSource(for: track, quality: quality, startOffset: startOffset)
+            if let negotiated { return negotiated }
         }
         let container = track.container?.lowercased()
         let supported = ["flac", "m4a", "mp4", "alac", "aac", "mp3", "wav", "aiff", "aif", "caf"]
@@ -56,9 +63,11 @@ public struct SubsonicStreamResolver: MusicStreamResolving {
         return .transcode(url: url, headers: [:], container: "mp3")
     }
 
+    /// The stream the server settles on, or nil when it can't be asked how or its answer is no use, so that the song
+    /// plays the way it does on a server without the extension.
     private func negotiatedSource(
         for track: PlayableTrack, quality: StreamingQuality, startOffset: TimeInterval
-    ) async throws -> StreamSource {
+    ) async throws -> StreamSource? {
         let url = try connection.mediaURL(
             endpoint: "getTranscodeDecision", parameters: ["mediaId": track.id, "mediaType": "song"])
         var request = URLRequest(url: url)
@@ -67,13 +76,19 @@ public struct SubsonicStreamResolver: MusicStreamResolving {
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         request.httpBody = try JSONEncoder().encode(SubsonicTranscodeProfile(quality: quality))
+        // A dropped connection is thrown: the plain stream has nothing better to go on.
         let (data, response) = try await connection.transport.data(for: request)
         try Task.checkCancellation()
-        guard response.statusCode == 200 else { throw URLError(.badServerResponse) }
-        let result = try JSONDecoder().decode(SubsonicTranscodeEnvelope.self, from: data).response
-        guard result.status == "ok", let decision = result.transcodeDecision else {
-            throw SubsonicLibraryError.unsupportedOperation
+        if response.statusCode == 401 { throw ServerError.wrongCredentials }
+        guard response.statusCode == 200,
+            let result = try? JSONDecoder().decode(SubsonicTranscodeEnvelope.self, from: data).response
+        else { return nil }
+        if let code = result.error?.code {
+            if (40...44).contains(code) { throw ServerError.wrongCredentials }
+            // The song itself is gone.
+            if code == 70 { throw SubsonicLibraryError.unsupportedOperation }
         }
+        guard result.status == "ok", let decision = result.transcodeDecision else { return nil }
         if decision.canDirectPlay {
             let url = try connection.mediaURL(endpoint: "stream", parameters: ["id": track.id, "format": "raw"])
             return .file(url: url, headers: [:], container: decision.sourceStream?.container ?? track.container)
@@ -81,9 +96,7 @@ public struct SubsonicStreamResolver: MusicStreamResolving {
         guard decision.canTranscode, let parameters = decision.transcodeParams, !parameters.isEmpty,
             let stream = decision.transcodeStream, stream.transportProtocol == "http",
             ["mp3", "flac", "wav", "m4a", "mp4", "aac"].contains(stream.container.lowercased())
-        else {
-            throw SubsonicLibraryError.unsupportedOperation
-        }
+        else { return nil }
         let streamURL = try connection.mediaURL(
             endpoint: "getTranscodeStream",
             parameters: [
@@ -141,7 +154,10 @@ private struct SubsonicTranscodeEnvelope: Decodable {
     struct Response: Decodable {
         let status: String
         let transcodeDecision: Decision?
+        let error: Failure?
     }
+
+    struct Failure: Decodable { let code: Int }
 
     struct Decision: Decodable {
         let canDirectPlay: Bool

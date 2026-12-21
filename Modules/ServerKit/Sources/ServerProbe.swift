@@ -281,6 +281,10 @@ public enum ServerError: LocalizedError, Equatable {
     /// proxy that protects the server and wants the listener's own headers (`CustomHeaders`).
     case accessRefused
     case wrongCredentials
+    /// The server takes no signed sign-in for this listener: most often their password is checked elsewhere (LDAP).
+    case signInMethodRefused
+    /// An API key the server doesn't know or no longer accepts.
+    case wrongAPIKey
     /// The server could not complete the request; signing in again may work later.
     case serverProblem
     case quickConnectDisabled
@@ -295,6 +299,9 @@ public enum ServerError: LocalizedError, Equatable {
         case .accessRefused:
             "This address answered, but not as a music server. If it's protected, add its headers under Advanced."
         case .wrongCredentials: "That username and password didn't work."
+        case .signInMethodRefused:
+            "This server doesn't take your password from Songbird. If it offers API keys, sign in with one."
+        case .wrongAPIKey: "That API key didn't work."
         case .serverProblem: "The server is having trouble. Try again in a moment."
         case .quickConnectDisabled: "Quick Connect is turned off on this server."
         case .quickConnectExpired: "That code expired. Try again for a new one."
