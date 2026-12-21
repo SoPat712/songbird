@@ -20,9 +20,20 @@ public struct SubsonicServerInfo: Sendable {
 /// Recognizes Subsonic servers using their unauthenticated ping response.
 public struct SubsonicServerProbe: ServerProbing {
     private let transport: (any HTTPTransport)?
+    private let account: (serverId: String, addressIDs: Set<String>)?
 
     /// Creates a probe using the shared API session or an injectable transport.
-    public init(transport: (any HTTPTransport)? = nil) { self.transport = transport }
+    public init(transport: (any HTTPTransport)? = nil) {
+        self.transport = transport
+        account = nil
+    }
+
+    /// A probe for a saved account. Subsonic servers have no identity of their own to compare, so each address the
+    /// account was signed in at, or that was checked when it was added, answers with the account's server.
+    init(transport: (any HTTPTransport)?, serverId: String, addresses: [URL]) {
+        self.transport = transport
+        account = (serverId, Set(addresses.compactMap { try? Self.identity($0) }))
+    }
 
     /// Reads implementation and API metadata, accepting a ping that requests authentication.
     public func details(
@@ -44,8 +55,10 @@ public struct SubsonicServerProbe: ServerProbing {
                 [10, 40, 41, 42, 43, 44, 50].contains(code)
             else { throw SubsonicLibraryError.notSubsonic }
         }
+        let addressID = try Self.identity(address)
         let summary = ServerSummary(
-            id: try Self.identity(address), name: ping.type ?? "Subsonic",
+            id: account.flatMap { $0.addressIDs.contains(addressID) ? $0.serverId : nil } ?? addressID,
+            name: ping.type ?? "Subsonic",
             version: ping.serverVersion ?? ping.version, address: address
         )
         return SubsonicServerInfo(
