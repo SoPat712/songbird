@@ -57,7 +57,7 @@ struct LibraryAdditionMenuButton: View {
 /// Nothing shows for a library album, or on a server without the feature.
 struct AlbumLibraryMenuItems: View {
     let album: AlbumSummary
-    /// Shows a failure on the album page; false when it couldn't, so it's announced instead.
+    /// Shows a failure on the album page; false when it couldn't, so it's a notice instead.
     var report: @MainActor (LibraryAdditionFailure) -> Bool = { _ in false }
     @Environment(AccountManager.self) private var accounts
     @Environment(ItemFactsStore.self) private var factsStore: ItemFactsStore?
@@ -89,7 +89,7 @@ struct AlbumLibraryMenuItems: View {
 
 /// Sends an add or request from a menu. The menu has closed by the time allstarr answers: success starts the
 /// add's notice at the top of the screen (from the store's receipt, named by `title`) and is announced to
-/// VoiceOver, and a failure goes to `report`, or is announced when nothing on screen could show it.
+/// VoiceOver, and a failure goes to `report`, or is a notice when the screen that sent it can't show it.
 @MainActor
 enum LibraryAdditionSender {
     static func send(
@@ -102,15 +102,25 @@ enum LibraryAdditionSender {
                 guard let receipt = try await store.addToLibrary(itemId, unit: unit, title: title),
                     store.generation == generation
                 else { return }
-                UIAccessibility.post(
-                    notification: .announcement,
-                    argument: LibraryAdditionPresentation.sentAnnouncement(receipt, title: title)
-                )
+                if receipt.id == nil, let state = receipt.resultingState, state != .adding {
+                    // The store follows an add by its id. One that ended at once, such as a song already in the
+                    // library, has none, and a tap that showed nothing looked like a tap that did nothing.
+                    AdditionNoticeCenter.shared.show(
+                        AllstarrAdditionUpdate(
+                            id: UUID().uuidString, itemId: receipt.itemId ?? itemId, state: state,
+                            libraryItemId: receipt.libraryItemId, reason: receipt.reason,
+                            steps: AllstarrAdditionSteps(title: title, unit: receipt.unit ?? unit)
+                        ))
+                }
+                if let words = LibraryAdditionPresentation.sentAnnouncement(receipt, title: title) {
+                    UIAccessibility.post(notification: .announcement, argument: words)
+                }
             } catch {
                 guard store.generation == generation, !(error is CancellationError) else { return }
                 let failure = LibraryAdditionPresentation.failure(error, action: action)
                 if !report(failure) {
-                    UIAccessibility.post(notification: .announcement, argument: "\(failure.title). \(failure.message)")
+                    AdditionNoticeCenter.shared.showFailure(
+                        itemId: itemId, title: title, unit: unit, message: failure.message)
                 }
             }
         }
