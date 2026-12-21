@@ -4,8 +4,8 @@ DerivedData-sim. No Xcode build and no project generation: every compile error o
 to five minutes, where a guarded Xcode build on a busy Mac can take an hour. It does not link, sign or check
 resources, so a real build still comes before anything is called built.
 
-Needs one simulator build to have run (scripts/sim-tour.py or the xcodebuild line in it, logged to
-~/.local/share/songbird/logs/sim-build.log): the app target's own swiftc flags are read from that log, and the
+Needs one simulator build to have run (scripts/sim-tour.py, which logs to
+~/.local/share/songbird/logs/sim-tour-build.log): the app target's own swiftc flags are read from that log, and the
 other modules (ServerKit, DesignSystem, the packages) are used as that build left them. After a change to a
 module, build once more before trusting this.
 
@@ -20,7 +20,7 @@ import subprocess
 import sys
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-LOG = os.path.expanduser("~/.local/share/songbird/logs/sim-build.log")
+LOG = os.path.expanduser("~/.local/share/songbird/logs/sim-tour-build.log")
 DROP_WITH_VALUE = {
     "-emit-module-path", "-output-file-map", "-emit-objc-header-path", "-index-store-path",
     "-emit-dependencies-path", "-emit-const-values-path", "-emit-localized-strings-path", "-const-gather-protocols-file",
