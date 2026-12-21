@@ -56,6 +56,34 @@ struct AllstarrAlbumTwinsTests {
         #expect(twins.couldBe[1].reason == nil)
     }
 
+    /// Every service the album is on, in the server's order: the album being viewed and a second copy of one
+    /// service are left out, and a resting service stays listed but unavailable.
+    @Test func everyServiceTheAlbumIsOnIsListedOnce() throws {
+        let body = #"""
+            {"album":{"id":"alb_lib","title":"Unbroken"},
+             "serviceAlbum":{"id":"alb_t","title":"Unbroken","provider":{"id":"tidal","name":"Tidal"},"aliases":["ext-tidal-album-5"]},
+             "versions":[{"id":"alb_lib","title":"Unbroken","libraryId":"lib-1","current":true},
+                         {"id":"alb_am","title":"Unbroken","provider":{"id":"applemusic","name":"Apple Music"},
+                          "aliases":["ext-spotiflac-apple-music-album-3"],"songCount":15,"available":false},
+                         {"id":"alb_t","title":"Unbroken","provider":{"id":"tidal","name":"Tidal"},"aliases":["ext-tidal-album-5"],"songCount":15},
+                         {"id":"alb_t2","title":"Unbroken","provider":{"id":"tidal","name":"Tidal"},"aliases":["ext-tidal-album-6"]},
+                         {"id":"alb_x","title":"Unbroken","provider":{"id":"deezer","name":"Deezer"}}]}
+            """#
+        let twins = try #require(try AllstarrAlbumTwins.decode(Data(body.utf8), connection: connection))
+
+        #expect(twins.serviceSources.map(\.id) == ["alb_am", "alb_t"])
+        #expect(twins.serviceSources.map(\.isAvailable) == [false, true])
+    }
+
+    /// An older server's single proven album is the only source.
+    @Test func withoutAListTheProvenAlbumStandsAlone() throws {
+        let body = #"""
+            {"serviceAlbum":{"id":"alb_t","title":"Unbroken","provider":{"id":"tidal","name":"Tidal"},"aliases":["ext-tidal-album-5"]}}
+            """#
+        let twins = try #require(try AllstarrAlbumTwins.decode(Data(body.utf8), connection: connection))
+        #expect(twins.serviceSources.map(\.pageID) == ["ext-tidal-album-5"])
+    }
+
     /// A service album, nothing found, or a slow service: none of the three fields, so nothing to show.
     @Test func anAnswerWithoutTwinsIsNil() throws {
         let body = #"{"album":{"id":"alb_lib","title":"Number Two"},"tracks":[]}"#

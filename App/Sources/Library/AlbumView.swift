@@ -140,7 +140,7 @@ struct AlbumView: View {
                 // sign of the pick. Only a copy already loaded (the menu warms it) that has fewer songs than this
                 // page shows is refused, as a wrongly matched one-song release replaced a 15-song album.
                 let shownSongs = (shown ?? prefetched)?.tracks.count ?? 0
-                if twin == model.twins?.serviceAlbum, shownSongs > 1, let accountID = source.accountID,
+                if model.twins?.serviceSources.contains(twin) == true, shownSongs > 1, let accountID = source.accountID,
                     let jellyfin = connection?.jellyfin,
                     let service = ExternalAlbumPrefetcher.shared.cached(
                         .init(id: pageID, accountID: accountID, connection: jellyfin)),
@@ -695,7 +695,7 @@ private struct AlbumHeader: View {
                 .transition(.opacity)
                 // The full album on the service loads while its menu is on screen, as a search result's or a new
                 // release's does: opened from the menu, it waited on the service from the tap.
-                .prefetchExternalAlbum(id: twins.serviceAlbum?.pageID)
+                .prefetchExternalAlbum(id: twins.serviceSources.first?.pageID)
             } else {
                 sourceLine
                     .foregroundStyle(secondaryText)

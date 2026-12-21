@@ -20,6 +20,9 @@ public struct AllstarrAlbumTwins: Hashable, Sendable {
         /// The server's sentence for an album it only could be, such as "Same title and artist. Has 1 of the 2
         /// songs here."
         public var reason: String?
+        /// False for a service allstarr is resting after failures: listed so the sources don't change from one
+        /// visit to the next, but not offered.
+        public var isAvailable = true
 
         public init(
             id: String, pageID: String? = nil, title: String, artworkURL: URL? = nil, provider: AllstarrProvider? = nil,
@@ -44,11 +47,27 @@ public struct AllstarrAlbumTwins: Hashable, Sendable {
     public var missingSongs: [LibraryTrack]
     /// Service albums of the same title and artist that nothing proves, or several proven editions on one service.
     public var couldBe: [Twin]
+    /// Every service the album was recognized on, in the listener's search order (`versions`), without the album
+    /// being viewed. Older servers send only `serviceAlbum`, which then stands alone.
+    public var versions: [Twin]
 
-    public init(serviceAlbum: Twin? = nil, missingSongs: [LibraryTrack] = [], couldBe: [Twin] = []) {
+    public init(
+        serviceAlbum: Twin? = nil, missingSongs: [LibraryTrack] = [], couldBe: [Twin] = [], versions: [Twin] = []
+    ) {
         self.serviceAlbum = serviceAlbum
         self.missingSongs = missingSongs
         self.couldBe = couldBe
+        self.versions = versions
+    }
+
+    /// The services the album opens on, one per service: the server's list, or the proven album alone.
+    public var serviceSources: [Twin] {
+        var seen: Set<String> = []
+        let listed = versions.isEmpty ? [serviceAlbum].compactMap { $0 } : versions
+        return listed.filter { twin in
+            guard twin.pageID != nil else { return false }
+            return seen.insert((twin.provider?.name ?? twin.id).lowercased()).inserted
+        }
     }
 
     /// Reads `GET /allstarr/v1/albums/{libraryAlbumId}`; nil when it names no service album.
@@ -70,17 +89,22 @@ public struct AllstarrAlbumTwins: Hashable, Sendable {
         if serviceAlbum?.pageID == nil {
             serviceAlbum?.pageID = missing.lazy.compactMap(\.track.albumId).first { $0.hasPrefix("ext-") }
         }
+        let versions =
+            answer.versions?.compactMap(\.value).filter { !$0.current }
+            .compactMap { $0.twin(connection: connection) } ?? []
         let twins = AllstarrAlbumTwins(
             serviceAlbum: serviceAlbum, missingSongs: missing,
-            couldBe: answer.couldBe?.compactMap { $0.value?.twin(connection: connection) } ?? []
+            couldBe: answer.couldBe?.compactMap { $0.value?.twin(connection: connection) } ?? [],
+            versions: versions
         )
-        return twins.serviceAlbum == nil && twins.couldBe.isEmpty ? nil : twins
+        return twins.serviceAlbum == nil && twins.couldBe.isEmpty && twins.versions.isEmpty ? nil : twins
     }
 
     private struct Answer: Decodable {
         let serviceAlbum: Lossy<Ref>?
         let missingSongs: [Lossy<BatchTrack>]?
         let couldBe: [Lossy<Ref>]?
+        let versions: [Lossy<Ref>]?
     }
 
     private struct Ref: Decodable {
@@ -93,11 +117,33 @@ public struct AllstarrAlbumTwins: Hashable, Sendable {
         let reason: String?
         let libraryId: String?
         let aliases: [String]?
+        /// Absent on older servers and on the usual entry, so both read as their usual value.
+        let current: Bool
+        let available: Bool
+
+        private enum CodingKeys: String, CodingKey {
+            case id, title, artwork, provider, year, songCount, reason, libraryId, aliases, current, available
+        }
+
+        init(from decoder: any Decoder) throws {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            id = try container.decode(String.self, forKey: .id)
+            title = try container.decode(String.self, forKey: .title)
+            artwork = try container.decodeIfPresent(BatchTrack.Artwork.self, forKey: .artwork)
+            provider = try container.decodeIfPresent(BatchTrack.Provider.self, forKey: .provider)
+            year = try container.decodeIfPresent(Int.self, forKey: .year)
+            songCount = try container.decodeIfPresent(Int.self, forKey: .songCount)
+            reason = try container.decodeIfPresent(String.self, forKey: .reason)
+            libraryId = try container.decodeIfPresent(String.self, forKey: .libraryId)
+            aliases = try container.decodeIfPresent([String].self, forKey: .aliases)
+            current = try container.decodeIfPresent(Bool.self, forKey: .current) ?? false
+            available = try container.decodeIfPresent(Bool.self, forKey: .available) ?? true
+        }
 
         func twin(connection: JellyfinConnection) -> Twin? {
             guard !id.isEmpty, !title.isEmpty else { return nil }
             // The page opens by the media server's id, else the older service id, as search's albums do.
-            return Twin(
+            var twin = Twin(
                 id: id, pageID: libraryId ?? aliases?.first { $0.hasPrefix("ext-") }, title: title,
                 artworkURL: connection.allstarrResourceURL(artwork?.url),
                 provider: provider.map {
@@ -107,6 +153,8 @@ public struct AllstarrAlbumTwins: Hashable, Sendable {
                 },
                 year: year, songCount: songCount, reason: reason?.isEmpty == false ? reason : nil
             )
+            twin.isAvailable = available
+            return twin
         }
     }
 

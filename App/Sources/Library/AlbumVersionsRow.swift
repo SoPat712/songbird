@@ -16,13 +16,12 @@ struct AlbumVersionsMenu<Label: View>: View {
     @ViewBuilder let label: () -> Label
     @Environment(AccountManager.self) private var accounts: AccountManager?
 
-    private var proven: AllstarrAlbumTwins.Twin? { twins.serviceAlbum }
     /// Only albums whose page can open are offered.
     private var others: [AllstarrAlbumTwins.Twin] { twins.couldBe.filter { $0.pageID != nil } }
 
     /// Whether there is any version to open.
     static func offersChoices(_ twins: AllstarrAlbumTwins) -> Bool {
-        twins.serviceAlbum?.pageID != nil || twins.couldBe.contains { $0.pageID != nil }
+        !twins.serviceSources.isEmpty || twins.couldBe.contains { $0.pageID != nil }
     }
 
     private var libraryName: String {
@@ -68,13 +67,19 @@ struct AlbumVersionsMenu<Label: View>: View {
                         if let shownSongCount { Text(songs(shownSongCount)) }
                     }
                 }
-                if let proven, proven.pageID != nil {
+                // Every service the album is on, in the listener's search order.
+                ForEach(twins.serviceSources) { twin in
                     Button {
-                        open(proven)
+                        open(twin)
                     } label: {
-                        Text(proven.provider?.name ?? String(localized: "Your Service"))
-                        if let count = proven.songCount, count > 0 { Text(songs(count)) }
+                        Text(twin.provider?.name ?? String(localized: "Your Service"))
+                        if !twin.isAvailable {
+                            Text("Not answering right now")
+                        } else if let count = twin.songCount, count > 0 {
+                            Text(songs(count))
+                        }
                     }
+                    .disabled(!twin.isAvailable)
                 }
             }
             if !others.isEmpty {
