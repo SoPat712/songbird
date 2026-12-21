@@ -313,15 +313,20 @@ private struct SettingsContent: View {
                     .buttonStyle(.plain)
                     .accessibilityLabel("Tip jar")
                     SettingsDivider()
-                    Link(destination: URL(string: "https://github.com/SoPat712/songbird/issues")!) {
-                        SettingsValueRow(
-                            title: String(localized: "Report a Bug"), value: String(localized: "GitHub Issues"),
-                            showsDisclosure: true, symbol: "ladybug"
-                        )
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Report a Songbird bug")
-                    .accessibilityHint("Opens GitHub Issues.")
+                    webRow(
+                        String(localized: "Support"), symbol: "questionmark.circle",
+                        address: "https://sopat712.github.io/songbird/support/")
+                    SettingsDivider()
+                    webRow(
+                        String(localized: "Report a Bug"), value: String(localized: "GitHub Issues"),
+                        symbol: "ladybug", address: "https://github.com/SoPat712/songbird/issues")
+                    SettingsDivider()
+                    webRow(
+                        String(localized: "Privacy policy"), symbol: "hand.raised",
+                        address: "https://sopat712.github.io/songbird/privacy/")
+                    SettingsDivider()
+                    SettingsValueRow(title: String(localized: "Version"), value: Self.version, symbol: "info.circle")
+                        .accessibilityElement(children: .combine)
                 }
             }
             .padding(.horizontal, 16)
@@ -335,6 +340,28 @@ private struct SettingsContent: View {
     }
 
     private var quickCard: some View {
+    /// A row that opens a page of Songbird's site or project in the browser.
+    @ViewBuilder
+    private func webRow(_ title: String, value: String = "", symbol: String, address: String) -> some View {
+        if let url = URL(string: address) {
+            Link(destination: url) {
+                SettingsValueRow(title: title, value: value, showsDisclosure: true, symbol: symbol)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(title)
+            .accessibilityValue(value)
+            .accessibilityHint("Opens in your browser.")
+        }
+    }
+
+    /// "1.0.0 (12)": the version and build a bug report needs.
+    private static var version: String {
+        let info = Bundle.main.infoDictionary
+        let version = info?["CFBundleShortVersionString"] as? String ?? ""
+        guard let build = info?["CFBundleVersion"] as? String else { return version }
+        return "\(version) (\(build))"
+    }
+
         SettingsCard {
             Toggle(isOn: $offlineMode) {
                 HStack(spacing: 12) {
