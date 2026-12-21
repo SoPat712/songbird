@@ -252,6 +252,14 @@ public final class ItemFactsStore {
         return facts(for: itemId)?.playCount ?? fallback
     }
 
+    /// Whether a song's play count is still to come from allstarr. The media server's own count, shown until then,
+    /// leaves out imported listens: a row read "Played 3×" and a moment later "Played 23×".
+    public func awaitsPlayCount(for itemId: String) -> Bool {
+        _ = generation
+        guard service?.supports(.playCounts) == true else { return false }
+        return facts(for: itemId) == nil
+    }
+
     /// Uses allstarr's last listen when its listening facts have loaded; an unplayed song has no date.
     public func lastPlayedAt(for itemId: String, fallback: Date?) -> Date? {
         _ = generation

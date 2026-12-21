@@ -75,8 +75,12 @@ enum AlbumFormatting {
         count > 0 ? String(localized: "Played \(count.formatted())×") : String(localized: "Not played yet")
     }
 
-    static func trackSubtitle(featuring: [String], playCount: Int) -> String {
+    /// A nil count is one still loading: the line leaves it out rather than show a number about to change.
+    static func trackSubtitle(featuring: [String], playCount: Int?) -> String {
         let names = featuring.map { MediaTitleFormatting.artist($0) }
+        guard let playCount else {
+            return names.isEmpty ? "" : String(localized: "feat. \(artistNames(names))")
+        }
         guard !names.isEmpty else { return self.playCount(playCount) }
         let count =
             playCount > 0 ? String(localized: "played \(playCount.formatted())×") : String(localized: "Not played yet")

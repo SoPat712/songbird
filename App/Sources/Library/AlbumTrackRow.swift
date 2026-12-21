@@ -79,7 +79,7 @@ struct AlbumTrackRow: View {
                             SongRowFormatting.subtitle(
                                 AlbumFormatting.trackSubtitle(
                                     featuring: track.featuring,
-                                    playCount: track.withAllstarrPlayCount(factsStore).playCount),
+                                    playCount: shownPlayCount),
                                 duration: track.track.duration
                             ))
                         if isDownloaded {
@@ -90,6 +90,7 @@ struct AlbumTrackRow: View {
                     }
                     .font(.footnote)
                     .foregroundStyle(.secondary)
+                    .animation(reduceMotion ? nil : SongbirdMotion.quick, value: shownPlayCount)
                 }
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -107,6 +108,10 @@ struct AlbumTrackRow: View {
         .accessibilityHint("Play this song from the album")
     }
 
+    private var shownPlayCount: Int? {
+        factsStore?.awaitsPlayCount(for: track.id) == true ? nil : track.withAllstarrPlayCount(factsStore).playCount
+    }
+
     private var isDownloaded: Bool {
         guard let accountId = accounts?.currentAccountId else { return false }
         return downloads.accountId == accountId && downloads.isDownloaded(track.id)
@@ -121,7 +126,7 @@ struct AlbumTrackRow: View {
         if isCurrent { parts.append(isPlaying ? String(localized: "Now playing") : String(localized: "Paused")) }
         parts.append(
             AlbumFormatting.trackSubtitle(
-                featuring: track.featuring, playCount: track.withAllstarrPlayCount(factsStore).playCount))
+                featuring: track.featuring, playCount: shownPlayCount))
         if track.track.duration != nil { parts.append(AlbumFormatting.trackDuration(track.track.duration)) }
         return parts.joined(separator: ", ")
     }
