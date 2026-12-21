@@ -18,7 +18,7 @@ final class PlaybackLog {
     static let shared = PlaybackLog()
 
     private nonisolated static let categories: Set<String> = [
-        "stream", "engine", "network", "audio-session", "playback-reporting", "launch", "search",
+        "stream", "engine", "network", "audio-session", "playback-reporting", "launch", "search", "autoplay", "artwork",
     ]
     private var player: PlayerController?
     private var lastState = ""
@@ -31,8 +31,19 @@ final class PlaybackLog {
         self.player = player
         let info = Bundle.main.infoDictionary
         let version = "\(info?["CFBundleShortVersionString"] ?? "?") (\(info?["CFBundleVersion"] ?? "?"))"
-        PlaybackLogFile.append([(.now, "launch \(version)")])
+        PlaybackLogFile.append([(.now, "launch \(version)"), (.now, Self.describeHeat())])
         watch()
+        // A hot phone draws fewer frames than it's asked for, which the stall log can't tell from slow code.
+        NotificationCenter.default.addObserver(
+            forName: ProcessInfo.thermalStateDidChangeNotification, object: nil, queue: .main
+        ) { _ in
+            PlaybackLogFile.append([(.now, Self.describeHeat())])
+        }
+        NotificationCenter.default.addObserver(
+            forName: .NSProcessInfoPowerStateDidChange, object: nil, queue: .main
+        ) { _ in
+            PlaybackLogFile.append([(.now, Self.describeHeat())])
+        }
         copyTask = Task { [weak self] in
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(10))
@@ -57,6 +68,18 @@ final class PlaybackLog {
         guard state != lastState else { return }
         lastState = state
         PlaybackLogFile.append([(.now, "state " + state)])
+    }
+
+    private nonisolated static func describeHeat() -> String {
+        let state =
+            switch ProcessInfo.processInfo.thermalState {
+            case .nominal: "nominal"
+            case .fair: "fair"
+            case .serious: "serious"
+            case .critical: "critical"
+            @unknown default: "unknown"
+            }
+        return "device thermal=\(state) lowPower=\(ProcessInfo.processInfo.isLowPowerModeEnabled)"
     }
 
     private static func describe(_ player: PlayerController) -> String {
