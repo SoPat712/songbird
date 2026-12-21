@@ -679,6 +679,7 @@ public final class AudioPlayer {
                 resolve(next)
                 feed(next, at: now, preloading: transition?.began != true)
             }
+            if let next, retriesFailedPreload(next) { continue }
             if let outgoing, let error = outgoing.failure, !outgoing.reportedFailure {
                 outgoing.reportedFailure = true
                 onError?(outgoing.track, error)
@@ -758,6 +759,45 @@ public final class AudioPlayer {
             outgoing?.discardPlayed(at: now)
             karaokePlayback.updateAhead(current, graph: graph, at: now)
             return
+        }
+    }
+
+    /// Preloading starts 30 seconds before the change, and a slow server can time it out well before the change
+    /// comes; that failure was then reported at the change, though the server may well answer by then. A next song
+    /// that fails on the connection or the server starts over once, so its error is reported only if that fails too.
+    private func retriesFailedPreload(_ failed: EngineSong) -> Bool {
+        guard let error = failed.failure, !failed.retriedPreload, !failed.reportedFailure,
+            isPassingStreamFailure(error)
+        else { return false }
+        logGlitch("next-retried", "of=\(failed.track.id) error=\(error)")
+        if transition?.incoming === failed { discardPendingTransition(reason: "next-retried") }
+        let replacement = EngineSong(track: failed.track)
+        replacement.albumGain = failed.albumGain
+        replacement.didResolveAlbumGain = failed.didResolveAlbumGain
+        replacement.retriedPreload = true
+        failed.cancel()
+        next = replacement
+        return true
+    }
+
+    /// A failure of the connection or a busy server, which a later request can get past; not the song's own.
+    private func isPassingStreamFailure(_ error: any Error) -> Bool {
+        func passing(status: Int) -> Bool { status == 408 || status == 429 || (500...599).contains(status) }
+        switch error {
+        case let failure as ProgressiveDecoder.Failure:
+            switch failure {
+            case .network, .timedOut: return true
+            case .httpStatus(let status): return passing(status: status)
+            default: return false
+            }
+        case let failure as StreamCache.Failure:
+            switch failure {
+            case .network: return true
+            case .httpStatus(let status): return passing(status: status)
+            default: return false
+            }
+        default:
+            return NetworkRetryPolicy.isTransient(error)
         }
     }
 

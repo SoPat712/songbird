@@ -25,6 +25,8 @@ final class EngineSong {
     var discardsLocalCopy = false
     /// Already streaming after a failed copy on this iPhone; a failure now is the song's own.
     var retriedLocalCopy = false
+    /// A fresh start after its preload failed on the connection or the server; a failure now is reported.
+    var retriedPreload = false
 
     init(track: PlayableTrack, startAt: TimeInterval = 0) {
         self.track = track

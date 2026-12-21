@@ -570,6 +570,35 @@ struct AudioPlayerTests {
         }
     }
 
+    /// Preloading starts 30 seconds before the change; a server slow to answer timed it out, and the stale
+    /// failure was reported at the change instead of asking again.
+    @Test func aNextSongWhosePreloadFailsOnTheConnectionIsTriedAgainBeforeTheChange() async throws {
+        let length = Self.framesPerSecond
+        let resolver = FlakyResolver(failingID: "second")
+        let player = AudioPlayer(
+            resolver: resolver, settings: settings(),
+            sources: engineTestSources([
+                "first": .init(frames: AVAudioFramePosition(length), signal: .constant(0.2)),
+                "second": .init(frames: AVAudioFramePosition(length), signal: .constant(0.7)),
+            ]),
+            rendering: .offline(sampleRate: Self.sampleRate)
+        )
+        defer { player.stop() }
+        var errors: [String] = []
+        var advances: [String] = []
+        player.onError = { track, _ in errors.append(track.id) }
+        player.onAdvance = { advances.append($0.id) }
+        player.load(track("first", frames: length), next: track("second", frames: length))
+        try await player.prepareForRendering()
+        #expect(resolver.attempts == 2)
+
+        let samples = try render(player, frames: 2 * length)
+        #expect(peakError(samples[..<length], from: 0.2) < 1e-6)
+        #expect(peakError(samples[length...], from: 0.7) < 1e-6)
+        #expect(errors.isEmpty)
+        #expect(advances == ["second"])
+    }
+
     @Test func pauseResumeAndStopKeepThePlaybackPositionConsistent() async throws {
         let length = 2 * Self.framesPerSecond
         let player = player(["first": .init(frames: AVAudioFramePosition(length), signal: .constant(0.25))])
@@ -703,6 +732,27 @@ struct AudioPlayerTests {
         #expect(player.settings.equalizer.bands[0] == 12)
         #expect(player.settings.equalizer.preamp == -12)
         #expect(player.settings.equalizer.preset == .custom)
+    }
+}
+
+/// Fails one song's first resolution on the connection, as a server too slow to answer does, and resolves it after.
+private final class FlakyResolver: StreamResolving, Sendable {
+    let failingID: String
+    private let count = Mutex(0)
+
+    init(failingID: String) { self.failingID = failingID }
+
+    var attempts: Int { count.withLock { $0 } }
+
+    func source(for track: PlayableTrack) async throws -> StreamSource {
+        if track.id == failingID {
+            let attempt = count.withLock { value in
+                value += 1
+                return value
+            }
+            if attempt == 1 { throw URLError(.timedOut) }
+        }
+        return try await EngineTestResolver().source(for: track)
     }
 }
 
