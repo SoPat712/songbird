@@ -113,6 +113,9 @@ public struct PlaylistSortPreference: Codable, Equatable, Sendable {
 }
 
 /// Accumulates overlapping playlist pages while preserving distinct song occurrences.
+///
+/// Where the server gives every copy of a song the same id, the copies are numbered in the order they are added
+/// (`PlaylistCopies`), so pages belong in here in playlist order.
 public struct PlaylistEntryCollection: Sendable {
     /// The first payload for each occurrence, in first-seen playlist order.
     public private(set) var entries: [PlaylistDetail.Entry]
@@ -120,6 +123,7 @@ public struct PlaylistEntryCollection: Sendable {
     public private(set) var dateAddedByEntryID: [String: Date]
 
     private var entryIDs: Set<String>
+    private var copies = PlaylistCopies.Counter()
 
     /// Creates a collection, retaining the first entry for each occurrence identifier.
     public init(
@@ -137,12 +141,13 @@ public struct PlaylistEntryCollection: Sendable {
         contentsOf entries: [PlaylistDetail.Entry],
         dateAddedByEntryID: [String: Date] = [:]
     ) {
-        for entry in entries {
+        for given in entries {
+            let entry = copies.numbered(given) ?? given
             if entryIDs.insert(entry.id).inserted {
                 self.entries.append(entry)
             }
             if self.dateAddedByEntryID[entry.id] == nil,
-                let date = dateAddedByEntryID[entry.id]
+                let date = dateAddedByEntryID[given.id]
             {
                 self.dateAddedByEntryID[entry.id] = date
             }

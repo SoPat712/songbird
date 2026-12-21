@@ -126,7 +126,8 @@ struct PlaylistFilterTests {
         #expect(shown.map(\.id) == ["theirs", "mine"])
         let requests = await server.requests
         #expect(requests.map(\.operation) == ["GetItems"])
-        #expect(requests.first?.values("fields") == ["ChildCount", "DateCreated", "CumulativeRunTimeTicks"])
+        #expect(
+            requests.first?.values("fields") == ["ChildCount", "DateCreated", "CumulativeRunTimeTicks", "CanDelete"])
     }
 
     @Test func longPlaylistsAreCountedAHundredSongsAtATime() async throws {

@@ -31,6 +31,9 @@ public final class AccountManager {
     public private(set) var pendingSignOuts: Set<UUID> = []
     /// Cleanup failures that can be retried by signing out the same account again.
     public private(set) var signOutFailures: [UUID: String] = [:]
+    /// Accounts whose server answers but can't be used until the listener does something about it. Set once the server
+    /// has confirmed it, cleared by signing in again or by a check that finds the account well.
+    public private(set) var issues: [UUID: AccountIssue] = [:]
     /// Completes shared account cleanup before removing credentials; failures keep sign-out retryable.
     @ObservationIgnored public var prepareForSignOut: (@MainActor @Sendable (UUID) async throws -> Void)?
     /// The playlists each account hid from Library on this device, which its connections carry.
@@ -79,6 +82,13 @@ public final class AccountManager {
     @ObservationIgnored private var credentialRollbacks: [UUID: Task<Void, any Error>] = [:]
     @ObservationIgnored private var savingAccounts: Set<AccountSignInIdentity> = []
     @ObservationIgnored private var committedRefreshes: [UUID: CommittedAccountRefresh] = [:]
+    @ObservationIgnored private var signInWatches: [UUID: SignInWatch] = [:]
+    @ObservationIgnored private var signInChecks: [UUID: Task<Void, Never>] = [:]
+    /// When the server last took an account's sign-in after some request was refused, so one route that always
+    /// answers 401 doesn't ask about the sign-in again and again.
+    @ObservationIgnored private var signInConfirmed: [UUID: ContinuousClock.Instant] = [:]
+    /// How many checks in a row found no server, which gives the next one longer.
+    @ObservationIgnored private var missedChecks: [UUID: Int] = [:]
 
     public init(
         database: AppDatabase,
@@ -159,6 +169,11 @@ public final class AccountManager {
     /// The current account's connection check, without treating absence as failure.
     public var currentReachability: ServerReachability {
         currentAccountId.flatMap { reachability[$0]?.phase } ?? .unknown
+    }
+
+    /// What keeps the current account from working although its server answers, or nil.
+    public var currentIssue: AccountIssue? {
+        currentAccountId.flatMap { issues[$0] }
     }
 
     /// Whether launch may use the cached or initially resolved capability decision.
@@ -312,7 +327,7 @@ public final class AccountManager {
         customHeaders: CustomHeaders = CustomHeaders(), trustedCertificates: ServerTrustPins = ServerTrustPins()
     ) async throws -> Account {
         guard server.kind != .subsonic else {
-            throw ServerError.unexpected("Use native sign-in for this server.")
+            throw ServerError.unexpected(String(localized: "Sign out and add this server again."))
         }
         return try await saveAccount(
             server: server, result: result, allowsInsecureHTTP: allowsInsecureHTTP, customHeaders: customHeaders,
@@ -396,7 +411,7 @@ public final class AccountManager {
     ) async throws -> Account {
         let server = detected.summary
         guard detected.kind == .subsonic || !StoredSubsonicCredentials.isStoredCredential(result.accessToken) else {
-            throw ServerError.unexpected("Use native sign-in for this server.")
+            throw ServerError.unexpected(String(localized: "Sign out and add this server again."))
         }
         let policy = Self.signInPolicy(at: server.address, allowsInsecureHTTP: allowsInsecureHTTP)
         try policy.validate(server.address)
@@ -546,6 +561,8 @@ public final class AccountManager {
             throw error
         }
         credentialGenerations[saved.id] = UUID()
+        forgetSignInCheck(for: saved.id)
+        setIssue(nil, for: saved.id)
         serverMetadata[saved.id] = metadata
         if newHeaders != nil { customHeaderValues[saved.id] = customHeaders }
         if newTrust != nil { trustedCertificateValues[saved.id] = trust }
@@ -620,6 +637,10 @@ public final class AccountManager {
         launchCapabilities[accountId] = nil
         knownCapabilities.remove(accountId)
         setReachability(nil, for: accountId)
+        forgetSignInCheck(for: accountId)
+        signInWatches[accountId] = nil
+        missedChecks[accountId] = nil
+        setIssue(nil, for: accountId)
         setActiveAddress(nil, for: accountId)
         userImageTags[accountId] = nil
         loadedUserImages.remove(accountId)
@@ -769,6 +790,7 @@ public final class AccountManager {
         // New credentials for the address in front of the server: reads and prepared streams made with the old
         // ones are dropped, and a check already under way was made with them.
         credentialGenerations[accountId] = UUID()
+        forgetSignInCheck(for: accountId)
         invalidateLibraryReads(for: accountId)
         refreshes[accountId] = nil
         await refresh(account)
@@ -828,6 +850,7 @@ public final class AccountManager {
         // What the server may answer with changed: reads and prepared streams made before are dropped, and a
         // check already under way was made under the old trust.
         credentialGenerations[accountId] = UUID()
+        forgetSignInCheck(for: accountId)
         invalidateLibraryReads(for: accountId)
         refreshes[accountId] = nil
         await refresh(account)
@@ -954,7 +977,7 @@ public final class AccountManager {
             musicLibraryIds: account.musicLibraries.map(\.id),
             hiddenPlaylistIds: hiddenPlaylists.ids(for: accountId),
             allstarrTrackLyrics: capabilities[accountId]?.supports(.trackLyrics) == true,
-            customHeaders: customHeaders(for: accountId)
+            customHeaders: customHeaders(for: accountId), signInWatch: signInWatch(for: accountId)
         )
     }
 
@@ -1277,7 +1300,7 @@ public final class AccountManager {
             } else {
                 await Self.launchProbe(
                     nativeProbe(for: account.id), addresses: permittedAddresses, securityPolicy: policy,
-                    serverId: saved.serverId
+                    serverId: saved.serverId, limit: Self.probeLimit(afterMisses: missedChecks[account.id] ?? 0)
                 )
             }
         guard isCurrentRefresh(refreshId, for: account.id) else { return false }
@@ -1295,18 +1318,23 @@ public final class AccountManager {
             setReachability(found, for: account.id)
         }
         guard let summary, summary.id == saved.serverId else {
+            missedChecks[account.id, default: 0] += 1
             if quietly { return false }
             setActiveAddress(nil, for: account.id)
             // A failed connection cannot discover features; retain the last persisted decision.
             markCapabilitiesKnown(account.id)
             return false
         }
+        missedChecks[account.id] = nil
         setActiveAddress(summary.address, for: account.id)
         let address = summary.address
         if serverKind(for: account.id) == .subsonic {
             await updateSubsonicCapabilities(account: saved, address: address, refreshId: refreshId)
             return true
         }
+        noteServerVersion(summary.version, for: account.id)
+        // An account the server turned away is asked about again: an admin may have let it back in.
+        if issues[account.id] == .signInExpired { checkSignIn(for: account.id) }
         persistMusicCapabilities(MusicCapabilitySnapshot.jellyfin, for: account.id)
         if !waitForCapabilityRefresh, knownCapabilities.contains(account.id) {
             continuesInBackground = true
@@ -1352,43 +1380,133 @@ public final class AccountManager {
                 customHeaders: customHeaders(for: account.id)
             )
         } catch {
-            if isCurrentRefresh(refreshId, for: account.id) { markCapabilitiesKnown(account.id) }
+            guard isCurrentRefresh(refreshId, for: account.id) else { return }
+            markCapabilitiesKnown(account.id)
+            guard let refusal = error as? AllstarrServiceError else { return }
+            if case .server(401, _, _) = refusal { checkSignIn(for: account.id) }
+            // An account taken for allstarr because a proxy turned the first look away: allstarr has never answered
+            // it, and the signed-in look is still refused in words that aren't allstarr's.
+            if refusal.isSomeoneElsesRefusal, account.isAllstarr, capabilities[account.id] == nil {
+                saveServerKind(isAllstarr: false, for: account.id, address: address)
+            }
             return
         }
         guard isCurrentRefresh(refreshId, for: account.id),
             let savedAccounts = try? database.accounts(),
-            var updated = savedAccounts.first(where: { $0.id == account.id })
+            savedAccounts.contains(where: { $0.id == account.id })
         else { return }
         setCapabilities(found, for: account.id)
         markCapabilitiesKnown(account.id)
         if !hadKnownCapabilities { launchCapabilities[account.id] = found }
-        if updated.isAllstarr != (found != nil) {
-            updated.isAllstarr = found != nil
-            if let saved = try? database.save(updated),
-                let index = accounts.firstIndex(where: { $0.id == account.id })
-            {
-                accounts[index] = saved
-            }
-        }
-        if let metadata = serverMetadata[account.id], metadata.kind != .subsonic,
-            metadata.kind != (found == nil ? MusicServerKind.jellyfin : .allstarr)
-        {
-            let detected = DetectedMusicServer(
-                summary: ServerSummary(
-                    id: updated.serverId, name: updated.serverName, version: metadata.version, address: address),
-                kind: found == nil ? .jellyfin : .allstarr,
-                productName: metadata.productName
-            )
-            let value = MusicServerMetadata(detected)
-            if (try? database.setSetting(value, forKey: Self.serverMetadataKey(for: account.id))) != nil {
-                serverMetadata[account.id] = value
-            }
-        }
+        saveServerKind(isAllstarr: found != nil, for: account.id, address: address)
+        if found != nil, case .serverTooOld = issues[account.id] { setIssue(nil, for: account.id) }
         await persistCapabilities(found, for: account.id)
         if found?.supports(.myLibraries) == true {
             let accountId = account.id
             Task { await syncMusicLibraries(for: accountId) }
         }
+    }
+
+    private func saveServerKind(isAllstarr: Bool, for accountId: UUID, address: URL) {
+        guard var updated = (try? database.accounts())?.first(where: { $0.id == accountId }) else { return }
+        if updated.isAllstarr != isAllstarr {
+            updated.isAllstarr = isAllstarr
+            if let saved = try? database.save(updated), let index = accounts.firstIndex(where: { $0.id == accountId }) {
+                accounts[index] = saved
+            }
+        }
+        let kind: MusicServerKind = isAllstarr ? .allstarr : .jellyfin
+        guard let metadata = serverMetadata[accountId], metadata.kind != .subsonic, metadata.kind != kind else {
+            return
+        }
+        let detected = DetectedMusicServer(
+            summary: ServerSummary(
+                id: updated.serverId, name: updated.serverName, version: metadata.version, address: address),
+            kind: kind, productName: metadata.productName
+        )
+        let value = MusicServerMetadata(detected)
+        if (try? database.setSetting(value, forKey: Self.serverMetadataKey(for: accountId))) != nil {
+            serverMetadata[accountId] = value
+        }
+    }
+
+    // MARK: - What keeps an account from working
+
+    private func setIssue(_ issue: AccountIssue?, for id: UUID) {
+        if issues[id] != issue { issues[id] = issue }
+    }
+
+    /// Marks a plain Jellyfin server older than Songbird can use, and clears the mark once it was updated. allstarr
+    /// may give its own version there, so it isn't judged by it.
+    private func noteServerVersion(_ version: String?, for accountId: UUID) {
+        if serverKind(for: accountId) == .jellyfin, JellyfinVersion.isTooOld(version) {
+            setIssue(.serverTooOld(version: version ?? ""), for: accountId)
+        } else if case .serverTooOld = issues[accountId] {
+            setIssue(nil, for: accountId)
+        }
+    }
+
+    private func signInWatch(for accountId: UUID) -> SignInWatch {
+        if let watch = signInWatches[accountId] { return watch }
+        let watch = SignInWatch { [weak self] in
+            Task { @MainActor [weak self] in self?.signInRefused(for: accountId) }
+        }
+        signInWatches[accountId] = watch
+        return watch
+    }
+
+    private func signInRefused(for accountId: UUID) {
+        guard issues[accountId] != .signInExpired else { return }
+        if let confirmed = signInConfirmed[accountId], confirmed.duration(to: .now) < .seconds(60) { return }
+        checkSignIn(for: accountId)
+    }
+
+    /// Asks the server whose sign-in this is, once at a time per account, and marks the account when the server
+    /// itself says the sign-in is no good. A proxy that wants its own headers answers 401 too, so the server must
+    /// still say who it is at the same address before the listener is told to sign in again.
+    private func checkSignIn(for accountId: UUID) {
+        guard signInChecks[accountId] == nil, let connection = connection(for: accountId),
+            let serverId = accounts.first(where: { $0.id == accountId })?.serverId,
+            let url = try? connection.url(path: ["Users", "Me"], query: [])
+        else { return }
+        let generation = credentialGenerations[accountId]
+        let probe = nativeProbe(for: accountId)
+        var request = URLRequest(url: url)
+        request.timeoutInterval = 15
+        connection.customHeaders.apply(to: &request)
+        request.setValue(connection.authorization, forHTTPHeaderField: "Authorization")
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        let ask = request
+        signInChecks[accountId] = Task { [listenerSession] in
+            let answer = try? await connection.securityPolicy.data(for: ask, session: listenerSession)
+            let status = (answer?.1 as? HTTPURLResponse)?.statusCode
+            var isServer = false
+            if status == 401 {
+                let summary = try? await probe.summary(
+                    at: connection.baseURL, timeout: 6, securityPolicy: connection.securityPolicy, reuseVerified: false)
+                isServer = summary?.id == serverId
+            }
+            // Signing in again, signing out or new headers during the check make its answer an old one.
+            guard !Task.isCancelled, credentialGenerations[accountId] == generation else { return }
+            signInChecks[accountId] = nil
+            if status == 200 {
+                signInConfirmed[accountId] = .now
+                if issues[accountId] == .signInExpired { setIssue(nil, for: accountId) }
+            } else if isServer {
+                setIssue(.signInExpired, for: accountId)
+            }
+        }
+    }
+
+    /// Lets tests wait for a check under way.
+    func finishSignInCheck(for accountId: UUID) async {
+        await signInChecks[accountId]?.value
+    }
+
+    private func forgetSignInCheck(for accountId: UUID) {
+        signInChecks[accountId]?.cancel()
+        signInChecks[accountId] = nil
+        signInConfirmed[accountId] = nil
     }
 
     private func updateSubsonicCapabilities(account: Account, address: URL, refreshId: UUID) async {
@@ -1437,16 +1555,27 @@ public final class AccountManager {
         serverKind(for: accountId) == .subsonic ? StoredSubsonicCredentials.storageID(for: accountId) : accountId
     }
 
+    /// How long a check waits for the server, in seconds. The first is short, so a launch away from home doesn't hold
+    /// anything up; after that the server gets longer, or one that is slow to answer would never be found.
+    nonisolated static func probeLimit(afterMisses misses: Int) -> TimeInterval {
+        switch misses {
+        case ..<1: 4
+        case 1: 8
+        default: 15
+        }
+    }
+
     private nonisolated static func launchProbe(
-        _ probe: any ServerProbing, addresses: [URL], securityPolicy: TransportSecurityPolicy, serverId: String
+        _ probe: any ServerProbing, addresses: [URL], securityPolicy: TransportSecurityPolicy, serverId: String,
+        limit: TimeInterval
     ) async -> ServerSummary? {
         await withTaskGroup(of: ServerSummary?.self) { group in
             group.addTask {
                 try? await probe.firstReachable(
-                    addresses, timeout: 4, securityPolicy: securityPolicy, serverId: serverId)
+                    addresses, timeout: limit, securityPolicy: securityPolicy, serverId: serverId)
             }
             group.addTask {
-                try? await Task.sleep(for: .seconds(4))
+                try? await Task.sleep(for: .seconds(limit))
                 return nil
             }
             let result = await group.next() ?? nil

@@ -1,5 +1,6 @@
 import Foundation
 import JellyfinAPI
+import OpenAPIRuntime
 import SongbirdModels
 
 extension JellyfinLibrary {
@@ -19,24 +20,67 @@ extension JellyfinLibrary {
             var query = base
             query.parentId = parentId
             let response = try await client.musicGenres(.init(query: query))
-            return (try response.ok.body.json.items ?? []).compactMap { item in
-                guard let name = item.name?.trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty else {
-                    return nil
+            if case .undocumented(let status, _) = response { throw MissingRoute(status: status) }
+            return Self.genreNames(try response.ok.body.json)
+        }
+        let scope = musicLibraryScope(parentId: nil, isPlaylists: false)
+        do {
+            switch scope {
+            case .all:
+                return try await read(nil)
+            case .one(let id):
+                return try await read(id)
+            case .several(let ids):
+                return try await genreNames(in: ids, limit: limit, read: read)
+            }
+        } catch {
+            guard Self.isMissingRoute(error) else { throw error }
+            // The route is retired and a later Jellyfin may drop it. /Genres takes its place, and lists music genres
+            // when it is asked for one music library at a time.
+            let libraries: [String] =
+                switch scope {
+                case .all: try await musicLibraries().map(\.id)
+                case .one(let id): [id]
+                case .several(let ids): ids
                 }
-                return name
+            return try await genreNames(in: libraries, limit: limit) { parentId in
+                let response = try await client.getGenres(
+                    .init(
+                        query: .init(
+                            limit: count, searchTerm: term, parentId: parentId, userId: base.userId,
+                            enableImages: false, enableTotalRecordCount: false)))
+                return Self.genreNames(try response.ok.body.json)
             }
         }
-        switch musicLibraryScope(parentId: nil, isPlaylists: false) {
-        case .all:
-            return try await read(nil)
-        case .one(let id):
-            return try await read(id)
-        case .several(let ids):
-            var seen: Set<String> = []
-            let names = MusicLibraryMerge.interleaved(try await eachMusicLibrary(ids) { try await read($0) })
-            return Array(names.filter { seen.insert($0).inserted }.prefix(limit))
+    }
+
+    /// Each library's genres in turn, each name once.
+    private func genreNames(
+        in libraries: [String], limit: Int, read: @escaping @Sendable (String?) async throws -> [String]
+    ) async throws -> [String] {
+        var seen: Set<String> = []
+        let names = MusicLibraryMerge.interleaved(try await eachMusicLibrary(libraries) { try await read($0) })
+        return Array(names.filter { seen.insert($0).inserted }.prefix(limit))
+    }
+
+    private static func genreNames(_ page: Components.Schemas.BaseItemDtoQueryResult) -> [String] {
+        (page.items ?? []).compactMap { item in
+            guard let name = item.name?.trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty else {
+                return nil
+            }
+            return name
         }
     }
+
+    /// Whether the server has no such route, as opposed to failing on it.
+    private static func isMissingRoute(_ error: any Error) -> Bool {
+        guard let status = (error as? ClientError)?.response?.status.code ?? (error as? MissingRoute)?.status else {
+            return false
+        }
+        return [404, 405, 410, 501].contains(status)
+    }
+
+    private struct MissingRoute: Error { let status: Int }
 
     /// Up to `limit` songs in a genre, in random order, so one request starts a varied queue. With several
     /// chosen music libraries, each gives its share in proportion to its songs in the genre.

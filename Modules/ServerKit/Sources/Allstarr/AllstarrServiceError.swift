@@ -17,6 +17,19 @@ struct AllstarrErrorBody: Decodable {
 }
 
 extension AllstarrServiceError {
+    /// Whether allstarr itself turned the request away (401 or 403), going by its own error body. A proxy in front
+    /// of any server can answer with the same statuses, but not with that body.
+    var isAllstarrsRefusal: Bool {
+        guard case .server(let status, let code, _) = self else { return false }
+        return (status == 401 || status == 403) && code != nil
+    }
+
+    /// Whether something in front of the server turned the request away instead of allstarr.
+    var isSomeoneElsesRefusal: Bool {
+        guard case .server(let status, let code, _) = self else { return false }
+        return (status == 401 || status == 403) && code == nil
+    }
+
     static func response(status: Int, data: Data) -> AllstarrServiceError {
         let body = try? JSONDecoder().decode(AllstarrErrorBody.self, from: data)
         switch status {

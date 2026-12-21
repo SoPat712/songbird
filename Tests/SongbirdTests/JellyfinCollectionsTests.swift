@@ -241,7 +241,7 @@ struct JellyfinCollectionsTests {
             #expect(query["recursive"] == ["true"])
             #expect(query["sortBy"] == ["DateCreated"])
             #expect(query["sortOrder"] == ["Descending"])
-            #expect(query["fields"] == ["ChildCount", "DateCreated", "CumulativeRunTimeTicks"])
+            #expect(query["fields"] == ["ChildCount", "DateCreated", "CumulativeRunTimeTicks", "CanDelete"])
             #expect(query["startIndex"] == [String(index)])
         }
     }

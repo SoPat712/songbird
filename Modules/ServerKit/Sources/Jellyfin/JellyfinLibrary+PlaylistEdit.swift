@@ -16,17 +16,20 @@ extension JellyfinLibrary {
         try await editPlaylist(path: ["Items", id], method: .delete, body: nil, operation: "DeleteItem")
     }
 
-    /// Moves a playlist entry, rather than every copy of a song, to a zero-based index.
+    /// Moves a playlist entry, rather than every copy of a song, to a zero-based index. Jellyfin from 10.10 moves a
+    /// song's first copy whichever one was meant, so moving a later one throws `PlaylistEditError.copyCannotMove`.
     public func move(entryId: String, inPlaylist playlistId: String, to index: Int) async throws {
         guard index >= 0, let newIndex = Int32(exactly: index) else {
             throw PlaylistEditError.invalidIndex
         }
+        let (serverID, copy) = PlaylistCopies.split(entryId)
+        guard copy == 1 else { throw PlaylistEditError.copyCannotMove }
         invalidateReads()
         defer { invalidateReads() }
         let response = try await client.moveItem(
             .init(
                 path: .init(
-                    playlistId: playlistId, itemId: entryId, newIndex: newIndex
+                    playlistId: playlistId, itemId: serverID, newIndex: newIndex
                 )))
         _ = try response.noContent
     }
@@ -73,7 +76,25 @@ extension JellyfinLibrary {
     }
 }
 
-private enum PlaylistEditError: Error {
+/// Why a change to a playlist wasn't made.
+public enum PlaylistEditError: LocalizedError, Equatable, Sendable {
     case invalidIndex
     case httpStatus(Int)
+    /// The playlist holds more copies of a song than were to be removed, and the server can only remove them all.
+    case otherCopiesWouldGo
+    /// The server can only move the first copy of a song.
+    case copyCannotMove
+
+    public var errorDescription: String? {
+        switch self {
+        case .invalidIndex, .httpStatus: String(localized: "Your server couldn't make this change. Try again.")
+        case .otherCopiesWouldGo:
+            String(
+                localized:
+                    "This song is in the playlist more than once, and your server can only remove every copy together.")
+        case .copyCannotMove:
+            String(
+                localized: "This song is in the playlist more than once, and your server can only move its first copy.")
+        }
+    }
 }

@@ -129,6 +129,7 @@ extension JellyfinLibrary {
         if let entryLimit { _ = try collectionPage(startIndex: 0, limit: entryLimit) }
         async let itemResponse = client.getItem(.init(path: .init(itemId: id), query: .init(userId: connection.userId)))
         async let entryResponse = collectionPlaylistItems(id: id, limit: entryLimit)
+        async let rights = playlistEditRights(id)
         let item = try await itemResponse.ok.body.json
         let entryPage = try await entryResponse
         let entries = try entryPage.items.map { song in
@@ -136,14 +137,13 @@ extension JellyfinLibrary {
                 throw JellyfinCollectionsError.missingPlaylistEntryId
             }
             return PlaylistDetail.Entry(id: entryId, song: try collectionTrack(from: song))
-        }
-        // BaseItemDto has no owner identity; only an explicit CanDelete grants editing.
+        }.numberingCopies()
         var summary = try collectionPlaylistSummary(from: item)
         if entryLimit != nil { summary.songCount = max(summary.songCount, entryPage.total) }
         return PlaylistDetail(
             summary: summary,
             entries: entries,
-            canEdit: Self.canEditPlaylist(item)
+            canEdit: Self.canEditPlaylist(item, rights: await rights)
         )
     }
 
@@ -228,11 +228,14 @@ extension JellyfinLibrary {
     public func add(_ itemIds: [String], toPlaylist playlistId: String) async throws {
         invalidateReads()
         defer { invalidateReads() }
-        let response = try await client.addItemToPlaylist(
-            .init(
-                path: .init(playlistId: playlistId), query: .init(ids: itemIds, userId: connection.userId)
-            ))
-        _ = try response.noContent
+        // The ids go in the request's address, so a long list takes several requests, in order.
+        for ids in PlaylistFilterRules.chunks(itemIds) {
+            let response = try await client.addItemToPlaylist(
+                .init(
+                    path: .init(playlistId: playlistId), query: .init(ids: ids, userId: connection.userId)
+                ))
+            _ = try response.noContent
+        }
     }
 
     /// Creates a playlist containing `itemIds` and returns it.
@@ -253,15 +256,40 @@ extension JellyfinLibrary {
         return try collectionPlaylistSummary(from: itemResponse.ok.body.json)
     }
 
-    /// Removes playlist entries by entry id, preserving any other copies of their songs.
+    /// Removes playlist entries by entry id, preserving any other copies of their songs. Where the server can only
+    /// remove every copy of a song at once, asking for some of them throws `PlaylistEditError.otherCopiesWouldGo`
+    /// and removes nothing; asking for all of them removes them.
     public func remove(entryIds: [String], fromPlaylist playlistId: String) async throws {
         invalidateReads()
         defer { invalidateReads() }
-        let response = try await client.removeItemFromPlaylist(
-            .init(
-                path: .init(playlistId: playlistId), query: .init(entryIds: entryIds)
-            ))
-        _ = try response.noContent
+        try await checkEveryCopyIsMeant(entryIds, inPlaylist: playlistId)
+        var seen: Set<String> = []
+        let serverIDs = entryIds.map { PlaylistCopies.split($0).serverID }.filter { seen.insert($0).inserted }
+        for ids in PlaylistFilterRules.chunks(serverIDs) {
+            let response = try await client.removeItemFromPlaylist(
+                .init(
+                    path: .init(playlistId: playlistId), query: .init(entryIds: ids)
+                ))
+            _ = try response.noContent
+        }
+    }
+
+    /// Jellyfin from 10.10 removes by the song, whatever copy was meant, so the playlist's own list of songs is
+    /// looked at first. A server without that list (10.9) has an id for every copy.
+    private func checkEveryCopyIsMeant(_ entryIds: [String], inPlaylist playlistId: String) async throws {
+        var meant: [String: Set<Int>] = [:]
+        for id in entryIds {
+            let (serverID, number) = PlaylistCopies.split(id)
+            guard PlaylistFilterRules.isLibraryId(serverID) else { continue }
+            meant[PlaylistFilterRules.normalized(serverID), default: []].insert(number)
+        }
+        guard !meant.isEmpty else { return }
+        var held: [String: Int] = [:]
+        for id in await playlistSongIds(playlistId) ?? [] { held[PlaylistFilterRules.normalized(id), default: 0] += 1 }
+        // A second copy says there is a first, even when the list couldn't be read.
+        if meant.contains(where: { max(held[$0.key, default: 0], $0.value.max() ?? 1) > $0.value.count }) {
+            throw PlaylistEditError.otherCopiesWouldGo
+        }
     }
 }
 
@@ -297,7 +325,7 @@ extension JellyfinLibrary {
     private func readPlaylistItems() async throws -> [Components.Schemas.BaseItemDto] {
         var query = collectionQuery(type: .playlist)
         // Playlists report their length as cumulative run time, only when asked.
-        query.fields = [.childCount, .dateCreated, .cumulativeRunTimeTicks]
+        query.fields = [.childCount, .dateCreated, .cumulativeRunTimeTicks, .canDelete]
         // A playlist's Etag changes whenever it's saved, so the library filter's check holds until then.
         if !connection.musicLibraryIds.isEmpty { query.fields?.append(.etag) }
         query.sortBy = [.dateCreated]
@@ -411,10 +439,21 @@ extension JellyfinLibrary {
         }
     }
 
-    /// Whether the listener can change the playlist's songs. CanDelete alone isn't enough: allstarr's read-only
-    /// playlists are the listener's to play but not to edit.
-    static func canEditPlaylist(_ item: Components.Schemas.BaseItemDto) -> Bool {
-        item.canDelete == true && !isReadOnlyPlaylist(item)
+    /// Whether the listener can change the playlist's songs. The server's word on their rights decides: CanDelete is
+    /// also true for an administrator, who can't edit someone else's playlist, and false for someone it is shared
+    /// with who can. It stands in where the server doesn't say. allstarr's read-only playlists are the listener's to
+    /// play but not to edit.
+    static func canEditPlaylist(
+        _ item: Components.Schemas.BaseItemDto, rights: PlaylistEditRights = .unknown
+    ) -> Bool {
+        if isReadOnlyPlaylist(item) { return false }
+        switch rights {
+        case .editor: return true
+        case .reader: return false
+        // allstarr may list a playlist of its own that the Jellyfin behind it doesn't know.
+        case .notListed: return item.canDelete == true && item.allstarrPlaylistKind != nil
+        case .unknown: return item.canDelete == true
+        }
     }
 
     func collectionPlaylistSummary(from item: Components.Schemas.BaseItemDto) throws -> PlaylistSummary {

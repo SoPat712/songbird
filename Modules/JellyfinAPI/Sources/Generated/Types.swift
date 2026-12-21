@@ -37,6 +37,11 @@ public protocol APIProtocol: Sendable {
     /// - Remark: HTTP `POST /DisplayPreferences/{displayPreferencesId}`.
     /// - Remark: Generated from `#/paths//DisplayPreferences/{displayPreferencesId}/post(UpdateDisplayPreferences)`.
     func updateDisplayPreferences(_ input: Operations.UpdateDisplayPreferences.Input) async throws -> Operations.UpdateDisplayPreferences.Output
+    /// Gets all genres from a given item, folder, or the entire library.
+    ///
+    /// - Remark: HTTP `GET /Genres`.
+    /// - Remark: Generated from `#/paths//Genres/get(GetGenres)`.
+    func getGenres(_ input: Operations.GetGenres.Input) async throws -> Operations.GetGenres.Output
     /// Creates an instant playlist based on a given item.
     ///
     /// - Remark: HTTP `GET /Items/{itemId}/InstantMix`.
@@ -256,6 +261,19 @@ extension APIProtocol {
             query: query,
             headers: headers,
             body: body
+        ))
+    }
+    /// Gets all genres from a given item, folder, or the entire library.
+    ///
+    /// - Remark: HTTP `GET /Genres`.
+    /// - Remark: Generated from `#/paths//Genres/get(GetGenres)`.
+    public func getGenres(
+        query: Operations.GetGenres.Input.Query = .init(),
+        headers: Operations.GetGenres.Input.Headers = .init()
+    ) async throws -> Operations.GetGenres.Output {
+        try await getGenres(Operations.GetGenres.Input(
+            query: query,
+            headers: headers
         ))
     }
     /// Creates an instant playlist based on a given item.

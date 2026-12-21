@@ -47,6 +47,7 @@ struct TransportSecurityClientTransport: ClientTransport {
         }
         var outgoing = URLRequest(url: url)
         outgoing.httpMethod = request.method.rawValue
+        if let limit = Self.timeLimit(method: request.method.rawValue, url: url) { outgoing.timeoutInterval = limit }
         for field in request.headerFields {
             outgoing.addValue(field.value, forHTTPHeaderField: field.name.rawName)
         }
@@ -75,6 +76,22 @@ struct TransportSecurityClientTransport: ClientTransport {
             Self.response(http),
             HTTPBody(TransportResponseBytes(bytes: bytes), length: length, iterationBehavior: .single)
         )
+    }
+
+    /// How long a request may go without hearing from the server, or nil for the system's minute. A page whose
+    /// connection died silently used to shimmer for that whole minute. A read that ran this long isn't tried again
+    /// (`NetworkRetryPolicy.window`). What the server itself has to work out or fetch from a streaming service
+    /// (`ext-` ids, searches, mixes, similar music) can rightly take longer and keeps the minute.
+    static func timeLimit(method: String, url: URL) -> TimeInterval? {
+        let path = url.path(percentEncoded: false)
+        let query = url.query(percentEncoded: false) ?? ""
+        let isSlowWork =
+            path.contains("/ext-") || query.contains("ext-") || path.hasSuffix("/InstantMix")
+            || path.hasSuffix("/Similar") || query.localizedCaseInsensitiveContains("searchTerm=")
+        let isRead = NetworkRetryPolicy.isIdempotent(method)
+        // A change made through allstarr may wait for a service as well.
+        if isSlowWork || (!isRead && path.contains("/allstarr/")) { return nil }
+        return isRead ? 20 : 30
     }
 
     /// One try's answer, kept whole so a busy one can still be passed on when no tries are left.

@@ -78,6 +78,7 @@ public struct AllstarrJSONClient: Sendable {
         }
         try Task.checkCancellation()
         guard let http = response as? HTTPURLResponse else { throw AllstarrServiceError.unavailable }
+        connection.signInWatch?.note(status: http.statusCode)
         guard (200..<300).contains(http.statusCode) else {
             throw AllstarrServiceError.response(status: http.statusCode, data: data)
         }

@@ -98,8 +98,8 @@ public struct ServerProbe: ServerProbing {
         if let jellyfin {
             let advertised = jellyfin.productName.localizedCaseInsensitiveContains("allstarr")
             // allstarr's session answers a listener, so before sign-in a server that has it may refuse the look (401
-            // or 403) rather than answer it; only a missing route, or no answer, is plain Jellyfin. The product name
-            // can be anything.
+            // or 403) rather than answer it. It refuses in its own words (`code` and `error`): a proxy that turns
+            // unknown paths away with a 401 or 403 of its own is no sign of allstarr. The product name can be anything.
             let capabilities: AllstarrCapabilities?
             let refusesUnsignedSession: Bool
             do {
@@ -107,14 +107,17 @@ public struct ServerProbe: ServerProbing {
                     at: address, authorization: "", securityPolicy: securityPolicy, customHeaders: customHeaders
                 )
                 refusesUnsignedSession = false
-            } catch AllstarrServiceError.server(let statusCode, _, _) where statusCode == 401 || statusCode == 403 {
-                capabilities = nil
-                refusesUnsignedSession = true
             } catch {
                 capabilities = nil
-                refusesUnsignedSession = false
+                refusesUnsignedSession = (error as? AllstarrServiceError)?.isAllstarrsRefusal == true
             }
             try Task.checkCancellation()
+            // allstarr answers for the Jellyfin behind it, and may give its own version here.
+            if !advertised, capabilities == nil, !refusesUnsignedSession,
+                JellyfinVersion.isTooOld(jellyfin.summary.version)
+            {
+                throw ServerError.jellyfinTooOld(version: jellyfin.summary.version ?? "")
+            }
             let summary =
                 advertised
                 ? ServerSummary(
@@ -153,27 +156,30 @@ public struct ServerProbe: ServerProbing {
         securityPolicy: TransportSecurityPolicy = TransportSecurityPolicy()
     ) async throws -> DetectedMusicServer {
         guard !candidates.isEmpty else { throw ServerError.badAddress }
-        return try await withThrowingTaskGroup(of: (server: DetectedMusicServer?, refused: Bool).self) { group in
+        return try await withThrowingTaskGroup(of: (server: DetectedMusicServer?, error: ServerError?).self) { group in
             for address in candidates {
                 group.addTask {
                     do {
-                        return (try await detect(at: address, timeout: timeout, securityPolicy: securityPolicy), false)
+                        return (try await detect(at: address, timeout: timeout, securityPolicy: securityPolicy), nil)
                     } catch {
-                        return (nil, (error as? ServerError) == .accessRefused)
+                        return (nil, error as? ServerError)
                     }
                 }
             }
             var refused = false
+            var tooOld: ServerError?
             for try await result in group {
                 try Task.checkCancellation()
                 if let server = result.server {
                     group.cancelAll()
                     return server
                 }
-                refused = refused || result.refused
+                refused = refused || result.error == .accessRefused
+                if case .jellyfinTooOld = result.error { tooOld = result.error }
             }
             try Task.checkCancellation()
-            throw refused ? ServerError.accessRefused : ServerError.unreachable
+            // The most telling answer wins: a server found but too old, then an address that turned Songbird away.
+            throw tooOld ?? (refused ? .accessRefused : .unreachable)
         }
     }
 
@@ -281,6 +287,10 @@ public enum ServerError: LocalizedError, Equatable {
     /// proxy that protects the server and wants the listener's own headers (`CustomHeaders`).
     case accessRefused
     case wrongCredentials
+    /// The server knows the account and won't let it in: turned off, or outside the hours it may be used.
+    case signInNotAllowed
+    /// Jellyfin before 10.9 lacks the routes that albums, artists, favorites and playlists are read from.
+    case jellyfinTooOld(version: String)
     /// The server could not complete the request; signing in again may work later.
     case serverProblem
     case quickConnectDisabled
@@ -289,16 +299,43 @@ public enum ServerError: LocalizedError, Equatable {
 
     public var errorDescription: String? {
         switch self {
-        case .badAddress: "That doesn't look like a server address."
-        case .unreachable: "Couldn't reach a music server at that address."
-        case .notJellyfin: "That address answered, but it isn't a supported music server."
+        case .badAddress: String(localized: "That doesn't look like a server address.")
+        case .unreachable: String(localized: "Couldn't reach a music server at that address.")
+        case .notJellyfin: String(localized: "That address answered, but it isn't a supported music server.")
         case .accessRefused:
-            "This address answered, but not as a music server. If it's protected, add its headers under Advanced."
-        case .wrongCredentials: "That username and password didn't work."
-        case .serverProblem: "The server is having trouble. Try again in a moment."
-        case .quickConnectDisabled: "Quick Connect is turned off on this server."
-        case .quickConnectExpired: "That code expired. Try again for a new one."
-        case .unexpected(let detail): "Something went wrong: \(detail)"
+            String(
+                localized:
+                    "This address answered, but not as a music server. If it's protected, add its headers under Advanced."
+            )
+        case .wrongCredentials: String(localized: "That username and password didn't work.")
+        case .signInNotAllowed:
+            String(
+                localized:
+                    "The server isn't letting this account in. It may be turned off or limited to certain hours. Ask your server's admin."
+            )
+        case .jellyfinTooOld(let version) where version.isEmpty:
+            String(localized: "Songbird needs Jellyfin \(JellyfinVersion.minimum) or newer. Update your server.")
+        case .jellyfinTooOld(let version):
+            String(
+                localized: "This server runs Jellyfin \(version). Songbird needs \(JellyfinVersion.minimum) or newer.")
+        case .serverProblem: String(localized: "The server is having trouble. Try again in a moment.")
+        case .quickConnectDisabled: String(localized: "Quick Connect is turned off on this server.")
+        case .quickConnectExpired: String(localized: "That code expired. Try again for a new one.")
+        case .unexpected(let detail): String(localized: "Something went wrong: \(detail)")
         }
+    }
+}
+
+/// The oldest Jellyfin that Songbird works with.
+public enum JellyfinVersion {
+    public static let minimum = "10.9"
+
+    /// Whether a version a server gave is one Songbird can't use. One that can't be read is let through: a build
+    /// with a name of its own says nothing about its age.
+    public static func isTooOld(_ version: String?) -> Bool {
+        guard let parts = version?.split(separator: ".").prefix(2).map({ Int($0) }), parts.count == 2,
+            let major = parts[0], let minor = parts[1]
+        else { return false }
+        return (major, minor) < (10, 9)
     }
 }
