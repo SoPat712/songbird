@@ -202,9 +202,16 @@ private struct AdditionNoticePill: View {
     let tap: () -> Void
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
-    /// Round at both ends, until large text makes the pill tall enough for a round end to cut into its words.
+    /// Why something went wrong is said whole, as a tap puts the notice away and it is written nowhere else.
+    private var detailLines: Int {
+        if notice.kind == .problem { return dynamicTypeSize.isAccessibilitySize ? 8 : 5 }
+        return dynamicTypeSize.isAccessibilitySize ? 5 : 2
+    }
+
+    /// Round at both ends, until large text or a problem's reason makes the pill tall enough for a round end to cut
+    /// into its words.
     private var shape: AnyShape {
-        dynamicTypeSize.isAccessibilitySize
+        dynamicTypeSize.isAccessibilitySize || notice.kind == .problem
             ? AnyShape(.rect(cornerRadius: SongbirdRadius.cardLarge)) : AnyShape(.capsule)
     }
 
@@ -224,7 +231,7 @@ private struct AdditionNoticePill: View {
                         Text(detail)
                             .font(.footnote)
                             .foregroundStyle(.secondary)
-                            .lineLimit(dynamicTypeSize.isAccessibilitySize ? 5 : 2)
+                            .lineLimit(detailLines)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }
