@@ -54,6 +54,19 @@ struct KaraokeControlsTests {
         #expect(!controls.offersPreviousMix)
     }
 
+    /// The mixer closed after four seconds while someone using VoiceOver was still on the way to its sliders.
+    @Test func theMixerWaitsForSomeoneMovingBetweenControlsOneAtATime() async throws {
+        let quick = KaraokeControlsState(modelAvailable: true)
+        let patient = KaraokeControlsState(modelAvailable: true, staysOpen: { true })
+        quick.tapMicrophone()
+        patient.tapMicrophone()
+        #expect(quick.hidesByItself)
+        #expect(!patient.hidesByItself)
+        #expect(patient.showsSliders)
+        patient.tapMicrophone()
+        #expect(!patient.showsSliders)
+    }
+
     @Test func aSongChangeTurnsKaraokeOffAndATapBringsThePreviousMixBack() {
         let controls = KaraokeControlsState(modelAvailable: true)
         controls.tapMicrophone()

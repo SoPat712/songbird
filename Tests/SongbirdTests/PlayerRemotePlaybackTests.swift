@@ -44,6 +44,31 @@ struct PlayerRemotePlaybackTests {
         #expect(player.timingAnchor.timelineID != timelineID)
     }
 
+    @Test func karaokeEndsAndGoesAwayWhileAnotherDevicePlays() async throws {
+        let songs = tracks()
+        let fixture = try PlayerRegressionFixture(tracks: songs)
+        defer { fixture.cleanUp() }
+        let player = fixture.controller
+        await player.waitForQueueRestoration()
+        fixture.audio.useKaraokeSeparator { _ in throw StemSeparationError.invalidLength }
+        player.play(songs)
+        try await fixture.audio.prepareForRendering()
+        let controls = KaraokeControlsState(player: player, modelAvailable: true)
+        controls.tapMicrophone()
+        #expect(controls.isOffered)
+        #expect(controls.isOn)
+
+        player.setRemoteTarget(RemotePlaybackRecorder())
+        controls.playbackDeviceDidChange()
+        #expect(!controls.isOffered)
+        #expect(!controls.isOn)
+        #expect(player.karaoke == nil)
+
+        player.disconnectRemotePlayback()
+        #expect(controls.isOffered)
+        #expect(!controls.isOn)
+    }
+
     @Test func skipsAndJumpsKeepTheLocalQueueInCharge() async throws {
         let songs = tracks()
         let fixture = try PlayerRegressionFixture(tracks: songs)

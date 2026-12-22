@@ -105,7 +105,7 @@ struct KaraokePanelControls: ViewModifier {
     @Environment(\.lyricsKaraokeControls) private var controls
 
     func body(content: Content) -> some View {
-        if let controls, controls.modelAvailable {
+        if let controls, controls.isOffered {
             content
                 .background { KaraokeOutsideTapMonitor(controls: controls) }
                 .sensoryFeedback(.selection, trigger: controls.toggleFeedback)

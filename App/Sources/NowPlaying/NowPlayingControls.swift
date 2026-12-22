@@ -163,7 +163,7 @@ struct NowPlayingControls: View, Equatable {
         GlassEffectContainer {
             VStack(spacing: usesCompactPanel ? 2 : 4) {
                 // An iPad's panel still holds the mixer; a phone's has its own card above the panel (below).
-                if isPadDevice, let karaokeControls, karaokeControls.modelAvailable, karaokeControls.showsSliders {
+                if isPadDevice, let karaokeControls, karaokeControls.isOffered, karaokeControls.showsSliders {
                     KaraokeSliderStack(controls: karaokeControls, foreground: foreground)
                         .transition(.opacity)
                 }
@@ -209,7 +209,7 @@ struct NowPlayingControls: View, Equatable {
         .animation(isPadDevice ? nil : panelAnimation, value: player?.remoteDeviceName != nil)
         // No grabber on the panel: one was tried and felt unnatural. A swipe down still hides it.
         .overlay(alignment: .top) {
-            if !isPadDevice, let karaokeControls, karaokeControls.modelAvailable {
+            if !isPadDevice, let karaokeControls, karaokeControls.isOffered {
                 // A line along the panel's top edge that the card stands on, 8 pt above it. An alignment guide on
                 // the card was ignored here and the card sat over the scrubber and buttons.
                 Color.clear
@@ -248,7 +248,7 @@ struct NowPlayingControls: View, Equatable {
                 outputButton(button)
                     .frame(maxWidth: .infinity, minHeight: 44)
                     .transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.85)))
-                if button == .playOn, let karaokeControls, karaokeControls.modelAvailable {
+                if button == .playOn, let karaokeControls, karaokeControls.isOffered {
                     KaraokeMicrophoneButton(controls: karaokeControls, foreground: foreground)
                         .frame(maxWidth: .infinity, minHeight: 44)
                 }
@@ -397,7 +397,7 @@ struct NowPlayingControls: View, Equatable {
         return layout {
             PlayOnButton(color: foreground, track: track, palette: palette)
                 .frame(minWidth: 44, minHeight: 44)
-            if let karaokeControls, karaokeControls.modelAvailable {
+            if let karaokeControls, karaokeControls.isOffered {
                 KaraokeMicrophoneButton(controls: karaokeControls, foreground: foreground)
             }
             if !showsQueue, let nextTrack {
@@ -533,7 +533,7 @@ struct NowPlayingTabletTransport: View {
 
     var body: some View {
         VStack(spacing: 2) {
-            if let karaokeControls, karaokeControls.modelAvailable, karaokeControls.showsSliders {
+            if let karaokeControls, karaokeControls.isOffered, karaokeControls.showsSliders {
                 KaraokeSliderStack(controls: karaokeControls, foreground: color)
                     .transition(.opacity)
             }
@@ -620,7 +620,7 @@ struct NowPlayingTabletModes: View {
                     .font(.title3.weight(.semibold))
                     .frame(minWidth: 44, minHeight: 44)
                     .glassEffect(.regular.tint(color.opacity(0.16)).interactive(), in: .circle)
-                if let karaokeControls, karaokeControls.modelAvailable {
+                if let karaokeControls, karaokeControls.isOffered {
                     KaraokeMicrophoneButton(controls: karaokeControls, foreground: color)
                         .glassEffect(.regular.tint(color.opacity(0.16)).interactive(), in: .circle)
                 }

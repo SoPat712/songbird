@@ -16,6 +16,9 @@ public final class KaraokeControlsState {
     /// Whether a model was present when this playback session was created; false once it is removed in Settings.
     /// A model downloaded later turns on at the next launch, which Settings says.
     public private(set) var modelAvailable: Bool
+    /// Whether the microphone is there to tap. Another device plays the song from the server as it is, so karaoke would
+    /// change nothing there.
+    public var isOffered: Bool { modelAvailable && player?.remoteDeviceName == nil }
     /// The last chosen mix, including while karaoke is off. The first time, vocals start at 40% so the singer stays
     /// faintly audible to sing along with.
     public private(set) var levels = KaraokeSettings(vocals: 0.4)
@@ -43,6 +46,8 @@ public final class KaraokeControlsState {
     @ObservationIgnored private var didWarmUp = false
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private var isTouching = false
+    /// Whether the listener moves between controls one at a time, so an open panel has to wait for them.
+    @ObservationIgnored private let staysOpen: @MainActor () -> Bool
     @ObservationIgnored private var hideTask: Task<Void, Never>?
     @ObservationIgnored private var failureTask: Task<Void, Never>?
     @ObservationIgnored private var offerTask: Task<Void, Never>?
@@ -55,12 +60,13 @@ public final class KaraokeControlsState {
     /// model that also separates guitar and piano.
     public init(
         player: PlayerController? = nil, modelAvailable: Bool = false, preparationFailed: Bool = false,
-        sourceCount: Int = 4, defaults: UserDefaults = .standard
+        sourceCount: Int = 4, defaults: UserDefaults = .standard, staysOpen: @escaping @MainActor () -> Bool = { false }
     ) {
         self.player = player
         self.defaults = defaults
         self.modelAvailable = modelAvailable
         self.preparationFailed = preparationFailed
+        self.staysOpen = staysOpen
         stems = sourceCount >= 6 ? KaraokeStem.allCases : [.vocals, .drums, .bass, .other]
     }
 
@@ -81,6 +87,15 @@ public final class KaraokeControlsState {
             do { try await Task.sleep(for: .seconds(10)) } catch { return }
             self?.offersPreviousMix = false
         }
+    }
+
+    /// Another device took over playing, or gave it back: karaoke is off then, rather than shown as on over a speaker
+    /// playing the whole song.
+    public func playbackDeviceDidChange() {
+        guard player?.remoteDeviceName != nil else { return }
+        if isOn { turnOff() }
+        offerTask?.cancel()
+        offersPreviousMix = false
     }
 
     /// The model's state, also observed while an active panel is hidden.
@@ -307,9 +322,13 @@ public final class KaraokeControlsState {
     }
     #endif
 
+    /// Whether the open mixer is on its way to closing, for tests.
+    var hidesByItself: Bool { hideTask.map { !$0.isCancelled } ?? false }
+
     private func scheduleHide() {
         hideTask?.cancel()
-        guard showsSliders, !isTouching else { return }
+        // Moving to a slider takes longer than that with VoiceOver or Switch Control, and the card went away on the way.
+        guard showsSliders, !isTouching, !staysOpen() else { return }
         hideTask = Task { [weak self] in
             do { try await Task.sleep(for: .seconds(4)) } catch { return }
             self?.hideSliders()

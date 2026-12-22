@@ -683,7 +683,7 @@ struct NowPlayingView: View {
         }
         .frame(width: geometry.size.width, height: geometry.size.height, alignment: .top)
         .overlay(alignment: .bottom) {
-            if let karaokeControls, karaokeControls.modelAvailable {
+            if let karaokeControls, karaokeControls.isOffered {
                 KaraokeMixerCard(controls: karaokeControls, foreground: foreground)
                     .frame(maxWidth: 420)
                     .modifier(KaraokePanelControls(foreground: foreground))
@@ -851,7 +851,7 @@ struct NowPlayingView: View {
                 player.remoteDeviceName.map { String(localized: "Playing on \($0)") } ?? String(localized: "Play On…"),
                 systemImage: "airplay.audio"
             ) { showsPlayOn = true }
-            if let karaokeControls, karaokeControls.modelAvailable {
+            if let karaokeControls, karaokeControls.isOffered {
                 Button("Karaoke", systemImage: "music.microphone") { karaokeControls.tapMicrophone() }
                 if karaokeControls.isOn {
                     Button("Turn Karaoke Off", systemImage: "microphone.slash") { karaokeControls.holdMicrophone() }
