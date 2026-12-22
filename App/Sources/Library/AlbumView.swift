@@ -13,6 +13,7 @@ struct AlbumView: View {
     @Environment(PlayerController.self) private var player
     @Environment(BrowseRouter.self) private var router
     @Environment(ItemFactsStore.self) private var factsStore: ItemFactsStore?
+    @State private var showsFavoriteError = false
     @Environment(\.dismiss) private var dismiss
     @State private var model = AlbumModel()
     @State private var selection = SongSelection()
@@ -115,7 +116,10 @@ struct AlbumView: View {
             },
             toggleFavorite: {
                 guard openedSource == source else { return }
-                Task { await model.toggleFavorite(id: summary.id, connection: connection) }
+                Task {
+                    let saved = await model.toggleFavorite(id: summary.id, connection: connection, facts: factsStore)
+                    if !saved { showsFavoriteError = true }
+                }
             },
             openMix: { appearance in
                 guard openedSource == source else { return }
@@ -268,6 +272,11 @@ struct AlbumView: View {
             Text(twinMessage ?? "")
         }
         .libraryFailureAlert($libraryFailure)
+        .alert("Couldn't update Favorites", isPresented: $showsFavoriteError) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text("Try again.")
+        }
     }
 }
 
@@ -1232,11 +1241,13 @@ private final class AlbumModel {
 
     /// With no server to ask (none found yet, Offline mode, a dead spot) the heart is kept on the phone, shown, and
     /// sent when the server answers again (`KeptLibraryWrites`).
-    func toggleFavorite(id: String, connection: MusicAccountConnection?) async {
-        guard let previous = isFavorite, !isSavingFavorite, !isRefreshingHeader else { return }
+    /// The change is shared with the menus of this album's tiles, and false says that the server turned it down.
+    func toggleFavorite(id: String, connection: MusicAccountConnection?, facts: ItemFactsStore?) async -> Bool {
+        guard let previous = isFavorite, !isSavingFavorite, !isRefreshingHeader else { return true }
         let request = generation
         let accountID = cacheAccountID
         isFavorite = !previous
+        facts?.setFavorite(!previous, for: id)
         isSavingFavorite = true
         defer {
             if generation == request { isSavingFavorite = false }
@@ -1245,18 +1256,22 @@ private final class AlbumModel {
             guard let connection else { throw URLError(.notConnectedToInternet) }
             try await connection.musicLibrary.setFavorite(!previous, itemId: id, kind: .album)
             if let accountID { await KeptLibraryWrites.shared.forget(.album, itemId: id, accountId: accountID) }
-            guard generation == request, !Task.isCancelled else { return }
+            guard generation == request, !Task.isCancelled else { return true }
             await saveHeader(id: id, accountID: accountID)
         } catch  where KeptLibraryWrites.isUnreachable(error) && accountID != nil {
             if let accountID {
                 await KeptLibraryWrites.shared.keep(.album, itemId: id, isOn: !previous, accountId: accountID)
             }
-            guard generation == request else { return }
+            guard generation == request else { return true }
             await saveHeader(id: id, accountID: accountID)
         } catch {
-            guard generation == request else { return }
+            guard accountID == cacheAccountID else { return true }
+            facts?.setFavorite(previous, for: id)
+            guard generation == request else { return true }
             isFavorite = previous
+            return false
         }
+        return true
     }
 
     private func loadHeaderState(id: String, connection: MusicAccountConnection, accountID: UUID?, request: UUID) async
