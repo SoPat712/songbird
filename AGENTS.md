@@ -18,6 +18,8 @@ working notes and takes precedence over this file. The folder isn't part of the 
 - Format with `scripts/format.sh` and check with `scripts/lint.sh` (swift-format and SwiftLint, as CI runs them)
   before committing.
 - Device builds: `scripts/build-device.sh`, with `SONGBIRD_DEVELOPMENT_TEAM` set (see below).
+- Before uploading a build: `scripts/check-privacy-manifests.py <Songbird.app>` compares each binary with its
+  `PrivacyInfo.xcprivacy`. A module that starts reading file dates, disk space, uptime or `UserDefaults` has to state it.
 - Screens without a server: DEBUG builds open any screen directly with `-SongbirdDebugRoute <route>`;
   `scripts/sim-tour.py` builds for the simulator and screenshots every route. The `fixture-*` routes need no
   server or account.
