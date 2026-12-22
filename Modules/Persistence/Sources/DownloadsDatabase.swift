@@ -217,7 +217,7 @@ extension AppDatabase {
                 table.add(column: "duration", .double)
             }
         }
-        try migrator.migrate(writer)
+        try Self.migrate(writer, with: migrator)
     }
 
     /// Returns downloads in creation order, optionally restricted to one account.

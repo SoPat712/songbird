@@ -20,4 +20,21 @@ struct AppDatabaseFileTests {
         let reopened = try AppDatabase.makeShared(in: root)
         #expect(try reopened.setting(String.self, forKey: "persistence-check") == "kept")
     }
+
+    /// The app, its downloads and its song facts open the file at the same moment on the first launch.
+    @Test func openingItSeveralTimesAtOnceCreatesItOnce() async throws {
+        let root = FileManager.default.temporaryDirectory
+            .appending(path: "Songbird \(UUID().uuidString)", directoryHint: .isDirectory)
+        defer { try? FileManager.default.removeItem(at: root) }
+        try await withThrowingTaskGroup(of: Void.self) { group in
+            for index in 0..<6 {
+                group.addTask {
+                    let database = try AppDatabase.makeShared(in: root)
+                    try database.migrateDownloads()
+                    try database.setSetting(index, forKey: "opened-\(index)")
+                }
+            }
+            try await group.waitForAll()
+        }
+    }
 }

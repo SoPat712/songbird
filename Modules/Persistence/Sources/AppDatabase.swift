@@ -1,14 +1,22 @@
 import Foundation
 import GRDB
 import SongbirdModels
+import Synchronization
 
 /// Songbird's on-device database. Access tokens are never stored here (they live in the Keychain).
 public final class AppDatabase: Sendable {
     let writer: any DatabaseWriter
+    /// The app, its downloads and its song facts each open the file at launch. Two that found the same step missing
+    /// would both run it, and the second would fail on tables that are there by then.
+    private static let migrating = Mutex(())
 
     public init(_ writer: any DatabaseWriter) throws {
         self.writer = writer
-        try Self.migrator.migrate(writer)
+        try Self.migrate(writer, with: Self.migrator)
+    }
+
+    static func migrate(_ writer: any DatabaseWriter, with migrator: DatabaseMigrator) throws {
+        try migrating.withLock { _ in try migrator.migrate(writer) }
     }
 
     /// The database in Application Support, created on first use.
