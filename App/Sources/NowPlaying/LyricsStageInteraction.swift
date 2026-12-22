@@ -227,7 +227,9 @@ final class LyricsStageInteractionView: UIView, UIGestureRecognizerDelegate, UIP
     }
 
     override func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
-        guard let pan = gestureRecognizer as? UIPanGestureRecognizer else { return true }
+        // A view is asked about the pans of the views around it as well: the player's pull to the side has rules of
+        // its own, and refusing it here left the lyrics the one place it couldn't start.
+        guard let pan = gestureRecognizer as? UIPanGestureRecognizer, pan.view === self else { return true }
         let velocity = pan.velocity(in: self)
         return abs(velocity.y) > abs(velocity.x)
     }
