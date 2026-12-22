@@ -486,9 +486,10 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
         let translation = pan.translation(in: view)
         let location = pan.location(in: view)
         let start = CGPoint(x: location.x - translation.x, y: location.y - translation.y)
-        guard NowPlayingStageDrag.begins(velocity: pan.velocity(in: view), startX: view.convert(start, to: nil).x)
+        let velocity = pan.velocity(in: view)
+        guard NowPlayingStageDrag.begins(velocity: velocity, startX: view.convert(start, to: nil).x)
         else { return false }
-        return dragKind(at: start) != nil
+        return dragKind(at: start, toTheRight: velocity.x > 0) != nil
     }
 
     /// A ruler that scrolls sideways, as the one for the lyrics' timing, keeps its drags.
@@ -508,7 +509,7 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
 
     private enum Zone { case pull, turn }
 
-    private func dragKind(at point: CGPoint) -> Zone? {
+    private func dragKind(at point: CGPoint, toTheRight: Bool) -> Zone? {
         guard let state else { return nil }
         let placement = rest(state)
         if state.size == .full, state.showsBar, barFrame(state).contains(point) { return nil }
@@ -522,11 +523,23 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
             }
             return .turn
         }
-        // Up next's rows have swipes of their own; its buttons above them don't.
-        if state.showsQueue, state.size != .cover, placement.pane.contains(point), point.y > placement.pane.minY + 54 {
+        // Up next's rows have swipes of their own. Where a row has none that way the drag is a pull: left to the
+        // row, letting go of it counted as a tap and played the song.
+        if state.showsQueue, state.size != .cover, let list = queueList(at: point),
+            list.takesDrag?(view.convert(point, to: list), toTheRight) == true
+        {
             return nil
         }
         return .pull
+    }
+
+    private func queueList(at point: CGPoint) -> QueueNativeCollectionView? {
+        var touched = view.hitTest(point, with: nil)
+        while let current = touched, current !== view {
+            if let list = current as? QueueNativeCollectionView { return list }
+            touched = current.superview
+        }
+        return nil
     }
 
     @objc private func pan(_ recognizer: UIPanGestureRecognizer) {
@@ -535,7 +548,9 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
         case .began:
             let location = recognizer.location(in: view)
             beginDrag(
-                dragKind(at: CGPoint(x: location.x - translation.x, y: location.y - translation.y)) ?? .pull)
+                dragKind(
+                    at: CGPoint(x: location.x - translation.x, y: location.y - translation.y),
+                    toTheRight: translation.x > 0) ?? .pull)
             moveDrag(translation.x)
         case .changed:
             moveDrag(translation.x)
