@@ -75,12 +75,12 @@ extension View {
     /// Connects incoming widget links to the existing tab stacks and Now Playing presentation.
     func widgetDeepLinks(
         home: BrowseRouter, library: BrowseRouter, search: BrowseRouter,
-        selectedTab: Binding<BrowseTab>, showsNowPlaying: Binding<Bool>
+        selectedTab: Binding<BrowseTab>, showsNowPlaying: Binding<Bool>, showsYou: Binding<Bool>
     ) -> some View {
         modifier(
             WidgetDeepLinkModifier(
                 home: home, library: library, search: search,
-                selectedTab: selectedTab, showsNowPlaying: showsNowPlaying))
+                selectedTab: selectedTab, showsNowPlaying: showsNowPlaying, showsYou: showsYou))
     }
 }
 
@@ -90,6 +90,7 @@ private struct WidgetDeepLinkModifier: ViewModifier {
     let search: BrowseRouter
     @Binding var selectedTab: BrowseTab
     @Binding var showsNowPlaying: Bool
+    @Binding var showsYou: Bool
     @Environment(DeepLinks.self) private var links
     @Environment(AccountManager.self) private var accounts
     @Environment(PlayerController.self) private var player
@@ -121,6 +122,9 @@ private struct WidgetDeepLinkModifier: ViewModifier {
             showsNowPlaying = false
             selectedTab = tab
         }
+        // The player can't come up over the account sheet, and a page opens behind it: the tap seemed to do nothing
+        // until that sheet was closed.
+        showsYou = false
         links.consume(request)
     }
 

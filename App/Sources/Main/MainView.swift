@@ -66,7 +66,7 @@ struct MainView: View {
         tabsWithPlayer
             .widgetDeepLinks(
                 home: homeRouter, library: libraryRouter, search: searchRouter,
-                selectedTab: selectedTab, showsNowPlaying: $showsNowPlaying
+                selectedTab: selectedTab, showsNowPlaying: $showsNowPlaying, showsYou: $showsYou
             )
             // Inside `.environment(itemFacts)`, so they see the song facts: outside it they read none, so the lock
             // screen's love button always thought the song wasn't loved and Up next's facts never prefetched.
@@ -661,6 +661,7 @@ struct MainView: View {
                     .keyboardShortcut("f", modifiers: .command)
                 Button("Show Lyrics") {
                     opensNowPlayingInLyrics = true
+                    showsYou = false
                     showsNowPlaying = true
                 }
                 .keyboardShortcut("l", modifiers: .command)
