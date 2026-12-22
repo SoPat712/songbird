@@ -22,6 +22,59 @@ struct DrivingShortcutView: View {
     }
 }
 
+/// What a shortcut page was loaded for. With the server gone, or back, it loads again.
+private struct DrivingLoadID: Equatable {
+    let source: LibrarySourceID
+    let isOffline: Bool
+}
+
+/// Favorites and mixes with no server in reach, which is much of a drive: what was last saved of them, and of that the
+/// songs on this iPhone, since the others can't play.
+@MainActor
+private enum DrivingOffline {
+    static func favorites(_ source: LibrarySourceID) async -> [LibraryTrack] {
+        let index = OnPhoneLibrary.shared.index(accountID: source.accountID)
+        for page in ["saved-songs", "saved"] {
+            let cached = await ScreenResponseCache.loadPage(SearchHit.self, accountID: source.accountID, key: page)
+            let saved = await SavedPages.list(
+                SearchHit.self, accountID: source.accountID,
+                key: SavedPages.key(page, libraries: source.musicLibraryIDs)
+            ).value
+            let hits = [cached?.items ?? [], saved?.items ?? []].max { $0.count < $1.count } ?? []
+            var seen: Set<String> = []
+            let songs = hits.compactMap { hit -> LibraryTrack? in
+                guard case .song(let song) = hit, !index.playable([song.track]).isEmpty else { return nil }
+                return seen.insert(song.id).inserted ? song : nil
+            }
+            if !songs.isEmpty { return songs }
+        }
+        return []
+    }
+
+    static func mixes(_ source: LibrarySourceID) async -> [Mix] {
+        let accountID = source.accountID
+        let index = OnPhoneLibrary.shared.index(accountID: accountID)
+        var mixes =
+            await SavedPages.page(
+                [Mix].self, accountID: accountID,
+                key: SavedPages.key("home.mixes", libraries: source.musicLibraryIDs)
+            ).value ?? []
+        let stored =
+            await SavedPages.page(
+                [HomeStoredMix].self, accountID: accountID,
+                key: SavedPages.key("home.stored-mixes", libraries: source.musicLibraryIDs)
+            ).value ?? []
+        for mix in stored where !mixes.contains(where: { $0.id == mix.id }) {
+            mixes.append(await SavedMixes.offline(mix.summary, coverURLs: mix.coverURLs, accountID: accountID))
+        }
+        return mixes.compactMap { mix in
+            let tracks = index.playable(mix.tracks)
+            guard !tracks.isEmpty else { return nil }
+            return Mix(id: mix.id, title: mix.title, reason: mix.reason, tracks: tracks, coverURLs: mix.coverURLs)
+        }
+    }
+}
+
 private struct DrivingSavedPage: View {
     let back: @MainActor () -> Void
     @Environment(AccountManager.self) private var accounts
@@ -50,14 +103,19 @@ private struct DrivingSavedPage: View {
                     Task { await load(connection: connection, source: source) }
                 }
             } else if tracks.isEmpty {
-                ContentUnavailableView("No favorites yet", systemImage: "star")
+                ContentUnavailableView(
+                    isOffline
+                        ? String(localized: "No favorites on this \(ThisDevice.name)")
+                        : String(localized: "No favorites yet"), systemImage: "star")
             } else {
                 LazyVStack(spacing: 0) {
                     ForEach(tracks) { track in
                         DrivingShortcutRow(
                             title: MediaTitleFormatting.song(track.title),
                             subtitle: MediaTitleFormatting.artist(track.artist), artworkURL: track.artworkURL,
-                            song: songs.first { $0.id == track.id }
+                            song: songs.first { $0.id == track.id },
+                            // Its pages would open on the player, behind this one, and only show once this closed.
+                            showsSongActions: false
                         ) {
                             play(startingAt: track.id, source: source)
                         }
@@ -65,13 +123,17 @@ private struct DrivingSavedPage: View {
                 }
             }
         }
-        .task(id: source) { await load(connection: connection, source: source) }
+        .task(id: DrivingLoadID(source: source, isOffline: isOffline)) {
+            await load(connection: connection, source: source)
+        }
         .onDisappear { generation = UUID() }
     }
 
     private var currentSource: LibrarySourceID {
         accounts.currentLibrarySource
     }
+
+    private var isOffline: Bool { OfflinePages.isOffline(accounts: accounts) }
 
     private var savedTracks: [PlayableTrack] {
         guard loadedSource == currentSource else { return [] }
@@ -98,6 +160,12 @@ private struct DrivingSavedPage: View {
         isLoading = true
         hasError = false
         defer { if generation == request { isLoading = false } }
+        if isOffline {
+            let kept = await DrivingOffline.favorites(source)
+            guard generation == request, currentSource == source, !Task.isCancelled else { return }
+            songs = kept
+            return
+        }
         guard let connection else {
             hasError = true
             return
@@ -151,7 +219,10 @@ private struct DrivingMixesPage: View {
                     Task { await load(connection: connection, source: source) }
                 }
             } else if mixes.isEmpty {
-                ContentUnavailableView("No mixes yet", systemImage: "sparkles")
+                ContentUnavailableView(
+                    isOffline
+                        ? String(localized: "No mixes on this \(ThisDevice.name)") : String(localized: "No mixes yet"),
+                    systemImage: "sparkles")
             } else {
                 LazyVStack(spacing: 0) {
                     ForEach(mixes) { mix in
@@ -169,13 +240,17 @@ private struct DrivingMixesPage: View {
                 }
             }
         }
-        .task(id: source) { await load(connection: connection, source: source) }
+        .task(id: DrivingLoadID(source: source, isOffline: isOffline)) {
+            await load(connection: connection, source: source)
+        }
         .onDisappear { generation = UUID() }
     }
 
     private var currentSource: LibrarySourceID {
         accounts.currentLibrarySource
     }
+
+    private var isOffline: Bool { OfflinePages.isOffline(accounts: accounts) }
 
     private func shuffleAll(source: LibrarySourceID) {
         guard loadedSource == source, currentSource == source, !isLoading, !hasError else { return }
@@ -195,6 +270,12 @@ private struct DrivingMixesPage: View {
         isLoading = true
         hasError = false
         defer { if generation == request { isLoading = false } }
+        if isOffline {
+            let kept = await DrivingOffline.mixes(source)
+            guard generation == request, currentSource == source, !Task.isCancelled else { return }
+            mixes = kept
+            return
+        }
         guard let connection else {
             hasError = true
             return
