@@ -8,7 +8,11 @@ struct NowPlayingScreen: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
-        if let now = model.nowPlaying {
+        if model.isStarting {
+            // Also over a song that plays on until the new music comes: its buttons would act on what was just picked.
+            ProgressView("Starting")
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else if let now = model.nowPlaying {
             Group {
                 if dynamicTypeSize.isAccessibilitySize {
                     ScrollView { content(for: now) }
@@ -17,9 +21,6 @@ struct NowPlayingScreen: View {
                 }
             }
             .overlay(alignment: .top) { notice }
-        } else if model.isStarting {
-            ProgressView("Starting")
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
             VStack(spacing: 8) {
                 Image(systemName: "music.note")
@@ -49,7 +50,7 @@ struct NowPlayingScreen: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .accessibilityElement(children: .combine)
             SungLines(lyrics: model.currentLyrics, now: now) {
-                CoverView(url: now.song.artwork, size: 64, pixels: WatchLink.largeArtworkPixels)
+                CoverView(url: now.song.artwork, size: 64, pixels: WatchLink.largeArtworkPixels, canShrink: true)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
             TransportControls(now: now)

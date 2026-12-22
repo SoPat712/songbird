@@ -19,10 +19,12 @@ public struct WatchCollection: Codable, Hashable, Sendable {
 
 /// Something the Watch asks the player to do.
 public enum WatchCommand: Codable, Hashable, Sendable {
-    case togglePlayPause
+    /// What the button said, not a toggle: the Watch can still show a song as playing after Songbird on the iPhone was
+    /// ended, and pausing it there would have started it.
+    case setPlaying(Bool)
     case next
     case previous
-    case seek(to: TimeInterval)
+    case seek(to: TimeInterval, songID: String)
     /// Plays an upcoming queue entry.
     case jump(to: UUID)
     case setSaved(Bool, songID: String)

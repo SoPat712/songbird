@@ -45,6 +45,7 @@ final class WatchModel {
     private(set) var isStarting = false
     /// The playing song's lyrics, once fetched; kept through a refresh of the same song's.
     private(set) var lyrics: WatchLyrics?
+    private var isFetchingLyrics = false
     /// False only while the first answer from the iPhone may still be coming, so the app never waits on a spinner.
     private(set) var isSettled = false
     /// A command that didn't reach the iPhone, shown briefly.
@@ -64,6 +65,8 @@ final class WatchModel {
     @ObservationIgnored private var widgetSnapshot: WatchWidgetSnapshot?
     @ObservationIgnored private var widgetTask: Task<Void, Never>?
     @ObservationIgnored private var reachTask: Task<Void, Never>?
+    /// The newest state the iPhone sent, without what a tap showed ahead of its answer.
+    @ObservationIgnored private var confirmed: WatchPhoneState?
     /// Commands tapped and not answered yet.
     @ObservationIgnored private var unanswered = 0
 
@@ -144,20 +147,31 @@ final class WatchModel {
         return lyrics
     }
 
+    /// The iPhone is still looking for the playing song's lyrics, or they are on their way here.
+    var isLoadingLyrics: Bool { isFetchingLyrics || nowPlaying?.lyrics == .loading }
+
     // MARK: Commands
 
     func togglePlayPause() {
+        guard let now = nowPlaying else { return }
+        let plays = !now.isPlaying
         edit { now in
-            now.isPlaying.toggle()
-            now.anchor = now.anchor.moving(now.isPlaying, from: .now)
+            now.isPlaying = plays
+            now.anchor = now.anchor.moving(plays, from: .now)
         }
-        send(.togglePlayPause)
+        send(.setPlaying(plays))
     }
 
     /// The Smart Stack's play/pause: there's no screen to show a guess on, so it waits for the iPhone's answer.
-    func togglePlayPauseFromIntent() async throws {
+    func setPlayingFromIntent(_ plays: Bool) async throws {
         start()
-        apply(try await source.perform(.togglePlayPause), isReply: true)
+        // Woken for this tap, the app isn't in touch with the iPhone yet.
+        for _ in 0..<50 where !isReachable {
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        apply(try await source.perform(.setPlaying(plays)), isReply: true)
+        // The card is drawn again as soon as this returns.
+        await widgetTask?.value
     }
 
     func next() { send(.next) }
@@ -165,10 +179,11 @@ final class WatchModel {
     func previous() { send(.previous) }
 
     func seek(to position: TimeInterval) {
+        guard isReachable, let song = nowPlaying?.song else { return }
         edit { now in
             now.anchor = WatchPlaybackAnchor(position: position, date: .now, rate: now.anchor.rate)
         }
-        send(.seek(to: position))
+        send(.seek(to: position, songID: song.id))
     }
 
     func setSaved(_ saved: Bool) {
@@ -228,7 +243,13 @@ final class WatchModel {
         } catch {
             unanswered -= 1
             show(error as? WatchFailure ?? .unavailable)
-            // Puts back what the iPhone actually has.
+            // Puts back what the iPhone had, then what it has now: out of reach the second never comes, and the lyrics
+            // ran on from a line the iPhone never went to.
+            if unanswered == 0, let confirmed {
+                state = confirmed
+                updateLyrics()
+                updateWidgets()
+            }
             refresh()
         }
     }
@@ -263,21 +284,24 @@ final class WatchModel {
 
     /// Keeps the newest state. A command's reply always wins: it reflects the command, whatever the clocks say.
     private func apply(_ newState: WatchPhoneState, isReply: Bool) {
+        if isReply || confirmed.map({ newState.sentAt > $0.sentAt }) ?? true { confirmed = newState }
         if !isReply, let state, newState.sentAt <= state.sentAt { return }
+        // Pages of the account that signed out, or was left for another, can't open or play for the next one.
+        if newState.account == .signedOut || state?.accountID.map({ $0 != newState.accountID }) == true { path = [] }
         if state != newState { state = newState }
-        // Pages of the account that signed out can't open or play for the next one.
-        if newState.account == .signedOut { path = [] }
         isSettled = true
         updateLyrics()
         updateWidgets()
     }
 
-    /// Tells the Smart Stack card about a new song or play state, and only then.
+    /// Tells the Smart Stack card about a new song or play state, and only then: a queue that ends a little sooner or
+    /// later is nothing to draw it again for.
     private func updateWidgets() {
         let snapshot = WatchWidgetSnapshot(
-            title: nowPlaying?.song.title, artist: nowPlaying?.song.artist, isPlaying: nowPlaying?.isPlaying ?? false
+            title: nowPlaying?.song.title, artist: nowPlaying?.song.artist, isPlaying: nowPlaying?.isPlaying ?? false,
+            ends: state?.knownMusicEnds
         )
-        guard snapshot != widgetSnapshot else { return }
+        guard widgetSnapshot.map({ !snapshot.matches($0) }) ?? true else { return }
         widgetSnapshot = snapshot
         let earlier = widgetTask
         widgetTask = Task {
@@ -291,25 +315,29 @@ final class WatchModel {
     private func updateLyrics() {
         guard let now = nowPlaying else {
             lyrics = nil
-            lyricsKey = nil
+            endLyricsFetch()
             return
         }
         guard case .available(let revision) = now.lyrics else {
             if now.lyrics == .none || lyrics?.songID != now.song.id { lyrics = nil }
-            lyricsKey = nil
+            endLyricsFetch()
             return
         }
         let key = "\(now.song.id)|\(revision)"
         guard key != lyricsKey else { return }
         lyricsKey = key
         if let saved = recentLyrics[key] {
+            endLyricsFetch()
+            lyricsKey = key
             lyrics = saved
             return
         }
         if lyrics?.songID != now.song.id { lyrics = nil }
         lyricsTask?.cancel()
         let songID = now.song.id
+        isFetchingLyrics = true
         lyricsTask = Task { [weak self, source] in
+            defer { if let self, !Task.isCancelled { self.isFetchingLyrics = false } }
             for attempt in 0..<3 {
                 if attempt > 0 {
                     do { try await Task.sleep(for: .seconds(2)) } catch { return }
@@ -337,5 +365,12 @@ final class WatchModel {
             // The next state tries again.
             self?.lyricsKey = nil
         }
+    }
+
+    private func endLyricsFetch() {
+        lyricsTask?.cancel()
+        lyricsTask = nil
+        isFetchingLyrics = false
+        lyricsKey = nil
     }
 }

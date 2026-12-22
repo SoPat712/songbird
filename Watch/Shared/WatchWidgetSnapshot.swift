@@ -11,6 +11,21 @@ struct WatchWidgetSnapshot: Codable, Equatable, Sendable {
     var title: String?
     var artist: String?
     var isPlaying = false
+    /// When all the music the Watch knew of has played.
+    var ends: Date?
+
+    /// The same card, unless the music ends more than a minute sooner or later.
+    func matches(_ other: Self) -> Bool {
+        guard title == other.title, artist == other.artist, isPlaying == other.isPlaying else { return false }
+        guard let ends, let otherEnds = other.ends else { return ends == other.ends }
+        return abs(ends.timeIntervalSince(otherEnds)) <= 60
+    }
+
+    func asOf(_ date: Date) -> Self {
+        var snapshot = self
+        if let ends, ends <= date { snapshot.isPlaying = false }
+        return snapshot
+    }
 
     static func read() -> WatchWidgetSnapshot? {
         guard let url = fileURL, let data = try? Data(contentsOf: url) else { return nil }

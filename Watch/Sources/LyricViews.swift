@@ -2,15 +2,6 @@ import LyricsKit
 import SwiftUI
 import WatchLink
 
-extension WatchLyrics {
-    /// `date`, then each time the moment changes after it, for a timeline that redraws only then; just `date`
-    /// while paused.
-    func changeDates(from date: Date, anchor: WatchPlaybackAnchor) -> [Date] {
-        guard anchor.rate > 0 else { return [date] }
-        return [date] + changes(after: anchor.position(at: date), limit: .max).compactMap { anchor.date(reaching: $0) }
-    }
-}
-
 /// One lyric line. A word-timed line fills in word by word with a soft edge, as on the phone; the fill runs on
 /// a frame timeline only while `animates` (screen awake, playing), and is drawn once otherwise.
 struct SweepText: View {

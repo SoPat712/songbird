@@ -145,6 +145,15 @@ public struct WatchLyrics: Codable, Hashable, Sendable {
         return cues[min(first, cues.count)...].prefix(limit).map(\.at)
     }
 
+    /// `date`, then each time the moment changes after it, for a timeline that redraws only then; just `date` while
+    /// paused. A date holds less than the position it stands for, so half of them fell a hair short of their line, and
+    /// the line before stayed lit until the next one: each is a millisecond late instead.
+    public func changeDates(from date: Date, anchor: WatchPlaybackAnchor) -> [Date] {
+        guard anchor.rate > 0 else { return [date] }
+        return [date]
+            + changes(after: anchor.position(at: date), limit: .max).compactMap { anchor.date(reaching: $0 + 0.001) }
+    }
+
     /// The last cue at or before `position`; nil before the first.
     private func cueIndex(atOrBefore position: TimeInterval) -> Int? {
         var low = 0

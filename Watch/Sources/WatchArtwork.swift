@@ -62,6 +62,8 @@ struct CoverView: View {
     let url: String?
     var size: CGFloat = 32
     var pixels = WatchLink.rowArtworkPixels
+    /// Smaller where there isn't room, as on Now Playing on the smallest Watches.
+    var canShrink = false
     @Environment(WatchModel.self) private var model
     @State private var loaded: CGImage?
     @State private var isMissing = false
@@ -76,8 +78,7 @@ struct CoverView: View {
     var body: some View {
         let key = url.map { WatchArtwork.Key(url: $0, pixels: pixels) }
         let shape = RoundedRectangle(cornerRadius: size * 0.16, style: .continuous)
-        ZStack {
-            shape.fill(.white.opacity(0.12))
+        shape.fill(.white.opacity(0.12)).overlay {
             if let image = loaded ?? key.flatMap(model.artwork.image(for:)) {
                 Image(decorative: image, scale: 2)
                     .resizable()
@@ -88,7 +89,8 @@ struct CoverView: View {
                     .foregroundStyle(.secondary)
             }
         }
-        .frame(width: size, height: size)
+        .frame(minWidth: canShrink ? 0 : size, maxWidth: size, minHeight: canShrink ? 0 : size, maxHeight: size)
+        .aspectRatio(1, contentMode: .fit)
         .clipShape(shape)
         .task(id: Load(key: key, attempt: attempt)) {
             loaded = nil

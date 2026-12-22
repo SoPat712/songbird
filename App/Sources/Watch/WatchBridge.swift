@@ -114,18 +114,24 @@ final class WatchBridge {
 
     private func perform(_ command: WatchCommand) async -> WatchFailure? {
         switch command {
-        case .togglePlayPause:
+        case .setPlaying(let playing):
             guard player.currentTrack != nil else { return .notFound }
-            player.notePause(askedBy: "the watch")
-            player.togglePlayPause()
+            if playing {
+                player.resume()
+            } else {
+                player.notePause(askedBy: "the watch")
+                player.pause()
+            }
         case .next:
             guard player.currentTrack != nil else { return .notFound }
             player.next()
         case .previous:
             guard player.currentTrack != nil else { return .notFound }
             player.previous()
-        case .seek(let position):
-            guard player.currentTrack != nil, position.isFinite else { return .invalid }
+        case .seek(let position, let songID):
+            guard let track = player.currentTrack, position.isFinite else { return .invalid }
+            // A line tapped just as its song ended says nothing about the next one; the state in the reply does.
+            guard track.id == songID else { return nil }
             // The Watch seeks in lyrics time, as Now Playing's lyrics do.
             player.seek(to: max(0, position - player.lyricsClock.offset))
         case .jump(let entryID):
@@ -185,10 +191,11 @@ final class WatchBridge {
                 let tracks = detail.tracks.map(\.track)
                 guard !tracks.isEmpty else { return .notFound }
                 let context = QueueContext(kind: .album, id: detail.id, title: detail.summary.title)
+                // An album keeps its order, so a row whose song goes by another id now is still the same song.
+                let start = WatchCommand.startIndex(index, songID: songID, in: tracks.map(\.id)) ?? index
+                guard start.map(tracks.indices.contains) ?? true else { return .notFound }
                 player.play(
-                    tracks, startingAt: WatchCommand.startIndex(index, songID: songID, in: tracks.map(\.id)),
-                    context: context, shuffle: shuffle, requestToken: requestToken
-                )
+                    tracks, startingAt: start, context: context, shuffle: shuffle, requestToken: requestToken)
             case .playlist:
                 let context = QueueContext(kind: .playlist, id: collection.id, title: collection.title)
                 let pageSize = 200
@@ -205,6 +212,9 @@ final class WatchBridge {
                 let ids = page.entries.map(\.song.id)
                 if let local = WatchCommand.startIndex(start - pageStart, songID: songID, in: ids) {
                     start = pageStart + local
+                } else if songID != nil {
+                    // The playlist changed since the Watch listed it; another song is in that row now.
+                    return .notFound
                 }
                 guard page.entries.indices.contains(start - pageStart) else { return .notFound }
                 player.play(
@@ -297,7 +307,8 @@ final class WatchBridge {
             )
         }
         return WatchPhoneState(
-            account: .ready, nowPlaying: nowPlaying, upNext: upNext, upNextCount: queue.upcomingCount, sentAt: date
+            account: .ready, accountID: accountID, nowPlaying: nowPlaying, upNext: upNext,
+            upNextCount: queue.upcomingCount, sentAt: date
         )
     }
 
@@ -329,17 +340,19 @@ final class WatchBridge {
     /// The playing song's lyrics from whichever loader is on that song, the phone screens' first.
     private func currentLyricsState() -> NowPlayingLyricsLoader.State? {
         guard let id = player.currentTrack?.id else { return nil }
+        // Both states are read before asking which song they are for: that answer isn't observable, so a loader still on
+        // the last song has to be followed by its state for the new one's lyrics to be noticed.
         if accounts.currentServerKind == .subsonic {
-            // Both states are read before asking which song they are for: that answer isn't observable, so a loader
-            // still on the last song has to be followed by its state for the new one's lyrics to be noticed.
             let shared = sharedSubsonicLyrics.map { (state: $0.state, follows: $0.follows(id)) }
             let fallback = fallbackSubsonicLyrics.map { (state: $0.state, follows: $0.follows(id)) }
             if let shared, shared.follows { return shared.state }
             if let fallback, fallback.follows { return fallback.state }
             return nil
         }
-        if let shared = sharedLyrics, shared.itemId == id { return shared.state }
-        if let fallback = fallbackLyrics, fallback.itemId == id { return fallback.state }
+        let shared = sharedLyrics.map { (state: $0.state, follows: $0.follows(id)) }
+        let fallback = fallbackLyrics.map { (state: $0.state, follows: $0.follows(id)) }
+        if let shared, shared.follows { return shared.state }
+        if let fallback, fallback.follows { return fallback.state }
         return nil
     }
 
@@ -361,7 +374,14 @@ final class WatchBridge {
         playback.start { [unowned self] in
             PlaybackKey(accounts: accounts, player: player)
         } changed: { [unowned self] old, new in
-            if old?.songID != new.songID { songChanged() }
+            if let old, old.account != new.account {
+                // Two people of one server share its song ids, not their favorites.
+                savedSongs = [:]
+                pendingSaves = [:]
+                songChanged()
+            } else if old?.songID != new.songID {
+                songChanged()
+            }
             updateResync()
             schedulePublish()
         }

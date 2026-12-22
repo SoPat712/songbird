@@ -39,10 +39,11 @@ struct WatchWireTests {
 
     @Test(arguments: [
         WatchRequest.state,
-        .command(.togglePlayPause),
+        .command(.setPlaying(true)),
+        .command(.setPlaying(false)),
         .command(.next),
         .command(.previous),
-        .command(.seek(to: 61.5)),
+        .command(.seek(to: 61.5, songID: "s1")),
         .command(.jump(to: UUID(uuidString: "0F4D5A6E-1B2C-4D3E-8F9A-0B1C2D3E4F50")!)),
         .command(.setSaved(true, songID: "s1")),
         .command(
@@ -203,11 +204,62 @@ struct WatchStatePublisherTests {
         #expect(try publisher.payload(for: WatchPhoneState(account: .signedOut, sentAt: start + 30)) == nil)
     }
 
+    @Test func anotherAccountIsNews() throws {
+        var publisher = WatchStatePublisher()
+        var mine = state()
+        mine.accountID = UUID()
+        _ = try publisher.payload(for: mine)
+        #expect(try publisher.payload(for: mine) == nil)
+        var theirs = mine
+        theirs.accountID = UUID()
+        #expect(try publisher.payload(for: theirs) != nil)
+    }
+
     @Test func resetSendsTheSameStateAgain() throws {
         var publisher = WatchStatePublisher()
         _ = try publisher.payload(for: state())
         publisher.reset()
         #expect(try publisher.payload(for: state()) != nil)
+    }
+}
+
+struct WatchKnownMusicTests {
+    @Test func musicEndsAfterTheSongAndEveryKnownOneBehindIt() {
+        var state = state(position: 200)
+        state.upNext = [WatchQueueEntry(id: entryID, song: song), WatchQueueEntry(id: UUID(), song: song)]
+        #expect(state.knownMusicEnds == start + 14 + 214 + 214)
+        state.upNext = []
+        #expect(state.knownMusicEnds == start + 14)
+    }
+
+    @Test func nothingIsSaidWithoutEveryLengthOrWhilePaused() {
+        #expect(state().knownMusicEnds == nil)
+        #expect(state(rate: 0).knownMusicEnds == nil)
+    }
+}
+
+struct WatchLyricChangeTests {
+    /// A date keeps less than the position it stands for: half of all lines came back a hair before their own start,
+    /// where the line before them is still the current one.
+    @Test func everyChangeWakesInsideItsOwnLine() {
+        let lines = (0..<400).map { WatchLyrics.Line(start: Double($0) * 1.0371, pieces: [WatchLyrics.Piece("la")]) }
+        let lyrics = WatchLyrics(
+            songID: "s1", timing: .line, lines: lines,
+            cues: lines.indices.map { WatchLyrics.Cue(at: Double($0) * 1.0371, line: $0) })
+        let anchor = WatchPlaybackAnchor(position: 0.3713, date: start + 0.1234567, rate: 1)
+        let dates = lyrics.changeDates(from: anchor.date, anchor: anchor)
+        #expect(dates.count == lines.count)
+        for (index, date) in dates.enumerated() {
+            #expect(lyrics.moment(at: anchor.position(at: date)) == .line(index))
+        }
+    }
+
+    @Test func pausedLyricsAreDrawnOnce() {
+        let lyrics = WatchLyrics(
+            songID: "s1", timing: .line, lines: [WatchLyrics.Line(start: 5, pieces: [WatchLyrics.Piece("la")])],
+            cues: [WatchLyrics.Cue(at: 5, line: 0)])
+        let anchor = WatchPlaybackAnchor(position: 1, date: start, rate: 0)
+        #expect(lyrics.changeDates(from: start, anchor: anchor) == [start])
     }
 }
 

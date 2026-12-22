@@ -16,6 +16,13 @@ struct TogglePhonePlaybackIntent: AudioPlaybackIntent {
     static var title: LocalizedStringResource { "Play or Pause" }
     static var description: IntentDescription { "Play or pause the song Songbird is playing on your iPhone." }
 
+    /// What the card's button said when it was drawn, which may no longer be what the iPhone does.
+    @Parameter(title: "Play") var plays: Bool
+
+    init() {}
+
+    init(plays: Bool) { self.plays = plays }
+
     func perform() async throws -> some IntentResult {
         try WidgetIntentError.requireApp()
         return .result()
@@ -55,7 +62,13 @@ private struct SnapshotProvider: TimelineProvider {
     }
 
     func getTimeline(in context: Context, completion: @escaping (Timeline<SnapshotEntry>) -> Void) {
-        completion(Timeline(entries: [SnapshotEntry(date: .now, snapshot: WatchWidgetSnapshot.read())], policy: .never))
+        let snapshot = WatchWidgetSnapshot.read()
+        var entries = [SnapshotEntry(date: .now, snapshot: snapshot?.asOf(.now))]
+        // An iPhone that is switched off mid-song sends nothing more, and the card said Playing for days.
+        if let ends = snapshot?.ends, ends > .now {
+            entries.append(SnapshotEntry(date: ends, snapshot: snapshot?.asOf(ends)))
+        }
+        completion(Timeline(entries: entries, policy: .never))
     }
 }
 
@@ -98,9 +111,11 @@ private struct NowPlayingCardView: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             if snapshot?.title != nil {
-                Button(intent: TogglePhonePlaybackIntent()) {
+                Button(intent: TogglePhonePlaybackIntent(plays: snapshot?.isPlaying != true)) {
                     Image(systemName: snapshot?.isPlaying == true ? "pause.fill" : "play.fill")
                         .font(.title3)
+                        .frame(minWidth: 36, maxHeight: .infinity)
+                        .contentShape(.rect)
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(snapshot?.isPlaying == true ? "Pause" : "Play")

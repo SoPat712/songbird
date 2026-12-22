@@ -10,13 +10,11 @@ struct LyricsScreen: View {
     var body: some View {
         if let now = model.nowPlaying, let lyrics = model.currentLyrics, !lyrics.lines.isEmpty {
             let animates = !isLuminanceReduced && now.anchor.rate > 0 && lyrics.timing != .plain
-            if animates {
-                TimelineView(.explicit(lyrics.changeDates(from: .now, anchor: now.anchor))) { context in
-                    LyricsList(
-                        lyrics: lyrics, now: now, position: now.anchor.position(at: context.date), animates: true)
-                }
-            } else {
-                LyricsList(lyrics: lyrics, now: now, position: now.anchor.position(at: .now), animates: false)
+            // One list for playing, paused and dimmed: a second one started at the first line again on every pause,
+            // tap and turn of the wrist.
+            TimelineView(.explicit(animates ? lyrics.changeDates(from: .now, anchor: now.anchor) : [.now])) { context in
+                LyricsList(
+                    lyrics: lyrics, now: now, position: now.anchor.position(at: context.date), animates: animates)
             }
         } else {
             VStack(spacing: 6) {
@@ -24,7 +22,7 @@ struct LyricsScreen: View {
                     .font(.title2)
                     .foregroundStyle(.secondary)
                     .accessibilityHidden(true)
-                Text(model.nowPlaying?.lyrics == .loading ? "Loading lyrics" : "No lyrics")
+                Text(model.isLoadingLyrics ? "Loading lyrics" : "No lyrics")
                     .font(.headline)
                 if let song = model.nowPlaying?.song {
                     Text(song.title)
@@ -66,21 +64,22 @@ private struct LyricsList: View {
             }
         ScrollViewReader { proxy in
             ScrollView {
-                LazyVStack(alignment: .leading, spacing: 10) {
+                LazyVStack(alignment: .leading, spacing: 0) {
                     ForEach(lyrics.lines.indices, id: \.self) { index in
                         if case .gap(let gap) = moment, gap.next == index {
                             InterludeDots(gap: gap, anchor: now.anchor, animates: animates, size: 6)
+                                .padding(.vertical, 5)
                         }
                         row(index, isCurrent: moment == .line(index), isFinished: index < finished)
                             .accessibilityFocused($focusedLine, equals: index)
                             .id(index)
                     }
                 }
-                .padding(.vertical, 8)
+                .padding(.vertical, 3)
             }
             .onScrollPhaseChange { _, phase in
-                // Following's own animation must not suspend the listener's explicit resume.
-                if voiceOverEnabled && phase == .animating { return }
+                // Following's own animation isn't the listener browsing: it held the next lines back for seconds.
+                if phase == .animating { return }
                 if phase.isScrolling {
                     browsingEnds?.cancel()
                     isBrowsing = true
@@ -147,6 +146,8 @@ private struct LyricsList: View {
         }
         .font(.headline)
         .foregroundStyle(.primary.opacity(contrast == .increased || isCurrent ? 1 : isFinished ? 0.35 : 0.6))
+        // The room between lines belongs to them: a short line alone is half as tall as a fingertip.
+        .padding(.vertical, 5)
         .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(.rect)
         if let start = line.start {

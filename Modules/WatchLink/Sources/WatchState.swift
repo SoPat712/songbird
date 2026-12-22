@@ -129,6 +129,8 @@ public struct WatchPhoneState: Codable, Hashable, Sendable {
     }
 
     public var account: Account
+    /// Whose library and favorites these are; the Watch leaves the last account's pages when it changes.
+    public var accountID: UUID?
     public var nowPlaying: WatchNowPlaying?
     /// The next songs, at most `WatchLink.upNextLimit`.
     public var upNext: [WatchQueueEntry]
@@ -138,19 +140,34 @@ public struct WatchPhoneState: Codable, Hashable, Sendable {
     public var sentAt: Date
 
     public init(
-        account: Account, nowPlaying: WatchNowPlaying? = nil, upNext: [WatchQueueEntry] = [],
-        upNextCount: Int? = nil, sentAt: Date = .now
+        account: Account, accountID: UUID? = nil, nowPlaying: WatchNowPlaying? = nil,
+        upNext: [WatchQueueEntry] = [], upNextCount: Int? = nil, sentAt: Date = .now
     ) {
         self.account = account
+        self.accountID = accountID
         self.nowPlaying = nowPlaying
         self.upNext = upNext
         self.upNextCount = upNextCount ?? upNext.count
         self.sentAt = sentAt
     }
 
+    /// When everything the Watch knows of will have played, or nil when nothing plays or a song's length is unknown.
+    /// Past it the Watch can't say that music plays unless the iPhone has said so again.
+    public var knownMusicEnds: Date? {
+        guard let nowPlaying, nowPlaying.isPlaying, let duration = nowPlaying.song.duration else { return nil }
+        var rest = max(0, duration - nowPlaying.anchor.position)
+        for entry in upNext {
+            guard let duration = entry.song.duration else { return nil }
+            rest += duration
+        }
+        return nowPlaying.anchor.date + rest
+    }
+
     /// Whether `other` tells the Watch nothing new: equal apart from when each was made.
     public func isEquivalent(to other: WatchPhoneState) -> Bool {
-        guard account == other.account, upNext == other.upNext, upNextCount == other.upNextCount else { return false }
+        guard account == other.account, accountID == other.accountID, upNext == other.upNext,
+            upNextCount == other.upNextCount
+        else { return false }
         switch (nowPlaying, other.nowPlaying) {
         case (nil, nil): return true
         case (let mine?, let theirs?): return mine.isEquivalent(to: theirs)
