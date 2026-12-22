@@ -405,7 +405,8 @@ struct HomeSections: View {
             .revealSlot(Self.firstSlot(.recentlyPlayed))
 
             LazyVStack(spacing: 0) {
-                let visible = showsAllRecentPlays ? feed.recentlyPlayed : Array(feed.recentlyPlayed.prefix(4))
+                let visible =
+                    showsAllRecentPlays ? feed.recentlyPlayed : Array(feed.recentlyPlayed.prefix(Self.recentPlaysShown))
                 ForEach(Array(visible.enumerated()), id: \.element.id) { index, recent in
                     recentRow(recent)
                         .revealSlot(Self.firstSlot(.recentlyPlayed) + 1 + index)
@@ -423,7 +424,9 @@ struct HomeSections: View {
         let timing = PlaceholderRevealTiming.standard
         guard !reduceMotion else { return .opacity }
         return AnyTransition.opacity.combined(with: .offset(y: timing.rise))
-            .animation(.smooth(duration: timing.rowDuration).delay(timing.delay(slot: index - 4, reduceMotion: false)))
+            .animation(
+                .smooth(duration: timing.rowDuration).delay(
+                    timing.delay(slot: index - Self.recentPlaysShown, reduceMotion: false)))
     }
 
     private var jumpColumnCount: Int {
@@ -431,13 +434,19 @@ struct HomeSections: View {
         return usesGrid ? max(1, min(3, Int((max(0, availableWidth - 2 * SongbirdSpacing.page) + 10) / 230))) : 2
     }
 
+    private var hasMoreRecentPlays: Bool {
+        !showsAllRecentPlays && feed.recentlyPlayed.count > Self.recentPlaysShown
+    }
+
+    private static let recentPlaysShown = 4
+
     private var seeAll: some View {
         SectionHeadingAction(title: String(localized: "See all")) {
             withAnimation(reduceMotion ? nil : .smooth(duration: 0.35)) { showsAllRecentPlays = true }
         }
-        .opacity(showsAllRecentPlays ? 0 : 1)
-        .disabled(showsAllRecentPlays)
-        .accessibilityHidden(showsAllRecentPlays)
+        .opacity(hasMoreRecentPlays ? 1 : 0)
+        .disabled(!hasMoreRecentPlays)
+        .accessibilityHidden(!hasMoreRecentPlays)
         .accessibilityLabel("See all recently played songs")
     }
 

@@ -693,10 +693,16 @@ final class HomeModel {
             }
         case .mixes(let mixes):
             loadingSections.remove(.mixes)
-            guard let mixes else { return }
+            guard let mixes else {
+                markFailed(String(localized: "Made for you", comment: "Home section that could not be loaded."))
+                return
+            }
             storedMixes = nil
             updateFeed(mixes: mixes)
             loadedSections.insert(.mixes)
+            failedSections.removeAll {
+                $0 == String(localized: "Made for you", comment: "Home section that could not be loaded.")
+            }
             await ScreenResponseCache.save(mixes, accountID: accountID, key: "home.mixes")
             await keep(mixes, as: "home.mixes", accountID: accountID, libraries: libraries)
         case .jumpBackIn(let jump):

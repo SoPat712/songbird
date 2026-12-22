@@ -141,6 +141,7 @@ private struct PlaylistContextMenu: ViewModifier {
     @State private var isLoading = false
     @State private var showsError = false
     @State private var showsNotOnPhone = false
+    @State private var showsEmpty = false
 
     func body(content: Content) -> some View {
         content
@@ -150,6 +151,11 @@ private struct PlaylistContextMenu: ViewModifier {
                 Button("OK", role: .cancel) {}
             } message: {
                 Text("Try again.")
+            }
+            .alert("No songs yet", isPresented: $showsEmpty) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text("Add songs to this playlist to play it.")
             }
             .alert("Playlist isn't downloaded", isPresented: $showsNotOnPhone) {
                 Button("OK", role: .cancel) {}
@@ -219,7 +225,10 @@ private struct PlaylistContextMenu: ViewModifier {
                 let detail = try await connection.musicLibrary.playlist(id: playlist.id)
                 guard source == accounts.currentLibrarySource else { return }
                 let tracks = detail.entries.map(\.song.track)
-                guard !tracks.isEmpty else { return }
+                guard !tracks.isEmpty else {
+                    showsEmpty = true
+                    return
+                }
                 switch action {
                 case .play, .shuffle:
                     player.play(

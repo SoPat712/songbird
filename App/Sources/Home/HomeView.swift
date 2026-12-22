@@ -141,13 +141,12 @@ struct HomeView: View {
             guard model.source == currentSource else { return }
             await model.refreshAfterCurrentRequest()
         }
-        .task(id: player.currentTrack?.id) {
-            // Servers list a play once it has run for about half a minute; Home shows it then, without a reload.
-            guard let track = player.currentTrack else { return }
-            do { try await Task.sleep(for: .seconds(30)) } catch { return }
-            guard player.currentTrack?.id == track.id, model.source == currentSource else { return }
-            withAnimation(reduceMotion ? nil : SongbirdMotion.list) { model.notePlayed(track) }
-        }
+        .modifier(
+            PlayedAWhile { track in
+                guard model.source == currentSource else { return }
+                withAnimation(reduceMotion ? nil : SongbirdMotion.list) { model.notePlayed(track) }
+            }
+        )
         .alert(
             actionError?.title ?? String(localized: "Couldn't open mix"),
             isPresented: Binding(
@@ -167,6 +166,27 @@ struct HomeView: View {
             accountID: accounts.currentAccountId, musicConnection: accounts.currentMusicConnection,
             capabilities: accounts.currentCapabilities, musicCapabilities: accounts.currentMusicCapabilities
         )
+    }
+}
+
+/// Servers list a play once it has run for about half a minute; Home shows it then, without a reload. A song that
+/// only stands ready, as after a launch, hasn't been played. Apart from Home's own body, which pausing would redraw.
+private struct PlayedAWhile: ViewModifier {
+    let note: @MainActor (PlayableTrack) -> Void
+    @Environment(PlayerController.self) private var player
+
+    private struct Playing: Hashable {
+        let trackID: String?
+        let isPlaying: Bool
+    }
+
+    func body(content: Content) -> some View {
+        content.task(id: Playing(trackID: player.currentTrack?.id, isPlaying: player.isPlaying)) {
+            guard player.isPlaying, let track = player.currentTrack else { return }
+            do { try await Task.sleep(for: .seconds(30)) } catch { return }
+            guard player.isPlaying, player.currentTrack?.id == track.id else { return }
+            note(track)
+        }
     }
 }
 
