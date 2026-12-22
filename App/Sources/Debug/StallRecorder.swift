@@ -45,6 +45,40 @@ enum StallContext {
     }
 }
 
+/// What iOS changed around the app since the last stall: every page redraws when the window's traits change, and a hot
+/// phone dims its screen by itself. Compared at stalls only, so it costs nothing in between.
+@MainActor
+enum StallSurroundings {
+    private static var traits: UITraitCollection?
+    private static var brightness: CGFloat = -1
+    private static var headroom: CGFloat = -1
+    private static var orientation: UIInterfaceOrientation = .unknown
+
+    static func changes() -> String {
+        guard let scene = UIApplication.shared.connectedScenes.first as? UIWindowScene, let window = scene.keyWindow
+        else { return "" }
+        var found: [String] = []
+        if let traits {
+            let changed = window.traitCollection.changedTraits(from: traits)
+            if !changed.isEmpty { found.append("traits " + changed.map { "\($0)" }.sorted().joined(separator: ",")) }
+        }
+        traits = window.traitCollection
+        let screen = scene.screen
+        if abs(screen.brightness - brightness) > 0.001 { found.append("brightness \(rounded(screen.brightness))") }
+        brightness = screen.brightness
+        if abs(screen.currentEDRHeadroom - headroom) > 0.01 {
+            found.append("headroom \(rounded(screen.currentEDRHeadroom))")
+        }
+        headroom = screen.currentEDRHeadroom
+        let now = scene.effectiveGeometry.interfaceOrientation
+        if now != orientation { found.append("orientation \(now.rawValue)") }
+        orientation = now
+        return found.joined(separator: "; ")
+    }
+
+    private static func rounded(_ value: CGFloat) -> String { String(format: "%.3f", Double(value)) }
+}
+
 struct StallRecord: Identifiable, Sendable {
     let id = UUID()
     let date: Date
@@ -116,9 +150,10 @@ final class StallRecorder {
         // Longer than ten seconds is the app having been asleep, not at work.
         guard busy >= Self.threshold, busy < 10, UIApplication.shared.applicationState == .active else { return }
         let context = StallContext.describe(endingAt: now - busy)
+        let surroundings = StallSurroundings.changes()
         let record = StallRecord(
             date: Date(timeIntervalSinceNow: -busy), milliseconds: Int(busy * 1000), screen: context.screen,
-            event: context.event
+            event: [context.event, surroundings].filter { !$0.isEmpty }.joined(separator: "; ")
         )
         countSinceLaunch += 1
         longestSinceLaunch = max(longestSinceLaunch, record.milliseconds)
