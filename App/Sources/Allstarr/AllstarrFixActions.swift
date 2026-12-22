@@ -260,7 +260,8 @@ struct AllstarrFixSheet: View {
     @Environment(AccountManager.self) private var accounts
     @Environment(\.dismiss) private var dismiss
     @State private var openedSource: ItemFactsConnectionID?
-    /// One service for the sheet's life: a new one on every account refresh made the open sheet redraw its cards.
+    /// One service while the connection stays the same: a new one on every account refresh made the open sheet redraw
+    /// its cards.
     @State private var openedService: AllstarrService?
 
     private var source: ItemFactsConnectionID {
@@ -272,15 +273,8 @@ struct AllstarrFixSheet: View {
 
     var body: some View {
         Group {
-            if let connection = accounts.currentConnection,
-                openedSource == nil || openedSource == source,
-                AllstarrPresentation.supports(
-                    destination.feature, isAllstarr: connection.isAllstarr,
-                    capabilities: accounts.currentCapabilities
-                )
-            {
-                let service =
-                    openedService ?? AllstarrService(connection: connection, capabilities: accounts.currentCapabilities)
+            if let service = openedService ?? currentService {
+                let source = openedSource ?? source
                 switch destination {
                 case .wrongSong:
                     WrongSongSheet(track: track, service: service, source: source)
@@ -298,18 +292,32 @@ struct AllstarrFixSheet: View {
         // Dark for this sheet alone. `preferredColorScheme` reaches past the sheet to the window, so a light album
         // page behind it turned black while the sheet was up.
         .environment(\.colorScheme, .dark)
-        .task(id: source) {
-            if let openedSource, openedSource != source {
-                dismiss()
-            } else {
-                openedSource = source
-                if openedService == nil, let connection = accounts.currentConnection {
-                    openedService = AllstarrService(connection: connection, capabilities: accounts.currentCapabilities)
-                }
-            }
+        .onAppear { if openedService == nil { followConnection() } }
+        .onChange(of: source) { followConnection() }
+        .onChange(of: accounts.currentConnection?.isAllstarr) { followConnection() }
+    }
+
+    /// Nil when the server can't take this fix.
+    private var currentService: AllstarrService? {
+        guard let connection = accounts.currentConnection,
+            AllstarrPresentation.supports(
+                destination.feature, isAllstarr: connection.isAllstarr, capabilities: accounts.currentCapabilities)
+        else { return nil }
+        return AllstarrService(connection: connection, capabilities: accounts.currentCapabilities)
+    }
+
+    /// Goes on over the account's present connection. Leaving home Wi-Fi moves the account to its other address, and
+    /// that closed the sheet over a half-written report; only another account, or a server that can't take the fix,
+    /// closes it.
+    private func followConnection() {
+        let source = source
+        guard openedSource == nil || openedSource?.accountId == source.accountId, let service = currentService else {
+            dismiss()
+            return
         }
-        .onChange(of: source) { dismiss() }
-        .onChange(of: accounts.currentConnection?.isAllstarr) { dismiss() }
+        guard openedSource != source || openedService == nil else { return }
+        openedSource = source
+        openedService = service
     }
 }
 

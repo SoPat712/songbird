@@ -193,7 +193,8 @@ private struct SongContextMenuModifier: ViewModifier {
                 reset()
             }
             .onChange(of: factsStore?.generation) {
-                reset()
+                // A new address for the same account, as on leaving home Wi-Fi, too: an open sheet stays then.
+                reset(closesSheets: false)
             }
             .onChange(of: song.isFavorite) {
                 if favoriteRequest == nil { favoriteOverride = nil }
@@ -401,8 +402,8 @@ private struct SongContextMenuModifier: ViewModifier {
         }
     }
 
-    private func reset() {
-        presentation = nil
+    private func reset(closesSheets: Bool = true) {
+        if closesSheets { presentation = nil }
         favoriteOverride = nil
         favoriteLoad = nil
         loadedFavorite = nil
