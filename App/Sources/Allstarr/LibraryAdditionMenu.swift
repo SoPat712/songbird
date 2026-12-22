@@ -97,6 +97,7 @@ enum LibraryAdditionSender {
         store: ItemFactsStore, report: @escaping @MainActor (LibraryAdditionFailure) -> Bool
     ) {
         let generation = store.generation
+        let account = store.libraryAccountGeneration
         Task { @MainActor in
             do {
                 guard let receipt = try await store.addToLibrary(itemId, unit: unit, title: title),
@@ -116,7 +117,7 @@ enum LibraryAdditionSender {
                     UIAccessibility.post(notification: .announcement, argument: words)
                 }
             } catch {
-                guard store.generation == generation, !(error is CancellationError) else { return }
+                guard store.libraryAccountGeneration == account, !(error is CancellationError) else { return }
                 let failure = LibraryAdditionPresentation.failure(error, action: action)
                 if !report(failure) {
                     AdditionNoticeCenter.shared.showFailure(

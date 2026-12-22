@@ -142,7 +142,9 @@ public final class ItemFactsStore {
     @ObservationIgnored private var libraryIdempotencyKeys: [LibraryAddKey: String] = [:]
     @ObservationIgnored private var librarySending: Set<LibraryAddKey> = []
     /// Pending adds outlive a connection snapshot, but a previous account's answers cannot release new adds.
-    @ObservationIgnored private var libraryAccountGeneration = UUID()
+    /// Changes with the account alone, where `generation` also changes with the server's address: a library add
+    /// that failed is still this account's to be told.
+    @ObservationIgnored public private(set) var libraryAccountGeneration = UUID()
     @ObservationIgnored private var libraryAdditionsTask: Task<Result<[AllstarrLibraryAddition], any Error>, Never>?
     @ObservationIgnored private var libraryAdditionsLoad = UUID()
     /// The latest event job for each item changed while the current list was loading.
