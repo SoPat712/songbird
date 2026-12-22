@@ -162,6 +162,26 @@ struct PlaylistDownloadRefreshTests {
         await engine.removeAll(accountId: accountId)
     }
 
+    /// A playlist changed on the phone is looked at alone: the others, and the favorites, wait for the next look.
+    @Test func onePlaylistCanBeFollowedAlone() async throws {
+        let fixture = try PlaylistDownloadFixture(library: {
+            JellyfinLibrary(connection: $0, transport: CompletePlaylistTransport(songCount: 3))
+        })
+        defer { fixture.cleanUp() }
+        await fixture.engine.activate(accountId: fixture.accountId, connection: fixture.connection)
+        let song = fixture.track("song-0")
+        await fixture.engine.enqueue([song], collection: fixture.collection([song]), quality: .original)
+        await fixture.engine.enqueue([song], collection: fixture.collection([song], id: "other"), quality: .original)
+
+        await fixture.engine.refreshCollections(
+            accountId: fixture.accountId, musicConnection: MusicAccountConnection(fixture.connection),
+            settings: DownloadSettings(), only: "playlist")
+
+        let saved = try fixture.database.downloadCollections(accountId: fixture.accountId)
+        #expect(saved.first { $0.id == "playlist" }?.itemIds == ["song-0", "song-1", "song-2"])
+        #expect(saved.first { $0.id == "other" }?.itemIds == [song.id])
+    }
+
     /// A server that lost sight of its music for a while answers with an empty playlist; the files stay.
     @Test func aPlaylistThatComesBackEmptyKeepsItsFiles() async throws {
         let fixture = try PlaylistDownloadFixture(library: {

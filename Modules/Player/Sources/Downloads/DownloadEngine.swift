@@ -32,6 +32,8 @@ actor DownloadEngine {
         }
     }
     private let tracks = DownloadTrackStore()
+    /// The latest look at each downloaded playlist on the server.
+    private var playlistLooks: [String: UUID] = [:]
     private var collections: [UUID: [DownloadCollectionRecord]] = [:] {
         didSet { presentationIsDirty = true }
     }
@@ -471,16 +473,20 @@ actor DownloadEngine {
     }
 
     func refreshCollections(
-        accountId: UUID, musicConnection connection: MusicAccountConnection, settings: DownloadSettings
+        accountId: UUID, musicConnection connection: MusicAccountConnection, settings: DownloadSettings,
+        only playlistID: String? = nil
     ) async {
         guard !isOffline, self.accountId == accountId else { return }
         // Downloads keep every music library, whichever one the account browses.
         let library = connection.jellyfin.map { makeLibrary($0.acrossMusicLibraries) } ?? connection.musicLibrary
         let saved = collections[accountId] ?? []
-        for collection in saved where collection.kind == "playlist" {
+        for collection in saved where collection.kind == "playlist" && (playlistID ?? collection.id) == collection.id {
+            // Of two looks at one playlist, the one that began last knows best, whichever is answered first.
+            let look = UUID()
+            playlistLooks[collection.id] = look
             do {
                 let playlist = try await library.playlist(id: collection.id)
-                guard self.accountId == accountId, !isOffline,
+                guard self.accountId == accountId, !isOffline, playlistLooks[collection.id] == look,
                     collections[accountId]?.contains(where: { $0.id == collection.id && $0.kind == "playlist" }) == true
                 else { continue }
                 // A server that is still reading its library, or can't reach its music, lists a playlist with no songs.
@@ -502,7 +508,7 @@ actor DownloadEngine {
                 // Keep the last downloaded membership when a refresh can't reach the server.
             }
         }
-        if settings.automaticallyDownloadSavedSongs {
+        if playlistID == nil, settings.automaticallyDownloadSavedSongs {
             do {
                 var index = 0
                 while true {

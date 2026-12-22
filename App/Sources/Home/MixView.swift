@@ -154,6 +154,7 @@ struct MixView: View {
             do {
                 let playlist = try await connection.musicLibrary.createPlaylist(
                     named: displayedMix.title, itemIds: displayedMix.tracks.map(\.id))
+                PlaylistListChanges.shared.changed()
                 guard saveRequest == request, currentSource == source else { return }
                 router.show(playlist)
             } catch {

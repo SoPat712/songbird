@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import Player
 import ServerKit
 import SongbirdModels
 import SwiftUI
@@ -542,6 +543,7 @@ final class PlaylistModel {
                     try await library.move(
                         entryId: move.entryID, inPlaylist: previous.summary.id, to: move.destinationIndex)
                 }
+                DownloadManager.shared.playlistChanged(previous.summary.id)
                 guard generation == request else { return }
                 await rebuildEntries(request: request)
                 await saveFirstPage()
@@ -583,7 +585,8 @@ final class PlaylistModel {
             // Only the name changes in place: pages that loaded during the request stay in the detail.
             detail?.summary.name = name
             PlaylistChanges.record(current.summary.id)
-            PlaylistListChanges.shared.renamed()
+            PlaylistListChanges.shared.changed()
+            DownloadManager.shared.playlistChanged(current.summary.id)
             await saveFirstPage()
             return true
         } catch {
@@ -632,6 +635,7 @@ final class PlaylistModel {
             defer { if generation == request { isSaving = false } }
             do {
                 try await library.remove(entryIds: ids, fromPlaylist: previous.summary.id)
+                DownloadManager.shared.playlistChanged(previous.summary.id)
                 guard generation == request else { return }
                 nextStartIndex -= ids.count
                 total = max(0, total - ids.count)

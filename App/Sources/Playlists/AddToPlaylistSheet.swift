@@ -325,6 +325,7 @@ private final class AddToPlaylistModel {
                     try await PlaylistAdditions.write(missing, to: result.playlist.id, library: library)
                 }
             }
+            PlaylistListChanges.shared.changed()
             guard generation == request else { return nil }
             return result.playlist.name
         } catch {

@@ -39,8 +39,8 @@ enum PlaylistChanges {
     static func lastChange(_ playlistID: String) -> ContinuousClock.Instant? { changes[playlistID] }
 }
 
-/// A playlist renamed or deleted from its own page. The Playlists list loads once per account, so it listens here
-/// to drop a deleted playlist at once and read the names again.
+/// A playlist made, renamed, deleted or added to somewhere else than in the Playlists list. The list loads once per
+/// account, so it listens here to drop a deleted playlist at once and to read the names and song counts again.
 @MainActor
 @Observable
 final class PlaylistListChanges {
@@ -48,7 +48,7 @@ final class PlaylistListChanges {
     private(set) var revision = 0
     private(set) var deletedIDs: Set<String> = []
 
-    func renamed() { revision += 1 }
+    func changed() { revision += 1 }
 
     func deleted(_ playlistID: String) {
         deletedIDs.insert(playlistID)

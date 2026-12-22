@@ -396,6 +396,19 @@ public final class DownloadManager {
     /// Whether the song can be played under the current offline policy.
     public func canPlay(_ itemId: String) -> Bool { !isOffline || isDownloaded(itemId) }
 
+    /// A downloaded playlist that was just changed on this phone is followed at once. Otherwise it waits for the next
+    /// look at every playlist, and a song added right before going offline wasn't there.
+    public func playlistChanged(_ id: String) {
+        guard !isOffline, let accountId, let connection,
+            collections.contains(where: { $0.kind == .playlist && $0.itemId == id })
+        else { return }
+        let settings = settings
+        Task {
+            await engine.refreshCollections(
+                accountId: accountId, musicConnection: connection, settings: settings, only: id)
+        }
+    }
+
     /// Rechecks the server, updates downloaded playlists and saved songs, and flushes reports.
     public func refresh() async {
         await refresh(refreshCollections: true)

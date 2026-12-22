@@ -1,4 +1,5 @@
 import Foundation
+import Player
 import ServerKit
 import SongbirdModels
 
@@ -18,6 +19,8 @@ enum PlaylistAdditions {
     static func write(_ missing: [String], to playlistID: String, library: any MusicLibraryClient) async throws {
         try await library.add(missing, toPlaylist: playlistID)
         PlaylistChanges.record(playlistID)
+        PlaylistListChanges.shared.changed()
+        DownloadManager.shared.playlistChanged(playlistID)
     }
 }
 
