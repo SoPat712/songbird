@@ -210,7 +210,9 @@ struct QueueCollectionView: UIViewRepresentable {
             reorderHold = hold
             collectionView.accessibilityLabel = String(localized: "Playback queue")
             collectionView.register(QueueFixedHeightCell.self, forCellWithReuseIdentifier: QueueFixedHeightCell.reuseID)
-            collectionView.onViewportChange = { [weak self] in self?.viewportChanged() }
+            collectionView.isAtStart = { [weak self] in self?.hasAnchored == true && self?.isAtAnchor == true }
+            collectionView.onViewportChange = { [weak self] in self?.viewportChanged(wasAtStart: $0) }
+            collectionView.takesDrag = { [weak self] in self?.takesDrag(at: $0, toTheRight: $1) ?? false }
             collectionView.onAppear = { [weak self] in self?.pageAppeared() }
             collectionView.restingOffsets = { [weak self] in self?.currentSectionStops() ?? [] }
             self.collectionView = collectionView
@@ -354,9 +356,6 @@ struct QueueCollectionView: UIViewRepresentable {
                     .environment(parent.factsStore)
                     .environment(parent.player)
                     .environment(parent.router)
-                    // A row that reaches into the Home indicator's area moved its content up out of it, over the
-                    // row above.
-                    .ignoresSafeArea()
             }
             .margins(.horizontal, 20)
             .margins(.vertical, 0)
@@ -506,6 +505,18 @@ struct QueueCollectionView: UIViewRepresentable {
             let swipes = edge == .leading ? actions.leadingSwipes : actions.trailingSwipes
             guard !swipes.isEmpty else { return nil }
             return UISwipeActionsConfiguration(actions: swipes.map { contextualAction($0, for: entry.id) })
+        }
+
+        /// Whether a sideways drag from here is the list's own: a swipe the row has that way, or closing an open one.
+        private func takesDrag(at point: CGPoint, toTheRight: Bool) -> Bool {
+            guard let collectionView else { return false }
+            if collectionView.visibleCells.contains(where: { $0.configurationState.isSwiped }) { return true }
+            guard let path = collectionView.indexPathForItem(at: point),
+                let row = dataSource?.itemIdentifier(for: path).flatMap({ rowsByID[$0] })
+            else { return false }
+            let actions = rowActions(for: row)
+            let isLeading = toTheRight == (collectionView.effectiveUserInterfaceLayoutDirection == .leftToRight)
+            return !(isLeading ? actions.leadingSwipes : actions.trailingSwipes).isEmpty
         }
 
         private func contextualAction(_ swipe: QueueRowActions.Swipe, for entryID: UUID) -> UIContextualAction {
@@ -981,10 +992,10 @@ struct QueueCollectionView: UIViewRepresentable {
             collectionView.contentInset.bottom = bottom
         }
 
-        private func viewportChanged() {
+        private func viewportChanged(wasAtStart: Bool) {
             // The player's pull resizes the list many times over: one resting at its start stays there, and one the
             // listener scrolled keeps the row at its top. Every resize threw it back to the start.
-            if !hasAnchored || isAtAnchor { needsAnchor = true }
+            if !hasAnchored || wasAtStart || isAtAnchor { needsAnchor = true }
             guard !isApplying else { return }
             updateBottomInset()
             anchorIfNeeded()
@@ -1046,11 +1057,15 @@ struct QueueCollectionView: UIViewRepresentable {
 
 /// Viewport changes anchor once; scrolling has no measurement callback.
 final class QueueNativeCollectionView: UICollectionView {
-    var onViewportChange: (() -> Void)?
+    /// Called with whether the list stood at its start before it changed height.
+    var onViewportChange: ((_ wasAtStart: Bool) -> Void)?
+    var isAtStart: (() -> Bool)?
+    var takesDrag: ((_ point: CGPoint, _ toTheRight: Bool) -> Bool)?
     var onAppear: (() -> Void)?
     /// The offsets at which a section label sits exactly at the top edge (the list's detents).
     var restingOffsets: (() -> [CGFloat])?
     private var viewportHeight: CGFloat = 0
+    private var stoodAtStart = false
     /// The moving row's center when its reorder handle was grabbed.
     private var reorderStart: CGPoint?
     /// How far the grab sat from the handle's center.
@@ -1060,12 +1075,32 @@ final class QueueNativeCollectionView: UICollectionView {
     private static let topFade: CGFloat = 22
     private var fade: CAGradientLayer?
 
+    /// The rows reach under the Home indicator. A hosted row of a fixed height that did moved its cover and name up
+    /// out of the indicator's area, over the row above, whatever safe area the row itself ignored.
+    override var safeAreaInsets: UIEdgeInsets { .zero }
+
+    // A list that grows past its last row is scrolled back by UIKit at once, before it can be asked where it stood.
+    override var frame: CGRect {
+        willSet { viewportWillChange(to: newValue.height) }
+    }
+
+    override var bounds: CGRect {
+        willSet { viewportWillChange(to: newValue.height) }
+    }
+
+    private func viewportWillChange(to height: CGFloat) {
+        guard height != bounds.height, !stoodAtStart else { return }
+        stoodAtStart = isAtStart?() ?? false
+    }
+
     override func layoutSubviews() {
         super.layoutSubviews()
         softenTopEdge()
+        let stoodAtStart = stoodAtStart
+        self.stoodAtStart = false
         guard bounds.height != viewportHeight else { return }
         viewportHeight = bounds.height
-        onViewportChange?()
+        onViewportChange?(stoodAtStart)
     }
 
     /// Rows scrolled up under the header fade out over the last few points instead of being cut along a line
