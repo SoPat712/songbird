@@ -1139,13 +1139,21 @@ final class ProgressiveStream: NSObject, @unchecked Sendable, StreamNetworkChang
         endDownload()
         responseFailure = error
         responseReason = reason
-        if let error {
+        if let error, !(reason == "stall" && holdsWholeSong) {
             scheduleReconnect(error: error, reason: reason, immediately: immediately)
         } else if let index = pieces.indices.last {
             finishPiece(index)
         }
         decodeAvailable()
         condition.broadcast()
+    }
+
+    /// The song's audio has arrived to its very end. Some servers keep the connection open after the last byte, which
+    /// looks like a stall; asking again from the end only makes them prepare the song once more.
+    private var holdsWholeSong: Bool {
+        guard let expectedDuration, let outputFormat, let piece = pieces.last, piece.hasAudio, let end = piece.endFrame
+        else { return false }
+        return abs(Double(end) / outputFormat.sampleRate - expectedDuration) < 0.25
     }
 
     /// The latest response is the reconnect sent where an earlier one ended short, and it brought no audio.

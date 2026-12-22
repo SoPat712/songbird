@@ -81,6 +81,13 @@ struct AudioPlayerTests {
         return 2 * hypot(real, imaginary) / Double(range.count)
     }
 
+    /// The audio kept ready grows with the song, so a held-up main thread doesn't silence it, and skipping stays cheap.
+    @Test func theReserveGrowsAsASongPlays() {
+        #expect(AudioPlayer.reserve(afterPlaying: 0) == 6)
+        #expect(AudioPlayer.reserve(afterPlaying: 5) == 11)
+        #expect(AudioPlayer.reserve(afterPlaying: 200) == 20)
+    }
+
     @Test func gaplessPlaybackPreservesEveryFrameAndFinishesOnce() async throws {
         let firstFrames = 50_000
         let secondFrames = 70_000

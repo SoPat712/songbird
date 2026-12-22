@@ -124,6 +124,10 @@ public final class AudioPlayer {
     // Choose a seek's status after feeding, without publishing loading for audio already buffered.
     @ObservationIgnored private var startsNewTimeline = false
     @ObservationIgnored private var servicing = false
+    /// When the player last topped up its audio, and how long before that. A long gap in the log means the main thread
+    /// was held up, a short one that decoding was slow.
+    @ObservationIgnored private var lastServiceAt: ContinuousClock.Instant?
+    @ObservationIgnored private var sinceLastService: Duration = .zero
     @ObservationIgnored private var loadingCheckedAt: ContinuousClock.Instant?
     @ObservationIgnored private weak var loadingSong: EngineSong?
     @ObservationIgnored private weak var loadingFeeder: EngineFeeder?
@@ -625,9 +629,12 @@ public final class AudioPlayer {
         // With karaoke on, a preload covers one full Demucs segment (7.8 s), so the next song starts cancelled, and the
         // current song decodes up to four minutes ahead so the separator splits a whole song early;
         // seeks then play from its stem cache.
-        let seconds: TimeInterval = karaokeSettings == nil ? (preloading ? 3 : 6) : (preloading ? 9 : 240)
-        let ahead = AVAudioFramePosition(graph.format.sampleRate * seconds)
-        feeder.request(through: song.played(at: frame) + ahead)
+        let played = song.played(at: frame)
+        let rate = graph.format.sampleRate
+        let seconds: TimeInterval =
+            karaokeSettings == nil
+            ? (preloading ? 6 : Self.reserve(afterPlaying: Double(played) / rate)) : (preloading ? 9 : 240)
+        feeder.request(through: played + AVAudioFramePosition(rate * seconds))
         if rendering.isOffline { feeder.fillSynchronously() }
         song.refresh()
         karaokePlayback.feed(song, graph: graph, at: frame)
@@ -635,6 +642,13 @@ public final class AudioPlayer {
             openingTask?.cancel()
             openingTask = nil
         }
+    }
+
+    /// How many seconds of audio to keep ready. The main thread tops it up, and on a hot phone or in the background
+    /// that can wait several seconds: with 6 s ready a song on the phone went silent. It grows as the song plays, so
+    /// skipping through songs decodes no more than before.
+    nonisolated static func reserve(afterPlaying seconds: TimeInterval) -> TimeInterval {
+        min(20, 6 + max(0, seconds))
     }
 
     private func feedKaraoke() {
@@ -652,6 +666,9 @@ public final class AudioPlayer {
 
     private func service() {
         guard !servicing else { return }
+        let started = ContinuousClock.now
+        sinceLastService = lastServiceAt.map { $0.duration(to: started) } ?? .zero
+        lastServiceAt = started
         guard !audioSystemSuspended else {
             updateLoading()
             return
@@ -1065,7 +1082,7 @@ public final class AudioPlayer {
             "ran-dry",
             "reason=\(reason) of=\(song.track.id) queuedAhead=\(String(format: "%.2f", ahead)) "
                 + "decoded=\(String(format: "%.2f", Double(song.snapshot.generated) / rate)) ended=\(song.snapshot.ended) "
-                + "local=\(local)"
+                + "local=\(local) sinceTopUp=\(sinceLastService.formatted(.units(allowed: [.milliseconds])))"
         )
     }
 
@@ -1377,7 +1394,7 @@ public final class AudioPlayer {
         guard !rendering.isOffline, tickTask == nil else { return }
         tickTask = Task { [weak self] in
             while !Task.isCancelled {
-                // Volume and crossfade ramps need ~20 ms steps; otherwise 6 s of scheduled audio makes 100 ms plenty,
+                // Volume and crossfade ramps need ~20 ms steps; otherwise the seconds of scheduled audio make 100 ms plenty,
                 // which keeps wakeups (and battery use) low while the phone is locked.
                 let interval: Duration = self?.needsFastTicks == true ? .milliseconds(20) : .milliseconds(100)
                 do { try await Task.sleep(for: interval) } catch { return }

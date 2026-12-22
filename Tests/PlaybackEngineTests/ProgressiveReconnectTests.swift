@@ -49,6 +49,29 @@ struct ProgressiveReconnectTests {
         #expect(ReconnectResponse.allRequests(path).count == requests.count)
     }
 
+    /// Some servers keep the connection open after a song's last byte. All of it is here, so nothing is asked again.
+    @Test func aStallAfterTheWholeSongEndsItWithoutAnotherRequest() async throws {
+        let audio = try ProgressiveDecoderTests.fixture()
+        let path = "/Audio/ext-\(UUID().uuidString)/stream.mp3"
+        let url = ReconnectResponse.register(
+            [.init(data: audio, end: .stall), .init(data: audio, end: .eof)], path: path)
+        let clock = ReconnectTestClock()
+        let decoder = try open(
+            url, expectedDuration: Double(ProgressiveDecoderTests.frameCount) / 44_100, clock: clock.clock)
+        let reading = Task.detached {
+            var frames = 0
+            while let buffer = try decoder.read() { frames += Int(buffer.frameLength) }
+            return frames
+        }
+        let received = await waitFor { decoder.receivedByteCount == Int64(audio.count) }
+        try #require(received)
+        clock.advance(by: 0.08)
+
+        let frames = try await reading.value
+        #expect(abs(frames - ProgressiveDecoderTests.frameCount) < 4_410)
+        #expect(ReconnectResponse.requests(path).count == 1)
+    }
+
     @Test(arguments: [ReconnectResponse.End.replay, .systemReset])
     private func aSystemReplayReconnectsWithoutAppendingItsAudio(_ end: ReconnectResponse.End) async throws {
         let audio = try ProgressiveDecoderTests.fixture()
