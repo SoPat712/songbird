@@ -24,6 +24,7 @@ struct SavedItemsView: View {
     @State private var isRefreshing = false
     @State private var shuffleTask: Task<Void, Never>?
     @State private var isPreparingShuffle = false
+    @State private var showsShuffleError = false
     @State private var downloads = DownloadManager.shared
     /// The Favorites page's order, kept across launches (`FavoritesSort`).
     @AppStorage("favoritesSort") private var sortChoice = FavoritesSort.title.rawValue
@@ -168,6 +169,11 @@ struct SavedItemsView: View {
         .onChange(of: source) { cancelShuffle() }
         .onChange(of: sortChoice) { items = ordered(items) }
         .onDisappear { cancelShuffle() }
+        .alert("Couldn't shuffle favorites", isPresented: $showsShuffleError) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text("Try again.")
+        }
         .task(id: SavedItemsLoad(source: source, isOffline: isOffline)) {
             await AccountResponseCache.shared.use(accounts)
             await SavedPages.use(accounts)
@@ -205,9 +211,7 @@ struct SavedItemsView: View {
                     subtitle: [
                         MediaTitleFormatting.artist(song.track.artist), MediaTitleFormatting.album(song.track.album),
                     ].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · "),
-                    play: {
-                        player.play([song.track])
-                    }, isLibraryList: true)
+                    play: { play(song, among: visibleItems, source: source) }, isLibraryList: true)
             } else {
                 savedCollectionRow(hit)
             }
@@ -341,6 +345,22 @@ struct SavedItemsView: View {
         }
     }
 
+    /// The tapped song, and the favorites after it follow, as on the other pages of songs; offline those of them that
+    /// are on this iPhone.
+    private func play(_ song: LibraryTrack, among shown: [SearchHit], source: LibrarySourceID) {
+        cancelShuffle()
+        let songs = shown.compactMap(Self.song)
+        var tracks = songs.map(\.track)
+        var start = songs.firstIndex { $0.id == song.id }
+        if OfflinePages.isOffline(accounts: accounts, downloads: downloads),
+            let here = OfflinePages.onPhone(tracks, startingAt: start, accountID: source.accountID)
+        {
+            (tracks, start) = here
+        }
+        guard let start else { return player.play([song.track]) }
+        player.play(tracks, startingAt: start, context: QueueContext(kind: .songs, title: title))
+    }
+
     private func cancelShuffle() {
         shuffleTask?.cancel()
         shuffleTask = nil
@@ -380,7 +400,11 @@ struct SavedItemsView: View {
                 loaded: known, nextStartIndex: start, total: count
             ) { try await connection.musicLibrary.favoriteSongs(startIndex: $0, limit: 200).songs.map(\.track) }
             let current = accounts.currentLibrarySource
-            guard !Task.isCancelled, !tracks.isEmpty, source == current else { return }
+            guard !Task.isCancelled, source == current else { return }
+            guard !tracks.isEmpty else {
+                showsShuffleError = player.playbackRequestToken == token
+                return
+            }
             player.play(
                 tracks, context: QueueContext(kind: .songs, title: String(localized: "Favorites")),
                 shuffle: true, requestToken: token
