@@ -430,7 +430,7 @@ final class LyricsLayerSurfaceView: UIView {
         fade.colors = [
             UIColor.black.withAlphaComponent(masks ? 1 - topStrength : 1).cgColor,
             UIColor.black.cgColor, UIColor.black.cgColor,
-            UIColor.black.withAlphaComponent(masks ? 0 : 1).cgColor,
+            UIColor.black.withAlphaComponent(masks && scene.fadesBottomEdge ? 0 : 1).cgColor,
         ]
         fade.locations = [0, NSNumber(value: Double(top)), NSNumber(value: Double(1 - bottom)), 1]
     }

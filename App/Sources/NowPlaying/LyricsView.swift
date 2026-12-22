@@ -61,6 +61,16 @@ extension EnvironmentValues {
     /// Whether Now Playing shows the lyrics. Hidden behind the cover or Up next they stay built but rest: the sung
     /// line kept redrawing 120 times a second behind both (device trace).
     @Entry var lyricsAreOnStage = true
+    /// Set by the phone's player, whose lyrics pane changes size; nil keeps the lyrics' own rules.
+    @Entry var lyricsPaneStyle: LyricsPaneStyle?
+}
+
+/// The phone's player lays the lyrics out once, at their full size, and scales that layout with the pane.
+struct LyricsPaneStyle: Equatable, Sendable {
+    /// The words' size at full size, against the usual one.
+    var textScale: CGFloat
+    /// Undoes the pane's scale for the buttons over the lyrics, which keep their size.
+    var buttonsScale: CGFloat
 }
 
 #if DEBUG
@@ -224,6 +234,7 @@ struct LyricsView: View {
     /// Reveals only the rows visible when the entrance begins.
     var reveal: LyricsReveal = .shown
     @Environment(\.lyricsAreOnStage) private var isOnStage
+    @Environment(\.lyricsPaneStyle) private var paneStyle
     /// Lets the loading overlay reveal the first row before the remaining rows enter.
     var loadingReveal: LyricsLoadingReveal?
     /// Extra room at the trailing edge, for the timing pill.
@@ -307,7 +318,7 @@ struct LyricsView: View {
         let readingFraction: CGFloat = startsLyricsAtTop ? 0.30 : 0.33
         return UnitPoint(x: padding > 0 ? leadingPadding / padding : 0.5, y: readingFraction * min(1, visibleFraction))
     }
-    private var lyricScale: CGFloat { isPhoneLandscape ? 0.78 : 1 }
+    private var lyricScale: CGFloat { paneStyle?.textScale ?? (isPhoneLandscape ? 0.78 : 1) }
     /// About 0.8 em between lines, as Apple Music-style lyrics space them; the iPad already used it.
     private var groupSpacing: CGFloat { isTabletLayout ? 26 : 26 * lyricScale }
     private var lineAnimation: Animation { reduceMotion ? LyricsLineTransition.fade : LyricsLineTransition.animation }
@@ -947,7 +958,8 @@ struct LyricsView: View {
                 .init(color: .black.opacity(fadesTopOnScroll ? 1 - Double(topFadeProgress) : 0), location: 0),
                 .init(color: .black, location: topFadeEnd),
                 .init(color: .black, location: bottomFadeStart),
-                .init(color: .clear, location: 1),
+                // The player's pane fades its own lower edge, wherever that is.
+                .init(color: paneStyle == nil ? .clear : .black, location: 1),
             ], startPoint: .top, endPoint: .bottom)
     }
 

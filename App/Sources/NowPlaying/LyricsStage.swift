@@ -35,6 +35,7 @@ struct LyricsStage: View {
 
     @Environment(PlayerController.self) private var player: PlayerController?
     @Environment(\.lyricsAreOnStage) private var isOnStage
+    @Environment(\.lyricsPaneStyle) private var paneStyle
     @Environment(\.lyricsArtworkPalette) private var artworkPalette
     @Environment(\.lyricsAnnouncementsAreSuppressed) private var announcementsAreSuppressed
     @Environment(\.lyricsViewportSnapshot) private var viewportSnapshot
@@ -85,7 +86,7 @@ struct LyricsStage: View {
     private var isTabletLayout: Bool { usesTabletLayout && !dynamicTypeSize.isAccessibilitySize }
     private var isPhoneLandscape: Bool { verticalSizeClass == .compact && !isPadDevice }
     private var startsLyricsAtTop: Bool { !isPadDevice && !isTabletLayout && !dynamicTypeSize.isAccessibilitySize }
-    private var lyricScale: CGFloat { isPhoneLandscape ? 0.78 : 1 }
+    private var lyricScale: CGFloat { paneStyle?.textScale ?? (isPhoneLandscape ? 0.78 : 1) }
     private var leadingPadding: CGFloat { isTabletLayout ? 0 : 24 }
     private var trailingPadding: CGFloat { (isTabletLayout ? 0 : 22) + trailingInset }
     private var groupSpacing: CGFloat { isTabletLayout ? 26 : 26 * lyricScale }
@@ -366,6 +367,7 @@ struct LyricsStage: View {
                 }
                 Spacer(minLength: 0)
             }
+            .scaleEffect(paneStyle?.buttonsScale ?? 1, anchor: .bottomLeading)
         }
         .padding(.horizontal, 16)
         .padding(.bottom, controlsOverlayHeight + 16)
@@ -574,6 +576,8 @@ struct LyricsStage: View {
             accessibilityTopInset: dynamicTypeSize.isAccessibilitySize ? 56 : nil,
             controlsHeight: controlsOverlayHeight, startsAtTop: startsLyricsAtTop, at: now
         )
+        // The player's pane fades its own lower edge, wherever that is.
+        scene.fadesBottomEdge = paneStyle == nil
         scene.updateSpacing(groupSpacing: groupSpacing, backgroundSpacing: 6 * lyricScale)
         scene.invalidateMeasurements()
         scene.model.finishMeasurements(at: now, animated: animated && !reduceMotion)
@@ -1269,6 +1273,7 @@ final class LyricsStageScene {
     private(set) var viewport = CGSize.zero
     private(set) var controlsHeight: CGFloat = 0
     private(set) var startsAtTop = false
+    var fadesBottomEdge = true
     private var maskPath = Path()
     private var topPath = Path()
     private var bottomPath = Path()
