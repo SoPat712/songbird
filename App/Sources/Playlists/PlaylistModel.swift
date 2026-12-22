@@ -636,6 +636,8 @@ final class PlaylistModel {
             do {
                 try await library.remove(entryIds: ids, fromPlaylist: previous.summary.id)
                 DownloadManager.shared.playlistChanged(previous.summary.id)
+                // The lists of playlists say how many songs each one has.
+                PlaylistListChanges.shared.changed()
                 guard generation == request else { return }
                 nextStartIndex -= ids.count
                 total = max(0, total - ids.count)
