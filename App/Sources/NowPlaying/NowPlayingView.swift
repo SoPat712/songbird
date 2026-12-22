@@ -249,7 +249,7 @@ struct NowPlayingView: View {
             && !showsSleepTimer && songMenuPresentation == nil && songMenuDestination == nil
     }
     private var canManuallyHideControls: Bool {
-        isVisible && showsLyrics && !isPadDevice && scenePhase == .active
+        isVisible && showsLyrics && !isPadDevice && scenePhase == .active && (!usesStage || stageSize == .full)
             && !showsSleepTimer && songMenuPresentation == nil && songMenuDestination == nil
     }
     private var writtenBy: [String] {

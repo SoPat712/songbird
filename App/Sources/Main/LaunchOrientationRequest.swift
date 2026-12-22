@@ -16,13 +16,25 @@ final class LaunchOrientationView: UIView {
         super.didMoveToWindow()
         let arguments = ProcessInfo.processInfo.arguments
         guard let index = arguments.firstIndex(of: "-SongbirdForceOrientation"),
-            arguments.indices.contains(index + 1), arguments[index + 1] == "landscape",
+            arguments.indices.contains(index + 1), ["landscape", "turning"].contains(arguments[index + 1]),
             let scene = window?.windowScene,
             requestedSceneID != scene.session.persistentIdentifier
         else { return }
         requestedSceneID = scene.session.persistentIdentifier
         window?.rootViewController?.setNeedsUpdateOfSupportedInterfaceOrientations()
-        scene.requestGeometryUpdate(.iOS(interfaceOrientations: .landscapeRight))
+        guard arguments[index + 1] == "turning" else {
+            scene.requestGeometryUpdate(.iOS(interfaceOrientations: .landscapeRight))
+            return
+        }
+        // Back and forth, to film a screen while the phone is turned.
+        Task { [weak scene] in
+            var isSideways = false
+            while let scene, !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(3))
+                isSideways.toggle()
+                scene.requestGeometryUpdate(.iOS(interfaceOrientations: isSideways ? .landscapeRight : .portrait))
+            }
+        }
     }
 }
 #endif
