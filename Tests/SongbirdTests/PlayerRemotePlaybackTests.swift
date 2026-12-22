@@ -205,6 +205,28 @@ struct PlayerRemotePlaybackTests {
         #expect(target.loads.last?.position == 15)
     }
 
+    /// The receiver is idle after its last song and refuses additions, which would end the connection.
+    @Test func songsAddedAfterTheLastOneEndedAreLoadedPaused() async throws {
+        let songs = tracks(3)
+        let fixture = try PlayerRegressionFixture(tracks: songs)
+        defer { fixture.cleanUp() }
+        let player = fixture.controller
+        player.setAutoplay(false)
+        player.play([songs[0]])
+        try await fixture.audio.prepareForRendering()
+        let target = RemotePlaybackRecorder()
+        player.setRemoteTarget(target)
+        try target.report(position: 59)
+        try target.report(position: 60, finished: true)
+        #expect(!player.isPlaying)
+
+        player.appendToContext([songs[1]])
+        #expect(target.updates.isEmpty)
+        #expect(target.loads.count == 2)
+        #expect(target.loads.last?.isPlaying == false)
+        #expect(!player.isPlaying)
+    }
+
     @Test func aSongPickedFromTheListPlaysAlsoWhilePaused() async throws {
         let songs = tracks()
         let fixture = try PlayerRegressionFixture(tracks: songs)

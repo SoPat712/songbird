@@ -549,7 +549,8 @@ public final class PlayerController {
     private func extendRemoteQueue() {
         let queue = remoteQueue
         let entries = queue.entries.map(\.id)
-        guard !isWaitingForContext, pendingAutoplayContinuation == nil, !remoteEntries.isEmpty,
+        // A receiver that has played its last song takes no additions; it would count as a lost connection.
+        guard !queueHasEnded, !isWaitingForContext, pendingAutoplayContinuation == nil, !remoteEntries.isEmpty,
             entries.starts(with: remoteEntries)
         else { return reloadRemoteQueue() }
         remoteEntries = entries
