@@ -312,7 +312,7 @@ struct AccountsView: View {
     private func destructiveRow(_ title: String, action: @escaping @MainActor () -> Void) -> some View {
         Button(role: .destructive, action: action) {
             SettingsRowText(text: title)
-                .foregroundStyle(Color(.systemRed))
+                .foregroundStyle(SongbirdColor.destructiveOnTint)
                 .padding(.horizontal, 14)
                 .padding(.vertical, 6)
                 .frame(maxWidth: .infinity, minHeight: 46, alignment: .leading)

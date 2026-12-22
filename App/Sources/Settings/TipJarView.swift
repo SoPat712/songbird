@@ -201,7 +201,7 @@ struct TipJarView: View {
             if case .failed(let message) = jar.phase {
                 Text(message)
                     .font(.footnote)
-                    .foregroundStyle(.red)
+                    .foregroundStyle(SongbirdColor.destructiveOnTint)
                     .padding(.horizontal, 16)
             }
         }
