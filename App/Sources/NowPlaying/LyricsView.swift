@@ -208,13 +208,26 @@ struct LyricsClockTimeline<Content: View>: View {
     let source: LyricsClockSource
     let paused: Bool
     var pausesWhenStopped = true
+    /// Where in the song the content moves; nil moves throughout. Elsewhere it is redrawn only a few times a second.
+    /// The player renews its clock twice a second, and each time this looks again.
+    var movingRange: ClosedRange<TimeInterval>?
     @ViewBuilder let content: @MainActor (LyricsClockSource.Frame, Date) -> Content
 
     var body: some View {
         let sample = source.frame
-        TimelineView(.animation(paused: paused || (pausesWhenStopped && sample.clock.anchor.rate == 0))) { frame in
+        TimelineView(
+            .animation(
+                minimumInterval: rests(sample.clock) ? 0.25 : nil,
+                paused: paused || (pausesWhenStopped && sample.clock.anchor.rate == 0))
+        ) { frame in
             content(sample, frame.date)
         }
+    }
+
+    private func rests(_ clock: LyricsClock) -> Bool {
+        // A fixture's clock is never renewed.
+        guard let movingRange, source.fixed == nil else { return false }
+        return !movingRange.contains(clock.position(at: LyricsFrameTime.hostTime))
     }
 }
 
@@ -1840,8 +1853,11 @@ struct LyricsInterludeRow: View {
 
     private var dots: some View {
         LyricsClockTimeline(
-            source: clockSource, paused: !isVisible || !stageIsVisible, pausesWhenStopped: handoffIsComplete
+            source: clockSource, paused: !isVisible || !stageIsVisible, pausesWhenStopped: handoffIsComplete,
+            // Every break of the song has its row, and each ran at the display's full rate for the whole song.
+            movingRange: handoffIsComplete ? (interlude.start - 1)...(max(interlude.start, interlude.end) + 0.1) : nil
         ) { frame, date in
+            let _ = DebugBodyCount.tick("LyricsBreakDots")
             let playbackClock = frame.clock
             let position = playbackClock.position(at: LyricsFrameTime.hostTime)
             let contrast = LyricsContrastStyle(isIncreased: colorSchemeContrast == .increased)
