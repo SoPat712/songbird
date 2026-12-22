@@ -13,12 +13,14 @@ final class AdditionNoticeCenter {
 
     private(set) var board = AdditionNoticeBoard()
 
-    /// Takes the store's latest word; nil, as after an account change, takes every notice down.
-    func show(_ update: AllstarrAdditionUpdate?) {
-        guard let update else {
-            board = AdditionNoticeBoard()
-            return
-        }
+    /// Takes what is new in the store's words.
+    func follow(_ updates: [AllstarrAdditionUpdate], since before: [AllstarrAdditionUpdate]) {
+        let shown = board.shown
+        board.follow(updates, since: before)
+        announce(since: shown)
+    }
+
+    func show(_ update: AllstarrAdditionUpdate) {
         let before = board.shown
         board.receive(update)
         announce(since: before)
@@ -58,7 +60,7 @@ final class AdditionNoticeCenter {
 /// The glass pill under the toolbar that says what a library add is doing and how it ended, and what the player
 /// did by itself (it moved on to the music on this iPhone when the connection didn't come back).
 struct AdditionNoticeOverlay: ViewModifier {
-    let update: AllstarrAdditionUpdate?
+    let updates: [AllstarrAdditionUpdate]
     var playback: PlayerController.PlaybackNotice?
     private var center: AdditionNoticeCenter { .shared }
     /// The player's notice on screen; it leaves by itself, or at a tap.
@@ -89,7 +91,7 @@ struct AdditionNoticeOverlay: ViewModifier {
             }
             .animation(reduceMotion ? nil : SongbirdMotion.list, value: center.board.shown)
             .animation(reduceMotion ? nil : SongbirdMotion.list, value: playbackShown)
-            .onChange(of: update) { center.show(update) }
+            .onChange(of: updates) { before, updates in center.follow(updates, since: before) }
             .onChange(of: playback) { if let playback { playbackShown = playback } }
             .task(id: playbackShown) {
                 guard let shown = playbackShown else { return }
@@ -272,14 +274,14 @@ private struct AdditionNoticePill: View {
 extension View {
     /// Shows the notice of a library add at the top of the screen.
     func additionNotice(
-        _ update: AllstarrAdditionUpdate?, playback: PlayerController.PlaybackNotice? = nil
+        _ updates: [AllstarrAdditionUpdate], playback: PlayerController.PlaybackNotice? = nil
     ) -> some View {
-        modifier(AdditionNoticeOverlay(update: update, playback: playback))
+        modifier(AdditionNoticeOverlay(updates: updates, playback: playback))
     }
 
     /// Shows the same notices on a sheet, which covers the ones on the screen under it. That screen goes on taking
     /// in the store's updates; the board is shared, so a notice put away in one place is gone from both.
     func additionNoticeInSheet() -> some View {
-        additionNotice(nil)
+        additionNotice([])
     }
 }

@@ -35,6 +35,28 @@ struct AdditionNoticeBoardTests {
         #expect(board.shown?.update == working("A", .tagging))
     }
 
+    @Test func twoAddsThatEndTogetherAreBothSeen() throws {
+        var board = AdditionNoticeBoard()
+        let before = [working("A"), working("B")]
+        board.follow(before, since: [])
+        let after = [ended("A", .added), ended("B", .added)]
+        board.follow(after, since: before)
+        // The same news from a second screen changes nothing.
+        board.follow(after, since: before)
+        let first = try #require(board.shown)
+        #expect(first.update == ended("A", .added))
+        board.leave(first)
+        let second = try #require(board.shown)
+        #expect(second.update == ended("B", .added))
+        board.leave(second)
+        #expect(board.shown == nil)
+
+        board.follow([working("C")], since: after)
+        #expect(board.shown?.update == working("C"))
+        board.follow([], since: [working("C")])
+        #expect(board.shown == nil)
+    }
+
     @Test func aResultIsSeenBeforeAnotherAddsWord() throws {
         var board = AdditionNoticeBoard()
         board.receive(ended("A", .added))

@@ -33,8 +33,9 @@ public final class ItemFactsStore {
     /// The listener's adds and requests for the library, newest first, as allstarr last listed them and
     /// its events have moved them since; nil until the first list arrives. Settings › Library requests reads it.
     public private(set) var libraryAdditions: [AllstarrLibraryAddition]?
-    /// The latest word of a library add from the server's events, for the notice at the top of the screen.
-    public private(set) var additionUpdate: AllstarrAdditionUpdate?
+    /// The latest word of each library add from the server's events, the newest last, for the notice at the top of the
+    /// screen. Each add keeps its own: two that end in the same moment are both told.
+    public private(set) var additionUpdates: [AllstarrAdditionUpdate] = []
     /// Whether the last list of adds and requests couldn't be loaded.
     public private(set) var libraryAdditionsFailed = false
     /// Whether a list of adds and requests is on its way.
@@ -724,9 +725,10 @@ public final class ItemFactsStore {
             let id, let itemId, let state, let progress, let libraryItemId, let reason, let steps):
             // What a notice about the add is drawn from: each step as it comes, on a server that says them.
             if let steps {
-                additionUpdate = AllstarrAdditionUpdate(
-                    id: id, itemId: itemId, state: state, libraryItemId: libraryItemId, reason: reason, steps: steps
-                )
+                noteAddition(
+                    AllstarrAdditionUpdate(
+                        id: id, itemId: itemId, state: state, libraryItemId: libraryItemId, reason: reason,
+                        steps: steps))
             }
             scheduleLibraryListRefresh()
             let arrived = updateLibrary(
@@ -743,9 +745,10 @@ public final class ItemFactsStore {
             // An admin's answer can come days after the asking, so the listener is told, by the name in the list of
             // adds. One the list doesn't hold, or that only says it still waits, has nothing to tell.
             if state != .requested, let asked = libraryAdditions?.first(where: { $0.id == id }) {
-                additionUpdate = AllstarrAdditionUpdate(
-                    id: id, itemId: itemId, state: state,
-                    steps: AllstarrAdditionSteps(title: asked.title, artist: asked.artist, unit: asked.unit))
+                noteAddition(
+                    AllstarrAdditionUpdate(
+                        id: id, itemId: itemId, state: state,
+                        steps: AllstarrAdditionSteps(title: asked.title, artist: asked.artist, unit: asked.unit)))
             }
             scheduleLibraryListRefresh()
             let arrived = updateLibrary(itemId: itemId, entryId: id, kind: .request, state: state)
@@ -821,7 +824,7 @@ public final class ItemFactsStore {
         libraryAdditionsLoad = UUID()
         libraryAdditionsChangedJobs = [:]
         libraryAdditionsRequested = false
-        additionUpdate = nil
+        additionUpdates = []
         libraryStates = [:]
         libraryAdditionIds = [:]
         libraryAdditionItems = [:]
@@ -1438,6 +1441,11 @@ extension ItemFactsStore {
         }
     }
 
+    /// Keeps an add's latest word as the newest, and the words of the last few dozen adds.
+    private func noteAddition(_ update: AllstarrAdditionUpdate) {
+        additionUpdates = additionUpdates.filter { $0.id != update.id }.suffix(49) + [update]
+    }
+
     /// Adds a streaming song or album to the library, or asks the server's admin to; allstarr decides which and
     /// says so in its receipt, which the item shows at once. Events carry it on from there. Trying again after
     /// a failure reuses the same idempotency key, so an add that reached allstarr before its answer was lost
@@ -1487,12 +1495,13 @@ extension ItemFactsStore {
             // late, or didn't carry steps, showed nothing and looked like a tap that did nothing. The receipt
             // starts the notice; the events carry it on. One the events already started is left alone.
             // One that failed under the same id is an earlier try's, and this is a new start.
-            let endedBadly = [.failed, .declined, .needsLook].contains(additionUpdate?.state)
-            if let state = receipt.resultingState, additionUpdate?.id != id || endedBadly {
-                additionUpdate = AllstarrAdditionUpdate(
-                    id: id, itemId: receipt.itemId ?? itemId, state: state, libraryItemId: receipt.libraryItemId,
-                    reason: receipt.reason, steps: AllstarrAdditionSteps(title: title, unit: receipt.unit ?? unit)
-                )
+            let told = additionUpdates.last { $0.id == id }?.state
+            if let state = receipt.resultingState, told.map({ [.failed, .declined, .needsLook].contains($0) }) ?? true {
+                noteAddition(
+                    AllstarrAdditionUpdate(
+                        id: id, itemId: receipt.itemId ?? itemId, state: state, libraryItemId: receipt.libraryItemId,
+                        reason: receipt.reason, steps: AllstarrAdditionSteps(title: title, unit: receipt.unit ?? unit)
+                    ))
             }
             if let state = receipt.resultingState {
                 updateLibrary(
@@ -1543,10 +1552,11 @@ extension ItemFactsStore {
         )
         if state == .notAdded {
             // Its notice said "Adding" until it timed out.
-            if additionUpdate?.id == addition.id {
-                additionUpdate = AllstarrAdditionUpdate(
-                    id: addition.id, itemId: addition.itemId, state: .notAdded,
-                    steps: AllstarrAdditionSteps(title: addition.title, unit: addition.unit))
+            if additionUpdates.contains(where: { $0.id == addition.id }) {
+                noteAddition(
+                    AllstarrAdditionUpdate(
+                        id: addition.id, itemId: addition.itemId, state: .notAdded,
+                        steps: AllstarrAdditionSteps(title: addition.title, unit: addition.unit)))
             }
             libraryAdditions?.removeAll { $0.id == addition.id }
             for song in addition.songs {

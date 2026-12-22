@@ -70,7 +70,7 @@ struct DrivingModeView: View {
             guard let failure = player.playbackFailure, !failure.skipped else { return }
             playbackFailure = failure
         }
-        .additionNotice(nil, playback: player.playbackNotice)
+        .additionNotice([], playback: player.playbackNotice)
         .alert(
             "Playback stopped",
             isPresented: Binding(

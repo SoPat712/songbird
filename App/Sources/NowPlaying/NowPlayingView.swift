@@ -523,7 +523,7 @@ struct NowPlayingView: View {
         // What the pages under Now Playing say in their pill, said here too, since this cover hides it: an add to
         // the library ("Adding …", added, couldn't add) and what the player did by itself (a song it couldn't
         // play and skipped, a weaker line). An add started from the player showed nothing until it was closed.
-        .additionNotice(factsStore?.additionUpdate, playback: player.playbackNotice)
+        .additionNotice(factsStore?.additionUpdates ?? [], playback: player.playbackNotice)
         .onChange(of: player.playbackFailure) {
             // Playback that stopped shows an alert, which VoiceOver reads by itself.
             guard voiceOverIsRunning, let failure = player.playbackFailure, failure.skipped else { return }

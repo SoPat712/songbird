@@ -324,6 +324,20 @@ struct ItemFactsLibraryAdditionsTests {
         store.use(accountId: nil, connection: nil, capabilities: nil)
     }
 
+    /// Two adds that end before the screen draws again are both told, and each keeps only its latest word.
+    @Test func everyAddKeepsItsOwnLatestWord() async {
+        let store = ItemFactsStore(service: libraryService())
+        for (id, state) in [("first", AllstarrLibraryState.State.adding), ("second", .added), ("first", .added)] {
+            await store.receive(
+                .libraryAdditionUpdated(
+                    id: id, itemId: "ext-\(id)", state: state, steps: AllstarrAdditionSteps(title: id)))
+        }
+        #expect(store.additionUpdates.map(\.id) == ["second", "first"])
+        #expect(store.additionUpdates.allSatisfy { $0.state == .added })
+        store.use(accountId: nil, connection: nil, capabilities: nil)
+        #expect(store.additionUpdates.isEmpty)
+    }
+
     /// With the session's `libraryAdditions`, the store adds and cancels on the server's routes.
     @Test func theStoreTakesTheRoutesWhereTheServerAnnouncesThem() async throws {
         let seen = Mutex<[String]>([])
@@ -350,10 +364,10 @@ struct ItemFactsLibraryAdditionsTests {
         let receipt = try await store.addToLibrary("ext-tapped", unit: .song, title: "Northbound")
         #expect(receipt?.state == .adding)
         // The notice at the top starts from the receipt, before any step event arrives.
-        #expect(store.additionUpdate?.id == "entry")
-        #expect(store.additionUpdate?.state == .adding)
-        #expect(store.additionUpdate?.steps.title == "Northbound")
-        #expect(store.additionUpdate?.steps.unit == .song)
+        #expect(store.additionUpdates.map(\.id) == ["entry"])
+        #expect(store.additionUpdates.first?.state == .adding)
+        #expect(store.additionUpdates.first?.steps.title == "Northbound")
+        #expect(store.additionUpdates.first?.steps.unit == .song)
         for id in ["ext-tapped", "ext-song", "trk_sZXh0LXNvbmc"] {
             #expect(store.libraryState(for: id)?.state == .adding)
         }

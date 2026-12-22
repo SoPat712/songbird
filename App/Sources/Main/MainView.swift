@@ -193,7 +193,7 @@ struct MainView: View {
                     .environment(itemFacts)
             }
             .modifier(PinPrompts(pins: pins))
-            .additionNotice(itemFacts.additionUpdate, playback: player.playbackNotice)
+            .additionNotice(itemFacts.additionUpdates, playback: player.playbackNotice)
             .modifier(
                 NowPlayingPresenceEffects(
                     isPresented: $showsNowPlaying, otherwiseBlocksPrompt: showsYou || playbackError != nil

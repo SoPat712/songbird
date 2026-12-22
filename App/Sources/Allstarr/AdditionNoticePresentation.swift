@@ -200,6 +200,16 @@ struct AdditionNoticeBoard: Equatable {
         }
     }
 
+    /// Takes what is new in the store's words since `before`; none at all, as after an account change, takes every
+    /// notice down.
+    mutating func follow(_ updates: [AllstarrAdditionUpdate], since before: [AllstarrAdditionUpdate]) {
+        guard !updates.isEmpty else {
+            self = AdditionNoticeBoard()
+            return
+        }
+        for update in updates where !before.contains(update) { receive(update) }
+    }
+
     /// The listener tapped the notice: it leaves, and what it said is returned.
     mutating func tap() -> Shown? {
         guard let tapped = shown else { return nil }
