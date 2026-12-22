@@ -129,7 +129,7 @@ struct ItemFactsObservationTests {
         let store = ItemFactsStore(service: service(transport))
         let initial = store.libraryRevision
 
-        await store.receive(.releasesUpdated)
+        await store.receive(.releasesUpdated(count: 1))
         await store.receive(.resync)
 
         #expect(store.libraryRevision.news == initial.news + 1)
