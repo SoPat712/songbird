@@ -1920,7 +1920,8 @@ public final class PlayerController {
         scheduleQueueSave()
         updateSystemControls()
         requestAutoplay()
-        if remoteTarget != nil { addsSongs ? extendRemoteQueue() : reloadRemoteQueue() }
+        guard remoteTarget != nil else { return }
+        if addsSongs { extendRemoteQueue() } else { reloadRemoteQueue() }
     }
 
     private static let preloadLogger = Logger(subsystem: "me.joshpatra.songbird", category: "engine")
