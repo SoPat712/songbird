@@ -200,7 +200,7 @@ struct NowPlayingView: View {
             AllstarrFixDestination.wrongLyrics.feature,
             isAllstarr: accounts.currentConnection?.isAllstarr == true,
             capabilities: accounts.currentCapabilities
-        )
+        ) && !OfflinePages.isOffline(accounts: accounts)
     }
     private var canAnnouncePlaybackFailure: Bool {
         isVisible && voiceOverIsRunning && scenePhase == .active && !lyricsAreBrowsing

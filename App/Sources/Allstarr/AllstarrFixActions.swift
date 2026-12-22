@@ -68,8 +68,10 @@ struct AllstarrFixActions: View {
             let candidates: [AllstarrFixDestination] =
                 presentation == .songDetails
                 ? [.wrongLyrics, .report] : [.wrongSong, .wrongLyrics, .report]
+            // Each fix is chosen from what the server offers, so offline the sheets could only fail to load.
+            let isOffline = OfflinePages.isOffline(accounts: accounts)
             let destinations = candidates.filter {
-                ($0 != .wrongSong || canRematch)
+                !isOffline && ($0 != .wrongSong || canRematch)
                     && AllstarrPresentation.supports(
                         $0.feature, isAllstarr: accounts.currentConnection?.isAllstarr == true,
                         capabilities: accounts.currentCapabilities

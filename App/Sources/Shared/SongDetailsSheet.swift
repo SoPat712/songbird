@@ -103,6 +103,16 @@ struct SongDetailsSheet: View {
         defer {
             if requestID == request { isLoading = false }
         }
+        if OfflinePages.isOffline(accounts: accounts) {
+            // What the song itself says, rather than an error over a song that is on the phone and plays.
+            detail = SongDetail(
+                song: song, albumTitle: song.track.album, year: nil,
+                quality: AudioQuality(codec: song.track.container, isLossless: false), lastPlayed: nil, credits: [],
+                genres: [], tags: [], trackNumber: song.track.trackNumber, discNumber: song.track.discNumber,
+                duration: song.track.duration, dateAdded: song.dateAdded
+            )
+            return
+        }
         guard let connection else {
             hasError = true
             return
@@ -450,7 +460,8 @@ struct SongDetailsContent: View {
             .accessibilityHidden(true)
 
             VStack(alignment: .leading, spacing: 0) {
-                Text("Playing from")
+                // Opened on any other song, nothing plays from there.
+                Text(playback == nil ? String(localized: "Source") : String(localized: "Playing from"))
                     .font(.caption)
                     .foregroundStyle(.primary.opacity(0.65))
                 Text(
