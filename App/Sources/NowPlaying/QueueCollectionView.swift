@@ -354,6 +354,9 @@ struct QueueCollectionView: UIViewRepresentable {
                     .environment(parent.factsStore)
                     .environment(parent.player)
                     .environment(parent.router)
+                    // A row that reaches into the Home indicator's area moved its content up out of it, over the
+                    // row above.
+                    .ignoresSafeArea()
             }
             .margins(.horizontal, 20)
             .margins(.vertical, 0)
