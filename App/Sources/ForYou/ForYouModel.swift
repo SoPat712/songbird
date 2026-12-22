@@ -393,15 +393,20 @@ final class ForYouModel {
     }
 
     func openMix(_ mix: ForYouStoredMix) async throws -> Mix? {
-        guard !Task.isCancelled, isCurrentSource(), source?.supportsMixes == true,
-            mix.isReady, openingMixID == nil
-        else { return nil }
+        guard !Task.isCancelled, isCurrentSource(), source?.supportsMixes == true, mix.isReady else { return nil }
+        // The mix tapped last is the one that opens; a tap while another still loaded did nothing.
+        mixTask?.cancel()
+        openingMixID = nil
+        let request = UUID()
+        mixRequestID = request
         if isOffline {
             // The page opens with the songs saved for the mix, or in its shape with none (a
             // greyed tile opens).
             let requestSource = source
             let saved = await SavedMixes.mix(mix.id, accountID: requestSource?.home.accountID, store: savedPages)
-            guard !Task.isCancelled, isCurrentSource(), source == requestSource else { return nil }
+            guard !Task.isCancelled, isCurrentSource(), source == requestSource, mixRequestID == request else {
+                return nil
+            }
             return saved
                 ?? Mix(
                     id: mix.id, title: mix.summary.name, reason: mix.summary.description, tracks: [],
@@ -410,8 +415,6 @@ final class ForYouModel {
         }
         guard let service else { return nil }
         let requestSource = source
-        let request = UUID()
-        mixRequestID = request
         openingMixID = mix.id
         let task = Task {
             let tracks = try await service.mixItems(mixId: mix.id)

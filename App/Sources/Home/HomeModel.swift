@@ -410,6 +410,7 @@ final class HomeModel {
             }
             guard let library else {
                 self.hasError = self.loadedSections.isEmpty
+                if self.hasError { self.lastAttempt = nil }
                 return
             }
             await withTaskGroup(of: HomeSectionUpdate.self) { group in
@@ -450,6 +451,8 @@ final class HomeModel {
             }
             guard self.requestID == request else { return }
             self.hasError = self.loadedSections.isEmpty && source?.visibleSections.isEmpty != true
+            // With nothing to show, the next visit asks again instead of repeating the message for a minute.
+            if self.hasError { self.lastAttempt = nil }
         }
         fetchTask = task
         return task
@@ -787,13 +790,23 @@ final class HomeModel {
     }
 
     func openMix(_ mix: HomeStoredMix) async throws -> Mix? {
-        guard mix.isReady, loadingMixID == nil else { return nil }
-        let requestSource = source
-        if let cached = await savedMix(mix.id, accountID: requestSource?.accountID),
-            source == requestSource, !Task.isCancelled
-        {
-            return cached
+        guard mix.isReady else { return nil }
+        // The mix tapped last is the one that opens; a tap while another still loaded did nothing.
+        mixTask?.cancel()
+        loadingMixID = nil
+        let request = UUID()
+        mixRequestID = request
+        defer {
+            if mixRequestID == request {
+                loadingMixID = nil
+                mixTask = nil
+                mixRequestID = nil
+            }
         }
+        let requestSource = source
+        let cached = await savedMix(mix.id, accountID: requestSource?.accountID)
+        guard source == requestSource, mixRequestID == request, !Task.isCancelled else { return nil }
+        if let cached { return cached }
         // Offline, a mix whose songs were never saved opens in its shape alone: its name and cover over empty rows
         // (a greyed tile opens).
         guard !isOffline else {
@@ -802,9 +815,7 @@ final class HomeModel {
                 coverURLs: mix.coverURLs
             )
         }
-        guard let service, source == requestSource, loadingMixID == nil, !Task.isCancelled else { return nil }
-        let request = UUID()
-        mixRequestID = request
+        guard let service else { return nil }
         loadingMixID = mix.id
         let task = Task {
             let tracks = try await service.mixItems(mixId: mix.id)
@@ -815,13 +826,6 @@ final class HomeModel {
             )
         }
         mixTask = task
-        defer {
-            if mixRequestID == request {
-                loadingMixID = nil
-                mixTask = nil
-                mixRequestID = nil
-            }
-        }
         do {
             let result = try await task.value
             guard source == requestSource, mixRequestID == request else { return nil }
