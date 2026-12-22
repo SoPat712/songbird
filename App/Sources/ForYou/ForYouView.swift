@@ -13,7 +13,7 @@ struct ForYouView: View {
     @State private var releaseActions = ForYouReleaseActions()
     @State private var listening = ListeningModel()
     @State private var mixMessage: String?
-    @State private var observedLibraryRevision: UUID?
+    @State private var observedLibraryRevision: LibraryRevision?
     @State private var downloads = DownloadManager.shared
 
     init(model: ForYouModel = ForYouModel()) {
