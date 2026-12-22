@@ -2230,7 +2230,12 @@ struct NowPlayingView: View {
             paneRiseID = nil
             paneCoverTransition = nil
             mode = destination
-            if destination != .details { tabletContentMode = destination == .lyrics ? .lyrics : .queue }
+            if usesStage {
+                // What a pull brings in beside the cover: the lyrics, until Up next is chosen.
+                tabletContentMode = destination == .queue ? .queue : .lyrics
+            } else if destination != .details {
+                tabletContentMode = destination == .lyrics ? .lyrics : .queue
+            }
             headerIsCompact = destination.isCompact
             coverIsCompact = destination.isCompact
             compactHeaderOpacity = destination.isCompact ? 1 : 0
