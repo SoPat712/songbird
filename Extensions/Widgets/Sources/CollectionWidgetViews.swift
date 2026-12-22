@@ -89,7 +89,8 @@ struct PinnedPlaylistsWidgetView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            WidgetHeader(title: "Pinned playlists")
+            // Not "Pinned": a server that keeps no pins shows its first playlists here.
+            WidgetHeader(title: "Playlists")
             if let hero = snapshot.pinnedPlaylists.first {
                 Link(destination: WidgetSharedData.collectionURL(for: hero, accountID: snapshot.accountID)) {
                     PlaylistHero(item: hero)

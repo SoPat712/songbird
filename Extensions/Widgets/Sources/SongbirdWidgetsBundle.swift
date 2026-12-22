@@ -49,8 +49,8 @@ struct PinnedPlaylistsWidget: Widget {
                 .environment(\.widgetArtworkImages, entry.images)
                 .containerBackground(.background, for: .widget)
         }
-        .configurationDisplayName("Pinned playlists")
-        .description("Your pinned playlists.")
+        .configurationDisplayName("Playlists")
+        .description("Open a playlist from your Home Screen.")
         .supportedFamilies([.systemLarge])
         .contentMarginsDisabled()
     }
