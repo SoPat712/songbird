@@ -45,9 +45,9 @@ enum AlbumFormatting {
         .joined(separator: " · ")
     }
 
-    static func metadata(songCount: Int, duration: TimeInterval, playCount: Int) -> String {
+    static func metadata(songCount: Int, duration: TimeInterval, playCount: Int?) -> String {
         var parts = [songs(songCount), albumDuration(duration)]
-        if playCount > 0 {
+        if let playCount, playCount > 0 {
             parts.append(String(localized: "played \(playCount.formatted())×"))
         }
         return parts.joined(separator: " · ")

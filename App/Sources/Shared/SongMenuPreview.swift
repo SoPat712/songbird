@@ -15,9 +15,8 @@ struct SongMenuPreview: View {
     private var currentPlayback: PlaybackFacts? { playback ?? factsStore?.playback(for: song.id) }
     private var isExplicit: Bool { currentFacts?.explicit ?? song.isExplicit ?? false }
     private var metadata: String {
-        var shown = song
-        shown.playCount = factsStore?.playCount(for: song.id, fallback: song.playCount) ?? song.playCount
-        return SongFormatting.previewMetadata(shown, facts: currentFacts, playback: currentPlayback)
+        SongFormatting.previewMetadata(
+            song, playCount: song.shownPlayCount(factsStore), facts: currentFacts, playback: currentPlayback)
     }
 
     var body: some View {

@@ -513,7 +513,7 @@ private struct LinerNotesContent: View {
     private func sleeveFacts(_ detail: SongDetail) -> some View {
         let facts = LinerNotesFacts(
             detail: detail.withAllstarrListening(factsStore), track: track, now: .now, calendar: calendar,
-            locale: locale, lyrics: lyrics)
+            locale: locale, lyrics: lyrics, awaitsPlays: factsStore?.awaitsPlays(of: detail.song.id) == true)
         let columns = Array(
             repeating: GridItem(.flexible(minimum: 0), spacing: 10, alignment: .topLeading),
             count: dynamicTypeSize.isAccessibilitySize ? 1 : 3
@@ -974,7 +974,7 @@ struct NowPlayingMetadata: View {
                     chip(String(localized: "Track \(number.formatted(.number.grouping(.never)))"))
                 }
             }
-            if let plays = detail?.withAllstarrListening(factsStore).song.playCount, plays > 0 {
+            if let plays = detail?.song.shownPlayCount(factsStore), plays > 0 {
                 chip(String(localized: "Played \(plays.formatted())×"))
             }
         }

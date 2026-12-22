@@ -262,10 +262,10 @@ private struct MixContent: View {
                         ForEach(Array(mix.tracks.enumerated()), id: \.offset) { index, track in
                             let metadata = songs[track.id]
                             let subtitle =
-                                metadata.map {
+                                metadata?.shownPlayCount(factsStore).map {
                                     String(
                                         localized:
-                                            "\(MediaTitleFormatting.artist(track.artist)) · played \($0.playCount.formatted())×"
+                                            "\(MediaTitleFormatting.artist(track.artist)) · played \($0.formatted())×"
                                     )
                                 }
                                 ?? [

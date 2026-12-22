@@ -13,6 +13,7 @@ enum SongFormatting {
 
     static func previewMetadata(
         _ song: LibraryTrack,
+        playCount: Int?,
         facts: ItemFacts? = nil,
         playback: PlaybackFacts? = nil
     ) -> String {
@@ -32,7 +33,7 @@ enum SongFormatting {
         return joined([
             provider?.name,
             quality,
-            String(localized: "played \(song.playCount.formatted())×"),
+            playCount.map { String(localized: "played \($0.formatted())×") },
         ])
     }
 

@@ -24,8 +24,11 @@ struct ItemFactsStoreTests {
         )
         let store = ItemFactsStore(service: itemFactsStoreService(transport, capabilities: capabilities))
         let jellyfinDate = Date(timeIntervalSince1970: 100)
-        #expect(store.playCount(for: "song", fallback: 3) == 3)
-        #expect(store.lastPlayedAt(for: "song", fallback: jellyfinDate) == jellyfinDate)
+        // While allstarr's own count is on its way there is none to show; the media server's isn't it.
+        #expect(store.countsPlays == feature)
+        #expect(store.awaitsPlays(of: "song") == feature)
+        #expect(store.playCount(for: "song", fallback: 3) == (feature ? nil : 3))
+        #expect(store.lastPlayedAt(for: "song", fallback: jellyfinDate) == (feature ? nil : jellyfinDate))
         store.request(["song"])
         await store.finishDetails()
 
@@ -33,6 +36,7 @@ struct ItemFactsStoreTests {
         let allstarrDate = Date(timeIntervalSince1970: 1_794_225_600.25)
         #expect(facts.playCount == 7209)
         #expect(facts.lastPlayedAt == allstarrDate)
+        #expect(!store.awaitsPlays(of: "song"))
         #expect(store.playCount(for: "song", fallback: 3) == (feature ? 7209 : 3))
         #expect(store.lastPlayedAt(for: "song", fallback: jellyfinDate) == (feature ? allstarrDate : jellyfinDate))
     }

@@ -24,8 +24,11 @@ struct LinerNotesFacts: Sendable {
         let names: String
     }
 
-    init(detail: SongDetail, track: PlayableTrack, now: Date, calendar: Calendar, locale: Locale, lyrics: Lyrics? = nil)
-    {
+    /// - Parameter awaitsPlays: The listener's plays haven't arrived yet; a dash keeps their places.
+    init(
+        detail: SongDetail, track: PlayableTrack, now: Date, calendar: Calendar, locale: Locale, lyrics: Lyrics? = nil,
+        awaitsPlays: Bool = false
+    ) {
         album = (detail.albumTitle ?? track.album).flatMap(Self.nonEmpty)
 
         let year = detail.year ?? detail.releaseDate.map { calendar.component(.year, from: $0) }
@@ -62,10 +65,12 @@ struct LinerNotesFacts: Sendable {
         items.append(
             Item(
                 id: .yourPlays, label: String(localized: "Your plays", locale: locale),
-                value: detail.song.playCount.formatted(.number.locale(locale))
+                value: awaitsPlays ? "—" : detail.song.playCount.formatted(.number.locale(locale))
             ))
         let lastPlayed: String
-        if let date = detail.lastPlayed {
+        if awaitsPlays {
+            lastPlayed = "—"
+        } else if let date = detail.lastPlayed {
             let style = Date.FormatStyle(locale: locale, calendar: calendar, timeZone: calendar.timeZone)
                 .month(.abbreviated).day()
             lastPlayed = date.formatted(

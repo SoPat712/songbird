@@ -34,6 +34,19 @@ struct LinerNotesFactsTests {
             facts.credits.map(\.names) == ["Calvin Harris, Pharrell Williams, Katy Perry, Big Sean", "Calvin Harris"])
     }
 
+    @Test func playsStillOnTheirWayShowADashInsteadOfANumber() throws {
+        var detail = makeDetail()
+        detail.song.playCount = 5
+        detail.lastPlayed = try date(2026, 11, 6)
+
+        let facts = LinerNotesFacts(
+            detail: detail, track: detail.song.track, now: try date(2026, 11, 7), calendar: calendar, locale: locale,
+            awaitsPlays: true)
+
+        #expect(facts.items.first { $0.id == .yourPlays }?.value == "—")
+        #expect(facts.items.first { $0.id == .lastPlayed }?.value == "—")
+    }
+
     @Test func creditsUseReadableRolesWithoutTheHeaderArtists() throws {
         var detail = makeDetail()
         detail.credits = [

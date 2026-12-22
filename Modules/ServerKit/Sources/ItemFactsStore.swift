@@ -245,26 +245,34 @@ public final class ItemFactsStore {
         return items[itemId] ?? restoredRows[itemId]
     }
 
-    /// Uses allstarr's song count when advertised and loaded, including imported listens.
-    public func playCount(for itemId: String, fallback: Int) -> Int {
+    /// Whether allstarr counts the listener's plays, imported listens included. The media server's own counts leave
+    /// those out, so the two never stand in for each other.
+    public var countsPlays: Bool {
         _ = generation
-        guard service?.supports(.playCounts) == true else { return fallback }
+        return service?.supports(.playCounts) == true
+    }
+
+    /// The listener's plays of a song: allstarr's count when it keeps one, otherwise `fallback`, the media server's
+    /// own. Nil until allstarr has answered: the media server's count, shown until then, read "Played 3×" and a
+    /// moment later "Played 23×".
+    public func playCount(for itemId: String, fallback: Int) -> Int? {
+        guard !awaitsPlays(of: itemId) else { return nil }
+        guard countsPlays else { return fallback }
         return facts(for: itemId)?.playCount ?? fallback
     }
 
-    /// Whether a song's play count is still to come from allstarr. The media server's own count, shown until then,
-    /// leaves out imported listens: a row read "Played 3×" and a moment later "Played 23×".
-    public func awaitsPlayCount(for itemId: String) -> Bool {
-        _ = generation
-        guard service?.supports(.playCounts) == true else { return false }
-        return facts(for: itemId) == nil
+    /// Whether a song's plays are still to come from allstarr. Rows restored from the last launch carry only a
+    /// song's source and explicit mark, so they don't count as an answer.
+    public func awaitsPlays(of itemId: String) -> Bool {
+        guard countsPlays else { return false }
+        return facts(for: itemId) == nil || items[itemId] == nil
     }
 
-    /// Uses allstarr's last listen when its listening facts have loaded; an unplayed song has no date.
+    /// The listener's last play of a song, from the same server as `playCount(for:fallback:)`. Nil for a song never
+    /// played, and until allstarr has answered.
     public func lastPlayedAt(for itemId: String, fallback: Date?) -> Date? {
-        _ = generation
-        guard service?.supports(.playCounts) == true, let facts = facts(for: itemId),
-            facts.playCount != nil || facts.lastPlayedAt != nil
+        guard !awaitsPlays(of: itemId) else { return nil }
+        guard countsPlays, let facts = facts(for: itemId), facts.playCount != nil || facts.lastPlayedAt != nil
         else { return fallback }
         return facts.lastPlayedAt
     }

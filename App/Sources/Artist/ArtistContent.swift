@@ -23,6 +23,7 @@ struct ArtistContent: View {
     var supportsRadio = true
     /// Allstarr's artist page: singles and EPs apart from the albums, what the artist appears on, similar artists.
     var page: AllstarrArtistPage?
+    @Environment(ItemFactsStore.self) private var factsStore: ItemFactsStore?
     @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -215,7 +216,8 @@ struct ArtistContent: View {
                 .font(.system(size: nameSize, weight: .heavy))
                 .foregroundStyle(headerPalette?.primaryText ?? .primary)
                 .accessibilityAddTraits(.isHeader)
-            let subtitle = ArtistFormatting.subtitle(summary: artist, detail: detail)
+            let subtitle = ArtistFormatting.subtitle(
+                summary: artist, detail: detail, showsPlays: factsStore?.countsPlays != true)
             if !subtitle.isEmpty {
                 Text(subtitle)
                     .font(.footnote)
@@ -293,7 +295,8 @@ struct ArtistContent: View {
             Text(MediaTitleFormatting.artist(artist.name))
                 .font(.largeTitle.weight(.heavy))
                 .accessibilityAddTraits(.isHeader)
-            let subtitle = ArtistFormatting.subtitle(summary: artist, detail: detail)
+            let subtitle = ArtistFormatting.subtitle(
+                summary: artist, detail: detail, showsPlays: factsStore?.countsPlays != true)
             if !subtitle.isEmpty {
                 Text(subtitle)
                     .font(.footnote)

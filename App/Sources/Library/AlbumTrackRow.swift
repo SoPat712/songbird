@@ -113,9 +113,7 @@ struct AlbumTrackRow: View {
         .accessibilityHint("Play this song from the album")
     }
 
-    private var shownPlayCount: Int? {
-        factsStore?.awaitsPlayCount(for: track.id) == true ? nil : track.withAllstarrPlayCount(factsStore).playCount
-    }
+    private var shownPlayCount: Int? { track.shownPlayCount(factsStore) }
 
     private var isDownloaded: Bool {
         guard let accountId = accounts?.currentAccountId else { return false }

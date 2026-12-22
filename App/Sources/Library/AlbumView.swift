@@ -703,18 +703,12 @@ private struct AlbumHeader: View {
             .disabled(!canShowArtist)
             .accessibilityLabel("Go to artist \(MediaTitleFormatting.artist(summary.artist))")
             if let detail {
-                // The rows count allstarr's plays where it has them; the header adds up the same numbers, or a
-                // one-song album said "played 1×" above a song played 20 times.
+                let playCount = detail.shownPlayCount(factsStore)
                 Text(
                     AlbumFormatting.metadata(
-                        songCount: detail.songCount,
-                        duration: detail.totalDuration,
-                        playCount: max(
-                            detail.playCount,
-                            detail.tracks.reduce(0) { $0 + $1.withAllstarrPlayCount(factsStore).playCount }
-                        )
-                    )
+                        songCount: detail.songCount, duration: detail.totalDuration, playCount: playCount)
                 )
+                .animation(reduceMotion ? nil : SongbirdMotion.quick, value: playCount)
                 .font(.caption)
                 .foregroundStyle(secondaryText)
                 .padding(.top, 6)

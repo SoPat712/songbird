@@ -87,6 +87,39 @@ struct ItemFactsPrefetchTests {
         await transport.waitForRequests(2)
     }
 
+    /// A song seen on an earlier launch has a saved row without its plays. Read as allstarr's answer, it put the
+    /// media server's count on screen, and the real one replaced it a moment later.
+    @Test func persistedRowsDoNotStandInForThePlayCount() async throws {
+        let database = try AppDatabase.makeInMemory()
+        let account = try database.save(makeAccount())
+        try await database.saveItemFacts([cachedFacts()], accountId: account.id)
+        let gate = FactsPrefetchGate()
+        defer { Task { await gate.open() } }
+        let transport = FactsPrefetchTransport(gate: gate)
+        let store = ItemFactsStore(service: service(transport), database: database, accountId: account.id)
+        try await waitUntil { store.facts(for: "song") != nil }
+        let song = LibraryTrack(
+            track: PlayableTrack(id: "song", title: "Paper Moons", artist: "Juno Reyes"), playCount: 5)
+        let album = AlbumDetail(
+            summary: AlbumSummary(id: "album", title: "Paper Moons", artist: "Juno Reyes"), genres: [], songCount: 1,
+            totalDuration: 100, playCount: 5, quality: nil, releaseDate: nil, label: nil, tracks: [song],
+            moreFromArtist: [])
+
+        #expect(store.awaitsPlays(of: "song"))
+        #expect(song.shownPlayCount(store) == nil)
+        #expect(album.shownPlayCount(store) == nil)
+        #expect(song.shownPlayCount(nil) == 5)
+        #expect(album.shownPlayCount(nil) == 5)
+
+        store.prefetch(["song"])
+        await transport.waitForRequests(1)
+        #expect(album.shownPlayCount(store) == nil)
+        await gate.open()
+        try await waitUntil { store.playCount(for: "song", fallback: 5) != nil }
+        #expect(song.shownPlayCount(store) == 29)
+        #expect(album.shownPlayCount(store) == 29)
+    }
+
     @Test func itemEventsInvalidatePersistedRowsOutsideMemoryDemand() async throws {
         let database = try AppDatabase.makeInMemory()
         let account = try database.save(makeAccount())
@@ -158,7 +191,8 @@ struct ItemFactsPrefetchTests {
                 baseURL: transport.server.address, authorization: "test-token",
                 deviceId: "facts-device", userId: "listener", isAllstarr: true
             ),
-            capabilities: AllstarrCapabilities(serverVersion: "2", apiVersion: 2, features: ["tracksFacts": true]),
+            capabilities: AllstarrCapabilities(
+                serverVersion: "2", apiVersion: 2, features: ["tracksFacts": true, "playCounts": true]),
             session: transport.server.session
         )
     }
@@ -248,7 +282,7 @@ private actor FactsPrefetchState {
                 AllstarrTestServer.track(
                     id,
                     [
-                        "isExternal": true, "saved": true, "explicit": false,
+                        "isExternal": true, "saved": true, "explicit": false, "playCount": 29,
                         "provider": [
                             "id": "current", "name": "Current source", "iconUrl": "/providers/current/icon",
                             "glyphUrl": "/providers/current/glyph",

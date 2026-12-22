@@ -536,7 +536,7 @@ struct SongDetailsContent: View {
     }
 
     private func statistics(_ detail: SongDetail) -> some View {
-        let playCount = factsStore?.playCount(for: song.id, fallback: song.playCount) ?? song.playCount
+        let playCount = song.shownPlayCount(factsStore)
         let lastPlayed =
             if let factsStore {
                 factsStore.lastPlayedAt(for: song.id, fallback: detail.lastPlayed)
@@ -549,7 +549,8 @@ struct SongDetailsContent: View {
             : AnyLayout(HStackLayout(alignment: .top, spacing: 8))
         return layout {
             statistic(
-                playCount.formatted(), label: playCount == 1 ? String(localized: "play") : String(localized: "plays"))
+                playCount?.formatted() ?? "—",
+                label: playCount == 1 ? String(localized: "play") : String(localized: "plays"))
             statistic(
                 lastPlayed.map(shortDate)
                     ?? (playCount == 0

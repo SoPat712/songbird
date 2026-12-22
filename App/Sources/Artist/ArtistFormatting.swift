@@ -17,13 +17,15 @@ enum ArtistFormatting {
         .joined(separator: " · ")
     }
 
-    static func subtitle(summary: ArtistSummary, detail: ArtistDetail?) -> String {
+    /// - Parameter showsPlays: False when allstarr counts the plays: it has no total for an artist, and the media
+    ///   server's leaves out imported listens, so it said less than one of the artist's own songs.
+    static func subtitle(summary: ArtistSummary, detail: ArtistDetail?, showsPlays: Bool) -> String {
         var parts: [String] = []
         if let genre = detail?.genres.first, !genre.isEmpty { parts.append(genre) }
         if let count = detail?.summary.albumCount ?? summary.albumCount ?? detail?.albums.count {
             parts.append(AlbumFormatting.albumCount(count))
         }
-        if let playCount = detail?.playCount, playCount > 0 {
+        if showsPlays, let playCount = detail?.playCount, playCount > 0 {
             parts.append(String(localized: "you've played them \(playCount.formatted())×"))
         }
         return parts.joined(separator: " · ")
