@@ -168,8 +168,9 @@ private struct HomeReleasesCard: View {
             .foregroundStyle(panelText)
             .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity, alignment: .leading)
-            Image(systemName: "play.fill")
-                .font(.body)
+            // The card opens the list: a play button here opened it too, where the mixes' beside it play.
+            Image(systemName: "chevron.forward")
+                .font(.body.weight(.semibold))
                 .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
                 .foregroundStyle(palette?.isDark == false ? .black : palette?.background ?? .black)
                 .frame(width: 40, height: 40)
