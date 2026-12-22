@@ -1090,7 +1090,8 @@ public final class PlayerController {
         updateSystemControls()
     }
 
-    /// Plays a specific occurrence from the upcoming queue or retained history.
+    /// Plays a specific occurrence from the upcoming queue or retained history, also while paused: a song picked from
+    /// the list is asked for.
     public func jump(to entryID: UUID) {
         if deferUntilQueueRestored({ $0.jump(to: entryID) }) { return }
         cancelRadio()
@@ -1117,7 +1118,10 @@ public final class PlayerController {
         if queue.repeatMode != mode, mode == .off { lastAutoplayRequest = nil }
         queue.setRepeat(mode)
         if mode != .off { cancelAutoplay() }
+        dropExpiredSleepTimer()
+        wasPlayingBeforeInterruption = false
         queueDidChange()
+        isPlaying = true
     }
 
     /// Enables similar songs after the queue, or removes upcoming recommendations.
