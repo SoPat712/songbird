@@ -141,8 +141,13 @@ extension JellyfinLibrary {
                 connection: connection,
                 transport: AllstarrLibrarySearchTransport(connection: connection, session: session)
             )
-            return try await scoped.search(term, limit: limit)
+            return try await scoped.mergedSearch(term, limit: limit, asksEachKind: true)
         }
+        // allstarr adds its services' results to every search asked this way, so it is asked once.
+        return try await mergedSearch(term, limit: limit, asksEachKind: !connection.isAllstarr)
+    }
+
+    private func mergedSearch(_ term: String, limit: Int, asksEachKind: Bool) async throws -> SearchResults {
         let term = Self.searchableTerm(term)
         guard !term.isEmpty else { return SearchResults(top: nil, merged: []) }
         guard limit > 0, Int32(exactly: limit) != nil else {
@@ -153,7 +158,9 @@ extension JellyfinLibrary {
         let variants = Self.searchVariants(of: term)
         let found = try await withThrowingTaskGroup(of: (Int, [Components.Schemas.BaseItemDto]).self) { group in
             for (index, variant) in variants.enumerated() {
-                group.addTask { (index, try await self.searchItems(variant, limit: limit)) }
+                group.addTask {
+                    (index, try await self.searchItems(variant, limit: limit, asksEachKind: asksEachKind))
+                }
             }
             var results: [Int: [Components.Schemas.BaseItemDto]] = [:]
             for try await (index, items) in group { results[index] = items }
@@ -178,14 +185,16 @@ extension JellyfinLibrary {
         return bare.isEmpty || bare == term ? [term] : [term, bare]
     }
 
-    private func searchItems(_ term: String, limit: Int) async throws -> [Components.Schemas.BaseItemDto] {
+    private func searchItems(
+        _ term: String, limit: Int, asksEachKind: Bool
+    ) async throws -> [Components.Schemas.BaseItemDto] {
         guard let count = Int32(exactly: limit) else { throw JellyfinDiscoverError.invalidLimit }
         var query = discoverQuery()
         query.searchTerm = term
         query.includeItemTypes = [.audio, .musicAlbum, .musicArtist, .playlist]
         query.fields = [.mediaSources, .childCount, .cumulativeRunTimeTicks]
         query.limit = count
-        let items: [Components.Schemas.BaseItemDto]
+        var items: [Components.Schemas.BaseItemDto]
         if connection.musicLibraryIds.isEmpty {
             items = try await client.getItems(.init(query: query)).ok.body.json.items ?? []
         } else {
@@ -202,6 +211,17 @@ extension JellyfinLibrary {
             async let playlistResponse = client.getItems(.init(query: playlists))
             let playlistItems = try await playlistResponse.ok.body.json.items ?? []
             items = try await musicItems + filteredPlaylistItems(playlistItems)
+        }
+        // One list for every kind was cut at its limit: a common word ("love") fills it with songs, and the artists
+        // and albums of that name looked as if there were none.
+        if asksEachKind, items.count >= limit {
+            var artists = query
+            artists.includeItemTypes = [.musicArtist]
+            var albums = query
+            albums.includeItemTypes = [.musicAlbum]
+            async let artistItems = musicLibraryItemsInTurn(artists)
+            async let albumItems = musicLibraryItemsInTurn(albums)
+            items += try await artistItems + albumItems
         }
         return items
     }
@@ -241,7 +261,11 @@ extension JellyfinLibrary {
             if $0.playCount != $1.playCount { return $0.playCount > $1.playCount }
             return $0.index < $1.index
         }
-        let merged = ranked.prefix(limit).map(\.hit)
+        var shown: [Int: Int] = [:]
+        let merged = ranked.filter {
+            shown[$0.kind, default: 0] += 1
+            return shown[$0.kind, default: 0] <= limit
+        }.map(\.hit)
         return SearchResults(top: merged.first, merged: merged)
     }
 

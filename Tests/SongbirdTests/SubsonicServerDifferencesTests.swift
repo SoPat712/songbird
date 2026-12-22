@@ -144,6 +144,24 @@ struct SubsonicServerDifferencesTests {
         #expect(results.merged.map(\.id) == ["playlist-1"])
     }
 
+    /// The server finds a band's songs by its name too, and they filled the list before the band and its albums.
+    @Test func aBandIsFoundBeforeItsSongs() async throws {
+        let songs = (0..<5).map { #"{"id":"s\#($0)","title":"Song \#($0)","artist":"The Lanterns"}"# }
+            .joined(separator: ",")
+        let server = StubSubsonicServer { request in
+            switch request.endpoint {
+            case "search3":
+                .payload(
+                    #""searchResult3":{"artist":[{"id":"1","name":"The Lanterns"}],"album":[{"id":"2","name":"Lanterns at Sea","artist":"The Lanterns"}],"song":[\#(songs)]}"#
+                )
+            case "getPlaylists": .payload(#""playlists":{}"#)
+            default: nil
+            }
+        }
+        let results = try await server.library().search("lanterns", limit: 5, libraryOnly: true, session: .api)
+        #expect(results.merged.map(\.id) == ["album-2", "artist-1"] + (0..<5).map { "song-s\($0)" })
+    }
+
     @Test func aFailedTranscodeNegotiationFallsBackToThePlainStream() async throws {
         let server = StubSubsonicServer(extensions: ["transcoding"]) { request in
             request.endpoint == "getTranscodeDecision" ? .status(500) : nil

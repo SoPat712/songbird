@@ -236,6 +236,26 @@ struct JellyfinDiscoverTests {
         #expect(query["limit"] == "25")
     }
 
+    /// A common word fills the one list with songs; the artist and the album of that name are still found.
+    @Test func aFullAnswerIsAskedAgainForArtistsAndAlbums() async throws {
+        let transport = JellyfinDiscoverTransport { request, _ in
+            switch try discoverQuery(request)["includeItemTypes"] {
+            case "MusicArtist": return discoverPage([#"{"Id":"artist","Type":"MusicArtist","Name":"Lovejoy"}"#])
+            case "MusicAlbum": return discoverPage([#"{"Id":"album","Type":"MusicAlbum","Name":"True Love"}"#])
+            default:
+                return discoverPage((0..<5).map { #"{"Id":"song-\#($0)","Type":"Audio","Name":"Love \#($0)"}"# })
+            }
+        }
+        let results = try await library(transport).search("love", limit: 5)
+        #expect(
+            results.merged.map(\.id) == ["artist-artist"] + (0..<5).map { "song-song-\($0)" } + ["album-album"])
+        #expect(await transport.requests.count == 3)
+
+        let short = try await library(transport).search("love", limit: 6)
+        #expect(short.merged.count == 5)
+        #expect(await transport.requests.count == 4)
+    }
+
     @Test(arguments: ["", " \n\t "])
     func emptySearchDoesNotRequestItems(term: String) async throws {
         let transport = JellyfinDiscoverTransport { _, _ in

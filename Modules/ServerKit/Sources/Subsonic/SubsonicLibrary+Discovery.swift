@@ -25,11 +25,13 @@ extension SubsonicLibrary {
         }
         hits += (await namedPlaylists ?? []).map { .playlist($0) }
         try Task.checkCancellation()
-        let ordered = Self.unique(hits).enumerated().sorted { lhs, rhs in
-            let left = Self.searchRank(lhs.element, query: query)
-            let right = Self.searchRank(rhs.element, query: query)
-            return left != right ? left < right : lhs.offset < rhs.offset
-        }.prefix(limit).map(\.element)
+        // Each kind keeps its own share. The server also finds songs by their artist, so a band's name found its
+        // songs first, and cutting the list as a whole left the band itself and its albums out.
+        let ordered = Self.unique(hits).enumerated().map { offset, hit in
+            (hit: hit, rank: Self.searchRank(hit, query: query), offset: offset)
+        }.sorted {
+            ($0.rank.match, $0.rank.kind, $0.offset) < ($1.rank.match, $1.rank.kind, $1.offset)
+        }.map(\.hit)
         return SearchResults(top: ordered.first, merged: ordered)
     }
 
@@ -252,19 +254,23 @@ extension SubsonicLibrary {
         }.map(playlistSummary)
     }
 
-    fileprivate static func searchRank(_ hit: SearchHit, query: String) -> Int {
-        let title: String
+    /// How well a result's own name matches, then its kind: the order the other servers' results come in.
+    fileprivate static func searchRank(_ hit: SearchHit, query: String) -> (match: Int, kind: Int) {
         switch hit {
-        case .song(let song): title = song.track.title
-        case .album(let album): title = album.title
-        case .artist(let artist): title = artist.name
-        case .playlist(let playlist): title = playlist.name
+        case .artist(let artist): (searchMatch(artist.name, query: query), 0)
+        case .album(let album): (searchMatch(album.title, query: query), 1)
+        case .song(let song): (searchMatch(song.track.title, query: query), 2)
+        case .playlist(let playlist): (searchMatch(playlist.name, query: query), 3)
         }
-        if title.localizedCompare(query) == .orderedSame || title.caseInsensitiveCompare(query) == .orderedSame {
-            return 0
-        }
-        if title.lowercased().hasPrefix(query.lowercased()) { return 1 }
-        return 2
+    }
+
+    /// 0 for the name itself, 1 when it begins with the query, 2 when it holds it, 3 when something else matched, such
+    /// as a song's artist.
+    private static func searchMatch(_ name: String, query: String) -> Int {
+        let options: String.CompareOptions = [.caseInsensitive, .diacriticInsensitive]
+        guard let range = name.range(of: query, options: options) else { return 3 }
+        guard range.lowerBound == name.startIndex else { return 2 }
+        return range.upperBound == name.endIndex ? 0 : 1
     }
 
     fileprivate static func structuredLyrics(_ value: StructuredLyrics) -> LyricsKit.Lyrics {
