@@ -162,6 +162,25 @@ struct PlaylistDownloadRefreshTests {
         await engine.removeAll(accountId: accountId)
     }
 
+    /// A server that lost sight of its music for a while answers with an empty playlist; the files stay.
+    @Test func aPlaylistThatComesBackEmptyKeepsItsFiles() async throws {
+        let fixture = try PlaylistDownloadFixture(library: {
+            JellyfinLibrary(connection: $0, transport: CompletePlaylistTransport(songCount: 0))
+        })
+        defer { fixture.cleanUp() }
+        await fixture.engine.activate(accountId: fixture.accountId, connection: fixture.connection)
+        let song = fixture.track("song-0")
+        await fixture.engine.enqueue([song], collection: fixture.collection([song]), quality: .original)
+        try await fixture.completeDownloads()
+
+        await fixture.engine.refreshCollections(
+            accountId: fixture.accountId, connection: fixture.connection, settings: DownloadSettings())
+
+        let saved = try #require(fixture.database.downloadCollections(accountId: fixture.accountId).first)
+        #expect(saved.itemIds == [song.id])
+        #expect(await fixture.engine.localSource(accountId: fixture.accountId, itemId: song.id) != nil)
+    }
+
     @Test func replacingAPlaylistCancelsRemovedTransfersAndRechecksMembershipAfterCancellation() async throws {
         let fixture = try PlaylistDownloadFixture()
         defer { fixture.cleanUp() }
@@ -194,21 +213,23 @@ struct PlaylistDownloadRefreshTests {
 }
 
 private struct CompletePlaylistTransport: ClientTransport {
+    var songCount = 201
+
     func send(
         _ request: HTTPRequest, body: HTTPBody?, baseURL: URL, operationID: String
     ) async throws -> (HTTPResponse, HTTPBody?) {
         let json: String
         if operationID == "GetItem" {
-            json = #"{"Id":"playlist","Name":"Playlist","ChildCount":201}"#
+            json = #"{"Id":"playlist","Name":"Playlist","ChildCount":\#(songCount)}"#
         } else {
             let url = try #require(URL(string: "https://music.example.test" + (request.path ?? "")))
             let query = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
             let start = query.first { $0.name == "startIndex" }?.value.flatMap(Int.init) ?? 0
             let count = query.first { $0.name == "limit" }?.value.flatMap(Int.init) ?? 200
-            let entries = (start..<min(start + count, 201)).map {
+            let entries = (start..<max(start, min(start + count, songCount))).map {
                 #"{"Id":"song-\#($0)","PlaylistItemId":"entry-\#($0)","Name":"Song","MediaSources":[{"Container":"flac"}]}"#
             }.joined(separator: ",")
-            json = #"{"Items":[\#(entries)],"TotalRecordCount":201}"#
+            json = #"{"Items":[\#(entries)],"TotalRecordCount":\#(songCount)}"#
         }
         return (HTTPResponse(status: .ok, headerFields: [.contentType: "application/json"]), HTTPBody(Data(json.utf8)))
     }
@@ -225,7 +246,7 @@ private struct PlaylistDownloadFixture: Sendable {
         userId: "user", isAllstarr: false
     )
 
-    init() throws {
+    init(library: @escaping @Sendable (JellyfinConnection) -> any MusicLibraryClient = { $0.musicLibrary }) throws {
         let database = try AppDatabase.makeInMemory()
         self.database = database
         let directory = FileManager.default.temporaryDirectory.appending(
@@ -234,7 +255,8 @@ private struct PlaylistDownloadFixture: Sendable {
         let transport = PlaylistDownloadTransport()
         self.transport = transport
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        engine = DownloadEngine(directory: directory, database: { database }, transport: transport)
+        engine = DownloadEngine(
+            directory: directory, database: { database }, transport: transport, library: library)
     }
 
     func track(_ id: String) -> PlayableTrack {

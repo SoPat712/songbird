@@ -473,6 +473,10 @@ actor DownloadEngine {
                 guard self.accountId == accountId, !isOffline,
                     collections[accountId]?.contains(where: { $0.id == collection.id && $0.kind == "playlist" }) == true
                 else { continue }
+                // A server that is still reading its library, or can't reach its music, lists a playlist with no songs.
+                // Following it would delete every file kept for the times the server can't be reached. A playlist the
+                // listener emptied stays on the phone until they remove its download.
+                guard !playlist.entries.isEmpty else { continue }
                 var updated = collection
                 updated.title = playlist.summary.name
                 updated.artworkURL = playlist.summary.artworkURL
