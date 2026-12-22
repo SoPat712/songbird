@@ -36,7 +36,7 @@ final class TipTransactions {
 }
 
 /// The optional tip jar: consumable tips that unlock nothing, since no feature is gated. Product ids are
-/// created in App Store Connect; until they exist the page says tips aren't available yet instead of failing.
+/// created in App Store Connect; until they exist the page says tips aren't available instead of failing.
 @MainActor
 @Observable
 final class TipJar {
@@ -58,7 +58,18 @@ final class TipJar {
     private(set) var phase = Phase.loading
     private(set) var isPurchasing = false
 
+    #if DEBUG
+    /// Shows the tips with made-up prices, as a simulator has no App Store to ask; nothing can be bought.
+    private static let showsSamplePrices = ProcessInfo.processInfo.arguments.contains("-SongbirdDebugTipPrices")
+    #endif
+
     func load() async {
+        #if DEBUG
+        if Self.showsSamplePrices {
+            phase = .ready
+            return
+        }
+        #endif
         phase = .loading
         do {
             let found = try await Product.products(for: Self.productIDs)
@@ -67,6 +78,21 @@ final class TipJar {
         } catch {
             phase = .unavailable
         }
+    }
+
+    /// A tip's price in the listener's own currency, or nil while the App Store doesn't offer it.
+    func price(of productID: String) -> String? {
+        #if DEBUG
+        if Self.showsSamplePrices {
+            return [Self.productIDs[0]: "$0.99", Self.productIDs[1]: "$4.99", Self.productIDs[2]: "$9.99"][productID]
+        }
+        #endif
+        return products.first { $0.id == productID }?.displayPrice
+    }
+
+    func buy(_ productID: String) async {
+        guard let product = products.first(where: { $0.id == productID }) else { return }
+        await buy(product)
     }
 
     func buy(_ product: Product) async {
@@ -141,7 +167,7 @@ struct TipJarView: View {
                 .accessibilityLabel("Loading tips")
         case .unavailable:
             SettingsCard {
-                Text("Tips aren't available yet. Thank you for thinking of it!")
+                Text("Tips aren't available right now. Thank you for thinking of it!")
                     .font(.subheadline)
                     .foregroundStyle(.white.opacity(0.7))
                     .padding(14)

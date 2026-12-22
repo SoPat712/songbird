@@ -7,6 +7,7 @@ struct SupportSongbirdSheet: View {
     @Environment(\.isPhoneLandscape) private var isPhoneLandscape
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var selectedTier = TipTier.medium
+    @State private var jar = TipJar()
     @State private var contentHeight: CGFloat = 420
 
     var body: some View {
@@ -27,11 +28,8 @@ struct SupportSongbirdSheet: View {
                     .padding(.top, 6)
                     .padding(.horizontal, 12)
 
-                tiers
+                tips
                     .padding(.top, 22)
-
-                tipButton
-                    .padding(.top, 12)
 
                 Text("Thank you for listening.")
                     .font(.footnote)
@@ -63,6 +61,9 @@ struct SupportSongbirdSheet: View {
         // plain glass turned grey over a dark page (it had lost Songbird's styling).
         // It now wears the song's colors, as the Settings sheet does.
         .settingsSheetTheme()
+        .task { await jar.load() }
+        .onChange(of: TipTransactions.shared.lastFinishedID) { jar.receivedTip() }
+        .animation(reduceMotion ? nil : SongbirdMotion.large, value: jar.phase)
         .presentationDetents(
             dynamicTypeSize.isAccessibilitySize || isPhoneLandscape ? [.large] : [.height(contentHeight)]
         )
@@ -80,6 +81,40 @@ struct SupportSongbirdSheet: View {
             .accessibilityHidden(true)
     }
 
+    @ViewBuilder
+    private var tips: some View {
+        switch jar.phase {
+        case .loading:
+            LoadingDots()
+                .frame(maxWidth: .infinity, minHeight: 158)
+                .accessibilityLabel("Loading tips")
+        case .unavailable:
+            Text("Tips aren't available right now. Thank you for thinking of it!")
+                .font(.subheadline)
+                .foregroundStyle(.white.opacity(0.7))
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(14)
+                .frame(maxWidth: .infinity)
+                .settingsSurface(cornerRadius: SongbirdRadius.control, usesGlass: false)
+        case .thanked:
+            Label("Thank you! Your tip means a lot.", systemImage: "checkmark.circle.fill")
+                .font(.body.weight(.semibold))
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, minHeight: 96)
+        case .ready, .purchasing, .failed:
+            VStack(spacing: 12) {
+                tiers
+                tipButton
+                if case .failed(let message) = jar.phase {
+                    Text(message)
+                        .font(.footnote)
+                        .foregroundStyle(SongbirdColor.destructiveOnTint)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        }
+    }
+
     private var tiers: some View {
         let layout =
             dynamicTypeSize.isAccessibilitySize
@@ -87,7 +122,7 @@ struct SupportSongbirdSheet: View {
             : AnyLayout(HStackLayout(spacing: 8))
 
         return layout {
-            ForEach(TipTier.allCases, id: \.self) { tier in
+            ForEach(TipTier.allCases.filter { jar.price(of: $0.productID) != nil }, id: \.self) { tier in
                 tipTile(tier)
             }
         }
@@ -106,7 +141,7 @@ struct SupportSongbirdSheet: View {
         Text(tier.name)
             .font(.subheadline.weight(.semibold))
             .fixedSize(horizontal: false, vertical: true)
-        Text("Coming soon")
+        Text(jar.price(of: tier.productID) ?? "")
             .font(.caption)
             .foregroundStyle(.white.opacity(0.6))
             .fixedSize(horizontal: false, vertical: true)
@@ -121,7 +156,7 @@ struct SupportSongbirdSheet: View {
         } label: {
             Group {
                 if dynamicTypeSize.isAccessibilitySize {
-                    // The name and "Coming soon" share a column beside the symbol: three across, at the largest
+                    // The name and price share a column beside the symbol: three across, at the largest
                     // sizes both broke mid-word ("Medi/um").
                     HStack(spacing: 12) {
                         tipSymbol(tier, selected: selected)
@@ -151,19 +186,25 @@ struct SupportSongbirdSheet: View {
                 .strokeBorder(SongbirdColor.accent.opacity(selected ? 0.9 : 0), lineWidth: 1.5)
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(tier.accessibilityLabel)
+        .accessibilityLabel("\(tier.name), \(jar.price(of: tier.productID) ?? "")")
+        .disabled(jar.isPurchasing)
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
     private var tipButton: some View {
-        // Not a button until tips exist: a disabled button washes out its label on lavender.
-        Text("Tips coming soon")
-            .font(.body.weight(.semibold))
-            .foregroundStyle(SongbirdColor.onAccent)
-            .fixedSize(horizontal: false, vertical: true)
-            .frame(maxWidth: .infinity, minHeight: 50)
-            .background(SongbirdColor.accent, in: .capsule)
-            .accessibilityLabel("Tips coming soon")
+        Button {
+            Task { await jar.buy(selectedTier.productID) }
+        } label: {
+            if jar.isPurchasing {
+                LoadingDots(size: .small, color: SongbirdColor.onAccent)
+            } else {
+                Text("Leave a Tip")
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .buttonStyle(.songbirdPrimary)
+        .disabled(jar.isPurchasing || jar.price(of: selectedTier.productID) == nil)
+        .accessibilityValue(jar.price(of: selectedTier.productID) ?? "")
     }
 
     private var closeButton: some View {
@@ -189,11 +230,11 @@ struct SupportSongbirdSheet: View {
             }
         }
 
-        var accessibilityLabel: String {
+        var productID: String {
             switch self {
-            case .small: String(localized: "Small, coming soon")
-            case .medium: String(localized: "Medium, coming soon")
-            case .big: String(localized: "Big, coming soon")
+            case .small: TipJar.productIDs[0]
+            case .medium: TipJar.productIDs[1]
+            case .big: TipJar.productIDs[2]
             }
         }
     }
