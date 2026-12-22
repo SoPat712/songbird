@@ -10,46 +10,48 @@ struct PlaylistDownloadMenuItems: View {
     @Environment(AccountManager.self) private var accounts
     @State private var downloads = DownloadManager.shared
 
+    /// The playlist's downloads, whole or in part.
+    private var collection: DownloadCollection? {
+        guard downloads.accountId == accounts.currentAccountId else { return nil }
+        return downloads.collections.first(where: { $0.kind == .playlist && $0.itemId == playlist.id })
+    }
+
     private var isKept: Bool {
-        guard downloads.accountId == accounts.currentAccountId,
-            let collection = downloads.collections.first(where: { $0.kind == .playlist && $0.itemId == playlist.id })
-        else { return false }
-        guard let detail else { return true }
+        guard let collection else { return false }
+        guard let detail else { return collection.itemIds.count >= playlist.songCount }
         let ids = Set(collection.tracks.map(\.id))
         return !detail.entries.isEmpty && detail.entries.allSatisfy { ids.contains($0.song.id) }
     }
 
     var body: some View {
-        Button(
-            isKept ? String(localized: "Remove Download") : String(localized: "Download Playlist"),
-            systemImage: isKept ? "trash" : "arrow.down.circle"
-        ) {
-            let remove = isKept
-            let accountId = accounts.currentAccountId
-            let connection = accounts.currentMusicConnection
-            Task {
-                await downloads.activate(accountId: accountId, musicConnection: connection)
-                guard accounts.currentAccountId == accountId else { return }
-                if remove {
-                    await downloads.remove(playlistId: playlist.id)
-                } else {
-                    await downloads.download(playlist: playlist)
-                }
+        if !isKept {
+            Button("Download Playlist", systemImage: "arrow.down.circle") {
+                act { await downloads.download(playlist: playlist) }
             }
+            // A download asks the server for the whole playlist, which can't happen offline: the tap did nothing.
+            .disabled(accounts.currentAccountId == nil || OfflinePages.isOffline(accounts: accounts))
         }
-        // A download asks the server for the whole playlist, which can't happen offline: the tap did nothing.
-        .disabled(accounts.currentAccountId == nil || (!isKept && OfflinePages.isOffline(accounts: accounts)))
-        .accessibilityLabel(isKept ? String(localized: "Remove Download") : String(localized: "Download Playlist"))
         if !isKept, !OfflinePages.isOffline(accounts: accounts) {
             DownloadQualityMenu(tracks: wholeTrackList) { quality in
-                let accountId = accounts.currentAccountId
-                let connection = accounts.currentMusicConnection
-                Task {
-                    await downloads.activate(accountId: accountId, musicConnection: connection)
-                    guard accounts.currentAccountId == accountId else { return }
-                    await downloads.download(playlist: playlist, quality: quality)
-                }
+                act { await downloads.download(playlist: playlist, quality: quality) }
             }
+        }
+        // Also while a song is missing, such as one whose own download was removed: the rest could only be removed in
+        // Settings.
+        if collection != nil {
+            Button("Remove Download", systemImage: "trash") {
+                act { await downloads.remove(playlistId: playlist.id) }
+            }
+        }
+    }
+
+    private func act(_ change: @escaping @MainActor () async -> Void) {
+        let accountId = accounts.currentAccountId
+        let connection = accounts.currentMusicConnection
+        Task {
+            await downloads.activate(accountId: accountId, musicConnection: connection)
+            guard accounts.currentAccountId == accountId else { return }
+            await change()
         }
     }
 

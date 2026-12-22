@@ -182,6 +182,30 @@ struct PlaylistDownloadRefreshTests {
         #expect(saved.first { $0.id == "other" }?.itemIds == [song.id])
     }
 
+    /// Taken off the phone one by one, a song of a followed playlist stays off until it is asked for again.
+    @Test func aSongRemovedAloneIsNotDownloadedAgainByItsPlaylist() async throws {
+        let fixture = try PlaylistDownloadFixture(library: {
+            JellyfinLibrary(connection: $0, transport: CompletePlaylistTransport(songCount: 3))
+        })
+        defer { fixture.cleanUp() }
+        await fixture.engine.activate(accountId: fixture.accountId, connection: fixture.connection)
+        let songs = ["song-0", "song-1"].map(fixture.track)
+        await fixture.engine.enqueue(songs, collection: fixture.collection(songs), quality: .original)
+        await fixture.engine.removeSong(accountId: fixture.accountId, itemId: "song-1")
+
+        await fixture.engine.refreshCollections(
+            accountId: fixture.accountId, connection: fixture.connection, settings: DownloadSettings())
+        var saved = try fixture.database.downloadCollections(accountId: fixture.accountId)
+        #expect(saved.first?.itemIds == ["song-0", "song-2"])
+        #expect(try !fixture.database.downloadRecords(accountId: fixture.accountId).contains { $0.itemId == "song-1" })
+
+        await fixture.engine.enqueue(songs, collection: fixture.collection(songs), quality: .original)
+        await fixture.engine.refreshCollections(
+            accountId: fixture.accountId, connection: fixture.connection, settings: DownloadSettings())
+        saved = try fixture.database.downloadCollections(accountId: fixture.accountId)
+        #expect(saved.first?.itemIds == ["song-0", "song-1", "song-2"])
+    }
+
     /// A server that lost sight of its music for a while answers with an empty playlist; the files stay.
     @Test func aPlaylistThatComesBackEmptyKeepsItsFiles() async throws {
         let fixture = try PlaylistDownloadFixture(library: {

@@ -445,6 +445,11 @@ actor DownloadEngine {
                 }
             }
             try database.saveDownloads(Array(changed.values), collection: collection)
+            let removed = removedSongs(accountId: collection.accountId)
+            let wantedAgain = removed.intersection(tracks.map(\.id))
+            if !wantedAgain.isEmpty {
+                setRemovedSongs(removed.subtracting(wantedAgain), accountId: collection.accountId)
+            }
             records.merge(changed) { _, new in new }
             for track in tracks {
                 self.tracks[Key(accountId: collection.accountId, itemId: track.id)] = track
@@ -496,14 +501,13 @@ actor DownloadEngine {
                 var updated = collection
                 updated.title = playlist.summary.name
                 updated.artworkURL = playlist.summary.artworkURL
-                updated.itemIds = playlist.entries.map(\.song.id)
+                let removed = removedSongs(accountId: accountId)
+                let songs = playlist.entries.map(\.song.track).filter { !removed.contains($0.id) }
+                updated.itemIds = songs.map(\.id)
                 updated.subtitle = Self.playlistSubtitle(songCount: Set(updated.itemIds).count)
                 // Songs added to the playlist since come at the quality it was downloaded at, which one download
                 // can choose apart from the account's setting.
-                await enqueue(
-                    playlist.entries.map(\.song.track), collection: updated,
-                    quality: quality(of: collection) ?? settings.quality
-                )
+                await enqueue(songs, collection: updated, quality: quality(of: collection) ?? settings.quality)
             } catch {
                 // Keep the last downloaded membership when a refresh can't reach the server.
             }
@@ -516,7 +520,8 @@ actor DownloadEngine {
                     guard self.accountId == accountId, !isOffline,
                         self.settings.automaticallyDownloadSavedSongs
                     else { return }
-                    let songs = page.songs.map(\.track)
+                    let removed = removedSongs(accountId: accountId)
+                    let songs = page.songs.map(\.track).filter { !removed.contains($0.id) }
                     if !songs.isEmpty {
                         await enqueue(
                             songs, collection: Self.savedCollection(accountId: accountId, tracks: songs),
@@ -530,6 +535,19 @@ actor DownloadEngine {
             }
         }
         await publish()
+    }
+
+    /// Songs whose download was removed one by one, which following their playlist or the favorites leaves out until
+    /// the listener downloads them again.
+    private func removedSongs(accountId: UUID) -> Set<String> {
+        guard let database, let ids = try? database.setting(Set<String>.self, forKey: removedKey(accountId)) else {
+            return []
+        }
+        return ids
+    }
+
+    private func setRemovedSongs(_ ids: Set<String>, accountId: UUID) {
+        try? database?.setSetting(ids.isEmpty ? nil : ids, forKey: removedKey(accountId))
     }
 
     /// The quality most of a kept collection's songs were queued at, or nil while none of them is.
@@ -574,6 +592,10 @@ actor DownloadEngine {
             for var collection in collections[accountId] ?? [] where collection.itemIds.contains(itemId) {
                 collection.itemIds.removeAll { $0 == itemId }
                 changed.append(collection)
+            }
+            // The next look at a playlist or the favorites it belongs to downloaded it again.
+            if changed.contains(where: { $0.kind == "playlist" || $0.kind == "savedSongs" }) {
+                setRemovedSongs(removedSongs(accountId: accountId).union([itemId]), accountId: accountId)
             }
             try database?.saveDownloadCollections(changed)
             for collection in changed { replaceCollection(collection) }
@@ -645,6 +667,7 @@ actor DownloadEngine {
                 for report in pending { try? database.deletePendingReport(id: report.id) }
             }
             try? database.setSetting(nil as DownloadSettings?, forKey: settingsKey(id))
+            setRemovedSongs([], accountId: id)
         }
     }
 
@@ -1432,4 +1455,5 @@ actor DownloadEngine {
     }
 
     private func settingsKey(_ accountId: UUID) -> String { "downloads.\(accountId.uuidString)" }
+    private func removedKey(_ accountId: UUID) -> String { "downloadsRemoved.\(accountId.uuidString)" }
 }

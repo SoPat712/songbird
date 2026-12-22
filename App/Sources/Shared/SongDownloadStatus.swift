@@ -40,47 +40,39 @@ struct AlbumDownloadMenuItems: View {
     @Environment(AccountManager.self) private var accounts
     @State private var downloads = DownloadManager.shared
 
+    /// The album's downloads, whole or in part.
+    private var collection: DownloadCollection? {
+        guard downloads.accountId == accounts.currentAccountId else { return nil }
+        return downloads.collections.first(where: { $0.kind == .album && $0.itemId == album.id })
+    }
+
     private var isKept: Bool {
-        guard downloads.accountId == accounts.currentAccountId,
-            let collection = downloads.collections.first(where: { $0.kind == .album && $0.itemId == album.id })
-        else { return false }
-        guard let detail else { return true }
+        guard let collection else { return false }
+        // In a list only the album's count can say that some of its songs aren't on the phone, as after downloading one.
+        guard let detail else { return album.songCount.map { collection.itemIds.count >= $0 } ?? true }
         let ids = Set(collection.tracks.map(\.id))
         return !detail.tracks.isEmpty && detail.tracks.allSatisfy { ids.contains($0.id) }
     }
 
+    /// From a list the album's songs have to be asked for, which can't happen offline: the tap did nothing.
+    private var canDownload: Bool { detail != nil || !OfflinePages.isOffline(accounts: accounts) }
+
     var body: some View {
-        Button(
-            isKept ? String(localized: "Remove Download") : String(localized: "Download Album"),
-            systemImage: isKept ? "trash" : "arrow.down.circle"
-        ) {
-            let remove = isKept
-            let accountId = accounts.currentAccountId
-            let connection = accounts.currentMusicConnection
-            Task {
-                await downloads.activate(accountId: accountId, musicConnection: connection)
-                guard accounts.currentAccountId == accountId else { return }
-                if remove {
-                    await downloads.remove(albumId: album.id)
-                } else if let detail {
-                    await downloads.download(album: detail)
-                } else {
-                    await downloads.download(album: album)
+        if !isKept {
+            Button("Download Album", systemImage: "arrow.down.circle") {
+                act {
+                    if let detail {
+                        await downloads.download(album: detail)
+                    } else {
+                        await downloads.download(album: album)
+                    }
                 }
             }
+            .disabled(accounts.currentAccountId == nil || !canDownload)
         }
-        // From a list the album's songs have to be asked for, which can't happen offline: the tap did nothing.
-        .disabled(
-            accounts.currentAccountId == nil || (!isKept && detail == nil && OfflinePages.isOffline(accounts: accounts))
-        )
-        .accessibilityLabel(isKept ? String(localized: "Remove Download") : String(localized: "Download Album"))
-        if !isKept, detail != nil || !OfflinePages.isOffline(accounts: accounts) {
+        if !isKept, canDownload {
             DownloadQualityMenu(tracks: detail?.tracks.map(\.track)) { quality in
-                let accountId = accounts.currentAccountId
-                let connection = accounts.currentMusicConnection
-                Task {
-                    await downloads.activate(accountId: accountId, musicConnection: connection)
-                    guard accounts.currentAccountId == accountId else { return }
+                act {
                     if let detail {
                         await downloads.download(album: detail, quality: quality)
                     } else {
@@ -88,6 +80,23 @@ struct AlbumDownloadMenuItems: View {
                     }
                 }
             }
+        }
+        // Also while a song is missing, such as one whose own download was removed: the rest could only be removed in
+        // Settings.
+        if collection != nil {
+            Button("Remove Download", systemImage: "trash") {
+                act { await downloads.remove(albumId: album.id) }
+            }
+        }
+    }
+
+    private func act(_ change: @escaping @MainActor () async -> Void) {
+        let accountId = accounts.currentAccountId
+        let connection = accounts.currentMusicConnection
+        Task {
+            await downloads.activate(accountId: accountId, musicConnection: connection)
+            guard accounts.currentAccountId == accountId else { return }
+            await change()
         }
     }
 }
