@@ -26,24 +26,28 @@ public struct CarPlayAccountState: Equatable, Sendable {
 /// A Home section on the car screen. Online it's the phone's Home in the same order; offline, the phone's
 /// offline Home.
 public enum CarPlayHomeSection: Equatable, Sendable {
-    case madeForYou, recentlyPlayed, downloadedMixes, downloadedAlbums
+    case madeForYou, recentlyPlayed, recentlyAdded, mostPlayed, downloadedMixes, downloadedAlbums
 }
 
 /// How many rows each Home section has, and whether Home is still loading or failed.
 public struct CarPlayHomeContent: Equatable, Sendable {
     public var mixes: Int
     public var recentlyPlayed: Int
+    public var recentlyAdded: Int
+    public var mostPlayed: Int
     public var downloadedMixes: Int
     public var downloadedAlbums: Int
     public var isLoading: Bool
     public var hasError: Bool
 
     public init(
-        mixes: Int = 0, recentlyPlayed: Int = 0, downloadedMixes: Int = 0, downloadedAlbums: Int = 0,
-        isLoading: Bool = false, hasError: Bool = false
+        mixes: Int = 0, recentlyPlayed: Int = 0, recentlyAdded: Int = 0, mostPlayed: Int = 0,
+        downloadedMixes: Int = 0, downloadedAlbums: Int = 0, isLoading: Bool = false, hasError: Bool = false
     ) {
         self.mixes = mixes
         self.recentlyPlayed = recentlyPlayed
+        self.recentlyAdded = recentlyAdded
+        self.mostPlayed = mostPlayed
         self.downloadedMixes = downloadedMixes
         self.downloadedAlbums = downloadedAlbums
         self.isLoading = isLoading
@@ -88,6 +92,8 @@ public enum CarPlayLayout {
         return [
             content.mixes > 0 ? .madeForYou : nil,
             content.recentlyPlayed > 0 ? .recentlyPlayed : nil,
+            content.recentlyAdded > 0 ? .recentlyAdded : nil,
+            content.mostPlayed > 0 ? .mostPlayed : nil,
         ].compactMap { $0 }
     }
 

@@ -32,6 +32,8 @@ final class CarPlayHomeTab: CarPlayTabContent {
         var mixes: [Mix]
         var recent: [JumpBackInItem]
         var recentSongs: [RecentPlay]?
+        var addedAlbums: [AlbumSummary]
+        var playedAlbums: [AlbumSummary]
     }
 
     private struct Display: Equatable {
@@ -44,6 +46,9 @@ final class CarPlayHomeTab: CarPlayTabContent {
         let revision: UUID
         let collections: [String]
     }
+
+    /// Rows of each album section: both fit in the twelve rows some cars stop at.
+    private static let albumLimit = 6
 
     private let list: CarPlayList
     private weak var context: CarPlayContext?
@@ -93,7 +98,9 @@ final class CarPlayHomeTab: CarPlayTabContent {
                         } : nil,
                     mixes: model.source?.musicCapabilities.mixes == true ? model.feed?.madeForYou ?? [] : [],
                     recent: model.source?.musicCapabilities.jumpBackIn == true ? model.feed?.jumpBackIn ?? [] : [],
-                    recentSongs: model.source?.supportsHistory == true ? model.feed?.recentlyPlayed ?? [] : nil
+                    recentSongs: model.source?.supportsHistory == true ? model.feed?.recentlyPlayed ?? [] : nil,
+                    addedAlbums: Array((model.feed?.albums.recentlyAdded ?? []).prefix(Self.albumLimit)),
+                    playedAlbums: Array((model.feed?.albums.mostPlayed ?? []).prefix(Self.albumLimit))
                 ),
                 isLoading: model.isLoading, hasError: model.hasError
             )
@@ -127,6 +134,7 @@ final class CarPlayHomeTab: CarPlayTabContent {
         let content = CarPlayHomeContent(
             mixes: display.rows.storedMixes?.count ?? display.rows.mixes.count,
             recentlyPlayed: display.rows.recentSongs?.count ?? display.rows.recent.count,
+            recentlyAdded: display.rows.addedAlbums.count, mostPlayed: display.rows.playedAlbums.count,
             isLoading: display.isLoading, hasError: display.hasError
         )
         if let empty = CarPlayLayout.homeEmptyState(content, isOffline: false) {
@@ -136,8 +144,8 @@ final class CarPlayHomeTab: CarPlayTabContent {
         // Loading finishing with the same rows changes nothing on screen.
         guard !list.isShowing(display.rows) else { return }
         let counts = CarPlayPaging.fit(
-            [content.mixes, content.recentlyPlayed], maximumItemCount: context.maximumItemCount,
-            maximumSectionCount: context.maximumSectionCount
+            [content.mixes, content.recentlyPlayed, content.recentlyAdded, content.mostPlayed],
+            maximumItemCount: context.maximumItemCount, maximumSectionCount: context.maximumSectionCount
         )
         let mixes =
             display.rows.storedMixes.map { $0.prefix(counts[0]).map { storedMixRow($0, context: context) } }
@@ -155,6 +163,12 @@ final class CarPlayHomeTab: CarPlayTabContent {
             [
                 CarPlayListSection(header: String(localized: "Made for you").carPlayHeader, rows: mixes),
                 CarPlayListSection(header: String(localized: "Recently played").carPlayHeader, rows: recent),
+                CarPlayListSection(
+                    header: String(localized: "Recently added").carPlayHeader,
+                    rows: display.rows.addedAlbums.prefix(counts[2]).map { context.albumRow($0) }),
+                CarPlayListSection(
+                    header: String(localized: "Most played").carPlayHeader,
+                    rows: display.rows.playedAlbums.prefix(counts[3]).map { context.albumRow($0) }),
             ], version: display.rows, ifEmpty: CarPlayMessage(.nothingPlayed))
     }
 

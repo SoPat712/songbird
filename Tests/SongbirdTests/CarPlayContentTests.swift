@@ -49,6 +49,10 @@ struct CarPlayLayoutTests {
         #expect(CarPlayLayout.homeSections(noMixes, isOffline: false) == [.recentlyPlayed])
         #expect(CarPlayLayout.homeSections(noMixes, isOffline: true) == [.downloadedAlbums])
         #expect(CarPlayLayout.homeEmptyState(full, isOffline: false) == nil)
+        // A server without a listening history still fills Home from its albums.
+        let albums = CarPlayHomeContent(recentlyAdded: 6, mostPlayed: 4)
+        #expect(CarPlayLayout.homeSections(albums, isOffline: false) == [.recentlyAdded, .mostPlayed])
+        #expect(CarPlayLayout.homeEmptyState(albums, isOffline: false) == nil)
     }
 
     @Test func emptyHomeSaysWhy() {
