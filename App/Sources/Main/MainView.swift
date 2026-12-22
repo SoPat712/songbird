@@ -199,6 +199,7 @@ struct MainView: View {
                     isPresented: $showsNowPlaying, otherwiseBlocksPrompt: showsYou || playbackError != nil
                 ) { presented in
                     NowPlayingClosing.hasBegun = !presented
+                    NowPlayingPresence.shared.coversPages = presented
                     if !presented { opensNowPlayingInLyrics = false } else { playbackError = nil }
                 }
             )

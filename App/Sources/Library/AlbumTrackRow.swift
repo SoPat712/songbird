@@ -141,7 +141,8 @@ private struct AlbumPlayingIndicator: View {
     var body: some View {
         let playing = isPlaying
         // Every display frame: three bars cost nothing, and a capped rate read as stutter on ProMotion.
-        FrameTimeline(paused: !playing) { date in
+        FrameTimeline(paused: !playing || NowPlayingPresence.shared.coversPages) { date in
+            let _ = DebugBodyCount.tick("AlbumPlayingIndicator")
             Canvas { canvas, size in
                 let time = date.timeIntervalSinceReferenceDate
                 let restingHeights = [0.7, 1.0, 0.5]

@@ -3059,6 +3059,15 @@ enum NowPlayingClosing {
     static var hasBegun = false
 }
 
+/// Whether the player lies over the pages, for what moves on them by itself. The pages stay alive under it, and only
+/// the small view that reads this is drawn again when it changes.
+@MainActor
+@Observable
+final class NowPlayingPresence {
+    static let shared = NowPlayingPresence()
+    var coversPages = false
+}
+
 enum NowPlayingTransition {
     static let coverID = "nowPlayingCover"
     // Snappy: every duration here is about 20% shorter than before.
