@@ -294,6 +294,7 @@ private final class PlayerSleepTimerState {
 
     private func finish() {
         let player = player
+        player?.notePause(askedBy: "the sleep timer")
         player?.pause()
         cancel()
     }

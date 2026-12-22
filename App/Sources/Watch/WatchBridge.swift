@@ -116,6 +116,7 @@ final class WatchBridge {
         switch command {
         case .togglePlayPause:
             guard player.currentTrack != nil else { return .notFound }
+            player.notePause(askedBy: "the watch")
             player.togglePlayPause()
         case .next:
             guard player.currentTrack != nil else { return .notFound }

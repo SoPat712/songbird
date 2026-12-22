@@ -861,6 +861,13 @@ public final class PlayerController {
         if isPlaying { pause() } else { resume() }
     }
 
+    /// Notes what outside Songbird's own screens asked for a pause, for the log: a song that stopped by itself and
+    /// one paused from the lock screen or a headset look the same afterwards.
+    public func notePause(askedBy source: String) {
+        guard isPlaying else { return }
+        Self.pauseLogger.notice("pause asked by \(source, privacy: .public)")
+    }
+
     /// Resumes playback, opening a restored queue only when requested.
     public func resume() {
         if deferUntilQueueRestored({ $0.resume() }) {
@@ -918,6 +925,7 @@ public final class PlayerController {
             isPlaying = false
             return
         }
+        if isPlaying { Self.pauseLogger.notice("pause at \(self.playbackPosition, format: .fixed(precision: 1)) s") }
         cancelRadio()
         wasPlayingBeforeInterruption = false
         activationTask?.cancel()
@@ -1881,6 +1889,7 @@ public final class PlayerController {
     }
 
     private static let preloadLogger = Logger(subsystem: "me.joshpatra.songbird", category: "engine")
+    private static let pauseLogger = Logger(subsystem: "me.joshpatra.songbird", category: "engine")
     private static let autoplayLogger = Logger(subsystem: "me.joshpatra.songbird", category: "autoplay")
 
     private func refreshNext(force: Bool = false) {
@@ -2687,8 +2696,14 @@ public final class PlayerController {
         remoteCommands = RemoteCommandBinder(
             handlers: RemoteCommandHandlers(
                 play: { [weak self] in self?.resume() },
-                pause: { [weak self] in self?.pause() },
-                toggle: { [weak self] in self?.togglePlayPause() },
+                pause: { [weak self] in
+                    self?.notePause(askedBy: "the lock screen, Control Center or a headset")
+                    self?.pause()
+                },
+                toggle: { [weak self] in
+                    self?.notePause(askedBy: "the lock screen, Control Center or a headset")
+                    self?.togglePlayPause()
+                },
                 next: { [weak self] in self?.next() },
                 previous: { [weak self] in self?.previous() },
                 seek: { [weak self] in self?.seek(to: $0) },
@@ -2733,6 +2748,9 @@ public final class PlayerController {
 
     func handleAudioSession(_ event: AudioSessionEvent) {
         guard remoteTarget == nil else { return }
+        if event != .applicationBecameActive {
+            Self.pauseLogger.notice("audio session: \(String(describing: event), privacy: .public)")
+        }
         switch event {
         case .interruptionBegan:
             let wasPlaying =

@@ -117,6 +117,7 @@ struct TogglePlaybackIntent: AudioPlaybackIntent {
     func perform() async throws -> some IntentResult {
         let player = try await SongbirdIntentRuntime.shared.readyPlayer()
         guard player.currentTrack != nil else { throw PlaybackIntentError.nothingPlaying }
+        player.notePause(askedBy: "a widget or Shortcuts")
         player.togglePlayPause()
         await SongbirdIntentRuntime.shared.publish()
         return .result()
@@ -138,6 +139,7 @@ struct SetPlaybackIntent: AudioPlaybackIntent, SetValueIntent {
             guard player.currentTrack != nil else { throw PlaybackIntentError.nothingPlaying }
             player.resume()
         } else {
+            player.notePause(askedBy: "a widget, Control Center or Shortcuts")
             player.pause()
         }
         await SongbirdIntentRuntime.shared.publish()
@@ -152,6 +154,7 @@ struct PauseSongbirdIntent: AudioPlaybackIntent {
     @MainActor
     func perform() async throws -> some IntentResult {
         let player = try await SongbirdIntentRuntime.shared.readyPlayer()
+        player.notePause(askedBy: "a widget, Control Center or Shortcuts")
         player.pause()
         await SongbirdIntentRuntime.shared.publish()
         return .result()
