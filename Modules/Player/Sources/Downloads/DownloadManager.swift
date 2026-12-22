@@ -363,9 +363,11 @@ public final class DownloadManager {
         await engine.removeSong(accountId: accountId, itemId: track.id)
     }
 
-    /// Removes a collection, retaining files that belong to another downloaded collection.
+    /// Removes a collection, retaining files that belong to another downloaded collection. Removed favorites are no
+    /// longer downloaded by themselves: the next look at them would have brought every one back.
     public func remove(_ collection: DownloadCollection) async {
         guard let accountId else { return }
+        if collection.kind == .savedSongs { await stopDownloadingFavorites() }
         await engine.removeCollection(accountId: accountId, id: collection.itemId, kind: collection.kind.rawValue)
     }
 
@@ -381,10 +383,19 @@ public final class DownloadManager {
         await engine.removeCollection(accountId: accountId, id: playlistId, kind: "playlist")
     }
 
-    /// Removes every download for the current account.
+    /// Removes every download for the current account, and stops downloading its favorites by themselves.
     public func removeAll() async {
         guard let accountId else { return }
+        await stopDownloadingFavorites()
         await engine.removeAll(accountId: accountId)
+    }
+
+    /// Turned off before the files go, so a look at the favorites already under way queues no more of them.
+    private func stopDownloadingFavorites() async {
+        guard settings.automaticallyDownloadSavedSongs else { return }
+        var settings = settings
+        settings.automaticallyDownloadSavedSongs = false
+        await update(settings: settings)
     }
 
     /// The current account's state for a song, or nil when it has not been queued.

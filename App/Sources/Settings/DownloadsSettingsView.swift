@@ -19,8 +19,10 @@ struct DownloadsSettingsView: View {
     private enum LibraryDownload: Equatable {
         case idle
         case listing
-        case asking(songs: [PlayableTrack], bytes: Int64)
+        /// `missing` of the library's songs aren't on this device yet; `bytes` is about what those take.
+        case asking(songs: [PlayableTrack], missing: Int, bytes: Int64)
         case empty
+        case complete
         case failed
     }
 
@@ -46,9 +48,11 @@ struct DownloadsSettingsView: View {
             downloadLibrary: listLibrary,
             retryFailed: { await downloads.retryFailed() },
             remove: { collection in
+                if collection.kind == .savedSongs { showsFavoritesOff() }
                 Task { await downloads.remove(collection) }
             },
             removeAll: {
+                showsFavoritesOff()
                 Task { await downloads.removeAll() }
             }
         )
@@ -126,12 +130,17 @@ struct DownloadsSettingsView: View {
                 title: String(localized: "Nothing to download"),
                 message: String(localized: "Your library has no songs yet.")
             )
+        case .complete:
+            return LibraryQuestion(
+                title: String(localized: "Nothing to download"),
+                message: String(localized: "Your whole library is already on this \(ThisDevice.name).")
+            )
         case .failed:
             return LibraryQuestion(
                 title: String(localized: "Couldn't list your library"),
                 message: String(localized: "The server didn't answer. Try again in a moment.")
             )
-        case .asking(let songs, let bytes):
+        case .asking(let songs, let missing, let bytes):
             let quality = setting(\.quality).wrappedValue
             let size = DownloadsSettingsFormatting.bytes(bytes)
             let free = DownloadsSettingsFormatting.bytes(downloads.storage.freeBytes)
@@ -141,12 +150,12 @@ struct DownloadsSettingsView: View {
                     title: String(localized: "Your library doesn't fit at this quality"),
                     message: String(
                         localized:
-                            "\(Self.songs(songs.count)) need about \(size). This \(ThisDevice.name) has \(free) free. Choose a smaller quality."
+                            "\(Self.songs(missing)) need about \(size). This \(ThisDevice.name) has \(free) free. Choose a smaller quality."
                     )
                 )
             }
             return LibraryQuestion(
-                title: String(localized: "Download \(Self.songs(songs.count))?"),
+                title: String(localized: "Download \(Self.songs(missing))?"),
                 message: String(
                     localized:
                         "About \(size) at \(name). This \(ThisDevice.name) has \(free) free. Songs already downloaded stay as they are."
@@ -160,7 +169,7 @@ struct DownloadsSettingsView: View {
         Binding(
             get: {
                 switch libraryDownload {
-                case .asking, .empty, .failed: true
+                case .asking, .empty, .complete, .failed: true
                 case .idle, .listing: false
                 }
             },
@@ -177,12 +186,26 @@ struct DownloadsSettingsView: View {
         Task {
             do {
                 let songs = try await downloads.librarySongs()
-                let estimate = DownloadSizeEstimate.estimate(for: songs, quality: quality, capabilities: capabilities)
-                libraryDownload = songs.isEmpty ? .empty : .asking(songs: songs, bytes: estimate.bytes)
+                // Songs already here take no more room and aren't fetched again.
+                let missing = songs.filter { !downloads.isDownloaded($0.id) }
+                guard !missing.isEmpty else {
+                    libraryDownload = songs.isEmpty ? .empty : .complete
+                    return
+                }
+                let estimate = DownloadSizeEstimate.estimate(
+                    for: missing, quality: quality, capabilities: capabilities)
+                libraryDownload = .asking(songs: songs, missing: missing.count, bytes: estimate.bytes)
             } catch {
                 libraryDownload = .failed
             }
         }
+    }
+
+    /// The switch for favorites goes off with them (`DownloadManager.remove`); this page's own copy of the settings
+    /// follows, or the next change made here would turn it on again.
+    private func showsFavoritesOff() {
+        guard let accountId = accounts.currentAccountId else { return }
+        drafts[accountId]?.automaticallyDownloadSavedSongs = false
     }
 
     private func setting<Value>(_ keyPath: WritableKeyPath<DownloadSettings, Value>) -> Binding<Value> {
@@ -343,16 +366,26 @@ private struct DownloadsSettingsContent: View {
 
             StorageBarCard(
                 headline: String(
-                    localized: "\(DownloadsSettingsFormatting.bytes(storage.accountBytes)) on this \(ThisDevice.name)"),
+                    localized: "\(DownloadsSettingsFormatting.bytes(storage.totalBytes)) on this \(ThisDevice.name)"),
                 segments: [
                     StorageBarCard.Segment(
                         title: String(localized: "Songbird"), bytes: storage.totalBytes, color: SongbirdColor.accent)
                 ],
                 freeBytes: storage.freeBytes, capacityBytes: storage.capacityBytes
             )
-            .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 18, trailing: 16))
+            .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: otherAccountsBytes > 0 ? 6 : 18, trailing: 16))
             .listRowSeparator(.hidden)
             .listRowBackground(Color.clear)
+
+            if otherAccountsBytes > 0 {
+                Text("\(DownloadsSettingsFormatting.bytes(otherAccountsBytes)) belong to your other accounts.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .listRowInsets(EdgeInsets(top: 0, leading: 32, bottom: 18, trailing: 32))
+                    .listRowSeparator(.hidden)
+                    .listRowBackground(Color.clear)
+            }
 
             if !queue.isEmpty {
                 DownloadsQueueCard(status: queue, retryFailed: retryFailed)
@@ -398,7 +431,9 @@ private struct DownloadsSettingsContent: View {
                                 isFirst: index == 0, isLast: index == collections.count - 1
                             )
                         )
-                        .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                        // A long swipe only shows the button: the songs of a playlist or of the favorites can't be
+                        // fetched again until the server is in reach.
+                        .swipeActions(edge: .trailing, allowsFullSwipe: false) {
                             Button(role: .destructive) {
                                 remove(collection)
                             } label: {
@@ -419,7 +454,12 @@ private struct DownloadsSettingsContent: View {
                     SettingsDestructiveRow(
                         title: String(localized: "Remove All Downloads"),
                         question: String(localized: "Remove all downloads?"),
-                        message: String(localized: "Your library on the server isn't affected."),
+                        message: downloadsSavedSongs
+                            ? String(
+                                localized:
+                                    "Your library on the server isn't affected. New favorites are no longer downloaded by themselves."
+                            )
+                            : String(localized: "Your library on the server isn't affected."),
                         isDisabled: false, action: removeAll
                     )
                 }
@@ -441,6 +481,9 @@ private struct DownloadsSettingsContent: View {
         .hiddenNavigationTitle()
         .tint(SongbirdColor.accent)
     }
+
+    /// What the other accounts' downloads take: the bar and Settings count them, and this list doesn't show them.
+    private var otherAccountsBytes: Int64 { max(0, storage.totalBytes - storage.accountBytes) }
 
     private var preferences: some View {
         VStack(alignment: .leading, spacing: 6) {
