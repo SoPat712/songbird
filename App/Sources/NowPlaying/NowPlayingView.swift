@@ -1017,6 +1017,8 @@ struct NowPlayingView: View {
                     Spacer(minLength: 4)
                     controls
                 }
+                // Clear of the close handle, which sits over this column's top.
+                .padding(.top, 10)
                 .frame(minHeight: landscapeHeight, alignment: .top)
                 .padding(.bottom, 12)
             }
@@ -1132,14 +1134,18 @@ struct NowPlayingView: View {
 
     @ViewBuilder
     private func queuePaneContent(height: CGFloat) -> some View {
+        // Beside the controls in phone landscape: above them, there was no room left for a single song.
+        let sitsBesideControls = isPhoneLandscape && !usesScrollingLandscapeLayout
         let content = NowPlayingRetainedQueue(
             palette: palette, isPresented: queueIsOnScreen,
             presentation: queuePresentation, showsNextCard: usesNextCardLayout
         )
         .equatable()
         .padding(.top, height > 0 ? 14 : 0)
+        .padding(.bottom, usesNextCardLayout ? paneControlsHeight : 0)
         .padding(
-            .bottom, usesNextCardLayout || (isPhoneLandscape && !usesScrollingLandscapeLayout) ? paneControlsHeight : 0)
+            .trailing,
+            sitsBesideControls ? max(0, phoneStageSize.width - landscapeCoverSide(for: phoneStageSize)) : 0)
         if !isPadDevice, !dynamicTypeSize.isAccessibilitySize, !reduceMotion {
             NowPlayingPaneHost(
                 pane: .queue, presentation: usesNextCardLayout ? queuePane : .visible, height: height,

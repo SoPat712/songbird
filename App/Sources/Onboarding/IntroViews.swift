@@ -59,36 +59,38 @@ struct WelcomeView: View {
     }()
 
     private var introduction: some View {
-        VStack(spacing: 0) {
+        // A phone on its side is short: everything down to Get Started has to fit without scrolling.
+        let isShort = isPhoneLandscape && !dynamicTypeSize.isAccessibilitySize
+        return VStack(spacing: 0) {
             if let icon = Self.appIcon {
                 Image(uiImage: icon)
                     .resizable()
                     .interpolation(.high)
-                    .frame(width: 76, height: 76)
-                    .clipShape(.rect(cornerRadius: 17, style: .continuous))
+                    .frame(width: isShort ? 48 : 76, height: isShort ? 48 : 76)
+                    .clipShape(.rect(cornerRadius: isShort ? 11 : 17, style: .continuous))
                     .accessibilityHidden(true)
             }
 
             Text("Songbird")
-                .font(.system(size: titleSize, weight: .heavy))
-                .padding(.top, SongbirdSpacing.l)
+                .font(.system(size: isShort ? titleSize * 0.8 : titleSize, weight: .heavy))
+                .padding(.top, isShort ? SongbirdSpacing.s : SongbirdSpacing.l)
             Text("Your music, from your own server, beautifully played.")
                 .font(.body)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
                 .padding(.top, 6)
 
-            VStack(alignment: .leading, spacing: SongbirdSpacing.m) {
+            VStack(alignment: .leading, spacing: isShort ? SongbirdSpacing.s : SongbirdSpacing.m) {
                 FeatureRow(
                     symbol: "quote.bubble", text: String(localized: "Word-by-word lyrics"))
                 FeatureRow(symbol: "server.rack", text: String(localized: "Streams from your own server"))
                 FeatureRow(symbol: "arrow.down.circle", text: String(localized: "Downloads for when you're offline"))
             }
-            .padding(.top, 22)
+            .padding(.top, isShort ? SongbirdSpacing.m : 22)
 
             if dynamicTypeSize.isAccessibilitySize || isPhoneLandscape {
                 bottomControls
-                    .padding(.top, SongbirdSpacing.xxl)
+                    .padding(.top, isShort ? SongbirdSpacing.m : SongbirdSpacing.xxl)
             }
         }
         .fixedSize(horizontal: false, vertical: true)

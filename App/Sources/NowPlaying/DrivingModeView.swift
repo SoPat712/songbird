@@ -127,6 +127,7 @@ private struct DrivingModeContent: View {
                 ScrollView {
                     landscape
                         .padding(.horizontal, 20)
+                        .padding(.top, 12)
                         .frame(minHeight: geometry.size.height)
                 }
                 .scrollBounceBehavior(.basedOnSize)
