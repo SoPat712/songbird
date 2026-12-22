@@ -28,11 +28,29 @@ public final class ScrobblingManager {
 
     /// Connected service usernames, indexed by the local server account.
     public private(set) var connections: [UUID: [ScrobblingService: String]] = [:]
+    /// Connected services that no longer take the saved sign-in (its token was reset), by account. Finished listens
+    /// wait until the listener connects again.
+    public private(set) var refusedSignIns: [UUID: Set<ScrobblingService>] = [:]
     @ObservationIgnored let delivery = ScrobblingDelivery()
     @ObservationIgnored private var revisions: [UUID: UUID] = [:]
     @ObservationIgnored private var operations: [UUID: [ScrobblingService: UUID]] = [:]
 
-    private init() {}
+    private init() {
+        Task { [delivery] in
+            await delivery.onSignInAnswer { [weak self] service, accountID, isAccepted in
+                await self?.signInAnswered(service, accountID: accountID, isAccepted: isAccepted)
+            }
+        }
+    }
+
+    private func signInAnswered(_ service: ScrobblingService, accountID: UUID, isAccepted: Bool) {
+        guard refusedSignIns[accountID, default: []].contains(service) == isAccepted else { return }
+        if isAccepted {
+            refusedSignIns[accountID]?.remove(service)
+        } else if connections[accountID]?[service] != nil {
+            refusedSignIns[accountID, default: []].insert(service)
+        }
+    }
 
     /// Restores service usernames from the account's Keychain entries.
     public func load(accountID: UUID) async throws {
@@ -48,6 +66,7 @@ public final class ScrobblingManager {
         let username = try await delivery.connectListenBrainz(token: token, accountID: accountID)
         guard operations[accountID]?[.listenBrainz] == operation else { return }
         connections[accountID, default: [:]][.listenBrainz] = username
+        refusedSignIns[accountID]?.remove(.listenBrainz)
     }
 
     /// Removes a service's credentials and pending submissions for this account.
@@ -56,6 +75,7 @@ public final class ScrobblingManager {
         try await delivery.disconnect(service, accountID: accountID)
         guard operations[accountID]?[service] == operation else { return }
         connections[accountID]?[service] = nil
+        refusedSignIns[accountID]?.remove(service)
     }
 
     private func begin(_ service: ScrobblingService, accountID: UUID) -> UUID {
@@ -109,6 +129,7 @@ actor ScrobblingDelivery {
     private var retrySeconds: Double = 30
     private var monitor: NWPathMonitor?
     private var operations: [UUID: [ScrobblingService: UUID]] = [:]
+    private var signInAnswered: (@Sendable (ScrobblingService, UUID, Bool) async -> Void)?
 
     init() {
         queueURL = URL.applicationSupportDirectory
@@ -119,6 +140,11 @@ actor ScrobblingDelivery {
     deinit {
         retryTask?.cancel()
         monitor?.cancel()
+    }
+
+    /// Told whether a service took the account's saved sign-in, each time one says so.
+    func onSignInAnswer(_ answered: @escaping @Sendable (ScrobblingService, UUID, Bool) async -> Void) {
+        signInAnswered = answered
     }
 
     func usernames(accountID: UUID) throws -> [ScrobblingService: String] {
@@ -135,9 +161,14 @@ actor ScrobblingDelivery {
         guard !token.isEmpty else { throw ScrobblingError.invalidToken }
         let username = try await http.validateListenBrainz(token)
         guard operations[accountID]?[.listenBrainz] == operation, !Task.isCancelled else { throw CancellationError() }
+        // Signing in again as the same listener keeps the listens that waited for it; another's are not theirs.
+        let earlier = try? credential(.listenBrainz, accountID: accountID)
+        let id = earlier?.username == username ? earlier?.id : nil
         try save(
-            ScrobblingCredential(id: UUID(), username: username, token: token), service: .listenBrainz,
+            ScrobblingCredential(id: id ?? UUID(), username: username, token: token), service: .listenBrainz,
             accountID: accountID)
+        retrySeconds = 30
+        Task { await retry() }
         return username
     }
 
@@ -180,6 +211,9 @@ actor ScrobblingDelivery {
                 guard let credential = try credential(service, accountID: accountID) else { continue }
                 try await http.submit(listen, service: service, token: credential.token, nowPlaying: true)
                 delivered.insert(service)
+                await signInAnswered?(service, accountID, true)
+            } catch ScrobblingError.invalidToken {
+                await signInAnswered?(service, accountID, false)
             } catch {
                 // Now-playing updates expire; only completed listens are persisted for retry.
             }
@@ -253,6 +287,11 @@ actor ScrobblingDelivery {
                             item.listen, service: item.service, token: credential.token, nowPlaying: false)
                         pending.removeAll { $0.id == item.id }
                         try persistQueue()
+                        await signInAnswered?(item.service, accountID, true)
+                    } catch ScrobblingError.invalidToken {
+                        // Asking again can't help until the listener connects again: the listens wait for that.
+                        failedServices.insert(item.service)
+                        await signInAnswered?(item.service, accountID, false)
                     } catch ScrobblingError.rejected {
                         // Invalid metadata or an expired timestamp cannot succeed on retry.
                         pending.removeAll { $0.id == item.id }

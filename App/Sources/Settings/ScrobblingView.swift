@@ -13,6 +13,7 @@ struct ScrobblingView: View {
     var body: some View {
         ScrobblingContent(
             connections: accounts.currentAccountId.flatMap { scrobbling.connections[$0] } ?? [:],
+            refused: accounts.currentAccountId.flatMap { scrobbling.refusedSignIns[$0] } ?? [],
             isBusy: busy || accounts.currentAccountId == nil,
             connect: connect,
             disconnect: disconnect
@@ -67,6 +68,8 @@ struct ScrobblingView: View {
 
 private struct ScrobblingContent: View {
     let connections: [ScrobblingService: String]
+    /// Connected services that no longer take the saved sign-in.
+    var refused: Set<ScrobblingService> = []
     let isBusy: Bool
     let connect: (ScrobblingService) -> Void
     let disconnect: (ScrobblingService) -> Void
@@ -80,6 +83,16 @@ private struct ScrobblingContent: View {
                 SettingsCard {
                     ForEach(ScrobblingService.allCases) { service in
                         serviceRow(service)
+                        if refused.contains(service) {
+                            SettingsDivider()
+                            Button("Disconnect") { disconnect(service) }
+                                .font(.subheadline)
+                                .frame(maxWidth: .infinity, minHeight: 46, alignment: .leading)
+                                .padding(.horizontal, 14)
+                                .accessibilityLabel("Disconnect from \(service.name)")
+                                .disabled(isBusy)
+                                .transition(.opacity)
+                        }
                     }
                 }
             }
@@ -102,22 +115,33 @@ private struct ScrobblingContent: View {
             VStack(alignment: .leading, spacing: 4) {
                 SettingsRowText(text: service.name)
                 if let username = connections[service] {
-                    Text("Connected as \(username)")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .transition(.opacity)
+                    Text(
+                        refused.contains(service)
+                            ? String(
+                                localized:
+                                    "\(service.name) no longer accepts this sign-in. Connect again to send the songs that are waiting."
+                            )
+                            : String(localized: "Connected as \(username)")
+                    )
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .transition(.opacity)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            Button(connections[service] == nil ? String(localized: "Connect") : String(localized: "Disconnect")) {
-                if connections[service] == nil { connect(service) } else { disconnect(service) }
+            Button(buttonTitle(service)) {
+                if connections[service] == nil || refused.contains(service) {
+                    connect(service)
+                } else {
+                    disconnect(service)
+                }
             }
             .font(.subheadline)
             .contentTransition(.opacity)
             .frame(minWidth: 44, minHeight: 44)
             .accessibilityLabel(
-                connections[service] == nil
+                connections[service] == nil || refused.contains(service)
                     ? String(localized: "Connect to \(service.name)")
                     : String(localized: "Disconnect from \(service.name)")
             )
@@ -128,6 +152,11 @@ private struct ScrobblingContent: View {
         .frame(minHeight: 46)
         // Connecting or disconnecting grows or shrinks the row instead of snapping.
         .animation(reduceMotion ? nil : SongbirdMotion.list, value: connections[service])
+    }
+
+    private func buttonTitle(_ service: ScrobblingService) -> String {
+        if refused.contains(service) { return String(localized: "Connect Again") }
+        return connections[service] == nil ? String(localized: "Connect") : String(localized: "Disconnect")
     }
 }
 
@@ -215,6 +244,15 @@ private struct ListenBrainzConnectionView: View {
     NavigationStack {
         ScrobblingContent(
             connections: [.listenBrainz: "musicfan"], isBusy: false,
+            connect: { _ in }, disconnect: { _ in }
+        )
+    }
+}
+
+#Preview("Sign-in no longer accepted") {
+    NavigationStack {
+        ScrobblingContent(
+            connections: [.listenBrainz: "musicfan"], refused: [.listenBrainz], isBusy: false,
             connect: { _ in }, disconnect: { _ in }
         )
     }
