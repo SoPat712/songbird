@@ -380,7 +380,7 @@ struct LyricsStage: View {
             .scaleEffect(paneStyle?.buttonsScale ?? 1, anchor: .bottomLeading)
         }
         .padding(.horizontal, 16)
-        .padding(.bottom, controlsOverlayHeight + 16)
+        .padding(.bottom, max(controlsOverlayHeight, paneStyle?.bottomInset ?? 0) + 16)
         // The buttons sit on the panel, so they rise and settle with it instead of jumping.
         .animation(reduceMotion ? NowPlayingTransition.fade : NowPlayingTransition.panel, value: controlsOverlayHeight)
         .animation(LyricsFollowTranslationPill.animation(reduceMotion: reduceMotion), value: following.isBrowsing)

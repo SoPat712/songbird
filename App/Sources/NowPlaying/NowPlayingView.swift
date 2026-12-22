@@ -886,7 +886,9 @@ struct NowPlayingView: View {
             .environment(\.lyricsAreOnStage, presentedPane == .lyrics && stageSize != .cover)
             .environment(
                 \.lyricsPaneStyle,
-                LyricsPaneStyle(textScale: geometry.isSideways ? 1.33 : 1.09, buttonsScale: 1 / scale)
+                LyricsPaneStyle(
+                    textScale: geometry.isSideways ? 1.33 : 1.09, buttonsScale: 1 / scale,
+                    bottomInset: stageSize == .full ? geometry.bottomInset / scale : 0)
             )
         }
     }

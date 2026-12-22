@@ -71,6 +71,8 @@ struct LyricsPaneStyle: Equatable, Sendable {
     var textScale: CGFloat
     /// Undoes the pane's scale for the buttons over the lyrics, which keep their size.
     var buttonsScale: CGFloat
+    /// The Home indicator's zone where the pane runs down to the screen's edge, in the lyrics' own layout.
+    var bottomInset: CGFloat = 0
 }
 
 #if DEBUG
@@ -765,7 +767,7 @@ struct LyricsView: View {
                             }
                         }
                         .padding(.horizontal, 16)
-                        .padding(.bottom, controlsOverlayHeight + 16)
+                        .padding(.bottom, max(controlsOverlayHeight, paneStyle?.bottomInset ?? 0) + 16)
                         .animation(LyricsFollowTranslationPill.animation(reduceMotion: reduceMotion), value: isBrowsing)
                         .animation(
                             LyricsFollowTranslationPill.animation(reduceMotion: reduceMotion),

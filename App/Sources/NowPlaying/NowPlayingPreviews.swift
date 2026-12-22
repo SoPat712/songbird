@@ -1069,7 +1069,11 @@ private struct DebugStageScreen: View {
             )
             .environment(\.lyricsAreOnStage, !showsQueue && size != .cover)
             .environment(
-                \.lyricsPaneStyle, LyricsPaneStyle(textScale: isSideways ? 1.33 : 1.09, buttonsScale: 1 / scale)),
+                \.lyricsPaneStyle,
+                LyricsPaneStyle(
+                    textScale: isSideways ? 1.33 : 1.09, buttonsScale: 1 / scale,
+                    bottomInset: size == .full ? geometry.bottomInset / scale : 0)
+            ),
             queue: QueueContent(
                 queue: queue, color: palette.primaryText, background: palette.background,
                 onJump: { queue.jump(to: $0) }, onRemove: { queue.remove([$0]) },
