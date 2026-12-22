@@ -226,7 +226,7 @@ struct QueueNextCard: View {
         .buttonStyle(.plain)
         // In the margin beside the card, as beside the rows under it: inside the card it read as part of the cover,
         // and the room kept for it indented every card without one.
-        .modifier(LovedSongMark(song: song, gutterWidth: 14))
+        .modifier(LovedSongMark(song: song))
         .foregroundStyle(color)
     }
 
@@ -261,7 +261,7 @@ struct QueueNextCard: View {
         ),
         color: .white, onJump: {}, sampleRemaining: 136
     )
-    .padding(.horizontal, 14)
+    .padding(.horizontal, 20)
     .background(ArtworkPalette.nowPlayingFallback.background)
     .preferredColorScheme(.dark)
 }

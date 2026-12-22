@@ -337,7 +337,7 @@ struct QueueCollectionView: UIViewRepresentable {
                     .environment(parent.player)
                     .environment(parent.router)
             }
-            .margins(.horizontal, row.id == .nextCard ? 14 : row.id == .afterThat ? 16 : 20)
+            .margins(.horizontal, 20)
             .margins(.vertical, 0)
             .minSize(width: 0, height: 0)
         }
