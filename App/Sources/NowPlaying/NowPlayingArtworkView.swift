@@ -905,8 +905,9 @@ struct NowPlayingMetadata: View {
             if let album = detail?.albumTitle ?? track.album {
                 // One line (two at accessibility sizes): a long album name wrapped to three lines and pushed the
                 // next row of chips under the controls panel.
+                // The no-break space keeps a second line from starting with the dot.
                 chip(
-                    detail?.year.map { "\(MediaTitleFormatting.album(album)) · \($0)" }
+                    detail?.year.map { "\(MediaTitleFormatting.album(album))\u{00A0}· \($0)" }
                         ?? MediaTitleFormatting.album(album),
                     lineLimit: dynamicTypeSize.isAccessibilitySize ? 2 : 1
                 )

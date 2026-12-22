@@ -341,6 +341,8 @@ public struct QualityBadge: View {
 public struct ExplicitBadge: View {
     @ScaledMetric(relativeTo: .caption2) private var fontSize: CGFloat = 9
     @ScaledMetric(relativeTo: .caption2) private var lineHeight: CGFloat = 13
+    // Grows with the letter: a fixed margin made a tall, thin column of the badge at the largest text sizes.
+    @ScaledMetric(relativeTo: .caption2) private var margin: CGFloat = 3
 
     /// Creates an explicit-content marker.
     public init() {}
@@ -349,9 +351,9 @@ public struct ExplicitBadge: View {
         Text("E")
             .font(.system(size: fontSize, weight: .bold))
             .foregroundStyle(.white)
-            .padding(.horizontal, 3)
+            .padding(.horizontal, margin)
             .frame(minHeight: lineHeight)
-            .background(Color(.systemGray), in: .rect(cornerRadius: 3))
+            .background(Color(.systemGray), in: .rect(cornerRadius: margin))
             .accessibilityLabel("Explicit")
     }
 }
