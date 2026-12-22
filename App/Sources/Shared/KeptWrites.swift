@@ -48,6 +48,7 @@ enum KeptWrites {
         let capabilities = accounts.currentCapabilities
         let library = connection.musicLibrary
         var sentSongs: [String] = []
+        var sentNewFavorite = false
         var sentFollows = false
         let givenUp = await store.send(accountId: accountId) { write in
             do {
@@ -55,6 +56,7 @@ enum KeptWrites {
                 case .song:
                     try await library.setFavorite(write.isOn, itemId: write.itemId, kind: .song)
                     sentSongs.append(write.itemId)
+                    if write.isOn { sentNewFavorite = true }
                 case .album:
                     try await library.setFavorite(write.isOn, itemId: write.itemId, kind: .album)
                 case .artist:
@@ -86,6 +88,8 @@ enum KeptWrites {
         // A heart the server wouldn't take comes off again.
         for write in givenUp where write.kind == .song { itemFacts.setFavorite(!write.isOn, for: write.itemId) }
         if !sentSongs.isEmpty { await itemFacts.refresh(sentSongs, keepsSupplemental: true) }
+        // Where favorites are downloaded by themselves, the look at them on reconnecting may have come before these.
+        if sentNewFavorite, downloads.settings.automaticallyDownloadSavedSongs { await downloads.refresh() }
         if sentFollows || givenUp.contains(where: { $0.kind == .follow }) {
             ArtistFollowStore.shared.keptWereSent(accountID: accountId)
         }
