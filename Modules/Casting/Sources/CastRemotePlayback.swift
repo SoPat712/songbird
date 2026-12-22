@@ -176,7 +176,7 @@ final class CastRemotePlayback: RemotePlaybackTarget {
             } catch {
                 guard self.queue?.revision == queue.revision, !Task.isCancelled, !self.suspended else { return }
                 self.appending = false
-                self.fail()
+                await self.failUnlessEnded(error, revision: queue.revision)
             }
         }
     }
@@ -242,7 +242,10 @@ final class CastRemotePlayback: RemotePlaybackTarget {
                     if stream { self.updateVolume(Float(level)) } else { self.deviceVolume = level }
                 }
             } catch is CancellationError {
-            } catch { self?.fail() }
+            } catch {
+                guard let self else { return }
+                await self.failUnlessEnded(error, revision: self.queue?.revision)
+            }
         }
     }
 
@@ -419,7 +422,8 @@ final class CastRemotePlayback: RemotePlaybackTarget {
             }
             do { try await operation(session) } catch is CancellationError {
             } catch {
-                if !Task.isCancelled, !self.suspended, self.queue?.revision == revision { self.fail() }
+                guard !Task.isCancelled, !self.suspended, self.queue?.revision == revision else { return }
+                await self.failUnlessEnded(error, revision: revision)
             }
         }
     }
@@ -429,6 +433,16 @@ final class CastRemotePlayback: RemotePlaybackTarget {
         guard self.volume != volume else { return }
         self.volume = volume
         onVolumeChange?(volume)
+    }
+
+    /// The last song can end just before a command or an addition for it goes out, and the receiver then has nothing
+    /// to use it on. Its own state, on the way here, says so; the connection is fine.
+    private func failUnlessEnded(_ error: any Error, revision: UUID?) async {
+        if case CastError.invalidState = error {
+            do { try await Task.sleep(for: .milliseconds(250)) } catch { return }
+            guard !suspended, queue?.revision == revision, mediaStatus?.playerState != .idle else { return }
+        }
+        fail()
     }
 
     private func fail() {

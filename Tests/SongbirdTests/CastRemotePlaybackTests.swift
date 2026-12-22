@@ -115,6 +115,40 @@ struct CastRemotePlaybackTests {
         #expect(!completion.isPlaying)
     }
 
+    /// A tap that reaches the receiver just after its last song isn't a lost connection.
+    @Test func aCommandAfterTheLastSongEndedIsNoFailure() async throws {
+        let session = RemoteSessionFixture()
+        let target = makeTarget(session)
+        defer { target.detach() }
+        let observations = RemoteObservations()
+        target.onUpdate = { observations.states.append($0) }
+        target.onFailure = { observations.failures += 1 }
+        let queue = makeQueue(count: 1)
+        target.load(queue)
+        try await waitUntil { await session.snapshot().commands.contains(.play) }
+
+        await session.refuseCommands()
+        target.pause()
+        await session.publish(status(queue, index: 0, position: 59, state: .idle, idleReason: "FINISHED"))
+        try await waitUntil { observations.states.contains(where: \.hasFinished) }
+        try await Task.sleep(for: .milliseconds(400))
+        #expect(observations.failures == 0)
+    }
+
+    @Test func aRefusedCommandWithASongStillThereIsAFailure() async throws {
+        let session = RemoteSessionFixture()
+        let target = makeTarget(session)
+        defer { target.detach() }
+        let observations = RemoteObservations()
+        target.onFailure = { observations.failures += 1 }
+        target.load(makeQueue(count: 1))
+        try await waitUntil { await session.snapshot().commands.contains(.play) }
+
+        await session.refuseCommands()
+        target.pause()
+        try await waitUntil { observations.failures == 1 }
+    }
+
     @Test func receiverErrorReportsFailureOnce() async throws {
         let session = RemoteSessionFixture()
         let target = makeTarget(session)
@@ -347,6 +381,7 @@ private actor RemoteSessionFixture: CastPlaybackSession {
     private let receiverPair = AsyncStream<CastReceiverStatus>.makeStream(bufferingPolicy: .bufferingNewest(10))
     private let supportsStreamVolume: Bool
     private var blockLoad: Bool
+    private var refusesCommands = false
     private var loadGate: CheckedContinuation<Void, any Error>?
     private var loads: [Load] = []
     private var inserts: [[CastQueueItem]] = []
@@ -407,7 +442,11 @@ private actor RemoteSessionFixture: CastPlaybackSession {
 
     func insertQueueItems(_ items: [CastQueueItem]) { inserts.append(items) }
     func play() { commands.append(.play) }
-    func pause() { commands.append(.pause) }
+    func pause() throws {
+        if refusesCommands { throw CastError.invalidState }
+        commands.append(.pause)
+    }
+    func refuseCommands() { refusesCommands = true }
     func seek(to time: TimeInterval, resumeState: CastSeekResumeState?) {
         commands.append(.seek(time, resumeState?.rawValue))
     }
