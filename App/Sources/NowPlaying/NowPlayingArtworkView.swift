@@ -975,7 +975,7 @@ struct NowPlayingMetadata: View {
                 }
             }
             if let plays = detail?.withAllstarrListening(factsStore).song.playCount, plays > 0 {
-                chip(String(localized: "Played \(plays.formatted(.number.grouping(.never)))×"))
+                chip(String(localized: "Played \(plays.formatted())×"))
             }
         }
         .foregroundStyle(color)
