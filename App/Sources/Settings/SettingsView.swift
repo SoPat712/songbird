@@ -113,7 +113,7 @@ struct SettingsView: View {
         .onAppear {
             Task {
                 let usage = await StorageUsage.measure()
-                withAnimation(.smooth) { cacheBytes = usage.cacheBytes }
+                withAnimation(.smooth) { cacheBytes = usage.cacheBytes + usage.keptBytes }
             }
         }
         .onChange(of: downloads.reachability.phase, initial: true) { _, phase in
