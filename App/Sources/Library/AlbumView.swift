@@ -33,8 +33,14 @@ struct AlbumView: View {
         }
 
         let shown = model.shownDetail
-        // On a service's album picked from a library album's source menu, that menu stays.
-        let origin = router.albumOrigins[summary.id].flatMap { $0.accountID == source.accountID ? $0 : nil }
+        // On a service's album picked from a library album's source menu, that menu stays. One opened by itself, as
+        // from search, gets the same menu once the server knows it as one of the library's.
+        let origin =
+            router.albumOrigins[summary.id].flatMap { $0.accountID == source.accountID ? $0 : nil }
+            ?? model.twins.flatMap {
+                AlbumSourceOrigin(
+                    accountID: source.accountID, artist: (model.detail?.summary ?? summary).artist, twins: $0)
+            }
         let library = AlbumSourceOrigin(
             accountID: source.accountID, summary: model.detail?.summary ?? summary, library: model.detail,
             twins: model.twins ?? AllstarrAlbumTwins())
@@ -912,21 +918,21 @@ private final class AlbumModel {
         return twins.wholeAlbum(detail)
     }
 
-    /// Asks allstarr which service album this library album is, once the page is up: the server asks the services
-    /// for up to 2.5 s, which must never hold up the songs.
+    /// Asks allstarr where else this album is, once the page is up: the server asks the services for up to 2.5 s,
+    /// which must never hold up the songs.
     func loadTwins(
         id: String, connection: MusicAccountConnection?, accountID: UUID?, capabilities: AllstarrCapabilities?
     ) async {
-        guard let jellyfin = connection?.jellyfin, cacheItemID == id, !id.hasPrefix("ext-"),
-            Self.supports(.albumTwins, connection: connection, capabilities: capabilities),
+        guard let jellyfin = connection?.jellyfin, cacheItemID == id,
+            Self.supports(
+                id.hasPrefix("ext-") ? .albumVersions : .albumTwins, connection: connection, capabilities: capabilities),
             !OfflinePages.isOffline(accountID: accountID)
         else { return }
         let key = Self.twinsKey(id: id, accountID: accountID)
         let request = generation
         let found: AllstarrAlbumTwins?
         do {
-            found = try await AllstarrService(connection: jellyfin, capabilities: capabilities).albumTwins(
-                libraryAlbumID: id)
+            found = try await AllstarrService(connection: jellyfin, capabilities: capabilities).albumTwins(albumID: id)
         } catch {
             // A slow or failed read keeps what was shown.
             return

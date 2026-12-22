@@ -47,17 +47,22 @@ public struct AllstarrAlbumTwins: Hashable, Sendable {
     public var missingSongs: [LibraryTrack]
     /// Service albums of the same title and artist that nothing proves, or several proven editions on one service.
     public var couldBe: [Twin]
-    /// Every service the album was recognized on, in the listener's search order (`versions`), without the album
-    /// being viewed. Older servers send only `serviceAlbum`, which then stands alone.
+    /// Every service the album was recognized on, in the listener's search order (`versions`), without the
+    /// library's own album. Older servers send only `serviceAlbum`, which then stands alone.
     public var versions: [Twin]
+    /// Set when the album read was a service's: the library album it is. Its page is the whole album, and the
+    /// service's page offers it.
+    public var libraryAlbum: Twin?
 
     public init(
-        serviceAlbum: Twin? = nil, missingSongs: [LibraryTrack] = [], couldBe: [Twin] = [], versions: [Twin] = []
+        serviceAlbum: Twin? = nil, missingSongs: [LibraryTrack] = [], couldBe: [Twin] = [], versions: [Twin] = [],
+        libraryAlbum: Twin? = nil
     ) {
         self.serviceAlbum = serviceAlbum
         self.missingSongs = missingSongs
         self.couldBe = couldBe
         self.versions = versions
+        self.libraryAlbum = libraryAlbum
     }
 
     /// The services the album opens on, one per service: the server's list, or the proven album alone. Services are
@@ -71,14 +76,31 @@ public struct AllstarrAlbumTwins: Hashable, Sendable {
         }
     }
 
-    /// Reads `GET /allstarr/v1/albums/{libraryAlbumId}`; nil when it names no service album.
-    static func decode(_ data: Data, connection: JellyfinConnection) throws -> AllstarrAlbumTwins? {
+    /// Reads `GET /allstarr/v1/albums/{id}`; nil when it names no other source. `serviceAlbumID` is the id a
+    /// service's album was read by, nil for a library album.
+    static func decode(
+        _ data: Data, connection: JellyfinConnection, serviceAlbumID: String? = nil
+    ) throws -> AllstarrAlbumTwins? {
         let decoder = JSONDecoder()
         // Songs carry ISO-8601 lastPlayedAt strings, which the default numeric dates reject.
         decoder.dateDecodingStrategy = .custom { decoder in
             try ServerDateTranscoder().decode(decoder.singleValueContainer().decode(String.self))
         }
         let answer = try decoder.decode(Answer.self, from: data)
+        if let serviceAlbumID {
+            // A service's album has sources to pick from only when it is one of the library's.
+            let versions = answer.versions?.compactMap(\.value) ?? []
+            guard let library = versions.first(where: { $0.libraryId != nil })?.twin(connection: connection) else {
+                return nil
+            }
+            let services = versions.filter { $0.libraryId == nil }.compactMap { version in
+                var twin = version.twin(connection: connection)
+                // The page knows its album by the id it was opened with, which can be another of the album's ids.
+                if version.current { twin?.pageID = serviceAlbumID }
+                return twin
+            }
+            return AllstarrAlbumTwins(versions: services, libraryAlbum: library)
+        }
         let missing =
             answer.missingSongs?.compactMap(\.value).map {
                 LibraryTrack(
@@ -167,18 +189,19 @@ public struct AllstarrAlbumTwins: Hashable, Sendable {
 }
 
 extension AllstarrService {
-    /// The service albums a library album is or could be, or nil where the server doesn't say: an older server, a
-    /// service album, nothing found, or a service too slow to answer. The server asks the services for up to
-    /// 2.5 s, so this belongs after the page is up.
-    public func albumTwins(libraryAlbumID: String) async throws -> AllstarrAlbumTwins? {
-        guard supports(.albumTwins), !libraryAlbumID.hasPrefix("ext-") else { return nil }
-        var request = URLRequest(
-            url: try connection.url(path: ["allstarr", "v1", "albums", libraryAlbumID], query: []))
+    /// The service albums a library album is or could be, or the library album a service's album is. Nil where the
+    /// server doesn't say: an older server, a service's album that isn't in the library, nothing found, or a service
+    /// too slow to answer. The server asks the services for up to 2.5 s, so this belongs after the page is up.
+    public func albumTwins(albumID: String) async throws -> AllstarrAlbumTwins? {
+        let isService = albumID.hasPrefix("ext-")
+        guard supports(isService ? .albumVersions : .albumTwins) else { return nil }
+        var request = URLRequest(url: try connection.url(path: ["allstarr", "v1", "albums", albumID], query: []))
         for (name, value) in connection.headers { request.setValue(value, forHTTPHeaderField: name) }
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         do {
             let data = try await readData(for: request, session: tracksSession)
-            return try AllstarrAlbumTwins.decode(data, connection: connection)
+            return try AllstarrAlbumTwins.decode(
+                data, connection: connection, serviceAlbumID: isService ? albumID : nil)
         } catch AllstarrServiceError.notFound {
             return nil
         }

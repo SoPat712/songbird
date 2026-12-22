@@ -94,6 +94,40 @@ struct AllstarrAlbumTwinsTests {
         #expect(twins.serviceSources.map(\.pageID) == ["ext-tidal-album-5"])
     }
 
+    /// A service's album that is one of the library's lists the library's album apart, and itself among the services
+    /// under the id its page was opened with.
+    @Test func aServiceAlbumNamesTheLibraryAlbumItIs() throws {
+        let body = #"""
+            {"versions":[{"id":"alb_lib","title":"Unbroken","libraryId":"lib-1","songCount":1,
+                          "provider":{"id":"jellyfin","name":"Jellyfin"},"current":false},
+                         {"id":"alb_am","title":"Unbroken","provider":{"id":"applemusic","name":"Apple Music"},
+                          "aliases":["ext-apple-music-album-3"],"songCount":15,"current":true},
+                         {"id":"alb_d","title":"Unbroken","provider":{"id":"deezer","name":"Deezer"},
+                          "aliases":["ext-deezer-album-7"],"songCount":15}]}
+            """#
+        let twins = try #require(
+            try AllstarrAlbumTwins.decode(
+                Data(body.utf8), connection: connection, serviceAlbumID: "ext-spotiflac-apple-music-album-3"))
+        #expect(twins.libraryAlbum?.pageID == "lib-1" && twins.libraryAlbum?.songCount == 1)
+        #expect(
+            twins.serviceSources.map(\.pageID) == ["ext-spotiflac-apple-music-album-3", "ext-deezer-album-7"])
+
+        let origin = try #require(AlbumSourceOrigin(accountID: nil, artist: "Ada Mirren", twins: twins))
+        #expect(origin.summary.id == "lib-1" && origin.summary.artist == "Ada Mirren")
+        #expect(origin.librarySongCount == 1 && origin.wholeSongCount == 15)
+    }
+
+    /// One that isn't in the library has no other sources, whatever else the answer says.
+    @Test func aServiceAlbumOutsideTheLibraryHasNoSources() throws {
+        let body = #"""
+            {"versions":[{"id":"alb_am","title":"25","provider":{"id":"applemusic","name":"Apple Music"},"current":true}],
+             "couldBe":[{"id":"alb_x","title":"25","libraryId":"lib-2"}]}
+            """#
+        #expect(
+            try AllstarrAlbumTwins.decode(Data(body.utf8), connection: connection, serviceAlbumID: "ext-am-album-1")
+                == nil)
+    }
+
     /// A service album, nothing found, or a slow service: none of the three fields, so nothing to show.
     @Test func anAnswerWithoutTwinsIsNil() throws {
         let body = #"{"album":{"id":"alb_lib","title":"Number Two"},"tracks":[]}"#

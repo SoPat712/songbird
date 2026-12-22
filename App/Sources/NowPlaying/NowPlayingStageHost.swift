@@ -226,11 +226,16 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
     private func layOut(_ state: NowPlayingStageState, growingOnly: Bool) {
         let placement = rest(state)
         UIView.performWithoutAnimation {
-            size(coverSurface, [cover, coverControls], CGSize(
-                width: NowPlayingStageGeometry.coverSide, height: NowPlayingStageGeometry.coverSide))
-            size(nameSurface, [name], CGSize(
-                width: max(1, (placement.name.width - NowPlayingStageGeometry.actionsWidth + 4) / placement.nameScale),
-                height: state.geometry.nameHeight))
+            size(
+                coverSurface, [cover, coverControls],
+                CGSize(
+                    width: NowPlayingStageGeometry.coverSide, height: NowPlayingStageGeometry.coverSide))
+            size(
+                nameSurface, [name],
+                CGSize(
+                    width: max(
+                        1, (placement.name.width - NowPlayingStageGeometry.actionsWidth + 4) / placement.nameScale),
+                    height: state.geometry.nameHeight))
             size(buttonsSurface, [buttons], Self.buttonsSize)
             size(lyricsSurface, [lyrics], state.geometry.lyricsLayout)
             var queueSize = queueSize(state)

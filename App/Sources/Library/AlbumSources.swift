@@ -50,4 +50,18 @@ struct AlbumSourceOrigin {
         librarySongCount = library?.tracks.count
         wholeSongCount = library.map { $0.tracks.count + twins.songsMissing(from: $0.tracks).count }
     }
+
+    /// For a service's album opened by itself, as from search: the library album it is, nil when it isn't one.
+    init?(accountID: UUID?, artist: String, twins: AllstarrAlbumTwins) {
+        guard let album = twins.libraryAlbum, let id = album.pageID else { return nil }
+        self.accountID = accountID
+        self.twins = twins
+        summary = AlbumSummary(
+            id: id, title: album.title, artist: artist, year: album.year, artworkURL: album.artworkURL,
+            songCount: album.songCount)
+        librarySongCount = album.songCount
+        // Every service listed has all of the library's songs, so the first that answers is the whole album.
+        let service = twins.serviceSources.first { $0.isAvailable && $0.songCount != nil }?.songCount
+        wholeSongCount = [album.songCount, service].compactMap(\.self).max()
+    }
 }
