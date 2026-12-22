@@ -159,7 +159,8 @@ struct AlbumView: View {
                     if let promised = twin.songCount, service.tracks.count < promised {
                         // The menu named more songs than came, so the answer is short, not the service's album.
                         ExternalAlbumPrefetcher.shared.replace(request)
-                        twinMessage = String(localized: "Not all of \(name)'s songs loaded. Try again in a moment.")
+                        twinMessage = String(
+                            localized: "Only \(service.tracks.count) of \(name)'s \(promised) songs loaded.")
                     } else {
                         let songs = AlbumFormatting.songs(service.tracks.count)
                         twinMessage = String(localized: "\(name) has only \(songs) of this album.")
