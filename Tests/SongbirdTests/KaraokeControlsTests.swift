@@ -70,7 +70,7 @@ struct KaraokeControlsTests {
         #expect(controls.levels == KaraokeSettings(vocals: 0.25, drums: 0.5))
     }
 
-    /// 2026-11-11: the sliders opened over the mic's spinner while the model loaded.
+    /// The sliders once opened over the mic's spinner while the model loaded.
     @Test func whileTheModelLoadsTheMicShowsProgressAndTheSlidersOpenWhenItIsReady() {
         let controls = KaraokeControlsState(modelAvailable: true)
         let loading = KaraokeModelState.loading

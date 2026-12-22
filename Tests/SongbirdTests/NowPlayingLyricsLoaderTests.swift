@@ -318,7 +318,7 @@ struct NowPlayingLyricsLoaderTests {
         #expect(probe.calls.count == 1)
     }
 
-    /// 2026-11-11: in a dead spot the lookup failed once and the lyrics never came back.
+    /// In a dead spot the lookup fails once; the lyrics have to come back.
     @Test func aLostConnectionWaitsAndTriesAgainUntilTheLyricsArrive() async {
         let probe = NowPlayingLyricsProbe()
         let model = NowPlayingLyricsLoader(

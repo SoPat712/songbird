@@ -862,9 +862,8 @@ struct PlaylistCoverHeader: View {
     }
 }
 
-/// Play and Shuffle on every page about one thing: a playlist, a mix, a genre, an album, an artist, a decade
-/// (one pair since 2026-11-30). Equal widths, Play in the accent, 48 points high;
-/// they stack at the accessibility text sizes.
+/// Play and Shuffle on every page about one thing: a playlist, a mix, a genre, an album, an artist, a decade.
+/// Equal widths, Play in the accent, 48 points high; they stack at the accessibility text sizes.
 struct PlaylistPlaybackButtons: View {
     let title: String
     let canPlay: Bool

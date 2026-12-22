@@ -47,8 +47,8 @@ import UIKit
 /// `-SongbirdDebugLayerDraws`: which of SwiftUI's own drawn layers (`RBLayer`: text, shapes, gradients, shadows and
 /// canvases, anything Core Animation can't show by itself) are drawn again, and how long the main thread spent in
 /// each, printed with each hitch step. A drawn layer whose content changes is drawn on the main thread, which then
-/// waits for the GPU to take it: during Up next presses that wait was 68% of the main thread (simulator sample,
-/// 2026-11-19), and a call-stack sample can't say which layers they were.
+/// waits for the GPU to take it: during Up next presses that wait was 68% of the main thread in a
+/// simulator sample, and a call-stack sample can't say which layers they were.
 @MainActor
 enum DebugLayerDraws {
     static let isEnabled = ProcessInfo.processInfo.arguments.contains("-SongbirdDebugLayerDraws")

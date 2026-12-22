@@ -75,8 +75,7 @@ public enum SongbirdSpacing {
     public static let xxl: CGFloat = 24
 
     /// The side margin of a page: content starts and ends this far from the screen's edges on every browse
-    /// screen. Sixteen everywhere since 2026-11-30; Home, For You, artist pages and album shelves
-    /// kept 20 before, so content stepped sideways between tabs.
+    /// screen, so content doesn't step sideways between tabs.
     public static let page: CGFloat = 16
 }
 

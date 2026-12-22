@@ -1,14 +1,13 @@
 import XCTest
 
-/// Real touches on a test iPhone, for what the simulator's touches don't reproduce (2026-11-22: pressing and
-/// holding a song on Search's Songs played it, while the same hold opened the menu in every simulator run).
+/// Real touches on a test iPhone, for what the simulator's touches don't reproduce: pressing and
+/// holding a song on Search's Songs played it, while the same hold opened the menu in every simulator run.
 /// Run only when the owner has handed the phone over AND said no call is on: `scripts/phone-touch-test.sh <test>`. The
 /// app is launched muted (`-SongbirdDebugSilent`), nothing in a menu is ever chosen, and the app is closed
 /// afterwards.
 ///
 /// A call's banner, its audio menu or a FaceTime picture-in-picture window lies over the app where these tests
-/// can't see it (`isHittable` stays true), and a tap meant for Songbird goes into the call: both happened on
-/// 2026-11-22. The check after the first tap stops a run that went astray, but only after that one tap.
+/// can't see it (`isHittable` stays true), and a tap meant for Songbird goes into the call. The check after the first tap stops a run that went astray, but only after that one tap.
 @MainActor
 final class PhoneTouchTests: XCTestCase {
     private func keep(_ name: String) {

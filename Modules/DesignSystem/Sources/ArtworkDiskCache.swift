@@ -56,7 +56,7 @@ actor ArtworkDiskCache {
             configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
             // A grid of covers asks for dozens at once; a server without HTTP/2 serves them over separate
             // connections. Service artwork through allstarr can take a second or two on a first fetch, and with
-            // six connections later covers waited up to 5 s in the app before being sent (speed round 3).
+            // six connections later covers waited up to 5 s in the app before being sent.
             configuration.httpMaximumConnectionsPerHost = 12
             // The delegate lets through a server whose certificate the listener chose to trust (`ServerTrust`).
             self.session = URLSession(

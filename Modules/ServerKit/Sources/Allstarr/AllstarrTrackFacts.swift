@@ -43,8 +43,8 @@ enum AllstarrTrackFacts {
             if let track = named[id] { values[id] = track.facts(id: id, connection: connection) }
         }
         #if DEBUG
-        // `-SongbirdDebugFactsTrace`: how many asked ids an answer named. A library song whose track came back
-        // without its library id (Allstarr, fixed 2026-11-19) was answered and still matched nothing.
+        // `-SongbirdDebugFactsTrace`: how many asked ids an answer named. A library song whose track comes back
+        // without its library id is answered and still matches nothing.
         if ProcessInfo.processInfo.arguments.contains("-SongbirdDebugFactsTrace") {
             print("FACTS asked \(ids.count), tracks \(tracks.count), matched \(values.count)")
         }
@@ -113,7 +113,7 @@ enum AllstarrTrackFacts {
 
 extension AllstarrService {
     /// Whether per-song facts can be read: from a server with the facts-only read (`tracksFacts`); without it songs
-    /// have no facts, as on a plain server. Whole tracks are not used for this: measured 2026-11-17, they cost two to
+    /// have no facts, as on a plain server. Whole tracks are not used for this: they cost two to
     /// five times the facts-only read's server time and seven times the bytes, and this is the call every row of
     /// every list makes.
     nonisolated var readsFactsFromTracks: Bool {

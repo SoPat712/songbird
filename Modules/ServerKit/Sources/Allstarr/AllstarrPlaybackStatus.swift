@@ -27,9 +27,8 @@ extension AllstarrService {
     }
 
     /// The id goes back as the stream's answer carried it: 32 hex characters. The app keeps it hyphenated, which is how
-    /// a problem report sends it (`AllstarrPlaybackRequests.latest`), and sent it that way here too; the server refuses
-    /// that form with a 400, so since 2026-11-17 this read never answered and a streamed song lost its quality label
-    /// once its stream had closed, as before (found 2026-11-19 with Allstarr).
+    /// a problem report sends it (`AllstarrPlaybackRequests.latest`); here the server refuses that form with a 400, and a
+    /// streamed song then loses its quality label once its stream has closed.
     nonisolated static func playbackStatusPath(requestId: String) -> [String] {
         ["allstarr", "v1", "playback", requestId.filter { $0 != "-" }.lowercased()]
     }

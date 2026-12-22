@@ -389,7 +389,7 @@ enum UITestSupport {
             case "follow-probe":
                 // Follows and then unfollows one library artist as the signed-in listener and prints what the server
                 // answered, to check the follow writes. An artist the listener already follows is left alone, and the
-                // tour refuses this route on the owner's own account (OWNER_READ_ONLY_ROUTES).
+                // tour refuses this route on a read-only account (OWNER_READ_ONLY_ROUTES).
                 selectTab(.home)
                 let library = try await routeLibrary(accounts, session: session)
                 while accounts.currentCapabilities == nil, !session.isFinished {

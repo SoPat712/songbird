@@ -90,8 +90,8 @@ public final class AllstarrNowPlayingLoader {
         let jobId = UUID()
         // The playing song goes alone and first. A batch answers when its slowest part is ready, and with the two
         // upcoming songs beside it Now Playing waited for all three songs' lyrics before it had its own: 287–407 ms
-        // for three library songs and 662–796 ms with a streamed one among them (Allstarr, a real library,
-        // 2026-11-19). The upcoming songs are only read ahead, so theirs follows once the first has answered.
+        // for three library songs and 662–796 ms with a streamed one among them, measured on a real
+        // library. The upcoming songs are only read ahead, so theirs follows once the first has answered.
         let playing = Array(requests.prefix(1))
         let later = Array(requests.dropFirst())
         let task = Task { [weak self] in
@@ -394,8 +394,8 @@ private struct BatchTrackIdentity: Decodable {
 
 /// A track as allstarr writes it, shared by every read that returns songs.
 struct BatchTrack: Decodable {
-    /// `libraryId` is the media server's own id, sent when the artist or album is in the library (Allstarr,
-    /// 2026-11-16). The browse pages open by that id; allstarr's reference id (`art_…`, `alb_…`) is refused there.
+    /// `libraryId` is the media server's own id, sent when the artist or album is in the library.
+    /// The browse pages open by that id; allstarr's reference id (`art_…`, `alb_…`) is refused there.
     /// One that is only on a service carries its older id (`ext-<provider>-artist-…`) in `aliases` instead, which
     /// the same pages open, as they do from search. A credit made from a name alone has neither.
     struct Ref: Decodable {

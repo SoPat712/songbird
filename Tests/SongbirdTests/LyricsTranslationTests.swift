@@ -130,7 +130,7 @@ struct LyricsTranslationTests {
         #expect(plan.lines.allSatisfy { $0.sourceLanguage == "es" })
     }
 
-    /// Lyrics sources swap a few Latin letters for identical Cyrillic ones to mark their copies (2026-11-11: an
+    /// Lyrics sources swap a few Latin letters for identical Cyrillic ones to mark their copies (an
     /// English song showed the translate button for "Bulgarian").
     @Test func lookAlikeCyrillicLettersInAnEnglishSongShowNoButton() {
         let english = [
@@ -211,7 +211,7 @@ struct LyricsTranslationTests {
         #expect(plan.lines.map(\.index) == [20])
     }
 
-    /// 2026-11-11: in a song mixing English and Spanish, short and mixed lines were judged alone and skipped.
+    /// In a song mixing English and Spanish, short and mixed lines judged alone would be skipped.
     @Test func mixedSongTranslatesShortAndMixedLinesThroughTheSongsWords() {
         let lines = [
             "I was walking down the empty street tonight",

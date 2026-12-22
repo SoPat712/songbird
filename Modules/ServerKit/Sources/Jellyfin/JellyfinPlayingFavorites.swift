@@ -3,9 +3,8 @@ import Foundation
 /// Favorite changes made to a song while it plays, to be sent again when it stops.
 ///
 /// Jellyfin saves a finished play with the user data it read when the song started, favorite flag included, so a
-/// heart given during a song is gone the moment the song ends. Allstarr found it in Jellyfin's own log on
-/// 2026-11-18 (after a heart given to a song in an album was lost) and reproduced it on a plain
-/// Jellyfin: start, heart, stop, and the song is no favorite. The reporter asks here once its stop report has been
+/// heart given during a song is gone the moment the song ends. It happens on a
+/// plain Jellyfin: start, heart, stop, and the song is no favorite. The reporter asks here once its stop report has been
 /// answered, which is when Jellyfin has saved the play, and sends again what it is given. Through Allstarr the
 /// server does the same; a second identical write changes nothing.
 actor JellyfinPlayingFavorites {

@@ -1228,7 +1228,7 @@ actor DownloadEngine {
 
     static func savedCollection(accountId: UUID, tracks: [PlayableTrack]) -> DownloadCollectionRecord {
         DownloadCollectionRecord(
-            accountId: accountId, id: "saved-songs", kind: "savedSongs", title: "Saved songs",
+            accountId: accountId, id: "saved-songs", kind: "savedSongs", title: String(localized: "Saved Songs"),
             subtitle: tracks.count == 1 ? String(localized: "1 song") : String(localized: "\(tracks.count) songs"),
             itemIds: tracks.map(\.id))
     }

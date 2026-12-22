@@ -46,8 +46,8 @@ struct DatedPlay: Equatable, Sendable, Encodable {
 /// Which of the reports waiting on the phone are plays heard earlier.
 ///
 /// Replayed as they are, a start and its stop reach the server within a second and are dated then: a week of
-/// listening offline landed in the minute of reconnecting, as plays cut short that shape no mix (allstarr,
-/// 2026-11-21). A session that ended more than `liveWindow` ago goes out as one play dated when it began, and so
+/// listening offline landed in the minute of reconnecting, as plays cut short that shape no mix.
+/// A session that ended more than `liveWindow` ago goes out as one play dated when it began, and so
 /// does one whose last word is `deadAfter` old with no stop, as when the app was closed mid-song. Everything else
 /// is the play going on now, held up for a moment, and is reported live as before.
 ///

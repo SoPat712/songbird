@@ -2,8 +2,7 @@ import SwiftUI
 import UIKit
 
 /// The device the app runs on, in the words the listener reads: "this iPhone" on a phone, "this iPad" on a tablet.
-/// The product names are not translated, so they can stand inside a sentence. Settings said "this iPhone" on an
-/// iPad in nine places until 2026-11-30.
+/// The product names are not translated, so they can stand inside a sentence.
 @MainActor
 enum ThisDevice {
     static var isPad: Bool { UIDevice.current.userInterfaceIdiom == .pad }

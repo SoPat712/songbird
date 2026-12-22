@@ -782,8 +782,8 @@ private struct AlbumHeader: View {
             dynamicTypeSize.isAccessibilitySize
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
             : AnyLayout(HStackLayout(spacing: 12))
-        // Play and Shuffle are the pair every page about one thing has, Play in the accent (it took the cover's
-        // color here until 2026-11-30); the album's own star follows them.
+        // Play and Shuffle are the pair every page about one thing has, Play in the accent; the album's own star
+        // follows them.
         return GlassEffectContainer(spacing: 12) {
             layout {
                 PlaylistPlaybackButtons(

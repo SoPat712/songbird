@@ -164,8 +164,8 @@ struct ArtistContent: View {
             .padding(.bottom, 20)
         }
         .ignoresSafeArea(edges: isPhoneLandscape ? [] : .top)
-        // No system haze over the photo, as on playlist pages: it blurred a head at the top of the photo
-        // (seen 2026-11-19). The haze returns once the page has scrolled past the photo.
+        // No system haze over the photo, as on playlist pages: it blurs a head at the top of the photo.
+        // The haze returns once the page has scrolled past the photo.
         .scrollEdgeEffectHidden(photoIsUnderStatusBar && !isPhoneLandscape, for: .top)
         .onScrollGeometryChange(for: Bool.self) { geometry in
             geometry.contentOffset.y + geometry.contentInsets.top < 240
@@ -312,7 +312,7 @@ struct ArtistContent: View {
             !((detail?.topSongs.isEmpty ?? true) && (detail?.albums.isEmpty ?? true))
             && !(onPhone.map { !$0.holds(artist: artist) } ?? false)
         return VStack(spacing: 10) {
-            // The pair every page about one thing has (it was a Play capsule alone, with no Shuffle, until 2026-11-30).
+            // The pair every page about one thing has.
             PlaylistPlaybackButtons(
                 title: MediaTitleFormatting.artist(artist.name), canPlay: canPlay, isPreparing: isPreparingPlayback,
                 play: { _, shuffled in play(shuffled) }

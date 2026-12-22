@@ -413,8 +413,8 @@ public final class ItemFactsStore {
     }
 
     /// Whether a song's details are current. While the event stream is connected it reports every change, and a
-    /// reconnect after a gap reloads, so a song allstarr returned stays loaded for the session (allstarr,
-    /// 2026-11-08); without the stream it's asked for again after ten minutes. A song allstarr didn't return, or
+    /// reconnect after a gap reloads, so a song allstarr returned stays loaded for the session;
+    /// without the stream it's asked for again after ten minutes. A song allstarr didn't return, or
     /// a failed request, is asked for again after ten seconds.
     private func isLoaded(_ id: String) -> Bool {
         guard let entry = loaded[id] else { return false }

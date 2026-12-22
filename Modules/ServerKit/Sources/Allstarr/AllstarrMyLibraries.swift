@@ -2,9 +2,9 @@ import Foundation
 import SongbirdModels
 
 /// The listener's own choice of music libraries, kept by allstarr so that everything it picks (Autoplay, mixes, Made
-/// for You) and every app follow the same one: `libraries` on `GET/PATCH /allstarr/v1/me/preferences`. Until
-/// 2026-11-16, Autoplay played songs from other people's libraries, because the choice lived only on the phone and
-/// covered only the phone's own lists.
+/// for You) and every app follow the same one: `libraries` on `GET/PATCH /allstarr/v1/me/preferences`. Kept
+/// only on the phone, the choice would cover only the phone's own lists, and Autoplay would play songs from other
+/// people's libraries.
 public struct AllstarrMyLibraries: Decodable, Hashable, Sendable {
     /// The chosen libraries' ids; nil stands for every library the listener can open.
     public var selected: [String]?
@@ -58,8 +58,8 @@ public enum MusicLibrarySync: Equatable, Sendable {
     /// time; a change the server hasn't taken yet is sent again; otherwise what the server holds, which another app
     /// may have changed, is taken.
     ///
-    /// "Every library" needs care, since it is also what a server that lost the choice says (a rollback lost two
-    /// minutes of writes on 2026-11-17), and widening the lists silently is the worse mistake. The revision tells
+    /// "Every library" needs care, since it is also what a server that lost the choice says (after a
+    /// rollback, say), and widening the lists silently is the worse mistake. The revision tells
     /// them apart: saved as every library, it is above zero; a server whose revision went backwards has lost
     /// saves, and the phone's choice goes up again. Without a revision, a server holding no choice never clears the
     /// phone's.

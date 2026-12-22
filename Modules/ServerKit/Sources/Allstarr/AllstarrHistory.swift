@@ -7,7 +7,7 @@ public struct AllstarrHistory: Sendable {
     private let client: AllstarrJSONClient
 
     /// Nil unless this is an allstarr connection advertising its history as light rows. Its whole history embeds a
-    /// whole track in every play and took 254 ms for fifty plays (Allstarr, a real library), so the app
+    /// whole track in every play and took 254 ms for fifty plays (measured on a real library), so the app
     /// reads only the rows Allstarr added for this.
     public init?(connection: JellyfinConnection, capabilities: AllstarrCapabilities?, session: URLSession = .api) {
         guard connection.isAllstarr, capabilities?.supports(.historyRows) == true else { return nil }
