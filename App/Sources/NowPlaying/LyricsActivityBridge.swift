@@ -219,7 +219,8 @@ final class LyricsActivityBridge {
         let previous = updates
         let id = activity.id
         updates = Task {
-            await previous?.value
+            // An update that never returns must not keep the lyric on the Lock Screen after it was turned off.
+            if let previous { await Self.wait(for: previous, atMost: 2) }
             await Self.end(id)
         }
     }
