@@ -77,7 +77,7 @@ struct QueueCollectionView: UIViewRepresentable {
                 canClear = item.id == .header(.playingNext) && !queue.playingNext.isEmpty
                 isEnabled = item.entry == nil || item.section != .autoplay || queue.isAutoplayOn
                 controls =
-                    item.id == .afterThat
+                    item.id == .afterThat || item.id == .nextCard
                     ? Controls(
                         isShuffled: queue.isShuffled, repeatMode: queue.repeatMode, isAutoplayOn: queue.isAutoplayOn
                     ) : nil
@@ -145,7 +145,12 @@ struct QueueCollectionView: UIViewRepresentable {
         private var held: QueueCollectionView?
         private var heldTask: Task<Void, Never>?
         private var content: Content?
-        private var rows: [Row] = []
+        private var rows: [Row] = [] {
+            didSet { labelIDs = rows.filter { $0.entry == nil && $0.id != .autoplayLoading }.map(\.id) }
+        }
+        /// The section labels among `rows`. Every frame of a scroll asks where they are, and walking a queue of
+        /// thousands for a handful of them would cost each of those frames.
+        private var labelIDs: [ID] = []
         /// The tops of the section labels, read when a drag begins, and how many of them are above the top edge.
         private var sectionStops: [CGFloat] = []
         private var topStop: Int?
@@ -162,7 +167,11 @@ struct QueueCollectionView: UIViewRepresentable {
         private var dataSource: DataSource?
         private var layout: QueueCollectionLayout?
         private var needsAnchor = true
+        /// The list has been put at its start once.
+        private var hasAnchored = false
         private var isApplying = false
+        /// When the listener last picked a song here: the change that follows shows what comes after it.
+        private var pickedAt: Date?
         /// Every row the queue shows once History has caught up.
         private var targetRows: [Row] = []
         private var pendingHistory: Task<Void, Never>?
@@ -239,6 +248,13 @@ struct QueueCollectionView: UIViewRepresentable {
         /// and once more when the new song's colors arrived, 17 ms of a 165 ms freeze with the lyrics showing.
         /// Shown sooner, it catches up at once, in the switch that shows it.
         func update(_ next: QueueCollectionView) {
+            // Rows changed under a row being dragged would end the drag, or drop it elsewhere: they wait for it.
+            guard !isReordering else {
+                held = next
+                heldTask?.cancel()
+                heldTask = nil
+                return
+            }
             let hides =
                 !QueueListHold.isOff
                 && QueueListHold.holds(isPresented: next.isPresented, hasContent: content != nil)
@@ -269,10 +285,12 @@ struct QueueCollectionView: UIViewRepresentable {
             let nextContent = Content(next)
             let contentChanged = content != nextContent
             let appeared = !previous.isPresented && next.isPresented
-            // Portrait is already anchored while hidden; showing it must not trigger another list layout.
-            guard contentChanged || (appeared && !next.showsNextCard) else { return }
+            // Portrait is already anchored while hidden; showing it must not trigger another list layout, unless the
+            // listener had scrolled away before leaving.
+            let returns = appeared && (!next.showsNextCard || !isAtAnchor)
+            guard contentChanged || returns else { return }
             let animate = next.isPresented && next.animatesList && content != nil && !appeared
-            if appeared && !next.showsNextCard { needsAnchor = true }
+            if returns { needsAnchor = true }
 
             if contentChanged {
                 let previousContent = content
@@ -353,6 +371,7 @@ struct QueueCollectionView: UIViewRepresentable {
             if row.id == .nextCard, let entry = row.entry {
                 QueueNextCard(
                     entry: entry, following: songAfterTheCard, color: parent.color,
+                    waitsForSkip: row.controls?.repeatMode == .one,
                     onJump: { [weak self] in self?.jump(.nextCard) },
                     moveActions: moveActions(for: entry.id),
                     showsSongMenu: parent.accounts != nil && parent.player != nil && parent.router != nil
@@ -413,6 +432,7 @@ struct QueueCollectionView: UIViewRepresentable {
             // The dragged row travels under the finger, so letting go of it reads as a tap on its button.
             guard !isReordering, Date().timeIntervalSince(reorderEndedAt) > 0.5 else { return }
             guard let row = rowsByID[id], row.isEnabled, let entry = row.entry else { return }
+            pickedAt = Date()
             parent.onJump(entry.id)
         }
 
@@ -653,6 +673,13 @@ struct QueueCollectionView: UIViewRepresentable {
             // Room never shrinks before the update, so removing a row can't clamp the offset mid-animation.
             updateBottomInset(estimatedFor: nextRows, growOnly: true)
             defer { updateBottomInset() }
+            let resting = structuralChange ? offset(keeping: intermediate, in: nextRows) : nil
+            layout.restingOffset = resting
+            defer { layout.restingOffset = nil }
+            func settle() {
+                guard let resting, abs(collectionView.contentOffset.y - resting) > 0.5 else { return }
+                collectionView.contentOffset.y = resting
+            }
             layout.setTransition(
                 parent.decision, oldIDs: previousIDs, newIDs: snapshot.itemIdentifiers,
                 animated: animate && !crossfade, reducesMotion: parent.reducesMotion
@@ -663,6 +690,7 @@ struct QueueCollectionView: UIViewRepresentable {
                     options: [.transitionCrossDissolve, .beginFromCurrentState, .allowUserInteraction]
                 ) {
                     dataSource.apply(snapshot, animatingDifferences: false)
+                    settle()
                     collectionView.layoutIfNeeded()
                 }
             } else if animate {
@@ -670,10 +698,12 @@ struct QueueCollectionView: UIViewRepresentable {
                     springDuration: 0.35, bounce: 0, options: [.beginFromCurrentState, .allowUserInteraction]
                 ) {
                     dataSource.apply(snapshot, animatingDifferences: true)
+                    settle()
                 }
             } else {
                 UIView.performWithoutAnimation {
                     dataSource.apply(snapshot, animatingDifferences: false)
+                    settle()
                 }
             }
         }
@@ -814,19 +844,32 @@ struct QueueCollectionView: UIViewRepresentable {
                 if isReordering { collectionView.updateInteractiveMovementTargetPosition(point) }
             case .ended:
                 if isReordering { collectionView.endInteractiveMovement() }
-                isReordering = false
-                reorderEndedAt = Date()
+                reorderEnded()
             default:
                 if isReordering { collectionView.cancelInteractiveMovement() }
-                isReordering = false
-                reorderEndedAt = Date()
+                reorderEnded()
+            }
+        }
+
+        private func reorderEnded() {
+            isReordering = false
+            reorderEndedAt = Date()
+            guard held != nil else { return }
+            // A song that ended meanwhile shows once the drop itself has been taken up (`didReorder`).
+            heldTask?.cancel()
+            heldTask = Task { @MainActor [weak self] in
+                try? await Task.sleep(for: .milliseconds(100))
+                guard !Task.isCancelled, let self, !self.isReordering, let held = self.held else { return }
+                self.held = nil
+                self.heldTask = nil
+                self.update(held)
             }
         }
 
         private func currentSectionStops() -> [CGFloat] {
             var stops: [CGFloat] = []
-            for row in rows where row.entry == nil && row.id != .autoplayLoading {
-                guard let top = frameMinY(of: row.id), stops.last.map({ top - $0 > 1 }) ?? true else { continue }
+            for id in labelIDs {
+                guard let top = frameMinY(of: id), stops.last.map({ top - $0 > 1 }) ?? true else { continue }
                 stops.append(top)
             }
             return stops
@@ -873,6 +916,21 @@ struct QueueCollectionView: UIViewRepresentable {
             )
         }
 
+        /// Where the list is to stand once its upcoming rows have changed: at its start after the listener picked a
+        /// song here, else with the row at its top where it was. Rows that go above the ones on screen moved
+        /// everything up under the finger, and a jump deep into a long queue landed far past it. Nil leaves it.
+        private func offset(keeping oldRows: [Row], in nextRows: [Row]) -> CGFloat? {
+            guard let collectionView, let start = frameMinY(of: upcomingAnchor(in: rows)) else { return nil }
+            if let picked = pickedAt {
+                pickedAt = nil
+                if Date().timeIntervalSince(picked) < 1 { return start }
+            }
+            guard collectionView.contentOffset.y > start + 1 else { return nil }
+            let anchor = visibleAnchor(from: oldRows, to: nextRows, in: collectionView)
+            let end = nextRows.reduce(collectionView.contentInset.bottom) { $0 + height(of: $1) }
+            return min(max(start, anchor.estimatedOffset), max(start, end - collectionView.bounds.height))
+        }
+
         /// The next-song card on screen this instant: its cell, less the room around the card inside it.
         private func nextCardFrameOnScreen() -> CGRect? {
             guard let collectionView, collectionView.window != nil, let path = dataSource?.indexPath(for: .nextCard),
@@ -907,10 +965,24 @@ struct QueueCollectionView: UIViewRepresentable {
         }
 
         private func viewportChanged() {
-            needsAnchor = true
+            // The player's pull resizes the list many times over: one resting at its start stays there, and one the
+            // listener scrolled keeps the row at its top. Every resize threw it back to the start.
+            if !hasAnchored || isAtAnchor { needsAnchor = true }
             guard !isApplying else { return }
             updateBottomInset()
             anchorIfNeeded()
+            guard !needsAnchor, let collectionView, !collectionView.isTracking else { return }
+            let end = collectionView.contentSize.height + collectionView.contentInset.bottom
+            let limit = max(0, end - collectionView.bounds.height)
+            if collectionView.contentOffset.y > limit {
+                collectionView.setContentOffset(CGPoint(x: 0, y: limit), animated: false)
+            }
+        }
+
+        /// Whether the list rests where it opens: at the first song that is coming, below History.
+        private var isAtAnchor: Bool {
+            guard let collectionView, let top = frameMinY(of: upcomingAnchor(in: rows)) else { return true }
+            return abs(top - collectionView.contentOffset.y) <= 1
         }
 
         private func pageAppeared() {
@@ -924,6 +996,7 @@ struct QueueCollectionView: UIViewRepresentable {
                 !rows.isEmpty
             else { return }
             needsAnchor = false
+            hasAnchored = true
             UIView.performWithoutAnimation {
                 collectionView.layoutIfNeeded()
                 updateBottomInset()
@@ -1073,6 +1146,8 @@ private final class QueueFixedHeightCell: UICollectionViewListCell {
 
 private final class QueueCollectionLayout: UICollectionViewCompositionalLayout {
     var animatesTransition = false
+    /// Where the list is to stand after the update being applied, moving with its rows; nil leaves it where it is.
+    var restingOffset: CGFloat?
     private var decision = QueueTransitionDecision.crossfade
     private var appearingPath: IndexPath?
     private var disappearingPath: IndexPath?
@@ -1104,6 +1179,11 @@ private final class QueueCollectionLayout: UICollectionViewCompositionalLayout {
         disappearingPath = decision.rowID.flatMap { oldIDs.firstIndex(of: .entry($0)) }.map {
             IndexPath(item: $0, section: 0)
         }
+    }
+
+    override func targetContentOffset(forProposedContentOffset proposed: CGPoint) -> CGPoint {
+        restingOffset.map { CGPoint(x: proposed.x, y: $0) }
+            ?? super.targetContentOffset(forProposedContentOffset: proposed)
     }
 
     override func initialLayoutAttributesForAppearingItem(
@@ -1174,7 +1254,8 @@ private struct QueueCollectionHeader: View {
                 Text("Clear")
                     .font(.system(size: clearSize, weight: .semibold))
                     .foregroundStyle(color.opacity(0.75))
-                    .frame(minWidth: 44, minHeight: 44)
+                    // Its text ends where the handles below it do.
+                    .frame(minWidth: 44, minHeight: 44, alignment: .trailing)
                     .contentShape(.rect)
             }
             .buttonStyle(.plain)

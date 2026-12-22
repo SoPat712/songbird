@@ -22,6 +22,8 @@ struct QueueNextCard: View {
     /// The song after this one, whose colors are made ready while this card shows, so the change needs no wait.
     var following: PlayableTrack? = nil
     let color: Color
+    /// With Repeat One the playing song starts again by itself, and this one comes only with Skip.
+    var waitsForSkip = false
     let onJump: @MainActor () -> Void
     var moveActions = QueueRowMoveActions()
     var showsSongMenu = false
@@ -231,6 +233,7 @@ struct QueueNextCard: View {
     }
 
     private var countdownLabel: String {
+        if waitsForSkip { return String(localized: "WHEN YOU SKIP") }
         guard let remaining else { return String(localized: "NEXT") }
         let time = Duration.seconds(remaining).formatted(.time(pattern: .minuteSecond(padMinuteToLength: 1)))
         return String(localized: "NEXT · IN \(time)")
@@ -239,6 +242,7 @@ struct QueueNextCard: View {
     private var accessibilityLabel: String {
         let title = MediaTitleFormatting.song(entry.track.title)
         let artist = MediaTitleFormatting.artist(entry.track.artist)
+        if waitsForSkip { return String(localized: "When you skip: \(title), \(artist)") }
         guard let remaining else { return String(localized: "Next: \(title), \(artist)") }
         let duration = Duration.seconds(remaining).formatted(.units(allowed: [.minutes, .seconds], width: .wide))
         return String(localized: "Next: \(title), \(artist), in \(duration)")
