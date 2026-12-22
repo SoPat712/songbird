@@ -120,14 +120,14 @@ private struct BrowseDestination: View {
     let value: AnyHashable
     @Environment(AccountManager.self) private var accounts
 
+    /// A page belongs to its account, whatever address the server answers at or whether it answers at all: compared
+    /// with those too, an open page said "Account changed" when the listener left home or the server went away.
+    private func isCurrent(_ accountID: UUID?) -> Bool { accountID == accounts.currentAccountId }
+
     var body: some View {
         switch value.base {
         case let destination as SearchDetailDestination:
-            if destination.source
-                == LibrarySourceID(
-                    accountID: accounts.currentAccountId, musicConnection: accounts.currentMusicConnection
-                )
-            {
+            if isCurrent(destination.source.accountID) {
                 Group {
                     switch destination.hit {
                     case .album(let album): AlbumView(summary: album)
@@ -155,12 +155,7 @@ private struct BrowseDestination: View {
         #endif
         case let page as ArtistAlbumsPage: ArtistAlbumsView(page: page)
         case let destination as MadeForYouDestination:
-            if destination.source
-                == HomeSourceID(
-                    accountID: accounts.currentAccountId, musicConnection: accounts.currentMusicConnection,
-                    capabilities: accounts.currentCapabilities, musicCapabilities: accounts.currentMusicCapabilities
-                )
-            {
+            if isCurrent(destination.source.accountID) {
                 MadeForYouView(destination: destination)
             } else {
                 ContentUnavailableView(
@@ -168,12 +163,7 @@ private struct BrowseDestination: View {
                     description: Text("Return to Home to see this account's mixes."))
             }
         case let destination as JumpBackInDestination:
-            if destination.source
-                == HomeSourceID(
-                    accountID: accounts.currentAccountId, musicConnection: accounts.currentMusicConnection,
-                    capabilities: accounts.currentCapabilities, musicCapabilities: accounts.currentMusicCapabilities
-                )
-            {
+            if isCurrent(destination.source.accountID) {
                 JumpBackInView(destination: destination)
             } else {
                 ContentUnavailableView(
@@ -181,13 +171,9 @@ private struct BrowseDestination: View {
                     description: Text("Return to Home to see this account's recent listening."))
             }
         case let destination as AllstarrReleasesDestination:
-            if destination.source
-                == HomeSourceID(
-                    accountID: accounts.currentAccountId, musicConnection: accounts.currentMusicConnection,
-                    capabilities: accounts.currentCapabilities, musicCapabilities: accounts.currentMusicCapabilities
-                ),
+            if isCurrent(destination.source.accountID),
                 AllstarrPresentation.supports(
-                    .releases, isAllstarr: accounts.currentConnection?.isAllstarr == true,
+                    .releases, isAllstarr: accounts.currentServerKind == .allstarr,
                     capabilities: accounts.currentCapabilities
                 )
             {
@@ -198,13 +184,9 @@ private struct BrowseDestination: View {
                     description: Text("Return to Home to see this account's releases."))
             }
         case let destination as ListeningDestination:
-            if destination.source
-                == HomeSourceID(
-                    accountID: accounts.currentAccountId, connection: accounts.currentConnection,
-                    capabilities: accounts.currentCapabilities
-                ),
+            if isCurrent(destination.source.accountID),
                 AllstarrPresentation.supports(
-                    destination.page.feature, isAllstarr: accounts.currentConnection?.isAllstarr == true,
+                    destination.page.feature, isAllstarr: accounts.currentServerKind == .allstarr,
                     capabilities: accounts.currentCapabilities
                 )
             {

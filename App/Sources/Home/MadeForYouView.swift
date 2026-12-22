@@ -63,8 +63,8 @@ struct MadeForYouView: View {
 
     /// Loads the mix's songs as Home does, from the saved copy when there is one, and opens its page.
     private func open(_ mix: HomeStoredMix) {
-        let source = destination.source
-        guard mix.isReady, loadingMixID == nil, source == currentSource else { return }
+        let source = currentSource
+        guard mix.isReady, loadingMixID == nil, source.accountID == destination.source.accountID else { return }
         loadingMixID = mix.id
         openTask = Task {
             defer { loadingMixID = nil }
@@ -94,7 +94,7 @@ struct MadeForYouView: View {
                     await SavedMixes.keep(loaded, accountID: source.accountID)
                     result = loaded
                 }
-                guard let result, source == currentSource, !Task.isCancelled else { return }
+                guard let result, source.accountID == accounts.currentAccountId, !Task.isCancelled else { return }
                 router?.show(result)
             } catch {
                 guard !Task.isCancelled, !(error is CancellationError) else { return }

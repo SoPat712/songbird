@@ -14,7 +14,7 @@ struct JumpBackInView: View {
     @Environment(AccountManager.self) private var accounts
     @State private var items: [JumpBackInItem]?
     @State private var hasError = false
-    @State private var isRefreshing = false
+    @State private var loadID = UUID()
     @State private var downloads = DownloadManager.shared
 
     init(destination: JumpBackInDestination) {
@@ -29,8 +29,11 @@ struct JumpBackInView: View {
                 .environment(
                     \.onPhoneIndex, isOffline ? OnPhoneLibrary.shared.index(accountID: accounts.currentAccountId) : nil)
         }
-        .task(id: JumpBackInLoad(source: destination.source, isOffline: isOffline)) { await load() }
-        .refreshesItself { await load() }
+        .task(id: JumpBackInLoad(source: currentSource, isOffline: isOffline)) { await load() }
+        .refreshesItself {
+            if isOffline { await OfflinePages.lookForServer(accounts: accounts, downloads: downloads) }
+            await load()
+        }
     }
 
     private var currentSource: HomeSourceID {
@@ -41,15 +44,16 @@ struct JumpBackInView: View {
     }
 
     private func load() async {
-        let source = destination.source
-        guard !isRefreshing, source == currentSource, !Task.isCancelled else { return }
-        isRefreshing = true
+        let source = currentSource
+        guard source.accountID == destination.source.accountID, !Task.isCancelled else { return }
+        // The load begun last is the one that shows: a new address starts another while the first still asks.
+        let request = UUID()
+        loadID = request
         hasError = false
-        defer { isRefreshing = false }
         if items == nil {
             let cached = await ScreenResponseCache.load(
                 [JumpBackInItem].self, accountID: source.accountID, key: "home.jump")
-            guard source == currentSource, !Task.isCancelled else { return }
+            guard loadID == request, source == currentSource, !Task.isCancelled else { return }
             items = cached
         }
         // Offline the page is what Home handed it or last saved; the server is asked nothing.
@@ -74,12 +78,12 @@ struct JumpBackInView: View {
                 } : nil
             let mixes = (try? await service?.mixes()) ?? []
             let loaded = try await library.homeJumpBackIn(history: plays, mixes: mixes)
-            guard source == currentSource, !Task.isCancelled else { return }
+            guard loadID == request, source == currentSource, !Task.isCancelled else { return }
             items = loaded
             hasError = false
             await ScreenResponseCache.save(loaded, accountID: source.accountID, key: "home.jump")
         } catch {
-            guard source == currentSource, !Task.isCancelled else { return }
+            guard loadID == request, source == currentSource, !Task.isCancelled else { return }
             hasError = items == nil
         }
     }
