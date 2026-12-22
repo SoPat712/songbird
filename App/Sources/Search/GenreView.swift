@@ -37,6 +37,7 @@ struct GenreView: View {
             songs: isCurrent ? model.songs : [],
             isLoading: !isCurrent || model.isLoading,
             hasError: isCurrent && model.hasError,
+            isPart: isCurrent && model.isPart,
             refresh: { await model.load(genre: genre, connection: connection, source: source) },
             play: { index, shuffle in play(startingAt: index, shuffle: shuffle, source: source) }
         )
@@ -46,6 +47,8 @@ struct GenreView: View {
                 return
             }
             openedSource = source
+            // Shown again, the list stays as it was: a genre's songs are a new random choice each time they are read.
+            guard model.source != source || model.songs.isEmpty else { return }
             await model.load(genre: genre, connection: connection, source: source)
         }
         .onChange(of: currentSource) {
@@ -71,6 +74,8 @@ private struct GenreContent: View {
     let songs: [LibraryTrack]
     let isLoading: Bool
     let hasError: Bool
+    /// The genre has more songs than are listed.
+    var isPart = false
     let refresh: @MainActor @Sendable () async -> Void
     /// The row to start from (none picks one when shuffling), and whether to shuffle.
     let play: @MainActor (Int?, Bool) -> Void
@@ -134,6 +139,12 @@ private struct GenreContent: View {
         } else if songs.isEmpty {
             ContentUnavailableView("No songs in this genre", systemImage: "music.note")
                 .revealSlot(0)
+        } else if isPart {
+            Text("Showing \(songs.count) songs from this genre")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 12)
         }
     }
 
@@ -152,13 +163,17 @@ private final class GenreModel {
     private(set) var songs: [LibraryTrack] = []
     private(set) var isLoading = true
     private(set) var hasError = false
+    /// The genre has more songs than the page asks for.
+    private(set) var isPart = false
     private var generation = UUID()
+    private static let limit = 200
 
     func load(genre: MusicGenre, connection: MusicAccountConnection?, source: LibrarySourceID) async {
         let request = UUID()
         generation = request
+        // Pulled to load again, the list stays until the new one is here.
+        if self.source != source { songs = [] }
         self.source = source
-        songs = []
         isLoading = true
         hasError = false
         defer { if generation == request { isLoading = false } }
@@ -167,11 +182,12 @@ private final class GenreModel {
             return
         }
         do {
-            let loaded = try await connection.musicLibrary.genreSongs(named: genre.name, limit: 200)
+            let loaded = try await connection.musicLibrary.genreSongs(named: genre.name, limit: Self.limit)
             guard generation == request, !Task.isCancelled else { return }
             // A song is one row however many times the server lists it.
             var seen: Set<String> = []
             songs = loaded.filter { seen.insert($0.id).inserted }
+            isPart = loaded.count >= Self.limit
         } catch {
             guard generation == request, !Task.isCancelled else { return }
             hasError = true
