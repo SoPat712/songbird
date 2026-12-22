@@ -287,6 +287,36 @@ struct StreamCacheReconnectTests {
         #expect(fixture.offsets == [0])
     }
 
+    /// The sign-in page of a hotel's Wi-Fi came in place of the song: it isn't kept, and the song is asked for again.
+    @Test func aWebPageInPlaceOfTheSongIsAskedPast() async throws {
+        let fixture = try CacheReconnectFixture(
+            replies: [.init(page: ("text/html", "<html>Welcome to our Wi-Fi</html>")), .init()])
+        defer { fixture.close() }
+
+        let bytes = try await readAll(fixture.cache, count: fixture.body.count)
+
+        #expect(bytes == fixture.body)
+        #expect(fixture.offsets == [0, 0])
+    }
+
+    /// A changed password must ask the listener to sign in, not skip one song after another.
+    @Test func aSubsonicErrorInPlaceOfTheSongFailsWithItsReason() async throws {
+        let fixture = try CacheReconnectFixture(
+            replies: [
+                .init(page: ("application/json", #"{"subsonic-response":{"status":"failed","error":{"code":40}}}"#))
+            ])
+        defer { fixture.close() }
+
+        do {
+            _ = try await readAll(fixture.cache, count: fixture.body.count)
+            Issue.record("Expected the server's refusal")
+        } catch {
+            #expect(error as? StreamCache.Failure == .httpStatus(401))
+        }
+
+        #expect(fixture.offsets == [0])
+    }
+
     @Test func nonHTTPResponsesExhaustReconnectsBeforeFailingWaitingReaders() async throws {
         let fixture = try CacheReconnectFixture(replies: [.init(isHTTPResponse: false)])
         defer { fixture.close() }
@@ -515,6 +545,8 @@ private struct CacheReconnectReply: Sendable {
     var corruptPrefix = 0
     var statusCode: Int? = nil
     var isHTTPResponse = true
+    /// Sent whole, with this type and status 200, in place of the song.
+    var page: (type: String, text: String)? = nil
 }
 
 // `registry` guards scripts and request records; `loadingLock` guards each request's callbacks.
@@ -639,6 +671,19 @@ private final class CacheReconnectServer: URLProtocol, @unchecked Sendable {
     private func sendResponse() {
         guard !stopped, !finished, !sentHeaders, let url = request.url, let client else { return }
         sentHeaders = true
+        if let page = reply.page,
+            let response = HTTPURLResponse(
+                url: url, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: ["Content-Type": page.type])
+        {
+            client.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+            guard !stopped else { return }
+            client.urlProtocol(self, didLoad: Data(page.text.utf8))
+            guard !stopped else { return }
+            finished = true
+            removeActive(cancelled: false)
+            client.urlProtocolDidFinishLoading(self)
+            return
+        }
         let start = reply.ignoresRange ? 0 : offset
         var headers: [String: String] = [:]
         if reply.declaresLength { headers["Content-Length"] = String(body.count - start) }

@@ -317,6 +317,33 @@ struct ProgressiveReconnectTests {
         #expect(ReconnectResponse.requests(path).count == 2)
     }
 
+    @Test func aSubsonicErrorInPlaceOfTheStreamFailsWithItsReason() {
+        let path = "/rest/\(UUID().uuidString)/stream"
+        let message = #"<subsonic-response status="failed"><error code="40" message="Wrong"/></subsonic-response>"#
+        let url = ReconnectResponse.register(
+            [.init(data: Data(message.utf8), end: .eof, contentType: "application/xml")], path: path)
+
+        #expect(throws: ProgressiveDecoder.Failure.httpStatus(401)) { try open(url) }
+        #expect(ReconnectResponse.requests(path).count == 1)
+    }
+
+    @Test func aWebPageInPlaceOfTheStreamIsAskedPast() throws {
+        let audio = try ProgressiveDecoderTests.fixture()
+        let path = "/rest/\(UUID().uuidString)/stream"
+        let url = ReconnectResponse.register(
+            [
+                .init(data: Data("<html>Welcome to our Wi-Fi</html>".utf8), end: .eof, contentType: "text/html"),
+                .init(data: audio, end: .eof),
+            ], path: path)
+
+        let decoder = try open(url)
+        var frames = 0
+        while let buffer = try decoder.read() { frames += Int(buffer.frameLength) }
+
+        #expect(frames == ProgressiveDecoderTests.frameCount)
+        #expect(ReconnectResponse.requests(path).count == 2)
+    }
+
     @Test func anEOFWithinTwoSecondsOfTheExpectedDurationFinishesNormally() throws {
         let audio = try ProgressiveDecoderTests.fixture()
         let path = "/Audio/ext-\(UUID().uuidString)/stream.mp3"
@@ -451,6 +478,7 @@ private final class ReconnectResponse: URLProtocol, @unchecked Sendable {
         var replayData: Data? = nil
         var statusCode = 200
         var isHTTPResponse = true
+        var contentType = "audio/mpeg"
     }
 
     private struct Script: Sendable {
@@ -538,7 +566,9 @@ private final class ReconnectResponse: URLProtocol, @unchecked Sendable {
         } else {
             if step.end == .replay { heldData = step.replayData ?? step.data }
             if step.end == .systemReset { heldReset = true }
-            send(step.data, ending: step.end, statusCode: step.statusCode, isHTTPResponse: step.isHTTPResponse)
+            send(
+                step.data, ending: step.end, statusCode: step.statusCode, isHTTPResponse: step.isHTTPResponse,
+                contentType: step.contentType)
         }
     }
 
@@ -568,16 +598,16 @@ private final class ReconnectResponse: URLProtocol, @unchecked Sendable {
         send(data, ending: .eof)
     }
 
-    private func send(_ data: Data, ending: End, statusCode: Int = 200, isHTTPResponse: Bool = true) {
+    private func send(
+        _ data: Data, ending: End, statusCode: Int = 200, isHTTPResponse: Bool = true,
+        contentType: String = "audio/mpeg"
+    ) {
         guard !stopped, let url = request.url, let client else { return }
-        let response: URLResponse
-        if isHTTPResponse {
-            response = HTTPURLResponse(
-                url: url, statusCode: statusCode, httpVersion: "HTTP/1.1", headerFields: ["Content-Type": "audio/mpeg"])!
-        } else {
-            response = URLResponse(
-                url: url, mimeType: "audio/mpeg", expectedContentLength: data.count, textEncodingName: nil)
-        }
+        let plain = URLResponse(
+            url: url, mimeType: "audio/mpeg", expectedContentLength: data.count, textEncodingName: nil)
+        let http = HTTPURLResponse(
+            url: url, statusCode: statusCode, httpVersion: "HTTP/1.1", headerFields: ["Content-Type": contentType])
+        let response = isHTTPResponse ? http ?? plain : plain
         client.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
         var offset = 0
         while !stopped, offset < data.count {

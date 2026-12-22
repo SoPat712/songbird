@@ -346,6 +346,8 @@ public final class StreamCache: NSObject, @unchecked Sendable, StreamNetworkChan
     private var available = ByteRanges()
     private var contentLength: Int64?
     private var receivedResponse = false
+    /// The words of an answer that is a message in place of the song, until it's over and says why.
+    private var message: Data?
     private var responseLength: Int64?
     private var failure: Failure?
     private var task: URLSessionDataTask?
@@ -1082,12 +1084,24 @@ extension StreamCache: StreamSessionClient {
             return
         }
         StreamDiagnostics.recordPlaybackRequest(http)
+        message = nil
         do {
             guard let url = response.url else { throw URLError(.badURL) }
             try validateURL(url)
         } catch {
             failDownload(.network("reset"), reason: "reset")
             completionHandler(.cancel)
+            return
+        }
+        if StreamResponse.isWebPage(http) {
+            record(event: "status", reason: "page")
+            reconnect(reason: "reset")
+            completionHandler(.cancel)
+            return
+        }
+        if StreamResponse.isMessage(http) {
+            message = Data()
+            completionHandler(.allow)
             return
         }
         if let expected = headLength, (200...299).contains(http.statusCode) {
@@ -1135,16 +1149,7 @@ extension StreamCache: StreamSessionClient {
                 completionHandler(.cancel)
                 return
             }
-            let retryable = http.statusCode == 408 || http.statusCode == 429 || (500...599).contains(http.statusCode)
-            if retryable {
-                if http.statusCode != 408 {
-                    serverErrors += 1
-                    answeredWithServerError = true
-                }
-                reconnect(reason: "reset")
-            } else {
-                failDownload(.httpStatus(http.statusCode), reason: "reset")
-            }
+            refused(status: http.statusCode)
             completionHandler(.cancel)
             return
         }
@@ -1154,6 +1159,19 @@ extension StreamCache: StreamSessionClient {
         }
         condition.broadcast()
         completionHandler(.allow)
+    }
+
+    // Call with `condition` locked.
+    private func refused(status: Int) {
+        guard status == 408 || status == 429 || (500...599).contains(status) else {
+            failDownload(.httpStatus(status), reason: "reset")
+            return
+        }
+        if status != 408 {
+            serverErrors += 1
+            answeredWithServerError = true
+        }
+        reconnect(reason: "reset")
     }
 
     func taskReceived(_ dataTask: URLSessionDataTask, data: Data) {
@@ -1166,6 +1184,10 @@ extension StreamCache: StreamSessionClient {
         condition.lock()
         defer { condition.unlock() }
         guard dataTask === task, failure == nil else { return }
+        if message != nil {
+            StreamResponse.append(data, to: &message)
+            return
+        }
         receivedByteCount += Int64(data.count)
         lastActivityAt = clock.now()
         scheduleWatchdog()
@@ -1223,6 +1245,11 @@ extension StreamCache: StreamSessionClient {
         }
         if error != nil {
             reconnect(reason: "reset")
+        } else if let message {
+            let status = StreamResponse.status(ofMessage: message)
+            record(event: "status", reason: "message-\(status)")
+            self.message = nil
+            refused(status: status)
         } else if receivedByteCount == 0 || bytesToDiscard > 0
             || (runningEnd ?? contentLength).map({ writeOffset < $0 }) == true
         {
@@ -1243,5 +1270,39 @@ enum StreamResponse {
     /// rather than held on "Waiting for server". Every other 503, a plain server's restart included, still waits.
     static func saysUnplayable(_ response: HTTPURLResponse) -> Bool {
         response.value(forHTTPHeaderField: "X-Allstarr-Playback")?.lowercased() == "unplayable"
+    }
+
+    /// A web page where the song should be: the sign-in page of a hotel's Wi-Fi, or a proxy's own error page. The
+    /// server hasn't been reached, so it counts as a lost connection.
+    static func isWebPage(_ response: HTTPURLResponse) -> Bool {
+        isSuccess(response) && ["text/html", "application/xhtml+xml"].contains(response.mimeType?.lowercased())
+    }
+
+    /// Subsonic servers answer 200 to a song they won't send, with the reason in the body.
+    static func isMessage(_ response: HTTPURLResponse) -> Bool {
+        isSuccess(response)
+            && ["application/json", "application/xml", "text/xml"].contains(response.mimeType?.lowercased())
+    }
+
+    /// Keeps the start of a message, where its reason is.
+    static func append(_ data: Data, to message: inout Data?) {
+        guard let count = message?.count, count < 16_384 else { return }
+        message?.append(data.prefix(16_384 - count))
+    }
+
+    /// The HTTP status that says what a Subsonic error message does.
+    static func status(ofMessage message: Data) -> Int {
+        let text = String(bytes: message, encoding: .utf8) ?? ""
+        // XML has code="40", JSON "code":40.
+        switch text.firstMatch(of: /\bcode"?\s*[:=]\s*"?(\d+)/).flatMap({ Int($0.1) }) {
+        case 40, 41, 42, 43, 44: return 401
+        case 50, 60: return 403
+        case 70: return 404
+        default: return 500
+        }
+    }
+
+    private static func isSuccess(_ response: HTTPURLResponse) -> Bool {
+        (200...299).contains(response.statusCode)
     }
 }

@@ -203,6 +203,8 @@ final class ProgressiveStream: NSObject, @unchecked Sendable, StreamNetworkChang
     /// The last error status the server answered a request with. A song that never started then failed on the
     /// server's side, not on a slow line, and says so (`startupFailure`).
     private var serverErrorStatus: Int?
+    /// The words of an answer that is a message in place of the song, until it's over and says why.
+    private var message: Data?
     private var fullFileLength: Int64?
     private var ignoresStartTime = false
     private var parser: AudioFileStreamID?
@@ -1741,6 +1743,18 @@ extension ProgressiveStream: URLSessionDataDelegate {
             return
         }
         StreamDiagnostics.recordPlaybackRequest(http)
+        message = nil
+        if StreamResponse.isWebPage(http) {
+            log(event: "status", reason: "page")
+            endResponse(error: .network("The stream response is a web page"), reason: "reset")
+            completionHandler(.cancel)
+            return
+        }
+        if StreamResponse.isMessage(http) {
+            message = Data()
+            completionHandler(.allow)
+            return
+        }
         if responseBytes > 0 {
             // A transparent GET retry starts this transcode over within the same task.
             log(event: "replay", reason: "reset")
@@ -1756,12 +1770,7 @@ extension ProgressiveStream: URLSessionDataDelegate {
                 completionHandler(.cancel)
                 return
             }
-            serverErrorStatus = http.statusCode
-            if http.statusCode == 408 || http.statusCode == 429 || (500...599).contains(http.statusCode) {
-                endResponse(error: .httpStatus(http.statusCode), reason: "reset")
-            } else {
-                fail(.httpStatus(http.statusCode))
-            }
+            refused(status: http.statusCode)
             completionHandler(.cancel)
             return
         }
@@ -1803,6 +1812,10 @@ extension ProgressiveStream: URLSessionDataDelegate {
         condition.lock()
         defer { condition.unlock() }
         guard dataTask === task, failure == nil else { return }
+        if message != nil {
+            StreamResponse.append(data, to: &message)
+            return
+        }
         report = receive(responseBytes: data)
     }
 
@@ -1817,7 +1830,24 @@ extension ProgressiveStream: URLSessionDataDelegate {
             endResponse(error: .network(error.localizedDescription), reason: "reset")
             return
         }
+        if let message {
+            let status = StreamResponse.status(ofMessage: message)
+            log(event: "status", reason: "message-\(status)")
+            self.message = nil
+            refused(status: status)
+            return
+        }
         report = completeResponse()
+    }
+
+    // Call with `condition` locked.
+    private func refused(status: Int) {
+        serverErrorStatus = status
+        if status == 408 || status == 429 || (500...599).contains(status) {
+            endResponse(error: .httpStatus(status), reason: "reset")
+        } else {
+            fail(.httpStatus(status))
+        }
     }
 
     /// Bytes from the adopted download, in order.
