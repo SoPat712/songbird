@@ -162,6 +162,7 @@ private final class AppSession {
     private let widgetWriter: WidgetSnapshotWriter
     private let watch: WatchBridge
     private let lyricsActivity: LyricsActivityBridge
+    private let songWait: BackgroundSongWait
     /// Runs whatever is on screen: the phone, CarPlay alone, or nothing.
     private let reconnector: ServerReconnector
     private let serverWaitDetails: ServerWaitDetails
@@ -206,6 +207,7 @@ private final class AppSession {
         SongbirdIntentRuntime.shared.configure(accounts: accounts, player: player, pins: pins, writer: writer)
         watch = WatchBridge(accounts: accounts, player: player, pins: pins)
         lyricsActivity = LyricsActivityBridge(player: player)
+        songWait = BackgroundSongWait(player: player)
         reconnector = ServerReconnector(player: player, accounts: accounts)
         serverWaitDetails = ServerWaitDetails(player: player, accounts: accounts)
         reconnector.start()
