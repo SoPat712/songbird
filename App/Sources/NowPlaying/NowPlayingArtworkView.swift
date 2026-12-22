@@ -833,6 +833,8 @@ private struct NowPlayingLinkHitArea: Shape {
 /// Shared press feedback for the bare Now Playing actions and mode buttons.
 struct NowPlayingGlyphButtonStyle: ButtonStyle {
     var isSelected = false
+    /// How far past the button's own edges a touch still counts.
+    var touchOutset: CGFloat = 0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.isEnabled) private var isEnabled
 
@@ -842,7 +844,7 @@ struct NowPlayingGlyphButtonStyle: ButtonStyle {
             .frame(width: 44, height: 44)
             .scaleEffect(configuration.isPressed ? 0.9 : 1)
             .background(.white.opacity(isSelected || configuration.isPressed ? 0.2 : 0), in: .circle)
-            .contentShape(.rect)
+            .contentShape(Rectangle().inset(by: -touchOutset))
             .opacity(isEnabled ? 1 : 0.4)
             .animation(
                 configuration.isPressed

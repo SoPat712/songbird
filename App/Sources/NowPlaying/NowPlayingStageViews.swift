@@ -128,7 +128,8 @@ struct NowPlayingStageControls: View, Equatable {
                 .frame(width: 44, height: 44)
                 .accessibilityHidden(true)
         }
-        .buttonStyle(NowPlayingGlyphButtonStyle(isSelected: selected))
+        // The cover's buttons shrink with it: on a small phone 44 points are drawn as 36.
+        .buttonStyle(NowPlayingGlyphButtonStyle(isSelected: selected, touchOutset: 8))
         .accessibilityLabel(label)
         .accessibilityAddTraits(selected ? .isSelected : [])
     }

@@ -1,6 +1,11 @@
 import CoreGraphics
 import Testing
 
+extension NowPlayingStageGeometry {
+    /// As narrow as a small phone with Display Zoom, where every piece gets a little less room.
+    fileprivate var isNarrow: Bool { min(size.width, size.height) <= 320 }
+}
+
 struct NowPlayingStageGeometryTests {
     /// Stages as the phones give them: from the top safe area to the bottom of the screen, inside the side safe areas.
     static let stages = [
@@ -14,6 +19,18 @@ struct NowPlayingStageGeometryTests {
             size: CGSize(width: 750, height: 402), bottomInset: 21, isSideways: true, nameHeight: 53),
         NowPlayingStageGeometry(
             size: CGSize(width: 667, height: 375), bottomInset: 0, isSideways: true, nameHeight: 53),
+        // The smallest phone with Display Zoom.
+        NowPlayingStageGeometry(
+            size: CGSize(width: 320, height: 548), bottomInset: 0, isSideways: false, nameHeight: 53),
+        NowPlayingStageGeometry(
+            size: CGSize(width: 568, height: 320), bottomInset: 0, isSideways: true, nameHeight: 53),
+        // iPad windows too narrow for the columns.
+        NowPlayingStageGeometry(
+            size: CGSize(width: 320, height: 1_000), bottomInset: 20, isSideways: false, nameHeight: 53),
+        NowPlayingStageGeometry(
+            size: CGSize(width: 507, height: 1_000), bottomInset: 20, isSideways: false, nameHeight: 53),
+        NowPlayingStageGeometry(
+            size: CGSize(width: 678, height: 1_000), bottomInset: 20, isSideways: false, nameHeight: 53),
     ]
 
     @Test(arguments: stages)
@@ -25,7 +42,7 @@ struct NowPlayingStageGeometryTests {
             #expect(placement.cover.width == placement.cover.height)
             #expect(bounds.contains(placement.name), "\(size)")
             #expect(!placement.cover.intersects(placement.name), "\(size)")
-            #expect(placement.name.width > NowPlayingStageGeometry.actionsWidth + 120)
+            #expect(placement.name.width > NowPlayingStageGeometry.actionsWidth + (stage.isNarrow ? 100 : 120))
             guard size != .cover else { continue }
             #expect(bounds.contains(placement.pane), "\(size)")
             #expect(!placement.pane.intersects(placement.cover), "\(size)")
@@ -36,8 +53,8 @@ struct NowPlayingStageGeometryTests {
     @Test(arguments: stages)
     func theHalfPaneKeepsRoomToRead(stage: NowPlayingStageGeometry) {
         let half = stage.placement(.half)
-        #expect(half.pane.height >= 190)
-        #expect(half.cover.width >= 280)
+        #expect(half.pane.height >= (stage.isNarrow ? 180 : 190))
+        #expect(half.cover.width >= (stage.isNarrow ? 250 : 280))
         // The scaled lyrics fit the pane's width, and what lies below it is counted as hidden.
         let shownWidth = (stage.lyricsLayout.width - 46) * half.lyricsScale
         #expect(shownWidth <= half.pane.width + 0.5)
