@@ -137,6 +137,7 @@ struct NowPlayingStageControls: View, Equatable {
 /// The controls where they sit on the cover: white over the picture's darkened lower part, whatever its colors.
 struct NowPlayingStageCoverControls: View {
     let controls: NowPlayingStageControls
+    let look: NowPlayingStageLook
     let onTap: @MainActor () -> Void
 
     var body: some View {
@@ -148,6 +149,20 @@ struct NowPlayingStageCoverControls: View {
             .contentShape(.rect)
             .onTapGesture { onTap() }
             .environment(\.colorScheme, .dark)
+            .modifier(NowPlayingStageCoverFace(look: look, front: true))
+    }
+}
+
+/// One side of the cover as it turns over. The picture and the buttons on it are hosted apart, so both turn alike.
+private struct NowPlayingStageCoverFace: ViewModifier {
+    let look: NowPlayingStageLook
+    let front: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func body(content: Content) -> some View {
+        // A shallow turn: a deeper one swings the near edge over the name below.
+        content.modifier(
+            SongArtworkFace(angle: look.turn, front: front, crossfade: reduceMotion, perspective: 0.28))
     }
 }
 
@@ -196,7 +211,6 @@ struct NowPlayingStageCover: View {
     let look: NowPlayingStageLook
     let onTap: @MainActor () -> Void
     let onTurn: @MainActor () -> Void
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         let _ = DebugBodyCount.tick("NowPlayingStageCover")
@@ -207,7 +221,7 @@ struct NowPlayingStageCover: View {
                 followsSwipe: !showsNotes,
                 scrim: NowPlayingCoverScrim(color: palette.background.mix(with: .black, by: 0.72), opacity: look.scrim)
             )
-            .modifier(SongArtworkFace(angle: look.turn, front: true, crossfade: reduceMotion))
+            .modifier(NowPlayingStageCoverFace(look: look, front: true))
             .accessibilityHidden(showsNotes)
             LinerNotesContent(
                 track: track, detail: detail, lyrics: lyrics, isLoading: isLoading, color: palette.primaryText,
@@ -223,7 +237,7 @@ struct NowPlayingStageCover: View {
                     .strokeBorder(palette.primaryText.opacity(0.12), lineWidth: 1)
             }
             .clipShape(.rect(cornerRadius: look.coverRadius, style: .continuous))
-            .modifier(SongArtworkFace(angle: look.turn, front: false, crossfade: reduceMotion))
+            .modifier(NowPlayingStageCoverFace(look: look, front: false))
             .allowsHitTesting(showsNotes)
             .accessibilityHidden(!showsNotes)
         }

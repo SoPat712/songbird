@@ -16,15 +16,43 @@ enum NowPlayingStageSize: Int, CaseIterable, Comparable, Sendable {
     var smaller: Self { Self(rawValue: rawValue - 1) ?? self }
 }
 
+/// One of the name's two homes. It fades from one to the other: moving there, it would cross the cover.
+struct NowPlayingStageNamePlace: Equatable, Sendable {
+    /// The width includes the buttons at the row's end.
+    var frame: CGRect
+    var scale: CGFloat = 1
+    var opacity: CGFloat
+
+    /// It shows only in the part of the way nearest its own home, `near`, whichever way the pieces are going.
+    func mixed(with other: Self, by t: CGFloat, near: CGFloat) -> Self {
+        let isLeaving = opacity > other.opacity
+        let faded = isLeaving ? min(1, t / near) : max(0, (t - 1 + near) / near)
+        return Self(
+            frame: frame.mixed(with: other.frame, by: t), scale: scale + (other.scale - scale) * t,
+            opacity: opacity + (other.opacity - opacity) * faded)
+    }
+}
+
+extension CGRect {
+    fileprivate func mixed(with other: CGRect, by t: CGFloat) -> CGRect {
+        func mix(_ a: CGFloat, _ b: CGFloat) -> CGFloat { a + (b - a) * t }
+        return CGRect(
+            x: mix(minX, other.minX), y: mix(minY, other.minY), width: mix(width, other.width),
+            height: mix(height, other.height))
+    }
+}
+
 /// Where every piece of the player is: at rest at one size, or on its way between two.
 struct NowPlayingStagePlacement: Equatable, Sendable {
     var cover: CGRect
     var coverRadius: CGFloat
     /// The opacity of the controls that sit on the cover.
     var coverControls: CGFloat
-    /// The name's top leading corner and the width it shares with the buttons beside it.
+    /// The row the name shares with the buttons at its end.
     var name: CGRect
-    var nameScale: CGFloat
+    /// The name under the cover, and the one beside it. At rest one of them shows, in `name`'s place.
+    var nameBelow: NowPlayingStageNamePlace
+    var nameBeside: NowPlayingStageNamePlace
     /// The part of the lyrics or Up next that shows.
     var pane: CGRect
     /// The lyrics are laid out once, at their full size, and drawn at this scale, so their line breaks never move.
@@ -36,18 +64,17 @@ struct NowPlayingStagePlacement: Equatable, Sendable {
         guard amount < 1 else { return other }
         let t = amount
         func mix(_ a: CGFloat, _ b: CGFloat) -> CGFloat { a + (b - a) * t }
-        func mix(_ a: CGRect, _ b: CGRect) -> CGRect {
-            CGRect(
-                x: mix(a.minX, b.minX), y: mix(a.minY, b.minY), width: mix(a.width, b.width),
-                height: mix(a.height, b.height))
-        }
         // Buttons on a cover that is shrinking away are gone before it is too small to press them.
         let controls =
             coverControls > other.coverControls
             ? max(0, coverControls * (1 - t * 2.5)) : mix(coverControls, other.coverControls)
         return Self(
-            cover: mix(cover, other.cover), coverRadius: mix(coverRadius, other.coverRadius), coverControls: controls,
-            name: mix(name, other.name), nameScale: mix(nameScale, other.nameScale), pane: mix(pane, other.pane),
+            cover: cover.mixed(with: other.cover, by: t), coverRadius: mix(coverRadius, other.coverRadius),
+            coverControls: controls, name: name.mixed(with: other.name, by: t),
+            // Farther from home, the shrinking cover's lower edge and the lyrics close in on the name between them.
+            nameBelow: nameBelow.mixed(with: other.nameBelow, by: t, near: 0.25),
+            nameBeside: nameBeside.mixed(with: other.nameBeside, by: t, near: 0.7),
+            pane: pane.mixed(with: other.pane, by: t),
             lyricsScale: mix(lyricsScale, other.lyricsScale), paneOpacity: mix(paneOpacity, other.paneOpacity)
         )
     }
@@ -68,6 +95,8 @@ struct NowPlayingStageGeometry: Equatable, Sendable {
     /// The lyrics' own left edge inside their pane.
     static let lyricsLeading: CGFloat = 24
     static let lyricsTrailing: CGFloat = 22
+    /// Up next's rows' own margin at either side.
+    static let queueMargin: CGFloat = 20
     /// The width taken by the star and the menu.
     static let actionsWidth: CGFloat = 92
 
@@ -100,8 +129,12 @@ struct NowPlayingStageGeometry: Equatable, Sendable {
         return max(0, lyricsLayout.height - placement.pane.height / max(0.01, placement.lyricsScale))
     }
 
-    /// Up next is a list of ordinary rows, so it is laid out again at each size rather than scaled.
-    func queueLayout(_ size: NowPlayingStageSize) -> CGSize { placement(size == .cover ? .half : size).pane.size }
+    /// Up next is a list of ordinary rows, so it is laid out again at each size rather than scaled. The rows bring
+    /// their own margins, which hang outside the pane so the rows line up with the name.
+    func queueLayout(_ size: NowPlayingStageSize, barHeight: CGFloat? = nil) -> CGSize {
+        let pane = placement(size == .cover ? .half : size, barHeight: barHeight).pane
+        return CGSize(width: pane.width + Self.queueMargin * 2, height: pane.height)
+    }
 
     /// The controls at the bottom of the full size.
     func barFrame(height: CGFloat) -> CGRect {
@@ -139,7 +172,10 @@ struct NowPlayingStageGeometry: Equatable, Sendable {
             let top = max(cover.maxY, name.maxY) + 14
             return NowPlayingStagePlacement(
                 cover: cover, coverRadius: Self.smallRadius, coverControls: 0, name: name,
-                nameScale: Self.smallNameScale,
+                // Above the lyrics all the way here from under the big cover.
+                nameBelow: NowPlayingStageNamePlace(
+                    frame: CGRect(x: margin, y: top - 10 - nameHeight, width: width, height: nameHeight), opacity: 0),
+                nameBeside: NowPlayingStageNamePlace(frame: name, scale: Self.smallNameScale, opacity: 1),
                 pane: CGRect(x: margin, y: top, width: width, height: max(1, size.height - top)), lyricsScale: 1,
                 paneOpacity: 1)
         case .half:
@@ -149,7 +185,8 @@ struct NowPlayingStageGeometry: Equatable, Sendable {
             let name = CGRect(x: margin, y: cover.maxY + 20, width: width, height: nameHeight)
             let top = name.maxY + 10
             return NowPlayingStagePlacement(
-                cover: cover, coverRadius: Self.bigRadius, coverControls: 1, name: name, nameScale: 1,
+                cover: cover, coverRadius: Self.bigRadius, coverControls: 1, name: name,
+                nameBelow: NowPlayingStageNamePlace(frame: name, opacity: 1), nameBeside: hiddenNameBeside(cover),
                 pane: CGRect(x: margin, y: top, width: width, height: max(1, usableHeight - top)),
                 lyricsScale: Self.uprightLyricsScale, paneOpacity: 1)
         case .cover:
@@ -158,11 +195,30 @@ struct NowPlayingStageGeometry: Equatable, Sendable {
             // A little above the middle, where a picture looks centered.
             let cover = CGRect(x: (size.width - side) / 2, y: max(26, free * 0.4), width: side, height: side)
             let half = upright(.half)
+            let name = CGRect(x: margin, y: cover.maxY + 30, width: width, height: nameHeight)
+            // The lyrics come in from the side, below the name all the way.
             return NowPlayingStagePlacement(
-                cover: cover, coverRadius: Self.bigRadius, coverControls: 1,
-                name: CGRect(x: margin, y: cover.maxY + 30, width: width, height: nameHeight), nameScale: 1,
-                pane: half.pane.offsetBy(dx: size.width * 0.5, dy: 0), lyricsScale: half.lyricsScale, paneOpacity: 0)
+                cover: cover, coverRadius: Self.bigRadius, coverControls: 1, name: name,
+                nameBelow: NowPlayingStageNamePlace(frame: name, opacity: 1), nameBeside: hiddenNameBeside(cover),
+                pane: half.pane.offsetBy(dx: size.width * 0.5, dy: name.maxY + 10 - half.pane.minY),
+                lyricsScale: half.lyricsScale, paneOpacity: 0)
         }
+    }
+
+    /// Upright, the name of the full size waits past the big cover's edge and follows that edge in.
+    private func hiddenNameBeside(_ cover: CGRect) -> NowPlayingStageNamePlace {
+        var place = upright(.full).nameBeside
+        place.frame.origin.x = cover.maxX + 14
+        place.opacity = 0
+        return place
+    }
+
+    /// Sideways, the name is always beside the cover. The other one is where turning the phone leaves it.
+    private func hiddenNameBelow(_ cover: CGRect) -> NowPlayingStageNamePlace {
+        NowPlayingStageNamePlace(
+            frame: CGRect(
+                x: cover.minX, y: cover.maxY + 20, width: max(cover.width, Self.actionsWidth + 200), height: nameHeight
+            ), opacity: 0)
     }
 
     private func sideways(_ stageSize: NowPlayingStageSize) -> NowPlayingStagePlacement {
@@ -175,7 +231,8 @@ struct NowPlayingStageGeometry: Equatable, Sendable {
                 width: max(1, size.width - margin - cover.maxX - 16), height: nameHeight)
             let top = max(cover.maxY, name.maxY) + 10
             return NowPlayingStagePlacement(
-                cover: cover, coverRadius: Self.smallRadius, coverControls: 0, name: name, nameScale: 1,
+                cover: cover, coverRadius: Self.smallRadius, coverControls: 0, name: name,
+                nameBelow: hiddenNameBelow(cover), nameBeside: NowPlayingStageNamePlace(frame: name, opacity: 1),
                 pane: CGRect(x: margin, y: top, width: width, height: max(1, size.height - top)), lyricsScale: 1,
                 paneOpacity: 1)
         }
@@ -187,11 +244,11 @@ struct NowPlayingStageGeometry: Equatable, Sendable {
         let top = 24 + nameHeight + 10
         let pane = CGRect(x: x, y: top, width: column, height: max(1, usableHeight - top))
         let isHalf = stageSize == .half
+        let name = CGRect(x: x, y: isHalf ? 24 : cover.midY - nameHeight / 2, width: column, height: nameHeight)
         return NowPlayingStagePlacement(
-            cover: cover, coverRadius: Self.bigRadius, coverControls: 1,
-            name: CGRect(
-                x: x, y: isHalf ? 24 : cover.midY - nameHeight / 2, width: column, height: nameHeight),
-            nameScale: 1, pane: isHalf ? pane : pane.offsetBy(dx: column * 0.6, dy: 0),
+            cover: cover, coverRadius: Self.bigRadius, coverControls: 1, name: name,
+            nameBelow: hiddenNameBelow(cover), nameBeside: NowPlayingStageNamePlace(frame: name, opacity: 1),
+            pane: isHalf ? pane : pane.offsetBy(dx: column * 0.6, dy: name.maxY + 10 - pane.minY),
             lyricsScale: min(1, column / fullColumn), paneOpacity: isHalf ? 1 : 0)
     }
 }

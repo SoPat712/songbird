@@ -64,6 +64,42 @@ struct NowPlayingStageGeometryTests {
         #expect(full.mixed(with: half, by: 0.5).coverControls == 0.5)
     }
 
+    @Test(arguments: stages)
+    func atRestOneNameShowsInItsRow(stage: NowPlayingStageGeometry) {
+        for size in NowPlayingStageSize.allCases {
+            let placement = stage.placement(size)
+            let shown = [placement.nameBelow, placement.nameBeside].filter { $0.opacity > 0 }
+            #expect(shown.map(\.opacity) == [1], "\(size)")
+            #expect(shown.first?.frame == placement.name, "\(size)")
+        }
+    }
+
+    @Test(arguments: stages)
+    func theNameNeverCrossesTheCoverOrTheLyrics(stage: NowPlayingStageGeometry) {
+        for (from, to) in [
+            (NowPlayingStageSize.half, NowPlayingStageSize.full), (.full, .half), (.cover, .half), (.half, .cover),
+        ] {
+            for step in 0...40 {
+                let amount = CGFloat(step) / 40
+                let placement = stage.placement(from).mixed(with: stage.placement(to), by: amount)
+                for name in [placement.nameBelow, placement.nameBeside] where name.opacity > 0.01 {
+                    #expect(!name.frame.intersects(placement.cover), "cover, \(from) to \(to) at \(amount)")
+                    if placement.paneOpacity > 0.01 {
+                        #expect(!name.frame.intersects(placement.pane), "lyrics, \(from) to \(to) at \(amount)")
+                    }
+                }
+            }
+        }
+    }
+
+    @Test(arguments: stages)
+    func upNextsRowsLineUpWithTheName(stage: NowPlayingStageGeometry) {
+        for size in [NowPlayingStageSize.half, .full] {
+            let rows = stage.queueLayout(size).width - NowPlayingStageGeometry.queueMargin * 2
+            #expect(rows == stage.placement(size).pane.width, "\(size)")
+        }
+    }
+
     @Test func aPullLeftGrowsTheLyricsAndRightShrinksThem() {
         #expect(NowPlayingStageDrag.size(after: -90, velocity: 0, from: .cover) == .half)
         #expect(NowPlayingStageDrag.size(after: -90, velocity: 0, from: .half) == .full)

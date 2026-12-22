@@ -1052,7 +1052,8 @@ private struct DebugStageScreen: View {
                 track: song.track, detail: NowPlayingPreviewData.detail, lyrics: NowPlayingPreviewData.lyrics,
                 isLoading: false, palette: palette, showsNotes: showsNotes, isSmall: size == .full, look: look,
                 onTap: tapCover, onTurn: { showsNotes.toggle() }),
-            coverControls: NowPlayingStageCoverControls(controls: controls(.white, look: look), onTap: tapCover),
+            coverControls: NowPlayingStageCoverControls(
+                controls: controls(.white, look: look), look: look, onTap: tapCover),
             name: NowPlayingStageName(
                 track: song.track, entryID: nil, presentation: presentation, detail: NowPlayingPreviewData.detail,
                 color: palette.primaryText,

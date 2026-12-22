@@ -64,7 +64,8 @@ struct NowPlayingStageHost<
         controller.actions = actions
         controller.cover.rootView = hosted(cover, environment)
         controller.coverControls.rootView = hosted(coverControls, environment)
-        controller.name.rootView = hosted(name, environment)
+        controller.nameBelow.rootView = hosted(name, environment)
+        controller.nameBeside.rootView = hosted(name, environment)
         controller.buttons.rootView = hosted(buttons, environment)
         controller.lyrics.rootView = hosted(lyrics, environment)
         controller.queue.rootView = hosted(queue, environment)
@@ -88,7 +89,8 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
 
     let cover = NowPlayingStageController.host()
     let coverControls = NowPlayingStageController.host()
-    let name = NowPlayingStageController.host()
+    let nameBelow = NowPlayingStageController.host()
+    let nameBeside = NowPlayingStageController.host()
     let buttons = NowPlayingStageController.host()
     let lyrics = NowPlayingStageController.host()
     let queue = NowPlayingStageController.host()
@@ -103,7 +105,8 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
 
     // SwiftUI owns each hosting view's layer, so the stage moves a plain view around it instead.
     private let coverSurface = UIView()
-    private let nameSurface = UIView()
+    private let nameBelowSurface = UIView()
+    private let nameBesideSurface = UIView()
     private let buttonsSurface = UIView()
     private let paneWindow = NowPlayingPassthroughView()
     private let paneMask = NowPlayingPaneMask()
@@ -130,12 +133,15 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
         view.backgroundColor = .clear
         paneWindow.mask = paneMask
         view.addSubview(paneWindow)
-        for surface in [nameSurface, buttonsSurface, coverSurface, barSurface] { view.addSubview(surface) }
+        for surface in [nameBelowSurface, nameBesideSurface, buttonsSurface, coverSurface, barSurface] {
+            view.addSubview(surface)
+        }
         paneWindow.addSubview(lyricsSurface)
         paneWindow.addSubview(queueSurface)
         for (host, surface) in [
-            (lyrics, lyricsSurface), (queue, queueSurface), (name, nameSurface), (buttons, buttonsSurface),
-            (cover, coverSurface), (coverControls, coverSurface), (bar, barSurface),
+            (lyrics, lyricsSurface), (queue, queueSurface), (nameBelow, nameBelowSurface),
+            (nameBeside, nameBesideSurface), (buttons, buttonsSurface), (cover, coverSurface),
+            (coverControls, coverSurface), (bar, barSurface),
         ] {
             surface.layer.anchorPoint = .zero
             addChild(host)
@@ -157,6 +163,7 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
             look.turn = new.isTurned ? 180 : 0
             layOut(new, growingOnly: false)
             place(rest(new), animatesCorners: false)
+            fadeNames(rest(new))
             applyFades(new)
             refreshInteraction()
             return
@@ -171,11 +178,14 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
         let resized = old.geometry != new.geometry
         let rotates = old.geometry.isSideways != new.geometry.isSideways
         let moves = old.size != new.size || rotates || old.showsBar != new.showsBar
-        layOut(new, growingOnly: moves && !rotates)
+        layOut(new, growingOnly: moves && !rotates, isMoving: moves)
         if moves {
             settle()
         } else if resized || old.barHeight != new.barHeight {
-            UIView.performWithoutAnimation { place(rest(new), animatesCorners: false) }
+            UIView.performWithoutAnimation {
+                place(rest(new), animatesCorners: false)
+                fadeNames(rest(new))
+            }
         }
         if old.showsQueue != new.showsQueue || old.showsCoverControls != new.showsCoverControls
             || old.isTurned != new.isTurned
@@ -217,25 +227,30 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
     private func barFrame(_ state: NowPlayingStageState) -> CGRect { state.geometry.barFrame(height: state.barHeight) }
 
     private func queueSize(_ state: NowPlayingStageState) -> CGSize {
-        guard state.size == .full else { return state.geometry.queueLayout(state.size) }
-        return rest(state).pane.size
+        state.geometry.queueLayout(state.size, barHeight: state.showsBar ? state.barHeight : nil)
     }
 
     /// Gives each hosted piece its size for the state. A pane that gets smaller keeps its old size until the motion
     /// is over, so its last rows don't vanish while they are still in sight.
-    private func layOut(_ state: NowPlayingStageState, growingOnly: Bool) {
+    private func layOut(_ state: NowPlayingStageState, growingOnly: Bool, isMoving: Bool = false) {
         let placement = rest(state)
         UIView.performWithoutAnimation {
             size(
                 coverSurface, [cover, coverControls],
                 CGSize(
                     width: NowPlayingStageGeometry.coverSide, height: NowPlayingStageGeometry.coverSide))
-            size(
-                nameSurface, [name],
-                CGSize(
-                    width: max(
-                        1, (placement.name.width - NowPlayingStageGeometry.actionsWidth + 4) / placement.nameScale),
-                    height: state.geometry.nameHeight))
+            for (host, surface, place) in [
+                (nameBelow, nameBelowSurface, placement.nameBelow),
+                (nameBeside, nameBesideSurface, placement.nameBeside),
+            ] {
+                // The one that is leaving keeps its line as it was until it is out of sight.
+                if isMoving, place.opacity == 0 { continue }
+                size(
+                    surface, [host],
+                    CGSize(
+                        width: max(1, (place.frame.width - NowPlayingStageGeometry.actionsWidth + 4) / place.scale),
+                        height: state.geometry.nameHeight))
+            }
             size(buttonsSurface, [buttons], Self.buttonsSize)
             size(lyricsSurface, [lyrics], state.geometry.lyricsLayout)
             var queueSize = queueSize(state)
@@ -261,9 +276,11 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
         coverSurface.center = placement.cover.origin
         coverSurface.transform = CGAffineTransform(scaleX: coverScale, y: coverScale)
         let controls = state.showsCoverControls ? placement.coverControls : 0
-        coverControls.view.alpha = state.isTurned ? 0 : controls
-        nameSurface.center = placement.name.origin
-        nameSurface.transform = CGAffineTransform(scaleX: placement.nameScale, y: placement.nameScale)
+        coverControls.view.alpha = controls
+        for (surface, place) in [(nameBelowSurface, placement.nameBelow), (nameBesideSurface, placement.nameBeside)] {
+            surface.center = place.frame.origin
+            surface.transform = CGAffineTransform(scaleX: place.scale, y: place.scale)
+        }
         // The last glyph lines up with the margin, not its touch area.
         buttonsSurface.center = CGPoint(
             x: placement.name.maxX - Self.buttonsSize.width + 9, y: placement.name.midY - Self.buttonsSize.height / 2)
@@ -272,7 +289,8 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
             x: placement.pane.minX - NowPlayingStageGeometry.lyricsLeading * placement.lyricsScale,
             y: placement.pane.minY)
         lyricsSurface.transform = CGAffineTransform(scaleX: placement.lyricsScale, y: placement.lyricsScale)
-        queueSurface.center = placement.pane.origin
+        queueSurface.center = CGPoint(
+            x: placement.pane.minX - NowPlayingStageGeometry.queueMargin, y: placement.pane.minY)
         paneWindow.alpha = placement.paneOpacity
         let barFrame = barFrame(state)
         let barIsUp = state.showsBar && state.size == .full
@@ -291,8 +309,29 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
         lyricsSurface.alpha = state.showsQueue ? 0 : 1
         queueSurface.alpha = state.showsQueue ? 1 : 0
         let controls = state.showsCoverControls ? placement?.coverControls ?? 1 : 0
-        coverControls.view.alpha = state.isTurned ? 0 : controls
+        coverControls.view.alpha = controls
         if look.scrim != controls { withAnimation(.easeOut(duration: 0.25)) { look.scrim = controls } }
+    }
+
+    private func fadeNames(_ placement: NowPlayingStagePlacement) {
+        nameBelowSurface.alpha = placement.nameBelow.opacity
+        nameBesideSurface.alpha = placement.nameBeside.opacity
+    }
+
+    /// The same fades in the spring's own time: the name under the cover shows only while the cover is large.
+    private func swapNames(_ placement: NowPlayingStagePlacement) {
+        let options: UIView.AnimationOptions = [.allowUserInteraction, .beginFromCurrentState]
+        let growsBelow = placement.nameBelow.opacity > 0
+        UIView.animate(
+            withDuration: growsBelow ? 0.18 : 0.09, delay: growsBelow ? 0.2 : 0, options: options
+        ) {
+            self.nameBelowSurface.alpha = placement.nameBelow.opacity
+        }
+        UIView.animate(
+            withDuration: growsBelow ? 0.18 : 0.24, delay: growsBelow ? 0 : 0.08, options: options
+        ) {
+            self.nameBesideSurface.alpha = placement.nameBeside.opacity
+        }
     }
 
     private func settle(velocity: CGFloat = 0) {
@@ -305,12 +344,16 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
         }
         guard !state.reduceMotion else {
             UIView.transition(with: view, duration: 0.2, options: [.transitionCrossDissolve, .allowUserInteraction]) {
-                UIView.performWithoutAnimation { self.place(target, animatesCorners: false) }
+                UIView.performWithoutAnimation {
+                    self.place(target, animatesCorners: false)
+                    self.fadeNames(target)
+                }
             } completion: { _ in
                 finish()
             }
             return
         }
+        swapNames(target)
         UIView.animate(
             springDuration: Self.spring, bounce: 0, initialSpringVelocity: velocity, delay: 0,
             options: [.allowUserInteraction, .beginFromCurrentState]
@@ -328,6 +371,7 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
         for (host, isActive) in [
             (lyrics, paneIsUp && !state.showsQueue), (queue, paneIsUp && state.showsQueue),
             (coverControls, state.size != .full && state.showsCoverControls && !state.isTurned),
+            (nameBelow, rest(state).nameBelow.opacity > 0), (nameBeside, rest(state).nameBeside.opacity > 0),
             (bar, state.size == .full && state.showsBar),
         ] {
             host.view.isUserInteractionEnabled = isActive
@@ -435,17 +479,18 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
             // Taken over where the pieces are on screen, also in the middle of a spring.
             let caught = placementOnScreen() ?? rest(state)
             for surface in [
-                coverSurface, nameSurface, buttonsSurface, paneWindow, lyricsSurface, queueSurface, barSurface,
-                coverControls.view,
+                coverSurface, nameBelowSurface, nameBesideSurface, buttonsSurface, paneWindow, lyricsSurface,
+                queueSurface, barSurface, coverControls.view,
             ] { surface?.layer.removeAllAnimations() }
             paneMask.stop()
             drag = .pull(caught)
             // The rows a larger pane uncovers have to be there before the finger gets to them.
-            let full = state.geometry.placement(.full).pane.size
+            let full = state.geometry.queueLayout(.full)
             if state.showsQueue, queueSurface.bounds.width == full.width {
                 UIView.performWithoutAnimation { size(queueSurface, [queue], full) }
             }
             place(caught, animatesCorners: false)
+            fadeNames(caught)
         }
     }
 
@@ -454,9 +499,6 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
         switch drag {
         case .turn(let rest):
             look.turn = rest + NowPlayingStageDrag.turn(translation)
-            if state.showsCoverControls, !state.isTurned {
-                coverControls.view.alpha = max(0, 1 - abs(translation) / 60)
-            }
         case .pull(let caught):
             var heading = NowPlayingStageDrag.heading(from: state.size, translation: translation)
             if !state.canPull { heading = state.size }
@@ -465,11 +507,13 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
                 var held = caught
                 if state.size != .cover { held.pane.origin.x += translation * 0.15 }
                 place(held, animatesCorners: false)
+                fadeNames(held)
                 return
             }
-            place(
-                caught.mixed(with: state.geometry.placement(heading), by: abs(translation) / state.geometry.travel),
-                animatesCorners: false)
+            let pulled = caught.mixed(
+                with: state.geometry.placement(heading), by: abs(translation) / state.geometry.travel)
+            place(pulled, animatesCorners: false)
+            fadeNames(pulled)
         }
     }
 
@@ -498,7 +542,7 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
             let changed = size != new.size
             new.size = size
             state = new
-            layOut(new, growingOnly: true)
+            layOut(new, growingOnly: true, isMoving: true)
             settle(velocity: min(12, abs(velocity) / new.geometry.travel))
             refreshInteraction()
             if changed {
@@ -511,13 +555,20 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
     /// The placement as the layers show it now, which in the middle of a spring isn't the one they are heading for.
     private func placementOnScreen() -> NowPlayingStagePlacement? {
         guard var shown = placement, let coverLayer = coverSurface.layer.presentation(),
-            let nameLayer = nameSurface.layer.presentation(), let lyricsLayer = lyricsSurface.layer.presentation(),
+            let belowLayer = nameBelowSurface.layer.presentation(),
+            let besideLayer = nameBesideSurface.layer.presentation(),
+            let lyricsLayer = lyricsSurface.layer.presentation(),
             let maskFrame = paneMask.frameOnScreen
         else { return placement }
         let side = NowPlayingStageGeometry.coverSide * coverLayer.transform.m11
         shown.cover = CGRect(origin: coverLayer.position, size: CGSize(width: side, height: side))
-        shown.name.origin = nameLayer.position
-        shown.nameScale = nameLayer.transform.m11
+        func caught(_ place: NowPlayingStageNamePlace, _ layer: CALayer) -> NowPlayingStageNamePlace {
+            NowPlayingStageNamePlace(
+                frame: CGRect(origin: layer.position, size: place.frame.size), scale: layer.transform.m11,
+                opacity: CGFloat(layer.opacity))
+        }
+        shown.nameBelow = caught(shown.nameBelow, belowLayer)
+        shown.nameBeside = caught(shown.nameBeside, besideLayer)
         shown.lyricsScale = lyricsLayer.transform.m11
         shown.pane = maskFrame.insetBy(dx: NowPlayingStageGeometry.lyricsLeading, dy: 0)
         shown.paneOpacity = CGFloat(paneWindow.layer.presentation()?.opacity ?? Float(shown.paneOpacity))

@@ -363,6 +363,8 @@ struct SongArtworkFace: AnimatableModifier, Sendable {
     let front: Bool
     let crossfade: Bool
     var probe: CoverTurnProbe?
+    /// How much larger the near edge gets on its way round.
+    var perspective: CGFloat = 0.6
 
     nonisolated var animatableData: Double {
         get { angle }
@@ -374,7 +376,7 @@ struct SongArtworkFace: AnimatableModifier, Sendable {
         let faceAngle = angle - (front ? 0 : 180)
         let facing = cos(faceAngle * .pi / 180)
         content
-            .rotation3DEffect(.degrees(crossfade ? 0 : faceAngle), axis: (x: 0, y: 1, z: 0), perspective: 0.6)
+            .rotation3DEffect(.degrees(crossfade ? 0 : faceAngle), axis: (x: 0, y: 1, z: 0), perspective: perspective)
             .opacity(crossfade ? min(1, max(0, (facing + 1) / 2)) : (facing > 0 ? 1 : 0))
     }
 }

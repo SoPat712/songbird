@@ -781,7 +781,7 @@ struct NowPlayingView: View {
             )
             .simultaneousGesture(portraitHeaderDismiss),
             coverControls: NowPlayingStageCoverControls(
-                controls: stageControls(color: .white, look: stageLook), onTap: tapStageCover
+                controls: stageControls(color: .white, look: stageLook), look: stageLook, onTap: tapStageCover
             )
             .simultaneousGesture(portraitHeaderDismiss),
             name: NowPlayingStageName(
