@@ -118,6 +118,9 @@ private struct AlbumContextMenu: ViewModifier {
         guard let connection = accounts.currentMusicConnection else { return }
         let source = LibrarySourceID(accountID: accounts.currentAccountId, musicConnection: connection)
         isLoading = true
+        // Taken before the songs load, so something else started meanwhile stays: a slow album replaced it.
+        let startsPlaying = [.play, .shuffle, .radio].contains(action)
+        let requestToken = startsPlaying ? player.beginPlaybackRequest() : nil
         Task { @MainActor in
             defer { isLoading = false }
             do {
@@ -136,7 +139,9 @@ private struct AlbumContextMenu: ViewModifier {
                 } else {
                     songs = try await connection.musicLibrary.album(id: album.id, includesMoreFromArtist: false).tracks
                 }
-                guard source == currentSource else { return }
+                guard source == currentSource, requestToken == nil || player.playbackRequestToken == requestToken else {
+                    return
+                }
                 guard !songs.isEmpty else { throw URLError(.resourceUnavailable) }
                 if action == .playlist {
                     playlistSongs = AlbumPlaylistSongs(id: album.id, songs: songs)
@@ -151,7 +156,7 @@ private struct AlbumContextMenu: ViewModifier {
                 case .play, .shuffle:
                     player.play(
                         tracks, context: QueueContext(kind: .album, id: album.id, title: album.title),
-                        shuffle: action == .shuffle
+                        shuffle: action == .shuffle, requestToken: requestToken
                     )
                 case .queue:
                     player.playLast(tracks)
@@ -162,7 +167,9 @@ private struct AlbumContextMenu: ViewModifier {
                 case .artist, .playlist, .radio: break
                 }
             } catch {
-                guard source == currentSource else { return }
+                guard source == currentSource, requestToken == nil || player.playbackRequestToken == requestToken else {
+                    return
+                }
                 showsError = true
             }
         }
