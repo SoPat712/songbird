@@ -569,6 +569,50 @@ struct SongCacheResolverTests {
         #expect(try await !fixture.resolver.source(for: song).isLocalFile)
     }
 
+    @Test func anotherRecordingReplacesWhatThePhoneKeptOnceTheSongIsOver() async throws {
+        let fixture = try SongCacheResolverFixture()
+        defer { fixture.cleanUp() }
+        await fixture.prepare()
+        let song = songTrack("rematched")
+        let other = songTrack("other")
+        let key = fixture.files.key(song.id)
+        for song in [song, other] {
+            await fixture.files.cache.insert(
+                try WholeSongFixture.write(in: fixture.files.root), for: fixture.files.key(song.id), container: "flac")
+        }
+        fixture.resolver.prepare(song, next: nil)
+        #expect(try await fixture.resolver.source(for: song).isLocalFile)
+
+        // It is playing from that file, so the file stays for now.
+        fixture.resolver.recordingChanged(itemId: song.id)
+        await fixture.resolver.cacheChanges?.value
+        #expect(await fixture.files.cache.contains(key))
+
+        fixture.resolver.prepare(other, next: nil)
+        await fixture.resolver.cacheChanges?.value
+        #expect(await !fixture.files.cache.contains(key))
+        #expect(await fixture.files.cache.contains(fixture.files.key(other.id)))
+        fixture.resolver.prepare(song, next: nil)
+        #expect(try await !fixture.resolver.source(for: song).isLocalFile)
+    }
+
+    @Test func aDownloadOfTheOldRecordingComesAgain() async throws {
+        let fixture = try SongCacheResolverFixture()
+        defer { fixture.cleanUp() }
+        await fixture.prepare()
+        let song = songTrack("rematched")
+        await fixture.downloads.download(song)
+        await fixture.transport.complete(await fixture.transport.firstStart(), in: fixture.files.root)
+        fixture.resolver.prepare(song, next: nil)
+        #expect(try await fixture.resolver.source(for: song).isLocalFile)
+
+        fixture.resolver.prepare(songTrack("other"), next: nil)
+        fixture.resolver.recordingChanged(itemId: song.id)
+        await fixture.resolver.cacheChanges?.value
+        fixture.resolver.prepare(song, next: nil)
+        #expect(try await !fixture.resolver.source(for: song).isLocalFile)
+    }
+
     @Test(arguments: [false, true])
     func aCachedFailureRetriesOnlyDecodingAndOnlyOnce(unsupported: Bool) async throws {
         let fixture = try SongCacheResolverFixture()

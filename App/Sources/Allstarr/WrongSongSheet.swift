@@ -1,4 +1,5 @@
 import DesignSystem
+import Player
 import ServerKit
 import SongbirdModels
 import SwiftUI
@@ -9,6 +10,7 @@ struct WrongSongSheet: View {
     let source: ItemFactsConnectionID
     @Environment(AccountManager.self) private var accounts
     @Environment(ItemFactsStore.self) private var factsStore: ItemFactsStore?
+    @Environment(PlayerController.self) private var player
     @Environment(\.dismiss) private var dismiss
     @State private var review: AllstarrMatch?
     @State private var selectedID: String?
@@ -77,30 +79,34 @@ struct WrongSongSheet: View {
         }
         isSaving = true
         savingAction = action
+        // A task of its own, so closing the sheet doesn't stop it: the choice was made, and stopping the request lost
+        // it without a word.
+        let save = Task {
+            let result: AllstarrMatch? =
+                switch action {
+                case .use:
+                    try await service.setMatch(
+                        itemId: track.id, candidateId: selectedID ?? "", revision: review.revision)
+                case .reject:
+                    try await service.rejectMatch(itemId: track.id, revision: review.revision)
+                case .clear:
+                    try await service.clearMatch(itemId: track.id, revision: review.revision)
+                }
+            guard result != nil else { throw AllstarrServiceError.unavailable }
+            player.recordingChanged(forTrackID: track.id)
+            Task { await factsStore?.refresh([track.id]) }
+        }
         writeTask = Task {
             defer {
                 isSaving = false
                 savingAction = nil
             }
             do {
-                let result: AllstarrMatch?
-                switch action {
-                case .use:
-                    guard let selectedID else { return }
-                    result = try await service.setMatch(
-                        itemId: track.id, candidateId: selectedID, revision: review.revision)
-                case .reject:
-                    result = try await service.rejectMatch(itemId: track.id, revision: review.revision)
-                case .clear:
-                    result = try await service.clearMatch(itemId: track.id, revision: review.revision)
-                }
+                try await save.value
                 try Task.checkCancellation()
                 guard allstarrRequestIsCurrent(source, accounts: accounts) else { return }
-                guard let result else { throw AllstarrServiceError.unavailable }
-                // The refresh may outlive the short dismissal. The list stays as it is so the pressed button keeps
-                // its place while its checkmark draws (0.35 s) and rests a moment; then the sheet closes, as Wrong
-                // Lyrics does.
-                Task { await factsStore?.refresh([track.id]) }
+                // The list stays as it is so the pressed button keeps its place while its checkmark draws (0.35 s)
+                // and rests a moment; then the sheet closes, as Wrong Lyrics does.
                 savedAction = action
                 AccessibilityNotification.Announcement(
                     action == .clear
@@ -217,7 +223,7 @@ private struct WrongSongContent: View {
                             .padding(.horizontal, 20)
                             .padding(.top, 14)
                     } else {
-                        sectionTitle(String(localized: "PLAYING NOW"))
+                        sectionTitle(String(localized: "CURRENT VERSION"))
                             .padding(.top, 14)
                         candidateRow(review?.current, selected: false)
                             .padding(10)

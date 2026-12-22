@@ -1065,6 +1065,11 @@ public final class PlayerController {
         audio.setMeasuredGain(gain, forTrackID: id)
     }
 
+    /// The listener chose another recording for this song, so what the phone kept of the old one goes.
+    public func recordingChanged(forTrackID id: String) {
+        streamResolver?.recordingChanged(itemId: id)
+    }
+
     /// Library songs teach the stand-in level as they are played.
     private func noteLoudness(of tracks: PlayableTrack?...) {
         var changed = false

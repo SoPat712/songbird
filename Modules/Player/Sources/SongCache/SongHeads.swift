@@ -102,6 +102,13 @@ final class SongHeads {
         }
     }
 
+    /// Drops a song's head, and any fetch of one, once another recording plays under its id: its first seconds
+    /// would come before the rest of the new one.
+    func discard(_ itemId: String) {
+        fetches.removeValue(forKey: itemId)?.cancel()
+        store.drop(itemId)
+    }
+
     /// Heads kept now, for tests.
     var keys: Set<SongCacheKey> { store.keys }
 
@@ -139,6 +146,10 @@ final class SongHeadStore: Sendable {
     /// Drops the heads of every song not in `itemIds`.
     func keep(_ itemIds: Set<String>) {
         heads.withLock { heads in heads = heads.filter { itemIds.contains($0.key.itemId) } }
+    }
+
+    func drop(_ itemId: String) {
+        heads.withLock { heads in heads = heads.filter { $0.key.itemId != itemId } }
     }
 
     func holds(_ itemId: String) -> Bool {

@@ -91,6 +91,12 @@ public actor SongCache {
         remove(key)
     }
 
+    /// Throws away every cached quality of a song, whose recording on the server is another one now.
+    func discard(accountId: UUID, itemId: String) async {
+        await prepare()
+        for key in entries.keys where key.accountId == accountId && key.itemId == itemId { remove(key) }
+    }
+
     /// The account's cached songs, most recently played first: one per song whatever its variants. Songs cached
     /// before their details were kept (or kept only while the cache is off) aren't listed.
     public func cachedSongs(accountId: UUID) async -> [SongCacheItem] {

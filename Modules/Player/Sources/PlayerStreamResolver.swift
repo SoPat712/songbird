@@ -133,12 +133,17 @@ final class PlayerStreamResolver: StreamResolving, AlbumGainResolving, LocalCopy
     private var cacheActivity: Task<Void, Never>?
     /// Songs whose copy on this iPhone just failed to play, so their next resolution streams.
     private var streamsOnly: Set<String> = []
+    /// Songs that have another recording on the server now, whose copies on this iPhone still have to go.
+    private var outdated: Set<String> = []
 
     /// The running prefetch of the next song, which tests can await.
     var songPrefetch: Task<Void, Never>? { prefetcher?.task }
 
     /// The running fetches of upcoming songs' first seconds, which tests can await.
     var headFetches: Task<Void, Never>? { heads?.task }
+
+    /// The latest change to the songs kept on this iPhone, which tests can await.
+    var cacheChanges: Task<Void, Never>? { cacheActivity }
 
     /// The upcoming songs whose first seconds are in memory, for tests.
     var headKeys: Set<SongCacheKey> { heads?.keys ?? [] }
@@ -353,6 +358,36 @@ final class PlayerStreamResolver: StreamResolving, AlbumGainResolving, LocalCopy
         }
     }
 
+    /// The listener picked another recording for a song, and the server plays that one under the same id. The copies
+    /// on this iPhone hold the old one, and it played from them until they made room for others: cached files go, and
+    /// a download comes again. A song that is playing keeps its file until another song plays.
+    func recordingChanged(itemId: String) {
+        outdated.insert(itemId)
+        discardOutdatedCopies()
+    }
+
+    private func discardOutdatedCopies() {
+        let ids = outdated.filter { $0 != current?.track.id }
+        guard !ids.isEmpty else { return }
+        outdated.subtract(ids)
+        for id in ids {
+            heads?.discard(id)
+            if prefetcher?.itemId == id { prefetcher?.stop() }
+            if let next, next.track.id == id { self.next = PlayerStreamSession(track: next.track) }
+        }
+        let previous = cacheActivity
+        cacheActivity = Task { [songCache, downloads, connection] in
+            await previous?.value
+            guard let downloads, let accountId = await downloads.resolverAccountId(musicConnection: connection) else {
+                return
+            }
+            for id in ids {
+                await songCache?.discard(accountId: accountId, itemId: id)
+                await downloads.discardBrokenDownload(accountId: accountId, itemId: id)
+            }
+        }
+    }
+
     func albumGain(for track: PlayableTrack) async throws -> Float? {
         if let gain = track.albumGain { return gain }
         if let resolver = sourceResolver as? any AlbumGainResolving {
@@ -516,6 +551,7 @@ final class PlayerStreamResolver: StreamResolving, AlbumGainResolving, LocalCopy
     // Mirrors the playing and next songs into the cache, and prefetches the next song once the
     // playing one no longer needs the network.
     private func songCacheDidChange() {
+        discardOutdatedCopies()
         guard let songCache, let prefetcher else { return }
         let playing = current?.track.id
         let held = Set([current?.track.id, next?.track.id].compactMap { $0 })
