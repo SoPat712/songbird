@@ -29,11 +29,13 @@ enum LibrarySection: String, CaseIterable, Hashable {
 @Observable
 final class LibraryChipPage: Hashable {
     var selection: LibrarySection
-    var initialAlbumSort: AlbumSort?
+    /// The order this visit was opened in, as from "Recently added", until another is chosen. The chosen order is
+    /// remembered; this one isn't, or Albums opened by date from then on.
+    var visitAlbumSort: AlbumSort?
 
-    init(selection: LibrarySection, initialAlbumSort: AlbumSort? = nil) {
+    init(selection: LibrarySection, visitAlbumSort: AlbumSort? = nil) {
         self.selection = selection
-        self.initialAlbumSort = initialAlbumSort
+        self.visitAlbumSort = visitAlbumSort
     }
 
     nonisolated static func == (lhs: LibraryChipPage, rhs: LibraryChipPage) -> Bool {
@@ -57,24 +59,28 @@ struct LibraryChipPageView: View {
     @State private var showsShuffleError = false
 
     private var selection: LibrarySection { page.selection }
-    private var albumSort: AlbumSort { AlbumSort(rawValue: albumSortValue) ?? .recentlyAdded }
+    private var albumSort: AlbumSort {
+        page.visitAlbumSort ?? AlbumSort(rawValue: albumSortValue) ?? .recentlyAdded
+    }
 
     var body: some View {
-        LibraryContent(selection: $page.selection) { AlbumsView() }
-            .onAppear {
-                if let sort = page.initialAlbumSort {
-                    albumSortValue = sort.rawValue
-                    page.initialAlbumSort = nil
-                }
-            }
+        LibraryContent(selection: $page.selection) { AlbumsView(sort: albumSort) }
             .toolbar {
                 if selection == .albums {
                     ToolbarItemGroup(placement: .topBarTrailing) {
                         // Here rather than in the albums grid, so sort and Shuffle share one pill in this order.
                         LibrarySortMenu("Sort albums", currentChoice: albumSort.libraryTitle) {
-                            Picker("Sort albums", selection: $albumSortValue) {
+                            Picker(
+                                "Sort albums",
+                                selection: Binding(
+                                    get: { albumSort },
+                                    set: {
+                                        page.visitAlbumSort = nil
+                                        albumSortValue = $0.rawValue
+                                    })
+                            ) {
                                 ForEach(AlbumSort.allCases, id: \.self) { option in
-                                    Text(option.libraryTitle).tag(option.rawValue)
+                                    Text(option.libraryTitle).tag(option)
                                 }
                             }
                         }

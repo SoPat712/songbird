@@ -6,17 +6,10 @@ import SongbirdModels
 import SwiftUI
 
 struct AlbumsView: View {
+    let sort: AlbumSort
     @Environment(AccountManager.self) private var accounts
-    @AppStorage("library.albums.sort") private var sortValue = AlbumSort.recentlyAdded.rawValue
     @State private var model = AlbumsModel()
     @State private var downloads = DownloadManager.shared
-
-    private var sort: Binding<AlbumSort> {
-        Binding(
-            get: { AlbumSort(rawValue: sortValue) ?? .recentlyAdded },
-            set: { sortValue = $0.rawValue }
-        )
-    }
 
     var body: some View {
         let connection = accounts.currentMusicConnection
@@ -25,7 +18,7 @@ struct AlbumsView: View {
         let isOffline = OfflinePages.isOffline(accounts: accounts, downloads: downloads)
         let request = AlbumsRequest(
             source: LibrarySourceID(accountID: accounts.currentAccountId, musicConnection: connection),
-            sort: sort.wrappedValue, isOffline: isOffline
+            sort: sort, isOffline: isOffline
         )
 
         let isCurrent = model.source?.accountID == request.source.accountID && model.sort == request.sort
@@ -251,14 +244,25 @@ private final class AlbumsModel {
     private var nextStartIndex = 0
     private(set) var hasMore = false
     private var failedOperation: FailedOperation?
+    /// The list was read from the server to its asked length, so showing the page again needs no other read: a page
+    /// left for a minute reads itself again (`refreshesItself`).
+    private var isLoaded = false
+    /// The end of the list came on screen while it was being read again, when no further page could be asked for.
+    private var wantsMore = false
 
     private enum FailedOperation: Equatable {
         case refresh, loadMore
     }
 
     func load(connection: MusicAccountConnection?, sort: AlbumSort, source: LibrarySourceID, isOffline: Bool) async {
+        let isSameList = self.source == source && self.sort == sort && self.isOffline == isOffline
+        if isLoaded, isSameList, !isOffline {
+            library = connection.map { $0.musicLibrary }
+            return
+        }
         let request = UUID()
         generation = request
+        isLoaded = false
         // Offline the model holds no way to the server, so nothing in it can ask.
         library = isOffline ? nil : connection.map { $0.musicLibrary }
         self.isOffline = isOffline
@@ -334,6 +338,13 @@ private final class AlbumsModel {
     func refresh() async {
         // Offline the list is what it saved; a retry or a quiet reload asks nothing.
         guard !isOffline else { return }
+        wantsMore = false
+        await readAgain()
+        // Without this the list looked as if it ended where the rows had been when the read began.
+        if wantsMore, let last = albums.last { await loadMore(near: last.id) }
+    }
+
+    private func readAgain() async {
         isRefreshing = total != nil
         let request = UUID()
         generation = request
@@ -392,6 +403,7 @@ private final class AlbumsModel {
             total = refreshedTotal
             nextStartIndex = offset
             hasMore = !refreshed.isEmpty && offset < refreshedTotal
+            isLoaded = true
             await ScreenResponseCache.savePage(
                 firstPage, total: first.total, nextStartIndex: first.albums.count,
                 accountID: accountID, key: "albums:\(requestedSort.rawValue)")
@@ -408,10 +420,12 @@ private final class AlbumsModel {
     }
 
     func loadMore(near albumID: String) async {
-        guard hasMore, !isLoading, !hasError, let library,
-            let index = albums.firstIndex(where: { $0.id == albumID }),
-            index >= max(0, albums.count - 20)
-        else { return }
+        guard hasMore, !hasError, let library, albums.suffix(20).contains(where: { $0.id == albumID }) else { return }
+        guard !isLoading else {
+            wantsMore = true
+            return
+        }
+        wantsMore = false
         let request = generation
         isRefreshing = false
         isLoading = true

@@ -50,6 +50,7 @@ struct SongsView: View {
                     await model.load(connection: connection, request: request, isOffline: false)
                 }
             },
+            retry: { await model.retry(connection: connection, request: request) },
             loadMore: { await model.loadMore(near: $0) },
             loadEarlier: { await model.loadEarlier() },
             jump: { await model.loadThrough(letter: $0, backwards: $1) },
@@ -65,7 +66,7 @@ struct SongsView: View {
             await AccountResponseCache.shared.use(accounts)
             await SavedPages.use(accounts)
             guard !Task.isCancelled else { return }
-            await model.load(connection: connection, request: request, isOffline: isOffline)
+            await model.show(connection: connection, request: request, isOffline: isOffline)
             #if DEBUG
             if !Task.isCancelled { UITestRouteSession.shared.loaded("songs") }
             #endif
@@ -106,7 +107,7 @@ struct SongsView: View {
             return
         }
         let request = SongsRequest(source: currentSource, sort: sort.wrappedValue)
-        let loaded = model.request == request ? model.songs : []
+        let loaded = model.request == request ? model.listed : []
         guard let index = loaded.firstIndex(where: { $0.id == song.id }) else { return }
         let onPhone = OnPhoneLibrary.shared.index(accountID: accountID)
         let later = onPhone.playable(loaded[(index + 1)...].map(\.track))
@@ -121,7 +122,7 @@ struct SongsView: View {
         let connection = accounts.currentMusicConnection
         let request = SongsRequest(source: currentSource, sort: sort.wrappedValue)
         guard let connection else { return }
-        let loaded = model.request == request ? model.songs : []
+        let loaded = model.request == request ? model.listed : []
         if let song, !loaded.contains(where: { $0.id == song.id }) { return }
         playbackTask?.cancel()
         let operation = UUID()
@@ -192,6 +193,8 @@ struct SongsContent: View {
     var hasNothingSaved = false
     @Binding var sort: SongSort
     let refresh: @MainActor @Sendable () async -> Void
+    /// Tries again what failed: the list, or its next page.
+    let retry: @MainActor @Sendable () async -> Void
     let loadMore: @MainActor @Sendable (String) async -> Void
     let loadEarlier: @MainActor @Sendable () async -> Void
     let jump: @MainActor @Sendable (String, Bool) async -> LetterIndexNavigation.Target?
@@ -414,7 +417,7 @@ struct SongsContent: View {
     private var pageError: some View {
         InlineLoadError(
             message: String(localized: "Couldn't load songs"),
-            spokenRetryLabel: String(localized: "Try loading songs again"), retry: refresh
+            spokenRetryLabel: String(localized: "Try loading songs again"), retry: retry
         )
         .frame(maxWidth: .infinity)
         .padding(.vertical, 12)
@@ -604,6 +607,13 @@ private final class SongsModel {
     /// The rows came from the saved list. When the server is back only the first page is asked for again, not a
     /// request for every two hundred of the saved rows.
     private var showsSavedList = false
+    /// The list was read from the server to its asked length, so showing the page again needs no other read: a page
+    /// left for a minute reads itself again (`refreshesItself`).
+    private var isLoaded = false
+    /// The end of the list came on screen while it was being read again, when no further page could be asked for.
+    private var wantsMore = false
+    /// Which end of the list a page couldn't be read for; nil when it was the list itself.
+    private var failedPage: Edge?
     private var hasMore = true
     private var library: (any MusicLibraryClient)?
     private var browseRequests: LibraryBrowseRequests?
@@ -617,7 +627,39 @@ private final class SongsModel {
     /// Where each letter starts in the whole list, as the server last counted it.
     private var letterOffsets: [String: Int] = [:]
 
+    private enum Edge { case start, end }
+
+    /// The songs in the order the rows stand. By title the rows are grouped by the letter shown, and the server files
+    /// some titles under another ("The …"), so what plays after a song follows the rows, not the server.
+    var listed: [LibraryTrack] { request?.sort == .title ? sections.flatMap(\.songs) : songs }
+
+    /// The page is on screen: its list is loaded, unless it already is.
+    func show(connection: MusicAccountConnection?, request: SongsRequest, isOffline: Bool) async {
+        if isLoaded, self.request == request, !isOffline, !self.isOffline {
+            library = connection.map { $0.musicLibrary }
+            browseRequests = connection.map { LibraryBrowseRequests(library: $0.musicLibrary) }
+            return
+        }
+        await load(connection: connection, request: request, isOffline: isOffline)
+    }
+
     func load(connection: MusicAccountConnection?, request: SongsRequest, isOffline: Bool) async {
+        wantsMore = false
+        await read(connection: connection, request: request, isOffline: isOffline)
+        // Without this the list looked as if it ended where the rows had been when the read began.
+        if wantsMore, !hasError { await loadPage() }
+    }
+
+    func retry(connection: MusicAccountConnection?, request: SongsRequest) async {
+        guard let failedPage, self.request == request, !isOffline else {
+            return await load(connection: connection, request: request, isOffline: isOffline)
+        }
+        await loadPage(backwards: failedPage == .start)
+    }
+
+    private func read(connection: MusicAccountConnection?, request: SongsRequest, isOffline: Bool) async {
+        isLoaded = false
+        failedPage = nil
         pageTask?.cancel()
         pageTask = nil
         let requestID = UUID()
@@ -700,6 +742,7 @@ private final class SongsModel {
             nextStartIndex = offset
             total = refreshedTotal
             hasMore = !refreshed.isEmpty && offset < refreshedTotal
+            isLoaded = true
             if start == 0 {
                 await ScreenResponseCache.savePage(
                     firstSongs, total: first.total, nextStartIndex: first.songs.count,
@@ -810,6 +853,7 @@ private final class SongsModel {
             // A jump that interrupts a refresh is a load of its own: its progress shows.
             isRefreshing = false
             hasError = false
+            failedPage = nil
             do {
                 var offset: Int
                 if letter == "#", let browseRequests {
@@ -925,8 +969,12 @@ private final class SongsModel {
             await pageTask.value
             return
         }
-        guard !isLoading else { return }
+        guard !isLoading else {
+            if !backwards { wantsMore = true }
+            return
+        }
         guard backwards ? firstStartIndex > 0 : hasMore else { return }
+        wantsMore = false
         let requestID = generation
         let task = Task { await fetchPage(requestID: requestID, backwards: backwards) }
         pageTask = task
@@ -938,6 +986,7 @@ private final class SongsModel {
         isRefreshing = false
         isLoading = true
         hasError = false
+        failedPage = nil
         defer {
             if generation == requestID {
                 isLoading = false
@@ -966,6 +1015,7 @@ private final class SongsModel {
         } catch {
             guard generation == requestID, !Task.isCancelled else { return }
             hasError = true
+            failedPage = backwards ? .start : .end
         }
     }
 }
@@ -1006,6 +1056,7 @@ private struct SongsPreview: View {
                     hasError: false,
                     sort: .constant(.title),
                     refresh: {},
+                    retry: {},
                     loadMore: { _ in },
                     loadEarlier: {},
                     jump: { letter, _ in LetterIndexNavigation.Target(letter: letter, usesHeaderAnchor: letter == "C")

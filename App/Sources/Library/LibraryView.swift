@@ -200,7 +200,7 @@ struct LibraryLandingContent: View {
     private var albums: some View {
         VStack(alignment: .leading, spacing: 12) {
             // The name opens the whole list and carries the arrow, as on Home and For You.
-            NavigationLink(value: AnyHashable(LibraryChipPage(selection: .albums, initialAlbumSort: .recentlyAdded))) {
+            NavigationLink(value: AnyHashable(LibraryChipPage(selection: .albums, visitAlbumSort: .recentlyAdded))) {
                 SectionHeadingLinkLabel(title: String(localized: "Recently added"))
             }
             .buttonStyle(.plain)
