@@ -6,6 +6,15 @@ import PlaybackEngine
 import SongbirdModels
 import os
 
+/// What the server has said about its mixes and releases, counted, so that two changes a view sees as one still tell it
+/// about both.
+public struct LibraryRevision: Equatable, Sendable {
+    /// News itself.
+    public internal(set) var news = 0
+    /// Gaps in the event stream, where news may have been missed. A page that loaded moments ago already has it.
+    public internal(set) var gaps = 0
+}
+
 /// Account-scoped song facts shared by rows, song details and Now Playing.
 @MainActor
 @Observable
@@ -13,10 +22,7 @@ public final class ItemFactsStore {
     /// Identifies the current account and service snapshot; changes when either is replaced.
     public private(set) var generation = UUID()
     /// Changes when mixes, releases, or a reconnect require screen loaders to refresh.
-    public private(set) var libraryRevision = UUID()
-    /// Whether the latest `libraryRevision` came from a gap in the event stream (news possibly missed) rather than
-    /// from news itself. A page that loaded moments ago already has what such a gap hid.
-    @ObservationIgnored public private(set) var libraryRevisionIsAfterGap = false
+    public private(set) var libraryRevision = LibraryRevision()
     /// How many times each mix, by its mix id and its playlist id, changed while Songbird watched; an open mix or
     /// playlist page reloads when its count moves.
     public private(set) var mixChanges: [String: Int] = [:]
@@ -708,14 +714,12 @@ public final class ItemFactsStore {
             if let playlistId { mixChanges[playlistId, default: 0] &+= 1 }
             resyncRefreshTask?.cancel()
             resyncRefreshTask = nil
-            libraryRevisionIsAfterGap = false
-            libraryRevision = UUID()
+            libraryRevision.news += 1
         case .releasesUpdated:
             // A real change refreshes at once and covers any reconnect refresh still waiting.
             resyncRefreshTask?.cancel()
             resyncRefreshTask = nil
-            libraryRevisionIsAfterGap = false
-            libraryRevision = UUID()
+            libraryRevision.news += 1
         case .libraryAdditionUpdated(
             let id, let itemId, let state, let progress, let libraryItemId, let reason, let steps):
             // What a notice about the add is drawn from: each step as it comes, on a server that says them.
@@ -764,8 +768,7 @@ public final class ItemFactsStore {
             resyncRefreshTask?.cancel()
             resyncRefreshTask = nil
             lastResyncRefresh = now
-            libraryRevisionIsAfterGap = true
-            libraryRevision = UUID()
+            libraryRevision.gaps += 1
             return
         }
         guard resyncRefreshTask == nil else { return }
@@ -776,8 +779,7 @@ public final class ItemFactsStore {
             guard let self, self.generation == version else { return }
             self.resyncRefreshTask = nil
             self.lastResyncRefresh = .now
-            self.libraryRevisionIsAfterGap = true
-            self.libraryRevision = UUID()
+            self.libraryRevision.gaps += 1
         }
     }
 
@@ -850,8 +852,7 @@ public final class ItemFactsStore {
         sourcesLoaded = []
         currentPlayback = nil
         generation = UUID()
-        libraryRevisionIsAfterGap = false
-        libraryRevision = UUID()
+        libraryRevision.news += 1
         self.service = service?.connection.isAllstarr == true && service?.capabilities != nil ? service : nil
         isEnabled = self.service != nil
         events = self.service.map { AllstarrEvents(service: $0, session: eventsSession) }

@@ -123,10 +123,10 @@ struct HomeView: View {
             if !Task.isCancelled { UITestRouteSession.shared.loaded("home") }
             #endif
         }
-        .onChange(of: itemFacts?.libraryRevision) {
+        .onChange(of: itemFacts?.libraryRevision) { old, new in
             Task {
                 guard model.source == currentSource else { return }
-                if itemFacts?.libraryRevisionIsAfterGap == true {
+                if old?.news == new?.news {
                     await model.refreshAfterMissedEvents()
                 } else {
                     await model.refreshAfterCurrentRequest()

@@ -122,6 +122,20 @@ struct ItemFactsObservationTests {
         #expect(store.libraryRevision == changed)
     }
 
+    /// A view that sees both changes as one must not take the news for a mere reconnect and skip it.
+    @Test func newsAndAReconnectTogetherStillCountAsNews() async throws {
+        let transport = ObservedFactsTransport()
+        defer { withExtendedLifetime(transport) {} }
+        let store = ItemFactsStore(service: service(transport))
+        let initial = store.libraryRevision
+
+        await store.receive(.releasesUpdated)
+        await store.receive(.resync)
+
+        #expect(store.libraryRevision.news == initial.news + 1)
+        #expect(store.libraryRevision.gaps == initial.gaps + 1)
+    }
+
     /// An open mix page, or the playlist it's published as, reloads when allstarr changes the mix.
     @Test func aChangedMixCountsAgainstItsMixAndPlaylist() async throws {
         let transport = ObservedFactsTransport()
