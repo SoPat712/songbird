@@ -24,11 +24,12 @@ struct NowPlayingStageNamePlace: Equatable, Sendable {
     var opacity: CGFloat
 
     /// It shows only in the part of the way nearest its own home, `near`, whichever way the pieces are going.
-    func mixed(with other: Self, by t: CGFloat, near: CGFloat) -> Self {
+    /// `moved` is how far its frame is by then.
+    func mixed(with other: Self, by t: CGFloat, moved: CGFloat, near: CGFloat) -> Self {
         let isLeaving = opacity > other.opacity
         let faded = isLeaving ? min(1, t / near) : max(0, (t - 1 + near) / near)
         return Self(
-            frame: frame.mixed(with: other.frame, by: t), scale: scale + (other.scale - scale) * t,
+            frame: frame.mixed(with: other.frame, by: moved), scale: scale + (other.scale - scale) * moved,
             opacity: opacity + (other.opacity - opacity) * faded)
     }
 }
@@ -40,6 +41,10 @@ extension CGRect {
             x: mix(minX, other.minX), y: mix(minY, other.minY), width: mix(width, other.width),
             height: mix(height, other.height))
     }
+}
+
+enum NowPlayingStageCoverChange: Sendable {
+    case shrinks, grows, stays
 }
 
 /// Where every piece of the player is: at rest at one size, or on its way between two.
@@ -59,21 +64,35 @@ struct NowPlayingStagePlacement: Equatable, Sendable {
     var lyricsScale: CGFloat
     var paneOpacity: CGFloat
 
+    /// Which way the cover goes between its big and its small place, if it does.
+    func coverChange(to other: Self) -> NowPlayingStageCoverChange {
+        cover.width > other.cover.width * 2 ? .shrinks : other.cover.width > cover.width * 2 ? .grows : .stays
+    }
+
     func mixed(with other: Self, by amount: CGFloat) -> Self {
         guard amount > 0 else { return self }
         guard amount < 1 else { return other }
         let t = amount
         func mix(_ a: CGFloat, _ b: CGFloat) -> CGFloat { a + (b - a) * t }
+        // The cover shrinks ahead of the lyrics that take its place, and grows only once they have made room.
+        let c =
+            switch coverChange(to: other) {
+            case .shrinks: 1 - (1 - t) * (1 - t)
+            case .grows: t * t
+            case .stays: t
+            }
         // Buttons on a cover that is shrinking away are gone before it is too small to press them.
         let controls =
             coverControls > other.coverControls
             ? max(0, coverControls * (1 - t * 2.5)) : mix(coverControls, other.coverControls)
         return Self(
-            cover: cover.mixed(with: other.cover, by: t), coverRadius: mix(coverRadius, other.coverRadius),
+            cover: cover.mixed(with: other.cover, by: c),
+            coverRadius: coverRadius + (other.coverRadius - coverRadius) * c,
             coverControls: controls, name: name.mixed(with: other.name, by: t),
             // Farther from home, the shrinking cover's lower edge and the lyrics close in on the name between them.
-            nameBelow: nameBelow.mixed(with: other.nameBelow, by: t, near: 0.25),
-            nameBeside: nameBeside.mixed(with: other.nameBeside, by: t, near: 0.7),
+            nameBelow: nameBelow.mixed(with: other.nameBelow, by: t, moved: t, near: 0.25),
+            // This one follows the cover's trailing edge.
+            nameBeside: nameBeside.mixed(with: other.nameBeside, by: t, moved: c, near: 0.7),
             pane: pane.mixed(with: other.pane, by: t),
             lyricsScale: mix(lyricsScale, other.lyricsScale), paneOpacity: mix(paneOpacity, other.paneOpacity)
         )

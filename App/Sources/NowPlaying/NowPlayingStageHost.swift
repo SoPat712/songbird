@@ -116,6 +116,8 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
     private lazy var pan = UIPanGestureRecognizer(target: self, action: #selector(pan(_:)))
 
     private static let spring: TimeInterval = 0.5
+    /// For the pieces that go first when the cover and the lyrics trade places.
+    private static let leadingSpring: TimeInterval = 0.36
     private static let buttonsSize = CGSize(width: NowPlayingStageGeometry.actionsWidth, height: 44)
 
     private static func host() -> UIHostingController<AnyView> {
@@ -162,7 +164,7 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
             state = new
             look.turn = new.isTurned ? 180 : 0
             layOut(new, growingOnly: false)
-            place(rest(new), animatesCorners: false)
+            place(rest(new), cornerSpring: nil)
             fadeNames(rest(new))
             applyFades(new)
             refreshInteraction()
@@ -183,7 +185,7 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
             settle()
         } else if resized || old.barHeight != new.barHeight {
             UIView.performWithoutAnimation {
-                place(rest(new), animatesCorners: false)
+                place(rest(new), cornerSpring: nil)
                 fadeNames(rest(new))
             }
         }
@@ -269,18 +271,38 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
         for host in hosts { host.view.frame = bounds }
     }
 
-    private func place(_ placement: NowPlayingStagePlacement, animatesCorners: Bool) {
-        guard let state else { return }
+    private func place(_ placement: NowPlayingStagePlacement, cornerSpring: TimeInterval?) {
         self.placement = placement
+        placeCover(placement, cornerSpring: cornerSpring)
+        placeRest(placement)
+    }
+
+    /// The cover and the name that follows its edge.
+    private func placeCover(_ placement: NowPlayingStagePlacement, cornerSpring: TimeInterval?) {
+        guard let state else { return }
         let coverScale = placement.cover.width / NowPlayingStageGeometry.coverSide
         coverSurface.center = placement.cover.origin
         coverSurface.transform = CGAffineTransform(scaleX: coverScale, y: coverScale)
         let controls = state.showsCoverControls ? placement.coverControls : 0
         coverControls.view.alpha = controls
-        for (surface, place) in [(nameBelowSurface, placement.nameBelow), (nameBesideSurface, placement.nameBeside)] {
-            surface.center = place.frame.origin
-            surface.transform = CGAffineTransform(scaleX: place.scale, y: place.scale)
+        place(nameBesideSurface, placement.nameBeside)
+
+        let radius = placement.coverRadius / max(0.01, coverScale)
+        guard look.coverRadius != radius || look.scrim != controls else { return }
+        withAnimation(cornerSpring.map { .spring(duration: $0, bounce: 0) }) {
+            look.coverRadius = radius
+            look.scrim = controls
         }
+    }
+
+    private func place(_ surface: UIView, _ name: NowPlayingStageNamePlace) {
+        surface.center = name.frame.origin
+        surface.transform = CGAffineTransform(scaleX: name.scale, y: name.scale)
+    }
+
+    private func placeRest(_ placement: NowPlayingStagePlacement) {
+        guard let state else { return }
+        place(nameBelowSurface, placement.nameBelow)
         // The last glyph lines up with the margin, not its touch area.
         buttonsSurface.center = CGPoint(
             x: placement.name.maxX - Self.buttonsSize.width + 9, y: placement.name.midY - Self.buttonsSize.height / 2)
@@ -296,13 +318,6 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
         let barIsUp = state.showsBar && state.size == .full
         barSurface.center = CGPoint(x: barFrame.minX, y: barFrame.minY + (barIsUp ? 0 : 36))
         barSurface.alpha = barIsUp ? 1 : 0
-
-        let radius = placement.coverRadius / max(0.01, coverScale)
-        guard look.coverRadius != radius || look.scrim != controls else { return }
-        withAnimation(animatesCorners ? .spring(duration: Self.spring, bounce: 0) : nil) {
-            look.coverRadius = radius
-            look.scrim = controls
-        }
     }
 
     private func applyFades(_ state: NowPlayingStageState) {
@@ -345,7 +360,7 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
         guard !state.reduceMotion else {
             UIView.transition(with: view, duration: 0.2, options: [.transitionCrossDissolve, .allowUserInteraction]) {
                 UIView.performWithoutAnimation {
-                    self.place(target, animatesCorners: false)
+                    self.place(target, cornerSpring: nil)
                     self.fadeNames(target)
                 }
             } completion: { _ in
@@ -354,13 +369,25 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
             return
         }
         swapNames(target)
+        let change = placement?.coverChange(to: target) ?? .stays
+        placement = target
+        let coverSpring = change == .shrinks ? Self.leadingSpring : Self.spring
+        let restSpring = change == .grows ? Self.leadingSpring : Self.spring
+        let coverIsLast = coverSpring > restSpring
+        let options: UIView.AnimationOptions = [.allowUserInteraction, .beginFromCurrentState]
         UIView.animate(
-            springDuration: Self.spring, bounce: 0, initialSpringVelocity: velocity, delay: 0,
-            options: [.allowUserInteraction, .beginFromCurrentState]
+            springDuration: coverSpring, bounce: 0, initialSpringVelocity: velocity, delay: 0, options: options
         ) {
-            self.place(target, animatesCorners: true)
+            self.placeCover(target, cornerSpring: coverSpring)
         } completion: { _ in
-            finish()
+            if coverIsLast { finish() }
+        }
+        UIView.animate(
+            springDuration: restSpring, bounce: 0, initialSpringVelocity: velocity, delay: 0, options: options
+        ) {
+            self.placeRest(target)
+        } completion: { _ in
+            if !coverIsLast { finish() }
         }
     }
 
@@ -489,7 +516,7 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
             if state.showsQueue, queueSurface.bounds.width == full.width {
                 UIView.performWithoutAnimation { size(queueSurface, [queue], full) }
             }
-            place(caught, animatesCorners: false)
+            place(caught, cornerSpring: nil)
             fadeNames(caught)
         }
     }
@@ -506,13 +533,13 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
                 // Nothing further that way: the pane gives a little and comes back.
                 var held = caught
                 if state.size != .cover { held.pane.origin.x += translation * 0.15 }
-                place(held, animatesCorners: false)
+                place(held, cornerSpring: nil)
                 fadeNames(held)
                 return
             }
             let pulled = caught.mixed(
                 with: state.geometry.placement(heading), by: abs(translation) / state.geometry.travel)
-            place(pulled, animatesCorners: false)
+            place(pulled, cornerSpring: nil)
             fadeNames(pulled)
         }
     }

@@ -57,7 +57,9 @@ struct NowPlayingStageGeometryTests {
         #expect(half.mixed(with: full, by: 2) == full)
         let middle = half.mixed(with: full, by: 0.5)
         #expect(abs(middle.lyricsScale - (half.lyricsScale + 1) / 2) < 0.0001)
-        #expect(abs(middle.cover.width - (half.cover.width + full.cover.width) / 2) < 0.0001)
+        // The cover makes room ahead of the lyrics, and waits for them on the way back.
+        #expect(middle.cover.width < (half.cover.width + full.cover.width) / 2)
+        #expect(full.mixed(with: half, by: 0.5).cover.width < (half.cover.width + full.cover.width) / 2)
         // The cover's buttons are gone before it is half way.
         #expect(middle.coverControls == 0)
         #expect(half.mixed(with: full, by: 0.1).coverControls > 0.5)
@@ -75,7 +77,7 @@ struct NowPlayingStageGeometryTests {
     }
 
     @Test(arguments: stages)
-    func theNameNeverCrossesTheCoverOrTheLyrics(stage: NowPlayingStageGeometry) {
+    func theNameTheCoverAndTheLyricsNeverCross(stage: NowPlayingStageGeometry) {
         for (from, to) in [
             (NowPlayingStageSize.half, NowPlayingStageSize.full), (.full, .half), (.cover, .half), (.half, .cover),
         ] {
@@ -87,6 +89,9 @@ struct NowPlayingStageGeometryTests {
                     if placement.paneOpacity > 0.01 {
                         #expect(!name.frame.intersects(placement.pane), "lyrics, \(from) to \(to) at \(amount)")
                     }
+                }
+                if placement.paneOpacity > 0.01 {
+                    #expect(!placement.pane.intersects(placement.cover), "words, \(from) to \(to) at \(amount)")
                 }
             }
         }
