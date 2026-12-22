@@ -1065,7 +1065,7 @@ struct NowPlayingView: View {
             controlsOverlayHeight: overlayHeight + (showsTimingPill ? timingBarHeight + 8 : 0),
             reveal: lyricsReveal,
             topInset: topInset,
-            actionsKey: isPhoneLandscape ? 1 : 0
+            actionsKey: (isPhoneLandscape ? 1 : 0) + (scenePhase == .active ? 2 : 0) + (voiceOverIsRunning ? 4 : 0)
         )
         .equatable()
         .id(player.playbackID)
@@ -2737,8 +2737,8 @@ struct NowPlayingLyricsContent: View, Equatable {
     var trailingInset: CGFloat = 0
     /// Extra room above the first line, for the up-next card.
     var topInset: CGFloat = 0
-    /// What the actions read from Now Playing besides its state (phone landscape), so a skipped redraw never keeps
-    /// actions made for another layout.
+    /// What the actions read from Now Playing besides its state (phone landscape, whether the app is active,
+    /// VoiceOver), so a skipped redraw never keeps actions made for another moment.
     var actionsKey: Int = 0
 
     nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
