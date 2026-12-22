@@ -26,6 +26,7 @@ struct LyricsUpNextCard: View {
 
     @Environment(PlayerController.self) private var player
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var scenePhase
     @AppStorage(Self.settingKey) private var isOn = true
     @ScaledMetric(relativeTo: .caption2) private var labelSize: CGFloat = 10.5
     @ScaledMetric(relativeTo: .subheadline) private var titleSize: CGFloat = 15
@@ -65,6 +66,9 @@ struct LyricsUpNextCard: View {
         return isNearEnd && dismissedEntryID != next.id
     }
 
+    /// Not behind the cover or with the phone locked, where nobody sees the card.
+    private var watchesTheEnd: Bool { isOn && isActive && scenePhase == .active }
+
     /// Only after the switch: before it the line being sung sits a third of the way down, and the card covers lines
     /// already sung.
     private var lyricsTopInset: CGFloat {
@@ -93,7 +97,8 @@ struct LyricsUpNextCard: View {
             afterSwitchUntil = nil
             Self.swipesInARow = 0
         }
-        .task {
+        .task(id: watchesTheEnd) {
+            guard watchesTheEnd else { return }
             // Sampled here, outside observation, so playback never redraws the card or the page per audio update.
             repeat {
                 let duration = player.duration

@@ -218,6 +218,7 @@ struct LyricsStage: View {
                 if paused {
                     scene?.selectionIsStale = true
                     scene?.model.stop(at: now)
+                    scene?.settleTask?.cancel()
                 } else {
                     #if DEBUG
                     if LyricsCostTrace.isOn, symbolIndices.isEmpty {
@@ -850,7 +851,8 @@ struct LyricsStage: View {
     }
 
     private func wake() {
-        guard isVisible, let scene else { return }
+        // Out of sight nothing moves, and coming back wakes it again.
+        guard !followingIsPaused, let scene else { return }
         if following.isBrowsing { following.updateCurrentLineSymbol(scene.currentLineSymbol) }
         if !motionIsRunning { motionIsRunning = true }
         guard scene.settleTask == nil || scene.settleTask?.isCancelled == true else { return }
