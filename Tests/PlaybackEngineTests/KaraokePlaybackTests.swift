@@ -862,8 +862,8 @@ struct KaraokePlaybackTests {
         let next = try #require(opened.withLock { $0["next"] })
         #expect(source.position >= Int64(6 * rate))
         #expect(source.position < Int64(6 * rate + 16_384))
-        #expect(next.position >= Int64(3 * rate))
-        #expect(next.position < Int64(3 * rate + 16_384))
+        #expect(next.position >= Int64(6 * rate))
+        #expect(next.position < Int64(6 * rate + 16_384))
         audio.karaoke = KaraokeSettings(vocals: 0)
         // With karaoke on the song decodes to its end (up to four minutes ahead), so it can be split early.
         #expect(source.position == Int64(20 * rate))
