@@ -254,35 +254,35 @@ private struct SongContextMenuModifier: ViewModifier {
                     isEnabled: selection?.isSelecting != true, leadingReach: swipeGutter
                 ) { loadFavorite() }
         } else if isWholeRow {
-            HStack(spacing: 0) {
+            Group {
                 if let selection, selection.isSelecting {
-                    SelectableSongRow(content: content, song: currentSong, selection: selection)
+                    // Its button waits inside the row, so a tap there picks the song as anywhere else on it.
+                    SelectableSongRow(
+                        content: HStack(spacing: 0) {
+                            content
+                            wholeRowMore
+                        }, song: currentSong, selection: selection)
                 } else {
-                    content
-                        .modifier(
-                            SongDownloadStatus(
-                                title: song.track.title, isDownloaded: isDownloaded && showsDownloadStatus,
-                                isUnavailable: isUnavailable)
-                        )
-                        .modifier(SongRowFactsAccessibility(song: song))
-                        .contextMenu {
-                            menuItems()
-                        } preview: {
-                            SongMenuPreview(song: currentSong)
-                                .onAppear { loadFavorite() }
-                        }
-                        .accessibilityActions {
-                            menuItems(accessibilityOnly: true)
-                        }
+                    HStack(spacing: 0) {
+                        content
+                            .modifier(
+                                SongDownloadStatus(
+                                    title: song.track.title, isDownloaded: isDownloaded && showsDownloadStatus,
+                                    isUnavailable: isUnavailable)
+                            )
+                            .modifier(SongRowFactsAccessibility(song: song))
+                            .contextMenu {
+                                menuItems()
+                            } preview: {
+                                SongMenuPreview(song: currentSong)
+                                    .onAppear { loadFavorite() }
+                            }
+                            .accessibilityActions {
+                                menuItems(accessibilityOnly: true)
+                            }
+                        wholeRowMore
+                    }
                 }
-                Menu {
-                    menuItems()
-                } label: {
-                    SongRowMoreLabel()
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("More")
-                .accessibilityHint("Song actions")
             }
             // The star first, so it slides with the row, inside the swiped row's card.
             .modifier(LovedSongMark(song: song, gutterWidth: swipeGutter))
@@ -316,6 +316,17 @@ private struct SongContextMenuModifier: ViewModifier {
                     leadingReach: swipeGutter
                 ) { loadFavorite() }
         }
+    }
+
+    private var wholeRowMore: some View {
+        Menu {
+            menuItems()
+        } label: {
+            SongRowMoreLabel()
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("More")
+        .accessibilityHint("Song actions")
     }
 
     @ViewBuilder
@@ -614,7 +625,11 @@ struct SongMenuItems: View {
             favoriteButton
             libraryButton
             queueButton
-            if accounts.musicFeatures.showsPlaylistEditing { playlistButton }
+            if accounts.musicFeatures.showsPlaylistEditing,
+                !OfflinePages.isOffline(accounts: accounts, downloads: downloads)
+            {
+                playlistButton
+            }
             artistButton
             albumButton
             if accounts.musicFeatures.showsRadio { radioButton }

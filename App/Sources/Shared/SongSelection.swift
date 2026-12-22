@@ -81,6 +81,7 @@ private struct SongSelectionBar: View {
     @Environment(AccountManager.self) private var accounts
     @Environment(ItemFactsStore.self) private var factsStore: ItemFactsStore?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var addsToPlaylist: [LibraryTrack]?
     @State private var showsFavoriteError = false
     @State private var confirmation: AttributedString?
@@ -166,15 +167,23 @@ private struct SongSelectionBar: View {
                 Image(systemName: systemImage)
                     .font(.body.weight(.semibold))
                     .frame(height: 22)
-                Text(title)
-                    .font(.caption2.weight(.semibold))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
+                // Five words side by side lose their ends at accessibility sizes: there the symbols stand alone,
+                // and holding one shows its name large.
+                if !dynamicTypeSize.isAccessibilitySize {
+                    Text(title)
+                        .font(.caption2.weight(.semibold))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                }
             }
             .frame(maxWidth: .infinity, minHeight: 48)
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
+        .accessibilityLabel(title)
+        .accessibilityShowsLargeContentViewer {
+            Label(title, systemImage: systemImage)
+        }
         .foregroundStyle(songs.isEmpty ? Color.secondary : SongbirdColor.accent)
         .disabled(songs.isEmpty)
     }
