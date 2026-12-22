@@ -98,7 +98,11 @@ struct LinerNotesFacts: Sendable {
                 case .line: String(localized: "Line-timed", locale: locale)
                 case .plain: String(localized: "Plain", locale: locale)
                 }
-            let value = lyrics.sourceName.flatMap(Self.nonEmpty).map { "\($0) · \(timing)" } ?? timing
+            // As Song Details writes it. The lyrics' own line says "from your server"; here the name starts a phrase.
+            let source = lyrics.sourceName.flatMap(Self.nonEmpty).map {
+                $0 == "your server" ? String(localized: "Your server", locale: locale) : $0
+            }
+            let value = source.map { "\(timing) · \($0)" } ?? timing
             items.append(Item(id: .lyrics, label: String(localized: "Lyrics", locale: locale), value: value))
         }
         self.items = items

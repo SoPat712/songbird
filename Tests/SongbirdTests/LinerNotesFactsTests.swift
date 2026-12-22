@@ -73,7 +73,7 @@ struct LinerNotesFactsTests {
             detail: detail, track: detail.song.track, now: now, calendar: calendar, locale: locale, lyrics: lyrics)
 
         #expect(facts.items.suffix(3).map(\.id) == [.sound, .loudness, .lyrics])
-        #expect(facts.items.suffix(3).map(\.value) == ["FLAC 24/44.1", "-7.2 LUFS", "lrc.red · Word-timed"])
+        #expect(facts.items.suffix(3).map(\.value) == ["FLAC 24/44.1", "-7.2 LUFS", "Word-timed · lrc.red"])
     }
 
     @Test func lossySoundShowsTheBitrateAndGainIsSigned() throws {
