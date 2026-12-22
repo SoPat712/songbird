@@ -84,12 +84,16 @@ public struct ItemFacts: Identifiable, Hashable, Sendable {
     public var playCount: Int?
     /// The most recent allstarr listen, including imported history.
     public var lastPlayedAt: Date?
+    /// The parts of a library song's file that can't be read, in seconds; empty when none are known. A part that
+    /// reaches the song's end means the file stops early.
+    public var damagedParts: [ClosedRange<TimeInterval>]
 
     /// Creates the listener's stored song facts.
     public init(
         id: String, isExternal: Bool, canonicalRecordingId: String?, isrc: String?,
         provider: AllstarrProvider?, audio: AllstarrAudioFacts?, explicit: Bool?, saved: Bool,
-        keep: Keep, match: Match?, lyrics: Lyrics, playCount: Int? = nil, lastPlayedAt: Date? = nil
+        keep: Keep, match: Match?, lyrics: Lyrics, playCount: Int? = nil, lastPlayedAt: Date? = nil,
+        damagedParts: [ClosedRange<TimeInterval>] = []
     ) {
         self.id = id
         self.isExternal = isExternal
@@ -104,6 +108,7 @@ public struct ItemFacts: Identifiable, Hashable, Sendable {
         self.lyrics = lyrics
         self.playCount = playCount
         self.lastPlayedAt = lastPlayedAt
+        self.damagedParts = damagedParts
     }
 
     /// Retention progress, measured from zero to one when known.

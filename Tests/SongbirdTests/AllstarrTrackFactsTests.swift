@@ -51,6 +51,19 @@ struct AllstarrTrackFactsTests {
         #expect(facts.explicit == true && facts.match?.state == "matched" && facts.isrc == nil)
     }
 
+    @Test func damagedPartsOfAFileAreReadInSeconds() throws {
+        let track = Self.track(id: "trk_1", aliases: [], library: "library-1", saved: false)
+        let ranges = #"[{"startMs":21180,"endMs":29910},{"startMs":5,"endMs":5}]"#
+        let damaged =
+            track.dropLast() + #","fileDamage":{"checkedAt":"2026-12-20T18:04:11+00:00","ranges":\#(ranges)}}"#
+        let whole = Self.track(id: "trk_2", aliases: [], library: "library-2", saved: false)
+        let values = try AllstarrTrackFacts.values(
+            from: Data(#"{"tracks":[\#(damaged),\#(whole)],"missing":[]}"#.utf8), asked: ["library-1", "library-2"],
+            connection: Self.connection())
+        #expect(values["library-1"]?.damagedParts == [21.18...29.91])
+        #expect(values["library-2"]?.damagedParts == [])
+    }
+
     @Test func aTrackThisBuildCannotReadDoesNotLoseTheOthers() throws {
         let body =
             #"{"tracks":[{"id":"trk_bad"},\#(Self.track(id: "trk_2", aliases: [], library: "library-2", saved: true))],"missing":[]}"#

@@ -201,6 +201,11 @@ struct SongDetailsContent: View {
                         }
                     }
                 }
+                if let damage = SongDetailsFormatting.damage(
+                    facts?.damagedParts ?? [], duration: detail?.duration ?? song.track.duration)
+                {
+                    damageTile(damage)
+                }
                 if isLoading || detail != nil {
                     SongDetailsReveal(isLoading: isLoading, order: 2) {
                         if let detail { statistics(detail) }
@@ -533,6 +538,30 @@ struct SongDetailsContent: View {
             .background(cardBackground)
             .accessibilityElement(children: .combine)
         }
+    }
+
+    private func damageTile(_ description: String) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: "waveform.slash")
+                .font(.body)
+                .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+                .frame(width: 36, height: 36)
+                .background(.primary.opacity(0.14), in: .circle)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 0) {
+                Text("Damaged file")
+                    .font(.subheadline.bold())
+                Text(description)
+                    .font(.caption)
+                    .foregroundStyle(.primary.opacity(0.65))
+            }
+            .multilineTextAlignment(.leading)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 12)
+        .background(cardBackground)
+        .accessibilityElement(children: .combine)
     }
 
     private func statistics(_ detail: SongDetail) -> some View {
@@ -895,6 +924,22 @@ private enum SongDetailsFormatting {
         return nonempty(parts.joined(separator: " · "))
     }
 
+    /// Where a damaged file can't be played, for a listener who wonders why the song jumped.
+    static func damage(_ parts: [ClosedRange<TimeInterval>], duration: TimeInterval?) -> String? {
+        guard let first = parts.first else { return nil }
+        func time(_ seconds: TimeInterval) -> String {
+            Duration.seconds(Int(seconds)).formatted(.time(pattern: .minuteSecond(padMinuteToLength: 1)))
+        }
+        guard parts.count == 1 else {
+            return String(localized: "\(parts.count) parts can't be played, the first at \(time(first.lowerBound))")
+        }
+        if let duration, duration > 0, first.upperBound >= duration - 1 {
+            return String(localized: "The song stops early, at \(time(first.lowerBound))")
+        }
+        return String(
+            localized: "Can't be played from \(time(first.lowerBound)) to \(time(first.upperBound.rounded(.up)))")
+    }
+
     static func file(_ detail: SongDetail) -> String? {
         var parts: [String] = []
         if let bitrate = detail.bitrate, bitrate > 0 {
@@ -1003,6 +1048,7 @@ private struct SongDetailsMetadataPreview: View {
     var genres = ["Pop", "R&B"]
     var provider: AllstarrProvider? = nil
     var match: AllstarrMatch? = nil
+    var damagedParts: [ClosedRange<TimeInterval>] = []
 
     private let song = LibraryTrack(
         track: PlayableTrack(
@@ -1028,7 +1074,8 @@ private struct SongDetailsMetadataPreview: View {
             id: song.id, isExternal: provider != nil, canonicalRecordingId: nil, isrc: nil, provider: provider,
             audio: nil, explicit: true, saved: true, keep: .init(state: .none, progress: nil),
             match: match.map { .init(state: $0.state, confidence: $0.confidence, authority: $0.authority) },
-            lyrics: .init(available: true, format: .word, source: "lrclib")
+            lyrics: .init(available: true, format: .word, source: "lrclib"),
+            damagedParts: damagedParts
         )
         SongDetailsContent(
             song: song, detail: isLoading ? nil : detail, isLoading: isLoading, hasError: false,
@@ -1072,6 +1119,10 @@ private struct SongDetailsMatchPreview: View {
 
 #Preview("Song Details · Metadata") {
     SongDetailsMetadataPreview()
+}
+
+#Preview("Song Details · Damaged file") {
+    SongDetailsMetadataPreview(damagedParts: [21.18...29.91])
 }
 
 #Preview("Song Details · Metadata loading") {

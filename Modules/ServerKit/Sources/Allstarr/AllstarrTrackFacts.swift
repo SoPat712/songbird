@@ -64,6 +64,23 @@ enum AllstarrTrackFacts {
         }
     }
 
+    /// The parts of a library file nothing can read, which the server finds after a play.
+    private struct FileDamage: Decodable {
+        let ranges: [DamagedRange]
+
+        var parts: [ClosedRange<TimeInterval>] { ranges.compactMap(\.part) }
+    }
+
+    private struct DamagedRange: Decodable {
+        let startMs: Int
+        let endMs: Int
+
+        var part: ClosedRange<TimeInterval>? {
+            guard startMs >= 0, endMs > startMs else { return nil }
+            return Double(startMs) / 1_000...Double(endMs) / 1_000
+        }
+    }
+
     /// The facts on an allstarr track, and nothing else of it, so the whole track and the facts-only answer both read.
     private struct Entry: Decodable {
         let id: String
@@ -81,6 +98,7 @@ enum AllstarrTrackFacts {
         let keep: BatchTrack.Keep
         let match: BatchTrack.Match?
         let lyrics: BatchTrack.Availability
+        let fileDamage: FileDamage?
 
         func facts(id: String, connection: JellyfinConnection) -> ItemFacts {
             ItemFacts(
@@ -105,7 +123,8 @@ enum AllstarrTrackFacts {
                     available: lyrics.available, format: lyrics.format.flatMap(AllstarrLyricsFormat.init(rawValue:)),
                     source: lyrics.source
                 ),
-                playCount: playCount, lastPlayedAt: lastPlayedAt
+                playCount: playCount, lastPlayedAt: lastPlayedAt,
+                damagedParts: fileDamage?.parts ?? []
             )
         }
     }
