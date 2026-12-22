@@ -35,6 +35,7 @@ private struct ForYouFollowingList: View {
     let source: ForYouSourceID
     let connection: JellyfinConnection?
     let isCurrentSource: @MainActor () -> Bool
+    @Environment(AccountManager.self) private var accounts
 
     var body: some View {
         List {
@@ -45,7 +46,11 @@ private struct ForYouFollowingList: View {
         .phoneLandscapeReadingWidth()
         .refreshesItself {
             guard isCurrentSource() else { return }
-            await model.refresh()
+            if OfflinePages.isOffline(accounts: accounts) {
+                await OfflinePages.lookForServer(accounts: accounts)
+            } else {
+                await model.refresh()
+            }
         }
         .alert(
             "Couldn't update following",

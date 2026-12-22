@@ -348,7 +348,9 @@ final class ForYouModel {
                         self.releasesFailed = inbox == nil
                         if let inbox {
                             self.knownSections.insert(.releases)
-                            let updated = Self.retainingOrder(self.releases, replacingWith: inbox.releases)
+                            // Newest first, as in the whole list: kept in the order shown before, a release from
+                            // today joined at the far end of the shelf.
+                            let updated = ForYouFormatting.newestFirst(inbox.releases, timeZone: .current)
                             if self.releases != updated { self.releases = updated }
                             if self.followedArtists != inbox.artists { self.followedArtists = inbox.artists }
                             self.didLoadReleases = true

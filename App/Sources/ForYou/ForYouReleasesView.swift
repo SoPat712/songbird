@@ -35,7 +35,11 @@ struct ForYouReleasesView: View {
             },
             refresh: {
                 guard source == currentSource, model.source == source else { return }
-                await model.refresh()
+                if isOffline {
+                    await OfflinePages.lookForServer(accounts: accounts)
+                } else {
+                    await model.refresh()
+                }
             }
         )
         .environment(\.onPhoneIndex, isOffline ? OnPhoneLibrary.shared.index(accountID: source.home.accountID) : nil)
@@ -75,7 +79,8 @@ struct ForYouReleasesView: View {
         Task {
             await releaseActions.perform(
                 release, intent: intent, source: source, connection: connection,
-                router: router, player: player, isCurrentSource: { source == currentSource }
+                isOffline: OfflinePages.isOffline(accounts: accounts), router: router, player: player,
+                isCurrentSource: { source == currentSource }
             )
         }
     }

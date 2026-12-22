@@ -28,18 +28,23 @@ final class ForYouReleaseActions {
 
     func perform(
         _ release: AllstarrRelease, intent: ForYouReleaseIntent,
-        source: ForYouSourceID, connection: JellyfinConnection?,
+        source: ForYouSourceID, connection: JellyfinConnection?, isOffline: Bool,
         router: BrowseRouter, player: PlayerController,
         isCurrentSource: @escaping @MainActor () -> Bool
     ) async {
-        guard !Task.isCancelled, source.supportsReleases, isCurrentSource(), let connection, connection.isAllstarr
-        else { return }
+        guard !Task.isCancelled, source.supportsReleases, isCurrentSource() else { return }
         if intent == .open {
-            // The album page loads its own songs and shows its own errors, so it opens at once.
+            // The album page loads its own songs and shows its own errors, so it opens at once, also offline.
             cancel()
             router.show(release.album)
             return
         }
+        guard !isOffline else {
+            cancel()
+            playFromPhone(release, source: source, player: player)
+            return
+        }
+        guard let connection, connection.isAllstarr else { return }
         task?.cancel()
         let request = UUID()
         requestID = request
@@ -92,6 +97,22 @@ final class ForYouReleaseActions {
                 message: String(localized: "Couldn't play this release. Try again.")
             )
         }
+    }
+
+    /// Offline the server can't be asked for the album: its songs on this iPhone play, as on its page.
+    private func playFromPhone(_ release: AllstarrRelease, source: ForYouSourceID, player: PlayerController) {
+        let accountID = source.home.accountID
+        let album = OnPhoneLibrary.shared.album(id: release.albumId, accountID: accountID)
+        guard
+            let here = OfflinePages.onPhone(album?.tracks.map(\.track) ?? [], startingAt: nil, accountID: accountID)
+        else {
+            information = ForYouReleaseInformation(
+                release: release, source: source, intent: .play,
+                message: String(localized: "None of its songs are on this iPhone.")
+            )
+            return
+        }
+        player.play(here.tracks, context: QueueContext(kind: .album, id: release.albumId, title: release.title))
     }
 
     func cancel() {
@@ -173,6 +194,7 @@ struct ForYouReleasePresentation: ViewModifier {
     let isCurrentSource: @MainActor () -> Bool
     @Environment(BrowseRouter.self) private var router
     @Environment(PlayerController.self) private var player
+    @Environment(AccountManager.self) private var accounts
 
     func body(content: Content) -> some View {
         content
@@ -182,7 +204,8 @@ struct ForYouReleasePresentation: ViewModifier {
                         Task {
                             await actions.perform(
                                 information.release, intent: information.intent,
-                                source: source, connection: connection, router: router, player: player,
+                                source: source, connection: connection,
+                                isOffline: OfflinePages.isOffline(accounts: accounts), router: router, player: player,
                                 isCurrentSource: isCurrentSource
                             )
                         }

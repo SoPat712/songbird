@@ -84,7 +84,7 @@ struct ForYouView: View {
             openRelease: { release in
                 Task {
                     await releaseActions.perform(
-                        release, intent: .open, source: source, connection: connection,
+                        release, intent: .open, source: source, connection: connection, isOffline: isOffline,
                         router: router, player: player, isCurrentSource: { source == currentSource }
                     )
                 }
@@ -118,7 +118,7 @@ struct ForYouView: View {
                 isCurrentSource: { source == currentSource }
             )
         }
-        .task(id: source) {
+        .task(id: ForYouLoad(source: source, isOffline: isOffline)) {
             // The listening card's last 30 days, shared with Your listening through the response cache.
             await AccountResponseCache.shared.use(accounts)
             guard !Task.isCancelled, source == currentSource else { return }
