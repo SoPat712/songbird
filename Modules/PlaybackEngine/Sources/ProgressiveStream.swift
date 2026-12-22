@@ -1,11 +1,8 @@
 import AVFAudio
 import AudioToolbox
 import Foundation
-import Synchronization
-
-#if DEBUG
 import SongbirdModels
-#endif
+import Synchronization
 
 // The decoding thread owns the threadDictionary binding; `state` guards data shared with URLSession.
 private final class ProgressiveOffsetMemory: Sendable {
