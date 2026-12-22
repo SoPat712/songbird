@@ -430,10 +430,11 @@ public struct PlayQueue: Codable, Sendable, Equatable {
         playingNext.removeAll()
     }
 
-    /// Removes all upcoming songs in Autoplay.
+    /// Removes the songs Autoplay picked from its section. Songs the listener moved there stay.
     public mutating func clearAutoplay() {
-        discardDestinations(for: autoplay)
-        autoplay.removeAll()
+        let picked = autoplay.filter { $0.origin == .autoplay }
+        discardDestinations(for: picked)
+        autoplay.removeAll { $0.origin == .autoplay }
     }
 
     /// Changes shuffle for Continue Playing while keeping the current song and other sections.
@@ -459,13 +460,16 @@ public struct PlayQueue: Codable, Sendable, Equatable {
         repeatMode = mode
     }
 
-    /// Enables or disables Autoplay, clearing its upcoming entries when disabled.
+    /// Enables or disables Autoplay. Its upcoming picks go when it is disabled; songs the listener moved into its
+    /// section move to the end of Continue Playing.
     public mutating func setAutoplay(_ on: Bool) {
         guard on != isAutoplayOn else { return }
         isAutoplayOn = on
         if !on {
             // A new activation requests fresh recommendations instead of restoring a saved list.
-            discardDestinations(for: autoplay)
+            clearAutoplay()
+            for entry in autoplay { explicitDestinations?[entry.id] = .continuePlaying }
+            continuePlaying.append(contentsOf: autoplay)
             autoplay.removeAll()
         }
     }
@@ -542,12 +546,17 @@ public struct PlayQueue: Codable, Sendable, Equatable {
     }
 
     private func destination(for entry: QueueEntry) -> Section {
-        if let section = explicitDestinations?[entry.id] { return section }
-        switch entry.origin {
-        case .user: return .playingNext
-        case .context: return .continuePlaying
-        case .autoplay: return .autoplay
-        }
+        let section =
+            explicitDestinations?[entry.id]
+            ?? {
+                switch entry.origin {
+                case .user: .playingNext
+                case .context: .continuePlaying
+                case .autoplay: .autoplay
+                }
+            }()
+        // With Autoplay off its section isn't shown, and a song that came back to it would play unseen.
+        return section == .autoplay && !isAutoplayOn ? .continuePlaying : section
     }
 
     private mutating func discardDestinations(for entries: some Sequence<QueueEntry>) {

@@ -531,6 +531,49 @@ struct PlayQueueTests {
         #expect(queue.playingNext == listener)
     }
 
+    /// With Autoplay off its section isn't shown, so its songs come back where they can be seen.
+    @Test func goingBackWithAutoplayOffLeavesNoSongUnseen() throws {
+        var queue = PlayQueue()
+        queue.start(songs(3))
+        queue.appendAutoplay([track("a1"), track("a2"), track("a3")])
+        let context = [try #require(queue.current)] + queue.continuePlaying
+        let picks = queue.autoplay
+        for _ in 0..<4 { queue.advance() }
+        #expect(queue.current == picks[1])
+        queue.setAutoplay(false)
+        #expect(queue.upcomingCount == 0)
+
+        queue.jump(to: context[1].id)
+        #expect(queue.autoplay.isEmpty)
+        #expect(queue.continuePlaying == [context[2], picks[0], picks[1]])
+        queue.advance()
+        queue.advance()
+        queue.previous()
+        #expect(queue.autoplay.isEmpty)
+        #expect(queue.continuePlaying == Array(picks.prefix(2)))
+    }
+
+    /// A song the listener dragged into Autoplay is theirs, not one of its picks.
+    @Test func autoplaysPicksGoWithoutTheListenersOwnSongs() throws {
+        var queue = PlayQueue()
+        queue.start(songs(3))
+        queue.appendAutoplay([track("a1"), track("a2")])
+        let mine = try #require(queue.continuePlaying.last)
+        queue.move(mine.id, to: .autoplay, at: 1)
+
+        var renewed = queue
+        renewed.clearAutoplay()
+        #expect(renewed.autoplay == [mine])
+
+        queue.setAutoplay(false)
+        #expect(queue.autoplay.isEmpty)
+        #expect(queue.continuePlaying.last == mine)
+        // It keeps its new place when the listener goes past it and back.
+        while queue.current != mine { queue.advance() }
+        queue.previous()
+        #expect(queue.continuePlaying == [mine])
+    }
+
     @Test func unknownAndCurrentJumpsDoNothing() throws {
         var queue = PlayQueue()
         queue.start(songs(3))
