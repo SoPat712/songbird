@@ -27,6 +27,7 @@ struct LyricsUpNextCard: View {
     @Environment(PlayerController.self) private var player
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @AppStorage(Self.settingKey) private var isOn = true
     @ScaledMetric(relativeTo: .caption2) private var labelSize: CGFloat = 10.5
     @ScaledMetric(relativeTo: .subheadline) private var titleSize: CGFloat = 15
@@ -119,8 +120,11 @@ struct LyricsUpNextCard: View {
         let title = MediaTitleFormatting.song(entry.track.title)
         let artist = MediaTitleFormatting.artist(entry.track.artist)
         return HStack(spacing: 10) {
-            UpNextCardCover(track: entry.track, entryID: entry.id)
-                .frame(width: coverSide, height: coverSide)
+            // The largest text sizes need the cover's room for the song's name.
+            if !dynamicTypeSize.isAccessibilitySize {
+                UpNextCardCover(track: entry.track, entryID: entry.id)
+                    .frame(width: coverSide, height: coverSide)
+            }
             VStack(alignment: .leading, spacing: 0) {
                 Text("Up next")
                     .textCase(.uppercase)
@@ -156,7 +160,7 @@ struct LyricsUpNextCard: View {
         .foregroundStyle(ink)
         .padding(.leading, 9)
         .padding(.trailing, 8)
-        .frame(width: 262, alignment: .leading)
+        .frame(width: dynamicTypeSize.isAccessibilitySize ? 340 : 262, alignment: .leading)
         .frame(minHeight: 58)
         .clipped()
         .glassEffect(.regular.tint((colors?.background ?? .black).opacity(0.45)), in: .rect(cornerRadius: 20))
