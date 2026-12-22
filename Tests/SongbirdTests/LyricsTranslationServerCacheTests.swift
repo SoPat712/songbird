@@ -67,21 +67,22 @@ struct LyricsTranslationServerCacheTests {
             ])
     }
 
-    @Test func serverResultsBypassDeviceDetectionAndUnchangedFiltering() async throws {
+    @Test func serverResultsNeedNoDeviceDetectionButMustSaySomethingNew() async throws {
         let directory = URL.temporaryDirectory.appending(
             path: "Server translation selection \(UUID())", directoryHint: .isDirectory)
         defer { try? FileManager.default.removeItem(at: directory) }
         let key = LyricsTranslationCacheKey(songID: "song", targetLanguage: "en")
-        let lines = ["Baby give it to me", "Uno"]
-        let server = [0: "Baby give it to me now", 1: "Uno"]
+        let lines = ["Baby give it to me", "Uno", "(La la la la)"]
+        let server = [0: "Baby give it to me now", 1: "Uno", 2: "(La la la la la)"]
         let cache = LyricsTranslationCache(directory: directory)
-        try await cache.storeServerTranslations(server, for: key, lines: lines)
+        let first = try await cache.serverTranslations(for: key, lines: lines) { server }
 
         let reopened = LyricsTranslationCache(directory: directory)
         let prepared = await reopened.preparation(for: key, lines: lines)
         let changed = await reopened.preparation(for: key, lines: ["A different lyrics version"])
 
-        #expect(prepared.serverTranslations == server)
+        #expect(first == [0: "Baby give it to me now"])
+        #expect(prepared.serverTranslations == first)
         #expect(prepared.translations == nil)
         #expect(changed.serverTranslations == nil)
     }

@@ -145,9 +145,11 @@ enum LyricsTranslationDetection {
             }
     }
 
+    /// Each word counts once: a line that only repeats a sound ("Na-na-na-na, na-na, yeah") is long but says nothing
+    /// about its language, and an English song full of them showed the translate button for "Hungarian".
     private static func isLongEnoughToJudge(_ text: String) -> Bool {
-        text.unicodeScalars.filter { CharacterSet.letters.contains($0) }.count >= 10
-            && text.split(whereSeparator: \.isWhitespace).count >= 2
+        let distinct = Set(text.lowercased().split { !$0.isLetter && $0 != "'" && $0 != "’" })
+        return distinct.count >= 2 && distinct.joined().filter(\.isLetter).count >= 10
     }
 
     private static func languageHypotheses(for text: String) -> [(language: NLLanguage, probability: Double)] {
@@ -318,7 +320,9 @@ struct LyricsTranslationPlan: Codable, Equatable, Sendable {
     /// "amor" → "amour" is hidden, "tres" → "three" and "adiós" → "goodbye" are shown, as are short lines ("Uno" →
     /// "One") and a word added or dropped. The same rule as Allstarr's server translation.
     private static func isNearlyUnchanged(_ source: String, _ translation: String) -> Bool {
-        guard normalized(source) != normalized(translation) else { return true }
+        guard normalized(source) != normalized(translation), !repeatsTheSameWords(source, translation) else {
+            return true
+        }
         let from = foldedWords(source)
         let to = foldedWords(translation)
         guard from.count >= 3, from.count == to.count else { return from == to }
@@ -326,6 +330,12 @@ struct LyricsTranslationPlan: Codable, Equatable, Sendable {
         guard changed.count <= 1 else { return false }
         guard let (word, other) = changed.first else { return true }
         return letterDistance(word, other) * 4 <= min(word.count, other.count)
+    }
+
+    /// A translation made of the line's own words says nothing new, however often it repeats them: a line of thirteen
+    /// "la"s came back from a server with fourteen, and an English song offered a translation for it.
+    static func repeatsTheSameWords(_ source: String, _ translation: String) -> Bool {
+        Set(foldedWords(source)) == Set(foldedWords(translation))
     }
 
     private static func letterDistance(_ word: String, _ other: String) -> Int {
@@ -390,7 +400,7 @@ struct LyricsTranslationCacheKey: Codable, Hashable, Sendable {
 
     /// 3: look-alike letters no longer count as another language, so older plans are judged again.
     /// 4: a mixed song's lines are judged with the whole song's words, so older plans that missed lines are redone.
-    init(songID: String, targetLanguage: String, accountID: UUID? = nil, version: Int = 5) {
+    init(songID: String, targetLanguage: String, accountID: UUID? = nil, version: Int = 6) {
         self.songID = songID
         self.targetLanguage = Locale.Language(identifier: targetLanguage).minimalIdentifier
         self.accountID = accountID
@@ -472,7 +482,7 @@ actor LyricsTranslationCache {
             // An older waiter must not clear a replacement request after a failure or a lyrics change.
             if serverRequests[key]?.id == request.id { serverRequests[key] = nil }
         }
-        let translations = try await request.task.value
+        let translations = Self.worthShowing(try await request.task.value, over: lines)
         if serverRequests[key]?.id == request.id {
             // A full cache must not discard a successful server response.
             try? storeServerTranslations(translations, for: key, lines: lines, serverVersion: serverVersion)
@@ -533,11 +543,17 @@ actor LyricsTranslationCache {
         _ translations: [Int: String], for key: LyricsTranslationCacheKey, lines: [String], serverVersion: String? = nil
     ) throws {
         var entry = cachedEntry(for: key, lines: lines)
-        // Server results have already passed selection and translation filtering on the server.
-        entry.serverTranslations = translations.filter { lines.indices.contains($0.key) }
+        entry.serverTranslations = Self.worthShowing(translations, over: lines)
         entry.serverReadAt = .now
         entry.serverVersion = serverVersion
         try write(entry)
+    }
+
+    /// The server has already chosen the lines and dropped most unchanged ones.
+    private static func worthShowing(_ translations: [Int: String], over lines: [String]) -> [Int: String] {
+        translations.filter {
+            lines.indices.contains($0.key) && !LyricsTranslationPlan.repeatsTheSameWords(lines[$0.key], $0.value)
+        }
     }
 
     private func write(_ entry: Entry) throws {

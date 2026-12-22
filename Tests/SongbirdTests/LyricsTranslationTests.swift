@@ -92,6 +92,15 @@ struct LyricsTranslationTests {
         #expect(!LyricsTranslationDetection.needsTranslation(text, targetLanguage: "en"))
     }
 
+    @Test(arguments: ["Na-na-na-na-na, na-na-na-na, yeah", "(La la la la la la la la)", "Rah, rah-ah-ah-ah"])
+    func aRepeatedSoundIsNotALanguage(text: String) {
+        let english = (0..<12).map { "We left our shadows by the river number \($0)" }
+        let sounds = (1...4).map { Array(repeating: text, count: $0).joined(separator: " ") }
+
+        #expect(!LyricsTranslationDetection.needsTranslation(text, targetLanguage: "en"))
+        #expect(!LyricsTranslationDetection.plan(for: english + sounds, targetLanguage: "en").hasTranslatableLines)
+    }
+
     @Test func oneStrayForeignLineInAnEnglishSongShowsNoButton() {
         let english = (0..<12).map { "We left our shadows by the river number \($0)" }
         let plan = LyricsTranslationDetection.plan(
