@@ -3,12 +3,22 @@ import AudioToolbox
 import Foundation
 import Synchronization
 
+/// A stretch of a song's file that can't be read, with audio again after it, in seconds of the song.
+public struct UnreadableAudio: Error, Equatable, Sendable {
+    public let start: TimeInterval
+    public let end: TimeInterval
+}
+
 /// Decodes a cached file, jumping directly to FLAC or MP3 frames on a first-play seek.
 ///
 /// FLAC seeks are sample-exact. MP3 CBR seeks retain the decoder's frame alignment; VBR
 /// seeks estimate time from the Xing TOC or average bitrate. A TOC has one-percent time
 /// intervals and 1/256-file byte resolution; without it, error depends on bitrate changes.
 /// Reads, seeks and initialization may block and belong on a decoding thread.
+///
+/// Core Audio gives up at the first FLAC frame it can't decode and reports the end of the file, so one wrong byte
+/// cost the rest of the song. Reading carries on at the next good frame instead: a short gap plays as silence, which
+/// keeps the song's timeline, and a longer one is thrown as `UnreadableAudio`, for the player to seek past.
 public final class SeekableFileSource: PCMSource, @unchecked Sendable {
     /// The original file's decoded float format.
     public let processingFormat: AVAudioFormat
@@ -33,6 +43,14 @@ public final class SeekableFileSource: PCMSource, @unchecked Sendable {
     private let lock = NSLock()
     private var current: StreamDecoder
     private let currentPosition = Atomic<Int64>(0)
+    /// Core Audio's own seek can't get past damage either, so a damaged file seeks by its frames.
+    private var isDamaged = false
+    /// A seek landed on damage; the next read finds where the audio goes on.
+    private var needsResuming = false
+    /// Frames of silence still to come in place of a short unreadable stretch.
+    private var silence: Int64 = 0
+    /// The longest unreadable stretch that plays as silence, in seconds.
+    private static let longestSilence = 1.0
 
     /// Opens the original decoder and reads the seek metadata for a confirmed FLAC or MP3.
     public init(cache: StreamCache, container: String?) throws {
@@ -83,16 +101,106 @@ public final class SeekableFileSource: PCMSource, @unchecked Sendable {
             let remaining = lengthInFrames - position
             guard remaining > 0, maxFrames > 0 else { return nil }
             let count = AVAudioFrameCount(min(Int64(maxFrames), remaining))
-            guard let buffer = try current.read(maxFrames: count) else { return nil }
+            var buffer: AVAudioPCMBuffer?
+            if silence == 0 {
+                do {
+                    if !needsResuming { buffer = try current.read(maxFrames: count) }
+                    if buffer == nil, try !continuesPastDamage(at: position) { return nil }
+                } catch let failure as StreamDecoder.Failure {
+                    guard try continuesPastDamage(at: position, failure: failure) else { throw failure }
+                }
+                if buffer == nil, silence == 0 { buffer = try current.read(maxFrames: count) }
+            }
+            if buffer == nil, silence > 0 { buffer = quiet(AVAudioFrameCount(min(Int64(count), silence))) }
+            guard let buffer else { return nil }
             currentPosition.store(position + Int64(buffer.frameLength), ordering: .relaxed)
             return buffer
         }
+    }
+
+    /// Moves the decoder to the next audio that can be read after it stopped before the song's end. Returns false
+    /// when the song just ends here, and throws when too much is missing for silence, or nothing more can be read.
+    private func continuesPastDamage(at position: Int64, failure: StreamDecoder.Failure? = nil) throws -> Bool {
+        let rate = processingFormat.sampleRate
+        let next: Int64?
+        switch index {
+        case .flac(let flac):
+            // Core Audio passes over a single bad frame by itself, so a song can end a moment early with nothing
+            // left to play. A file cut off half way ends at its last byte too, but its last frame says how far it got.
+            let end = current.reachedEnd ? try flac.lastFrameEnd(source: bytes) : nil
+            if let end, Double(lengthInFrames - end) <= 2 * rate { return false }
+            next = end == nil ? try resume(flac, at: position) : nil
+        // An MP3's length can be an estimate, and its decoder finds the next frame by itself; others report damage.
+        case .mp3, .other: return false
+        }
+        guard let next else {
+            guard Double(lengthInFrames - position) > 2 * rate else { return false }
+            throw failure ?? StreamDecoder.Failure.read(kAudioFileInvalidFileError)
+        }
+        guard Double(next - position) <= Self.longestSilence * rate else {
+            throw UnreadableAudio(start: Double(position) / rate, end: Double(next) / rate)
+        }
+        silence = next - position
+        return true
+    }
+
+    /// Opens a decoder at the first frame from `position` on that decodes, and returns where its audio begins.
+    private func resume(_ flac: FLACSeekIndex, at position: Int64) throws -> Int64? {
+        var candidate = try flac.soundFrame(reaching: position, source: bytes)
+        while let frame = candidate {
+            let start = max(position, frame.sample)
+            // A frame can look right and still not decode, which only reading it tells.
+            if try decoder(at: frame, of: flac, playingFrom: start)?.read(maxFrames: 1) != nil,
+                let decoder = try decoder(at: frame, of: flac, playingFrom: start)
+            {
+                isDamaged = true
+                needsResuming = false
+                current = decoder
+                return start
+            }
+            candidate = try flac.soundFrame(after: frame, source: bytes)
+        }
+        return nil
+    }
+
+    /// A decoder whose next read is `sample`, or nil when the audio up to there doesn't decode.
+    private func decoder(
+        at frame: FLACSeekIndex.Frame, of flac: FLACSeekIndex, playingFrom sample: Int64
+    ) throws
+        -> StreamDecoder?
+    {
+        let slice = SeekingByteSlice(
+            source: bytes, prefix: flac.virtualHeader, start: frame.offset, fileLength: fileLength
+        )
+        do {
+            let decoder = try StreamDecoder(source: slice, typeHint: kAudioFileFLACType)
+            try discard(sample - frame.sample, from: decoder)
+            return decoder
+        } catch is StreamDecoder.Failure {
+            return nil
+        } catch SeekingFailure.unexpectedEnd {
+            return nil
+        }
+    }
+
+    private func quiet(_ frames: AVAudioFrameCount) -> AVAudioPCMBuffer? {
+        guard let buffer = AVAudioPCMBuffer(pcmFormat: processingFormat, frameCapacity: frames),
+            let channels = buffer.floatChannelData
+        else { return nil }
+        buffer.frameLength = frames
+        for channel in 0..<Int(processingFormat.channelCount) {
+            channels[channel].update(repeating: 0, count: Int(frames))
+        }
+        silence -= Int64(frames)
+        return buffer
     }
 
     /// Seeks in the track's playable timeline, fetching a frame near uncached targets.
     public func seek(to frame: AVAudioFramePosition) throws {
         try lock.withLock {
             guard frame >= 0, frame <= lengthInFrames else { throw SeekingFailure.invalidData }
+            silence = 0
+            needsResuming = false
             if frame == lengthInFrames {
                 currentPosition.store(frame, ordering: .relaxed)
                 return
@@ -111,7 +219,9 @@ public final class SeekableFileSource: PCMSource, @unchecked Sendable {
                         // Byte-source errors, including cancellation, propagate unchanged.
                         start = nil
                     }
-                    if let start {
+                    if let start, try isDamaged || !flac.isSound(start, source: bytes) {
+                        needsResuming = true
+                    } else if let start {
                         let slice = SeekingByteSlice(
                             source: bytes, prefix: flac.virtualHeader,
                             start: start.offset, fileLength: fileLength
@@ -143,6 +253,7 @@ public final class SeekableFileSource: PCMSource, @unchecked Sendable {
         let limit: Int64
         switch index {
         case .flac(let flac):
+            guard !isDamaged else { return false }
             start = flac.audioStart
             limit = flac.cachedByteLimit(for: frame)
         case .mp3(let mp3):

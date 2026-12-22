@@ -161,6 +161,8 @@ public final class PlayerController {
             case smallerOnAWeakLine
             /// A song couldn't be played and the next one plays instead; the title is the song that failed.
             case skipped(title: String)
+            /// Part of the song's file can't be read, so the song went on after it.
+            case skippedDamagedPart
         }
 
         public let id: UUID
@@ -430,6 +432,7 @@ public final class PlayerController {
         audio.onFinished = nil
         audio.onError = nil
         audio.onUnderrun = nil
+        audio.onUnreadable = nil
         audio.stop()
         remoteTarget?.onUpdate = nil
         remoteTarget?.onDisconnect = nil
@@ -1308,6 +1311,7 @@ public final class PlayerController {
         audio.onAdvance = { [weak self] track in self?.engineAdvanced(to: track) }
         audio.onFinished = { [weak self] in self?.engineFinished() }
         audio.onUnderrun = { [weak self] track in self?.engineRanDry(on: track) }
+        audio.onUnreadable = { [weak self] _, _ in self?.playbackNotice = PlaybackNotice(kind: .skippedDamagedPart) }
         audio.onError = { [weak self] track, error in
             guard let self else { return }
             // A failed preload can become current without an advance callback from the engine.
@@ -1770,9 +1774,15 @@ public final class PlayerController {
             // A natural handoff can precede the progress observer's first update.
             resetPlaybackFailures()
         }
-        let stopPosition =
+        var stopPosition =
             skipPosition
             ?? (failedEntryId == engineEntryId ? reportSession?.position : reportSession?.resolution.track.duration)
+        // A file that held far less than the library says didn't play to its end, whatever the length on record.
+        if skipPosition == nil, let length = stopPosition, let end = audio.lastEndPosition,
+            end < length - max(15, audio.settings.crossfadeSeconds + 5)
+        {
+            stopPosition = end
+        }
         stopReporting(at: stopPosition ?? reportSession?.position ?? position)
         if skipPosition == nil { queue.advance() }
         guard let queuedTrack = queue.current?.track,
@@ -2793,6 +2803,7 @@ public final class PlayerController {
                 audio.onFinished = nil
                 audio.onError = nil
                 audio.onUnderrun = nil
+                audio.onUnreadable = nil
                 audio.stop()
                 let replaced = audio
                 audio = AudioPlayer(resolver: streamResolver, settings: playbackSettings)

@@ -169,10 +169,59 @@ struct FLACSeekIndex: Sendable {
         return best?.end
     }
 
-    private func findFrame(from offset: Int64, source: any ByteSource) throws -> Frame? {
+    /// The first undamaged frame at or after `sample`, however far past a damaged stretch it is.
+    func soundFrame(reaching sample: Int64, source: any ByteSource) throws -> Frame? {
+        // The bytes up to `lower` hold only earlier frames; the search goes on from there one frame at a time.
+        var lower = points.last { $0.sample <= sample }.map { audioStart + $0.offset } ?? audioStart
+        var upper = max(lower, byteOffset(for: sample))
+        var probe = upper
+        repeat {
+            if let frame = try findFrame(from: probe, source: source, toEnd: true), frame.sample <= sample {
+                lower = probe
+            } else {
+                upper = probe
+            }
+            probe = lower + (upper - lower) / 2
+        } while upper - lower > 64 * 1024
+        return try soundFrame(from: lower, reaching: sample, source: source)
+    }
+
+    /// The next undamaged frame after this one.
+    func soundFrame(after frame: Frame, source: any ByteSource) throws -> Frame? {
+        try soundFrame(from: frame.offset + 1, reaching: frame.sample + Int64(frame.blockSize), source: source)
+    }
+
+    private func soundFrame(from start: Int64, reaching sample: Int64, source: any ByteSource) throws -> Frame? {
+        var offset = start
+        while let frame = try findFrame(from: offset, source: source, toEnd: true) {
+            offset = frame.offset + 1
+            if frame.sample + Int64(frame.blockSize) > sample, try isSound(frame, source: source) { return frame }
+        }
+        return nil
+    }
+
+    /// Whether a frame arrived whole: the next one carries on where it ends, and its checksum fits. A stray sync
+    /// pattern in damaged data fails the first, a single wrong byte the second. Core Audio passes over a damaged
+    /// first frame without a word, which would play everything after it too early.
+    func isSound(_ frame: Frame, source: any ByteSource) throws -> Bool {
+        let end = frame.sample + Int64(frame.blockSize)
+        // Nothing marks where the last frame ends; a tag can follow it.
+        if end == totalSamples { return true }
+        guard let next = try findFrame(from: frame.offset + 1, source: source), next.sample == end else { return false }
+        let bytes = try seekingBytes(from: source, offset: frame.offset, count: Int(next.offset - frame.offset))
+        // A frame ends with the checksum of what came before it, so the whole of it comes to zero.
+        return bytes.reduce(UInt16(0)) { ($0 << 8) ^ Self.checksums[Int(UInt8($0 >> 8) ^ $1)] } == 0
+    }
+
+    /// FLAC's frame checksum (CRC-16, polynomial 0x8005) of each byte.
+    private static let checksums: [UInt16] = (0..<256).map { byte in
+        (0..<8).reduce(UInt16(byte) << 8) { value, _ in value & 0x8000 == 0 ? value << 1 : (value << 1) ^ 0x8005 }
+    }
+
+    private func findFrame(from offset: Int64, source: any ByteSource, toEnd: Bool = false) throws -> Frame? {
         let rawFrameSize = maximumBlockSize * channels * ((bitsPerSample + 7) / 8) + 32
         let scanLength = max(64 * 1024, 2 * max(maximumFrameSize, rawFrameSize))
-        let end = offset + min(Int64(scanLength), fileLength - offset)
+        let end = toEnd ? fileLength : offset + min(Int64(scanLength), fileLength - offset)
         var cursor = offset
         while cursor < end {
             let count = Int(min(16 * 1024 + 16, fileLength - cursor, end - cursor + 16))

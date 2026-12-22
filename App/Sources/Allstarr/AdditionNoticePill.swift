@@ -168,6 +168,11 @@ struct AdditionNoticeOverlay: ViewModifier {
                 kind: .note(symbol: "forward.end"), title: String(localized: "Couldn't play \(title)"),
                 detail: String(localized: "Skipped to the next song")
             )
+        case .skippedDamagedPart:
+            AdditionNotice(
+                kind: .note(symbol: "waveform.slash"), title: String(localized: "Damaged file"),
+                detail: String(localized: "Skipped a part that can't be played")
+            )
         }
     }
 

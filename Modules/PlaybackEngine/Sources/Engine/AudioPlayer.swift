@@ -76,6 +76,11 @@ public final class AudioPlayer {
     /// Called each time the playing song runs out of audio while more of it is still to come: its stream brings
     /// less than it plays. It is called after the engine's own pass, so the listener may load something else.
     public var onUnderrun: ((PlayableTrack) -> Void)?
+    /// Called when a song skips a stretch of its file that can't be read and plays on after it.
+    public var onUnreadable: ((PlayableTrack, UnreadableAudio) -> Void)?
+    /// Where the song before the current one stopped when it ended by itself: its file can hold less than the
+    /// library says.
+    @ObservationIgnored public private(set) var lastEndPosition: TimeInterval?
 
     /// Timing for one overlap; pauses and buffering are reflected by the playback timing anchor.
     public struct Crossfade: Equatable, Sendable {
@@ -724,6 +729,16 @@ public final class AudioPlayer {
             }
             if advanceTransition(at: now) { continue }
             if let end = song.endFrame, now >= end {
+                if let gap = song.unreadable {
+                    logGlitch(
+                        "unreadable",
+                        "of=\(song.track.id) from=\(String(format: "%.2f", gap.start)) to=\(String(format: "%.2f", gap.end))"
+                    )
+                    onUnreadable?(song.track, gap)
+                    guard current === song else { continue }
+                    replaceCurrent(song, at: gap.end, rebuildGraph: false)
+                    continue
+                }
                 // A song that ends having played almost none of its known length (an empty or broken file) failed:
                 // it shows as "Couldn't play" with the player's retries, instead of skipping silently.
                 if song.isEmptyAtEnd(rate: graph.format.sampleRate) {
@@ -856,7 +871,7 @@ public final class AudioPlayer {
 
     private func planTransition(at frame: AVAudioFramePosition) {
         guard !holdsNextSong, transition == nil, outgoing == nil, let graph, let song = current, let next,
-            next.failure == nil, !next.chunks.isEmpty,
+            song.unreadable == nil, next.failure == nil, !next.chunks.isEmpty,
             let end = song.transitionEndFrame(rate: graph.format.sampleRate)
         else { return }
         let rate = graph.format.sampleRate
@@ -906,6 +921,7 @@ public final class AudioPlayer {
 
     private func promote(_ song: EngineSong, at frame: AVAudioFramePosition, crossfading: Bool) {
         let previous = current
+        lastEndPosition = previous?.position(at: frame, rate: graph?.format.sampleRate ?? 44_100)
         if crossfading {
             outgoing = previous
         } else {
@@ -926,6 +942,7 @@ public final class AudioPlayer {
     }
 
     private func cut(to song: EngineSong, notifying: Bool) {
+        lastEndPosition = position
         current?.cancel()
         outgoing?.cancel()
         outgoing = nil

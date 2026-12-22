@@ -43,6 +43,7 @@ public final class StreamDecoder: @unchecked Sendable {
                 do {
                     let read = try source.bytes.read(into: buffer, offset: position, count: Int(count))
                     actual.pointee = UInt32(read)
+                    source.lastByte.store(position + Int64(read), ordering: .relaxed)
                     return noErr
                 } catch {
                     source.failure.withLock { $0 = error }
@@ -104,6 +105,10 @@ public final class StreamDecoder: @unchecked Sendable {
         if let audioFile { AudioFileClose(audioFile) }
     }
 
+    /// Whether the last read went to the end of the file. Core Audio also stops, with no error, at damage it can't
+    /// get past.
+    var reachedEnd: Bool { source.lastByte.load(ordering: .relaxed) >= ((try? source.bytes.length()) ?? 0) }
+
     /// Where the file's header says its audio data ends, in bytes, when it says.
     var declaredAudioEnd: Int64? {
         guard let audioFile else { return nil }
@@ -148,6 +153,8 @@ public final class StreamDecoder: @unchecked Sendable {
         let bytes: any ByteSource
         /// The byte source's last error, which Core Audio reduces to a generic status.
         let failure = Mutex<(any Error)?>(nil)
+        /// Where the last read stopped.
+        let lastByte = Atomic<Int64>(0)
         init(bytes: any ByteSource) { self.bytes = bytes }
     }
 }

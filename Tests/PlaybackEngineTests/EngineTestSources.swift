@@ -71,6 +71,10 @@ struct EngineTestSourceSpec: Sendable {
     var signal: Signal
     var failsToOpen = false
     var readFailureAt: AVAudioFramePosition?
+    /// A damaged stretch: a read inside it fails as a real file's does, and a seek past it works.
+    var unreadable: Range<AVAudioFramePosition>?
+    /// Where the audio stops, when the file holds less than its length says.
+    var endsAt: AVAudioFramePosition?
 }
 
 enum EngineTestSourceError: Error {
@@ -129,7 +133,14 @@ final class EngineTestPCMSource: PCMSource, @unchecked Sendable {
         if let failure = specification.readFailureAt, frame >= failure {
             throw EngineTestSourceError.reading
         }
-        let count = min(AVAudioFramePosition(maxFrames), specification.frames - frame)
+        var end = specification.endsAt ?? specification.frames
+        if let gap = specification.unreadable, frame < gap.upperBound {
+            guard frame < gap.lowerBound else {
+                throw UnreadableAudio(start: Double(frame) / 44_100, end: Double(gap.upperBound) / 44_100)
+            }
+            end = min(end, gap.lowerBound)
+        }
+        let count = min(AVAudioFramePosition(maxFrames), end - frame)
         guard count > 0 else { return nil }
         guard let buffer = AVAudioPCMBuffer(pcmFormat: processingFormat, frameCapacity: AVAudioFrameCount(count)),
             let channels = buffer.floatChannelData

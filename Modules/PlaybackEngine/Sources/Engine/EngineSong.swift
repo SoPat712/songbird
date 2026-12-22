@@ -23,6 +23,8 @@ final class EngineSong {
     let levelsAhead = AudioLevelsAhead()
     /// The song's copy on this iPhone failed, so this play gives it up and streams the song.
     var discardsLocalCopy = false
+    /// The damaged stretch the decoded audio ends at, which the song is about to skip.
+    var unreadable: UnreadableAudio?
     /// Already streaming after a failed copy on this iPhone; a failure now is the song's own.
     var retriedLocalCopy = false
     /// A fresh start after its preload failed on the connection or the server; a failure now is reported.
@@ -82,7 +84,9 @@ final class EngineSong {
         guard let feeder else { return }
         chunks.append(contentsOf: feeder.takeReady())
         snapshot = feeder.snapshot
-        failure = failure ?? snapshot.failure
+        // The song plays what it has up to a stretch its file can't give, and goes on after it.
+        unreadable = snapshot.failure as? UnreadableAudio
+        if unreadable != nil { snapshot.ended = true } else { failure = failure ?? snapshot.failure }
     }
 
     func discardPlayed(at frame: AVAudioFramePosition) {

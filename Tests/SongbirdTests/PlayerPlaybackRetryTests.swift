@@ -207,6 +207,46 @@ struct PlayerPlaybackRetryTests {
         #expect(Set(events.map(\.sessionId)).count == 1)
     }
 
+    @Test func aDamagedStretchIsSkippedWithinTheSamePlay() async throws {
+        let fixture = try PlayerRegressionFixture(
+            tracks: songs,
+            sources: playerTestSources([
+                "first": .init(seconds: 180, unreadable: 2..<11), "next": .init(seconds: 180),
+            ]))
+        defer { fixture.cleanUp() }
+        fixture.controller.play(songs)
+        try await fixture.audio.prepareForRendering()
+        _ = try fixture.audio.render(frames: 44_100 * 3)
+
+        #expect(fixture.controller.queue.current?.track == songs[0])
+        #expect(abs(fixture.audio.position - 12) < 0.1)
+        #expect(fixture.controller.playbackNotice?.kind == .skippedDamagedPart)
+        #expect(fixture.controller.playbackFailure == nil)
+        await fixture.controller.flushReporting()
+        let events = await fixture.reporter.events
+        #expect(events.filter { $0.kind == .started }.count == 1)
+        #expect(!events.contains { $0.kind == .stopped })
+    }
+
+    @Test func aFileThatEndsEarlyReportsWhereItEnded() async throws {
+        let fixture = try PlayerRegressionFixture(
+            tracks: songs,
+            sources: playerTestSources(["first": .init(seconds: 180, endsAt: 21), "next": .init(seconds: 180)]))
+        defer { fixture.cleanUp() }
+        fixture.controller.play(songs)
+        try await fixture.audio.prepareForRendering()
+        for _ in 0..<22 {
+            _ = try fixture.audio.render(frames: 44_100)
+            try await fixture.audio.prepareForRendering()
+        }
+
+        #expect(fixture.controller.queue.current?.track == songs[1])
+        await fixture.controller.flushReporting()
+        let stop = await fixture.reporter.events.first { $0.kind == .stopped }
+        #expect(stop?.trackId == "first")
+        #expect(abs((stop?.position ?? 0) - 21) < 0.5)
+    }
+
     @Test func aSongPlayedAgainFromItsStartIsANewPlay() async throws {
         let fixture = try PlayerRegressionFixture(tracks: songs)
         defer { fixture.cleanUp() }

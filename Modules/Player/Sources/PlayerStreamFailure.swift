@@ -75,7 +75,12 @@ private final class PlayerPCMSource: PCMSource, LoadingReporting {
     var loadedAudio: LoadedAudio? { (source as? any LoadingReporting)?.loadedAudio }
 
     func read(maxFrames: AVAudioFrameCount) throws -> AVAudioPCMBuffer? {
-        do { return try source.read(maxFrames: maxFrames) } catch {
+        do {
+            return try source.read(maxFrames: maxFrames)
+        } catch let gap as UnreadableAudio {
+            // Not a failure: the engine goes on after the damaged stretch.
+            throw gap
+        } catch {
             onFailure(sessionId, error)
             throw PlayerStreamFailure(sessionId: sessionId, underlying: error)
         }

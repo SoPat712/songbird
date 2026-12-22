@@ -25,6 +25,10 @@ struct PlayerTestSourceSpec: Sendable {
     var timesOut = false
     /// Fails to open with this answer from the server.
     var openStatus: Int?
+    /// A damaged stretch of the file, in seconds.
+    var unreadable: Range<TimeInterval>?
+    /// Where the audio stops, when the file holds less than its length says.
+    var endsAt: TimeInterval?
 }
 
 /// The phone's network path as the test sources and controller see it.
@@ -75,7 +79,8 @@ func playerTestSources(
         guard connection?.isConnected != false else { throw URLError(.notConnectedToInternet) }
         guard !specification.timesOut else { throw URLError(.timedOut) }
         if let status = specification.openStatus { throw StreamCache.Failure.httpStatus(status) }
-        let result = PlayerTestPCMSource(seconds: specification.seconds)
+        let result = PlayerTestPCMSource(
+            seconds: specification.seconds, unreadable: specification.unreadable, endsAt: specification.endsAt)
         try result.seek(to: AVAudioFramePosition((startAt * 44_100).rounded()))
         return result
     }
@@ -87,12 +92,13 @@ final class PlayerTestPCMSource: PCMSource, @unchecked Sendable {
     let knownLengthInFrames: AVAudioFramePosition?
     private let frames: AVAudioFramePosition
     private let lock = NSLock()
+    private let unreadable: Range<TimeInterval>?
     private var frame: AVAudioFramePosition = 0
 
-    init(seconds: TimeInterval) {
-        let length = AVAudioFramePosition((seconds * 44_100).rounded())
-        frames = length
-        knownLengthInFrames = length
+    init(seconds: TimeInterval, unreadable: Range<TimeInterval>? = nil, endsAt: TimeInterval? = nil) {
+        frames = AVAudioFramePosition(((endsAt ?? seconds) * 44_100).rounded())
+        knownLengthInFrames = AVAudioFramePosition((seconds * 44_100).rounded())
+        self.unreadable = unreadable
     }
 
     var position: AVAudioFramePosition {
@@ -104,7 +110,14 @@ final class PlayerTestPCMSource: PCMSource, @unchecked Sendable {
     func read(maxFrames: AVAudioFrameCount) throws -> AVAudioPCMBuffer? {
         lock.lock()
         defer { lock.unlock() }
-        let count = min(AVAudioFramePosition(maxFrames), frames - frame)
+        var end = frames
+        if let gap = unreadable, Double(frame) < gap.upperBound * 44_100 {
+            guard Double(frame) < gap.lowerBound * 44_100 else {
+                throw UnreadableAudio(start: Double(frame) / 44_100, end: gap.upperBound)
+            }
+            end = min(end, AVAudioFramePosition(gap.lowerBound * 44_100))
+        }
+        let count = min(AVAudioFramePosition(maxFrames), end - frame)
         guard count > 0 else { return nil }
         guard let buffer = AVAudioPCMBuffer(pcmFormat: processingFormat, frameCapacity: AVAudioFrameCount(count)),
             let channels = buffer.floatChannelData

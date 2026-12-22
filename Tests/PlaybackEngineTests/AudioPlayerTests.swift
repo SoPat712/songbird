@@ -106,6 +106,58 @@ struct AudioPlayerTests {
         #expect(player.status == .idle)
     }
 
+    @Test func aSongGoesOnAfterAStretchItsFileCantPlay() async throws {
+        let second = Self.framesPerSecond
+        // The next song is damaged from its very start, which its preload meets first.
+        let player = player([
+            "first": .init(
+                frames: AVAudioFramePosition(4 * second), signal: .ramp,
+                unreadable: AVAudioFramePosition(second)..<AVAudioFramePosition(3 * second)),
+            "second": .init(
+                frames: AVAudioFramePosition(3 * second), signal: .ramp, unreadable: 0..<AVAudioFramePosition(second)),
+        ])
+        defer { player.stop() }
+        var skipped: [String] = []
+        var advances: [String] = []
+        var errors = 0
+        player.onUnreadable = { track, gap in skipped.append("\(track.id) \(gap.start)-\(gap.end)") }
+        player.onAdvance = { advances.append($0.id) }
+        player.onError = { _, _ in errors += 1 }
+        player.load(track("first", frames: 4 * second), next: track("second", frames: 3 * second))
+        try await player.prepareForRendering()
+
+        let samples = try render(player, frames: second + second / 2)
+        // The second before the gap, then the song from where its audio is good again.
+        #expect(abs(samples[second - 1_000] - Float(second - 1_000) / 1_000_000) < 1e-4)
+        #expect(abs(samples[second + 1_000] - Float(3 * second + 1_000) / 1_000_000) < 1.1e-3)
+        #expect(abs(player.position - 3.5) < 0.05)
+        #expect(player.currentTrack?.id == "first")
+        #expect(advances.isEmpty)
+
+        _ = try render(player, frames: second)
+        #expect(player.currentTrack?.id == "second")
+        #expect(abs(player.position - 1.5) < 0.05)
+        #expect(skipped == ["first 1.0-3.0", "second 0.0-1.0"])
+        #expect(advances == ["second"])
+        #expect(errors == 0)
+        #expect(abs((player.lastEndPosition ?? 0) - 4) < 0.05)
+    }
+
+    @Test func aFileShorterThanItsLengthEndsWhereItStopped() async throws {
+        let second = Self.framesPerSecond
+        let player = player([
+            "first": .init(
+                frames: AVAudioFramePosition(20 * second), signal: .ramp, endsAt: AVAudioFramePosition(second)),
+            "second": .init(frames: AVAudioFramePosition(second), signal: .ramp),
+        ])
+        defer { player.stop() }
+        player.load(track("first", frames: 20 * second), next: track("second", frames: second))
+        try await player.prepareForRendering()
+        _ = try render(player, frames: second + second / 2)
+        #expect(player.currentTrack?.id == "second")
+        #expect(abs((player.lastEndPosition ?? 0) - 1) < 0.05)
+    }
+
     @Test func crossfadeMixesBothTonesAndAdvancesAtTheStartOfTheOverlap() async throws {
         let trackFrames = 6 * Self.framesPerSecond
         let player = player(
