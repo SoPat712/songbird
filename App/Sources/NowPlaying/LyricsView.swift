@@ -833,6 +833,7 @@ struct LyricsView: View {
                     }
                 }
                 isVisible = true
+                overlayWasLandscape = isPhoneLandscape
                 #if DEBUG
                 if LyricsDebug.startsBrowsing {
                     Task { @MainActor in

@@ -929,6 +929,7 @@ struct LyricsStage: View {
             }
         }
         isVisible = true
+        overlayWasLandscape = isPhoneLandscape
         switchControlIsRunning = UIAccessibility.isSwitchControlRunning
         onBrowsingChange(following.isBrowsing)
         wake()
