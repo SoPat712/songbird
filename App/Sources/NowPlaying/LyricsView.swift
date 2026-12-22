@@ -255,7 +255,12 @@ struct LyricsView: View {
     @Environment(\.usesTabletLayout) private var usesTabletLayout
     @Environment(\.isPadDevice) private var isPadDevice
     @Environment(\.verticalSizeClass) private var verticalSizeClass
-    @AppStorage("lyricsShowsTranslations") private var showsTranslations = false
+    @AppStorage("lyricsShowsTranslations") private var translatesLyrics = false
+    /// This song couldn't be translated. The setting stays as it is: one such song turned translation off for all.
+    @State private var translationFailed = false
+    /// The listener asked for this song's translation by hand, so a failure is worth a tap of the haptics.
+    @State private var translationWasAskedFor = false
+    private var showsTranslations: Bool { translatesLyrics && !translationFailed }
     #if DEBUG
     @Environment(\.lyricsUsesFakeTranslations) private var usesFakeTranslations
     #endif
@@ -749,7 +754,9 @@ struct LyricsView: View {
                                     },
                                     onToggle: {
                                         translationToggleFeedback += 1
-                                        showsTranslations.toggle()
+                                        translationWasAskedFor = !showsTranslations
+                                        translatesLyrics = !showsTranslations
+                                        translationFailed = false
                                         translationPhase = showsTranslations ? .translating : .idle
                                         if !showsTranslations { updateTranslations([:]) }
                                     }
@@ -789,6 +796,10 @@ struct LyricsView: View {
             }
             .onChange(of: voiceOverIsRunning) {
                 if voiceOverIsRunning { resumeTask?.cancel() }
+            }
+            .onChange(of: lyrics) {
+                translationFailed = false
+                translationWasAskedFor = false
             }
             .onChange(of: reduceMotion) { cancelRipple() }
             .onChange(of: geometry.size) { cancelRipple() }
@@ -854,8 +865,8 @@ struct LyricsView: View {
         guard showsTranslations || phase == .idle else { return }
         translationPhase = phase
         if phase == .failed {
-            showsTranslations = false
-            translationFailureFeedback += 1
+            translationFailed = true
+            if translationWasAskedFor { translationFailureFeedback += 1 }
             updateTranslations([:])
         }
     }

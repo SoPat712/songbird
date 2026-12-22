@@ -49,7 +49,11 @@ struct LyricsStage: View {
     @Environment(\.usesTabletLayout) private var usesTabletLayout
     @Environment(\.isPadDevice) private var isPadDevice
     @Environment(\.verticalSizeClass) private var verticalSizeClass
-    @AppStorage("lyricsShowsTranslations") private var showsTranslations = false
+    @AppStorage("lyricsShowsTranslations") private var translatesLyrics = false
+    /// This song couldn't be translated. The setting stays as it is: one such song turned translation off for all.
+    @State private var translationFailed = false
+    /// The listener asked for this song's translation by hand, so a failure is worth a tap of the haptics.
+    @State private var translationWasAskedFor = false
     #if DEBUG
     @Environment(\.lyricsUsesFakeTranslations) private var usesFakeTranslations
     #endif
@@ -92,6 +96,7 @@ struct LyricsStage: View {
     private var groupSpacing: CGFloat { isTabletLayout ? 26 : 26 * lyricScale }
     private var loadingIsActive: Bool { loadingReveal != nil && loadingReveal?.isComplete == false }
     private var followingIsPaused: Bool { !isVisible || !isOnStage || !reveal.isShown || scenePhase != .active }
+    private var showsTranslations: Bool { translatesLyrics && !translationFailed }
     private var accessibilityInteractionIsActive: Bool { voiceOverIsRunning || switchControlIsRunning }
     private var lineAnimation: Animation { reduceMotion ? LyricsLineTransition.fade : LyricsLineTransition.animation }
     private var rowsReveal: LyricsReveal {
@@ -199,6 +204,10 @@ struct LyricsStage: View {
             // Eased as the controls' height is: the first lines glide up when the card leaves.
             .onChange(of: topInset) { updateViewport(viewportSize, animated: startsLyricsAtTop) }
             .onChange(of: writtenBy) { updateCredits() }
+            .onChange(of: lyrics) {
+                translationFailed = false
+                translationWasAskedFor = false
+            }
             .onChange(of: reduceMotion) {
                 updateAppearance(immediate: true)
                 follow(motion: .immediate)
@@ -1063,7 +1072,9 @@ extension LyricsStage {
 
     fileprivate func toggleTranslations() {
         translationToggleFeedback += 1
-        showsTranslations.toggle()
+        translationWasAskedFor = !showsTranslations
+        translatesLyrics = !showsTranslations
+        translationFailed = false
         translationPhase = showsTranslations ? .translating : .idle
         if !showsTranslations { updateTranslations([:]) }
     }
@@ -1072,8 +1083,8 @@ extension LyricsStage {
         guard showsTranslations || phase == .idle else { return }
         translationPhase = phase
         if phase == .failed {
-            showsTranslations = false
-            translationFailureFeedback += 1
+            translationFailed = true
+            if translationWasAskedFor { translationFailureFeedback += 1 }
             updateTranslations([:])
         }
     }
