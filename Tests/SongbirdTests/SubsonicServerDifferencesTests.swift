@@ -144,6 +144,24 @@ struct SubsonicServerDifferencesTests {
         #expect(results.merged.map(\.id) == ["playlist-1"])
     }
 
+    /// The keyboard types a curly apostrophe; tags hold either kind, and some servers compare letter by letter.
+    @Test(arguments: ["'", "\u{2019}"])
+    func aSongIsFoundWithEitherApostrophe(tagged: String) async throws {
+        let server = StubSubsonicServer { request in
+            switch request.endpoint {
+            case "search3":
+                let songs =
+                    request.values["query"] == ["Don\(tagged)t"]
+                    ? #""song":[{"id":"1","title":"Don\#(tagged)t Look","artist":"A"}]"# : ""
+                return .payload(#""searchResult3":{\#(songs)}"#)
+            case "getPlaylists": return .payload(#""playlists":{}"#)
+            default: return nil
+            }
+        }
+        let results = try await server.library().search("Don\u{2019}t", limit: 5, libraryOnly: true, session: .api)
+        #expect(results.merged.map(\.id) == ["song-1"])
+    }
+
     /// The server finds a band's songs by its name too, and they filled the list before the band and its albums.
     @Test func aBandIsFoundBeforeItsSongs() async throws {
         let songs = (0..<5).map { #"{"id":"s\#($0)","title":"Song \#($0)","artist":"The Lanterns"}"# }

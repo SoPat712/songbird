@@ -9,19 +9,19 @@ extension SubsonicLibrary {
     public func search(
         _ term: String, limit: Int = 40, libraryOnly: Bool, session: URLSession
     ) async throws -> SearchResults {
-        guard limit > 0, let query = Self.nonempty(term) else { return SearchResults(top: nil, merged: []) }
+        // The keyboard types curly quotes.
+        guard limit > 0, let query = Self.nonempty(JellyfinLibrary.searchableTerm(term)) else {
+            return SearchResults(top: nil, merged: [])
+        }
         try await prepare()
         let searchClient = connection.client(for: session)
         async let namedPlaylists = try? playlists(named: query, client: searchClient)
-        var hits: [SearchHit] = []
-        for folder in connection.folderScopes {
-            let result = try await searchClient.search3(
-                query, artistCount: min(500, limit), albumCount: min(500, limit),
-                songCount: min(500, limit), musicFolderId: folder
-            )
-            hits += (result.song ?? []).map { .song(libraryTrack($0)) }
-            hits += (result.album ?? []).map { .album(albumSummary($0)) }
-            hits += (result.artist ?? []).map { .artist(artistSummary($0)) }
+        var hits = try await found(query, limit: limit, client: searchClient)
+        if hits.isEmpty, query.contains("'") {
+            // Navidrome takes either apostrophe for the other; a server that compares letter by letter only finds a
+            // song tagged with the curly one by that.
+            hits = try await found(
+                query.replacingOccurrences(of: "'", with: "\u{2019}"), limit: limit, client: searchClient)
         }
         hits += (await namedPlaylists ?? []).map { .playlist($0) }
         try Task.checkCancellation()
@@ -33,6 +33,21 @@ extension SubsonicLibrary {
             ($0.rank.match, $0.rank.kind, $0.offset) < ($1.rank.match, $1.rank.kind, $1.offset)
         }.map(\.hit)
         return SearchResults(top: ordered.first, merged: ordered)
+    }
+
+    /// What the server finds for one spelling, in every music folder the listener chose.
+    private func found(_ query: String, limit: Int, client: SwiftSonicClient) async throws -> [SearchHit] {
+        var hits: [SearchHit] = []
+        for folder in connection.folderScopes {
+            let result = try await client.search3(
+                query, artistCount: min(500, limit), albumCount: min(500, limit),
+                songCount: min(500, limit), musicFolderId: folder
+            )
+            hits += (result.song ?? []).map { .song(libraryTrack($0)) }
+            hits += (result.album ?? []).map { .album(albumSummary($0)) }
+            hits += (result.artist ?? []).map { .artist(artistSummary($0)) }
+        }
+        return hits
     }
 
     /// Returns a page of starred songs with their exact total.
@@ -250,7 +265,8 @@ extension SubsonicLibrary {
     fileprivate func playlists(named query: String, client: SwiftSonicClient) async throws -> [PlaylistSummary] {
         try await client.getPlaylists().filter {
             !connection.hiddenPlaylistIds.contains($0.id)
-                && $0.name.range(of: query, options: [.caseInsensitive, .diacriticInsensitive]) != nil
+                && JellyfinLibrary.searchableTerm($0.name)
+                    .range(of: query, options: [.caseInsensitive, .diacriticInsensitive]) != nil
         }.map(playlistSummary)
     }
 
@@ -268,6 +284,7 @@ extension SubsonicLibrary {
     /// as a song's artist.
     private static func searchMatch(_ name: String, query: String) -> Int {
         let options: String.CompareOptions = [.caseInsensitive, .diacriticInsensitive]
+        let name = JellyfinLibrary.searchableTerm(name)
         guard let range = name.range(of: query, options: options) else { return 3 }
         guard range.lowerBound == name.startIndex else { return 2 }
         return range.upperBound == name.endIndex ? 0 : 1
