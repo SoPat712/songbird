@@ -296,7 +296,8 @@ private struct EqualizerBandSlider: View {
     @Binding var value: Float
     let frequency: Float
     let onEditingChanged: (Bool) -> Void
-    @State private var isEditing = false
+    /// The gain a drag started from, while one is under way.
+    @State private var dragStart: Float?
     @State private var zeroCrossings = 0
 
     var body: some View {
@@ -320,21 +321,36 @@ private struct EqualizerBandSlider: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .contentShape(.rect)
-            .gesture(
-                DragGesture(minimumDistance: 0)
-                    .onChanged { drag in
-                        if !isEditing {
-                            isEditing = true
-                            onEditingChanged(true)
-                        }
-                        setGain(at: drag.location.y, travel: travel)
-                    }
-                    .onEnded { drag in
-                        setGain(at: drag.location.y, travel: travel)
-                        isEditing = false
-                        onEditingChanged(false)
-                    }
-            )
+            // Only the knob is dragged. The sliders fill most of the page, and a finger put on them to scroll it
+            // moved that band to the finger's height and wrote over the listener's own curve.
+            .onTapGesture { place in
+                onEditingChanged(true)
+                setGain(at: place.y, travel: travel)
+                onEditingChanged(false)
+            }
+            .overlay(alignment: .top) {
+                Color.clear
+                    .frame(height: Self.knobReach)
+                    .contentShape(.rect)
+                    .offset(y: travel * fraction + 11 - Self.knobReach / 2)
+                    .gesture(
+                        // Measured on the screen: the knob, and this with it, moves under the finger.
+                        DragGesture(minimumDistance: 0, coordinateSpace: .global)
+                            .onChanged { drag in
+                                // A drag the system cut short never ended: the next one starts from where it is.
+                                if dragStart == nil || drag.translation == .zero {
+                                    dragStart = value
+                                    onEditingChanged(true)
+                                }
+                                setGain(from: dragStart ?? value, moved: drag.translation.height, travel: travel)
+                            }
+                            .onEnded { drag in
+                                setGain(from: dragStart ?? value, moved: drag.translation.height, travel: travel)
+                                dragStart = nil
+                                onEditingChanged(false)
+                            }
+                    )
+            }
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(Int(frequency).formatted(.number.grouping(.never))) hertz")
@@ -348,6 +364,15 @@ private struct EqualizerBandSlider: View {
             onEditingChanged(false)
         }
         .sensoryFeedback(.selection, trigger: zeroCrossings)
+    }
+
+    /// How much of the band's height around the knob takes hold of it.
+    private static let knobReach: CGFloat = 56
+
+    private func setGain(from start: Float, moved distance: CGFloat, travel: CGFloat) {
+        let gain = start - Float(distance / travel) * 24
+        let range = EqualizerSettings.gainRange
+        updateGain((min(range.upperBound, max(range.lowerBound, gain)) * 2).rounded() / 2)
     }
 
     private func setGain(at y: CGFloat, travel: CGFloat) {
