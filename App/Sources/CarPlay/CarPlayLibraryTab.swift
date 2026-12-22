@@ -73,11 +73,13 @@ final class CarPlayLibraryTab: CarPlayTabContent {
 
     private func open(_ category: CarPlayLibraryCategory, then done: @escaping () -> Void) {
         guard let context else { return done() }
+        let opening = context.startOpening()
         // Downloaded needs no server; the rest wait for one. Before the first server check ends there is none, and
         // a tap did nothing, Downloaded included.
         if category == .downloaded {
             Task {
                 let sections = await context.downloadedSections()
+                guard context.isStillWanted(opening) else { return done() }
                 let page = CarPlayList(title: Self.title(category), context: context)
                 page.show(sections, ifEmpty: CarPlayMessage(.nothingDownloaded))
                 context.push(page.template, owner: page, then: done)
@@ -91,7 +93,7 @@ final class CarPlayLibraryTab: CarPlayTabContent {
         let defaults = UserDefaults.standard
         switch category {
         case .playlists:
-            openPlaylists(then: done)
+            openPlaylists(opening, then: done)
         case .albums:
             // The phone's saved sort, so the car lists albums in the same order.
             let sort = defaults.string(forKey: "library.albums.sort").flatMap(AlbumSort.init) ?? .recentlyAdded
@@ -143,7 +145,7 @@ final class CarPlayLibraryTab: CarPlayTabContent {
     }
 
     /// Pinned playlists first, as on the phone's Playlists page, then every playlist, newest first.
-    private func openPlaylists(then done: @escaping () -> Void) {
+    private func openPlaylists(_ opening: CarPlayContext.Opening, then done: @escaping () -> Void) {
         guard let context, let library = context.library else { return done() }
         let source = context.source
         Task {
@@ -151,7 +153,7 @@ final class CarPlayLibraryTab: CarPlayTabContent {
                 [PlaylistSummary].self, accountID: source.accountID, key: "playlists")
             var playlists = cached
             if playlists == nil { playlists = try? await library.playlists() }
-            guard context.isCurrentAccount(source) else { return done() }
+            guard context.isStillWanted(opening), context.isCurrentAccount(source) else { return done() }
             guard let playlists else {
                 done()
                 return context.showAlert(String(localized: "Couldn't load playlists. Try again."))

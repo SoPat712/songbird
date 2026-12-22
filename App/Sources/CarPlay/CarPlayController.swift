@@ -19,6 +19,7 @@ final class CarPlayController: NSObject, CPTabBarTemplateDelegate {
     private var tabs: [CarPlayTab: any CarPlayTabContent] = [:]
     private var shownTabs: [CarPlayTab] = []
     private var accountID: UUID?
+    private var wasOffline = false
     private var stateObservation: CarPlayObservation<CarPlayTabState>?
     private var startTask: Task<Void, Never>?
 
@@ -42,6 +43,8 @@ final class CarPlayController: NSObject, CPTabBarTemplateDelegate {
     }
 
     func tabBarTemplate(_ tabBarTemplate: CPTabBarTemplate, didSelect selectedTemplate: CPTemplate) {
+        context?.tabWasSelected()
+        context?.artwork.retryFailed()
         tabs.values.first { $0.template === selectedTemplate }?.didSelect()
     }
 
@@ -112,6 +115,8 @@ final class CarPlayController: NSObject, CPTabBarTemplateDelegate {
             if accountID != nil { context.popToRoot() }
             accountID = state.account.accountID
         }
+        if wasOffline, !state.account.isOffline { context.artwork.retryFailed() }
+        wasOffline = state.account.isOffline
         for tab in Array(tabs.keys) where !wanted.contains(tab) { tabs[tab] = nil }
         for tab in wanted {
             let content = tabs[tab] ?? makeTab(tab, context: context)

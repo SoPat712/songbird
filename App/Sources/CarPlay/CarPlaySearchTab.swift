@@ -102,9 +102,14 @@ final class CarPlaySearchTab: CarPlayTabContent {
             return context.showStillLooking()
         }
         let source = context.source
+        let opening = context.startOpening()
+        let request = context.player.playbackRequestToken
         Task {
             defer { done() }
-            guard let song = try? await library.songDetail(id: recent.id).song else {
+            let song = try? await library.songDetail(id: recent.id).song
+            // Something else picked while this one was looked up is what plays.
+            guard context.isLatest(opening), context.player.playbackRequestToken == request else { return }
+            guard let song else {
                 return context.showAlert(String(localized: "Couldn't play this song. Try again."))
             }
             context.playNow(song.track, context: QueueContext(kind: .search, title: recent.title), source: source)
@@ -131,8 +136,11 @@ final class CarPlaySearchTab: CarPlayTabContent {
             done()
             return context.showStillLooking()
         }
+        let opening = context.startOpening()
         Task {
-            guard let results = try? await library.search(query, limit: 40) else {
+            let results = try? await library.search(query, limit: 40)
+            guard context.isStillWanted(opening) else { return done() }
+            guard let results else {
                 done()
                 return context.showAlert(String(localized: "Couldn't search. Check your connection and try again."))
             }

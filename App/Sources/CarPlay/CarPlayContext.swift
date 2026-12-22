@@ -21,6 +21,17 @@ final class CarPlayContext: NSObject, CPInterfaceControllerDelegate {
         var hasAppeared = false
     }
 
+    /// The row tapped last, and what was on screen then.
+    struct Opening {
+        fileprivate let id = UUID()
+        fileprivate let moves: Int
+        fileprivate let page: CPTemplate?
+        fileprivate let tab: CPTemplate?
+    }
+
+    private var latestOpening: UUID?
+    /// Counts the pages and tabs that have come on screen.
+    private var moves = 0
     private var pages: [Page] = []
     private var downloadedCache: (revision: UUID, library: OfflineHomeLibrary)?
     private var playingObservation: CarPlayObservation<CarPlayNowPlaying>?
@@ -75,6 +86,29 @@ final class CarPlayContext: NSObject, CPInterfaceControllerDelegate {
     var maximumSectionCount: Int { Int(CPListTemplate.maximumSectionCount) }
 
     // MARK: Navigation
+
+    /// Called as a row that opens a page is tapped; `isStillWanted` asks about it once the page has loaded.
+    func startOpening() -> Opening {
+        let opening = Opening(moves: moves, page: interface.topTemplate, tab: selectedTab)
+        latestOpening = opening.id
+        return opening
+    }
+
+    /// Whether the driver is still where they tapped, with no other row tapped since. A server can take twenty
+    /// seconds to answer; the page, or the message that it couldn't open, then came up over whatever they had gone
+    /// on to.
+    func isStillWanted(_ opening: Opening) -> Bool {
+        guard isLatest(opening) else { return false }
+        // Either is enough to stay: a page can be tapped before CarPlay has reported it on screen.
+        return moves == opening.moves || (interface.topTemplate === opening.page && selectedTab === opening.tab)
+    }
+
+    func tabWasSelected() { moves += 1 }
+
+    /// Whether no other row has been tapped since. Enough for a song, which was asked for wherever the driver is now.
+    func isLatest(_ opening: Opening) -> Bool { latestOpening == opening.id }
+
+    private var selectedTab: CPTemplate? { (interface.rootTemplate as? CPTabBarTemplate)?.selectedTemplate }
 
     /// Pushes a page, keeping its controller alive while its template is in the car's stack.
     func push(_ template: CPTemplate, owner: AnyObject? = nil, then completion: (() -> Void)? = nil) {
@@ -145,6 +179,7 @@ final class CarPlayContext: NSObject, CPInterfaceControllerDelegate {
     }
 
     func templateDidAppear(_ aTemplate: CPTemplate, animated: Bool) {
+        moves += 1
         for index in pages.indices where pages[index].template === aTemplate { pages[index].hasAppeared = true }
     }
 

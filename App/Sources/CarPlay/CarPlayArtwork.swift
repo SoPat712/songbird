@@ -34,6 +34,8 @@ final class CarPlayArtwork {
     private var queue: [CoverKey] = []
     private var covers: [CoverKey: CoverRequest] = [:]
     private var waiters: [CoverKey: [Waiter]] = [:]
+    /// Covers that didn't load, with the rows still showing a placeholder for them.
+    private var failed: [CoverKey: (request: CoverRequest, waiters: [Waiter])] = [:]
     private var running = 0
     private var isStopped = false
     /// Shown until a cover arrives, and for songs without one, so rows don't shift when covers load.
@@ -84,8 +86,23 @@ final class CarPlayArtwork {
         pump()
     }
 
+    /// Asks again for the covers that didn't load. A tab's rows aren't built again while its content is the same, so
+    /// after a patch without coverage they stayed grey for the rest of the drive.
+    func retryFailed() {
+        guard !isStopped, !failed.isEmpty else { return }
+        let retried = failed.filter { waiters[$0.key] == nil }
+        failed = [:]
+        for (key, cover) in retried {
+            waiters[key] = cover.waiters
+            covers[key] = cover.request
+            queue.append(key)
+        }
+        pump()
+    }
+
     func stop() {
         isStopped = true
+        failed = [:]
         queue = []
         covers = [:]
         waiters = [:]
@@ -129,6 +146,10 @@ final class CarPlayArtwork {
                 mixImages[request] = picture
             }
             for waiter in waiters[key] ?? [] { waiter.item?.setImage(picture) }
+        } else if !isStopped, let request = covers[key] {
+            let shown = (waiters[key] ?? []).filter { $0.item != nil }
+            if failed.count >= 200 { failed = failed.filter { $0.value.waiters.contains { $0.item != nil } } }
+            if !shown.isEmpty { failed[key] = (request, shown) }
         }
         waiters[key] = nil
         covers[key] = nil

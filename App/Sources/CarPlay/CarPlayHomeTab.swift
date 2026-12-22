@@ -185,15 +185,16 @@ final class CarPlayHomeTab: CarPlayTabContent {
     }
 
     private func open(_ mix: HomeStoredMix, then done: @escaping () -> Void) {
+        guard let opening = context?.startOpening() else { return done() }
         Task {
             do {
-                guard let opened = try await model.openMix(mix), let context else { return done() }
-                context.openMix(opened, then: done)
+                let opened = try await model.openMix(mix)
+                guard let opened, let context, context.isStillWanted(opening) else { return done() }
+                context.openMix(opened, refreshes: true, then: done)
             } catch {
                 done()
-                if !(error is CancellationError) {
-                    context?.showAlert(String(localized: "Couldn't open this mix. Try again."))
-                }
+                guard !(error is CancellationError), let context, context.isStillWanted(opening) else { return }
+                context.showAlert(String(localized: "Couldn't open this mix. Try again."))
             }
         }
     }

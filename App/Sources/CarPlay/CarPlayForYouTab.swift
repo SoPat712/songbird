@@ -150,14 +150,16 @@ final class CarPlayForYouTab: CarPlayTabContent {
     }
 
     private func open(_ mix: ForYouStoredMix, then done: @escaping () -> Void) {
+        guard let opening = context?.startOpening() else { return done() }
         Task {
             do {
-                guard let opened = try await model.openMix(mix), let context else { return done() }
+                let opened = try await model.openMix(mix)
+                guard let opened, let context, context.isStillWanted(opening) else { return done() }
                 context.openMix(opened, then: done)
             } catch {
                 done()
-                guard !(error is CancellationError) else { return }
-                context?.showAlert(
+                guard !(error is CancellationError), let context, context.isStillWanted(opening) else { return }
+                context.showAlert(
                     error is ForYouMixError
                         ? String(localized: "There aren't any playable songs in this mix yet. Try again later.")
                         : String(localized: "Couldn't open this mix. Try again."))
