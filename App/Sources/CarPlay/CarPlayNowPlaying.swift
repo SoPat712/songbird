@@ -30,12 +30,21 @@ final class CarPlayNowPlayingController: NSObject, CPNowPlayingTemplateObserver 
         let isFavorite: Bool?
     }
 
+    /// What the star is looked up for. Not the song alone: one that was playing before the server was found, or
+    /// before the car left a dead zone, was never asked about and kept an empty star.
+    private struct Playing: Equatable {
+        let songID: String?
+        let source: LibrarySourceID
+        let isOffline: Bool
+    }
+
     private weak var context: CarPlayContext?
     private let favorites = CarPlayFavorites()
     private var buttonsObservation: CarPlayObservation<Buttons>?
-    private var trackObservation: CarPlayObservation<String?>?
+    private var trackObservation: CarPlayObservation<Playing?>?
     private var detailTask: Task<Void, Never>?
     private var favoritesSource: LibrarySourceID?
+    private var upNextTapped: ContinuousClock.Instant?
     private var commandTargets: [(command: MPRemoteCommand, target: Any)] = []
 
     init(context: CarPlayContext) {
@@ -51,7 +60,11 @@ final class CarPlayNowPlayingController: NSObject, CPNowPlayingTemplateObserver 
         template.add(self)
         bindRemoteModes(player: context.player)
         let player = context.player
-        trackObservation = CarPlayObservation({ player.currentTrack?.id }) { [weak self] _ in
+        trackObservation = CarPlayObservation({ [weak context] in
+            context.map {
+                Playing(songID: player.currentTrack?.id, source: $0.source, isOffline: $0.isOffline)
+            }
+        }) { [weak self] _ in
             self?.loadFavorite()
         }
         buttonsObservation = CarPlayObservation({ [unowned self] in self.buttons() }) { [weak self] buttons in
@@ -73,7 +86,10 @@ final class CarPlayNowPlayingController: NSObject, CPNowPlayingTemplateObserver 
 
     nonisolated func nowPlayingTemplateUpNextButtonTapped(_ nowPlayingTemplate: CPNowPlayingTemplate) {
         MainActor.assumeIsolated {
-            guard let context else { return }
+            // A second tap before the page is up would put another one on top of it.
+            let now = ContinuousClock.now
+            guard let context, upNextTapped.map({ now - $0 > .seconds(1) }) ?? true else { return }
+            upNextTapped = now
             let page = CarPlayUpNextPage(context: context)
             context.pushOverNowPlaying(page.list.template, owner: page)
         }
