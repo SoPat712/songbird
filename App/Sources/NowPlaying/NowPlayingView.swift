@@ -666,6 +666,7 @@ struct NowPlayingView: View {
             if let track = player.currentTrack {
                 stageHost(track, geometry: geometry, barHeight: barHeight)
                 stageUpNextCard(geometry.placement(stageSize == .cover ? .half : stageSize).pane)
+                    .modifier(NowPlayingStageHidesWhileMoving(look: stageLook))
                 if songLacksLyrics, showsLyrics {
                     let name = geometry.placement(.cover).name
                     Text("No lyrics for this song")
@@ -709,6 +710,10 @@ struct NowPlayingView: View {
         .ignoresSafeArea(.container, edges: .bottom)
         .sheet(isPresented: $showsPlayOn) { PlayOnSheet(track: player.currentTrack, palette: palette) }
         .fullScreenCover(isPresented: $showsDrivingMode) { DrivingModeView() }
+        .onChange(of: stageSize) { _, size in
+            // The small cover has no room for the notes, also when the next song brings its lyrics by itself.
+            if size == .full { showsNotes = false }
+        }
         .onChange(of: stageLyricsResolution, initial: true) { _, resolution in
             // The page keeps its shape while the next song's lyrics are looked up.
             switch resolution {
@@ -733,6 +738,7 @@ struct NowPlayingView: View {
     ) -> some View {
         let headerTrack = queueIsOnScreen ? queueHeaderTrack ?? track : track
         let isReadAloud = voiceOverIsRunning || switchControlIsRunning
+        let onFullScreen = stageSize == .half ? fillStage : nil
         return NowPlayingStageHost(
             state: NowPlayingStageState(
                 geometry: geometry, size: stageSize, showsQueue: stagePaneIsQueue,
@@ -747,24 +753,28 @@ struct NowPlayingView: View {
             cover: NowPlayingStageCover(
                 track: track, detail: detail, lyrics: lyrics, isLoading: detailIsLoading, palette: palette,
                 showsNotes: showsNotes, isSmall: stageSize == .full, look: stageLook, onTap: tapStageCover,
-                onTurn: { showsNotes.toggle() }
+                onTurn: { showsNotes.toggle() }, onFullScreen: onFullScreen
             )
-            .simultaneousGesture(portraitHeaderDismiss),
+            // The notes scroll.
+            .simultaneousGesture(portraitHeaderDismiss, including: showsNotes ? .subviews : .all),
             coverControls: NowPlayingStageCoverControls(
-                controls: stageControls(color: .white, look: stageLook), look: stageLook, onTap: tapStageCover
+                controls: stageControls(color: .white, look: stageLook, takesKeys: stageSize != .full),
+                look: stageLook, onTap: tapStageCover
             )
-            .simultaneousGesture(portraitHeaderDismiss),
+            // A thumb that sinks while it scrubs doesn't close the player.
+            .simultaneousGesture(headerDismiss(in: .local) { [stageLook] in !stageLook.scrubberFrame.contains($0) }),
             name: NowPlayingStageName(
                 track: headerTrack, entryID: queuePresentation.queue?.current?.id, presentation: queuePresentation,
                 detail: detail, color: foreground, artistMenu: stageArtistMenu(headerTrack),
-                onHeightChange: { stageNameHeight = $0 }
+                onFullScreen: onFullScreen, onHeightChange: { stageNameHeight = $0 }
             )
             .simultaneousGesture(portraitHeaderDismiss),
             buttons: stageButtons(headerTrack),
             lyrics: stageLyrics(geometry, barHeight: barHeight),
             queue: stageQueue,
             bar: NowPlayingStageBar(
-                controls: stageControls(color: foreground), background: palette.background,
+                controls: stageControls(color: foreground, takesKeys: stageSize == .full),
+                background: palette.background,
                 onHeightChange: { stageBarHeight = $0 }
             )
         )
@@ -782,13 +792,16 @@ struct NowPlayingView: View {
         mode == .queue || (!mode.isCompact && tabletContentMode == .queue) || !supportsLyrics
     }
 
-    private func stageControls(color: Color, look: NowPlayingStageLook? = nil) -> NowPlayingStageControls {
+    private func stageControls(
+        color: Color, look: NowPlayingStageLook? = nil, takesKeys: Bool
+    ) -> NowPlayingStageControls {
         NowPlayingStageControls(
             playbackID: player.queue.current?.id, duration: player.duration, quality: detail?.quality,
             isPlaying: player.isPlaying,
             canGoNext: player.queue.peekNext() != nil || player.queue.repeatMode == .all,
             showsLyrics: showsLyrics, showsQueue: showsQueue, supportsLyrics: supportsLyrics,
-            track: player.currentTrack, color: color, look: look, onSeek: player.seek, onPrevious: player.previous,
+            track: player.currentTrack, color: color, look: look, takesKeys: takesKeys, onSeek: player.seek,
+            onPrevious: player.previous,
             onTogglePlayPause: {
                 player.togglePlayPause()
                 playPauseFeedback.toggle()
@@ -930,6 +943,8 @@ struct NowPlayingView: View {
         if !controlsAreHidden { restartIdleTimer() }
     }
 
+    private func fillStage() { resizeStage(.full) }
+
     private func selectStage(_ destination: NowPlayingMode, from source: NowPlayingMode) {
         mode = destination.isCompact ? destination : .cover
         if destination.isCompact { tabletContentMode = destination }
@@ -944,10 +959,14 @@ struct NowPlayingView: View {
         showControls()
     }
 
-    private var portraitHeaderDismiss: some Gesture {
-        DragGesture(minimumDistance: 20, coordinateSpace: .global).onEnded { value in
+    private var portraitHeaderDismiss: some Gesture { headerDismiss(in: .global) { _ in true } }
+
+    private func headerDismiss(
+        in space: CoordinateSpace, startingWhere mayStart: @escaping @MainActor (CGPoint) -> Bool
+    ) -> some Gesture {
+        DragGesture(minimumDistance: 20, coordinateSpace: space).onEnded { value in
             let swipe = value.translation
-            guard swipe.height > 60 || value.predictedEndTranslation.height > 160,
+            guard mayStart(value.startLocation), swipe.height > 60 || value.predictedEndTranslation.height > 160,
                 swipe.height > abs(swipe.width)
             else { return }
             dismiss()
@@ -1633,7 +1652,8 @@ struct NowPlayingView: View {
                 showsLyricsNow
                 ? .visible
                 : NowPlayingPanePresentation(isMounted: keepsHiddenPanes && !lyricsWaitForOpening)
-            lyricsReveal = showsLyricsNow ? .immediate : .hidden
+            // A pull shows the lyrics that wait beside the cover as they are, without an entrance of their own.
+            lyricsReveal = showsLyricsNow || (usesStage && lyricsPane.isMounted) ? .immediate : .hidden
             queuePane =
                 presentedPane == .queue
                 ? .visible
@@ -1690,7 +1710,10 @@ struct NowPlayingView: View {
                 guard (try? await Task.sleep(for: .milliseconds(150))) != nil, staysOpen else { return }
             }
             if usesStage, !lyricsWaitForOpening, !lyricsPane.isMounted {
-                withTransaction(transaction) { lyricsPane.isMounted = true }
+                withTransaction(transaction) {
+                    lyricsPane.isMounted = true
+                    if presentedPane != .lyrics { lyricsReveal = .immediate }
+                }
             }
         }
     }
@@ -2728,6 +2751,7 @@ struct NowPlayingLyricsContent: View, Equatable {
     @Environment(PlayerController.self) private var player: PlayerController?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.isPhoneLandscape) private var isPhoneLandscape
+    @Environment(\.lyricsPaneStyle) private var paneStyle
     @State private var loadingStartedAt: Date?
     @State private var frozenAt: Date?
     @State private var firstRow: LyricsFirstRowFrame?
@@ -2792,8 +2816,9 @@ struct NowPlayingLyricsContent: View, Equatable {
             .foregroundStyle(color.opacity(0.6))
             .multilineTextAlignment(.center)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            // The controls cover most of a sideways phone's lyrics area, and hid the message centered in it.
-            .padding(.bottom, isPhoneLandscape ? controlsOverlayHeight : 0)
+            // Centered in the part that shows: the lyrics are laid out for the whole page, also when half of it or
+            // the controls hide the rest.
+            .padding(.bottom, isPhoneLandscape || paneStyle != nil ? controlsOverlayHeight : 0)
             .opacity(messageOpacity)
         }
     }

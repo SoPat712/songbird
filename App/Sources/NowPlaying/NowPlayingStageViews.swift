@@ -21,6 +21,8 @@ struct NowPlayingStageControls: View, Equatable {
     let color: Color
     /// Set on the cover, whose sideways drags turn it over: a drag on the bar has to stay a scrub.
     var look: NowPlayingStageLook? = nil
+    /// The cover and the bar both have these buttons; only the ones on screen answer the keyboard.
+    var takesKeys = true
     let onSeek: @MainActor (TimeInterval) -> Void
     let onPrevious: @MainActor () -> Void
     let onTogglePlayPause: @MainActor () -> Void
@@ -36,13 +38,13 @@ struct NowPlayingStageControls: View, Equatable {
             && lhs.quality == rhs.quality && lhs.isPlaying == rhs.isPlaying && lhs.canGoNext == rhs.canGoNext
             && lhs.showsLyrics == rhs.showsLyrics && lhs.showsQueue == rhs.showsQueue
             && lhs.supportsLyrics == rhs.supportsLyrics && lhs.track == rhs.track && lhs.color == rhs.color
+            && lhs.takesKeys == rhs.takesKeys
             && (lhs.onWrongLyrics == nil) == (rhs.onWrongLyrics == nil)
             && (lhs.onAdjustTiming == nil) == (rhs.onAdjustTiming == nil)
     }
 
     @Environment(PlayerController.self) private var player: PlayerController?
     @State private var sourcePill = SongPlaybackPillState()
-    @Namespace private var space
 
     /// Play was asked for and the song's audio hasn't arrived yet.
     private var isWaitingForAudio: Bool {
@@ -55,7 +57,6 @@ struct NowPlayingStageControls: View, Equatable {
 
     var body: some View {
         let _ = DebugBodyCount.tick("NowPlayingStageControls")
-        let space = space
         VStack(spacing: 2) {
             NowPlayingScrubber(
                 position: position, duration: duration, quality: quality, color: color, onSeek: onSeek, track: track,
@@ -63,14 +64,17 @@ struct NowPlayingStageControls: View, Equatable {
             )
             .id(playbackID)
             .onGeometryChange(for: CGRect.self) {
-                $0.frame(in: .named(space))
+                $0.frame(in: .named(NowPlayingStageLook.coverSpace))
             } action: {
                 look?.scrubberFrame = $0
             }
             buttons
         }
         .foregroundStyle(color)
-        .coordinateSpace(name: space)
+    }
+
+    private func key(_ key: KeyEquivalent, _ modifiers: EventModifiers = .command) -> KeyboardShortcut? {
+        takesKeys ? KeyboardShortcut(key, modifiers: modifiers) : nil
     }
 
     private var buttons: some View {
@@ -83,7 +87,7 @@ struct NowPlayingStageControls: View, Equatable {
                     action: onToggleLyrics
                 )
                 .modifier(NowPlayingLyricsButtonActions(onWrongLyrics: onWrongLyrics, onAdjustTiming: onAdjustTiming))
-                .keyboardShortcut("l", modifiers: .command)
+                .keyboardShortcut(key("l"))
             } else {
                 // The lyrics button's empty slot, so Play stays in the middle opposite the queue button.
                 Color.clear.frame(width: 44, height: 44).accessibilityHidden(true)
@@ -91,7 +95,7 @@ struct NowPlayingStageControls: View, Equatable {
             Spacer(minLength: 0)
             TransportSkipButton(direction: .previous, size: 28, width: 56, height: 56, action: onPrevious)
                 .frame(width: 44)
-                .keyboardShortcut(.leftArrow, modifiers: .command)
+                .keyboardShortcut(key(.leftArrow))
             Spacer(minLength: 0)
             Button(action: onTogglePlayPause) {
                 PlayPauseGlyph(isPlaying: isPlaying, size: 38)
@@ -103,11 +107,11 @@ struct NowPlayingStageControls: View, Equatable {
             .buttonStyle(TransportButtonStyle(pressedScale: 0.9))
             .accessibilityLabel(isPlaying ? String(localized: "Pause") : String(localized: "Play"))
             .frame(width: 44)
-            .keyboardShortcut(.space, modifiers: [])
+            .keyboardShortcut(key(.space, []))
             Spacer(minLength: 0)
             TransportSkipButton(direction: .next, size: 28, width: 56, height: 56, action: onNext)
                 .frame(width: 44)
-                .keyboardShortcut(.rightArrow, modifiers: .command)
+                .keyboardShortcut(key(.rightArrow))
                 .disabled(!canGoNext)
                 .opacity(canGoNext ? 1 : 0.4)
             Spacer(minLength: 0)
@@ -147,6 +151,7 @@ struct NowPlayingStageCoverControls: View {
             .padding(.horizontal, 18)
             .padding(.bottom, 8)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+            .coordinateSpace(.named(NowPlayingStageLook.coverSpace))
             .contentShape(.rect)
             .onTapGesture { onTap() }
             .environment(\.colorScheme, .dark)
@@ -212,6 +217,8 @@ struct NowPlayingStageCover: View {
     let look: NowPlayingStageLook
     let onTap: @MainActor () -> Void
     let onTurn: @MainActor () -> Void
+    /// Fills the page with the lyrics or Up next, where that is the next size: a pull has no other equivalent.
+    var onFullScreen: (@MainActor () -> Void)? = nil
 
     var body: some View {
         let _ = DebugBodyCount.tick("NowPlayingStageCover")
@@ -260,7 +267,18 @@ struct NowPlayingStageCover: View {
         .accessibilityAddTraits(.isButton)
         // By touch the buttons on the cover come and go with a tap; by voice the notes behind it are what matters.
         .accessibilityAction { isSmall ? onTap() : onTurn() }
+        .modifier(NowPlayingFullScreenAction(action: onFullScreen))
         .sensoryFeedback(.impact(weight: .light), trigger: showsNotes)
+    }
+}
+
+private struct NowPlayingFullScreenAction: ViewModifier {
+    let action: (@MainActor () -> Void)?
+
+    func body(content: Content) -> some View {
+        content.accessibilityActions {
+            if let action { Button("Full Screen") { action() } }
+        }
     }
 }
 
@@ -272,6 +290,7 @@ struct NowPlayingStageName: View {
     let detail: SongDetail?
     let color: Color
     let artistMenu: NowPlayingArtistMenu
+    var onFullScreen: (@MainActor () -> Void)? = nil
     let onHeightChange: @MainActor (CGFloat) -> Void
     @Environment(ItemFactsStore.self) private var factsStore: ItemFactsStore?
     @ScaledMetric(relativeTo: .title2) private var titleSize: CGFloat = 24
@@ -311,6 +330,7 @@ struct NowPlayingStageName: View {
                 if isExplicit { ExplicitBadge().fixedSize() }
             }
             .accessibilityAddTraits(.isHeader)
+            .modifier(NowPlayingFullScreenAction(action: onFullScreen))
             Group {
                 if neighbour == nil {
                     artistMenu

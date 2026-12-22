@@ -13,8 +13,24 @@ final class NowPlayingStageLook {
     var turn = 0.0
     /// How dark the picture's lower part is for the buttons on it.
     var scrim = 1.0
-    /// The playing position's bar and times, in the cover controls' own layout: a drag there scrubs.
+    /// The page's pieces are on their way to another size, or under a finger.
+    var isMoving = false
+    /// The playing position's bar and times, in `coverSpace`: a drag there scrubs.
     @ObservationIgnored var scrubberFrame = CGRect.null
+    /// The whole of the cover's controls, in the cover's own layout.
+    nonisolated static let coverSpace = "stage cover controls"
+}
+
+/// Keeps what lies over the stage without being one of its pieces out of sight while they move under it.
+struct NowPlayingStageHidesWhileMoving: ViewModifier {
+    let look: NowPlayingStageLook
+
+    func body(content: Content) -> some View {
+        content
+            .opacity(look.isMoving ? 0 : 1)
+            .allowsHitTesting(!look.isMoving)
+            .animation(.easeOut(duration: look.isMoving ? 0.12 : 0.25), value: look.isMoving)
+    }
 }
 
 struct NowPlayingStageState: Equatable {
@@ -102,6 +118,10 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
     private var placement: NowPlayingStagePlacement?
     private var drag: Drag?
     private var turnID = UUID()
+    /// The latest motion to a rest; only its end tidies up.
+    private var motionID = UUID()
+    /// Something came while a finger had the pieces, and has to be caught up with when it lets go.
+    private var hasMissedUpdate = false
 
     // SwiftUI owns each hosting view's layer, so the stage moves a plain view around it instead.
     private let coverSurface = UIView()
@@ -176,10 +196,14 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
             turnCover(from: new.isTurned ? 0 : 180, by: new.isTurned ? 180 : -180)
         }
         // The finger has the pieces; letting go settles them where the new state wants them.
-        guard drag == nil else { return }
+        guard drag == nil else {
+            hasMissedUpdate = true
+            return
+        }
         let resized = old.geometry != new.geometry
         let rotates = old.geometry.isSideways != new.geometry.isSideways
         let moves = old.size != new.size || rotates || old.showsBar != new.showsBar
+        if old.size != new.size || rotates { setMoving(true) }
         layOut(new, growingOnly: moves && !rotates, isMoving: moves)
         if moves {
             settle()
@@ -306,7 +330,9 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
         // The last glyph lines up with the margin, not its touch area.
         buttonsSurface.center = CGPoint(
             x: placement.name.maxX - Self.buttonsSize.width + 9, y: placement.name.midY - Self.buttonsSize.height / 2)
-        paneMask.place(placement.pane.insetBy(dx: -NowPlayingStageGeometry.lyricsLeading, dy: 0))
+        let visible = placement.pane.insetBy(dx: -NowPlayingStageGeometry.lyricsLeading, dy: 0)
+        paneMask.place(visible)
+        paneWindow.touchArea = visible
         lyricsSurface.center = CGPoint(
             x: placement.pane.minX - NowPlayingStageGeometry.lyricsLeading * placement.lyricsScale,
             y: placement.pane.minY)
@@ -352,8 +378,15 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
     private func settle(velocity: CGFloat = 0) {
         guard let state else { return }
         let target = rest(state)
+        let id = UUID()
+        motionID = id
         let finish = { [weak self] in
-            guard let self, let state = self.state, drag == nil else { return }
+            guard let self, let state = self.state, motionID == id else { return }
+            guard drag == nil else {
+                hasMissedUpdate = true
+                return
+            }
+            setMoving(false)
             layOut(state, growingOnly: false)
             reportControls()
         }
@@ -389,6 +422,10 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
         } completion: { _ in
             if !coverIsLast { finish() }
         }
+    }
+
+    private func setMoving(_ isMoving: Bool) {
+        if look.isMoving != isMoving { look.isMoving = isMoving }
     }
 
     /// Pieces out of sight take no touches and aren't read out.
@@ -454,6 +491,21 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
         return dragKind(at: start) != nil
     }
 
+    /// A ruler that scrolls sideways, as the one for the lyrics' timing, keeps its drags.
+    func gestureRecognizer(_ recognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+        guard recognizer === pan else { return true }
+        var touched = touch.view
+        while let current = touched, current !== view {
+            if let scroll = current as? UIScrollView, scroll.isScrollEnabled,
+                scroll.contentSize.width > scroll.bounds.width + 1
+            {
+                return false
+            }
+            touched = current.superview
+        }
+        return true
+    }
+
     private enum Zone { case pull, turn }
 
     private func dragKind(at point: CGPoint) -> Zone? {
@@ -511,6 +563,7 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
             ] { surface?.layer.removeAllAnimations() }
             paneMask.stop()
             drag = .pull(caught)
+            setMoving(true)
             // The rows a larger pane uncovers have to be there before the finger gets to them.
             let full = state.geometry.queueLayout(.full)
             if state.showsQueue, queueSurface.bounds.width == full.width {
@@ -547,21 +600,27 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
     private func endDrag(_ translation: CGFloat, velocity: CGFloat) {
         guard let drag, var new = state else { return }
         self.drag = nil
+        let catchesUp = hasMissedUpdate
+        hasMissedUpdate = false
         switch drag {
-        case .turn(let rest):
-            guard NowPlayingStageDrag.turnsCover(after: translation, velocity: velocity) else {
-                let id = UUID()
-                turnID = id
-                withAnimation(.spring(duration: 0.4, bounce: 0.15)) { look.turn = rest }
-                UIView.animate(withDuration: 0.25, delay: 0, options: [.allowUserInteraction]) { self.applyFades(new) }
-                return
+        case .turn(let start):
+            // The page can have changed under the finger: lyrics that fill it leave the cover no notes to turn to.
+            let turns =
+                new.size != .full && NowPlayingStageDrag.turnsCover(after: translation, velocity: velocity)
+            if turns {
+                new.isTurned = start == 0
+                state = new
+                turnCover(from: start, by: translation < 0 ? -180 : 180)
+                applyFades(new)
+            } else {
+                restCover(new)
             }
-            new.isTurned.toggle()
-            state = new
-            turnCover(from: rest, by: translation < 0 ? -180 : 180)
-            applyFades(new)
+            if catchesUp {
+                layOut(new, growingOnly: false)
+                settle()
+            }
             refreshInteraction()
-            actions.onTurn(new.isTurned)
+            if turns { actions.onTurn(new.isTurned) }
         case .pull:
             let size =
                 new.canPull
@@ -569,13 +628,23 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
             let changed = size != new.size
             new.size = size
             state = new
-            layOut(new, growingOnly: true, isMoving: true)
+            layOut(new, growingOnly: !catchesUp, isMoving: !catchesUp)
             settle(velocity: min(12, abs(velocity) / new.geometry.travel))
+            if catchesUp { restCover(new) }
             refreshInteraction()
             if changed {
                 UIImpactFeedbackGenerator(style: .light).impactOccurred()
                 actions.onSize(size)
             }
+        }
+    }
+
+    /// Lets go of the cover where the state wants it, with the buttons and the pane that belong to it.
+    private func restCover(_ state: NowPlayingStageState) {
+        turnID = UUID()
+        withAnimation(.spring(duration: 0.4, bounce: 0.15)) { look.turn = state.isTurned ? 180 : 0 }
+        UIView.animate(withDuration: 0.25, delay: 0, options: [.allowUserInteraction, .beginFromCurrentState]) {
+            self.applyFades(state)
         }
     }
 
@@ -585,6 +654,7 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
             let belowLayer = nameBelowSurface.layer.presentation(),
             let besideLayer = nameBesideSurface.layer.presentation(),
             let lyricsLayer = lyricsSurface.layer.presentation(),
+            let buttonsLayer = buttonsSurface.layer.presentation(),
             let maskFrame = paneMask.frameOnScreen
         else { return placement }
         let side = NowPlayingStageGeometry.coverSide * coverLayer.transform.m11
@@ -594,6 +664,10 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
                 frame: CGRect(origin: layer.position, size: place.frame.size), scale: layer.transform.m11,
                 opacity: CGFloat(layer.opacity))
         }
+        // The row's place is where its buttons are, the other way round from `placeRest`.
+        shown.name.origin = CGPoint(
+            x: buttonsLayer.position.x + Self.buttonsSize.width - 9 - shown.name.width,
+            y: buttonsLayer.position.y + (Self.buttonsSize.height - shown.name.height) / 2)
         shown.nameBelow = caught(shown.nameBelow, belowLayer)
         shown.nameBeside = caught(shown.nameBeside, besideLayer)
         shown.lyricsScale = lyricsLayer.transform.m11
@@ -605,9 +679,12 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
     #if DEBUG
     /// `-SongbirdDebugStageDrags`: pulls, turns and lets go as a finger would, to film the motion on a simulator.
     func debugPlay() async {
-        func drag(_ zone: Zone, to end: CGFloat, frames: Int = 34, velocity: CGFloat = 0) async throws {
+        func drag(
+            _ zone: Zone, to end: CGFloat, frames: Int = 34, velocity: CGFloat = 0, midway: () -> Void = {}
+        ) async throws {
             beginDrag(zone)
             for frame in 1...frames {
+                if frame == frames / 2 { midway() }
                 moveDrag(end * (1 - pow(1 - CGFloat(frame) / CGFloat(frames), 2)))
                 try await Task.sleep(for: .milliseconds(16))
             }
@@ -625,6 +702,9 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
                 try await drag(.pull, to: 170)
                 try await drag(.pull, to: 170)
                 try await drag(.pull, to: -170)
+                // The page changes while the cover is held, as when a song without lyrics comes on.
+                try await drag(.turn, to: 40, midway: { self.actions.onSize(.cover) })
+                actions.onSize(.half)
             }
         } catch {}
     }
@@ -681,10 +761,14 @@ private final class NowPlayingFadeView: UIView {
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
 }
 
-/// Holds pieces without taking touches itself.
+/// Holds pieces without taking touches itself, nor where its mask hides them: the lyrics run on under the controls
+/// and beside them, where a touch would jump to a line that can't be seen.
 @MainActor
 private class NowPlayingPassthroughView: UIView {
+    var touchArea = CGRect.infinite
+
     override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+        guard touchArea.contains(point) else { return nil }
         let hit = super.hitTest(point, with: event)
         return hit === self ? nil : hit
     }
