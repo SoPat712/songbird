@@ -1,14 +1,11 @@
-import AuthenticationServices
 import DesignSystem
 import Player
 import ServerKit
 import SwiftUI
-import UIKit
 
 struct ScrobblingView: View {
     @Environment(AccountManager.self) private var accounts
     @State private var scrobbling = ScrobblingManager.shared
-    @State private var authentication = LastFMAuthentication()
     @State private var showsListenBrainz = false
     @State private var busy = false
     @State private var errorMessage: String?
@@ -16,7 +13,6 @@ struct ScrobblingView: View {
     var body: some View {
         ScrobblingContent(
             connections: accounts.currentAccountId.flatMap { scrobbling.connections[$0] } ?? [:],
-            showsLastFM: LastFMConfiguration.configured != nil,
             isBusy: busy || accounts.currentAccountId == nil,
             connect: connect,
             disconnect: disconnect
@@ -35,10 +31,8 @@ struct ScrobblingView: View {
             }
         }
         .onChange(of: accounts.currentAccountId) {
-            authentication.cancel()
             showsListenBrainz = false
         }
-        .onDisappear { authentication.cancel() }
         .alert(
             "Couldn't update scrobbling",
             isPresented: Binding(
@@ -53,25 +47,9 @@ struct ScrobblingView: View {
     }
 
     private func connect(_ service: ScrobblingService) {
-        guard let accountID = accounts.currentAccountId else { return }
+        guard accounts.currentAccountId != nil else { return }
         switch service {
-        case .listenBrainz:
-            showsListenBrainz = true
-        case .lastFM:
-            guard let configuration = LastFMConfiguration.configured else { return }
-            busy = true
-            Task {
-                defer { busy = false }
-                do {
-                    let token = try await authentication.authorize(configuration)
-                    guard accounts.currentAccountId == accountID else { return }
-                    try await scrobbling.connectLastFM(token: token, configuration: configuration, accountID: accountID)
-                } catch is CancellationError {
-                    return
-                } catch {
-                    errorMessage = error.localizedDescription
-                }
-            }
+        case .listenBrainz: showsListenBrainz = true
         }
     }
 
@@ -89,7 +67,6 @@ struct ScrobblingView: View {
 
 private struct ScrobblingContent: View {
     let connections: [ScrobblingService: String]
-    let showsLastFM: Bool
     let isBusy: Bool
     let connect: (ScrobblingService) -> Void
     let disconnect: (ScrobblingService) -> Void
@@ -101,11 +78,9 @@ private struct ScrobblingContent: View {
             VStack(spacing: 18) {
                 BrowseContentTitle(title: String(localized: "Scrobbling"))
                 SettingsCard {
-                    if showsLastFM {
-                        serviceRow(.lastFM)
-                        SettingsDivider()
+                    ForEach(ScrobblingService.allCases) { service in
+                        serviceRow(service)
                     }
-                    serviceRow(.listenBrainz)
                 }
             }
             .padding(.horizontal, 16)
@@ -236,88 +211,10 @@ private struct ListenBrainzConnectionView: View {
     }
 }
 
-@MainActor
-private final class LastFMAuthentication: NSObject, ASWebAuthenticationPresentationContextProviding {
-    private var session: ASWebAuthenticationSession?
-    private var continuation: CheckedContinuation<String, any Error>?
-    private weak var window: UIWindow?
-    private var state: String?
-
-    func authorize(_ configuration: LastFMConfiguration) async throws -> String {
-        cancel()
-        guard
-            let window = UIApplication.shared.connectedScenes
-                .compactMap({ $0 as? UIWindowScene })
-                .filter({ $0.activationState == .foregroundActive })
-                .flatMap(\.windows).first(where: \.isKeyWindow)
-        else {
-            throw URLError(.cannotLoadFromNetwork)
-        }
-        self.window = window
-        let state = UUID().uuidString
-        self.state = state
-        var callback = URLComponents(string: "songbird://lastfm-auth")!
-        callback.queryItems = [URLQueryItem(name: "state", value: state)]
-        guard let callbackURL = callback.url, let url = configuration.authorizationURL(callback: callbackURL) else {
-            throw URLError(.badURL)
-        }
-        return try await withCheckedThrowingContinuation { continuation in
-            self.continuation = continuation
-            let session = ASWebAuthenticationSession(url: url, callbackURLScheme: "songbird") {
-                [weak self] url, error in
-                Task { @MainActor [weak self] in
-                    self?.complete(url: url, error: error, state: state)
-                }
-            }
-            session.presentationContextProvider = self
-            self.session = session
-            if !session.start() { finish(.failure(URLError(.cannotLoadFromNetwork))) }
-        }
-    }
-
-    func cancel() {
-        session?.cancel()
-        finish(.failure(CancellationError()))
-    }
-
-    func presentationAnchor(for session: ASWebAuthenticationSession) -> ASPresentationAnchor {
-        window ?? ASPresentationAnchor()
-    }
-
-    private func complete(url: URL?, error: (any Error)?, state: String) {
-        guard self.state == state else { return }
-        if let error {
-            if (error as? ASWebAuthenticationSessionError)?.code == .canceledLogin {
-                finish(.failure(CancellationError()))
-            } else {
-                finish(.failure(error))
-            }
-            return
-        }
-        guard let url, url.scheme == "songbird", url.host == "lastfm-auth",
-            let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems,
-            items.first(where: { $0.name == "state" })?.value == state,
-            let token = items.first(where: { $0.name == "token" })?.value, !token.isEmpty
-        else {
-            finish(.failure(URLError(.userAuthenticationRequired)))
-            return
-        }
-        finish(.success(token))
-    }
-
-    private func finish(_ result: Result<String, any Error>) {
-        let continuation = continuation
-        self.continuation = nil
-        session = nil
-        state = nil
-        continuation?.resume(with: result)
-    }
-}
-
 #Preview {
     NavigationStack {
         ScrobblingContent(
-            connections: [.listenBrainz: "musicfan"], showsLastFM: true, isBusy: false,
+            connections: [.listenBrainz: "musicfan"], isBusy: false,
             connect: { _ in }, disconnect: { _ in }
         )
     }

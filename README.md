@@ -59,7 +59,7 @@ analytics and no tracking.
 **Everywhere else**
 - CarPlay, an Apple Watch app with lyrics and controls, Home Screen and Lock Screen widgets, Control Center, Siri and
   Shortcuts, Driving mode, and an iPad layout
-- Scrobbling to Last.fm and ListenBrainz, and song links you can share
+- Scrobbling to ListenBrainz, and song links you can share
 
 **With allstarr**
 

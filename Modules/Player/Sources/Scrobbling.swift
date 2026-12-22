@@ -1,4 +1,3 @@
-import CryptoKit
 import Foundation
 import Network
 import Observation
@@ -7,7 +6,7 @@ import SongbirdModels
 
 /// The listening-history services available for a Jellyfin account.
 public enum ScrobblingService: String, CaseIterable, Codable, Sendable, Identifiable {
-    case lastFM, listenBrainz
+    case listenBrainz
 
     /// Stable identifier for service rows.
     public var id: String { rawValue }
@@ -15,35 +14,8 @@ public enum ScrobblingService: String, CaseIterable, Codable, Sendable, Identifi
     /// The service's display name.
     public var name: String {
         switch self {
-        case .lastFM: "Last.fm"
         case .listenBrainz: "ListenBrainz"
         }
-    }
-}
-
-/// Last.fm application credentials supplied by the app's Info.plist.
-public struct LastFMConfiguration: Sendable {
-    let apiKey: String
-    let sharedSecret: String
-
-    /// Returns nil when either LastFMAPIKey or LastFMSharedSecret is missing or empty.
-    public static var configured: LastFMConfiguration? {
-        guard let key = Bundle.main.object(forInfoDictionaryKey: "LastFMAPIKey") as? String,
-            let secret = Bundle.main.object(forInfoDictionaryKey: "LastFMSharedSecret") as? String,
-            !key.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-            !secret.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        else { return nil }
-        return LastFMConfiguration(apiKey: key, sharedSecret: secret)
-    }
-
-    /// Opens Last.fm's authorization page, returning to the supplied callback with a token.
-    public func authorizationURL(callback: URL) -> URL? {
-        var components = URLComponents(string: "https://www.last.fm/api/auth/")
-        components?.queryItems = [
-            URLQueryItem(name: "api_key", value: apiKey),
-            URLQueryItem(name: "cb", value: callback.absoluteString),
-        ]
-        return components?.url
     }
 }
 
@@ -76,15 +48,6 @@ public final class ScrobblingManager {
         let username = try await delivery.connectListenBrainz(token: token, accountID: accountID)
         guard operations[accountID]?[.listenBrainz] == operation else { return }
         connections[accountID, default: [:]][.listenBrainz] = username
-    }
-
-    /// Exchanges a web authorization token and securely saves the Last.fm session.
-    public func connectLastFM(token: String, configuration: LastFMConfiguration, accountID: UUID) async throws {
-        let operation = begin(.lastFM, accountID: accountID)
-        let username = try await delivery.connectLastFM(
-            token: token, configuration: configuration, accountID: accountID)
-        guard operations[accountID]?[.lastFM] == operation else { return }
-        connections[accountID, default: [:]][.lastFM] = username
     }
 
     /// Removes a service's credentials and pending submissions for this account.
@@ -124,12 +87,11 @@ private struct PendingScrobble: Codable, Sendable {
 }
 
 private enum ScrobblingError: LocalizedError {
-    case invalidToken, missingConfiguration, rejected, unavailable
+    case invalidToken, rejected, unavailable
 
     var errorDescription: String? {
         switch self {
         case .invalidToken: "The service didn't accept your sign-in. Connect again to keep scrobbling."
-        case .missingConfiguration: "Last.fm isn't set up in this version."
         case .rejected: "The service didn't accept this. Try again."
         case .unavailable: "The service isn't available. Try again."
         }
@@ -162,7 +124,6 @@ actor ScrobblingDelivery {
     func usernames(accountID: UUID) throws -> [ScrobblingService: String] {
         var names: [ScrobblingService: String] = [:]
         for service in ScrobblingService.allCases {
-            if service == .lastFM, LastFMConfiguration.configured == nil { continue }
             names[service] = try credential(service, accountID: accountID)?.username
         }
         return names
@@ -178,16 +139,6 @@ actor ScrobblingDelivery {
             ScrobblingCredential(id: UUID(), username: username, token: token), service: .listenBrainz,
             accountID: accountID)
         return username
-    }
-
-    func connectLastFM(token: String, configuration: LastFMConfiguration, accountID: UUID) async throws -> String {
-        let operation = begin(.lastFM, accountID: accountID)
-        let session = try await http.lastFMSession(token: token, configuration: configuration)
-        guard operations[accountID]?[.lastFM] == operation, !Task.isCancelled else { throw CancellationError() }
-        try save(
-            ScrobblingCredential(id: UUID(), username: session.name, token: session.key), service: .lastFM,
-            accountID: accountID)
-        return session.name
     }
 
     func disconnect(_ service: ScrobblingService, accountID: UUID) throws {
@@ -239,7 +190,6 @@ actor ScrobblingDelivery {
     func enqueue(_ listen: ScrobblingListen, accountID: UUID, services: Set<ScrobblingService>) async throws {
         try loadQueue()
         for service in services {
-            if service == .lastFM, let duration = listen.track.duration, duration <= 30 { continue }
             guard let credential = try credential(service, accountID: accountID) else { continue }
             guard
                 !pending.contains(where: {
@@ -364,11 +314,6 @@ actor ScrobblingDelivery {
     }
 }
 
-private struct LastFMSession: Decodable, Sendable {
-    let name: String
-    let key: String
-}
-
 private struct ScrobblingHTTP: Sendable {
     private let session = URLSession(configuration: URLSessionConfiguration.ephemeral.gatedByOfflineMode())
 
@@ -387,29 +332,8 @@ private struct ScrobblingHTTP: Sendable {
         return name
     }
 
-    func lastFMSession(token: String, configuration: LastFMConfiguration) async throws -> LastFMSession {
-        struct Response: Decodable { let session: LastFMSession }
-        let data = try await lastFM(["method": "auth.getSession", "token": token], configuration: configuration)
-        let result = try JSONDecoder().decode(Response.self, from: data).session
-        guard !result.name.isEmpty, !result.key.isEmpty else { throw ScrobblingError.invalidToken }
-        return result
-    }
-
     func submit(_ listen: ScrobblingListen, service: ScrobblingService, token: String, nowPlaying: Bool) async throws {
         switch service {
-        case .lastFM:
-            guard let configuration = LastFMConfiguration.configured else { throw ScrobblingError.missingConfiguration }
-            var parameters = [
-                "method": nowPlaying ? "track.updateNowPlaying" : "track.scrobble",
-                "artist": listen.track.artist, "track": listen.track.title, "sk": token,
-            ]
-            parameters["album"] = listen.track.album
-            parameters["trackNumber"] = listen.track.trackNumber.map(String.init)
-            if let duration = listen.track.duration, duration.isFinite, duration > 0, duration < Double(Int.max) {
-                parameters["duration"] = String(Int(duration))
-            }
-            if !nowPlaying { parameters["timestamp"] = String(Int(listen.startedAt.timeIntervalSince1970)) }
-            _ = try await lastFM(parameters, configuration: configuration)
         case .listenBrainz:
             struct Metadata: Encodable {
                 let artist_name: String
@@ -441,31 +365,6 @@ private struct ScrobblingHTTP: Sendable {
             request.httpBody = try JSONEncoder().encode(payload)
             _ = try await send(request)
         }
-    }
-
-    private func lastFM(_ parameters: [String: String], configuration: LastFMConfiguration) async throws -> Data {
-        struct Failure: Decodable { let error: Int? }
-        var parameters = parameters
-        parameters["api_key"] = configuration.apiKey
-        let signature =
-            parameters.keys.sorted().map { $0 + (parameters[$0] ?? "") }.joined() + configuration.sharedSecret
-        // Last.fm requires MD5 for its API signature, rather than a password hash.
-        parameters["api_sig"] = Insecure.MD5.hash(data: Data(signature.utf8)).map { String(format: "%02x", $0) }
-            .joined()
-        parameters["format"] = "json"
-        var form = URLComponents()
-        form.queryItems = parameters.keys.sorted().map { URLQueryItem(name: $0, value: parameters[$0]) }
-        var request = URLRequest(url: URL(string: "https://ws.audioscrobbler.com/2.0/")!)
-        request.httpMethod = "POST"
-        request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
-        request.httpBody = form.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B").data(using: .utf8)
-        let data = try await send(request)
-        if let code = try JSONDecoder().decode(Failure.self, from: data).error {
-            if [4, 9, 14, 15].contains(code) { throw ScrobblingError.invalidToken }
-            if [8, 11, 16, 29].contains(code) { throw ScrobblingError.unavailable }
-            throw ScrobblingError.rejected
-        }
-        return data
     }
 
     private static let userAgent: String = {
