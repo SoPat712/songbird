@@ -272,6 +272,8 @@ private struct IntroCard: View {
             Spacer(minLength: 0)
         }
         .padding(SongbirdSpacing.m)
+        // Two side by side in landscape are as tall as the longer one.
+        .frame(maxHeight: .infinity)
         .background(Color(.secondarySystemBackground), in: .rect(cornerRadius: SongbirdRadius.card))
         .accessibilityElement(children: .combine)
     }

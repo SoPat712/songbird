@@ -1033,6 +1033,7 @@ struct NowPlayingView: View {
                         track: track, detail: detail, albumTrackCount: albumTrackCount, color: foreground)
                 }
             }
+            .padding(.top, isPhoneLandscape ? 10 : 0)
         }
     }
 
@@ -3017,6 +3018,7 @@ struct NowPlayingLyricsContent: View, Equatable {
 
     @Environment(PlayerController.self) private var player: PlayerController?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.isPhoneLandscape) private var isPhoneLandscape
     @State private var loadingStartedAt: Date?
     @State private var frozenAt: Date?
     @State private var firstRow: LyricsFirstRowFrame?
@@ -3081,6 +3083,8 @@ struct NowPlayingLyricsContent: View, Equatable {
             .foregroundStyle(color.opacity(0.6))
             .multilineTextAlignment(.center)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+            // The controls cover most of a sideways phone's lyrics area, and hid the message centered in it.
+            .padding(.bottom, isPhoneLandscape ? controlsOverlayHeight : 0)
             .opacity(messageOpacity)
         }
     }
