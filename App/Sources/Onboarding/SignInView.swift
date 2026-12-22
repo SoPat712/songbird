@@ -139,7 +139,7 @@ struct SignInView: View {
                         Button("Read sign-in error") { errorIsFocused = true }
                     }
                 }
-                .disabled(username.isEmpty || isSigningIn)
+                .disabled(typedName.isEmpty || isSigningIn)
 
                 if quickConnectAvailable {
                     HStack {
@@ -270,7 +270,12 @@ struct SignInView: View {
         return false
     }
 
+    /// The name without the space a keyboard suggestion or a paste leaves after it. No server allows one at a name's
+    /// end, and with it the right password was turned down.
+    private var typedName: String { username.trimmingCharacters(in: .whitespacesAndNewlines) }
+
     private func signIn() {
+        let username = typedName
         guard !username.isEmpty, !isSigningIn else { return }
         let request = UUID()
         signInRequest = request
