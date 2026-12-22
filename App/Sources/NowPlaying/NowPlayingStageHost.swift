@@ -557,6 +557,8 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
         case .pull:
             // Taken over where the pieces are on screen, also in the middle of a spring.
             let caught = placementOnScreen() ?? rest(state)
+            // The spring's own end has nothing left to do: letting go starts another.
+            motionID = UUID()
             for surface in [
                 coverSurface, nameBelowSurface, nameBesideSurface, buttonsSurface, paneWindow, lyricsSurface,
                 queueSurface, barSurface, coverControls.view,
