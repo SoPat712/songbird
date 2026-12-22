@@ -101,7 +101,8 @@ final class WatchBrowseResponder {
                 }
                 page = WatchPaging.page(items: items, offset: offset)
             }
-            guard source == accounts.currentLibrarySource else {
+            // The same account's songs, whichever address of the server they came from.
+            guard source.accountID == accounts.currentAccountId else {
                 return .failed(.unavailable)
             }
             return .page(page)

@@ -217,13 +217,13 @@ private struct PlaylistContextMenu: ViewModifier {
             return
         }
         guard let connection = accounts.currentMusicConnection else { return }
-        let source = LibrarySourceID(accountID: accounts.currentAccountId, musicConnection: connection)
+        let accountID = accounts.currentAccountId
         isLoading = true
         Task { @MainActor in
             defer { isLoading = false }
             do {
                 let detail = try await connection.musicLibrary.playlist(id: playlist.id)
-                guard source == accounts.currentLibrarySource else { return }
+                guard accountID == accounts.currentAccountId else { return }
                 let tracks = detail.entries.map(\.song.track)
                 guard !tracks.isEmpty else {
                     showsEmpty = true
@@ -242,7 +242,7 @@ private struct PlaylistContextMenu: ViewModifier {
                     QueueConfirmation.show(next: true)
                 }
             } catch {
-                guard source == accounts.currentLibrarySource else { return }
+                guard accountID == accounts.currentAccountId else { return }
                 showsError = true
             }
         }

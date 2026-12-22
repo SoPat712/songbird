@@ -223,13 +223,13 @@ struct PlaylistsView: View {
                     list: { try await library.playlists() },
                     make: { try await library.createPlaylist(named: trimmed, itemIds: []) }
                 ).playlist
-                guard source == accounts.currentLibrarySource else { return }
+                guard source.accountID == accounts.currentAccountId else { return }
                 isCreating = false
                 playlists.removeAll { $0.id == playlist.id }
                 playlists.insert(playlist, at: 0)
                 router.show(playlist)
             } catch {
-                guard source == accounts.currentLibrarySource else { return }
+                guard source.accountID == accounts.currentAccountId else { return }
                 isCreating = false
                 showsCreateError = true
             }

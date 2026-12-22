@@ -351,8 +351,9 @@ struct PlaylistView: View {
         playbackRequest == operation && isCurrentSource(source)
     }
 
+    /// The server's other address, taken when the phone leaves home, doesn't undo a tap: only another account does.
     private func isCurrentSource(_ source: LibrarySourceID) -> Bool {
-        source == accounts.currentLibrarySource
+        source.accountID == accounts.currentAccountId
     }
 }
 
