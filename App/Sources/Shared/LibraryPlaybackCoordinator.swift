@@ -100,6 +100,38 @@ final class LibraryPlaybackCoordinator {
         observe(request, accounts: accounts, player: player)
     }
 
+    /// The same for songs that come some at a time from anywhere else, such as a decade's albums: `next` hands over
+    /// the following ones, or nil when there are no more.
+    func continueLoading(
+        context: QueueContext, accounts: AccountManager, player: PlayerController, requestToken: UUID,
+        next: @escaping @MainActor () async throws -> [PlayableTrack]?, onFailure: @escaping @MainActor () -> Void
+    ) {
+        guard player.playbackRequestToken == requestToken else { return }
+        cancel()
+        let request = Request(
+            accountID: accounts.currentAccountId, context: context,
+            playGeneration: player.playGeneration, playbackRequestToken: requestToken, player: player
+        )
+        self.request = request
+        player.setContextLoading(true)
+        task = Task { [weak self] in
+            defer { self?.finish(request.id) }
+            do {
+                while let tracks = try await next() {
+                    try Task.checkCancellation()
+                    guard self?.isCurrent(request, accounts: accounts, player: player) == true else { return }
+                    player.appendToContext(tracks)
+                }
+            } catch {
+                guard !Task.isCancelled,
+                    self?.isCurrent(request, accounts: accounts, player: player) == true
+                else { return }
+                onFailure()
+            }
+        }
+        observe(request, accounts: accounts, player: player)
+    }
+
     private func isCurrent(_ request: Request, accounts: AccountManager, player: PlayerController) -> Bool {
         self.request?.id == request.id && accounts.currentAccountId == request.accountID
             && player.queue.context == request.context && player.playGeneration == request.playGeneration

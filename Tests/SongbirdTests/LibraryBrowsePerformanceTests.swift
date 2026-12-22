@@ -106,6 +106,19 @@ struct LibraryBrowsePerformanceTests {
         #expect(pages.map(\.start) == [0, 200])
     }
 
+    /// A list scrolled further is read again as far as it had got, so its place isn't lost.
+    @Test func decadePagerReadsAsFarAsTheListHadGot() async throws {
+        let log = BrowseRequestLog()
+        let requests = LibraryBrowseRequests(albums: { decade, sort, start, limit in
+            await log.page(decade: decade, sort: sort, start: start, limit: limit)
+            return (browseAlbums(start: start, count: 200), 3_000)
+        })
+        let pager = DecadeAlbumPager(requests: requests, decade: Decade(startYear: 1990), sort: .newest)
+
+        #expect(try await pager.load(atLeast: 400).albums.count == 400)
+        #expect(await log.pages.map(\.start) == [0, 200])
+    }
+
     @Test func decadePagerRetriesTheSameOffsetAfterAFailedPage() async throws {
         let log = BrowseRequestLog()
         let requests = LibraryBrowseRequests(albums: { decade, sort, start, limit in

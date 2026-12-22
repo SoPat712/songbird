@@ -11,6 +11,7 @@ struct DecadeView: View {
     let decade: Decade
     @Environment(AccountManager.self) private var accounts
     @Environment(PlayerController.self) private var player
+    @Environment(LibraryPlaybackCoordinator.self) private var playbackCoordinator
     @Environment(\.dismiss) private var dismiss
     @State private var model = DecadeModel()
     @State private var sort = DecadeSort.newest
@@ -19,6 +20,7 @@ struct DecadeView: View {
     @State private var shuffleRequest = UUID()
     @State private var isShuffling = false
     @State private var showsShuffleError = false
+    @State private var showsPartialError = false
 
     var body: some View {
         let connection = accounts.currentMusicConnection
@@ -43,6 +45,8 @@ struct DecadeView: View {
                 return
             }
             openedSource = source
+            // Shown again, the list keeps what was loaded and its place; one left for a minute reads itself again.
+            guard !model.isLoaded(source: source, sort: sort) else { return }
             await model.load(decade: decade, sort: sort, connection: connection, source: source)
         }
         .onChange(of: currentSource) {
@@ -62,68 +66,136 @@ struct DecadeView: View {
         } message: {
             Text("Try again.")
         }
+        .alert("Couldn't load all songs", isPresented: $showsPartialError) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text("Try again. Songs already loaded can keep playing.")
+        }
     }
 
     private var currentSource: LibrarySourceID {
         accounts.currentLibrarySource
     }
 
-    /// Plays every song of the decade's albums, in the page's order or shuffled.
+    /// Plays every song of the decade's albums, in the page's order or shuffled. It starts with the first few albums
+    /// and the rest join while it plays: reading them all first took a long decade minutes.
     private func play(shuffled: Bool, connection: MusicAccountConnection?, source: LibrarySourceID) {
         guard let connection, currentSource == source, model.source == source, !model.isLoading, !isShuffling else {
             return
         }
-        let loadedAlbums = model.albums
-        let loadedOffset = model.nextStartIndex
-        let loadedTotal = model.total ?? loadedOffset
-        let requestedSort = sort
-        let previousQueue = player.queue
         let request = UUID()
         shuffleRequest = request
         isShuffling = true
+        let requestToken = player.beginPlaybackRequest()
+        let songs = DecadeSongs(
+            decade: decade, sort: sort, shuffled: shuffled, library: connection.musicLibrary, albums: model.albums,
+            nextStartIndex: model.nextStartIndex, total: model.total ?? model.nextStartIndex)
+        let context = QueueContext(kind: .songs, id: request.uuidString, title: decade.title)
         shuffleTask = Task {
             defer { if shuffleRequest == request { isShuffling = false } }
             do {
-                let library = connection.musicLibrary
-                let requests = LibraryBrowseRequests(library: connection.musicLibrary)
-                var albums = loadedAlbums
-                var offset = loadedOffset
-                var total = loadedTotal
-                var albumIds = Set(albums.map(\.id))
-                while offset < total {
-                    let page = try await requests.albums(
-                        in: decade, sort: requestedSort, startIndex: offset, limit: 200)
-                    try Task.checkCancellation()
-                    guard currentSource == source, shuffleRequest == request,
-                        player.queue == previousQueue
-                    else { return }
-                    albums.append(contentsOf: page.albums.filter { albumIds.insert($0.id).inserted })
-                    offset += page.albums.count
-                    total = page.total
-                    if page.albums.isEmpty { break }
-                }
-                var tracks: [PlayableTrack] = []
-                var seen: Set<String> = []
-                for album in albums {
-                    try Task.checkCancellation()
-                    let detail = try await library.album(id: album.id)
-                    try Task.checkCancellation()
-                    guard currentSource == source, shuffleRequest == request,
-                        player.queue == previousQueue
-                    else { return }
-                    let additions = detail.tracks.map(\.track).filter { seen.insert($0.id).inserted }
-                    tracks += additions
-                }
+                let first = try await songs.next()
                 try Task.checkCancellation()
-                guard !tracks.isEmpty, currentSource == source, shuffleRequest == request,
-                    player.queue == previousQueue
+                guard currentSource == source, shuffleRequest == request, player.playbackRequestToken == requestToken
                 else { return }
-                player.play(tracks, context: QueueContext(kind: .songs, title: decade.title), shuffle: shuffled)
+                guard let first else { throw URLError(.resourceUnavailable) }
+                player.play(first, context: context, shuffle: shuffled, requestToken: requestToken)
+                playbackCoordinator.continueLoading(
+                    context: context, accounts: accounts, player: player, requestToken: requestToken,
+                    next: { try await songs.next() },
+                    onFailure: { showsPartialError = true }
+                )
             } catch {
-                guard !Task.isCancelled, currentSource == source, shuffleRequest == request else { return }
+                guard !Task.isCancelled, currentSource == source, shuffleRequest == request,
+                    player.playbackRequestToken == requestToken
+                else { return }
                 showsShuffleError = true
             }
         }
+    }
+}
+
+/// A decade's songs, a few albums at a time.
+@MainActor
+private final class DecadeSongs {
+    private let decade: Decade
+    private let sort: DecadeSort
+    private let shuffled: Bool
+    private let library: any MusicLibraryClient
+    private let requests: LibraryBrowseRequests
+    /// The albums whose songs haven't been handed over.
+    private var albums: [AlbumSummary]
+    private var nextStartIndex: Int
+    private var total: Int
+    private var knownAlbums: Set<String>
+    private var seen: Set<String> = []
+    /// Small at first, so the music starts soon; larger afterwards, so the queue changes less often.
+    private var batchSize = 4
+
+    init(
+        decade: Decade, sort: DecadeSort, shuffled: Bool, library: any MusicLibraryClient, albums: [AlbumSummary],
+        nextStartIndex: Int, total: Int
+    ) {
+        self.decade = decade
+        self.sort = sort
+        self.shuffled = shuffled
+        self.library = library
+        requests = LibraryBrowseRequests(library: library)
+        self.albums = shuffled ? albums.shuffled() : albums
+        self.nextStartIndex = nextStartIndex
+        self.total = total
+        knownAlbums = Set(albums.map(\.id))
+    }
+
+    /// The next songs, or nil after the last album. An album that can't be read is left out; when none of several
+    /// can, the server is gone and the error is thrown.
+    func next() async throws -> [PlayableTrack]? {
+        // Shuffled, the albums are drawn from the whole decade, so its list has to be there first.
+        while nextStartIndex < total, shuffled || albums.isEmpty { try await readAlbums() }
+        while !albums.isEmpty {
+            let batch = Array(albums.prefix(batchSize))
+            let library = library
+            var found: [Int: [PlayableTrack]] = [:]
+            var failure: (any Error)?
+            for start in stride(from: 0, to: batch.count, by: 4) {
+                try Task.checkCancellation()
+                await withTaskGroup(of: (Int, Result<[PlayableTrack], any Error>).self) { group in
+                    for index in start..<min(start + 4, batch.count) {
+                        let id = batch[index].id
+                        group.addTask {
+                            do {
+                                return (index, .success(try await library.album(id: id).tracks.map(\.track)))
+                            } catch {
+                                return (index, .failure(error))
+                            }
+                        }
+                    }
+                    for await (index, result) in group {
+                        switch result {
+                        case .success(let tracks): found[index] = tracks
+                        case .failure(let error): failure = error
+                        }
+                    }
+                }
+            }
+            try Task.checkCancellation()
+            if found.isEmpty, let failure { throw failure }
+            albums.removeFirst(batch.count)
+            batchSize = 24
+            let tracks = batch.indices.flatMap { found[$0] ?? [] }.filter { seen.insert($0.id).inserted }
+            if !tracks.isEmpty { return tracks }
+            while albums.isEmpty, nextStartIndex < total { try await readAlbums() }
+        }
+        return nil
+    }
+
+    private func readAlbums() async throws {
+        let page = try await requests.albums(in: decade, sort: sort, startIndex: nextStartIndex, limit: 200)
+        try Task.checkCancellation()
+        albums += page.albums.filter { knownAlbums.insert($0.id).inserted }
+        if shuffled { albums.shuffle() }
+        nextStartIndex += page.albums.count
+        total = page.albums.isEmpty ? nextStartIndex : page.total
     }
 }
 
@@ -195,7 +267,7 @@ private struct DecadeContent: View {
             .padding(.horizontal, SongbirdSpacing.page)
             .padding(.bottom, 20)
         }
-        .refreshesItself { await refresh() }
+        .refreshesItself(automatically: albums.count <= QuietRefreshRule.longestListReloaded) { await refresh() }
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) { sortMenu }
         }
@@ -283,8 +355,22 @@ private final class DecadeModel {
     private(set) var nextStartIndex = 0
     private var generation = UUID()
     private var pager: DecadeAlbumPager?
+    /// The end of the list came on screen while it was being read again, when no further page could be asked for.
+    private var wantsMore = false
+
+    func isLoaded(source: LibrarySourceID, sort: DecadeSort) -> Bool {
+        self.source == source && self.sort == sort && pager != nil && !isLoading && !hasError
+    }
 
     func load(decade: Decade, sort: DecadeSort, connection: MusicAccountConnection?, source: LibrarySourceID) async {
+        wantsMore = false
+        await read(decade: decade, sort: sort, connection: connection, source: source)
+        if wantsMore, let last = albums.last { await loadMore(near: last.id) }
+    }
+
+    private func read(
+        decade: Decade, sort: DecadeSort, connection: MusicAccountConnection?, source: LibrarySourceID
+    ) async {
         let request = UUID()
         generation = request
         // The same list asked for again, as when the page is shown again, stays until its answer comes.
@@ -296,6 +382,7 @@ private final class DecadeModel {
             total = nil
         }
         pager = nil
+        let shown = albums.count
         isLoading = true
         hasError = false
         defer { if generation == request { isLoading = false } }
@@ -306,9 +393,9 @@ private final class DecadeModel {
         do {
             let pager = DecadeAlbumPager(
                 requests: LibraryBrowseRequests(library: connection.musicLibrary), decade: decade, sort: sort)
-            self.pager = pager
-            let page = try await pager.load()
+            let page = try await pager.load(atLeast: shown)
             guard generation == request, !Task.isCancelled else { return }
+            self.pager = pager
             apply(page)
         } catch {
             guard generation == request, !Task.isCancelled else { return }
@@ -317,9 +404,13 @@ private final class DecadeModel {
     }
 
     func loadMore(near id: String) async {
-        guard !isLoading, !hasError, let pager, albums.suffix(20).contains(where: { $0.id == id }),
-            nextStartIndex < (total ?? 0)
+        guard !hasError, albums.suffix(20).contains(where: { $0.id == id }), nextStartIndex < (total ?? 0)
         else { return }
+        guard !isLoading, let pager else {
+            wantsMore = true
+            return
+        }
+        wantsMore = false
         let request = generation
         isLoading = true
         defer { if generation == request { isLoading = false } }

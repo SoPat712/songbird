@@ -31,9 +31,11 @@ public actor DecadeAlbumPager {
         self.sort = sort
     }
 
-    /// Fetches the first page without automatically following subsequent pages.
-    public func load() async throws -> DecadeAlbumPage {
+    /// Fetches the first page, and the ones after it while fewer than `count` albums are loaded: what a list that
+    /// was scrolled further needs to be read again without losing its place.
+    public func load(atLeast count: Int = 0) async throws -> DecadeAlbumPage {
         if nextStartIndex == 0 { try await fetchPage() }
+        while hasMore, albums.count < count { try await fetchPage() }
         return snapshot
     }
 
