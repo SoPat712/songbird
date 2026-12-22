@@ -96,6 +96,45 @@ struct SavedPageStoreTests {
         let folder = directory.appending(path: removedID.uuidString, directoryHint: .isDirectory)
         #expect(!FileManager.default.fileExists(atPath: folder.path(percentEncoded: false)))
     }
+
+    /// Every artist opened leaves a page: past the limit the ones saved longest ago go, and no other page does.
+    @Test func onlyTheArtistsSavedLastKeepTheirPages() async throws {
+        let directory = savedPagesDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let accountID = UUID()
+        let store = SavedPageStore(directory: directory)
+        try await store.save(savedPageValue(revision: 1), accountID: accountID, key: "library")
+        try await store.save(savedPageValue(revision: 2), accountID: accountID, key: "album:first")
+        for index in 0..<(SavedPageStore.pagesPerKind + 2) {
+            try await store.save(savedPageValue(revision: index), accountID: accountID, key: "artist:\(index)")
+        }
+
+        #expect(await store.page(SavedPageSnapshot.self, accountID: accountID, key: "artist:0") == .placeholder)
+        #expect(await store.page(SavedPageSnapshot.self, accountID: accountID, key: "artist:1") == .placeholder)
+        #expect(await store.page(SavedPageSnapshot.self, accountID: accountID, key: "artist:2").value?.revision == 2)
+        #expect(await store.page(SavedPageSnapshot.self, accountID: accountID, key: "library").value?.revision == 1)
+        #expect(await store.page(SavedPageSnapshot.self, accountID: accountID, key: "album:first").value?.revision == 2)
+    }
+
+    @Test func savedPagesAreLeftOutOfBackups() async throws {
+        let directory = savedPagesDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let store = SavedPageStore(directory: directory)
+        try await store.save(savedPageValue(revision: 1), accountID: UUID(), key: "library")
+        #expect(try directory.resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup == true)
+    }
+
+    @Test func lyricsOfARemovedDownloadGo() async throws {
+        let directory = savedPagesDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let accountID = UUID()
+        let store = SavedPageStore(directory: directory)
+        try await store.save(savedPageValue(revision: 1), accountID: accountID, key: "lyrics:gone")
+        try await store.save(savedPageValue(revision: 2), accountID: accountID, key: "lyrics:here")
+        await DownloadedLyrics.forget(itemId: "gone", accountId: accountID, store: store)
+        #expect(await store.page(SavedPageSnapshot.self, accountID: accountID, key: "lyrics:gone") == .placeholder)
+        #expect(await store.page(SavedPageSnapshot.self, accountID: accountID, key: "lyrics:here").value?.revision == 2)
+    }
 }
 
 @MainActor

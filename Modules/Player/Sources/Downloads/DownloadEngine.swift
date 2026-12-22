@@ -537,6 +537,20 @@ actor DownloadEngine {
         await publish()
     }
 
+    /// Every account's songs in the download list, whatever their state, and their covers. Nil until the list has been
+    /// read whole, so nothing kept for them is cleaned up against an empty or partial one.
+    func wantedExtras() async -> DownloadManager.WantedExtras? {
+        await start()
+        guard started, database != nil else { return nil }
+        var wanted = DownloadManager.WantedExtras()
+        for key in records.keys {
+            guard let track = tracks[key] else { return nil }
+            wanted.songs[key.accountId, default: []].insert(key.itemId)
+            if let cover = track.artworkURL { wanted.covers.insert(cover) }
+        }
+        return wanted
+    }
+
     /// Songs whose download was removed one by one, which following their playlist or the favorites leaves out until
     /// the listener downloads them again.
     private func removedSongs(accountId: UUID) -> Set<String> {

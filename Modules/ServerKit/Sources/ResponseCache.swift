@@ -10,18 +10,40 @@ public actor ResponseCache {
     private let directory: URL
     private var activeAccounts: Set<UUID>?
     private var clearedAccounts: Set<UUID> = []
+    /// Whether its folder is yet to be left out of backups; never, for one in Caches, which no backup holds.
+    private var needsBackupExclusion: Bool
 
     /// Creates a cache under `directory`, or Caches/Songbird when no directory is supplied.
     public init(directory: URL? = nil) {
+        self.init(directory: directory, isLeftOutOfBackups: false)
+    }
+
+    /// `isLeftOutOfBackups` for a folder that lasts and holds only what the server gives again.
+    init(directory: URL?, isLeftOutOfBackups: Bool) {
         self.directory = directory ?? URL.cachesDirectory.appending(path: "Songbird", directoryHint: .isDirectory)
+        needsBackupExclusion = isLeftOutOfBackups
+    }
+
+    /// Pages there is one of for each thing opened (an artist, an album): only the `limit` saved last stay.
+    struct Group: Sendable {
+        let name: String
+        let limit: Int
     }
 
     /// Reads a successful snapshot. Missing, corrupt and incompatible snapshots are cache misses.
     public func load<Value: Decodable & Sendable>(
         _ type: Value.Type, accountID: UUID, key: String
     ) -> Value? {
+        load(type, accountID: accountID, key: key, group: nil)
+    }
+
+    func load<Value: Decodable & Sendable>(
+        _ type: Value.Type, accountID: UUID, key: String, group: Group?
+    ) -> Value? {
         guard !clearedAccounts.contains(accountID), activeAccounts?.contains(accountID) != false,
-            let data = try? Data(contentsOf: fileURL(accountID: accountID, key: key))
+            // A page saved before its kind had a limit still reads from its earlier name.
+            let data = (try? Data(contentsOf: fileURL(accountID: accountID, key: key, group: group)))
+                ?? (group == nil ? nil : try? Data(contentsOf: fileURL(accountID: accountID, key: key)))
         else { return nil }
         return try? JSONDecoder().decode(type, from: data)
     }
@@ -30,11 +52,54 @@ public actor ResponseCache {
     public func save<Value: Encodable & Sendable>(
         _ value: Value, accountID: UUID, key: String
     ) throws {
+        try save(value, accountID: accountID, key: key, group: nil)
+    }
+
+    func save<Value: Encodable & Sendable>(
+        _ value: Value, accountID: UUID, key: String, group: Group?
+    ) throws {
         guard !clearedAccounts.contains(accountID), activeAccounts?.contains(accountID) != false else { return }
-        let file = fileURL(accountID: accountID, key: key)
+        let file = fileURL(accountID: accountID, key: key, group: group)
         let data = try JSONEncoder().encode(value)
-        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let folder = file.deletingLastPathComponent()
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        leaveOutOfBackups()
         try data.write(to: file, options: .atomic)
+        guard let group else { return }
+        try? FileManager.default.removeItem(at: fileURL(accountID: accountID, key: key))
+        trim(group, in: folder)
+    }
+
+    /// Removes one snapshot.
+    func remove(accountID: UUID, key: String) {
+        try? FileManager.default.removeItem(at: fileURL(accountID: accountID, key: key))
+    }
+
+    private func trim(_ group: Group, in folder: URL) {
+        let files =
+            ((try? FileManager.default.contentsOfDirectory(
+                at: folder, includingPropertiesForKeys: [.contentModificationDateKey])) ?? [])
+            .filter { $0.lastPathComponent.hasSuffix(".\(group.name).json") }
+        guard files.count > group.limit else { return }
+        let dated = files.map { file in
+            (
+                file,
+                (try? file.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
+                    ?? .distantPast
+            )
+        }
+        for (file, _) in dated.sorted(by: { $0.1 < $1.1 }).prefix(files.count - group.limit) {
+            try? FileManager.default.removeItem(at: file)
+        }
+    }
+
+    private func leaveOutOfBackups() {
+        guard needsBackupExclusion, FileManager.default.fileExists(atPath: directory.path(percentEncoded: false))
+        else { return }
+        var folder = directory
+        var values = URLResourceValues()
+        values.isExcludedFromBackup = true
+        if (try? folder.setResourceValues(values)) != nil { needsBackupExclusion = false }
     }
 
     /// Removes an account's snapshots and rejects late writes from its outstanding requests.
@@ -53,6 +118,7 @@ public actor ResponseCache {
     public func retainAccounts(_ accountIDs: Set<UUID>) throws {
         activeAccounts = accountIDs
         clearedAccounts.subtract(accountIDs)
+        leaveOutOfBackups()
         for accountID in try cachedAccountIDs() where !accountIDs.contains(accountID) {
             try removeDirectory(for: accountID)
         }
@@ -82,10 +148,10 @@ public actor ResponseCache {
         }
     }
 
-    private func fileURL(accountID: UUID, key: String) -> URL {
+    private func fileURL(accountID: UUID, key: String, group: Group? = nil) -> URL {
         let digest = SHA256.hash(data: Data(key.utf8)).map { String(format: "%02x", $0) }.joined()
         return directory.appending(path: accountID.uuidString, directoryHint: .isDirectory)
-            .appending(path: "v1-\(digest).json")
+            .appending(path: "v1-\(digest)\(group.map { ".\($0.name)" } ?? "").json")
     }
 
     private func cachedAccountIDs() throws -> [UUID] {

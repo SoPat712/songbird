@@ -206,6 +206,60 @@ struct PlaylistDownloadRefreshTests {
         #expect(saved.first?.itemIds == ["song-0", "song-1", "song-2"])
     }
 
+    /// What is kept besides the audio is cleaned up against this list, so it holds every account's songs.
+    @Test func everyAccountsSongsKeepTheirExtras() async throws {
+        let fixture = try PlaylistDownloadFixture()
+        defer { fixture.cleanUp() }
+        await fixture.engine.activate(accountId: fixture.accountId, connection: fixture.connection)
+        let other = UUID()
+        let cover = try #require(URL(string: "https://music.example.test/Items/album/Images/Primary"))
+        let mine = fixture.track("mine")
+        let theirs = PlayableTrack(id: "theirs", title: "theirs", artist: "Artist", artworkURL: cover)
+        await fixture.engine.enqueue([mine], collection: fixture.collection([mine]), quality: .original)
+        await fixture.engine.enqueue(
+            [theirs],
+            collection: DownloadCollectionRecord(
+                accountId: other, id: "album", kind: "album", title: "Album", subtitle: "Album",
+                itemIds: [theirs.id]), quality: .original)
+
+        var wanted = try #require(await fixture.engine.wantedExtras())
+        #expect(wanted.songs == [fixture.accountId: [mine.id], other: [theirs.id]])
+        #expect(wanted.covers == [cover])
+
+        await fixture.engine.removeAll(accountId: other)
+        wanted = try #require(await fixture.engine.wantedExtras())
+        #expect(wanted.songs == [fixture.accountId: [mine.id]])
+        #expect(wanted.covers.isEmpty)
+    }
+
+    /// With favorites downloaded by themselves, removing them brought every one back at the next look.
+    @MainActor
+    @Test(arguments: [true, false]) func removedFavoritesAreNoLongerDownloadedByThemselves(all: Bool) async throws {
+        let database = try AppDatabase.makeInMemory()
+        let directory = FileManager.default.temporaryDirectory.appending(
+            path: "removed favorites-\(UUID().uuidString)", directoryHint: .isDirectory)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let manager = DownloadManager(
+            directory: directory, database: { database }, transport: PlaylistDownloadTransport(),
+            observesNetwork: false)
+        let accountId = UUID()
+        await manager.activate(accountId: accountId, connection: nil)
+        var settings = manager.settings
+        settings.automaticallyDownloadSavedSongs = true
+        await manager.update(settings: settings)
+        let song = PlayableTrack(id: "song", title: "Song", artist: "Artist")
+        await manager.savedSongChanged(song, isSaved: true, accountId: accountId)
+        let favorites = try #require(manager.collections.first)
+        #expect(favorites.kind == .savedSongs)
+
+        if all { await manager.removeAll() } else { await manager.remove(favorites) }
+
+        #expect(manager.items.isEmpty)
+        #expect(!manager.settings.automaticallyDownloadSavedSongs)
+        await manager.savedSongChanged(song, isSaved: true, accountId: accountId)
+        #expect(manager.items.isEmpty)
+    }
+
     /// A server that lost sight of its music for a while answers with an empty playlist; the files stay.
     @Test func aPlaylistThatComesBackEmptyKeepsItsFiles() async throws {
         let fixture = try PlaylistDownloadFixture(library: {

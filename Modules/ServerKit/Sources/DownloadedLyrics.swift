@@ -27,4 +27,9 @@ public enum DownloadedLyrics {
         guard !lyrics.lines.isEmpty else { return }
         try? await store.save(lyrics, accountID: accountId, key: key(itemId))
     }
+
+    /// Drops the lyrics kept for a song that is no longer downloaded.
+    public static func forget(itemId: String, accountId: UUID, store: SavedPageStore = .shared) async {
+        await store.remove(accountID: accountId, key: key(itemId))
+    }
 }

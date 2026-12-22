@@ -219,9 +219,16 @@ public final class ArtworkPipeline {
         return kept
     }
 
-    /// Drops the kept covers of songs that are no longer downloaded; `urls` are the covers still wanted.
+    /// Drops the kept covers of songs that are no longer downloaded; `urls` are the covers still wanted, of every
+    /// account: another account's were kept under the address its own server is asked at.
     public func keepOnly(_ urls: [URL]) async {
-        await disk.keepOnly(Set(urls).map { asked(CoverVersions.shared.current(asked($0))) })
+        let addresses = Set(urls).flatMap { url in
+            [url, ArtworkAuthorization.withoutStandIn(url)].flatMap { spelling in
+                let current = CoverVersions.shared.current(spelling)
+                return [current, asked(current)]
+            }
+        }
+        await disk.keepOnly(addresses)
     }
 
     func cachedPalette(for url: URL) -> ArtworkPalette? {

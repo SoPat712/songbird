@@ -21,6 +21,7 @@ actor ArtworkDiskCache {
     /// of space, and outside the cover limit, which trims the covers seen least recently. A downloaded song is
     /// there to be played with no server, and its cover with it.
     private let keptDirectory: URL?
+    private var isLeftOutOfBackups = false
     private var startup: Task<[URL: Entry], Never>?
     private let session: URLSession
     private let requests = ArtworkRequestPool<ArtworkRequestKey, Data>()
@@ -86,22 +87,51 @@ actor ArtworkDiskCache {
     /// Keeps the cover at `url` for good, fetching it first when it isn't on the phone: a downloaded song's cover.
     /// Returns whether it is kept now.
     @discardableResult
-    func keep(_ url: URL, authorizer: ArtworkAuthorization?) async -> Bool {
+    func keep(_ url: URL, authorizer: ArtworkAuthorization?, savesData: Bool = DataSaver.isOn) async -> Bool {
         guard let kept = fileURL(for: url, in: keptDirectory), let keptDirectory else { return false }
-        if FileManager.default.fileExists(atPath: kept.path(percentEncoded: false)) { return true }
+        if Self.exists(kept) { return true }
+        // Low data mode answers with the half-width cover. That one is kept under its own address, for offline;
+        // under this one it would stand in for the full cover long after the mode is off.
+        if savesData, fileURL(for: url).map(Self.exists) != true, let small = DataSaver.smallCover(url),
+            let keptSmall = fileURL(for: small, in: keptDirectory)
+        {
+            if !Self.exists(keptSmall), let data = try? await data(for: small, authorizer: authorizer) {
+                _ = write(data, to: keptSmall, in: keptDirectory)
+            }
+            return false
+        }
         guard let data = try? await data(for: url, authorizer: authorizer) else { return false }
+        return write(data, to: kept, in: keptDirectory)
+    }
+
+    private static func exists(_ file: URL) -> Bool {
+        FileManager.default.fileExists(atPath: file.path(percentEncoded: false))
+    }
+
+    private func write(_ data: Data, to file: URL, in keptDirectory: URL) -> Bool {
         do {
             try FileManager.default.createDirectory(at: keptDirectory, withIntermediateDirectories: true)
-            try data.write(to: kept, options: .atomic)
+            leaveOutOfBackups(keptDirectory)
+            try data.write(to: file, options: .atomic)
             return true
         } catch {
             return false
         }
     }
 
+    /// The covers come from the server again, like the downloads they belong to, so a backup needn't hold them.
+    private func leaveOutOfBackups(_ keptDirectory: URL) {
+        guard !isLeftOutOfBackups else { return }
+        var folder = keptDirectory
+        var values = URLResourceValues()
+        values.isExcludedFromBackup = true
+        isLeftOutOfBackups = (try? folder.setResourceValues(values)) != nil
+    }
+
     /// Removes the kept covers that none of `urls` names any more, after downloads were removed.
     func keepOnly(_ urls: [URL]) async {
-        guard let keptDirectory else { return }
+        guard let keptDirectory, Self.exists(keptDirectory) else { return }
+        leaveOutOfBackups(keptDirectory)
         let wanted = Set(urls.compactMap { fileURL(for: $0, in: keptDirectory)?.lastPathComponent })
         let files =
             (try? FileManager.default.contentsOfDirectory(at: keptDirectory, includingPropertiesForKeys: nil)) ?? []
@@ -173,10 +203,10 @@ actor ArtworkDiskCache {
         // that way is better than none.
         if let small = DataSaver.smallCover(url) {
             if DataSaver.isOn { return try await readOrDownload(small, authorizer: authorizer) }
-            if OfflineGate.isClosed, let file = fileURL(for: small),
-                let data = try? Data(contentsOf: file, options: .mappedIfSafe), !data.isEmpty
-            {
-                return data
+            if OfflineGate.isClosed {
+                for file in [fileURL(for: small), fileURL(for: small, in: keptDirectory)].compactMap(\.self) {
+                    if let data = try? Data(contentsOf: file, options: .mappedIfSafe), !data.isEmpty { return data }
+                }
             }
         }
 

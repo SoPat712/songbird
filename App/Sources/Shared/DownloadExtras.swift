@@ -59,11 +59,11 @@ final class DownloadExtras {
         task?.cancel()
         guard let accountID = accounts.currentAccountId, downloads.accountId == accountID else { return }
         let tracks = downloads.downloadedItems.map(\.track)
-        guard !tracks.isEmpty else { return }
         let connection = downloads.isOffline ? nil : accounts.currentMusicConnection
         let rich = accounts.currentCapabilities?.supports(.lyricsRich) == true
         task = Task { [weak self] in
-            await self?.run(accountID: accountID, tracks: tracks, connection: connection, rich: rich)
+            await self?.run(
+                accountID: accountID, tracks: tracks, connection: connection, rich: rich, downloads: downloads)
         }
     }
 
@@ -88,7 +88,10 @@ final class DownloadExtras {
         await task?.value
     }
 
-    private func run(accountID: UUID, tracks: [PlayableTrack], connection: MusicAccountConnection?, rich: Bool) async {
+    private func run(
+        accountID: UUID, tracks: [PlayableTrack], connection: MusicAccountConnection?, rich: Bool,
+        downloads: DownloadManager
+    ) async {
         // Covers: one address per album, and most are on the phone already, where keeping one is a file copy.
         // Offline that copy still happens; a cover that isn't here waits for the server.
         let covers = Array(Set(tracks.compactMap(\.artworkURL)))
@@ -96,9 +99,10 @@ final class DownloadExtras {
         guard !Task.isCancelled else { return }
         // Covers of removed downloads go, but only once every cover still wanted is safely kept: a cover whose
         // newer version couldn't be fetched just now must not lose the copy it has.
-        if kept.count == covers.count { await ArtworkPipeline.shared.keepOnly(covers) }
+        let wanted = kept.count == covers.count ? await downloads.wantedExtras() : nil
+        guard !Task.isCancelled else { return }
+        if let wanted { await ArtworkPipeline.shared.keepOnly(Array(wanted.covers)) }
 
-        guard let connection, !Task.isCancelled else { return }
         if checked?.accountID != accountID {
             let saved = await SavedPageStore.shared.page([String].self, accountID: accountID, key: Self.checkedKey)
                 .value
@@ -106,6 +110,15 @@ final class DownloadExtras {
             checked = (accountID, Set(saved ?? []).subtracting(forgotten))
             forgotten.removeAll()
         }
+        // The lyrics of removed downloads go too, and are looked for again should the song come back.
+        let removed = wanted.map { (checked?.songs ?? []).subtracting($0.songs[accountID] ?? []) } ?? []
+        if !removed.isEmpty {
+            for id in removed { await DownloadedLyrics.forget(itemId: id, accountId: accountID) }
+            guard !Task.isCancelled, checked?.accountID == accountID else { return }
+            checked?.songs.subtract(removed)
+            await saveChecked(accountID)
+        }
+        guard let connection, !tracks.isEmpty, !Task.isCancelled else { return }
         let library = connection.musicLibrary
         var sinceSaved = 0
         var failures = 0

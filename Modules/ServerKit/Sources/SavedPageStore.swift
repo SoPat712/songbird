@@ -31,7 +31,15 @@ public struct SavedPageStore: Sendable {
 
     /// Creates a store under `directory`, or under Application Support when none is given.
     public init(directory: URL? = nil) {
-        files = ResponseCache(directory: directory ?? Self.defaultDirectory)
+        files = ResponseCache(directory: directory ?? Self.defaultDirectory, isLeftOutOfBackups: true)
+    }
+
+    /// How many artists' pages, and how many albums', are kept for each account: each one opened leaves its page,
+    /// and nothing else ever took one away.
+    static let pagesPerKind = 300
+
+    private static func group(of key: String) -> ResponseCache.Group? {
+        ["artist", "album"].first { key.hasPrefix("\($0):") }.map { .init(name: $0, limit: pagesPerKind) }
     }
 
     /// Application Support/Songbird/SavedPages on the phone. On macOS the modules are built only for the unit tests,
@@ -52,13 +60,20 @@ public struct SavedPageStore: Sendable {
     public func page<Value: Decodable & Sendable>(
         _ type: Value.Type, accountID: UUID, key: String
     ) async -> SavedPage<Value> {
-        guard let value = await files.load(type, accountID: accountID, key: key) else { return .placeholder }
+        guard let value = await files.load(type, accountID: accountID, key: key, group: Self.group(of: key)) else {
+            return .placeholder
+        }
         return .saved(value)
     }
 
     /// Replaces what a page saved. A signed-out account's late save is dropped.
     public func save<Value: Encodable & Sendable>(_ value: Value, accountID: UUID, key: String) async throws {
-        try await files.save(value, accountID: accountID, key: key)
+        try await files.save(value, accountID: accountID, key: key, group: Self.group(of: key))
+    }
+
+    /// Removes what was saved under one key.
+    public func remove(accountID: UUID, key: String) async {
+        await files.remove(accountID: accountID, key: key)
     }
 
     /// Removes the pages of accounts that are no longer signed in, including those left by an earlier launch.

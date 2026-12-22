@@ -398,6 +398,15 @@ public final class DownloadManager {
         await update(settings: settings)
     }
 
+    /// What is kept besides the audio for the songs in the download list, of every account.
+    public struct WantedExtras: Sendable {
+        public var covers: Set<URL> = []
+        public var songs: [UUID: Set<String>] = [:]
+    }
+
+    /// The covers and songs still wanted, or nil while the download list can't be read.
+    public func wantedExtras() async -> WantedExtras? { await engine.wantedExtras() }
+
     /// The current account's state for a song, or nil when it has not been queued.
     public func state(for itemId: String) -> DownloadState? { itemStates[itemId]?.state }
 

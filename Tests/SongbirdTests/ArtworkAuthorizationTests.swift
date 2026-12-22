@@ -158,6 +158,29 @@ struct ArtworkAuthorizationTests {
         #expect(try Data(contentsOf: #require(files.first)) == ArtworkTestServer.imageData)
     }
 
+    /// The half-width cover of low data mode must not stand in for the full one once the mode is off.
+    @Test func aCoverKeptInLowDataModeIsKeptWholeLater() async throws {
+        let server = ArtworkTestServer { _ in .image }
+        defer { server.close() }
+        let kept = server.directory.appending(path: "kept", directoryHint: .isDirectory)
+        let cache = ArtworkDiskCache(
+            directory: server.directory.appending(path: "cache", directoryHint: .isDirectory), keptDirectory: kept,
+            session: server.session)
+        let cover = server.url("/Items/album/Images/Primary").appending(
+            queryItems: [URLQueryItem(name: "fillWidth", value: "600")])
+
+        #expect(await !cache.keep(cover, authorizer: nil, savesData: true))
+        #expect(server.requests.map { $0.url?.query() } == ["fillWidth=300"])
+        #expect(await cache.keep(cover, authorizer: nil, savesData: false))
+        #expect(server.requests.map { $0.url?.query() } == ["fillWidth=300", "fillWidth=600"])
+        #expect(try kept.resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup == true)
+
+        await cache.keepOnly([cover])
+        #expect(try FileManager.default.contentsOfDirectory(atPath: kept.path(percentEncoded: false)).count == 1)
+        await cache.keepOnly([])
+        #expect(try FileManager.default.contentsOfDirectory(atPath: kept.path(percentEncoded: false)).isEmpty)
+    }
+
     @Test func redirectsReauthorizeAndStripInheritedListenerHeaders() async throws {
         let server = ArtworkTestServer { _ in .image }
         defer { server.close() }

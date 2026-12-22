@@ -47,12 +47,17 @@ public struct ArtworkAuthorization: Equatable, Sendable {
     /// its own mark for a missing cover (Allstarr 07df2de0). The marker goes first, so an
     /// address has one spelling whether its tag was there from the start or set later (`CoverVersions`).
     public func asked(_ url: URL) -> URL {
-        guard asksWithoutStandIns, isOnServer(url),
-            url.path(percentEncoded: false).hasSuffix("/Images/Primary"),
+        guard asksWithoutStandIns, isOnServer(url) else { return url }
+        return Self.withoutStandIn(url)
+    }
+
+    /// A cover's address with the marker, where it is an item's picture in Jellyfin's shape.
+    static func withoutStandIn(_ url: URL) -> URL {
+        guard url.path(percentEncoded: false).hasSuffix("/Images/Primary"),
             var components = URLComponents(url: url, resolvingAgainstBaseURL: false),
-            components.queryItems?.contains(where: { $0.name == Self.standInMarker }) != true
+            components.queryItems?.contains(where: { $0.name == standInMarker }) != true
         else { return url }
-        components.queryItems = [URLQueryItem(name: Self.standInMarker, value: "0")] + (components.queryItems ?? [])
+        components.queryItems = [URLQueryItem(name: standInMarker, value: "0")] + (components.queryItems ?? [])
         return components.url ?? url
     }
 
