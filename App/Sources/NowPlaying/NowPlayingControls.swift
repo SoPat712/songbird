@@ -728,7 +728,7 @@ struct NowPlayingTabletModes: View {
 }
 
 /// Touch and hold the lyrics button for its menu: Adjust timing and, with allstarr, Wrong lyrics?.
-private struct NowPlayingLyricsButtonActions: ViewModifier {
+struct NowPlayingLyricsButtonActions: ViewModifier {
     let onWrongLyrics: (@MainActor () -> Void)?
     let onAdjustTiming: (@MainActor () -> Void)?
 
@@ -912,7 +912,7 @@ private struct NowPlayingScrubberBarLayers: UIViewRepresentable {
     }
 }
 
-private struct NowPlayingScrubber: View {
+struct NowPlayingScrubber: View {
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOverIsOn
     /// Nil follows the player. Only the scrubber reads the playing position, which changes ten times a second.
     let position: TimeInterval?
@@ -922,6 +922,8 @@ private struct NowPlayingScrubber: View {
     let onSeek: @MainActor (TimeInterval) -> Void
     var track: PlayableTrack? = nil
     var isTabletLayout = false
+    /// Names the device playing between the times, where no button of the page says it.
+    var namesRemoteDevice = false
     /// A downward swipe that began on the scrubber, handed to the panel with its translation.
     var onPanelSwipe: (@MainActor (CGSize) -> Void)? = nil
     /// The source pill's state, kept by the panel across this scrubber's per-song rebuilds.
@@ -1157,7 +1159,7 @@ private struct NowPlayingScrubber: View {
                 .foregroundStyle(color)
                 .frame(maxWidth: .infinity)
                 .multilineTextAlignment(.center)
-        } else if isPadDevice, let deviceName = player?.remoteDeviceName {
+        } else if isPadDevice || namesRemoteDevice, let deviceName = player?.remoteDeviceName {
             Text("Playing on \(deviceName)")
                 .foregroundStyle(color)
                 .frame(maxWidth: .infinity)

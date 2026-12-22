@@ -983,6 +983,134 @@ final class DebugBeatLevels: AmbientLevelSource {
 }
 
 /// Preview-data screens the simulator tour can open without a server, to inspect Now Playing on a device.
+/// fixture-stage: the phone's player without a server. The query is one or more of `cover`, `half`, `full`, `queue`,
+/// `notes`, `clear` and `bar`, joined by hyphens; `-SongbirdDebugStageDrags` pulls and turns the pieces by itself.
+private struct DebugStageScreen: View {
+    let options: Set<String>
+    @State private var size: NowPlayingStageSize
+    @State private var showsQueue: Bool
+    @State private var showsNotes: Bool
+    @State private var showsControls: Bool
+    @State private var showsBar: Bool
+    @State private var isPlaying = true
+    @State private var isFavorite = false
+    @State private var queue = NowPlayingPreviewData.queue
+    @State private var look = NowPlayingStageLook()
+    @State private var swipe = NowPlayingSongSwipe()
+    @State private var presentation = QueuePresentation()
+    @State private var nameHeight: CGFloat = 51
+    @State private var barHeight: CGFloat = 104
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    private let palette = NowPlayingPreviewData.palette
+    private let song = NowPlayingPreviewData.song
+
+    init(query: String) {
+        let options = Set(query.split(separator: "-").map(String.init))
+        self.options = options
+        _size = State(initialValue: options.contains("full") ? .full : options.contains("cover") ? .cover : .half)
+        _showsQueue = State(initialValue: options.contains("queue"))
+        _showsNotes = State(initialValue: options.contains("notes"))
+        _showsControls = State(initialValue: !options.contains("clear"))
+        _showsBar = State(initialValue: options.contains("bar"))
+    }
+
+    private var isSideways: Bool { verticalSizeClass == .compact }
+
+    var body: some View {
+        GeometryReader { proxy in
+            let bottom = proxy.safeAreaInsets.bottom
+            let geometry = NowPlayingStageGeometry(
+                size: CGSize(width: proxy.size.width, height: proxy.size.height + bottom), bottomInset: bottom,
+                isSideways: isSideways, nameHeight: nameHeight)
+            let bar = size == .full && showsBar ? barHeight : nil
+            ZStack(alignment: .top) {
+                palette.background.ignoresSafeArea()
+                stage(geometry, barHeight: bar)
+                NowPlayingGrabber(color: palette.primaryText, dismiss: {})
+                    .padding(.top, -5)
+                    .offset(y: isSideways ? -8 : -NowPlayingGrabber.portraitRaise)
+            }
+            .frame(width: geometry.size.width, height: geometry.size.height, alignment: .top)
+            .ignoresSafeArea(.container, edges: .bottom)
+        }
+        .environment(\.lyricsArtworkPalette, palette)
+        .environment(swipe)
+        .foregroundStyle(palette.primaryText)
+        .preferredColorScheme(.dark)
+    }
+
+    private func stage(_ geometry: NowPlayingStageGeometry, barHeight: CGFloat?) -> some View {
+        let scale = geometry.placement(size == .cover ? .half : size).lyricsScale
+        return NowPlayingStageHost(
+            state: NowPlayingStageState(
+                geometry: geometry, size: size, showsQueue: showsQueue, showsCoverControls: showsControls,
+                showsBar: barHeight != nil, barHeight: self.barHeight, isTurned: showsNotes, canPull: true,
+                reduceMotion: reduceMotion),
+            look: look, actions: NowPlayingStageActions(onSize: { size = $0 }, onTurn: { showsNotes = $0 }),
+            cover: NowPlayingStageCover(
+                track: song.track, detail: NowPlayingPreviewData.detail, lyrics: NowPlayingPreviewData.lyrics,
+                isLoading: false, palette: palette, showsNotes: showsNotes, isSmall: size == .full, look: look,
+                onTap: tapCover, onTurn: { showsNotes.toggle() }),
+            coverControls: NowPlayingStageCoverControls(controls: controls(.white, look: look), onTap: tapCover),
+            name: NowPlayingStageName(
+                track: song.track, entryID: nil, presentation: presentation, detail: NowPlayingPreviewData.detail,
+                color: palette.primaryText,
+                artistMenu: NowPlayingArtistMenu(artist: song.track.artist, limitsLines: true),
+                onHeightChange: { nameHeight = $0 }),
+            buttons: NowPlayingStageButtons(
+                title: song.track.title, isFavorite: isFavorite, favoriteLabel: "Favorite", favoriteIsUpdating: false,
+                keep: nil, palette: palette, onFavorite: { isFavorite.toggle() }, menuItems: { EmptyView() }),
+            lyrics: NowPlayingLyricsContent(
+                lyrics: NowPlayingPreviewData.lyrics, position: 96, isLoading: false, color: palette.primaryText,
+                onSeek: { _ in }, onEmptySpaceTap: { showsBar.toggle() },
+                controlsOverlayHeight: geometry.hiddenLyricsHeight(size, barHeight: barHeight)
+            )
+            .environment(\.lyricsAreOnStage, !showsQueue && size != .cover)
+            .environment(
+                \.lyricsPaneStyle, LyricsPaneStyle(textScale: isSideways ? 1.33 : 1.09, buttonsScale: 1 / scale)),
+            queue: QueueContent(
+                queue: queue, color: palette.primaryText, background: palette.background,
+                onJump: { queue.jump(to: $0) }, onRemove: { queue.remove([$0]) },
+                onMove: { queue.move($0, to: $1, at: $2) }, onClear: { queue.clearPlayingNext() },
+                onShuffle: { queue.setShuffle($0) }, onRepeat: { queue.setRepeat($0) },
+                onAutoplay: { queue.setAutoplay($0) }),
+            bar: NowPlayingStageBar(
+                controls: controls(palette.primaryText), background: palette.background,
+                onHeightChange: { self.barHeight = $0 })
+        )
+    }
+
+    private func controls(_ color: Color, look: NowPlayingStageLook? = nil) -> NowPlayingStageControls {
+        NowPlayingStageControls(
+            playbackID: nil, position: 96, duration: song.track.duration,
+            quality: NowPlayingPreviewData.detail.quality, isPlaying: isPlaying, canGoNext: true,
+            showsLyrics: size != .cover && !showsQueue, showsQueue: size != .cover && showsQueue, supportsLyrics: true,
+            track: song.track, color: color, look: look, onSeek: { _ in }, onPrevious: {},
+            onTogglePlayPause: { isPlaying.toggle() }, onNext: {},
+            onToggleLyrics: { toggle(queue: false) }, onToggleQueue: { toggle(queue: true) })
+    }
+
+    private func toggle(queue: Bool) {
+        if size != .cover, showsQueue == queue {
+            size = .cover
+        } else {
+            showsQueue = queue
+            if size == .cover { size = .half }
+        }
+    }
+
+    private func tapCover() {
+        if size == .full {
+            size = .half
+        } else if showsNotes {
+            showsNotes = false
+        } else {
+            showsControls.toggle()
+        }
+    }
+}
+
 struct DebugFixtureScreen: View {
     let route: UITestSupport.Route
 
@@ -1028,6 +1156,7 @@ struct DebugFixtureScreen: View {
             switch route.name {
             case "fixture-artwork": NowPlayingPreview(mode: .artwork, position: position)
             case "fixture-queue": NowPlayingPreview(mode: .queue, position: position)
+            case "fixture-stage": DebugStageScreen(query: route.query)
             case "fixture-queue-skips": DebugQueueSkipsScreen()
             case "fixture-queue-card": DebugQueueSkipsScreen(followsCover: true)
             case "fixture-open": DebugOpeningNowPlayingScreen(position: position)

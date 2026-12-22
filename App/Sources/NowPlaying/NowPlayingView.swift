@@ -47,6 +47,17 @@ struct NowPlayingView: View {
     @State private var expandedHeaderOpacity = 0.0
     @State private var headerTask: Task<Void, Never>?
     @State private var showsNotes = false
+    /// Whether the phone's lyrics and Up next last filled the screen or sat beside the cover.
+    @AppStorage("nowPlaying.paneIsFull") private var paneIsFull = false
+    /// The cover without its buttons, after a tap on it.
+    @State private var coverControlsAreHidden = false
+    /// The playing song has no lyrics: the page stays on its cover and says so. Kept while the next song's load.
+    @State private var songLacksLyrics = false
+    @State private var stageLook = NowPlayingStageLook()
+    @State private var stageNameHeight: CGFloat = 51
+    @State private var stageBarHeight: CGFloat = 104
+    @State private var showsPlayOn = false
+    @State private var showsDrivingMode = false
     @State private var lyricsPane = NowPlayingPanePresentation()
     @State private var lyricsReveal = LyricsReveal.hidden
     /// Opening in lyrics, the rows join once the sheet is up (see `revealLyricsAfterOpening`).
@@ -194,7 +205,15 @@ struct NowPlayingView: View {
     private var queueIsOnScreen: Bool { presentedPane == .queue }
     private var queueHeaderTrack: PlayableTrack? { queuePresentation.queue?.current?.track ?? player.currentTrack }
     private var isPhoneLandscape: Bool { verticalSizeClass == .compact && !isPadDevice }
-    private var usesNextCardLayout: Bool { !isPadDevice && !isPhoneLandscape && !dynamicTypeSize.isAccessibilitySize }
+    /// The phone's player, whose pieces move between a cover page, half and full lyrics. The largest text sizes keep
+    /// a page that scrolls, and an iPad its own layouts.
+    private var usesStage: Bool { !isPadDevice && !dynamicTypeSize.isAccessibilitySize }
+    private var stageSize: NowPlayingStageSize {
+        guard mode.isCompact, !(mode == .lyrics && songLacksLyrics) else { return .cover }
+        return paneIsFull ? .full : .half
+    }
+    private var stageBarIsShown: Bool { stageSize == .full && !(showsLyrics && controlsAreHidden) }
+    private var usesNextCardLayout: Bool { usesStage }
     private var usesRetainedCoverLayout: Bool { usesNextCardLayout && !reduceMotion }
     private var paneControlsHeight: CGFloat {
         usesRetainedCoverLayout ? portraitPaneControlsHeight ?? controlsHeight : controlsHeight
@@ -221,7 +240,8 @@ struct NowPlayingView: View {
     /// Only while audio is really playing: a song still loading, buffering or waiting for its connection keeps the
     /// controls up, where the listener is watching for it to start.
     private var canHideControls: Bool {
-        isVisible && mode == .lyrics && player.isPlaying && player.status == .playing && !player.isWaitingForConnection
+        isVisible && mode == .lyrics && (!usesStage || stageSize == .full)
+            && player.isPlaying && player.status == .playing && !player.isWaitingForConnection
             && scenePhase == .active
             && lyrics?.lines.isEmpty == false
             && UIDevice.current.userInterfaceIdiom == .phone
@@ -434,13 +454,7 @@ struct NowPlayingView: View {
                         palette: palette,
                         isPlaying: player.isPlaying,
                         dimming: showsQueue ? 0.10 : 0.08,
-                        legibilityRegion: usesTabletLayout && geometry.size.width >= 700
-                            && !dynamicTypeSize.isAccessibilitySize
-                            ? CGRect(x: 0.47, y: 0.12, width: 0.53, height: 0.88)
-                            : CGRect(
-                                x: 0, y: showsLyrics || showsQueue || dynamicTypeSize.isAccessibilitySize ? 0.14 : 0.52,
-                                width: 1,
-                                height: showsLyrics || showsQueue || dynamicTypeSize.isAccessibilitySize ? 0.86 : 0.48),
+                        legibilityRegion: legibilityRegion(width: geometry.size.width),
                         crossfadePalette: crossfadePalette,
                         crossfade: ambientCrossfade,
                         levels: colorsMoveWithMusic ? NowPlayingBeatLevels.following(player) : nil,
@@ -450,6 +464,8 @@ struct NowPlayingView: View {
                 if usesTabletLayout, geometry.size.width >= 700, !dynamicTypeSize.isAccessibilitySize {
                     tabletScreen
                         .ignoresSafeArea(.container)
+                } else if usesStage {
+                    stageScreen(size: geometry.size, safeArea: geometry.safeAreaInsets)
                 } else if usesScrollingLandscapeLayout {
                     if showsQueue {
                         accessibleScreen(size: geometry.size)
@@ -463,14 +479,15 @@ struct NowPlayingView: View {
                 }
             }
             .overlay(alignment: .bottom) {
-                if showsLyrics, !isPadDevice {
+                if showsLyrics, !isPadDevice, !usesStage || stageSize == .full {
                     // Clear of the Home indicator's swipe zone: the old hint sat inside it and swipes went Home. It
                     // stays in the tree and rides the panel: it travels as far as the panel does, on the panel's own
                     // curve, so it is carried up ahead of the returning panel's top edge while it fades, and set
                     // back down as the panel leaves. On a curve of its own it moved slower than the panel, which
                     // slid over it.
                     NowPlayingControlsHandle(
-                        isShown: controlsAreHidden, travel: controlsHeight + geometry.safeAreaInsets.bottom + 16,
+                        isShown: controlsAreHidden,
+                        travel: usesStage ? 36 : controlsHeight + geometry.safeAreaInsets.bottom + 16,
                         bottomInset: geometry.safeAreaInsets.bottom, color: foreground, onShowControls: showControls
                     )
                 }
@@ -569,7 +586,7 @@ struct NowPlayingView: View {
         }
         .modifier(
             NowPlayingPanelTouchHandling(
-                touch: touch, panelIsVisible: !controlsAreHidden,
+                touch: touch, panelIsVisible: !controlsAreHidden || (usesStage && stageSize != .full),
                 onTouchChange: { isActive in updateTouching { touch.fingerIsDown = isActive } }
             )
         )
@@ -649,6 +666,308 @@ struct NowPlayingView: View {
                 supportsLyrics: supportsLyrics
             )
         }
+    }
+
+    private func legibilityRegion(width: CGFloat) -> CGRect {
+        if usesTabletLayout, width >= 700, !dynamicTypeSize.isAccessibilitySize {
+            return CGRect(x: 0.47, y: 0.12, width: 0.53, height: 0.88)
+        }
+        if usesStage, stageSize != .full {
+            return isPhoneLandscape
+                ? CGRect(x: 0.47, y: 0, width: 0.53, height: 1) : CGRect(x: 0, y: 0.52, width: 1, height: 0.48)
+        }
+        let textFillsThePage = showsLyrics || showsQueue || dynamicTypeSize.isAccessibilitySize
+        return CGRect(x: 0, y: textFillsThePage ? 0.14 : 0.52, width: 1, height: textFillsThePage ? 0.86 : 0.48)
+    }
+
+    // MARK: The phone's stage
+
+    private func stageGeometry(size: CGSize, bottomInset: CGFloat) -> NowPlayingStageGeometry {
+        NowPlayingStageGeometry(
+            size: CGSize(width: size.width, height: size.height + bottomInset), bottomInset: bottomInset,
+            isSideways: isPhoneLandscape, nameHeight: stageNameHeight
+        )
+    }
+
+    private func stageScreen(size: CGSize, safeArea: EdgeInsets) -> some View {
+        let geometry = stageGeometry(size: size, bottomInset: safeArea.bottom)
+        let barHeight = stageBarIsShown ? stageBarHeight : nil
+        return ZStack(alignment: .top) {
+            if let track = player.currentTrack {
+                stageHost(track, geometry: geometry, barHeight: barHeight)
+                stageUpNextCard(geometry.placement(stageSize == .cover ? .half : stageSize).pane)
+                if songLacksLyrics, showsLyrics {
+                    let name = geometry.placement(.cover).name
+                    Text("No lyrics for this song")
+                        .font(.body)
+                        .foregroundStyle(foreground.opacity(0.6))
+                        .frame(width: name.width, alignment: .leading)
+                        .offset(x: name.midX - geometry.size.width / 2, y: name.maxY + 18)
+                        .transition(.opacity)
+                }
+            }
+            NowPlayingGrabber(color: foreground, dismiss: { dismiss() })
+                .padding(.top, -5)
+                .offset(y: isPhoneLandscape ? -8 : -NowPlayingGrabber.portraitRaise)
+        }
+        .frame(width: geometry.size.width, height: geometry.size.height, alignment: .top)
+        .overlay(alignment: .bottom) {
+            if let karaokeControls, karaokeControls.modelAvailable {
+                KaraokeMixerCard(controls: karaokeControls, foreground: foreground)
+                    .frame(maxWidth: 420)
+                    .modifier(KaraokePanelControls(foreground: foreground))
+                    .padding(.horizontal, 16)
+                    .padding(.bottom, max(12, safeArea.bottom) + (barHeight.map { $0 + 8 } ?? 0))
+            }
+        }
+        .overlay(alignment: .bottom) {
+            if stageSize == .full, controlsAreHidden {
+                // A swipe up that starts in this band, above the Home indicator's zone, brings the controls back.
+                Color.clear
+                    .frame(height: 110)
+                    .onGeometryChange(for: CGRect.self) {
+                        $0.frame(in: .global)
+                    } action: {
+                        touch.revealStripBounds = $0
+                    }
+                    // The surrounding gestures observe this strip without covering the follow button.
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            }
+        }
+        .animation(NowPlayingTransition.fade, value: songLacksLyrics && showsLyrics)
+        .ignoresSafeArea(.container, edges: .bottom)
+        .sheet(isPresented: $showsPlayOn) { PlayOnSheet(track: player.currentTrack, palette: palette) }
+        .fullScreenCover(isPresented: $showsDrivingMode) { DrivingModeView() }
+        .onChange(of: stageLyricsResolution, initial: true) { _, resolution in
+            // The page keeps its shape while the next song's lyrics are looked up.
+            switch resolution {
+            case .loading: break
+            case .none: songLacksLyrics = true
+            case .some: songLacksLyrics = false
+            }
+        }
+    }
+
+    private enum StageLyricsResolution { case loading, none, some }
+
+    private var stageLyricsResolution: StageLyricsResolution {
+        if lyricsAreLoading { return .loading }
+        guard lyricsState != .failed, lyricsState != .waiting else { return .some }
+        let hasWords = lyrics?.lines.contains { !$0.text.allSatisfy(\.isWhitespace) } == true
+        return hasWords ? .some : .none
+    }
+
+    private func stageHost(
+        _ track: PlayableTrack, geometry: NowPlayingStageGeometry, barHeight: CGFloat?
+    ) -> some View {
+        let headerTrack = queueIsOnScreen ? queueHeaderTrack ?? track : track
+        let isReadAloud = voiceOverIsRunning || switchControlIsRunning
+        return NowPlayingStageHost(
+            state: NowPlayingStageState(
+                geometry: geometry, size: stageSize, showsQueue: stagePaneIsQueue,
+                showsCoverControls: !coverControlsAreHidden || isReadAloud, showsBar: stageBarIsShown,
+                barHeight: stageBarHeight, isTurned: showsNotes, canPull: stagePaneIsQueue || !songLacksLyrics,
+                reduceMotion: reduceMotion
+            ),
+            look: stageLook,
+            actions: NowPlayingStageActions(
+                onSize: resizeStage, onTurn: { showsNotes = $0 }, onControlsFrame: { touch.controlsBounds = $0 }
+            ),
+            cover: NowPlayingStageCover(
+                track: track, detail: detail, lyrics: lyrics, isLoading: detailIsLoading, palette: palette,
+                showsNotes: showsNotes, isSmall: stageSize == .full, look: stageLook, onTap: tapStageCover,
+                onTurn: { showsNotes.toggle() }
+            )
+            .simultaneousGesture(portraitHeaderDismiss),
+            coverControls: NowPlayingStageCoverControls(
+                controls: stageControls(color: .white, look: stageLook), onTap: tapStageCover
+            )
+            .simultaneousGesture(portraitHeaderDismiss),
+            name: NowPlayingStageName(
+                track: headerTrack, entryID: queuePresentation.queue?.current?.id, presentation: queuePresentation,
+                detail: detail, color: foreground, artistMenu: stageArtistMenu(headerTrack),
+                onHeightChange: { stageNameHeight = $0 }
+            )
+            .simultaneousGesture(portraitHeaderDismiss),
+            buttons: stageButtons(headerTrack),
+            lyrics: stageLyrics(geometry, barHeight: barHeight),
+            queue: stageQueue,
+            bar: NowPlayingStageBar(
+                controls: stageControls(color: foreground), background: palette.background,
+                onHeightChange: { stageBarHeight = $0 }
+            )
+        )
+        .environment(
+            \.reportsControlHold, controlHold.reporting { isHeld in updateTouching { touch.controlIsHeld = isHeld } }
+        )
+        .onDisappear { touch.controlsBounds = .zero }
+    }
+
+    /// On the cover page, the pane last shown waits out of sight, so it is there when a pull brings it in.
+    private var stagePaneIsQueue: Bool {
+        mode == .queue || (!mode.isCompact && tabletContentMode == .queue) || !supportsLyrics
+    }
+
+    private func stageControls(color: Color, look: NowPlayingStageLook? = nil) -> NowPlayingStageControls {
+        NowPlayingStageControls(
+            playbackID: player.queue.current?.id, duration: player.duration, quality: detail?.quality,
+            isPlaying: player.isPlaying,
+            canGoNext: player.queue.peekNext() != nil || player.queue.repeatMode == .all,
+            showsLyrics: showsLyrics, showsQueue: showsQueue, supportsLyrics: supportsLyrics,
+            track: player.currentTrack, color: color, look: look, onSeek: player.seek, onPrevious: player.previous,
+            onTogglePlayPause: {
+                player.togglePlayPause()
+                playPauseFeedback.toggle()
+            },
+            onNext: player.next,
+            // Either button, once lit, leaves only the cover.
+            onToggleLyrics: { selectMode(showsLyrics ? .cover : .lyrics) },
+            onToggleQueue: { selectMode(showsQueue ? .cover : .queue) },
+            onWrongLyrics: canChooseLyrics ? presentWrongLyrics : nil,
+            onAdjustTiming: canAdjustTiming ? showTimingPill : nil
+        )
+    }
+
+    private func stageArtistMenu(_ track: PlayableTrack) -> NowPlayingArtistMenu {
+        NowPlayingArtistMenu(
+            artist: MediaTitleFormatting.artist(track.artist), onArtist: artistAction(for: track),
+            onAlbum: albumAction(for: track), onSource: sourceAction(), artistLinks: artistLinks(for: track),
+            albumTitle: ((detail?.song.track.id == track.id ? detail?.albumTitle : nil) ?? track.album)
+                .map(MediaTitleFormatting.album),
+            sourceTitle: player.queue.context?.title, limitsLines: true
+        )
+    }
+
+    private func stageButtons(_ track: PlayableTrack) -> some View {
+        let menu = songMenu(for: track)
+        return NowPlayingStageButtons(
+            title: track.title, isFavorite: isFavorite, favoriteLabel: menu.favoriteLabel,
+            favoriteIsUpdating: menu.favoriteIsUpdating, keep: menu.keep, palette: palette, onFavorite: toggleFavorite
+        ) {
+            stageMenuItems
+            songMenuItems(menu)
+        }
+    }
+
+    /// What used to be a row of small buttons under the transport.
+    @ViewBuilder
+    private var stageMenuItems: some View {
+        Section {
+            Button(
+                showsNotes ? String(localized: "Show Cover") : String(localized: "Liner Notes"),
+                systemImage: "text.document"
+            ) {
+                if stageSize == .full { resizeStage(.half) }
+                showsNotes.toggle()
+            }
+            Button(
+                player.remoteDeviceName.map { String(localized: "Playing on \($0)") } ?? String(localized: "Play On…"),
+                systemImage: "airplay.audio"
+            ) { showsPlayOn = true }
+            if let karaokeControls, karaokeControls.modelAvailable {
+                Button("Karaoke", systemImage: "music.microphone") { karaokeControls.tapMicrophone() }
+                if karaokeControls.isOn {
+                    Button("Turn Karaoke Off", systemImage: "microphone.slash") { karaokeControls.holdMicrophone() }
+                }
+            }
+            Button {
+                showsSleepTimer = true
+            } label: {
+                Label("Sleep Timer", systemImage: player.sleepTimer == nil ? "moon" : "moon.fill")
+                if let timer = player.sleepTimer { Text(sleepTimerSummary(timer)) }
+            }
+            Button("Driving Mode", systemImage: "car") { showsDrivingMode = true }
+        }
+    }
+
+    private func sleepTimerSummary(_ timer: SleepTimer) -> String {
+        switch timer.end {
+        case .date: NowPlayingTime.string((timer.remaining(at: .now) ?? 0).rounded(.up))
+        case .endOfTrack: String(localized: "End of song")
+        case .endOfAlbum: String(localized: "End of album")
+        }
+    }
+
+    @ViewBuilder
+    private func stageLyrics(_ geometry: NowPlayingStageGeometry, barHeight: CGFloat?) -> some View {
+        if supportsLyrics, lyricsPane.isMounted, !NowPlayingDebugSkip.skips("lyrics") {
+            let scale = geometry.placement(stageSize == .cover ? .half : stageSize).lyricsScale
+            lyricsContent(
+                overlayHeight: geometry.hiddenLyricsHeight(stageSize, barHeight: barHeight),
+                topInset: upNextLyricsInset / scale
+            )
+            .environment(\.lyricsAreOnStage, presentedPane == .lyrics && stageSize != .cover)
+            .environment(
+                \.lyricsPaneStyle, LyricsPaneStyle(textScale: isPhoneLandscape ? 1.33 : 1.09, buttonsScale: 1 / scale)
+            )
+        }
+    }
+
+    @ViewBuilder
+    private var stageQueue: some View {
+        if queuePane.isMounted {
+            NowPlayingRetainedQueue(
+                palette: palette, isPresented: queueIsOnScreen, presentation: queuePresentation, showsNextCard: true
+            )
+            .equatable()
+        }
+    }
+
+    /// Over the lyrics' first lines, at its own size while the lyrics under it are scaled.
+    private func stageUpNextCard(_ pane: CGRect) -> some View {
+        let width = pane.width + 48
+        return LyricsUpNextCard(
+            isActive: presentedPane == .lyrics && stageSize != .cover && player.queue.repeatMode != .one,
+            onOpenQueue: { selectMode(.queue) },
+            onShowingChange: { shows in
+                if upNextCardShows != shows { upNextCardShows = shows }
+            },
+            onLyricsTopInsetChange: { inset in
+                if upNextLyricsInset != inset { upNextLyricsInset = inset }
+            }
+        )
+        .frame(width: width, height: pane.height, alignment: .topTrailing)
+        .frame(maxWidth: .infinity, alignment: .topLeading)
+        .offset(x: pane.minX - 24, y: pane.minY)
+    }
+
+    private func tapStageCover() {
+        if stageSize == .full {
+            resizeStage(.half)
+        } else if showsNotes {
+            showsNotes = false
+        } else {
+            coverControlsAreHidden.toggle()
+        }
+    }
+
+    /// A pull, or a tap on the small cover, changed how much of the page the lyrics or Up next take.
+    private func resizeStage(_ size: NowPlayingStageSize) {
+        if size == .cover {
+            selectMode(.cover)
+            return
+        }
+        paneIsFull = size == .full
+        if paneIsFull { showsNotes = false }
+        if !mode.isCompact { selectMode(stagePaneIsQueue ? .queue : .lyrics) }
+        // Filling the screen is asking for the lyrics alone; the controls are a tap away.
+        controlsAreHidden = canHideControls
+        if !controlsAreHidden { restartIdleTimer() }
+    }
+
+    private func selectStage(_ destination: NowPlayingMode, from source: NowPlayingMode) {
+        mode = destination.isCompact ? destination : .cover
+        if destination.isCompact { tabletContentMode = destination }
+        if destination == .details {
+            showsNotes = true
+        } else if !(source.isCompact && destination.isCompact) || paneIsFull {
+            showsNotes = false
+        }
+        lyricsReveal = .immediate
+        lyricsPane.isMounted = true
+        queuePane.isMounted = true
+        showControls()
     }
 
     private func phoneScreen(size: CGSize, bottomInset: CGFloat) -> some View {
@@ -1163,10 +1482,16 @@ struct NowPlayingView: View {
     }
 
     private var lyricsContent: some View {
-        let overlayHeight =
-            (showsLyrics || usesNextCardLayout) && !wideLayoutIsActive && !dynamicTypeSize.isAccessibilitySize
-                && !usesScrollingLandscapeLayout && !controlsAreHidden ? paneControlsHeight : 0
-        return NowPlayingLyricsContent(
+        lyricsContent(
+            overlayHeight: (showsLyrics || usesNextCardLayout) && !wideLayoutIsActive
+                && !dynamicTypeSize.isAccessibilitySize && !usesScrollingLandscapeLayout && !controlsAreHidden
+                ? paneControlsHeight : 0,
+            topInset: isPhoneLandscape || wideLayoutIsActive ? 0 : upNextLyricsInset)
+    }
+
+    /// `overlayHeight`: how much of the lyrics' lower part is covered or out of sight.
+    private func lyricsContent(overlayHeight: CGFloat, topInset: CGFloat) -> some View {
+        NowPlayingLyricsContent(
             lyrics: lyrics, isLoading: lyricsAreLoading, color: foreground,
             // A line tapped under a timing nudge plays where it shows.
             onSeek: { player.seek(to: max(0, $0 - player.lyricsClock.offset)) },
@@ -1175,7 +1500,7 @@ struct NowPlayingView: View {
             writtenBy: writtenBy,
             onBrowsingChange: { browsing in
                 lyricsAreBrowsing = browsing
-                if isPhoneLandscape, browsing { hideControls() }
+                if isPhoneLandscape, !usesStage, browsing { hideControls() }
                 restartIdleTimer()
             },
             onScroll: { handleLyricsControlsEvent(.scroll($0)) },
@@ -1190,7 +1515,7 @@ struct NowPlayingView: View {
             // The timing bar sits on top of the controls, so the current line stays above both.
             controlsOverlayHeight: overlayHeight + (showsTimingPill ? timingBarHeight + 8 : 0),
             reveal: lyricsReveal,
-            topInset: isPhoneLandscape || wideLayoutIsActive ? 0 : upNextLyricsInset,
+            topInset: topInset,
             actionsKey: isPhoneLandscape ? 1 : 0
         )
         .equatable()
@@ -1214,6 +1539,8 @@ struct NowPlayingView: View {
 
     private func showTimingPill() {
         if mode != .lyrics { selectMode(.lyrics) }
+        // The timing bar lies over the lyrics, which have the room for it when they fill the page.
+        if usesStage { paneIsFull = true }
         // Open first, so showing the controls doesn't start their auto-hide.
         showsTimingPill = true
         showControls()
@@ -1340,10 +1667,17 @@ struct NowPlayingView: View {
         .animation(reduceMotion ? NowPlayingTransition.fade : NowPlayingTransition.panel, value: landscapeCoverIsHidden)
     }
 
-    private func header(
-        _ track: PlayableTrack, compact: Bool, tablet: Bool = false, includesArtwork: Bool = true
-    ) -> some View {
-        let track = queueIsOnScreen ? queueHeaderTrack ?? track : track
+    /// What a song's ••• menu and star need, the same in every layout.
+    private struct SongMenu {
+        let song: LibraryTrack
+        let favoriteTitle: String
+        let favoriteLabel: String
+        let favoriteIsUpdating: Bool
+        let isUnavailable: Bool
+        let keep: ItemFacts.Keep?
+    }
+
+    private func songMenu(for track: PlayableTrack) -> SongMenu {
         let song: LibraryTrack = {
             var song = detail?.song ?? LibraryTrack(track: track)
             song.track = track
@@ -1369,6 +1703,28 @@ struct NowPlayingView: View {
         let isUnavailable =
             downloads.accountId == accounts.currentAccountId && downloads.isOffline && !downloads.isDownloaded(track.id)
             && !(cachedSongs.accountId == accounts.currentAccountId && cachedSongs.contains(track.id))
+        return SongMenu(
+            song: song, favoriteTitle: favoriteTitle, favoriteLabel: favoriteLabel,
+            favoriteIsUpdating: favoriteIsUpdating, isUnavailable: isUnavailable, keep: keep)
+    }
+
+    private func songMenuItems(_ menu: SongMenu) -> some View {
+        SongMenuItems(
+            song: menu.song, favoriteTitle: menu.favoriteTitle, favoriteLabel: menu.favoriteLabel,
+            canToggleFavorite: !menu.favoriteIsUpdating, isUnavailable: menu.isUnavailable,
+            toggleFavorite: toggleFavorite,
+            present: { songMenuPresentation = NowPlayingSongMenuPresentation(destination: $0, song: menu.song) }
+        )
+    }
+
+    private func header(
+        _ track: PlayableTrack, compact: Bool, tablet: Bool = false, includesArtwork: Bool = true
+    ) -> some View {
+        let track = queueIsOnScreen ? queueHeaderTrack ?? track : track
+        let menu = songMenu(for: track)
+        let favoriteLabel = menu.favoriteLabel
+        let favoriteIsUpdating = menu.favoriteIsUpdating
+        let keep = menu.keep
         return Group {
             // One header for lyrics and Up next on a phone in portrait, so switching between them moves nothing:
             // two header views cross-fading drew the title and cover twice, a point or two apart.
@@ -1383,12 +1739,7 @@ struct NowPlayingView: View {
                     onArtist: artistAction(for: track), onAlbum: albumAction(for: track), onSource: sourceAction(),
                     artistLinks: artistLinks(for: track), sourceTitle: player.queue.context?.title
                 ) {
-                    SongMenuItems(
-                        song: song, favoriteTitle: favoriteTitle, favoriteLabel: favoriteLabel,
-                        canToggleFavorite: !favoriteIsUpdating, isUnavailable: isUnavailable,
-                        toggleFavorite: toggleFavorite,
-                        present: { songMenuPresentation = NowPlayingSongMenuPresentation(destination: $0, song: song) }
-                    )
+                    songMenuItems(menu)
                 }
             } else {
                 NowPlayingTrackHeader(
@@ -1412,12 +1763,7 @@ struct NowPlayingView: View {
                     artistLinks: artistLinks(for: track),
                     sourceTitle: player.queue.context?.title
                 ) {
-                    SongMenuItems(
-                        song: song, favoriteTitle: favoriteTitle, favoriteLabel: favoriteLabel,
-                        canToggleFavorite: !favoriteIsUpdating, isUnavailable: isUnavailable,
-                        toggleFavorite: toggleFavorite,
-                        present: { songMenuPresentation = NowPlayingSongMenuPresentation(destination: $0, song: song) }
-                    )
+                    songMenuItems(menu)
                 }
             }
         }
@@ -1561,6 +1907,10 @@ struct NowPlayingView: View {
             by: .milliseconds(source == .details ? 600 : sourcePane == .queue ? 120 : 220)
         )
         modeTask?.cancel()
+        if usesStage {
+            selectStage(destination, from: source)
+            return
+        }
         if usesRetainedCoverLayout, !wideLayoutIsActive, !source.isCompact || !destination.isCompact {
             selectPortraitCoverMode(destination)
             return
@@ -1913,7 +2263,7 @@ struct NowPlayingView: View {
     /// the wide iPad layout, landscape and opening on another view build them as before.
     private func revealLyricsAfterOpening() {
         guard lyricsWaitForOpening else { return }
-        guard presentedPane == .lyrics, !wideLayoutIsActive, !isPhoneLandscape else {
+        guard presentedPane == .lyrics, !wideLayoutIsActive, !isPhoneLandscape || usesStage else {
             lyricsWaitForOpening = false
             settleMode()
             return
@@ -1931,7 +2281,7 @@ struct NowPlayingView: View {
             // The layout can turn wide (an iPad's first layout pass) or landscape while the lyrics wait. Its own
             // settling ran while they were still waiting and left them hidden, and this skipped those layouts, so
             // the iPad's lyrics side stayed empty, and the Lyrics button, already on, couldn't bring it back.
-            guard !wideLayoutIsActive, !isPhoneLandscape else {
+            guard !wideLayoutIsActive, !isPhoneLandscape || usesStage else {
                 settleMode()
                 return
             }
@@ -1967,6 +2317,8 @@ struct NowPlayingView: View {
 
     private func settlePhoneRotation() {
         guard !isPadDevice else { return }
+        // The stage carries its pieces over to the other layout itself.
+        guard !usesStage else { return }
         paneRiseID = nil
         paneCoverTransition = nil
         modeTask?.cancel()
@@ -2454,7 +2806,7 @@ struct NowPlayingView: View {
         case "now-playing-artwork":
             return !showsLyrics && !showsQueue && !showsNotes && debugArtworkIsReady
         case "now-playing-notes":
-            return mode == .details && (wideLayoutIsActive ? notesPane.isMounted : showsNotes)
+            return (usesStage || mode == .details) && (wideLayoutIsActive ? notesPane.isMounted : showsNotes)
                 && activeRequest?.trackID == track.id && !detailIsLoading
         case "now-playing-queue":
             return showsQueue

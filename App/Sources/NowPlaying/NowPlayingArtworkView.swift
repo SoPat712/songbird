@@ -159,13 +159,15 @@ private struct NowPlayingArtworkCover: View {
     }
 }
 
-private struct NowPlayingSongArtwork: View {
+struct NowPlayingSongArtwork: View {
     let track: PlayableTrack
     let side: CGFloat
     let cornerRadius: CGFloat
     var isEnabled = true
     /// Whether a sideways swipe slides this cover off the neighbouring song's.
     var followsSwipe = false
+    /// Darkens the lower part for the buttons on top. It belongs to each picture, so it turns and slides with it.
+    var scrim: NowPlayingCoverScrim? = nil
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(PlayerController.self) private var player: PlayerController?
     @Environment(NowPlayingSongSwipe.self) private var swipe: NowPlayingSongSwipe?
@@ -189,6 +191,7 @@ private struct NowPlayingSongArtwork: View {
                 ForEach([-1, 1], id: \.self) { step in
                     if let under = NowPlayingSongSwipe.neighbour(step: step, in: queue) {
                         ArtworkImage(url: under.artworkURL, item: under.coverItem, cornerRadius: cornerRadius)
+                            .overlay { scrim?.gradient(cornerRadius: cornerRadius) }
                             .overlay {
                                 RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
                                     .fill(.black.opacity(NowPlayingSwipeCover.underShade(progress)))
@@ -203,11 +206,13 @@ private struct NowPlayingSongArtwork: View {
                     url: (frontTrack ?? track).artworkURL, item: (frontTrack ?? track).coverItem,
                     cornerRadius: cornerRadius
                 )
+                .overlay { scrim?.gradient(cornerRadius: cornerRadius) }
                 .modifier(SongArtworkFace(angle: angle, front: true, crossfade: reduceMotion, probe: probe))
                 ArtworkImage(
                     url: (backTrack ?? track).artworkURL, item: (backTrack ?? track).coverItem,
                     cornerRadius: cornerRadius
                 )
+                .overlay { scrim?.gradient(cornerRadius: cornerRadius) }
                 .modifier(SongArtworkFace(angle: angle, front: false, crossfade: reduceMotion))
             }
             .opacity(NowPlayingSwipeCover.topOpacity(progress))
@@ -318,6 +323,23 @@ private struct NowPlayingSongArtwork: View {
     }
 }
 
+struct NowPlayingCoverScrim: Equatable {
+    let color: Color
+    let opacity: Double
+
+    func gradient(cornerRadius: CGFloat) -> some View {
+        LinearGradient(
+            stops: [
+                .init(color: color.opacity(0), location: 0.36), .init(color: color.opacity(0.55), location: 0.62),
+                .init(color: color.opacity(0.88), location: 0.86), .init(color: color.opacity(0.9), location: 1),
+            ], startPoint: .top, endPoint: .bottom
+        )
+        .clipShape(.rect(cornerRadius: cornerRadius, style: .continuous))
+        .opacity(opacity)
+        .allowsHitTesting(false)
+    }
+}
+
 extension SongArtworkFace {
     /// The half turn a cover makes for each song change.
     static let turn = Spring(duration: 0.55, bounce: 0.1)
@@ -357,7 +379,7 @@ struct SongArtworkFace: AnimatableModifier, Sendable {
     }
 }
 
-private struct LinerNotesContent: View {
+struct LinerNotesContent: View {
     @Environment(ItemFactsStore.self) private var factsStore: ItemFactsStore?
     let track: PlayableTrack
     let detail: SongDetail?
