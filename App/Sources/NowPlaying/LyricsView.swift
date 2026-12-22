@@ -299,6 +299,8 @@ struct LyricsView: View {
     @State private var restoredScrollOffset: CGFloat?
     @State private var presentedPlaybackID: UUID?
     @State private var overlayWasLandscape = false
+    /// The most of the lyrics that was covered at their lower end since they appeared.
+    @State private var plainCoveredHeight: CGFloat = 0
 
     private var isTabletLayout: Bool { usesTabletLayout && !dynamicTypeSize.isAccessibilitySize }
     private var isPhoneLandscape: Bool { verticalSizeClass == .compact && !isPadDevice }
@@ -475,9 +477,13 @@ struct LyricsView: View {
                     .padding(
                         .top, lyrics.timing == .plain || startsLyricsAtTop ? 12 + topInset : readingHeight * 0.33
                     )
-                    // Unsynced lyrics scroll their last line up clear of the buttons' column above the controls.
+                    // Unsynced lyrics scroll their last line up clear of the controls, or of what a smaller pane
+                    // hides, and of the buttons' column above them.
                     .padding(
-                        .bottom, lyrics.timing == .plain ? Self.plainButtonsRoom + 24 : geometry.size.height * 0.65
+                        .bottom,
+                        lyrics.timing == .plain
+                            ? max(plainCoveredHeight, controlsOverlayHeight) + Self.plainButtonsRoom + 24
+                            : geometry.size.height * 0.65
                     )
                     .background {
                         Color.clear
@@ -687,6 +693,10 @@ struct LyricsView: View {
                         guard isVisible, !isBrowsing else { return }
                         scroll(to: selectionPosition, using: proxy, animated: false)
                     }
+                }
+                .onChange(of: controlsOverlayHeight, initial: true) { _, height in
+                    // Only ever grows: controls that hide while the end is on screen would pull it down.
+                    if lyrics.timing == .plain { plainCoveredHeight = max(plainCoveredHeight, height) }
                 }
                 .onChange(of: controlsOverlayHeight) {
                     // A rotation changes the panel too; the system animates that, so don't add a second scroll.
