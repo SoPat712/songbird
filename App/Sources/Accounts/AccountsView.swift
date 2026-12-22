@@ -1,5 +1,6 @@
 import DesignSystem
 import Observation
+import Player
 import ServerKit
 import SongbirdModels
 import SwiftUI
@@ -11,6 +12,7 @@ struct AccountsView: View {
     let close: @MainActor () -> Void
     @Environment(AccountManager.self) private var accounts
     @Environment(SignOutPresentation.self) private var signOut
+    private let downloads = DownloadManager.shared
     @State private var addingAccount = false
     @State private var addingAddress = false
     @State private var addressToRemove: URL?
@@ -70,7 +72,7 @@ struct AccountsView: View {
                         SettingsDestructiveRow(
                             title: String(localized: "Sign Out of \(current.userName)"),
                             question: String(localized: "Sign out?"),
-                            message: String(localized: "Songbird forgets this account on this device.")
+                            message: signOutMessage(for: current)
                         ) {
                             Task { await accounts.signOut(current.id) }
                         }
@@ -150,6 +152,14 @@ struct AccountsView: View {
         #if DEBUG
         .task { UITestRouteSession.shared.loaded("accounts") }
         #endif
+    }
+
+    /// Signing out deletes what was downloaded with the account, which can be gigabytes.
+    private func signOutMessage(for account: Account) -> String {
+        let bytes = downloads.accountId == account.id ? downloads.storage.accountBytes : 0
+        guard bytes > 0 else { return String(localized: "Songbird forgets this account on this device.") }
+        let size = DownloadsSettingsFormatting.bytes(bytes)
+        return String(localized: "Songbird forgets this account on this device and deletes its downloads (\(size)).")
     }
 
     private func accountButton(_ account: Account) -> some View {
