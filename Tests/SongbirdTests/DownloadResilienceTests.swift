@@ -47,6 +47,63 @@ struct DownloadResilienceTests {
         #expect(await fixture.transport.requests.count == 6)
     }
 
+    /// A long queue on a full phone used to fail song by song; it waits for room instead, and keeps every try.
+    @Test func aFullPhoneHoldsTheQueueUntilThereIsRoom() async throws {
+        let free = FreeSpace(50_000_000)
+        let fixture = try ResilienceDownloadFixture(free: free)
+        defer { fixture.cleanUp() }
+        let snapshots = HeldSnapshots()
+        await fixture.engine.observe { await snapshots.keep($0) }
+        await fixture.enqueue(quality: .original)
+        #expect(await fixture.transport.requests.isEmpty)
+        #expect(await snapshots.latest?.hold == .needsSpace)
+        let waiting = try #require(fixture.database.downloadRecords(accountId: fixture.accountId).first)
+        #expect(waiting.state == "queued")
+        #expect(waiting.attempts == 0)
+
+        free.set(5_000_000_000)
+        await fixture.engine.networkChanged(connected: true, cellular: false)
+        #expect(await fixture.transport.requests.count == 1)
+        #expect(await snapshots.latest?.hold == nil)
+    }
+
+    /// A volume that says nothing about its room holds nothing up.
+    @Test func anUnknownAmountOfRoomDoesNotHoldTheQueue() async throws {
+        let fixture = try ResilienceDownloadFixture(free: FreeSpace(nil))
+        defer { fixture.cleanUp() }
+        await fixture.enqueue(quality: .original)
+        #expect(await fixture.transport.requests.count == 1)
+    }
+
+    @Test func downloadsKeptToWiFiSayWhatTheyWaitFor() async throws {
+        let fixture = try ResilienceDownloadFixture()
+        defer { fixture.cleanUp() }
+        let snapshots = HeldSnapshots()
+        await fixture.engine.observe { await snapshots.keep($0) }
+        await fixture.engine.networkChanged(connected: true, cellular: true)
+        await fixture.enqueue(quality: .original)
+        #expect(await fixture.transport.requests.isEmpty)
+        #expect(await snapshots.latest?.hold == .needsWiFi)
+        // Without any connection it is the server that is out of reach, not Wi-Fi that is missing.
+        await fixture.engine.networkChanged(connected: false, cellular: false)
+        #expect(await snapshots.latest?.hold == nil)
+    }
+
+    @Test func songsGivenUpOnAreTriedAgainTogether() async throws {
+        let fixture = try ResilienceDownloadFixture()
+        defer { fixture.cleanUp() }
+        await fixture.enqueue(quality: .original)
+        let first = try #require(await fixture.transport.requests.first)
+        await fixture.transport.emit(.failed(first.id, resumeData: nil, retryable: false))
+        #expect(try fixture.database.downloadRecords(accountId: fixture.accountId).first?.state == "failed")
+
+        await fixture.engine.retryFailed(accountId: fixture.accountId)
+        #expect(await fixture.transport.requests.count == 2)
+        let again = try #require(fixture.database.downloadRecords(accountId: fixture.accountId).first)
+        #expect(again.state == "downloading")
+        #expect(again.attempts == 1)
+    }
+
     @Test func pausingStartsTheCountAgain() {
         var watch = DownloadStallWatch(quietChecks: 2)
         _ = watch.check([1: 5])
@@ -340,6 +397,19 @@ struct DownloadResilienceTests {
     }
 }
 
+/// How much room the phone has left, as a test sets it; nil is a volume that doesn't say.
+private final class FreeSpace: Sendable {
+    private let bytes: Mutex<Int64?>
+    init(_ bytes: Int64?) { self.bytes = Mutex(bytes) }
+    var value: Int64? { bytes.withLock { $0 } }
+    func set(_ bytes: Int64?) { self.bytes.withLock { $0 = bytes } }
+}
+
+private actor HeldSnapshots {
+    var latest: DownloadSnapshot?
+    func keep(_ snapshot: DownloadSnapshot) { latest = snapshot }
+}
+
 private struct ResilienceDownloadFixture: Sendable {
     let accountId = UUID()
     let database: AppDatabase
@@ -347,7 +417,7 @@ private struct ResilienceDownloadFixture: Sendable {
     let transport: ResilienceDownloadTransport
     let engine: DownloadEngine
 
-    init(progressInterval: Duration = .zero) throws {
+    init(progressInterval: Duration = .zero, free: FreeSpace = FreeSpace(5_000_000_000)) throws {
         let database = try AppDatabase.makeInMemory()
         self.database = database
         let directory = FileManager.default.temporaryDirectory
@@ -357,7 +427,8 @@ private struct ResilienceDownloadFixture: Sendable {
         self.transport = transport
         engine = DownloadEngine(
             directory: directory, database: { database }, transport: transport,
-            retryInterval: 0, progressInterval: progressInterval
+            retryInterval: 0, progressInterval: progressInterval,
+            capacity: { _ in free.value.map { DownloadCapacity(total: 128_000_000_000, free: $0) } }
         )
     }
 

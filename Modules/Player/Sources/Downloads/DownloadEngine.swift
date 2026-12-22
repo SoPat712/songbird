@@ -21,6 +21,7 @@ actor DownloadEngine {
     private let removeFile: @Sendable (URL) throws -> Void
     /// Whether a finished file plays as its whole song, by its container and the song's length.
     private let playsWhole: @Sendable (URL, String?, TimeInterval?) -> Bool
+    private let readCapacity: @Sendable (URL) -> DownloadCapacity?
     let directory: URL
     private var database: AppDatabase?
     private var transport: (any DownloadTransport)?
@@ -63,6 +64,11 @@ actor DownloadEngine {
     static let convertingLimit = 2
     /// A link is asked for again this long before it runs out, so a try never starts on its last seconds.
     static let linkMargin: TimeInterval = 60
+    /// With less than this free, no further song is started: a transfer that fills the device fails, and a long queue
+    /// would fail song by song until nothing was left of it. About what three lossless songs take.
+    static let spaceReserve: Int64 = 200_000_000
+    /// How often a queue that waits for room looks again.
+    static let spaceCheckInterval: TimeInterval = 60
     /// The shortest and longest wait taken from a server's `Retry-After`.
     static let serverWait: ClosedRange<TimeInterval> = 1...300
 
@@ -101,6 +107,8 @@ actor DownloadEngine {
     private let progressInterval: Duration
     private var progressPublishedAt: [Key: ContinuousClock.Instant] = [:]
     private var capacityCheckedAt: ContinuousClock.Instant?
+    /// Songs are queued and the device has no room for them.
+    private var waitsForSpace = false
 
     init(
         directory: URL,
@@ -111,9 +119,11 @@ actor DownloadEngine {
         library: @escaping @Sendable (JellyfinConnection) -> any MusicLibraryClient = { $0.musicLibrary },
         removeFile: @escaping @Sendable (URL) throws -> Void = { try FileManager.default.removeItem(at: $0) },
         resolveSession: URLSession = .api,
-        playsWhole: @escaping @Sendable (URL, String?, TimeInterval?) -> Bool = { _, _, _ in true }
+        playsWhole: @escaping @Sendable (URL, String?, TimeInterval?) -> Bool = { _, _, _ in true },
+        capacity: @escaping @Sendable (URL) -> DownloadCapacity? = DownloadCapacity.read
     ) {
         self.directory = directory
+        readCapacity = capacity
         makeDatabase = database
         makeLibrary = library
         self.removeFile = removeFile
@@ -530,6 +540,28 @@ actor DownloadEngine {
         return DownloadQuality.allCases.max { counts[$0, default: 0] < counts[$1, default: 0] }
     }
 
+    /// Queues every song that was given up on again, with all its tries.
+    func retryFailed(accountId: UUID) async {
+        await start()
+        var changed: [DownloadRecord] = []
+        for var record in records.values where record.accountId == accountId && record.state == "failed" {
+            record.state = "queued"
+            record.retryAt = nil
+            record.attempts = 0
+            changed.append(record)
+        }
+        guard !changed.isEmpty else { return }
+        do {
+            try database?.saveDownloads(changed)
+            for record in changed { records[Key(accountId: accountId, itemId: record.itemId)] = record }
+            errorMessage = nil
+        } catch {
+            errorMessage = String(localized: "These songs couldn't be queued for download.")
+        }
+        await publish()
+        await pump()
+    }
+
     func removeSong(accountId: UUID, itemId: String) async {
         do {
             var changed: [DownloadCollectionRecord] = []
@@ -669,6 +701,11 @@ actor DownloadEngine {
 
     private var isOffline: Bool { settings.offlineMode || !hasConnection || !serverReachable }
     private var canTransfer: Bool { !isOffline && (!cellular || settings.allowsCellular) }
+    private var hold: DownloadHold? {
+        guard !isOffline else { return nil }
+        guard canTransfer else { return .needsWiFi }
+        return waitsForSpace ? .needsSpace : nil
+    }
 
     private func applyNetworkPolicy() async {
         await transport?.setSuspended(!canTransfer)
@@ -678,6 +715,18 @@ actor DownloadEngine {
         guard !pumping, !restoring, changingAccount == nil, canTransfer, let accountId, let connection, let database,
             let transport
         else { return }
+        waitsForSpace =
+            records.values.contains { $0.accountId == accountId && $0.state == "queued" } && !hasSpace()
+        guard !waitsForSpace else {
+            // The songs keep their place and their tries; whatever is running may still finish.
+            retryTask?.cancel()
+            retryTask = Task { [weak self] in
+                do { try await Task.sleep(for: .seconds(Self.spaceCheckInterval)) } catch { return }
+                await self?.pump()
+            }
+            await publish()
+            return
+        }
         pumping = true
         // Set when the server couldn't be asked for a link: the queue then waits for that song's next try instead of
         // asking for every other song's link in turn.
@@ -777,6 +826,22 @@ actor DownloadEngine {
             }
         }
         await publish()
+    }
+
+    /// Whether there is room to start another song. A volume that says nothing is given the benefit of the doubt.
+    private func hasSpace() -> Bool {
+        updateCapacity(within: .seconds(5))
+        return storage.capacityBytes == 0 || storage.freeBytes >= Self.spaceReserve
+    }
+
+    /// Asking the volume is slow, so an answer younger than `age` stands.
+    private func updateCapacity(within age: Duration) {
+        let now = ContinuousClock.now
+        if let checked = capacityCheckedAt, checked.duration(to: now) < age { return }
+        guard let capacity = readCapacity(directory) else { return }
+        capacityCheckedAt = now
+        storage.capacityBytes = capacity.total
+        storage.freeBytes = capacity.free
     }
 
     /// Whether as many songs at a converted quality are transferring as the server converts at once.
@@ -1133,6 +1198,7 @@ actor DownloadEngine {
         snapshot.sequence = snapshotSequence
         snapshot.previousItemsRevision = itemsRevision
         snapshot.isOffline = isOffline
+        snapshot.hold = hold
         snapshot.error = errorMessage
         if presentationIsDirty || presentedAccountId != accountId {
             let current = records.values.filter { $0.accountId == accountId }.sorted { $0.addedAt < $1.addedAt }
@@ -1207,17 +1273,8 @@ actor DownloadEngine {
             storage.totalBytes += receivedBytes
             if progressAccountId == accountId { storage.accountBytes += receivedBytes }
         }
-        // Asking the volume for free space is slow; progress reports reuse a recent answer.
-        let now = ContinuousClock.now
-        if receivedBytes == nil || capacityCheckedAt.map({ $0.duration(to: now) >= .seconds(5) }) ?? true,
-            let values = try? directory.resourceValues(forKeys: [
-                .volumeTotalCapacityKey, .volumeAvailableCapacityForImportantUsageKey,
-            ])
-        {
-            capacityCheckedAt = now
-            storage.capacityBytes = Int64(values.volumeTotalCapacity ?? 0)
-            storage.freeBytes = values.volumeAvailableCapacityForImportantUsage ?? 0
-        }
+        // Progress reports come often and reuse a recent answer.
+        updateCapacity(within: receivedBytes == nil ? .zero : .seconds(5))
         snapshot.storage = storage
         await observer?(snapshot)
     }

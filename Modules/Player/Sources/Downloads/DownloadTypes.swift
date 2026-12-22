@@ -228,6 +228,38 @@ public struct DownloadStorage: Equatable, Sendable {
     public init() {}
 }
 
+/// Why queued songs aren't downloading while the server can be reached.
+public enum DownloadHold: Equatable, Sendable {
+    /// Only cellular or a metered Wi-Fi is there, and downloads are kept to Wi-Fi.
+    case needsWiFi
+    /// The device has next to no room left.
+    case needsSpace
+}
+
+/// The download volume's size and what is free on it.
+struct DownloadCapacity: Equatable, Sendable {
+    var total: Int64
+    var free: Int64
+
+    /// What the volume of `directory` says now, or nil when it says nothing.
+    static func read(_ directory: URL) -> DownloadCapacity? {
+        // A URL keeps the values it was asked for before.
+        var directory = directory
+        directory.removeAllCachedResourceValues()
+        guard
+            let values = try? directory.resourceValues(forKeys: [
+                .volumeTotalCapacityKey, .volumeAvailableCapacityForImportantUsageKey, .volumeAvailableCapacityKey,
+            ])
+        else { return nil }
+        // Some volumes answer 0 for important usage; the plain figure stands in there.
+        let important = values.volumeAvailableCapacityForImportantUsage ?? 0
+        return DownloadCapacity(
+            total: Int64(values.volumeTotalCapacity ?? 0),
+            free: important > 0 ? important : Int64(values.volumeAvailableCapacity ?? 0)
+        )
+    }
+}
+
 struct DownloadSnapshot: Sendable {
     var accountId: UUID?
     var sequence: UInt64 = 0
@@ -244,6 +276,7 @@ struct DownloadSnapshot: Sendable {
     var progress: DownloadProgressUpdate?
     var storage = DownloadStorage()
     var isOffline = false
+    var hold: DownloadHold?
     var error: String?
 }
 

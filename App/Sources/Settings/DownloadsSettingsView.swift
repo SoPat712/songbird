@@ -37,12 +37,14 @@ struct DownloadsSettingsView: View {
             allowsCellular: setting(\.allowsCellular),
             collections: downloads.collections,
             storage: downloads.storage,
+            queue: DownloadsQueueStatus(downloads),
             hasDownloads: !downloads.items.isEmpty || !downloads.collections.isEmpty,
             libraryNote: libraryNote,
             isListingLibrary: libraryDownload == .listing,
             canDownloadLibrary: accounts.currentAccountId != nil && downloads.accountId == accounts.currentAccountId
                 && !downloads.isOffline,
             downloadLibrary: listLibrary,
+            retryFailed: { await downloads.retryFailed() },
             remove: { collection in
                 Task { await downloads.remove(collection) }
             },
@@ -104,7 +106,7 @@ struct DownloadsSettingsView: View {
 
     /// "1 song", "2,227 songs". A string made outside a `Text` doesn't get the automatic plural, and showed its
     /// markup instead.
-    private static func songs(_ count: Int) -> String {
+    fileprivate static func songs(_ count: Int) -> String {
         count == 1 ? String(localized: "1 song") : String(localized: "\(count.formatted()) songs")
     }
 
@@ -209,6 +211,103 @@ struct DownloadsSettingsView: View {
     }
 }
 
+/// What the download queue is doing: how much is left, what it waits for, and what it gave up on.
+private struct DownloadsQueueStatus: Equatable {
+    var left = 0
+    var failed = 0
+    var hold: DownloadHold?
+    var isOffline = false
+
+    init(left: Int = 0, failed: Int = 0, hold: DownloadHold? = nil, isOffline: Bool = false) {
+        self.left = left
+        self.failed = failed
+        self.hold = hold
+        self.isOffline = isOffline
+    }
+
+    @MainActor
+    init(_ downloads: DownloadManager) {
+        for item in downloads.items {
+            switch item.state {
+            case .queued, .downloading: left += 1
+            case .failed: failed += 1
+            case .downloaded: break
+            }
+        }
+        hold = downloads.hold
+        isOffline = downloads.isOffline
+    }
+
+    var isEmpty: Bool { left == 0 && failed == 0 }
+}
+
+/// The queue in a line or two, above the settings: a long download otherwise said nothing about how far it was, why
+/// it stood still, or which songs were given up on.
+private struct DownloadsQueueCard: View {
+    let status: DownloadsQueueStatus
+    let retryFailed: @MainActor () async -> Void
+
+    var body: some View {
+        SettingsCard {
+            if status.left > 0 {
+                HStack(spacing: 12) {
+                    VStack(alignment: .leading, spacing: 0) {
+                        SettingsRowText(text: progress.title)
+                        Text(progress.detail)
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .contentTransition(.numericText(countsDown: true))
+                    }
+                    Spacer(minLength: 0)
+                    Image(systemName: progress.symbol)
+                        .font(.title3)
+                        .foregroundStyle(.secondary)
+                        .accessibilityHidden(true)
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 4)
+                .frame(maxWidth: .infinity, minHeight: 60, alignment: .leading)
+                .accessibilityElement(children: .combine)
+            }
+            if status.left > 0, status.failed > 0 { SettingsDivider() }
+            if status.failed > 0 {
+                HStack(spacing: 12) {
+                    SettingsRowText(
+                        text: String(
+                            localized: "\(DownloadsSettingsView.songs(status.failed)) couldn't be downloaded"))
+                    Spacer(minLength: 0)
+                    TryAgainButton(spokenLabel: String(localized: "Try downloading them again"), retry: retryFailed)
+                        .font(.subheadline.weight(.semibold))
+                        // A row's other taps would otherwise reach the button too.
+                        .buttonStyle(.borderless)
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 6)
+                .frame(maxWidth: .infinity, minHeight: 46, alignment: .leading)
+            }
+        }
+    }
+
+    private var progress: (title: String, detail: String, symbol: String) {
+        let songs = DownloadsSettingsView.songs(status.left)
+        let left = String(localized: "\(songs) left", comment: "How many songs are still to be downloaded.")
+        if status.isOffline { return (String(localized: "Paused while offline"), left, "wifi.slash") }
+        switch status.hold {
+        case .needsWiFi:
+            return (String(localized: "Waiting for Wi-Fi"), left, "wifi")
+        case .needsSpace:
+            return (
+                String(localized: "Not enough space"),
+                String(localized: "\(songs) left. They go on when this \(ThisDevice.name) has room."),
+                "internaldrive"
+            )
+        case nil:
+            return (String(localized: "Downloading"), left, "arrow.down.circle")
+        }
+    }
+}
+
 private struct DownloadsSettingsContent: View {
     @Binding var quality: DownloadQuality
     /// The qualities this account's server can be asked for.
@@ -221,6 +320,7 @@ private struct DownloadsSettingsContent: View {
     @Binding var allowsCellular: Bool
     let collections: [DownloadCollection]
     let storage: DownloadStorage
+    let queue: DownloadsQueueStatus
     let hasDownloads: Bool
     /// What "Download Whole Library" would bring, in a line.
     let libraryNote: String
@@ -228,6 +328,7 @@ private struct DownloadsSettingsContent: View {
     let isListingLibrary: Bool
     let canDownloadLibrary: Bool
     let downloadLibrary: () -> Void
+    let retryFailed: @MainActor () async -> Void
     let remove: (DownloadCollection) -> Void
     let removeAll: () -> Void
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -252,6 +353,13 @@ private struct DownloadsSettingsContent: View {
             .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 18, trailing: 16))
             .listRowSeparator(.hidden)
             .listRowBackground(Color.clear)
+
+            if !queue.isEmpty {
+                DownloadsQueueCard(status: queue, retryFailed: retryFailed)
+                    .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 18, trailing: 16))
+                    .listRowSeparator(.hidden)
+                    .listRowBackground(Color.clear)
+            }
 
             preferences
                 .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 18, trailing: 16))
@@ -323,6 +431,7 @@ private struct DownloadsSettingsContent: View {
         .listStyle(.plain)
         // Removed downloads leave the list, and new ones join it, instead of popping.
         .animation(reduceMotion ? nil : SongbirdMotion.list, value: collections.map(\.id))
+        .animation(reduceMotion ? nil : SongbirdMotion.list, value: queue)
         .listRowSpacing(0)
         .environment(\.defaultMinListRowHeight, 0)
         .scrollContentBackground(.hidden)
@@ -587,7 +696,9 @@ private enum DownloadsSettingsPreview {
         ]
     }
 
-    static var content: some View {
+    static var content: some View { content(queue: DownloadsQueueStatus()) }
+
+    static func content(queue: DownloadsQueueStatus) -> some View {
         DownloadsSettingsContent(
             quality: .constant(.original),
             qualities: DownloadQuality.allCases,
@@ -599,11 +710,13 @@ private enum DownloadsSettingsPreview {
             allowsCellular: .constant(false),
             collections: collections,
             storage: storage,
+            queue: queue,
             hasDownloads: true,
             libraryNote: "1,472 songs · about 3.5 GB at Small · 96 kbps",
             isListingLibrary: false,
             canDownloadLibrary: true,
             downloadLibrary: {},
+            retryFailed: {},
             remove: { _ in },
             removeAll: {}
         )
@@ -612,6 +725,12 @@ private enum DownloadsSettingsPreview {
 
 #Preview("Downloads") {
     NavigationStack { DownloadsSettingsPreview.content }
+}
+
+#Preview("Downloads, no room left") {
+    NavigationStack {
+        DownloadsSettingsPreview.content(queue: DownloadsQueueStatus(left: 212, failed: 3, hold: .needsSpace))
+    }
 }
 
 #Preview("Accessible downloads") {

@@ -36,6 +36,8 @@ public final class DownloadManager {
     /// again: home and remote addresses answer on different networks.
     public private(set) var networkChanges = 0
     @ObservationIgnored private var hasNetworkReport = false
+    /// Why queued songs aren't downloading right now, with the server in reach.
+    public private(set) var hold: DownloadHold?
     /// A short explanation of the most recent download failure.
     public private(set) var lastError: String?
     /// An album or playlist whose songs couldn't be fetched to download them. Its menu has closed by then, so the
@@ -349,6 +351,12 @@ public final class DownloadManager {
             quality: settings.quality)
     }
 
+    /// Tries every song that couldn't be downloaded again.
+    public func retryFailed() async {
+        guard let accountId else { return }
+        await engine.retryFailed(accountId: accountId)
+    }
+
     /// Removes a song's local file and its membership in downloaded collections.
     public func remove(_ track: PlayableTrack) async {
         guard let accountId else { return }
@@ -548,6 +556,7 @@ public final class DownloadManager {
             value.state = progress.state
         }
         if storage != snapshot.storage { storage = snapshot.storage }
+        if hold != snapshot.hold { hold = snapshot.hold }
         lastError = snapshot.error
     }
 
