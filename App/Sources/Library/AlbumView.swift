@@ -52,6 +52,8 @@ struct AlbumView: View {
             isLoading: model.isLoading,
             hasError: model.hasError,
             isOffline: OfflinePages.isOffline(accounts: accounts),
+            hasPlayableSongs: OfflinePages.canPlay(
+                (model.shownDetail ?? prefetched)?.tracks.map(\.track) ?? [], accounts: accounts),
             serviceDidNotAnswer: model.serviceDidNotAnswer,
             isStillWaiting: model.isStillWaiting,
             currentTrackID: player.currentTrack?.id,
@@ -287,6 +289,8 @@ struct AlbumContent: View {
     let hasError: Bool
     /// Offline, an album nothing was kept of shows its songs' places empty and still, not an error to retry.
     var isOffline = false
+    /// False offline when none of its songs is on the phone, so Play has nothing to start.
+    var hasPlayableSongs = true
     /// The failure was the album's streaming service not answering.
     var serviceDidNotAnswer = false
     /// The songs are taking long enough that the page says so.
@@ -341,6 +345,7 @@ struct AlbumContent: View {
                     isFavorite: isFavorite,
                     isSavingFavorite: isSavingFavorite,
                     canShowArtist: canShowArtist,
+                    hasPlayableSongs: hasPlayableSongs,
                     play: play,
                     showArtist: showArtist,
                     toggleFavorite: toggleFavorite,
@@ -430,7 +435,7 @@ struct AlbumContent: View {
                     Button("Play Last", systemImage: "text.line.last.and.arrowtriangle.forward") { addToQueue(false) }
                     Button("Shuffle", systemImage: "shuffle") { play(nil, true) }
                 }
-                .disabled(detail?.tracks.isEmpty ?? true)
+                .disabled((detail?.tracks.isEmpty ?? true) || !hasPlayableSongs)
                 Button("Go to Artist", systemImage: "person", action: showArtist)
                     .disabled(!canShowArtist)
                 AlbumDownloadMenuItems(album: album, detail: detail)
@@ -624,6 +629,7 @@ private struct AlbumHeader: View {
     let isFavorite: Bool?
     let isSavingFavorite: Bool
     let canShowArtist: Bool
+    var hasPlayableSongs = true
     let play: @MainActor (Int?, Bool) -> Void
     let showArtist: @MainActor () -> Void
     let toggleFavorite: @MainActor () -> Void
@@ -796,7 +802,8 @@ private struct AlbumHeader: View {
         return GlassEffectContainer(spacing: 12) {
             layout {
                 PlaylistPlaybackButtons(
-                    title: MediaTitleFormatting.album(summary.title), canPlay: !(detail?.tracks.isEmpty ?? true),
+                    title: MediaTitleFormatting.album(summary.title),
+                    canPlay: !(detail?.tracks.isEmpty ?? true) && hasPlayableSongs,
                     play: play
                 )
 

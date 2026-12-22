@@ -40,6 +40,13 @@ enum OfflinePages {
     ) -> (tracks: [PlayableTrack], start: Int?)? {
         OnPhoneLibrary.shared.index(accountID: accountID).playable(tracks, startingAt: index)
     }
+
+    /// Whether Play has anything to start: always with the server in reach, else only when one of the songs is on
+    /// the phone.
+    static func canPlay(_ tracks: @autoclosure () -> [PlayableTrack], accounts: AccountManager) -> Bool {
+        guard isOffline(accounts: accounts) else { return true }
+        return OnPhoneLibrary.shared.index(accountID: accounts.currentAccountId).holds(anyOf: tracks().map(\.id))
+    }
 }
 
 private struct OnPhoneIndexKey: EnvironmentKey {

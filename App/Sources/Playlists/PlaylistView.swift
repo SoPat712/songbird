@@ -59,6 +59,7 @@ struct PlaylistView: View {
             isLoading: model.isLoading,
             hasError: model.hasError,
             isOffline: OfflinePages.isOffline(accounts: accounts),
+            hasPlayableSongs: OfflinePages.canPlay(model.displayedTracks, accounts: accounts),
             isSaving: model.isSaving,
             isPinned: pins.isPinned(summary.id),
             isEditing: $isEditing,
@@ -385,6 +386,8 @@ private struct PlaylistContent: View {
     let hasError: Bool
     /// Offline, a playlist nothing was kept of shows its rows' places empty and still, not an error to retry.
     var isOffline = false
+    /// False offline when none of its songs is on the phone, so Play has nothing to start.
+    var hasPlayableSongs = true
     let isSaving: Bool
     let isPinned: Bool
     @Binding var isEditing: Bool
@@ -467,7 +470,7 @@ private struct PlaylistContent: View {
                 width: width,
                 topInset: topInset,
                 pullDown: 0,
-                canPlay: isOrderReady && !rows.isEmpty && !isSaving,
+                canPlay: isOrderReady && !rows.isEmpty && !isSaving && hasPlayableSongs,
                 play: play,
                 titleMoved: { _ in },
                 sortDescription: sort.subtitle,
@@ -606,16 +609,16 @@ private struct PlaylistContent: View {
                         .disabled(isSaving || isRefreshing || isPreparingSort)
                 }
                 Button("Play Next", systemImage: "text.line.first.and.arrowtriangle.forward") { addToQueue(true) }
-                    .disabled(!isOrderReady || rows.isEmpty || isSaving)
+                    .disabled(!isOrderReady || rows.isEmpty || isSaving || !hasPlayableSongs)
                 Button("Play Last", systemImage: "text.line.last.and.arrowtriangle.forward") { addToQueue(false) }
-                    .disabled(!isOrderReady || rows.isEmpty || isSaving)
+                    .disabled(!isOrderReady || rows.isEmpty || isSaving || !hasPlayableSongs)
                 if supportsPins {
                     Button(
                         isPinned ? String(localized: "Unpin") : String(localized: "Pin to Top"),
                         systemImage: isPinned ? "pin.slash" : "pin", action: togglePin)
                 }
                 Button("Shuffle", systemImage: "shuffle") { play(nil, true) }
-                    .disabled(!isOrderReady || rows.isEmpty || isSaving)
+                    .disabled(!isOrderReady || rows.isEmpty || isSaving || !hasPlayableSongs)
                 PlaylistHideMenuItem(playlist: summary)
                 PlaylistDownloadMenuItems(
                     playlist: summary, detail: detail.flatMap { $0.entries.count >= $0.summary.songCount ? $0 : nil })
@@ -885,7 +888,9 @@ struct PlaylistPlaybackButtons: View {
         GlassEffectContainer(spacing: 12) {
             layout {
                 Button {
-                    play(0, false)
+                    // From the top, without naming the first song: offline a named song that isn't on the phone
+                    // plays nothing, and Play did nothing for an album whose first song wasn't downloaded.
+                    play(nil, false)
                 } label: {
                     actionLabel(String(localized: "Play"), icon: "play.fill", weight: .bold, isWaiting: isPreparing)
                 }
