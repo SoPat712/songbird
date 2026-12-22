@@ -1297,8 +1297,10 @@ enum StreamResponse {
         switch text.firstMatch(of: /\bcode"?\s*[:=]\s*"?(\d+)/).flatMap({ Int($0.1) }) {
         case 40, 41, 42, 43, 44: return 401
         case 50, 60: return 403
-        case 70: return 404
-        default: return 500
+        // Every other reason is about this song too, the general one (0) for a file missing on the server's disk
+        // included: waiting for it would leave a quarter of a minute of silence before the next song.
+        case .some: return 404
+        case nil: return 500
         }
     }
 

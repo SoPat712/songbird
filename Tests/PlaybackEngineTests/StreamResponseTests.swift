@@ -26,7 +26,7 @@ struct StreamResponseTests {
         (#"<subsonic-response status="failed"><error code="40" message="Wrong"/></subsonic-response>"#, 401),
         (#"{"subsonic-response":{"status":"failed","error":{"message":"No", "code" : 50}}}"#, 403),
         (#"<subsonic-response status="failed"><error code="70" message="Gone"/></subsonic-response>"#, 404),
-        (#"{"subsonic-response":{"status":"failed","error":{"code":0,"message":"Broke"}}}"#, 500),
+        (#"{"subsonic-response":{"status":"failed","error":{"code":0,"message":"Broke"}}}"#, 404),
         ("", 500),
     ])
     func aMessageInPlaceOfASongSaysWhy(message: String, status: Int) {
