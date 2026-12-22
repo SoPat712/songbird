@@ -20,12 +20,12 @@ struct MusicFeatureVisibilityTests {
     @Test func nativeFeaturesDoNotRequireGatewayServices() {
         let visibility = MusicFeatureVisibility(
             music: MusicServerCapabilities(
-                jumpBackIn: true, lyrics: true, similarTracks: true,
+                jumpBackIn: true, albumLists: true, lyrics: true, similarTracks: true,
                 playlistEditing: true, musicFolders: true
             ),
             allstarr: nil
         )
-        #expect(visibility.homeSections == [.jumpBackIn])
+        #expect(visibility.homeSections == [.jumpBackIn, .albums])
         #expect(visibility.showsLyrics)
         #expect(visibility.showsRadio)
         #expect(visibility.showsPlaylistEditing)

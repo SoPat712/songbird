@@ -38,7 +38,9 @@ struct HomeSkeleton: View {
                         feed: HomeFeed(
                             madeForYou: section == nil || section == .mixes ? Self.feed.madeForYou : [],
                             jumpBackIn: section == nil || section == .jumpBackIn ? Self.feed.jumpBackIn : [],
-                            recentlyPlayed: section == nil || section == .recentlyPlayed ? Self.feed.recentlyPlayed : []
+                            recentlyPlayed: section == nil || section == .recentlyPlayed
+                                ? Self.feed.recentlyPlayed : [],
+                            albums: section == .albums ? Self.feed.albums : HomeAlbums()
                         ),
                         now: now,
                         playMix: { _ in },
@@ -68,7 +70,11 @@ struct HomeSkeleton: View {
                     AlbumSummary(id: "loading-album-\(index)", title: "Album title", artist: "Artist name"),
                     playedAt: .distantPast)
             },
-            recentlyPlayed: tracks.map { RecentPlay(song: LibraryTrack(track: $0), playedAt: .distantPast) }
+            recentlyPlayed: tracks.map { RecentPlay(song: LibraryTrack(track: $0), playedAt: .distantPast) },
+            albums: HomeAlbums(
+                recentlyAdded: (0..<4).map { index in
+                    AlbumSummary(id: "loading-added-\(index)", title: "Album title", artist: "Artist name")
+                })
         )
     }()
 }

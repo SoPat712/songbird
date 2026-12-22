@@ -2,6 +2,7 @@
 struct MusicCapabilitySnapshot: Codable, Sendable {
     let recentPlays: Bool
     let jumpBackIn: Bool
+    let albumLists: Bool
     let mixes: Bool
     let lyrics: Bool
     let similarTracks: Bool
@@ -13,6 +14,7 @@ struct MusicCapabilitySnapshot: Codable, Sendable {
     init(_ value: MusicServerCapabilities) {
         recentPlays = value.recentPlays
         jumpBackIn = value.jumpBackIn
+        albumLists = value.albumLists
         mixes = value.mixes
         lyrics = value.lyrics
         similarTracks = value.similarTracks
@@ -22,9 +24,25 @@ struct MusicCapabilitySnapshot: Codable, Sendable {
         musicFolders = value.musicFolders
     }
 
+    init(from decoder: any Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        recentPlays = try values.decode(Bool.self, forKey: .recentPlays)
+        jumpBackIn = try values.decode(Bool.self, forKey: .jumpBackIn)
+        // Missing from a copy saved before the app knew this feature.
+        albumLists = try values.decodeIfPresent(Bool.self, forKey: .albumLists) ?? false
+        mixes = try values.decode(Bool.self, forKey: .mixes)
+        lyrics = try values.decode(Bool.self, forKey: .lyrics)
+        similarTracks = try values.decode(Bool.self, forKey: .similarTracks)
+        similarAlbums = try values.decode(Bool.self, forKey: .similarAlbums)
+        playlistEditing = try values.decode(Bool.self, forKey: .playlistEditing)
+        playlistPins = try values.decode(Bool.self, forKey: .playlistPins)
+        musicFolders = try values.decode(Bool.self, forKey: .musicFolders)
+    }
+
     var capabilities: MusicServerCapabilities {
         MusicServerCapabilities(
-            recentPlays: recentPlays, jumpBackIn: jumpBackIn, mixes: mixes, lyrics: lyrics,
+            recentPlays: recentPlays, jumpBackIn: jumpBackIn, albumLists: albumLists, mixes: mixes,
+            lyrics: lyrics,
             similarTracks: similarTracks, similarAlbums: similarAlbums, playlistEditing: playlistEditing,
             playlistPins: playlistPins, musicFolders: musicFolders
         )

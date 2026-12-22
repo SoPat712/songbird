@@ -127,6 +127,39 @@ extension SubsonicLibrary {
         }
     }
 
+    /// Returns the newest albums and the most played ones. Without either list the other still shows.
+    public func homeAlbums() async throws -> HomeAlbums {
+        try await prepare()
+        guard capabilities.albumLists else { return HomeAlbums() }
+        async let newest = albums(listed: .newest)
+        async let frequent = try? albums(listed: .frequent)
+        let added = try await newest
+        // Servers fill this list with albums nobody has played.
+        let played = (await frequent ?? []).filter { ($0.playCount ?? 0) > 0 }
+        return HomeAlbums(recentlyAdded: added.map(albumSummary), mostPlayed: played.map(albumSummary))
+    }
+
+    /// One of the server's own album lists. Lists of several folders are merged in the order the list has.
+    private func albums(listed type: AlbumListType) async throws -> [AlbumID3] {
+        do {
+            var values: [AlbumID3] = []
+            for folder in connection.folderScopes {
+                values += try await client.getAlbumList2(type: type, size: 12, musicFolderId: folder)
+            }
+            values = Self.unique(values)
+            if connection.folderScopes.count > 1 {
+                values.sort {
+                    type == .frequent
+                        ? ($0.playCount ?? 0) > ($1.playCount ?? 0)
+                        : ($0.created ?? .distantPast) > ($1.created ?? .distantPast)
+                }
+            }
+            return Array(values.prefix(12))
+        } catch  where Self.isUnavailable(error) {
+            return []
+        }
+    }
+
     /// Discovers features before loading supported Home shelves independently.
     public func homeSections(now: Date) async -> HomeSectionResults {
         guard (try? await connection.loadCapabilities()) != nil else {

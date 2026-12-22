@@ -182,12 +182,29 @@ public struct HomeFeed: Hashable, Sendable {
     public var madeForYou: [Mix]
     public var jumpBackIn: [JumpBackInItem]
     public var recentlyPlayed: [RecentPlay]
+    public var albums: HomeAlbums
 
-    public init(madeForYou: [Mix], jumpBackIn: [JumpBackInItem], recentlyPlayed: [RecentPlay]) {
+    public init(
+        madeForYou: [Mix], jumpBackIn: [JumpBackInItem], recentlyPlayed: [RecentPlay], albums: HomeAlbums = HomeAlbums()
+    ) {
         self.madeForYou = madeForYou
         self.jumpBackIn = jumpBackIn
         self.recentlyPlayed = recentlyPlayed
+        self.albums = albums
     }
+}
+
+/// The album lists a server keeps by itself, for Home on a server that has little else to show there.
+public struct HomeAlbums: Hashable, Sendable {
+    public var recentlyAdded: [AlbumSummary]
+    public var mostPlayed: [AlbumSummary]
+
+    public init(recentlyAdded: [AlbumSummary] = [], mostPlayed: [AlbumSummary] = []) {
+        self.recentlyAdded = recentlyAdded
+        self.mostPlayed = mostPlayed
+    }
+
+    public var isEmpty: Bool { recentlyAdded.isEmpty && mostPlayed.isEmpty }
 }
 
 /// One row of the merged search list.

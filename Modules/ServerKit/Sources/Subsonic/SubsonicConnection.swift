@@ -202,6 +202,7 @@ public struct SubsonicConnection: Sendable {
     private static func musicCapabilities(_ native: SubsonicAPI.ServerCapabilities?) -> MusicServerCapabilities {
         MusicServerCapabilities(
             jumpBackIn: native.map { apiVersion($0.apiVersion, atLeast: 1, 8) } ?? false,
+            albumLists: native.map { apiVersion($0.apiVersion, atLeast: 1, 8) } ?? false,
             lyrics: mayHaveSongLyrics(native),
             similarTracks: native.map { apiVersion($0.apiVersion, atLeast: 1, 11) } ?? false,
             playlistEditing: true, musicFolders: true

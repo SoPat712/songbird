@@ -54,7 +54,8 @@ struct HomeSections: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: usesGrid ? 22 : 24) {
-            ForEach([HomeLoadingSection.mixes, .recentlyPlayed, .releases, .jumpBackIn], id: \.self) { section in
+            ForEach([HomeLoadingSection.mixes, .recentlyPlayed, .releases, .jumpBackIn, .albums], id: \.self) {
+                section in
                 sectionContent(section)
                     .id(section)
             }
@@ -138,6 +139,12 @@ struct HomeSections: View {
             }
         case .jumpBackIn:
             if !feed.jumpBackIn.isEmpty { jumpBackIn.transition(.opacity) }
+        case .albums:
+            VStack(alignment: .leading, spacing: usesGrid ? 22 : 24) {
+                albumRow(String(localized: "Recently added"), albums: feed.albums.recentlyAdded, slot: 0)
+                albumRow(String(localized: "Most played"), albums: feed.albums.mostPlayed, slot: 4)
+            }
+            .transition(.opacity)
         }
     }
 
@@ -147,6 +154,7 @@ struct HomeSections: View {
         case .recentlyPlayed: !feed.recentlyPlayed.isEmpty
         case .releases: !releases.isEmpty
         case .jumpBackIn: !feed.jumpBackIn.isEmpty
+        case .albums: !feed.albums.isEmpty
         }
     }
 
@@ -157,6 +165,7 @@ struct HomeSections: View {
         case .recentlyPlayed: 2
         case .releases: 7
         case .jumpBackIn: 8
+        case .albums: 15
         }
     }
 
@@ -349,6 +358,34 @@ struct HomeSections: View {
             }
         }
         .padding(.horizontal, SongbirdSpacing.page)
+    }
+
+    @ViewBuilder
+    private func albumRow(_ title: String, albums: [AlbumSummary], slot: Int) -> some View {
+        if !albums.isEmpty {
+            VStack(alignment: .leading, spacing: 12) {
+                sectionTitle(title)
+                    .padding(.horizontal, SongbirdSpacing.page)
+                    .revealSlot(Self.firstSlot(.albums) + slot)
+                ScrollView(.horizontal) {
+                    LazyHStack(alignment: .top, spacing: 12) {
+                        ForEach(Array(albums.enumerated()), id: \.element.id) { index, album in
+                            HomeAlbumTile(album: album)
+                                .offlineDimmed(
+                                    onPhone.map { !$0.holds(album: album) } ?? false, opening: AnyHashable(album)
+                                )
+                                .revealSlot(Self.firstSlot(.albums) + slot + 1 + index)
+                        }
+                    }
+                    .padding(.horizontal, SongbirdSpacing.page)
+                }
+                .fixedSize(horizontal: false, vertical: true)
+                .scrollIndicators(.hidden)
+                .scrollClipDisabled()
+                // Bound taps while letting artwork shadows draw outside the scroll view.
+                .contentShape(.rect)
+            }
+        }
     }
 
     private var recentlyPlayed: some View {

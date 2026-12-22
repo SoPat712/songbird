@@ -332,6 +332,18 @@ struct NativeMusicAccountTests {
         #expect(removed == nil)
     }
 
+    @Test func featuresSavedBeforeAnUpdateStillLoadAndMissOnlyTheNewOne() throws {
+        let saved = try JSONEncoder().encode(
+            MusicCapabilitySnapshot(MusicServerCapabilities(jumpBackIn: true, albumLists: true, lyrics: true)))
+        var older = try #require(JSONSerialization.jsonObject(with: saved) as? [String: Any])
+        older["albumLists"] = nil
+
+        let loaded = try JSONDecoder().decode(
+            MusicCapabilitySnapshot.self, from: JSONSerialization.data(withJSONObject: older))
+
+        #expect(loaded.capabilities == MusicServerCapabilities(jumpBackIn: true, lyrics: true))
+    }
+
     @Test func accountWriteFailureRestoresThePreviousNativeSecretAndReadScope() async throws {
         let requests = NativeAccountRequests()
         let server = nativeAccountServer(requests: requests)

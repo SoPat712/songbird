@@ -2,6 +2,26 @@ import DesignSystem
 import SongbirdModels
 import SwiftUI
 
+/// An album in one of Home's album rows: its cover, title and artist.
+struct HomeAlbumTile: View {
+    let album: AlbumSummary
+
+    var body: some View {
+        let title = MediaTitleFormatting.album(album.title)
+        let artist = MediaTitleFormatting.artist(album.artist)
+        NavigationLink(value: AnyHashable(album)) {
+            AlbumShelfTile(title: title, caption: artist) {
+                ArtworkImage(
+                    url: album.artworkURL, item: album.id, cornerRadius: SongbirdRadius.cover, placeholder: .album)
+            }
+        }
+        .buttonStyle(.plain)
+        .albumContextMenu(album)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel([title, artist].filter { !$0.isEmpty }.joined(separator: ", "))
+    }
+}
+
 struct HomeJumpBackInTile: View {
     let item: JumpBackInItem
     let now: Date

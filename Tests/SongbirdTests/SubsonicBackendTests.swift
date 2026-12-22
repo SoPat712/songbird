@@ -420,6 +420,21 @@ struct SubsonicBackendTests {
         #expect(request.query["size"] == ["12"])
     }
 
+    /// The server's own lists. Its most played one can hold albums nobody has played, which don't belong there.
+    @Test func homeAlbumsAreTheNewestAndTheOnesReallyPlayed() async throws {
+        let albums =
+            #"{"subsonic-response":{"status":"ok","version":"1.16.1","albumList2":{"album":[{"id":"one","name":"One","songCount":9,"duration":1,"playCount":12},{"id":"two","name":"Two","songCount":9,"duration":1,"playCount":0},{"id":"three","name":"Three","songCount":9,"duration":1}]}}}"#
+        let transport = SubsonicFixtureTransport(responses: ["getAlbumList2": albums])
+        let library = SubsonicLibrary(connection: connection(transport: transport))
+
+        let lists = try await library.homeAlbums()
+
+        #expect(lists.recentlyAdded.map(\.id) == ["one", "two", "three"])
+        #expect(lists.mostPlayed.map(\.id) == ["one"])
+        let requests = await transport.requests.filter { $0.endpoint == "getAlbumList2" }
+        #expect(Set(requests.compactMap { $0.query["type"]?.first }) == ["newest", "frequent"])
+    }
+
     @Test func repeatedPlaylistSongsHaveDistinctEntriesAndMoveByPosition() async throws {
         let transport = SubsonicFixtureTransport()
         let library = SubsonicLibrary(connection: connection(transport: transport))
@@ -898,6 +913,7 @@ struct SubsonicBackendTests {
         #expect(capabilities.lyrics)
         #expect(capabilities.similarTracks)
         #expect(capabilities.jumpBackIn)
+        #expect(capabilities.albumLists)
         #expect(capabilities.playlistEditing)
         #expect(capabilities.musicFolders)
         #expect(!capabilities.recentPlays)
@@ -925,6 +941,7 @@ struct SubsonicBackendTests {
         #expect(!capabilities.lyrics)
         #expect(!capabilities.similarTracks)
         #expect(!capabilities.jumpBackIn)
+        #expect(!capabilities.albumLists)
         let server = try #require(connection.serverCapabilities)
         #expect(!server.isOpenSubsonic)
         #expect(server.extensions.isEmpty)

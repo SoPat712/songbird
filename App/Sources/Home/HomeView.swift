@@ -239,7 +239,8 @@ struct HomeContent: View {
         let visibleFeed = HomeFeed(
             madeForYou: visibleSections?.contains(.mixes) == false ? [] : feed?.madeForYou ?? [],
             jumpBackIn: visibleSections?.contains(.jumpBackIn) == false ? [] : feed?.jumpBackIn ?? [],
-            recentlyPlayed: visibleSections?.contains(.recentlyPlayed) == false ? [] : feed?.recentlyPlayed ?? []
+            recentlyPlayed: visibleSections?.contains(.recentlyPlayed) == false ? [] : feed?.recentlyPlayed ?? [],
+            albums: visibleSections?.contains(.albums) == false ? HomeAlbums() : feed?.albums ?? HomeAlbums()
         )
         let visibleReleases = visibleSections?.contains(.releases) == false ? [] : releases
         let visibleLoadingSections = visibleSections.map { loadingSections.intersection($0) } ?? loadingSections
@@ -258,6 +259,7 @@ struct HomeContent: View {
         let hasContent =
             !(visibleStoredMixes?.isEmpty ?? visibleFeed.madeForYou.isEmpty)
             || !visibleFeed.jumpBackIn.isEmpty || !visibleFeed.recentlyPlayed.isEmpty || !visibleReleases.isEmpty
+            || !visibleFeed.albums.isEmpty
         GeometryReader { geometry in
             ScrollView {
                 VStack(alignment: .leading, spacing: usesTabletLayout ? 22 : 24) {

@@ -25,6 +25,7 @@ struct MusicFeatureVisibility: Equatable {
         if music.mixes { sections.insert(.mixes) }
         if music.jumpBackIn { sections.insert(.jumpBackIn) }
         if music.recentPlays { sections.insert(.recentlyPlayed) }
+        if music.albumLists { sections.insert(.albums) }
         if allstarr?.supports(.releases) == true { sections.insert(.releases) }
         return sections
     }
@@ -108,7 +109,7 @@ struct HomeStoredMix: Identifiable, Hashable, Sendable {
 }
 
 enum HomeLoadingSection: Hashable, Sendable {
-    case mixes, jumpBackIn, recentlyPlayed, releases
+    case mixes, jumpBackIn, recentlyPlayed, releases, albums
 }
 
 private enum HomeSectionUpdate: Sendable {
@@ -118,6 +119,7 @@ private enum HomeSectionUpdate: Sendable {
     case history(HomeSectionResults)
     case storedMixes([HomeStoredMix]?)
     case releases(HomeReleasesSnapshot?)
+    case albums(HomeAlbums?)
 }
 
 @MainActor
@@ -360,7 +362,8 @@ final class HomeModel {
             updateFeed(
                 mixes: source.visibleSections.contains(.mixes) ? nil : [],
                 jump: source.visibleSections.contains(.jumpBackIn) ? nil : [],
-                recent: source.visibleSections.contains(.recentlyPlayed) ? nil : []
+                recent: source.visibleSections.contains(.recentlyPlayed) ? nil : [],
+                albums: source.visibleSections.contains(.albums) ? nil : HomeAlbums()
             )
             if !source.visibleSections.contains(.mixes) { storedMixes = nil }
             loadedSections.formIntersection(source.visibleSections)
@@ -427,6 +430,9 @@ final class HomeModel {
                         group.addTask { .recentlyPlayed(try? await library.homeRecentPlays()) }
                     }
                 }
+                if source?.musicCapabilities.albumLists == true {
+                    group.addTask { .albums(try? await library.homeAlbums()) }
+                }
                 if source?.supportsReleases == true {
                     group.addTask {
                         let inbox = await Self.loadReleases(service: service, enabled: true)
@@ -475,6 +481,15 @@ final class HomeModel {
             updateFeed(recent: recent)
             loadedSections.insert(.recentlyPlayed)
         }
+        if source.musicCapabilities.albumLists, !loadedSections.contains(.albums) {
+            async let added = ScreenResponseCache.load(
+                [AlbumSummary].self, accountID: accountID, key: "home.albums.added")
+            async let played = ScreenResponseCache.load(
+                [AlbumSummary].self, accountID: accountID, key: "home.albums.played")
+            let albums = await (added, played)
+            guard self.source == source, !Task.isCancelled else { return }
+            showAlbums(added: albums.0, played: albums.1)
+        }
         if source.supportsReleases, !loadedSections.contains(.releases), let accountID,
             let inbox = await ResponseCache.shared.load(
                 HomeReleasesSnapshot.self, accountID: accountID, key: "home.releases"),
@@ -485,6 +500,13 @@ final class HomeModel {
             loadedSections.insert(.releases)
         }
         loadingSections.subtract(loadedSections)
+    }
+
+    /// Shows the album lists from their saved copies, when there are any.
+    private func showAlbums(added: [AlbumSummary]?, played: [AlbumSummary]?) {
+        guard added != nil || played != nil, !loadedSections.contains(.albums) else { return }
+        updateFeed(albums: HomeAlbums(recentlyAdded: added ?? [], mostPlayed: played ?? []))
+        loadedSections.insert(.albums)
     }
 
     /// Draws Home from what its last successful loads saved and asks the server nothing: how Home is shown in
@@ -549,6 +571,15 @@ final class HomeModel {
         if source.musicCapabilities.recentPlays, !loadedSections.contains(.recentlyPlayed), let recent = saved.2.value {
             updateFeed(recent: recent)
             loadedSections.insert(.recentlyPlayed)
+        }
+        if source.musicCapabilities.albumLists, !loadedSections.contains(.albums) {
+            let addedKey = SavedPages.key("home.albums.added", libraries: libraries)
+            let playedKey = SavedPages.key("home.albums.played", libraries: libraries)
+            async let added = SavedPages.page([AlbumSummary].self, accountID: accountID, key: addedKey, store: store)
+            async let played = SavedPages.page([AlbumSummary].self, accountID: accountID, key: playedKey, store: store)
+            let albums = await (added.value, played.value)
+            guard self.source == source, !Task.isCancelled else { return }
+            showAlbums(added: albums.0, played: albums.1)
         }
         if source.supportsReleases, !loadedSections.contains(.releases), let inbox = saved.4.value {
             releases = [AllstarrRelease](snapshot: inbox.releases)
@@ -637,11 +668,14 @@ final class HomeModel {
         return (plays, noted)
     }
 
-    private func updateFeed(mixes: [Mix]? = nil, jump: [JumpBackInItem]? = nil, recent: [RecentPlay]? = nil) {
+    private func updateFeed(
+        mixes: [Mix]? = nil, jump: [JumpBackInItem]? = nil, recent: [RecentPlay]? = nil, albums: HomeAlbums? = nil
+    ) {
         let next = HomeFeed(
             madeForYou: mixes ?? feed?.madeForYou ?? [],
             jumpBackIn: jump ?? feed?.jumpBackIn ?? [],
-            recentlyPlayed: recent ?? feed?.recentlyPlayed ?? []
+            recentlyPlayed: recent ?? feed?.recentlyPlayed ?? [],
+            albums: albums ?? feed?.albums ?? HomeAlbums()
         )
         if next != feed { feed = next }
     }
@@ -697,6 +731,23 @@ final class HomeModel {
             }
             await ScreenResponseCache.save(recent, accountID: accountID, key: "home.recent")
             await keep(recent, as: "home.recent", accountID: accountID, libraries: libraries)
+        case .albums(let albums):
+            loadingSections.remove(.albums)
+            guard let albums else {
+                markFailed(String(localized: "Albums", comment: "Home section that could not be loaded."))
+                return
+            }
+            updateFeed(albums: albums)
+            loadedSections.insert(.albums)
+            failedSections.removeAll {
+                $0 == String(localized: "Albums", comment: "Home section that could not be loaded.")
+            }
+            for (list, page) in [
+                (albums.recentlyAdded, "home.albums.added"), (albums.mostPlayed, "home.albums.played"),
+            ] {
+                await ScreenResponseCache.save(list, accountID: accountID, key: page)
+                await keep(list, as: page, accountID: accountID, libraries: libraries)
+            }
         case .storedMixes(let mixes):
             loadingSections.remove(.mixes)
             guard let mixes else {

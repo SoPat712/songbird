@@ -16,6 +16,8 @@ public protocol MusicLibraryHome: Sendable {
     func homeJumpBackIn() async throws -> [JumpBackInItem]
     /// Loads recent songs, when supported.
     func homeRecentPlays() async throws -> [RecentPlay]
+    /// Loads the server's own album lists, when supported.
+    func homeAlbums() async throws -> HomeAlbums
     /// Loads the listening shelves used in widget snapshots.
     func widgetRecentSections() async throws -> (jumpBackIn: [JumpBackInItem], recentlyPlayed: [RecentPlay])
 }
@@ -60,6 +62,9 @@ extension MusicLibraryHome {
 
     /// An unsupported recent-songs shelf has no items.
     public func homeRecentPlays() async throws -> [RecentPlay] { [] }
+
+    /// Unsupported album lists have no items.
+    public func homeAlbums() async throws -> HomeAlbums { HomeAlbums() }
 
     /// Loads supported widget shelves without requiring every server to offer both.
     public func widgetRecentSections() async throws -> (jumpBackIn: [JumpBackInItem], recentlyPlayed: [RecentPlay]) {

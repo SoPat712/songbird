@@ -4,6 +4,8 @@ public struct MusicServerCapabilities: Hashable, Sendable {
     public var recentPlays: Bool
     /// The server can supply recently played albums, playlists and artists.
     public var jumpBackIn: Bool
+    /// The server keeps lists of its newest and most played albums, which stand in for the listening shelves it lacks.
+    public var albumLists: Bool
     /// The server can supply generated listening mixes.
     public var mixes: Bool
     /// The server can supply song lyrics.
@@ -21,12 +23,13 @@ public struct MusicServerCapabilities: Hashable, Sendable {
 
     /// Creates a capability snapshot; unsupported optional features default to false.
     public init(
-        recentPlays: Bool = false, jumpBackIn: Bool = false, mixes: Bool = false,
+        recentPlays: Bool = false, jumpBackIn: Bool = false, albumLists: Bool = false, mixes: Bool = false,
         lyrics: Bool = false, similarTracks: Bool = false, similarAlbums: Bool = false,
         playlistEditing: Bool = false, playlistPins: Bool = false, musicFolders: Bool = false
     ) {
         self.recentPlays = recentPlays
         self.jumpBackIn = jumpBackIn
+        self.albumLists = albumLists
         self.mixes = mixes
         self.lyrics = lyrics
         self.similarTracks = similarTracks
