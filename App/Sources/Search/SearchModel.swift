@@ -253,8 +253,6 @@ final class SearchModel {
         }
     }
 
-    /// What the lyrics services found, or nil when they aren't asked or the search failed: the tab is then as it
-    /// was, the library's own matches.
     /// Asks the library's stored lyrics beside an All search that reads as a line. It answers in a fraction of a
     /// second and never holds the other results up.
     private func searchLyricsForAll(
@@ -334,6 +332,8 @@ final class SearchModel {
         if !early.hits.isEmpty { isSearchingLyricServices = false }
     }
 
+    /// What the lyrics services found, or nil when they aren't asked or the search failed: the tab is then as it
+    /// was, the library's own matches.
     private nonisolated static func lyricsAtServices(
         _ service: AllstarrService, query: String, asks: Bool, fakes: Bool,
         early: (@MainActor @Sendable (ServiceLyricSearch) -> Void)? = nil
