@@ -234,6 +234,42 @@ struct ExternalAlbumPrefetchTests {
         #expect(fixture.loader.ids.count == 1)
     }
 
+    @Test func aPageOpenedAsTheNetworkEndsAPrefetchAsksForItself() async throws {
+        let fixture = Fixture()
+        defer { fixture.loader.finishAll() }
+        let request = fixture.request("ext-album")
+        _ = fixture.prefetcher.appear(request)
+        try await waitUntil { fixture.clock.count == 1 }
+        fixture.clock.advance(by: .milliseconds(300))
+        try await waitUntil { fixture.loader.ids.count == 1 }
+        // The prefetch is told to stop and hasn't yet when the album is opened.
+        fixture.prefetcher.networkChanged(connected: true, expensive: true, constrained: false)
+        let page = Task { try await fixture.prefetcher.load(request, timeout: .seconds(15)) }
+        try await waitUntil { fixture.loader.ids.count == 2 }
+        fixture.loader.finishAll()
+        let loaded = try await page.value
+        #expect(loaded.id == request.id)
+    }
+
+    @Test func aPrefetchTheNetworkEndedStartsAgainOnceItMay() async throws {
+        let fixture = Fixture()
+        defer { fixture.loader.finishAll() }
+        let request = fixture.request("ext-album")
+        _ = fixture.prefetcher.appear(request)
+        try await waitUntil { fixture.clock.count == 1 }
+        fixture.clock.advance(by: .milliseconds(300))
+        try await waitUntil { fixture.loader.ids.count == 1 }
+        fixture.prefetcher.networkChanged(connected: true, expensive: true, constrained: false)
+        fixture.loader.finishAll()
+        try await waitUntil { fixture.loader.active == 0 }
+        fixture.prefetcher.networkChanged(connected: true, expensive: false, constrained: false)
+        try await waitUntil { fixture.clock.count == 1 }
+        fixture.clock.advance(by: .milliseconds(300))
+        try await waitUntil { fixture.loader.ids.count == 2 }
+        fixture.loader.finishAll()
+        try await waitUntil { fixture.prefetcher.cached(request) != nil }
+    }
+
     @Test(arguments: [true, false])
     func aPageGetsItsAlbumOverTheNetworkThePhoneMovedTo(throughOffline: Bool) async throws {
         let fixture = Fixture()

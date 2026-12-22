@@ -143,7 +143,13 @@ final class ExternalAlbumPrefetcher {
             for request in visible.values { schedule(request) }
         } else {
             for key in Array(pending.keys) { removePending(key) }
-            for load in loads.values where load.isPrefetch && !load.isRequested { load.task.cancel() }
+            // Gone from the list at once: a page opened before the request noticed would have joined it and been told it
+            // was cancelled. Its card may ask again as soon as the network allows.
+            for (key, load) in loads where load.isPrefetch && !load.isRequested {
+                loads[key] = nil
+                attempted[key] = nil
+                load.task.cancel()
+            }
         }
     }
 
