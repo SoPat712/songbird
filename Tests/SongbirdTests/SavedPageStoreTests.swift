@@ -1,7 +1,8 @@
 import Foundation
-import ServerKit
 import SongbirdModels
 import Testing
+
+@testable import ServerKit
 
 struct SavedPageStoreTests {
     @Test func aSavedPageReadsBackAfterTheAppReopens() async throws {
