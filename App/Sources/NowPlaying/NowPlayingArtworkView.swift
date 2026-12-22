@@ -606,7 +606,7 @@ struct NowPlayingTrackHeader<MenuItems: View>: View {
     var isTabletLayout = false
     var includesArtwork = true
     var onArtwork: @MainActor () -> Void = {}
-    var artworkSide: CGFloat = NowPlayingCoverGeometry.compactSide
+    var artworkSide: CGFloat = NowPlayingHeaderCover.side
     var usesStaticArtwork = false
     var onArtist: (@MainActor () -> Void)? = nil
     var onAlbum: (@MainActor () -> Void)? = nil
@@ -867,89 +867,11 @@ private struct NowPlayingHeaderFont: AnimatableModifier, Sendable {
     }
 }
 
-/// Moves one cover between two fixed sets of song information and actions.
-struct NowPlayingHeaderLayout: Layout, Sendable {
-    var compactProgress: CGFloat
-    var coverProgress: CGFloat
-    let coverSide: CGFloat
-    var isPhoneLandscape = false
-    var landscapeStageHeight: CGFloat = 0
-    var landscapeColumnLeading: CGFloat = 0
-    var landscapeHiddenProgress: CGFloat = 0
-    /// The portrait stage height. Artwork view centers the expanded block in it; the inset is computed from the
-    /// final expanded height, so the title and artist never drift while the cover grows or shrinks.
-    var stageHeight: CGFloat = 0
-
-    nonisolated var animatableData: AnimatablePair<AnimatablePair<CGFloat, CGFloat>, CGFloat> {
-        get { AnimatablePair(AnimatablePair(compactProgress, coverProgress), landscapeHiddenProgress) }
-        set {
-            compactProgress = newValue.first.first
-            coverProgress = newValue.first.second
-            landscapeHiddenProgress = newValue.second
-        }
-    }
-
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        let width = proposal.width ?? coverSide + 60
-        let frames = frames(width: width, subviews: subviews)
-        return CGSize(width: width, height: frames.height)
-    }
-
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        let frames = frames(width: bounds.width, subviews: subviews)
-        subviews[0].place(
-            at: CGPoint(x: bounds.minX + frames.cover.x, y: bounds.minY + frames.cover.y),
-            anchor: .topLeading, proposal: ProposedViewSize(width: coverSide, height: coverSide)
-        )
-        subviews[1].place(
-            at: CGPoint(x: bounds.minX + frames.compactHeader.minX, y: bounds.minY + frames.compactHeader.minY),
-            anchor: .topLeading, proposal: ProposedViewSize(frames.compactHeader.size)
-        )
-        subviews[2].place(
-            at: CGPoint(x: bounds.minX + frames.expandedHeader.minX, y: bounds.minY + frames.expandedHeader.minY),
-            anchor: .topLeading, proposal: ProposedViewSize(frames.expandedHeader.size)
-        )
-    }
-
-    private func frames(
-        width: CGFloat, subviews: Subviews
-    ) -> (cover: CGPoint, compactHeader: CGRect, expandedHeader: CGRect, height: CGFloat) {
-        if isPhoneLandscape {
-            let expandedWidth = max(1, width - landscapeColumnLeading)
-            let expandedSize = subviews[2].sizeThatFits(ProposedViewSize(width: expandedWidth, height: nil))
-            let compactWidth = max(1, width)
-            let compactSize = subviews[1].sizeThatFits(ProposedViewSize(width: compactWidth, height: nil))
-            return (
-                CGPoint(
-                    x: -(coverSide + 48) * landscapeHiddenProgress, y: max(0, (landscapeStageHeight - coverSide) / 2)),
-                CGRect(x: 0, y: max(0, (52 - compactSize.height) / 2), width: compactWidth, height: compactSize.height),
-                CGRect(x: landscapeColumnLeading, y: 0, width: expandedWidth, height: expandedSize.height),
-                landscapeStageHeight
-            )
-        }
-        let progress = min(1, max(0, compactProgress))
-        let coverProgress = min(1, max(0, self.coverProgress))
-        let compactWidth = max(0, width - NowPlayingCoverGeometry.compactHeaderLeading - 24)
-        let compactSize = subviews[1].sizeThatFits(ProposedViewSize(width: compactWidth, height: nil))
-        let compactHeight = max(NowPlayingCoverGeometry.compactSide, compactSize.height)
-        let expandedWidth = max(0, width - 56)
-        let expandedSize = subviews[2].sizeThatFits(ProposedViewSize(width: expandedWidth, height: nil))
-        let expandedHeight = 34 + coverSide + 26 + expandedSize.height
-        // Matches the 30 pt the stage adds below the expanded header.
-        let centeringInset = max(0, (stageHeight - expandedHeight - 30) / 2)
-        let inset = centeringInset * (1 - coverProgress)
-        let coverY = inset + 34 + ((compactHeight - NowPlayingCoverGeometry.compactSide) / 2 - 34) * coverProgress
-        let expandedHeaderY = centeringInset + 34 + coverSide + 26
-        return (
-            CGPoint(x: (width - coverSide) / 2 + (24 - (width - coverSide) / 2) * coverProgress, y: coverY),
-            CGRect(
-                x: NowPlayingCoverGeometry.compactHeaderLeading, y: (compactHeight - compactSize.height) / 2,
-                width: compactWidth, height: compactSize.height
-            ),
-            CGRect(x: 28, y: expandedHeaderY, width: expandedWidth, height: expandedSize.height),
-            centeringInset + expandedHeight + (compactHeight - centeringInset - expandedHeight) * progress
-        )
-    }
+/// The small cover beside the title, in the layouts that keep both in one row.
+enum NowPlayingHeaderCover {
+    /// 68 pt, up from 56, closer to Apple Music.
+    static let side: CGFloat = 68
+    static let cornerRadius = SongbirdRadius.cover
 }
 
 extension NowPlayingTrackHeader where MenuItems == EmptyView {

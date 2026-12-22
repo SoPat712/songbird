@@ -498,7 +498,7 @@ struct QueuePresentationSync: ViewModifier {
                 if let url = entry.track.artworkURL, !urls.contains(url) { urls.append(url) }
             }
         }
-        return ArtworkRequest(urls: urls, pixelSize: max(1, Int(NowPlayingCoverGeometry.compactSide * displayScale)))
+        return ArtworkRequest(urls: urls, pixelSize: max(1, Int(NowPlayingHeaderCover.side * displayScale)))
     }
 
     func body(content: Content) -> some View {

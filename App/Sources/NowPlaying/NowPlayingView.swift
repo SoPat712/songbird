@@ -42,10 +42,6 @@ struct NowPlayingView: View {
     /// Told of every switch and song change, so rows being built out of sight wait for the screen to rest.
     @State private var stillness = NowPlayingStillness()
     @State private var headerIsCompact = true
-    @State private var coverIsCompact = true
-    @State private var compactHeaderOpacity = 1.0
-    @State private var expandedHeaderOpacity = 0.0
-    @State private var headerTask: Task<Void, Never>?
     @State private var showsNotes = false
     /// Whether the phone's lyrics and Up next last filled the screen or sat beside the cover.
     @AppStorage("nowPlaying.paneIsFull") private var paneIsFull = false
@@ -67,32 +63,17 @@ struct NowPlayingView: View {
     @State private var hiddenPanesWaitForOpening = true
     @State private var hiddenPanesTask: Task<Void, Never>?
     @State private var queuePane = NowPlayingPanePresentation()
-    @State private var paneRiseID: UUID?
-    @State private var paneCoverTransition: NowPlayingCoverTransition?
     @State private var queuePresentation = QueuePresentation()
     @State private var notesPane = NowPlayingPanePresentation()
     @State private var modeTask: Task<Void, Never>?
     @State private var coverReadyAt: ContinuousClock.Instant?
     @State private var wideLayoutIsActive = false
     @State private var tabletContentMode = NowPlayingMode.lyrics
-    @State private var stageScrollPosition = ScrollPosition(edge: .top)
-    /// The compact title row's height, which sets the stage's compact header height (at least the compact cover's side).
-    @State private var compactHeaderRowHeight: CGFloat = NowPlayingCoverGeometry.compactSide
-    @State private var expandedHeaderHeight: CGFloat = 100
-    @State private var controlsHeight: CGFloat = 200
-    @State private var portraitPaneControlsHeight: CGFloat?
-    @State private var controlsHeightIsMeasured = false
-    @State private var controlsHeightWasLandscape = false
     @State private var showsTimingPill = false
     /// The timing bar's measured height; it grows past its usual height only at accessibility text sizes.
     @State private var timingBarHeight = LyricsTimingBar.totalHeight
     @State private var controlsAreHidden = false
     @State private var coverWasManuallyHidden = false
-    @State private var landscapeHeaderHeight: CGFloat = 56
-    @State private var phoneStageSize = CGSize.zero
-    /// The stage height in artwork view, where the panel sits below the stage. Lyrics view floats the panel
-    /// over a taller stage; centering on that height made the cover jump the moment lyrics were chosen.
-    @State private var artworkStageHeight: CGFloat?
     @State private var lyricsViewport = LyricsViewportSnapshot()
     @State private var scrubPreview = NowPlayingScrubPreview()
     @State private var touch = NowPlayingTouchState()
@@ -213,13 +194,7 @@ struct NowPlayingView: View {
         return paneIsFull ? .full : .half
     }
     private var stageBarIsShown: Bool { stageSize == .full && !(showsLyrics && controlsAreHidden) }
-    private var usesNextCardLayout: Bool { usesStage }
-    private var usesRetainedCoverLayout: Bool { usesNextCardLayout && !reduceMotion }
-    private var paneControlsHeight: CGFloat {
-        usesRetainedCoverLayout ? portraitPaneControlsHeight ?? controlsHeight : controlsHeight
-    }
     private var landscapeCoverIsHidden: Bool { isPhoneLandscape && showsLyrics && coverWasManuallyHidden }
-    private var usesScrollingLandscapeLayout: Bool { isPhoneLandscape && dynamicTypeSize >= .xxLarge }
     private var canChooseLyrics: Bool {
         AllstarrPresentation.supports(
             AllstarrFixDestination.wrongLyrics.feature,
@@ -467,28 +442,18 @@ struct NowPlayingView: View {
                         .ignoresSafeArea(.container)
                 } else if usesStage {
                     stageScreen(size: geometry.size, safeArea: geometry.safeAreaInsets)
-                } else if usesScrollingLandscapeLayout {
-                    if showsQueue {
-                        accessibleScreen(size: geometry.size)
-                    } else {
-                        accessibleLandscapeScreen(size: geometry.size)
-                    }
-                } else if dynamicTypeSize.isAccessibilitySize {
-                    accessibleScreen(size: geometry.size)
+                } else if isPhoneLandscape, !showsQueue {
+                    accessibleLandscapeScreen(size: geometry.size)
                 } else {
-                    phoneScreen(size: geometry.size, bottomInset: geometry.safeAreaInsets.bottom)
+                    accessibleScreen(size: geometry.size)
                 }
             }
             .overlay(alignment: .bottom) {
                 if showsLyrics, !wideLayoutIsActive, !usesStage || stageSize == .full {
                     // Clear of the Home indicator's swipe zone: the old hint sat inside it and swipes went Home. It
-                    // stays in the tree and rides the panel: it travels as far as the panel does, on the panel's own
-                    // curve, so it is carried up ahead of the returning panel's top edge while it fades, and set
-                    // back down as the panel leaves. On a curve of its own it moved slower than the panel, which
-                    // slid over it.
+                    // stays in the tree and moves on the bar's own curve, so the two never cross.
                     NowPlayingControlsHandle(
-                        isShown: controlsAreHidden,
-                        travel: usesStage ? 36 : controlsHeight + geometry.safeAreaInsets.bottom + 16,
+                        isShown: controlsAreHidden, travel: 36,
                         bottomInset: geometry.safeAreaInsets.bottom, color: foreground, onShowControls: showControls
                     )
                 }
@@ -602,7 +567,6 @@ struct NowPlayingView: View {
         .onDisappear {
             isVisible = false
             modeTask?.cancel()
-            headerTask?.cancel()
             lyricsOpeningTask?.cancel()
             hiddenPanesTask?.cancel()
             idleTask?.cancel()
@@ -691,7 +655,9 @@ struct NowPlayingView: View {
     }
 
     /// An iPad's narrow window can still be wider than it is tall.
-    private func stageIsSideways(_ size: CGSize) -> Bool { isPhoneLandscape || (isPadDevice && size.width > size.height) }
+    private func stageIsSideways(_ size: CGSize) -> Bool {
+        isPhoneLandscape || (isPadDevice && size.width > size.height)
+    }
 
     private func stageScreen(size: CGSize, safeArea: EdgeInsets) -> some View {
         let geometry = stageGeometry(size: size, bottomInset: safeArea.bottom)
@@ -906,7 +872,8 @@ struct NowPlayingView: View {
             )
             .environment(\.lyricsAreOnStage, presentedPane == .lyrics && stageSize != .cover)
             .environment(
-                \.lyricsPaneStyle, LyricsPaneStyle(textScale: geometry.isSideways ? 1.33 : 1.09, buttonsScale: 1 / scale)
+                \.lyricsPaneStyle,
+                LyricsPaneStyle(textScale: geometry.isSideways ? 1.33 : 1.09, buttonsScale: 1 / scale)
             )
         }
     }
@@ -977,156 +944,6 @@ struct NowPlayingView: View {
         showControls()
     }
 
-    private func phoneScreen(size: CGSize, bottomInset: CGFloat) -> some View {
-        VStack(spacing: 0) {
-            NowPlayingGrabber(color: foreground, dismiss: { dismiss() })
-                .padding(.top, -5)
-                .offset(y: isPhoneLandscape ? 0 : -NowPlayingGrabber.portraitRaise)
-                .zIndex(1)
-            if let track = player.currentTrack {
-                GeometryReader { stage in
-                    if usesRetainedCoverLayout {
-                        retainedPortraitStage(track, size: stage.size)
-                    } else if reduceMotion && !isPhoneLandscape {
-                        reducedMotionStage(track, size: stage.size)
-                    } else {
-                        phoneStage(track, size: stage.size)
-                    }
-                }
-                .onGeometryChange(for: CGSize.self) {
-                    $0.size
-                } action: {
-                    phoneStageSize = $0
-                    if mode == .cover || mode == .details { artworkStageHeight = $0.height }
-                }
-                .padding(.top, -20)
-                .padding(.horizontal, isPhoneLandscape ? 24 : 0)
-            } else {
-                Spacer(minLength: 0)
-            }
-        }
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            // Room for the panel outside lyrics view. The panel itself always sits in the overlay, so switching
-            // views moves and resizes one panel instead of fading out one copy while another fades in.
-            if player.currentTrack != nil, !isPhoneLandscape {
-                Color.clear
-                    .frame(
-                        height: usesRetainedCoverLayout || showsLyrics || (usesNextCardLayout && showsQueue)
-                            ? 0 : controlsHeight
-                    )
-                    .allowsHitTesting(false)
-                    .accessibilityHidden(true)
-            }
-        }
-        .overlay(alignment: .bottomTrailing) {
-            if player.currentTrack != nil, !isPhoneLandscape || showsLyrics || showsQueue,
-                !NowPlayingDebugSkip.skips("controls")
-            {
-                phoneControls(bottomInset: bottomInset)
-                    .frame(width: isPhoneLandscape ? landscapeColumnWidth(for: size) : nil)
-                    .padding(.trailing, isPhoneLandscape ? 24 : 0)
-            }
-            if controlsAreHidden {
-                // A swipe up that starts in this band, above the Home indicator's zone, brings the controls back.
-                Color.clear
-                    .frame(height: 110)
-                    .onGeometryChange(for: CGRect.self) {
-                        $0.frame(in: .global)
-                    } action: {
-                        touch.revealStripBounds = $0
-                    }
-                    // The surrounding gestures observe this strip without covering the follow button.
-                    .allowsHitTesting(false)
-                    .accessibilityHidden(true)
-            }
-        }
-        // No animation of our own on rotation: the system already animates the new layout, and a second
-        // curve on top made everything jitter and overshoot its place.
-        .animation(reduceMotion ? NowPlayingTransition.fade : NowPlayingTransition.panel, value: landscapeCoverIsHidden)
-    }
-
-    private func phoneControls(bottomInset: CGFloat) -> some View {
-        controls
-            .padding(.horizontal, isPhoneLandscape ? 0 : 16)
-            .padding(.top, 12)
-            .onGeometryChange(for: CGFloat.self) {
-                $0.size.height
-            } action: { height in
-                // The first measurement lands before anything is drawn, and a rotation brings its own animation;
-                // other changes follow the panel's own spring.
-                let rotated = controlsHeightWasLandscape != isPhoneLandscape
-                withAnimation(
-                    isPadDevice || !controlsHeightIsMeasured || rotated
-                        ? nil : (reduceMotion ? NowPlayingTransition.fade : NowPlayingTransition.resize)
-                ) {
-                    controlsHeight = height
-                }
-                controlsHeightIsMeasured = true
-                controlsHeightWasLandscape = isPhoneLandscape
-                if usesRetainedCoverLayout,
-                    portraitPaneControlsHeight == nil || (paneCoverTransition == nil && headerTask == nil)
-                {
-                    portraitPaneControlsHeight = height
-                }
-            }
-            .opacity(controlsAreHidden ? 0 : 1)
-            .offset(y: controlsAreHidden && !reduceMotion ? controlsHeight + bottomInset + 16 : 0)
-            .animation(reduceMotion ? NowPlayingTransition.fade : NowPlayingTransition.panel, value: controlsAreHidden)
-            .allowsHitTesting(!controlsAreHidden)
-            .accessibilityHidden(controlsAreHidden)
-    }
-
-    private func retainedPortraitStage(_ track: PlayableTrack, size: CGSize) -> some View {
-        let headerHeight = max(NowPlayingCoverGeometry.compactSide, compactHeaderRowHeight)
-        let artworkHeight = max(1, size.height - paneControlsHeight)
-        let geometry = NowPlayingCoverGeometry(
-            width: size.width, stageHeight: artworkHeight,
-            compactHeight: headerHeight, expandedHeight: expandedHeaderHeight
-        )
-        return ZStack(alignment: .top) {
-            paneContent(height: max(1, size.height - headerHeight))
-                .frame(width: size.width, height: max(1, size.height - headerHeight), alignment: .top)
-                .padding(.top, headerHeight)
-            NowPlayingCoverHost(
-                geometry: geometry, isCompact: coverIsCompact,
-                compactOpacity: compactHeaderOpacity, expandedOpacity: expandedHeaderOpacity,
-                transition: paneCoverTransition,
-                cover: NowPlayingArtworkView(
-                    track: track, detail: detail, lyrics: lyrics, isLoading: detailIsLoading,
-                    palette: palette, showsNotes: notesBinding, side: geometry.coverSide,
-                    isCompact: headerIsCompact,
-                    cornerRadius: headerIsCompact
-                        ? NowPlayingCoverGeometry.compactCornerRadius * geometry.coverSide
-                            / NowPlayingCoverGeometry.compactSide : SongbirdRadius.coverHero,
-                    flipAnimation: mode.isCompact ? .easeInOut(duration: 0.4) : .spring(duration: 0.5, bounce: 0.12),
-                    onActivate: { selectMode(headerIsCompact ? .cover : (showsNotes ? .cover : .details)) },
-                    allowsSongSwipe: true
-                )
-                .cover(side: geometry.coverSide)
-                .simultaneousGesture(portraitHeaderDismiss),
-                compact: header(track, compact: true, includesArtwork: false)
-                    .frame(minHeight: NowPlayingCoverGeometry.compactSide)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .onGeometryChange(for: CGFloat.self) {
-                        $0.size.height
-                    } action: {
-                        compactHeaderRowHeight = $0
-                    }
-                    .simultaneousGesture(portraitHeaderDismiss),
-                expanded: expandedPhoneHeader(track, landscapeHeight: size.height)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .onGeometryChange(for: CGFloat.self) {
-                        $0.size.height
-                    } action: {
-                        expandedHeaderHeight = $0
-                    }
-                    .simultaneousGesture(portraitHeaderDismiss)
-            )
-            .frame(height: artworkHeight)
-        }
-        .frame(width: size.width, height: size.height, alignment: .top)
-    }
-
     private var portraitHeaderDismiss: some Gesture {
         DragGesture(minimumDistance: 20, coordinateSpace: .global).onEnded { value in
             let swipe = value.translation
@@ -1137,263 +954,14 @@ struct NowPlayingView: View {
         }
     }
 
-    private func phoneStage(_ track: PlayableTrack, size: CGSize) -> some View {
-        let keepsCompactPanes = usesNextCardLayout && headerIsCompact
-        let paneHeight = max(1, size.height - max(NowPlayingCoverGeometry.compactSide, compactHeaderRowHeight))
-        let side = isPhoneLandscape ? landscapeCoverSide(for: size) : min(330, max(1, size.width - 60))
-        let columnLeading = landscapeCoverIsHidden ? 0 : side + 24
-        let columnWidth = max(1, size.width - columnLeading)
-        let layout =
-            isPhoneLandscape && !showsQueue
-            ? AnyLayout(
-                NowPlayingPhoneLandscapeStageLayout(
-                    size: size, columnLeading: columnLeading,
-                    headerHeight: landscapeCoverIsHidden ? 52 : landscapeHeaderHeight
-                ))
-            : AnyLayout(VStackLayout(spacing: 0))
-        let coverScale =
-            showsQueue
-            ? 48 / side : isPhoneLandscape ? 1 : (coverIsCompact ? NowPlayingCoverGeometry.compactSide / side : 1)
-        let headerLayout = AnyLayout(
-            NowPlayingHeaderLayout(
-                compactProgress: headerIsCompact ? 1 : 0, coverProgress: coverIsCompact ? 1 : 0,
-                coverSide: side, isPhoneLandscape: isPhoneLandscape,
-                landscapeStageHeight: size.height, landscapeColumnLeading: columnLeading,
-                landscapeHiddenProgress: landscapeCoverIsHidden ? 1 : 0,
-                stageHeight: isPhoneLandscape ? 0 : artworkStageHeight ?? size.height
-            ))
-        return ScrollView {
-            layout {
-                Group {
-                    if showsQueue || (usesNextCardLayout && headerIsCompact && compactHeaderOpacity == 1) {
-                        // NowPlayingHeaderLayout's compact cover and header sit 24 pt in; matching them keeps the
-                        // swap between lyrics and Up next from moving the header.
-                        header(track, compact: true)
-                            .onGeometryChange(for: CGFloat.self) {
-                                $0.size.height
-                            } action: {
-                                compactHeaderRowHeight = $0
-                            }
-                            .padding(.horizontal, 24)
-                    } else {
-                        headerLayout {
-                            Group {
-                                NowPlayingArtworkView(
-                                    track: track, detail: detail, lyrics: lyrics, isLoading: detailIsLoading,
-                                    palette: palette, showsNotes: notesBinding, side: side,
-                                    isCompact: isPhoneLandscape ? false : headerIsCompact,
-                                    cornerRadius: isPhoneLandscape
-                                        ? SongbirdRadius.coverHero
-                                        : (headerIsCompact
-                                            ? NowPlayingCoverGeometry.compactCornerRadius * side
-                                                / NowPlayingCoverGeometry.compactSide : 14),
-                                    flipAnimation: mode.isCompact
-                                        ? .easeInOut(duration: 0.4) : .spring(duration: 0.5, bounce: 0.12),
-                                    onActivate: {
-                                        if landscapeCoverIsHidden {
-                                            showControls()
-                                        } else {
-                                            selectMode(
-                                                isPhoneLandscape
-                                                    ? (showsNotes ? .cover : .details)
-                                                    : (headerIsCompact ? .cover : (showsNotes ? .cover : .details)))
-                                        }
-                                    },
-                                    // In landscape lyrics a swipe left on the cover hides it instead.
-                                    allowsSongSwipe: !(isPhoneLandscape && showsLyrics)
-                                )
-                                .cover(side: side)
-                            }
-                            .scaleEffect(coverScale, anchor: .topLeading)
-                            .frame(width: showsQueue ? 48 : nil, height: showsQueue ? 48 : nil, alignment: .topLeading)
-                            // In landscape lyrics, swiping the cover left hides it with the panel, as swiping the
-                            // panel down does.
-                            .simultaneousGesture(
-                                DragGesture(minimumDistance: 20).onEnded { value in
-                                    let swipe = value.translation
-                                    guard swipe.width < -50 || value.predictedEndTranslation.width < -120,
-                                        abs(swipe.width) > abs(swipe.height)
-                                    else { return }
-                                    hideControls(manually: true, hidesCover: true)
-                                },
-                                including: isPhoneLandscape && showsLyrics && !landscapeCoverIsHidden ? .all : .subviews
-                            )
-                            .allowsHitTesting(!landscapeCoverIsHidden)
-                            .accessibilityHidden(landscapeCoverIsHidden)
-                            .zIndex(1)
-                            header(track, compact: true, includesArtwork: !showsQueue && landscapeCoverIsHidden)
-                                .onGeometryChange(for: CGFloat.self) {
-                                    $0.size.height
-                                } action: {
-                                    compactHeaderRowHeight = $0
-                                }
-                                .opacity(
-                                    showsQueue
-                                        ? 1 : isPhoneLandscape ? (landscapeCoverIsHidden ? 1 : 0) : compactHeaderOpacity
-                                )
-                                .allowsHitTesting(
-                                    showsQueue
-                                        || (isPhoneLandscape
-                                            ? landscapeCoverIsHidden : compactHeaderOpacity > 0 && headerIsCompact)
-                                )
-                                .accessibilityHidden(
-                                    !showsQueue
-                                        && (isPhoneLandscape
-                                            ? !landscapeCoverIsHidden : compactHeaderOpacity == 0 || !headerIsCompact)
-                                )
-                            expandedPhoneHeader(track, landscapeHeight: size.height)
-                                .onGeometryChange(for: CGFloat.self) {
-                                    $0.size.height
-                                } action: { height in
-                                    if isPhoneLandscape, mode.isCompact, !landscapeCoverIsHidden {
-                                        landscapeHeaderHeight = height
-                                    }
-                                }
-                                .opacity(
-                                    showsQueue
-                                        ? 0
-                                        : isPhoneLandscape ? (landscapeCoverIsHidden ? 0 : 1) : expandedHeaderOpacity
-                                )
-                                .allowsHitTesting(
-                                    !showsQueue
-                                        && (isPhoneLandscape
-                                            ? !landscapeCoverIsHidden : expandedHeaderOpacity > 0 && !headerIsCompact)
-                                )
-                                .accessibilityHidden(
-                                    showsQueue
-                                        || (isPhoneLandscape
-                                            ? landscapeCoverIsHidden : expandedHeaderOpacity == 0 || headerIsCompact)
-                                )
-                        }
-                    }
-                }
-                // A swipe down anywhere on the cover or header closes the player. The zoom transition's
-                // own swipe didn't reach here past the stage's gestures.
-                .simultaneousGesture(
-                    DragGesture(minimumDistance: 20, coordinateSpace: .global).onEnded { value in
-                        let swipe = value.translation
-                        guard swipe.height > 60 || value.predictedEndTranslation.height > 160,
-                            swipe.height > abs(swipe.width)
-                        else { return }
-                        dismiss()
-                    },
-                    including: isPhoneLandscape ? .subviews : .all
-                )
-                .zIndex(1)
-                paneContent(height: keepsCompactPanes ? paneHeight : 0)
-                    .frame(width: isPhoneLandscape && !showsQueue ? columnWidth : nil)
-                    // The pane takes its final height at once rather than following the shrinking header: measuring
-                    // the header every frame re-laid the whole lyrics view out each frame, which jittered.
-                    .frame(
-                        height: keepsCompactPanes
-                            ? paneHeight
-                            : showsQueue
-                                ? max(
-                                    1,
-                                    size.height - max(NowPlayingCoverGeometry.compactSide, compactHeaderRowHeight) - 14)
-                                : isPhoneLandscape
-                                    ? max(1, size.height - (landscapeCoverIsHidden ? 52 : landscapeHeaderHeight) - 12)
-                                    : (headerIsCompact
-                                        ? max(
-                                            1,
-                                            size.height
-                                                - max(NowPlayingCoverGeometry.compactSide, compactHeaderRowHeight) - 30)
-                                        : nil), alignment: .top
-                    )
-                    .animation(nil, value: headerIsCompact)
-                    .padding(
-                        .top, keepsCompactPanes ? 0 : showsQueue ? 14 : !isPhoneLandscape && headerIsCompact ? 30 : 0
-                    )
-                    .padding(.bottom, !showsQueue && !isPhoneLandscape && !headerIsCompact ? 30 : 0)
-            }
-            // A child's ideal width must not widen the lyrics viewport beyond the stage.
-            .frame(width: size.width, alignment: .leading)
-            // The header layout centers artwork view itself, from the final expanded height: centering here
-            // re-centered on every animation frame and slid the whole block up while the cover grew.
-            .frame(minHeight: size.height, alignment: .top)
-        }
-        .scrollBounceBehavior(.basedOnSize)
-        // In portrait the stage always fits, and a scrollable stage kept a drag down on the cover or header
-        // from collapsing the player.
-        .scrollDisabled(showsQueue || !isPhoneLandscape)
-        .scrollIndicators(.hidden)
-        .scrollPosition($stageScrollPosition)
-    }
-
     private func landscapeCoverSide(for size: CGSize) -> CGFloat {
         min(300, max(1, size.height - 24), max(1, (size.width - 24) * 0.44))
     }
 
-    private func landscapeColumnWidth(for size: CGSize) -> CGFloat {
-        let stage =
-            abs(phoneStageSize.width - (size.width - 48)) < 1
-            ? phoneStageSize
-            : CGSize(width: max(1, size.width - 48), height: max(1, size.height - 24))
-        return max(1, stage.width - landscapeCoverSide(for: stage) - 24)
-    }
-
-    @ViewBuilder
-    private func expandedPhoneHeader(_ track: PlayableTrack, landscapeHeight: CGFloat) -> some View {
-        if isPhoneLandscape, !mode.isCompact {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 10) {
-                    header(track, compact: false, includesArtwork: false)
-                    NowPlayingMetadata(
-                        track: track, detail: detail, albumTrackCount: albumTrackCount, color: foreground)
-                    Spacer(minLength: 4)
-                    controls
-                }
-                // Clear of the close handle, which sits over this column's top.
-                .padding(.top, 10)
-                .frame(minHeight: landscapeHeight, alignment: .top)
-                .padding(.bottom, 12)
-            }
-            .scrollIndicators(.hidden)
-            .scrollBounceBehavior(.basedOnSize)
-            .frame(height: landscapeHeight)
-        } else {
-            VStack(alignment: .leading, spacing: 10) {
-                header(track, compact: false, includesArtwork: false)
-                if !isPhoneLandscape {
-                    NowPlayingMetadata(
-                        track: track, detail: detail, albumTrackCount: albumTrackCount, color: foreground)
-                }
-            }
-            .padding(.top, isPhoneLandscape ? 10 : 0)
-        }
-    }
-
-    private func reducedMotionStage(_ track: PlayableTrack, size: CGSize) -> some View {
-        let paneHeight = max(1, size.height - max(NowPlayingCoverGeometry.compactSide, compactHeaderRowHeight))
-        return ZStack(alignment: .top) {
-            if mode.isCompact {
-                VStack(spacing: usesNextCardLayout ? 0 : showsQueue ? 14 : 30) {
-                    header(track, compact: true)
-                        .onGeometryChange(for: CGFloat.self) {
-                            $0.size.height
-                        } action: {
-                            if usesNextCardLayout { compactHeaderRowHeight = $0 }
-                        }
-                        .padding(.horizontal, usesNextCardLayout ? 24 : showsQueue ? 20 : 24)
-                    paneContent(height: usesNextCardLayout ? paneHeight : 0)
-                        .frame(height: usesNextCardLayout ? paneHeight : nil, alignment: .top)
-                }
-                .transition(.opacity)
-            } else {
-                artworkStage(track, side: min(330, max(1, size.width - 60)), height: isPadDevice ? nil : size.height)
-                    .padding(.top, isPadDevice ? 25 : 0)
-                    .transition(.opacity)
-            }
-        }
-        .animation(NowPlayingTransition.fade, value: mode.isCompact)
-    }
-
-    private var paneContent: some View { paneContent(height: 0) }
-
-    private func paneContent(height: CGFloat) -> some View {
+    private var paneContent: some View {
         ZStack(alignment: .top) {
             if supportsLyrics, lyricsPane.isMounted, !NowPlayingDebugSkip.skips("lyrics") {
-                lyricsPaneContent(height: height)
+                lyricsPaneContent
                     .allowsHitTesting(presentedPane == .lyrics)
                     .accessibilityHidden(presentedPane != .lyrics)
                     .transition(.identity)
@@ -1414,7 +982,7 @@ struct NowPlayingView: View {
                     }
             }
             if queuePane.isMounted {
-                queuePaneContent(height: height)
+                queuePaneContent
                     .allowsHitTesting(presentedPane == .queue)
                     .accessibilityHidden(presentedPane != .queue)
                     .transition(.identity)
@@ -1433,67 +1001,20 @@ struct NowPlayingView: View {
         }
     }
 
-    @ViewBuilder
-    private func lyricsPaneContent(height: CGFloat) -> some View {
-        let content =
-            lyricsContent
-            .padding(.top, height > 0 ? 30 : 0)
+    private var lyricsPaneContent: some View {
+        lyricsContent(overlayHeight: 0, topInset: isPhoneLandscape || wideLayoutIsActive ? 0 : upNextLyricsInset)
             .environment(\.lyricsAreOnStage, presentedPane == .lyrics || wideLayoutIsActive)
-        let presentation = lyricsReveal.animates ? NowPlayingPanePresentation.visible : lyricsPane
-        if !isPadDevice, !dynamicTypeSize.isAccessibilitySize, !reduceMotion {
-            NowPlayingPaneHost(
-                pane: .lyrics, presentation: usesNextCardLayout ? presentation : .visible, height: height,
-                riseID: usesNextCardLayout ? paneRiseID : nil,
-                coverTransition: usesRetainedCoverLayout ? paneCoverTransition : nil,
-                isInteractive: presentedPane == .lyrics
-            ) { content }
-            // Keep the same host across rotation, with the existing effect in landscape.
             .modifier(
-                NowPlayingPaneEffect(presentation: usesNextCardLayout ? .visible : presentation, reduceMotion: false))
-        } else {
-            content.modifier(
                 NowPlayingPaneEffect(
-                    presentation: presentation, reduceMotion: reduceMotion,
-                    scaleAnchor: height > 0 ? UnitPoint(x: 0.5, y: 0.3) : .center
-                ))
-        }
+                    presentation: lyricsReveal.animates ? .visible : lyricsPane, reduceMotion: reduceMotion))
     }
 
-    @ViewBuilder
-    private func queuePaneContent(height: CGFloat) -> some View {
-        // Beside the controls in phone landscape: above them, there was no room left for a single song.
-        let sitsBesideControls = isPhoneLandscape && !usesScrollingLandscapeLayout
-        let content = NowPlayingRetainedQueue(
-            palette: palette, isPresented: queueIsOnScreen,
-            presentation: queuePresentation, showsNextCard: usesNextCardLayout
+    private var queuePaneContent: some View {
+        NowPlayingRetainedQueue(
+            palette: palette, isPresented: queueIsOnScreen, presentation: queuePresentation, showsNextCard: false
         )
         .equatable()
-        .padding(.top, height > 0 ? 14 : 0)
-        .padding(.bottom, usesNextCardLayout ? paneControlsHeight : 0)
-        .padding(
-            .trailing,
-            sitsBesideControls ? max(0, phoneStageSize.width - landscapeCoverSide(for: phoneStageSize)) : 0)
-        if !isPadDevice, !dynamicTypeSize.isAccessibilitySize, !reduceMotion {
-            NowPlayingPaneHost(
-                pane: .queue, presentation: usesNextCardLayout ? queuePane : .visible, height: height,
-                riseID: usesNextCardLayout ? paneRiseID : nil,
-                coverTransition: usesRetainedCoverLayout ? paneCoverTransition : nil,
-                isInteractive: presentedPane == .queue
-            ) { content }
-            .modifier(
-                NowPlayingPaneEffect(
-                    presentation: usesNextCardLayout ? .visible : queuePane, reduceMotion: false, height: height))
-        } else {
-            content.modifier(NowPlayingPaneEffect(presentation: queuePane, reduceMotion: reduceMotion, height: height))
-        }
-    }
-
-    private var lyricsContent: some View {
-        lyricsContent(
-            overlayHeight: (showsLyrics || usesNextCardLayout) && !wideLayoutIsActive
-                && !dynamicTypeSize.isAccessibilitySize && !usesScrollingLandscapeLayout && !controlsAreHidden
-                ? paneControlsHeight : 0,
-            topInset: isPhoneLandscape || wideLayoutIsActive ? 0 : upNextLyricsInset)
+        .modifier(NowPlayingPaneEffect(presentation: queuePane, reduceMotion: reduceMotion))
     }
 
     /// `overlayHeight`: how much of the lyrics' lower part is covered or out of sight.
@@ -1573,15 +1094,6 @@ struct NowPlayingView: View {
 
     private var notesBinding: Binding<Bool> {
         Binding(get: { showsNotes }, set: { selectMode($0 ? .details : .cover) })
-    }
-
-    private func artworkStage(_ track: PlayableTrack, side: CGFloat, height: CGFloat? = nil) -> some View {
-        ScrollView {
-            artworkContent(track, side: side)
-                .padding(.top, height == nil ? 0 : 30)
-                .frame(minHeight: height, alignment: .center)
-        }
-        .scrollIndicators(.hidden)
     }
 
     private func artworkContent(_ track: PlayableTrack, side: CGFloat) -> some View {
@@ -1762,7 +1274,7 @@ struct NowPlayingView: View {
                     onArtwork: {
                         if landscapeCoverIsHidden { showControls() } else { selectMode(.cover) }
                     },
-                    artworkSide: isPhoneLandscape ? 52 : NowPlayingCoverGeometry.compactSide,
+                    artworkSide: isPhoneLandscape ? 52 : NowPlayingHeaderCover.side,
                     usesStaticArtwork: landscapeCoverIsHidden,
                     onArtist: artistAction(for: track),
                     onAlbum: albumAction(for: track),
@@ -1918,31 +1430,7 @@ struct NowPlayingView: View {
             selectStage(destination, from: source)
             return
         }
-        if usesRetainedCoverLayout, !wideLayoutIsActive, !source.isCompact || !destination.isCompact {
-            selectPortraitCoverMode(destination)
-            return
-        }
-        if usesNextCardLayout, !reduceMotion, source.isCompact, destination.isCompact,
-            headerIsCompact, usesRetainedCoverLayout || compactHeaderOpacity == 1
-        {
-            // The hosts set their model layers once; the render server runs the entire spring.
-            var transaction = Transaction()
-            transaction.disablesAnimations = true
-            withTransaction(transaction) {
-                mode = destination
-                paneCoverTransition = nil
-                tabletContentMode = destination
-                lyricsReveal = .immediate
-                lyricsPane = NowPlayingRisePane.lyrics.presentation(isVisible: destination == .lyrics)
-                queuePane = NowPlayingRisePane.queue.presentation(isVisible: destination == .queue)
-                paneRiseID = UUID()
-            }
-            showControls()
-            return
-        }
         withAnimation(reduceMotion ? NowPlayingTransition.fade : NowPlayingTransition.movement) {
-            paneCoverTransition = nil
-            paneRiseID = nil
             mode = destination
             if destination != .details { tabletContentMode = destination == .lyrics ? .lyrics : .queue }
         }
@@ -1972,9 +1460,6 @@ struct NowPlayingView: View {
                 withAnimation(.spring(duration: 0.5, bounce: 0.12)) {
                     showsNotes = destination == .details
                     headerIsCompact = destination.isCompact
-                    coverIsCompact = destination.isCompact
-                    compactHeaderOpacity = destination.isCompact ? 1 : 0
-                    expandedHeaderOpacity = destination.isCompact ? 0 : 1
                 }
                 guard await waitForMode(.milliseconds(120)) else { return }
                 revealPane(pane, animation: NowPlayingTransition.pane, lyricsReadyAt: lyricsReadyAt)
@@ -2009,7 +1494,7 @@ struct NowPlayingView: View {
                     // The cover starts shrinking the moment the button is tapped (there was a delay between the tap
                     // and the shrink); the pane shows 120 ms into it. Panes stay built, so revealing one no longer
                     // costs a first layout that had to happen before the motion.
-                    moveHeader(to: true)
+                    withAnimation(NowPlayingTransition.collapse) { headerIsCompact = true }
                     revealPane(pane, animation: NowPlayingTransition.collapse.delay(0.12), lyricsReadyAt: lyricsReadyAt)
                     guard await waitForMode(.milliseconds(380)) else { return }
                 } else {
@@ -2023,7 +1508,7 @@ struct NowPlayingView: View {
                 // The pane, the small title and the growing cover all move at once.
                 fadePanes(except: nil, animation: NowPlayingTransition.fade)
                 if headerIsCompact {
-                    moveHeader(to: false)
+                    withAnimation(NowPlayingTransition.expand) { headerIsCompact = false }
                     guard await waitForMode(.milliseconds(360)) else { return }
                     discardPanes(except: nil)
                 }
@@ -2034,106 +1519,6 @@ struct NowPlayingView: View {
                 }
             }
             discardPanes(except: pane)
-        }
-    }
-
-    private func selectPortraitCoverMode(_ destination: NowPlayingMode) {
-        var transaction = Transaction()
-        transaction.disablesAnimations = true
-        // Every transaction here is one more pass over the whole player, about 16 ms each on the phone, and a switch
-        // ran four before anything moved (`-SongbirdDebugPlayerChanges`). With nothing to wait for and Up
-        // next already resting under the stage, the panes start in the same pass as the mode.
-        let queueRests =
-            queuePane.opacity > 0 || queuePane.isAt(NowPlayingRisePane.queue.presentation(isVisible: false))
-        let startsAtOnce = queueRests && !(destination.isCompact && (showsNotes || coverReadyAt != nil))
-        withTransaction(transaction) {
-            mode = destination
-            if destination != .details { tabletContentMode = destination == .lyrics ? .lyrics : .queue }
-            paneRiseID = nil
-            // Cover switches fade the retained surface, without restarting each lyric row's entrance.
-            lyricsReveal = .immediate
-            if startsAtOnce {
-                startCoverSwitchPanes(to: destination)
-            } else {
-                lyricsPane.isMounted = true
-                // Up next waits under the stage whenever it is out of sight, so it always has somewhere to slide from.
-                if queuePane.opacity == 0 { queuePane = NowPlayingRisePane.queue.presentation(isVisible: false) }
-                queuePane.isMounted = true
-            }
-        }
-        showControls()
-        modeTask = Task { @MainActor in
-            if !startsAtOnce {
-                if destination.isCompact, showsNotes {
-                    coverReadyAt = ContinuousClock.now.advanced(by: .milliseconds(340))
-                    withAnimation(.easeInOut(duration: 0.4)) { showsNotes = false }
-                }
-                if destination.isCompact, let ready = coverReadyAt {
-                    let remaining = ContinuousClock.now.duration(to: ready)
-                    if remaining > .zero, !(await waitForMode(remaining)) { return }
-                    coverReadyAt = nil
-                }
-                guard !Task.isCancelled else { return }
-                withTransaction(transaction) { startCoverSwitchPanes(to: destination) }
-            }
-            guard !Task.isCancelled else { return }
-            let movesHeader = headerIsCompact != destination.isCompact
-            // The retained header fades and moves on its own layers, so both can ride one transaction.
-            if movesHeader { moveHeader(to: destination.isCompact, inOnePass: true) }
-            if destination.isCompact || movesHeader {
-                guard await waitForMode(.milliseconds(destination.isCompact ? 500 : 360)) else { return }
-            }
-            if !destination.isCompact, showsNotes != (destination == .details) {
-                coverReadyAt = destination == .cover ? ContinuousClock.now.advanced(by: .milliseconds(340)) : nil
-                withAnimation(.spring(duration: 0.5, bounce: 0.12)) { showsNotes = destination == .details }
-                guard await waitForMode(.milliseconds(550)) else { return }
-            }
-            if !destination.isCompact, movesHeader {
-                guard await waitForMode(.milliseconds(140)) else { return }
-            }
-            withTransaction(transaction) {
-                paneCoverTransition = nil
-            }
-        }
-    }
-
-    /// Fades both headers out while the cover changes size on one curve, then fades the destination's header in
-    /// at its final place, so nothing waits for anything else.
-    /// The panes' part of a cover switch: where each ends up, and the transition their hosts run to get there.
-    private func startCoverSwitchPanes(to destination: NowPlayingMode) {
-        lyricsPane = NowPlayingPanePresentation(isMounted: true, opacity: destination == .lyrics ? 1 : 0)
-        queuePane = NowPlayingRisePane.queue.presentation(isVisible: destination == .queue)
-        paneCoverTransition = NowPlayingCoverTransition(isCompact: destination.isCompact)
-    }
-
-    /// `inOnePass`: the header's fade shares the move's transaction, for the retained portrait header, whose host
-    /// fades its two halves on their own layers in 0.15 s whatever the transaction says.
-    private func moveHeader(to compact: Bool, inOnePass: Bool = false) {
-        headerTask?.cancel()
-        let move = compact ? NowPlayingTransition.collapse : NowPlayingTransition.expand
-        withAnimation(inOnePass ? move : .easeOut(duration: 0.15)) {
-            compactHeaderOpacity = 0
-            expandedHeaderOpacity = 0
-            guard inOnePass else { return }
-            headerIsCompact = compact
-            coverIsCompact = compact
-            if compact { stageScrollPosition.scrollTo(edge: .top) }
-        }
-        if !inOnePass {
-            withAnimation(move) {
-                headerIsCompact = compact
-                coverIsCompact = compact
-                if compact { stageScrollPosition.scrollTo(edge: .top) }
-            }
-        }
-        headerTask = Task { @MainActor in
-            guard await waitForMode(.milliseconds(compact ? 230 : 210)) else { return }
-            withAnimation(.easeOut(duration: 0.15)) {
-                compactHeaderOpacity = compact ? 1 : 0
-                expandedHeaderOpacity = compact ? 0 : 1
-            }
-            guard await waitForMode(.milliseconds(200)) else { return }
-            headerTask = nil
         }
     }
 
@@ -2218,10 +1603,10 @@ struct NowPlayingView: View {
     /// most of what each switch cost. Hidden lyrics rest through their reveal, so they don't draw behind Up next.
     private func discardPanes(except pane: NowPlayingMode?) {
         if pane != .lyrics, lyricsPane.isMounted {
-            lyricsPane = NowPlayingPanePresentation(isMounted: true, scale: usesNextCardLayout ? 0.93 : 1)
+            lyricsPane = NowPlayingPanePresentation(isMounted: true)
         }
         if pane != .queue, queuePane.isMounted {
-            queuePane = NowPlayingPanePresentation(isMounted: true, rise: usesNextCardLayout ? 1 : 0)
+            queuePane = NowPlayingPanePresentation(isMounted: true)
         }
         if pane != .details { notesPane = NowPlayingPanePresentation() }
     }
@@ -2229,13 +1614,9 @@ struct NowPlayingView: View {
     private func setInitialMode(_ requestedMode: NowPlayingMode) {
         let destination = requestedMode == .lyrics && !supportsLyrics ? NowPlayingMode.cover : requestedMode
         modeTask?.cancel()
-        headerTask?.cancel()
-        headerTask = nil
         var transaction = Transaction()
         transaction.disablesAnimations = true
         withTransaction(transaction) {
-            paneRiseID = nil
-            paneCoverTransition = nil
             mode = destination
             if usesStage {
                 // What a pull brings in beside the cover: the lyrics, until Up next is chosen.
@@ -2244,27 +1625,19 @@ struct NowPlayingView: View {
                 tabletContentMode = destination == .lyrics ? .lyrics : .queue
             }
             headerIsCompact = destination.isCompact
-            coverIsCompact = destination.isCompact
-            compactHeaderOpacity = destination.isCompact ? 1 : 0
-            expandedHeaderOpacity = destination.isCompact ? 0 : 1
             coverReadyAt = nil
-            stageScrollPosition.scrollTo(edge: .top)
             showsNotes = !wideLayoutIsActive && destination == .details
             let showsLyricsNow = presentedPane == .lyrics && !lyricsWaitForOpening
-            let keepsHiddenPanes = usesNextCardLayout && !hiddenPanesWaitForOpening
+            let keepsHiddenPanes = usesStage && !hiddenPanesWaitForOpening
             lyricsPane =
                 showsLyricsNow
                 ? .visible
-                : NowPlayingPanePresentation(
-                    isMounted: keepsHiddenPanes && !lyricsWaitForOpening, scale: usesNextCardLayout ? 0.93 : 1
-                )
+                : NowPlayingPanePresentation(isMounted: keepsHiddenPanes && !lyricsWaitForOpening)
             lyricsReveal = showsLyricsNow ? .immediate : .hidden
             queuePane =
                 presentedPane == .queue
                 ? .visible
-                : NowPlayingPanePresentation(
-                    isMounted: keepsHiddenPanes, rise: usesNextCardLayout ? 1 : 0
-                )
+                : NowPlayingPanePresentation(isMounted: keepsHiddenPanes)
             notesPane = presentedPane == .details ? .visible : NowPlayingPanePresentation()
         }
     }
@@ -2312,11 +1685,11 @@ struct NowPlayingView: View {
             hiddenPanesWaitForOpening = false
             var transaction = Transaction()
             transaction.disablesAnimations = true
-            if usesNextCardLayout, !queuePane.isMounted {
+            if usesStage, !queuePane.isMounted {
                 withTransaction(transaction) { queuePane.isMounted = true }
                 guard (try? await Task.sleep(for: .milliseconds(150))) != nil, staysOpen else { return }
             }
-            if usesNextCardLayout, !lyricsWaitForOpening, !lyricsPane.isMounted {
+            if usesStage, !lyricsWaitForOpening, !lyricsPane.isMounted {
                 withTransaction(transaction) { lyricsPane.isMounted = true }
             }
         }
@@ -2331,17 +1704,10 @@ struct NowPlayingView: View {
         guard !isPadDevice else { return }
         // The stage carries its pieces over to the other layout itself.
         guard !usesStage else { return }
-        paneRiseID = nil
-        paneCoverTransition = nil
         modeTask?.cancel()
-        headerTask?.cancel()
-        headerTask = nil
         // Rotation changes placement while preserving the mounted pane and its browsing state. These ride the
         // rotation's own animation rather than starting a second one.
         headerIsCompact = mode.isCompact
-        coverIsCompact = mode.isCompact
-        compactHeaderOpacity = mode.isCompact ? 1 : 0
-        expandedHeaderOpacity = mode.isCompact ? 0 : 1
         showsNotes = mode == .details
         coverReadyAt = nil
         if mode == .lyrics { lyricsPane = .visible }
@@ -2942,9 +2308,9 @@ struct NowPlayingQueueHeader<MenuItems: View>: View {
                 Button(action: onArtwork) {
                     ArtworkImage(
                         url: track.artworkURL, item: track.coverItem,
-                        cornerRadius: NowPlayingCoverGeometry.compactCornerRadius
+                        cornerRadius: NowPlayingHeaderCover.cornerRadius
                     )
-                    .frame(width: NowPlayingCoverGeometry.compactSide, height: NowPlayingCoverGeometry.compactSide)
+                    .frame(width: NowPlayingHeaderCover.side, height: NowPlayingHeaderCover.side)
                     .shadow(color: .black.opacity(0.3), radius: 7, y: 6)
                 }
                 .buttonStyle(.plain)
@@ -3115,27 +2481,6 @@ private struct NowPlayingBrowseView: View {
         }
         .additionNoticeInSheet()
         .environment(router)
-    }
-}
-
-private struct NowPlayingPhoneLandscapeStageLayout: Layout, Sendable {
-    let size: CGSize
-    let columnLeading: CGFloat
-    let headerHeight: CGFloat
-
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        size
-    }
-
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        guard subviews.count == 2 else { return }
-        subviews[0].place(at: bounds.origin, anchor: .topLeading, proposal: ProposedViewSize(size))
-        let top = headerHeight + 12
-        subviews[1].place(
-            at: CGPoint(x: bounds.minX + columnLeading, y: bounds.minY + top),
-            anchor: .topLeading,
-            proposal: ProposedViewSize(width: max(1, bounds.width - columnLeading), height: max(1, size.height - top))
-        )
     }
 }
 
@@ -3738,19 +3083,26 @@ private struct NowPlayingRetainedQueue: View, Equatable {
     }
 }
 
+/// Where the lyrics, Up next or the liner notes are on their way in or out, in the layouts that cross-fade them.
+private struct NowPlayingPanePresentation {
+    var isMounted = false
+    var opacity = 0.0
+    var scale: CGFloat = 1
+    var offset: CGFloat = 0
+    var shift: CGFloat = 0
+
+    static let visible = NowPlayingPanePresentation(isMounted: true, opacity: 1)
+}
+
 private struct NowPlayingPaneEffect: ViewModifier {
     let presentation: NowPlayingPanePresentation
     let reduceMotion: Bool
-    var height: CGFloat = 0
-    var scaleAnchor: UnitPoint = .center
 
     func body(content: Content) -> some View {
         content
             .opacity(presentation.opacity)
-            .scaleEffect(reduceMotion ? 1 : presentation.scale, anchor: scaleAnchor)
-            .offset(
-                x: reduceMotion ? 0 : presentation.shift,
-                y: reduceMotion ? 0 : presentation.offset + height * presentation.rise)
+            .scaleEffect(reduceMotion ? 1 : presentation.scale)
+            .offset(x: reduceMotion ? 0 : presentation.shift, y: reduceMotion ? 0 : presentation.offset)
     }
 }
 
