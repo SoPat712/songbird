@@ -181,6 +181,47 @@ struct PlayerRemotePlaybackTests {
         #expect(player.queue.history.last?.id == firstLoad.entries.first?.id)
     }
 
+    /// Pages of a long list and Autoplay's songs come after what the receiver has, so its song plays on.
+    @Test func addedSongsReachTheReceiverWithoutReloading() async throws {
+        let songs = tracks(6)
+        let fixture = try PlayerRegressionFixture(tracks: songs)
+        defer { fixture.cleanUp() }
+        let player = fixture.controller
+        player.play(Array(songs.prefix(3)))
+        try await fixture.audio.prepareForRendering()
+        let target = RemotePlaybackRecorder()
+        player.setRemoteTarget(target)
+        try target.report(position: 15)
+
+        player.appendToContext([songs[3]])
+        player.insertIntoContext([songs[4]], atContextIndex: 4)
+        #expect(target.loads.count == 1)
+        #expect(target.updates.last?.revision == target.loads.last?.revision)
+        #expect(target.updates.last?.entries.map(\.track) == Array(songs.prefix(5)))
+
+        // Added among the songs that are coming, the receiver's own order no longer stands.
+        player.insertIntoContext([songs[5]], atContextIndex: 1)
+        #expect(target.loads.count == 2)
+        #expect(target.loads.last?.position == 15)
+    }
+
+    @Test func aSongPickedFromTheListPlaysAlsoWhilePaused() async throws {
+        let songs = tracks()
+        let fixture = try PlayerRegressionFixture(tracks: songs)
+        defer { fixture.cleanUp() }
+        let player = fixture.controller
+        player.play(songs)
+        try await fixture.audio.prepareForRendering()
+        player.pause()
+        let picked = try #require(player.queue.continuePlaying.last?.id)
+
+        player.jump(to: picked)
+        #expect(player.isPlaying)
+        try await fixture.audio.prepareForRendering()
+        #expect(fixture.audio.currentTrack == songs.last)
+        #expect(fixture.audio.status == .playing)
+    }
+
     @Test func duplicateSongsAdvanceByOccurrenceAndStaleLoadsAreIgnored() async throws {
         let songs = tracks()
         let fixture = try PlayerRegressionFixture(tracks: songs)

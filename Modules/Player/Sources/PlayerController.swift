@@ -183,6 +183,8 @@ public final class PlayerController {
     @ObservationIgnored private var loudnessStandIn = LoudnessStandIn.load()
     @ObservationIgnored private var remoteTarget: (any RemotePlaybackTarget)?
     @ObservationIgnored private var remoteRevision = UUID()
+    /// The order the receiver was last told of, the playing song first.
+    @ObservationIgnored private var remoteEntries: [UUID] = []
     @ObservationIgnored private var remoteTimelineID = UUID()
     @ObservationIgnored private var levelMeteringRequests = 0
     @ObservationIgnored private let database: AppDatabase
@@ -537,7 +539,21 @@ public final class PlayerController {
             return
         }
         remoteRevision = UUID()
-        remoteTarget?.load(remoteQueue)
+        let queue = remoteQueue
+        remoteEntries = queue.entries.map(\.id)
+        remoteTarget?.load(queue)
+    }
+
+    /// Tells the receiver of songs added after the ones it has. Loading its queue again for them made the playing song
+    /// drop out and start over, each time Autoplay found more or another page of a long list came in.
+    private func extendRemoteQueue() {
+        let queue = remoteQueue
+        let entries = queue.entries.map(\.id)
+        guard !isWaitingForContext, pendingAutoplayContinuation == nil, !remoteEntries.isEmpty,
+            entries.starts(with: remoteEntries)
+        else { return reloadRemoteQueue() }
+        remoteEntries = entries
+        remoteTarget?.updateQueue(queue)
     }
 
     private func receiveRemoteState(_ state: RemotePlaybackState) {
@@ -586,7 +602,11 @@ public final class PlayerController {
             }
         } else {
             queueHasEnded = false
-            if previousEntryID != state.entryID { remoteTarget?.updateQueue(remoteQueue) }
+            if previousEntryID != state.entryID {
+                let queue = remoteQueue
+                remoteEntries = queue.entries.map(\.id)
+                remoteTarget?.updateQueue(queue)
+            }
             requestAutoplay()
         }
         if isPlaying {
@@ -820,7 +840,7 @@ public final class PlayerController {
         contextTracks.append(contentsOf: tracks)
         queue.appendToContext(tracks)
         if continueLoadedContext() { return }
-        queueDidChange()
+        queueDidChange(addsSongs: true)
     }
 
     /// Inserts a page at its canonical context position, continuing playback if it was waiting.
@@ -831,7 +851,7 @@ public final class PlayerController {
         contextTracks.insert(contentsOf: tracks, at: index)
         queue.insertIntoContext(tracks, atContextIndex: index)
         if continueLoadedContext() { return }
-        queueDidChange()
+        queueDidChange(addsSongs: true)
     }
 
     /// Keeps playback buffering at the loaded context's end until paging finishes or is abandoned.
@@ -1098,7 +1118,10 @@ public final class PlayerController {
         let previousID = queue.current?.id
         queue.jump(to: entryID)
         guard queue.current?.id != previousID else { return }
+        dropExpiredSleepTimer()
+        wasPlayingBeforeInterruption = false
         resetPlaybackFailures()
+        isPlaying = true
         loadCurrent(at: 0)
     }
 
@@ -1118,10 +1141,7 @@ public final class PlayerController {
         if queue.repeatMode != mode, mode == .off { lastAutoplayRequest = nil }
         queue.setRepeat(mode)
         if mode != .off { cancelAutoplay() }
-        dropExpiredSleepTimer()
-        wasPlayingBeforeInterruption = false
         queueDidChange()
-        isPlaying = true
     }
 
     /// Enables similar songs after the queue, or removes upcoming recommendations.
@@ -1892,14 +1912,15 @@ public final class PlayerController {
         deactivateStoppedSession()
     }
 
-    private func queueDidChange() {
+    /// `addsSongs` is for songs that were only added, which another device can take without starting over.
+    private func queueDidChange(addsSongs: Bool = false) {
         queueStructureDirty = true
         refreshNext()
         if continueLoadedContext() { return }
         scheduleQueueSave()
         updateSystemControls()
         requestAutoplay()
-        if remoteTarget != nil { reloadRemoteQueue() }
+        if remoteTarget != nil { addsSongs ? extendRemoteQueue() : reloadRemoteQueue() }
     }
 
     private static let preloadLogger = Logger(subsystem: "me.joshpatra.songbird", category: "engine")
@@ -2177,7 +2198,7 @@ public final class PlayerController {
             self.scheduleQueueSave()
             self.updateSystemControls()
             self.requestAutoplay()
-            if self.remoteTarget != nil { self.reloadRemoteQueue() }
+            if self.remoteTarget != nil { self.extendRemoteQueue() }
         }
     }
 
