@@ -195,7 +195,7 @@ private struct SongSelectionBar: View {
         if let here = OfflinePages.onPhone(tracks, startingAt: nil, accountID: accounts.currentAccountId) {
             return here.tracks
         }
-        confirm(AttributedString(localized: "Not on this iPhone"))
+        confirm(AttributedString(localized: "Not on this \(ThisDevice.name)"))
         return nil
     }
 

@@ -108,7 +108,7 @@ final class ForYouReleaseActions {
         else {
             information = ForYouReleaseInformation(
                 release: release, source: source, intent: .play,
-                message: String(localized: "None of its songs are on this iPhone.")
+                message: String(localized: "None of its songs are on this \(ThisDevice.name).")
             )
             return
         }
