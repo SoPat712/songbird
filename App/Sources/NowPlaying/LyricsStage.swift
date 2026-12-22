@@ -216,6 +216,7 @@ struct LyricsStage: View {
                     }
                     #endif
                     if let scene { mountFirstSymbols(of: scene) }
+                    settleAfterReturn()
                     wake()
                 }
             }
@@ -665,6 +666,21 @@ struct LyricsStage: View {
         scene.updateAccessibility(current: selection.currentIndex)
         wake()
         announce(selection.currentIndex)
+    }
+
+    /// Out of sight, the rows stopped where they were, perhaps halfway to their places. Back within the same line
+    /// nothing is selected anew, so they are put in place here, and the next line glides in as usual.
+    private func settleAfterReturn() {
+        guard let scene, scene.selectionIsStale else { return }
+        let position = scene.presentation.selectionPosition(
+            at: clockSource.clock.position(at: LyricsFrameTime.hostTime))
+        guard scene.presentation.scrollID(at: position) == scene.presentation.scrollID(at: scene.selectionPosition),
+            scene.presentation.currentLineIndex(at: position)
+                == scene.presentation.currentLineIndex(at: scene.selectionPosition)
+        else { return }
+        scene.selectionIsStale = false
+        updateAppearance(immediate: true)
+        if !following.isBrowsing { follow(motion: .immediate) }
     }
 
     private func updateAppearance(immediate: Bool = false) {
