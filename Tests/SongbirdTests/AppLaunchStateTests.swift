@@ -86,6 +86,25 @@ struct ReachabilityStateTests {
         #expect(state.phase == .reachable)
     }
 
+    /// Looking again for a server that is gone, every half a minute, must not end "offline" each time.
+    @Test func aServerThatIsGoneStaysGoneWhileItIsLookedForAgain() {
+        var state = ReachabilityState()
+        let first = state.beginChecking()
+        #expect(!state.isUnreachable)
+        state.complete(false, probeID: first)
+        #expect(state.isUnreachable)
+        _ = state.beginChecking()
+        let latest = state.beginChecking()
+        #expect(state.isUnreachable)
+        state.complete(false, probeID: latest)
+        #expect(state.isUnreachable)
+        let answered = state.beginChecking()
+        state.complete(true, probeID: answered)
+        #expect(!state.isUnreachable)
+        _ = state.beginChecking()
+        #expect(!state.isUnreachable)
+    }
+
     @Test func adoptingLaunchReadinessDoesNotDiscardAnOngoingCheck() {
         var state = ReachabilityState()
         let probe = state.beginChecking()

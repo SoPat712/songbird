@@ -60,7 +60,9 @@ final class CarPlayContext: NSObject, CPInterfaceControllerDelegate {
         return CarPlayLayout.isOffline(
             downloadsMatchAccount: downloads.accountId == accounts.currentAccountId,
             offlineMode: downloads.settings.offlineMode,
-            isCheckingServer: accounts.currentReachability == .checking,
+            // A Subsonic server that is gone is looked for with whole account checks, which say nothing new until
+            // they end.
+            isCheckingServer: accounts.currentServerKind != .subsonic && accounts.currentReachability == .checking,
             downloadsAreOffline: downloads.isOffline
         )
     }

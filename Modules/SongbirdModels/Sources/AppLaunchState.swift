@@ -22,6 +22,10 @@ public struct ReachabilityState: Sendable, Equatable {
     private var probeID: UUID?
     private var previous: ServerReachability
 
+    /// Whether the last finished check failed. A server that is gone stays gone while it is looked for again: only an
+    /// answer brings it back.
+    public var isUnreachable: Bool { phase == .unreachable || (phase == .checking && previous == .unreachable) }
+
     /// Creates a state without inferring failure from a missing connection.
     public init(phase: ServerReachability = .unknown) {
         self.phase = phase

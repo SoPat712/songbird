@@ -571,7 +571,9 @@ public final class DownloadManager {
     }
 
     private func updateOffline() {
-        let offline = settings.offlineMode || reachability.phase == .unreachable
+        // Not the phase alone: each check of a server that is gone, every 30 seconds, ended "offline" until it had
+        // failed too, and the offline pages came and went with it.
+        let offline = settings.offlineMode || reachability.isUnreachable
         if isOffline != offline { isOffline = offline }
     }
 
