@@ -129,6 +129,8 @@ private struct ScrobblingContent: View {
                     .transition(.opacity)
                 }
             }
+            // Room above and below once the words take more lines than the button is tall.
+            .padding(.vertical, 4)
             .frame(maxWidth: .infinity, alignment: .leading)
             Button(buttonTitle(service)) {
                 if connections[service] == nil || refused.contains(service) {

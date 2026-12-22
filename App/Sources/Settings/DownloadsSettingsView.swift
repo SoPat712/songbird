@@ -289,7 +289,7 @@ private struct DownloadsQueueCard: View {
                         .accessibilityHidden(true)
                 }
                 .padding(.horizontal, 14)
-                .padding(.vertical, 4)
+                .padding(.vertical, 10)
                 .frame(maxWidth: .infinity, minHeight: 60, alignment: .leading)
                 .accessibilityElement(children: .combine)
             }
@@ -538,7 +538,7 @@ private struct DownloadsSettingsContent: View {
                     }
                 }
                 .padding(.horizontal, 14)
-                .padding(.vertical, 4)
+                .padding(.vertical, 10)
                 .frame(minHeight: 60)
                 .accessibilityLabel("Download favorites")
                 .accessibilityHint("Every song you favorite lands on this \(ThisDevice.name)")
@@ -576,7 +576,7 @@ private struct DownloadsSettingsContent: View {
                         }
                     }
                     .padding(.horizontal, 14)
-                    .padding(.vertical, 4)
+                    .padding(.vertical, 10)
                     .frame(maxWidth: .infinity, minHeight: 60, alignment: .leading)
                     .contentShape(.rect)
                 }
