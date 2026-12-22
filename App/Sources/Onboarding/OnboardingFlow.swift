@@ -122,21 +122,13 @@ struct OnboardingFlow: View {
     }
 
     private func foundServer(
-        _ server: DetectedMusicServer, allowsInsecureHTTP: Bool, customHeaders: CustomHeaders,
-        trustedCertificates: ServerTrustPins
+        _ server: DetectedMusicServer, customHeaders: CustomHeaders, trustedCertificates: ServerTrustPins
     ) {
         if !startsWithIntro, signingInAgain == nil, server.kind != .allstarr {
             path.append(
-                .accountFeatures(
-                    server, allowsInsecureHTTP: allowsInsecureHTTP, customHeaders: customHeaders,
-                    trustedCertificates: trustedCertificates
-                ))
+                .accountFeatures(server, customHeaders: customHeaders, trustedCertificates: trustedCertificates))
         } else {
-            path.append(
-                .signIn(
-                    server, allowsInsecureHTTP: allowsInsecureHTTP, customHeaders: customHeaders,
-                    trustedCertificates: trustedCertificates
-                ))
+            path.append(.signIn(server, customHeaders: customHeaders, trustedCertificates: trustedCertificates))
         }
     }
 }

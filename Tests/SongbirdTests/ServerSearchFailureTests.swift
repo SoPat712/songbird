@@ -8,19 +8,17 @@ struct ServerSearchFailureTests {
         let address = try #require(URL(string: "https://music.example.com"))
         let cause = ServerSearchFailure.cause(of: code, address: address, hasNetwork: false)
         #expect(cause == .offline)
-        #expect(!cause.offersInsecureHTTP)
     }
 
-    @Test func onlyAConnectionHTTPSItselfFailedOffersTheInsecureOne() throws {
+    @Test func aFailedHTTPSConnectionIsToldApartFromAMissingServer() throws {
         let address = try #require(URL(string: "https://music.example.com"))
         func cause(_ code: URLError.Code) -> ServerSearchFailure {
             ServerSearchFailure.cause(of: code, address: address, hasNetwork: true)
         }
         #expect(cause(.timedOut) == .noAnswer)
         #expect(cause(.cannotFindHost) == .unknownHost)
-        #expect(cause(.secureConnectionFailed).offersInsecureHTTP)
-        #expect(cause(.cannotConnectToHost).offersInsecureHTTP)
-        #expect(!ServerSearchFailure.answered(status: 503).offersInsecureHTTP)
+        #expect(cause(.secureConnectionFailed) == .httpsFailed)
+        #expect(cause(.cannotConnectToHost) == .httpsFailed)
     }
 
     @Test func aHomeAddressRefusedOnAConnectedPhoneIsTheLocalNetworkSetting() throws {

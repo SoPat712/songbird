@@ -56,9 +56,6 @@ enum ServerSearchFailure: Equatable, Sendable {
         return true
     }
 
-    /// Whether connecting without HTTPS could be the way in, so the listener may be shown that choice and its risks.
-    var offersInsecureHTTP: Bool { self == .httpsFailed }
-
     var message: String {
         switch self {
         case .offline:
@@ -75,7 +72,7 @@ enum ServerSearchFailure: Equatable, Sendable {
         case .httpsFailed:
             return String(
                 localized:
-                    "Couldn't connect with HTTPS. Check the address, or review the risks of connecting without it.")
+                    "Couldn't connect with HTTPS. Check the address, and that your server has HTTPS set up.")
         case .answered(let status):
             return status == 429 || status >= 500
                 ? ServerError.serverProblem.localizedDescription : ServerError.notJellyfin.localizedDescription

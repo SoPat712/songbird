@@ -146,7 +146,7 @@ public enum TransportSecurityError: LocalizedError, Equatable, Sendable {
     public var errorDescription: String? {
         switch self {
         case .insecureHTTP(let host):
-            "\(host) needs HTTPS. To connect without encryption, review and accept the risks first."
+            "\(host) needs HTTPS. Only addresses on your home network work without it."
         }
     }
 }
