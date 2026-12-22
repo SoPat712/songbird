@@ -11,6 +11,8 @@ final class CarPlayPagedList<Item: Identifiable & Hashable & Sendable> where Ite
         @MainActor (
             _ context: CarPlayContext, _ item: Item, _ index: Int, _ list: CarPlayPagedList<Item>
         ) -> CarPlayRow
+    /// Joins a page to the items before it, giving each an id of its own.
+    typealias Join = @MainActor (_ loaded: [Item], _ next: [Item]) -> [Item]
 
     static var pageSize: Int { 100 }
 
@@ -18,6 +20,9 @@ final class CarPlayPagedList<Item: Identifiable & Hashable & Sendable> where Ite
     /// Where `items` start in the whole list.
     let base: Int
     private(set) var items: [Item]
+    /// Where the next page starts on the server. Not after the last item: one the list already has is left out of it,
+    /// and counting from the items asked for the same last song again at every More….
+    private(set) var nextStart: Int
     /// The whole list's length, nil until the server says.
     private(set) var total: Int?
     /// Called with each first page the server returns, so it can be cached.
@@ -27,6 +32,7 @@ final class CarPlayPagedList<Item: Identifiable & Hashable & Sendable> where Ite
     private let leading: [CarPlayListSection]
     private let empty: CarPlayMessage
     private let fetch: Fetch?
+    private let join: Join
     private let makeRow: MakeRow
     private weak var context: CarPlayContext?
     private var isLoading = false
@@ -37,10 +43,11 @@ final class CarPlayPagedList<Item: Identifiable & Hashable & Sendable> where Ite
     private var isRefreshing = false
 
     init(
-        title: String?, context: CarPlayContext, base: Int = 0, items: [Item] = [], total: Int? = nil,
-        header: String? = nil, leading: [CarPlayListSection] = [], empty: CarPlayMessage,
-        fetch: Fetch?, makeRow: @escaping MakeRow
+        title: String?, context: CarPlayContext, base: Int = 0, items: [Item] = [], nextStart: Int? = nil,
+        total: Int? = nil, header: String? = nil, leading: [CarPlayListSection] = [], empty: CarPlayMessage,
+        fetch: Fetch?, join: @escaping Join = { $0 + $1 }, makeRow: @escaping MakeRow
     ) {
+        self.nextStart = nextStart ?? base + items.count
         let items = Self.unique(items)
         list = CarPlayList(title: title, context: context)
         self.title = title
@@ -52,6 +59,7 @@ final class CarPlayPagedList<Item: Identifiable & Hashable & Sendable> where Ite
         self.leading = leading
         self.empty = empty
         self.fetch = fetch
+        self.join = join
         self.makeRow = makeRow
         render()
     }
@@ -63,6 +71,7 @@ final class CarPlayPagedList<Item: Identifiable & Hashable & Sendable> where Ite
         guard items != self.items || total != self.total else { return }
         self.items = items
         self.total = total
+        nextStart = base + items.count
         hasFailed = false
         render()
     }
@@ -75,15 +84,16 @@ final class CarPlayPagedList<Item: Identifiable & Hashable & Sendable> where Ite
         hasFailed = false
         if items.isEmpty { render() }
         let limit = max(1, min(Self.pageSize, capacity - 1))
-        let start = base
+        let start = items.isEmpty ? nextStart : base
         Task { [weak self] in
             do {
                 let page = try await fetch(start, limit)
                 guard let self else { return }
                 self.isLoading = false
-                let items = Self.unique(page.items)
+                let items = Self.unique(self.join([], page.items))
                 let changed = items != self.items || page.total != self.total
                 self.items = items
+                self.nextStart = start + page.items.count
                 self.total = page.total
                 if changed || items.isEmpty { self.render() }
                 self.runMoreAfterRefresh()
@@ -106,7 +116,7 @@ final class CarPlayPagedList<Item: Identifiable & Hashable & Sendable> where Ite
     private func render() {
         guard let context else { return }
         let layout = CarPlayPaging.layout(
-            loaded: items.count, total: total.map { $0 - base }, maximumItemCount: capacity)
+            loaded: items.count, total: total.map { items.count + max(0, $0 - nextStart) }, maximumItemCount: capacity)
         var rows = items.prefix(layout.visibleCount).enumerated().map { offset, item in
             makeRow(context, item, base + offset, self)
         }
@@ -151,17 +161,17 @@ final class CarPlayPagedList<Item: Identifiable & Hashable & Sendable> where Ite
             return
         }
         isLoading = true
-        let start = base + items.count
+        let start = nextStart
         Task { [weak self] in
             defer { done() }
             do {
                 let page = try await fetch(start, limit)
                 guard let self else { return }
                 self.isLoading = false
-                var seen = Set(self.items.map(\.id))
-                self.items += page.items.filter { seen.insert($0.id).inserted }
+                self.items = Self.unique(self.join(self.items, page.items))
+                self.nextStart = start + page.items.count
                 // A server that runs out early ends the list here.
-                self.total = page.items.isEmpty ? self.base + self.items.count : page.total
+                self.total = page.items.isEmpty ? self.nextStart : page.total
                 self.render()
             } catch {
                 guard let self else { return }
@@ -183,8 +193,9 @@ final class CarPlayPagedList<Item: Identifiable & Hashable & Sendable> where Ite
     private func continueInNewList(after shown: Int, _ done: @escaping () -> Void) {
         guard let context else { return done() }
         let next = CarPlayPagedList(
-            title: title, context: context, base: base + shown, items: Array(items.dropFirst(shown)), total: total,
-            header: header, empty: empty, fetch: fetch, makeRow: makeRow
+            title: title, context: context, base: base + shown, items: Array(items.dropFirst(shown)),
+            nextStart: nextStart, total: total, header: header, empty: empty, fetch: fetch, join: join,
+            makeRow: makeRow
         )
         if next.items.isEmpty { next.refresh() }
         context.push(next.list.template, owner: next, then: done)

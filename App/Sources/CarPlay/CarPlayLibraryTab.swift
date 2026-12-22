@@ -128,7 +128,7 @@ final class CarPlayLibraryTab: CarPlayTabContent {
                 makeRow: { context, song, index, list in
                     context.songRow(song.track) { [weak context, weak list] in
                         guard let list else { return }
-                        let next = list.base + list.items.count
+                        let next = list.nextStart
                         context?.playSongs(
                             list.items, from: index - list.base, nextStartIndex: next, total: list.total ?? next,
                             sort: sort, source: source

@@ -199,10 +199,10 @@ final class CarPlayContext: NSObject, CPInterfaceControllerDelegate {
     }
 
     /// Plays a playlist from one of its loaded entries and loads the rest behind it, as the phone's playlist
-    /// page does. `entries` start at `base` in the playlist.
+    /// page does. `entries` start at `base` in the playlist, and the page after them at `nextStart`.
     func playPlaylist(
-        id: String, title: String, entries: [PlaylistDetail.Entry], base: Int, total: Int, index: Int,
-        source: LibrarySourceID
+        id: String, title: String, entries: [PlaylistDetail.Entry], base: Int, nextStart: Int, total: Int,
+        index: Int, source: LibrarySourceID
     ) {
         guard isCurrentAccount(source), entries.indices.contains(index - base) else { return }
         let context = QueueContext(kind: .playlist, id: id, title: title)
@@ -220,14 +220,14 @@ final class CarPlayContext: NSObject, CPInterfaceControllerDelegate {
         }
         if base == 0 {
             runtime.playbackCoordinator.continueLoading(
-                library: library, playlistID: id, offset: entries.count, total: total,
+                library: library, playlistID: id, offset: nextStart, total: total,
                 seen: Set(entries.map(\.id)), context: context, accounts: accounts, player: player,
                 requestToken: requestToken, onFailure: failure
             )
         } else {
             runtime.playbackCoordinator.continueLoading(
                 library: library, playlistID: id, offset: 0, total: total,
-                skipping: base..<(base + entries.count), seen: Set(entries.map(\.id)), context: context,
+                skipping: base..<max(base, nextStart), seen: Set(entries.map(\.id)), context: context,
                 accounts: accounts, player: player, requestToken: requestToken, onFailure: failure
             )
         }

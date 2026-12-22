@@ -28,6 +28,20 @@ struct PlaylistCopiesTests {
         #expect(try await library.playlist(id: "playlist").entries.map(\.id) == all.entries.map(\.id))
     }
 
+    /// What the queue and the car read behind a playlist's first page: a later copy is known by its place, not dropped.
+    @Test func aPageOnItsOwnSaysWhichEntriesMayComeAgain() async throws {
+        let library = CopiesServer(songs: [songA, songB, songA]).library()
+        let first = try await library.playlistEntries(id: "playlist", startIndex: 0, limit: 2).entries
+        let last = try await library.playlistEntries(id: "playlist", startIndex: 2, limit: 2).entries
+        #expect(last.map(\.id) == [songA])
+        #expect(last.allSatisfy { !$0.idNamesOneCopy })
+        #expect((first + last).numberingCopies().map(\.id) == [songA, songB, "\(songA)#2"])
+        // Joined page by page, the copies counted before keep their numbers.
+        #expect((first.numberingCopies() + last).numberingCopies().map(\.id) == [songA, songB, "\(songA)#2"])
+        let named = PlaylistDetail.Entry(id: "entry-7", song: first[0].song)
+        #expect(named.idNamesOneCopy)
+    }
+
     @Test func removingSomeCopiesRemovesNothingAndSaysWhy() async throws {
         let server = CopiesServer(songs: [songA, songB, songA])
         let library = server.library()

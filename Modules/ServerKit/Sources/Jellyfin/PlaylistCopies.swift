@@ -41,9 +41,15 @@ enum PlaylistCopies {
     }
 }
 
+extension PlaylistDetail.Entry {
+    /// Whether the id tells this entry from the song's other copies in the playlist. Jellyfin 10.10's doesn't, so in a
+    /// page of its own such an entry is known by its place alone.
+    public var idNamesOneCopy: Bool { PlaylistCopies.copy(of: self) == nil }
+}
+
 extension [PlaylistDetail.Entry] {
     /// The entries with every copy of a song under an id of its own.
-    func numberingCopies() -> [PlaylistDetail.Entry] {
+    public func numberingCopies() -> [PlaylistDetail.Entry] {
         var counter = PlaylistCopies.Counter()
         return map { counter.numbered($0) ?? $0 }
     }

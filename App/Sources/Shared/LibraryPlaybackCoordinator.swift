@@ -59,11 +59,13 @@ final class LibraryPlaybackCoordinator {
                     }
                     let limit =
                         loadedRange.map { offset < $0.lowerBound ? min(200, $0.lowerBound - offset) : 200 } ?? 200
-                    let entries: [(id: String, track: PlayableTrack)]
+                    // A song the playlist holds more than once plays each time. Where its copies share one id, only
+                    // their places tell them apart, and the pages don't overlap.
+                    let entries: [(id: String, track: PlayableTrack, mayRepeat: Bool)]
                     let pageTotal: Int
                     if let playlistID {
                         let page = try await library.playlistEntries(id: playlistID, startIndex: offset, limit: limit)
-                        entries = page.entries.map { ($0.id, $0.song.track) }
+                        entries = page.entries.map { ($0.id, $0.song.track, !$0.idNamesOneCopy) }
                         pageTotal = page.total
                     } else {
                         let page =
@@ -72,13 +74,13 @@ final class LibraryPlaybackCoordinator {
                             } else {
                                 try await library.songs(sort: sort, startIndex: offset, limit: limit)
                             }
-                        entries = page.songs.map { ($0.id, $0.track) }
+                        entries = page.songs.map { ($0.id, $0.track, false) }
                         pageTotal = page.total
                     }
                     try Task.checkCancellation()
                     guard self?.isCurrent(request, accounts: accounts, player: player) == true else { return }
                     if entries.isEmpty { break }
-                    let tracks = entries.filter { seen.insert($0.id).inserted }.map(\.track)
+                    let tracks = entries.filter { seen.insert($0.id).inserted || $0.mayRepeat }.map(\.track)
                     if let loadedRange, offset < loadedRange.lowerBound {
                         player.insertIntoContext(tracks, atContextIndex: insertionIndex)
                         insertionIndex += tracks.count

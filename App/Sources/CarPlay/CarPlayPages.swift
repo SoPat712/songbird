@@ -187,13 +187,14 @@ extension CarPlayContext {
                     }
                     let page = try await library.playlistEntries(id: id, startIndex: start, limit: limit)
                     return (page.entries, page.total)
-                }
+                },
+                join: { ($0 + $1).numberingCopies() }
             ) { context, entry, index, list in
                 context.songRow(entry.song.track) { [weak context, weak list] in
                     guard let list else { return }
                     context?.playPlaylist(
-                        id: id, title: title, entries: list.items, base: list.base,
-                        total: list.total ?? list.base + list.items.count, index: index, source: source
+                        id: id, title: title, entries: list.items, base: list.base, nextStart: list.nextStart,
+                        total: list.total ?? list.nextStart, index: index, source: source
                     )
                 }
             }
