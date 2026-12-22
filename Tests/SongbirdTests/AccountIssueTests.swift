@@ -16,7 +16,7 @@ struct AccountIssueTests {
         await fixture.manager.load()
         #expect(fixture.manager.currentIssue == nil)
 
-        await fixture.readAnAlbum()
+        try await fixture.readAnAlbum()
         while fixture.manager.currentIssue == nil { try await Task.sleep(for: .milliseconds(5)) }
 
         #expect(fixture.manager.currentIssue == .signInExpired)
@@ -38,13 +38,13 @@ struct AccountIssueTests {
         defer { withExtendedLifetime(fixture) {} }
         await fixture.manager.load()
 
-        await fixture.readAnAlbum()
+        try await fixture.readAnAlbum()
         while await replies.accountRequests == 0 { try await Task.sleep(for: .milliseconds(5)) }
         await fixture.manager.finishSignInCheck(for: fixture.account.id)
         #expect(fixture.manager.currentIssue == nil)
 
         // The same route answering 401 again doesn't ask about the sign-in again.
-        await fixture.readAnAlbum()
+        try await fixture.readAnAlbum()
         await fixture.manager.finishSignInCheck(for: fixture.account.id)
         #expect(await replies.accountRequests == 1)
     }
@@ -57,7 +57,7 @@ struct AccountIssueTests {
         await fixture.manager.load()
         await replies.refuseEverything()
 
-        await fixture.readAnAlbum()
+        try await fixture.readAnAlbum()
         while await replies.publicRefusals == 0 { try await Task.sleep(for: .milliseconds(5)) }
         await fixture.manager.finishSignInCheck(for: fixture.account.id)
         #expect(fixture.manager.currentIssue == nil)
@@ -68,7 +68,7 @@ struct AccountIssueTests {
         let fixture = try IssueFixture(replies: replies)
         defer { withExtendedLifetime(fixture) {} }
         await fixture.manager.load()
-        await fixture.readAnAlbum()
+        try await fixture.readAnAlbum()
         while fixture.manager.currentIssue == nil { try await Task.sleep(for: .milliseconds(5)) }
 
         await replies.setAccount(200)
@@ -133,11 +133,10 @@ private final class IssueFixture {
         )
     }
 
-    func readAnAlbum() async {
-        guard let connection = manager.currentConnection else {
-            Issue.record("The account has no connection")
-            return
-        }
+    func readAnAlbum() async throws {
+        // A look at the server has four seconds, which a Mac that pauses the tests can use up.
+        for _ in 0..<5 where manager.currentConnection == nil { await manager.refresh(account) }
+        let connection = try #require(manager.currentConnection)
         let library = JellyfinLibrary(
             connection: connection, transport: URLSessionTransport(configuration: .init(session: server.session)))
         await #expect(throws: (any Error).self) { try await library.album(id: "album-1") }

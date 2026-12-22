@@ -777,13 +777,16 @@ struct DownloadsTests {
         let file = try WholeSongFixture.write(WholeSongFixture.cutOffFLAC, in: fixture.directory)
         await fixture.transport.emit(
             .completed(request.id, file: file, bytes: Int64(WholeSongFixture.cutOffFLAC.count)))
+        try await downloadEventually {
+            (try? fixture.database.downloadRecords(accountId: account.id))?.first?.state == "downloaded"
+        }
         let resolver = PlayerStreamResolver(networkKind: { .wifi }, downloads: manager)
         resolver.configure(connection: fixture.connection, settings: .init(onWiFi: .original))
         resolver.prepare(song, next: nil)
 
         let source = try await resolver.source(for: song)
         #expect(!source.isLocalFile)
-        #expect(await fixture.transport.requests.count == 2)
+        try await downloadEventually { await fixture.transport.requests.count == 2 }
     }
 
     @MainActor
@@ -1240,9 +1243,8 @@ private actor DownloadReportTransport: PendingReportTransport {
 private enum DownloadTestFailure: Error { case timedOut }
 
 private func downloadEventually(_ condition: @escaping @Sendable () async -> Bool) async throws {
-    let clock = ContinuousClock()
-    let deadline = clock.now.advanced(by: .seconds(3))
-    while clock.now < deadline {
+    // Counted in looks, not in seconds: a Mac that pauses the tests would use the time up.
+    for _ in 0..<600 {
         if await condition() { return }
         try await Task.sleep(for: .milliseconds(5))
     }
