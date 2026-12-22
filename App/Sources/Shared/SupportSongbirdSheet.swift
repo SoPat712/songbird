@@ -96,6 +96,14 @@ struct SupportSongbirdSheet: View {
                 .padding(14)
                 .frame(maxWidth: .infinity)
                 .settingsSurface(cornerRadius: SongbirdRadius.control, usesGlass: false)
+        case .waiting:
+            Text("Your tip is waiting for approval. There's nothing more to do here. Thank you!")
+                .font(.subheadline)
+                .foregroundStyle(.white.opacity(0.7))
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(14)
+                .frame(maxWidth: .infinity)
+                .settingsSurface(cornerRadius: SongbirdRadius.control, usesGlass: false)
         case .thanked:
             Label("Thank you! Your tip means a lot.", systemImage: "checkmark.circle.fill")
                 .font(.body.weight(.semibold))

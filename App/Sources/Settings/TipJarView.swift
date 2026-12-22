@@ -51,6 +51,8 @@ final class TipJar {
         case unavailable
         case purchasing(String)
         case thanked
+        /// Ask to Buy, or a bank's own check: the tip is decided elsewhere, maybe much later.
+        case waiting
         case failed(String)
     }
 
@@ -111,7 +113,7 @@ final class TipJar {
                 }
             case .pending:
                 // Ask to Buy or a bank check: the app's transaction listener finishes it later.
-                phase = .ready
+                phase = .waiting
             case .userCancelled:
                 phase = .ready
             @unknown default:
@@ -170,6 +172,15 @@ struct TipJarView: View {
                 Text("Tips aren't available right now. Thank you for thinking of it!")
                     .font(.subheadline)
                     .foregroundStyle(.white.opacity(0.7))
+                    .padding(14)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        case .waiting:
+            SettingsCard {
+                Text("Your tip is waiting for approval. There's nothing more to do here. Thank you!")
+                    .font(.subheadline)
+                    .foregroundStyle(.white.opacity(0.7))
+                    .fixedSize(horizontal: false, vertical: true)
                     .padding(14)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
