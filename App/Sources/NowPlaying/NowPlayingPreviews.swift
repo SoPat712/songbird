@@ -985,6 +985,7 @@ final class DebugBeatLevels: AmbientLevelSource {
 /// Preview-data screens the simulator tour can open without a server, to inspect Now Playing on a device.
 /// fixture-stage: the phone's player without a server. The query is one or more of `cover`, `half`, `full`, `queue`,
 /// `notes`, `clear` and `bar`, joined by hyphens; `-SongbirdDebugStageDrags` pulls and turns the pieces by itself.
+/// `long` queues forty more songs, and `moves` goes to the next song every four seconds.
 private struct DebugStageScreen: View {
     let options: Set<String>
     @State private var size: NowPlayingStageSize
@@ -1013,6 +1014,12 @@ private struct DebugStageScreen: View {
         _showsNotes = State(initialValue: options.contains("notes"))
         _showsControls = State(initialValue: !options.contains("clear"))
         _showsBar = State(initialValue: options.contains("bar"))
+        var queue = NowPlayingPreviewData.queue
+        if options.contains("long") {
+            queue.appendToContext(
+                (1...40).map { PlayableTrack(id: "later-\($0)", title: "Later song \($0)", artist: "Juno Reyes") })
+        }
+        _queue = State(initialValue: queue)
     }
 
     private var isSideways: Bool { verticalSizeClass == .compact }
@@ -1038,6 +1045,10 @@ private struct DebugStageScreen: View {
         .environment(swipe)
         .foregroundStyle(palette.primaryText)
         .preferredColorScheme(.dark)
+        .task {
+            guard options.contains("moves") else { return }
+            while (try? await Task.sleep(for: .seconds(4))) != nil { queue.advance(userInitiated: false) }
+        }
     }
 
     private func stage(_ geometry: NowPlayingStageGeometry, barHeight: CGFloat?) -> some View {
@@ -1092,7 +1103,7 @@ private struct DebugStageScreen: View {
             quality: NowPlayingPreviewData.detail.quality, isPlaying: isPlaying, canGoNext: true,
             showsLyrics: size != .cover && !showsQueue, showsQueue: size != .cover && showsQueue, supportsLyrics: true,
             track: song.track, color: color, look: look, onSeek: { _ in }, onPrevious: {},
-            onTogglePlayPause: { isPlaying.toggle() }, onNext: {},
+            onTogglePlayPause: { isPlaying.toggle() }, onNext: { queue.advance(userInitiated: true) },
             onToggleLyrics: { toggle(queue: false) }, onToggleQueue: { toggle(queue: true) })
     }
 
