@@ -109,7 +109,7 @@ enum PlaybackIntentError: LocalizedError {
     }
 }
 
-/// The matching declaration in the widget extension dispatches execution to this app process.
+/// For Shortcuts and the Action button, which show no state to ask for.
 struct TogglePlaybackIntent: AudioPlaybackIntent {
     static let title: LocalizedStringResource = "Play or Pause"
 
@@ -117,14 +117,15 @@ struct TogglePlaybackIntent: AudioPlaybackIntent {
     func perform() async throws -> some IntentResult {
         let player = try await SongbirdIntentRuntime.shared.readyPlayer()
         guard player.currentTrack != nil else { throw PlaybackIntentError.nothingPlaying }
-        player.notePause(askedBy: "a widget or Shortcuts")
+        player.notePause(askedBy: "Shortcuts")
         player.togglePlayPause()
         await SongbirdIntentRuntime.shared.publish()
         return .result()
     }
 }
 
-/// Sets playback to the Control Center toggle's requested value.
+/// Sets playback to what a widget's button or Control Center's toggle says. The matching declaration in the widget
+/// extension dispatches execution to this app process.
 struct SetPlaybackIntent: AudioPlaybackIntent, SetValueIntent {
     static let title: LocalizedStringResource = "Set Playback"
     @Parameter(title: LocalizedStringResource("Playing", comment: "Whether audio playback is active.")) var value: Bool

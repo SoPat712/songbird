@@ -6,16 +6,6 @@ import WidgetKit
 
 /// AudioPlaybackIntent dispatches to the matching intent in the app process.
 /// The extension deliberately has no player engine, server session, or credentials.
-struct TogglePlaybackIntent: AudioPlaybackIntent {
-    static var title: LocalizedStringResource { "Play or Pause" }
-    static var description: IntentDescription { "Play or pause the current song in Songbird." }
-
-    func perform() async throws -> some IntentResult {
-        try PlaybackIntentError.requireApp()
-        return .result()
-    }
-}
-
 struct SetPlaybackIntent: AudioPlaybackIntent, SetValueIntent {
     static var title: LocalizedStringResource { "Set Playback" }
     static var description: IntentDescription { "Play or pause the current song in Songbird." }

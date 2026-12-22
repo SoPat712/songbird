@@ -65,7 +65,8 @@ private struct SmallNowPlayingView: View {
                 .accessibilityElement(children: .combine)
 
                 if let playing {
-                    Button(intent: TogglePlaybackIntent()) {
+                    // Asks for what it says: a toggle started the song out loud after the app was closed mid-song.
+                    Button(intent: SetPlaybackIntent(value: !playing.isPlaying)) {
                         Image(systemName: playing.isPlaying ? "pause.fill" : "play.fill")
                             .font(.system(size: controlSize, weight: .semibold))
                             .frame(width: 30, height: 30)
@@ -97,7 +98,7 @@ private struct CircularPlaybackView: View {
     private var playing: WidgetSnapshot.NowPlaying? { entry.snapshot.nowPlaying }
 
     var body: some View {
-        Button(intent: TogglePlaybackIntent()) {
+        Button(intent: SetPlaybackIntent(value: playing?.isPlaying != true)) {
             ZStack {
                 AccessoryWidgetBackground()
                 Circle().stroke(.primary.opacity(0.25), lineWidth: 4)
