@@ -1186,11 +1186,15 @@ struct NowPlayingView: View {
                     }
                     ScrollView {
                         VStack(alignment: .leading, spacing: 16) {
-                            header(track, compact: landscapeCoverIsHidden, includesArtwork: landscapeCoverIsHidden)
                             if mode.isCompact {
+                                // First, and shorter than the page: a finger on the pane scrolls the lyrics or the
+                                // rows, so what stands below it must stay within reach.
                                 paneContent
-                                    .frame(height: showsQueue ? max(400, size.height) : max(350, size.height))
-                            } else {
+                                    .frame(height: max(200, size.height - 120))
+                            }
+                            header(track, compact: landscapeCoverIsHidden, includesArtwork: landscapeCoverIsHidden)
+                                .accessibilitySortPriority(1)
+                            if !mode.isCompact {
                                 NowPlayingMetadata(
                                     track: track, detail: detail, albumTrackCount: albumTrackCount, color: foreground)
                             }
