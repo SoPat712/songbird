@@ -6,6 +6,7 @@ protocol CastDiscovering: Sendable {
     func start() async
     func stop() async
     func refresh() async
+    func observeAccess(_ observer: @escaping @Sendable (Bool) async -> Void) async
 }
 
 extension CastDiscovery: CastDiscovering {}

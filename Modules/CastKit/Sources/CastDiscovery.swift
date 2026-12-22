@@ -1,5 +1,6 @@
 import Foundation
 import Network
+import dnssd
 
 /// A resolved Bonjour receiver. A group's identity is independent of its current leader.
 public struct CastDevice: Sendable, Equatable, Identifiable {
@@ -74,6 +75,8 @@ public actor CastDiscovery {
     private var records: [NWEndpoint: CastDevice] = [:]
     private var results: [NWEndpoint: NWBrowser.Result] = [:]
     private var observers: [UUID: AsyncStream<[CastDevice]>.Continuation] = [:]
+    private var accessObserver: (@Sendable (Bool) async -> Void)?
+    private var isAllowed = true
 
     /// Creates an idle browser; call start only while device discovery is requested.
     public init() {}
@@ -97,6 +100,13 @@ public actor CastDiscovery {
         return stream
     }
 
+    /// Tells of each change in whether this app may look for devices at all: iOS lets a person turn Local Network
+    /// access off for one app, and browsing then finds nothing without ever failing. Says so at once if it is off.
+    public func observeAccess(_ observer: @escaping @Sendable (Bool) async -> Void) async {
+        accessObserver = observer
+        if !isAllowed { await observer(false) }
+    }
+
     /// Starts Bonjour browsing and resolves each service's actual host and port.
     public func start() {
         guard browser == nil else { return }
@@ -110,8 +120,12 @@ public actor CastDiscovery {
             Task { await self?.update(results, generation: token) }
         }
         browser.stateUpdateHandler = { [weak self] state in
-            if case .failed = state {
-                Task { await self?.failed(generation: token) }
+            switch state {
+            case .failed: Task { await self?.failed(generation: token) }
+            case .waiting(let error):
+                if Self.isDenied(error) { Task { await self?.accessChanged(false, generation: token) } }
+            case .ready: Task { await self?.accessChanged(true, generation: token) }
+            default: break
             }
         }
         browser.start(queue: queue)
@@ -146,6 +160,18 @@ public actor CastDiscovery {
 
     private func removeObserver(_ id: UUID) { observers[id] = nil }
     private func publish() { for observer in observers.values { observer.yield(snapshot) } }
+
+    private static func isDenied(_ error: NWError) -> Bool {
+        guard case .dns(let code) = error else { return false }
+        return code == DNSServiceErrorType(kDNSServiceErr_PolicyDenied)
+    }
+
+    private func accessChanged(_ allowed: Bool, generation token: UUID) async {
+        guard token == generation, allowed != isAllowed else { return }
+        isAllowed = allowed
+        await accessObserver?(allowed)
+    }
+
     private func failed(generation token: UUID) { if token == generation { stop() } }
 
     private func update(_ updated: Set<NWBrowser.Result>, generation token: UUID) {

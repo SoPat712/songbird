@@ -78,6 +78,8 @@ struct PlayOnSheet: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.isPhoneLandscape) private var isPhoneLandscape
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.openURL) private var openURL
     @State private var audioRoute = PlayOnAudioRoute.current
 
     private var foreground: Color { palette?.primaryText ?? .primary }
@@ -107,7 +109,9 @@ struct PlayOnSheet: View {
                     Text("Google Cast")
                         .font(.headline)
                         .accessibilityAddTraits(.isHeader)
-                    if devices.isEmpty {
+                    if devices.isEmpty, cast?.isLocalNetworkDenied == true {
+                        localNetworkOff
+                    } else if devices.isEmpty {
                         HStack(spacing: 12) {
                             if cast != nil {
                                 LoadingDots(size: .small, color: foreground).accessibilityLabel(
@@ -165,6 +169,7 @@ struct PlayOnSheet: View {
             cast?.beginDiscovery()
         }
         .onDisappear { cast?.endDiscovery() }
+        .onChange(of: scenePhase) { if scenePhase == .active { cast?.lookAgain() } }
         .alert(
             cast?.failure?.title ?? String(localized: "Couldn't connect"),
             isPresented: Binding(
@@ -244,6 +249,24 @@ struct PlayOnSheet: View {
             }
         }
         .background(rowBackground(selected: false))
+    }
+
+    /// Looking for devices finds nothing while iOS keeps Songbird off the local network, and only Settings changes it.
+    private var localNetworkOff: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text("Allow Local Network for Songbird in Settings to find Cast devices.")
+                .font(.subheadline)
+                .foregroundStyle(foreground.opacity(0.65))
+                .fixedSize(horizontal: false, vertical: true)
+            Button("Open Settings") {
+                if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
+            }
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(SongbirdColor.accent)
+            .frame(minHeight: 44)
+            .contentShape(.rect)
+            .buttonStyle(.plain)
+        }
     }
 
     private func castDevice(_ device: CastController.Device) -> some View {

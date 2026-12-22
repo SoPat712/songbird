@@ -40,6 +40,8 @@ public final class CastController {
     public private(set) var failure: Failure?
     /// Whether a Play on sheet is currently presenting discovery and session controls.
     public private(set) var isPickerPresented = false
+    /// Whether iOS keeps Songbird from looking for devices: Local Network access is turned off for it.
+    public private(set) var isLocalNetworkDenied = false
 
     /// A connection or receiver failure presented by the app.
     public struct Failure: Identifiable, Sendable {
@@ -261,6 +263,7 @@ public final class CastController {
         let discovery = discovery
         if shouldRun, discoveryTask == nil {
             discoveryTask = Task { [weak self] in
+                await discovery.observeAccess { [weak self] allowed in await self?.localNetworkChanged(allowed) }
                 for await receivers in await discovery.devices() {
                     guard !Task.isCancelled, let self else { return }
                     self.resolvedDevices = receivers
@@ -277,6 +280,17 @@ public final class CastController {
                 await discovery.stop()
             }
         }
+    }
+
+    private func localNetworkChanged(_ allowed: Bool) {
+        if isLocalNetworkDenied == allowed { isLocalNetworkDenied = !allowed }
+    }
+
+    /// Looks again after the app was away: Local Network access may have been turned on in Settings meanwhile.
+    public func lookAgain() {
+        guard isLocalNetworkDenied, discoveryRunning else { return }
+        let discovery = discovery
+        Task { await discovery.refresh() }
     }
 
     private func makeSession(device: CastDevice, senderID: String? = nil) async -> CastSession {
