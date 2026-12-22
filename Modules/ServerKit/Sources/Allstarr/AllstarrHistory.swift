@@ -133,6 +133,8 @@ public struct AllstarrHistoryImport: Decodable, Hashable, Sendable {
     public let importId: String?
     public let displayFileName: String?
     public let format: String?
+    /// What the server calls the service the file came from; nil from a server that sends only the format.
+    public let sourceName: String?
     /// The import's expiry; the server does not supply an import-created date.
     public let expiresAt: Date?
     public let importedRows: Int?
@@ -146,6 +148,7 @@ public struct AllstarrHistoryImport: Decodable, Hashable, Sendable {
         importId = fields.text("importId")
         displayFileName = fields.text("displayFileName")
         format = fields.fields("preview")?.text("format")
+        sourceName = fields.text("sourceName")
         expiresAt = fields.moment("expiresAt")?.date(in: .gmt)
         importedRows = fields.integer("importedRows")
         resolvedRows = fields.integer("resolvedRows")

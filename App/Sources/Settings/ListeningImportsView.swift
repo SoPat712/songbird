@@ -175,7 +175,7 @@ private struct ListeningImportsContent: View {
     private func importSection(_ entry: AllstarrHistoryImport) -> some View {
         // Only what the server said: a row for something it left out would hold a dash.
         let rows: [(title: String, value: String)] = [
-            (String(localized: "Source"), ListeningImportFormatting.source(entry.format)),
+            (String(localized: "Source"), entry.sourceName ?? ListeningImportFormatting.source(entry.format)),
             (String(localized: "Status"), ListeningImportFormatting.status(entry.state)),
             (String(localized: "Plays"), entry.importedRows?.formatted()),
             (String(localized: "Matched"), entry.resolvedRows?.formatted()),

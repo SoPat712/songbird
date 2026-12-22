@@ -11,7 +11,8 @@ struct ListeningImportsTests {
             from: Data(
                 #"""
                 [
-                  {"importId":"first","displayFileName":"Listening history.json","preview":{"format":"spotify"},
+                  {"importId":"first","displayFileName":"Listening history.json","preview":{"format":"orbit-history"},
+                   "sourceName":"Orbit",
                    "expiresAt":"2026-11-09T12:00:00.250Z","importedRows":7209,"resolvedRows":7000,
                    "state":2,"jobState":"completed"},
                   {"importId":"second","preview":{"format":"future-source"},"state":"future-state",
@@ -23,9 +24,12 @@ struct ListeningImportsTests {
         #expect(answer.imports.count == 3)
         let first = try #require(answer.imports.first)
         #expect(first.importId == "first" && first.displayFileName == "Listening history.json")
-        #expect(first.format == "spotify" && first.state == "2" && first.jobState == "completed")
+        #expect(
+            first.format == "orbit-history" && first.sourceName == "Orbit" && first.state == "2"
+                && first.jobState == "completed")
         #expect(first.importedRows == 7209 && first.resolvedRows == 7000)
         #expect(first.expiresAt == Date(timeIntervalSince1970: 1_794_225_600.25))
+        #expect(answer.imports[1].sourceName == nil)
         #expect(answer.imports[1].format == "future-source" && answer.imports[1].state == "future-state")
         #expect(answer.imports[1].expiresAt == nil && answer.imports[1].importedRows == nil)
         #expect(answer.imports[2].importId == nil && answer.imports[2].resolvedRows == nil)

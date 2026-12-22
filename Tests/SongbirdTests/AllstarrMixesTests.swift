@@ -26,7 +26,7 @@ struct AllstarrMixesTests {
               {"id":"mix_broken","kind":"daily"},
               {"id":"mix_ffffffffffffffffffffffffffffffff","kind":"feed","name":"Fresh on Orbit","description":"",
                "state":"building","itemCount":0,"durationMs":0,"updatedAt":null,"coverUrl":"/allstarr/v1/mixes/mix_f/cover",
-               "inApps":false,"playlistId":null,"section":"yourServices","source":"orbit","sourcePlaylistId":"feed-1",
+               "inApps":false,"playlistId":null,"section":"yourServices","source":"orbit-feeds","sourceName":"Orbit Music","sourcePlaylistId":"feed-1",
                "appsUnavailableReason":"needs-listening"}
             ]}
             """#
@@ -44,7 +44,9 @@ struct AllstarrMixesTests {
         #expect(daily.playlistId == "0f0e0d0c0b0a09080706050403020100")
         #expect(daily.artworkURLs?.count == 2 && daily.section == "madeForYou" && daily.inApps)
         let feed = mixes[1]
-        #expect(feed.state == .building && feed.playlistId == nil && feed.source == "orbit" && feed.updatedAt == nil)
+        #expect(
+            feed.state == .building && feed.playlistId == nil && feed.source == "orbit-feeds" && feed.updatedAt == nil)
+        #expect(ServiceNames.shared.name(for: "orbit-feeds") == "Orbit Music")
     }
 
     @Test func aMixesSongsComeAsTheIdsTheAppPlaysBy() throws {

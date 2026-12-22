@@ -21,7 +21,9 @@ enum AllstarrMixes {
     /// The mixes in the server's order. A row this build can't read is left out instead of failing the list.
     static func mixes(from data: Data, connection: JellyfinConnection) throws -> [AllstarrMix] {
         try JSONDecoder().decode(ListAnswer.self, from: data).mixes.compactMap(\.value).map { row in
-            AllstarrMix(
+            // The mix keeps the service's id; its name goes to the shared names every page reads.
+            if let source = row.source, let name = row.sourceName { ServiceNames.shared.remember(name, for: source) }
+            return AllstarrMix(
                 id: row.id, kind: row.kind, name: row.name, description: row.description ?? "",
                 state: AllstarrMix.State(rawValue: row.state) ?? .empty,
                 itemCount: row.itemCount, duration: Double(row.durationMs) / 1_000,
@@ -117,6 +119,7 @@ enum AllstarrMixes {
         let artworkUrls: [String]?
         let section: String?
         let source: String?
+        let sourceName: String?
         let sourcePlaylistId: String?
     }
 }
