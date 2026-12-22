@@ -29,7 +29,7 @@ enum WatchLyricsExport {
         let lines = leads.map { line in
             WatchLyrics.Line(
                 start: line.start,
-                pieces: isWordTimed
+                pieces: isWordTimed && !line.readsRightToLeft
                     ? pieces(of: line, sweepEnd: timeline.sweepEnd(of: line)) : [WatchLyrics.Piece(line.text)]
             )
         }

@@ -55,6 +55,17 @@ public struct LyricLine: Hashable, Sendable, Identifiable, Codable {
         self.singer = singer
         self.words = words
     }
+
+    /// Whether the line has Arabic or Hebrew letters. The word sweep runs from left to right, against their reading
+    /// direction, so such a line lights up whole.
+    public var readsRightToLeft: Bool {
+        text.unicodeScalars.contains { scalar in
+            switch scalar.value {
+            case 0x0590...0x08FF, 0xFB1D...0xFDFF, 0xFE70...0xFEFC: true
+            default: false
+            }
+        }
+    }
 }
 
 public struct LyricWord: Hashable, Sendable, Codable {

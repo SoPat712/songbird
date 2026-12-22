@@ -124,6 +124,24 @@ struct WatchLyricsExportTests {
         #expect(line.pieces.map { $0.start != nil } == [true, false, true, false])
     }
 
+    /// The sweep runs from left to right, against the way these lines are read.
+    @Test func aRightToLeftLineCrossesWithoutItsWordTimes() {
+        let lyrics = Lyrics(
+            timing: .word,
+            lines: [
+                LyricLine(
+                    id: 0, start: 1, end: 3, text: "שלום עולם",
+                    words: [LyricWord(start: 1, end: 2, text: "שלום"), LyricWord(start: 2, end: 3, text: "עולם")]),
+                LyricLine(
+                    id: 1, start: 4, end: 6, text: "Hello world",
+                    words: [LyricWord(start: 4, end: 5, text: "Hello"), LyricWord(start: 5, end: 6, text: "world")]),
+            ])
+        let watch = WatchLyricsExport.lyrics(lyrics, songID: "s1")
+        #expect(watch.lines.map(\.text) == ["שלום עולם", "Hello world"])
+        #expect(watch.lines.map(\.isWordTimed) == [false, true])
+        #expect(lyrics.lines.map(\.readsRightToLeft) == [true, false])
+    }
+
     @Test func aWordStillSungAtTheHandoffHurriesToFinish() throws {
         let watch = WatchLyricsExport.lyrics(Self.wordTimed, songID: "s1")
         let timeline = MiniPlayerLyricsTimeline(lyrics: Self.wordTimed)

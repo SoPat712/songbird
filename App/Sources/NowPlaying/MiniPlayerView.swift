@@ -681,7 +681,7 @@ private struct MiniPlayerLyricsRows: View {
     /// The sung line sweeps in with a soft edge, as in the lyrics view; other rows are plain text.
     @ViewBuilder
     private func labelText(_ row: Row) -> some View {
-        if row.isCurrent, isWordTimed, let line = row.line, !line.words.isEmpty {
+        if row.isCurrent, isWordTimed, let line = row.line, !line.words.isEmpty, !line.readsRightToLeft {
             sweepText(line)
                 .textRenderer(
                     MiniPlayerSweepRenderer(

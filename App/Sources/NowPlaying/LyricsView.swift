@@ -3140,17 +3140,6 @@ struct LyricsRow: Identifiable {
         translation.map { String(localized: "\(accessibilityLabel), translation: \($0)") } ?? accessibilityLabel
     }
 
-    /// The sweep runs from left to right, against the reading direction of Arabic and Hebrew: such a line lights up
-    /// whole.
-    static func readsRightToLeft(_ text: String) -> Bool {
-        text.unicodeScalars.contains { scalar in
-            switch scalar.value {
-            case 0x0590...0x08FF, 0xFB1D...0xFDFF, 0xFE70...0xFEFC: true
-            default: false
-            }
-        }
-    }
-
     init(index: Int, line: LyricLine, end: TimeInterval?) {
         self.index = index
         self.line = line
@@ -3204,7 +3193,7 @@ struct LyricsRow: Identifiable {
             text = text + Text(String(line.text[cursor...]))
         }
         self.text = text
-        self.hasTimedWords = hasTimedWords && !Self.readsRightToLeft(line.text)
+        self.hasTimedWords = hasTimedWords && !line.readsRightToLeft
         self.timings = timings
         if let start = timings.lazy.map(\.start).min(), let end = timings.lazy.map(\.end).max(),
             start.isFinite, end.isFinite, end > start
