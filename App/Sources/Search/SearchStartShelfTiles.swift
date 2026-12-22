@@ -11,12 +11,13 @@ struct SearchStartAlbumTile: View {
     var body: some View {
         let title = MediaTitleFormatting.album(album.title)
         let artist = MediaTitleFormatting.artist(album.artist)
+        let side = ShelfCover.regular.side(at: dynamicTypeSize)
         NavigationLink(value: AnyHashable(album)) {
             VStack(alignment: .leading, spacing: 4) {
                 ArtworkImage(
                     url: album.artworkURL, item: album.id, cornerRadius: SongbirdRadius.cover, placeholder: .album
                 )
-                .frame(width: ShelfCover.regular, height: ShelfCover.regular)
+                .frame(width: side, height: side)
                 .padding(.bottom, 2)
                 .accessibilityHidden(true)
                 // One line each, so the artist sits right under its album; a second title line left a gap under
@@ -31,7 +32,7 @@ struct SearchStartAlbumTile: View {
                     .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
             }
             .fixedSize(horizontal: false, vertical: true)
-            .frame(width: ShelfCover.regular, alignment: .leading)
+            .frame(width: side, alignment: .leading)
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
@@ -48,10 +49,11 @@ struct SearchStartArtistTile: View {
 
     var body: some View {
         let name = MediaTitleFormatting.artist(artist.name)
+        let side = ShelfCover.artist.side(at: dynamicTypeSize)
         NavigationLink(value: AnyHashable(artist)) {
             VStack(spacing: 6) {
-                ArtworkImage(url: artist.artworkURL, cornerRadius: 48, placeholder: .person)
-                    .frame(width: ShelfCover.artist, height: ShelfCover.artist)
+                ArtworkImage(url: artist.artworkURL, cornerRadius: side / 2, placeholder: .person)
+                    .frame(width: side, height: side)
                     .clipShape(.circle)
                     .accessibilityHidden(true)
                 Text(name)
@@ -61,7 +63,7 @@ struct SearchStartArtistTile: View {
                     .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
             }
             .fixedSize(horizontal: false, vertical: true)
-            .frame(width: ShelfCover.artist)
+            .frame(width: side)
             .contentShape(.rect)
         }
         .buttonStyle(.plain)

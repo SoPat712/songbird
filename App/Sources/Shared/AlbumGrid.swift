@@ -12,9 +12,21 @@ enum AlbumGrid {
 /// The cover sizes of a shelf that scrolls sideways: one for every ordinary
 /// shelf and one for a shelf that leads its page.
 enum ShelfCover {
-    static let regular: CGFloat = 120
+    case regular
     /// The daily mixes at the top of For You.
-    static let featured: CGFloat = 150
+    case featured
     /// An artist's round picture in a shelf (Search's Artists, the Listening pages).
-    static let artist: CGFloat = 96
+    case artist
+
+    /// The cover's side, which is also the width its title has. Accessibility text needs more of it: a single word
+    /// ("Electronic") was wider than the usual tile and broke in the middle.
+    func side(at size: DynamicTypeSize) -> CGFloat {
+        let sides: (usual: CGFloat, large: CGFloat, largest: CGFloat) =
+            switch self {
+            case .regular: (120, 160, 220)
+            case .featured: (150, 180, 260)
+            case .artist: (96, 140, 200)
+            }
+        return size >= .accessibility4 ? sides.largest : size.isAccessibilitySize ? sides.large : sides.usual
+    }
 }

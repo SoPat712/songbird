@@ -126,9 +126,10 @@ struct AlbumShelfTile<Artwork: View>: View {
     var body: some View {
         // A source without a mark leaves no empty space before the caption.
         let badge = provider.flatMap { $0.glyphURL != nil || $0.iconURL != nil ? $0 : nil }
+        let side = ShelfCover.regular.side(at: dynamicTypeSize)
         VStack(alignment: .leading, spacing: 4) {
             artwork
-                .frame(width: ShelfCover.regular, height: ShelfCover.regular)
+                .frame(width: side, height: side)
                 .accessibilityHidden(true)
             // One line, as Apple Music's shelves have, so the captions beside each other line up with no gap: two
             // lines reserved for every title left an empty line under each short one, the caption floating below.
@@ -152,7 +153,7 @@ struct AlbumShelfTile<Artwork: View>: View {
             }
         }
         .fixedSize(horizontal: false, vertical: true)
-        .frame(width: ShelfCover.regular, alignment: .leading)
+        .frame(width: side, alignment: .leading)
         .contentShape(.rect)
     }
 }

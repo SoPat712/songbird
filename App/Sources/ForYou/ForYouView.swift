@@ -352,7 +352,7 @@ struct ForYouContent: View {
             )
             .padding(.horizontal, SongbirdSpacing.page)
             if daily.isEmpty, unsavedSections.contains(.mixes) {
-                ForYouCarouselSkeleton(artworkSize: 150, cornerRadius: SongbirdRadius.cover, isStill: true)
+                ForYouCarouselSkeleton(cover: .featured, cornerRadius: SongbirdRadius.cover, isStill: true)
             } else if !daily.isEmpty || (isLoadingMixes ?? isLoading) || !mixesFailed {
                 PlaceholderReveal(isPlaceholder: daily.isEmpty && (isLoadingMixes ?? isLoading), alignment: .leading) {
                     if !daily.isEmpty {
@@ -378,7 +378,7 @@ struct ForYouContent: View {
                         .revealSlot(0)
                     }
                 } placeholder: {
-                    ForYouCarouselSkeleton(artworkSize: 150, cornerRadius: SongbirdRadius.cover)
+                    ForYouCarouselSkeleton(cover: .featured, cornerRadius: SongbirdRadius.cover)
                 }
             }
             if mixesFailed {
@@ -485,7 +485,7 @@ struct ForYouContent: View {
             sectionTitle(String(localized: "New releases"), opens: releases.isEmpty ? nil : { _ in seeAllReleases() })
                 .padding(.horizontal, SongbirdSpacing.page)
             if releases.isEmpty, unsavedSections.contains(.releases) {
-                ForYouCarouselSkeleton(artworkSize: 120, cornerRadius: SongbirdRadius.cover, isStill: true)
+                ForYouCarouselSkeleton(cover: .regular, cornerRadius: SongbirdRadius.cover, isStill: true)
             } else if !releases.isEmpty || (isLoadingReleases ?? isLoading) || !releasesFailed {
                 PlaceholderReveal(
                     isPlaceholder: releases.isEmpty && (isLoadingReleases ?? isLoading), alignment: .leading
@@ -520,7 +520,7 @@ struct ForYouContent: View {
                         .revealSlot(0)
                     }
                 } placeholder: {
-                    ForYouCarouselSkeleton(artworkSize: 120, cornerRadius: SongbirdRadius.cover)
+                    ForYouCarouselSkeleton(cover: .regular, cornerRadius: SongbirdRadius.cover)
                 }
             }
             if releasesFailed {

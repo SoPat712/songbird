@@ -55,6 +55,7 @@ struct ArtistPageShelves: View {
     @State private var bioHeight: CGFloat = 0
     @State private var wholeBioHeight: CGFloat = 0
     @Environment(\.onPhoneIndex) private var onPhone
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
@@ -72,6 +73,7 @@ struct ArtistPageShelves: View {
                 }
             }
             if !page.similar.isEmpty {
+                let side = ShelfCover.artist.side(at: dynamicTypeSize)
                 VStack(alignment: .leading, spacing: 10) {
                     SectionHeading(title: String(localized: "Similar artists"), size: .detail)
                         .padding(.horizontal, SongbirdSpacing.page)
@@ -84,13 +86,13 @@ struct ArtistPageShelves: View {
                                             url: artist.artworkURL, item: artist.id, cornerRadius: 0,
                                             placeholder: .person
                                         )
-                                        .frame(width: ShelfCover.artist, height: ShelfCover.artist)
+                                        .frame(width: side, height: side)
                                         .clipShape(.circle)
                                         Text(MediaTitleFormatting.artist(artist.name))
                                             .font(.footnote.weight(.medium))
-                                            .lineLimit(2)
+                                            .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
                                             .multilineTextAlignment(.center)
-                                            .frame(width: ShelfCover.artist)
+                                            .frame(width: side)
                                     }
                                 }
                                 .buttonStyle(.plain)

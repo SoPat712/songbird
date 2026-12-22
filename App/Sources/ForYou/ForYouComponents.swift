@@ -9,9 +9,7 @@ struct ForYouDailyMixCard: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @ScaledMetric(relativeTo: .subheadline) private var titleSize: CGFloat = 14
 
-    /// At the two largest sizes a single word of a title ("Electronic") is wider than the usual card and broke
-    /// mid-word, so the card, cover and all, is wider there.
-    private var width: CGFloat { dynamicTypeSize >= .accessibility4 ? 260 : 150 }
+    private var width: CGFloat { ShelfCover.featured.side(at: dynamicTypeSize) }
 
     var body: some View {
         Button(action: open) {
@@ -290,10 +288,11 @@ struct ForYouReleaseCard: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
+        let side = ShelfCover.regular.side(at: dynamicTypeSize)
         Button(action: open) {
             VStack(alignment: .leading, spacing: 4) {
                 ArtworkImage(url: release.coverURL, cornerRadius: SongbirdRadius.cover, placeholder: .album)
-                    .frame(width: ShelfCover.regular, height: ShelfCover.regular)
+                    .frame(width: side, height: side)
                     .overlay {
                         if isLoading {
                             Group {
@@ -316,7 +315,7 @@ struct ForYouReleaseCard: View {
                     .padding(.top, -2)
             }
             .fixedSize(horizontal: false, vertical: true)
-            .frame(width: ShelfCover.regular, alignment: .leading)
+            .frame(width: side, alignment: .leading)
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
@@ -358,19 +357,21 @@ struct ForYouSectionMessage: View {
 }
 
 struct ForYouCarouselSkeleton: View {
-    let artworkSize: CGFloat
+    let cover: ShelfCover
     let cornerRadius: CGFloat
     /// Offline, where nothing was saved: the same shapes, standing still, as nothing is on its way.
     var isStill = false
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
+        let side = cover.side(at: dynamicTypeSize)
         ScrollView(.horizontal) {
             let shapes = HStack(alignment: .top, spacing: 12) {
                 ForEach(0..<3, id: \.self) { index in
                     VStack(alignment: .leading, spacing: 5) {
                         RoundedRectangle(cornerRadius: cornerRadius)
                             .fill(Color(.tertiarySystemFill))
-                            .frame(width: artworkSize, height: artworkSize)
+                            .frame(width: side, height: side)
                         Text("Loading music")
                             .font(.subheadline)
                             .redacted(reason: .placeholder)
@@ -378,7 +379,7 @@ struct ForYouCarouselSkeleton: View {
                             .font(.caption)
                             .redacted(reason: .placeholder)
                     }
-                    .frame(width: artworkSize, alignment: .leading)
+                    .frame(width: side, alignment: .leading)
                     .revealSlot(index)
                 }
             }

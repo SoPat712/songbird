@@ -457,7 +457,7 @@ struct ListeningStatsContent: View {
                         ListeningCoverCard(
                             title: MediaTitleFormatting.artist(artist.name),
                             subtitle: ListeningFormatting.plays(artist.playCount),
-                            artworkURL: artist.artworkURL, isArtist: true, size: ShelfCover.artist
+                            artworkURL: artist.artworkURL, isArtist: true
                         )
                     }
                 }

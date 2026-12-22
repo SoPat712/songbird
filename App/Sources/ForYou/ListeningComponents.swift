@@ -290,11 +290,11 @@ struct ListeningCoverCard: View {
     var subtitle: String?
     let artworkURL: URL?
     var isArtist = false
-    var size: CGFloat = ShelfCover.regular
     var rank: Int?
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
+        let size = (isArtist ? ShelfCover.artist : .regular).side(at: dynamicTypeSize)
         VStack(alignment: .leading, spacing: 5) {
             ListeningArtwork(
                 name: title, url: artworkURL, isArtist: isArtist, size: size, cornerRadius: SongbirdRadius.cover)

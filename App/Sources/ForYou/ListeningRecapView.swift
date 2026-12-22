@@ -371,7 +371,7 @@ struct ListeningRecapContent: View {
                         title: MediaTitleFormatting.artist(artist.name),
                         subtitle: artist.firstPlayAt.map { ListeningFormatting.month($0) }
                             ?? ListeningFormatting.plays(artist.playCount),
-                        artworkURL: artist.artworkURL, isArtist: true, size: ShelfCover.artist, rank: index + 1
+                        artworkURL: artist.artworkURL, isArtist: true, rank: index + 1
                     )
                 }
             }
