@@ -21,6 +21,11 @@ struct FindServerView: View {
     @State private var checkTask: Task<Void, Never>?
     @State private var checkRequest: UUID?
     @State private var isVisible = false
+    /// The search iOS kept off the home network, to be made again when the app is next active.
+    @State private var refusedSearch: RefusedSearch?
+    /// How often the app became active, which it does when a question of iOS's own is answered.
+    @State private var activations = 0
+    @Environment(\.scenePhase) private var scenePhase
     /// Headers a protected address asks for, such as Cloudflare Access service tokens (Advanced). They go with
     /// the search for the server and with sign-in, and are saved with the account.
     @State private var customHeaders = CustomHeaders()
@@ -45,6 +50,13 @@ struct FindServerView: View {
         _customHeaders = State(initialValue: customHeaders)
         self.trustAttempt = trustAttempt
         self.onFound = onFound
+    }
+
+    /// The first look at a home address makes iOS ask about the local network, and it turns the search away while its
+    /// question is still on screen: the listener tapped Allow and read that Songbird can't use the home network.
+    private struct RefusedSearch {
+        let input: String?
+        let tryingHTTPS: Bool
     }
 
     /// What iOS wouldn't trust, and the search to make again once the listener does.
@@ -153,6 +165,11 @@ struct FindServerView: View {
         .onChange(of: customHeaders) { _, _ in
             cancelCheck()
         }
+        .onChange(of: scenePhase) { _, phase in
+            guard phase == .active else { return }
+            activations += 1
+            if let refusedSearch { check(input: refusedSearch.input, tryingHTTPS: refusedSearch.tryingHTTPS) }
+        }
         .task(id: isChecking) {
             isTakingLong = false
             guard isChecking else { return }
@@ -254,6 +271,7 @@ struct FindServerView: View {
         checkTask?.cancel()
         checkTask = nil
         isChecking = false
+        refusedSearch = nil
     }
 
     private func check(input: String? = nil, tryingHTTPS: Bool = false) {
@@ -266,6 +284,8 @@ struct FindServerView: View {
         }
         isChecking = true
         errorMessage = nil
+        refusedSearch = nil
+        let activationsBefore = activations
         let request = UUID()
         let policy = TransportSecurityPolicy()
         let headers = customHeaders
@@ -319,6 +339,14 @@ struct FindServerView: View {
                 }
                 let failure = await cause.value
                 guard !Task.isCancelled, isVisible, checkRequest == request else { return }
+                if failure == .localNetworkDenied {
+                    // Answered while the other addresses were still being tried: what this search found is out of date.
+                    guard activations == activationsBefore else {
+                        cancelCheck()
+                        return check(input: input, tryingHTTPS: tryingHTTPS)
+                    }
+                    refusedSearch = RefusedSearch(input: input, tryingHTTPS: tryingHTTPS)
+                }
                 if tryingHTTPS || candidates.allSatisfy({ $0.scheme == "https" && !$0.isPrivateNetworkAddress }) {
                     reportError(failure.message)
                 } else if failure == .offline || failure == .localNetworkDenied {

@@ -533,6 +533,11 @@ private struct AddServerAddressSheet: View {
     @State private var input = ""
     @State private var isChecking = false
     @State private var failure: String?
+    /// The first look at a home address makes iOS ask about the local network, and turns the look away while its
+    /// question is still on screen: it is made again when the app is active once more.
+    @State private var checksAgainWhenActive = false
+    @State private var activations = 0
+    @Environment(\.scenePhase) private var scenePhase
     @FocusState private var isFocused: Bool
 
     var body: some View {
@@ -548,7 +553,10 @@ private struct AddServerAddressSheet: View {
                         .focused($isFocused)
                         .onSubmit(add)
                         .disabled(isChecking)
-                        .onChange(of: input) { failure = nil }
+                        .onChange(of: input) {
+                            failure = nil
+                            checksAgainWhenActive = false
+                        }
                 } footer: {
                     if let failure {
                         Text(failure)
@@ -579,6 +587,11 @@ private struct AddServerAddressSheet: View {
                 }
             }
             .onAppear { isFocused = true }
+            .onChange(of: scenePhase) { _, phase in
+                guard phase == .active else { return }
+                activations += 1
+                if checksAgainWhenActive { add() }
+            }
         }
         .tint(SongbirdColor.accent)
         .presentationDetents([.medium])
@@ -591,11 +604,20 @@ private struct AddServerAddressSheet: View {
         guard !isChecking, !input.trimmingCharacters(in: .whitespaces).isEmpty else { return }
         isChecking = true
         failure = nil
+        checksAgainWhenActive = false
+        let activationsBefore = activations
         Task {
             do {
                 try await accounts.addAddress(input, to: account.id)
                 dismiss()
             } catch {
+                if ServerProbe.candidates(for: input).contains(where: \.isPrivateNetworkAddress) {
+                    guard activations == activationsBefore else {
+                        isChecking = false
+                        return add()
+                    }
+                    checksAgainWhenActive = true
+                }
                 let message = error.localizedDescription
                 failure = message
                 UIAccessibility.post(notification: .announcement, argument: message)
