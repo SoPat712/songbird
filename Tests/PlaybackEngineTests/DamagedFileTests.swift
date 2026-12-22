@@ -147,7 +147,8 @@ struct DamagedFileTests {
             .appending(path: "damaged-\(UUID().uuidString).flac")
         defer { try? FileManager.default.removeItem(at: url) }
         let file = try AVAudioFile(
-            forWriting: url, settings: StreamDecoderTests.Codec.flac.settings, commonFormat: .pcmFormatFloat32, interleaved: false)
+            forWriting: url, settings: StreamDecoderTests.Codec.flac.settings, commonFormat: .pcmFormatFloat32,
+            interleaved: false)
         let buffer = try #require(
             AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: AVAudioFrameCount(frameCount)))
         buffer.frameLength = AVAudioFrameCount(frameCount)

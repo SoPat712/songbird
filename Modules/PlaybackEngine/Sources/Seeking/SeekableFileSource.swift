@@ -138,6 +138,8 @@ public final class SeekableFileSource: PCMSource, @unchecked Sendable {
             throw failure ?? StreamDecoder.Failure.read(kAudioFileInvalidFileError)
         }
         guard Double(next - position) <= Self.longestSilence * rate else {
+            // Until a seek, the next audio still isn't this position's.
+            needsResuming = true
             throw UnreadableAudio(start: Double(position) / rate, end: Double(next) / rate)
         }
         silence = next - position

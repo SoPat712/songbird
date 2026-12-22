@@ -284,6 +284,8 @@ private final class EnginePCMReader {
     private let format: AVAudioFormat
     private var generated: AVAudioFramePosition = 0
     private var inputEnded = false
+    /// A failure met after some of a buffer was converted, thrown once that audio is handed over.
+    private var heldFailure: (any Error)?
 
     init(stream: StreamSource, startTime: TimeInterval, format: AVAudioFormat, factory: PCMSourceFactory) throws {
         source = try factory.open(stream, startTime)
@@ -316,6 +318,7 @@ private final class EnginePCMReader {
         converter.reset()
         generated = 0
         inputEnded = false
+        heldFailure = nil
         if let length = source.knownLengthInFrames {
             let remaining = max(0, length - source.position)
             expectedFrames = AVAudioFramePosition((Double(remaining) * format.sampleRate / input.sampleRate).rounded())
@@ -325,6 +328,10 @@ private final class EnginePCMReader {
     }
 
     func read() throws -> AVAudioPCMBuffer? {
+        if let heldFailure {
+            self.heldFailure = nil
+            throw heldFailure
+        }
         if let expectedFrames, generated >= expectedFrames { return nil }
         guard let output = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 8_192) else {
             throw AudioEngineFailure.allocation
@@ -353,7 +360,11 @@ private final class EnginePCMReader {
                     return nil
                 }
             }
-            if let inputFailure { throw inputFailure }
+            if let inputFailure {
+                // What was read before it still plays: a song cut short here lost up to a fifth of a second.
+                guard output.frameLength > 0 else { throw inputFailure }
+                heldFailure = inputFailure
+            }
             if let conversionFailure { throw conversionFailure }
             if result == .error { throw AudioEngineFailure.conversion("The converter rejected the source.") }
             if let expectedFrames {

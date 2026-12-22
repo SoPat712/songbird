@@ -129,7 +129,8 @@ struct AudioPlayerTests {
         let samples = try render(player, frames: second + second / 2)
         // The second before the gap, then the song from where its audio is good again.
         #expect(abs(samples[second - 1_000] - Float(second - 1_000) / 1_000_000) < 1e-4)
-        #expect(abs(samples[second + 1_000] - Float(3 * second + 1_000) / 1_000_000) < 1.1e-3)
+        #expect(abs(samples[second - 1] - Float(second - 1) / 1_000_000) < 1e-5)
+        #expect(abs(samples[second] - Float(3 * second) / 1_000_000) < 1e-5)
         #expect(abs(player.position - 3.5) < 0.05)
         #expect(player.currentTrack?.id == "first")
         #expect(advances.isEmpty)
