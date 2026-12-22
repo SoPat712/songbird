@@ -38,13 +38,15 @@ struct AddToPlaylistSheet: View {
                     .disabled(model.isSaving || songs.isEmpty || accounts.currentMusicConnection == nil)
                     .accessibilityLabel("New Playlist")
 
-                    Text("RECENT")
-                        .font(.footnote.weight(.semibold))
-                        .foregroundStyle(.secondary)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.top, 14)
-                        .padding(.bottom, 4)
-                        .accessibilityAddTraits(.isHeader)
+                    if model.isLoading || !model.playlists.isEmpty {
+                        Text("RECENT")
+                            .font(.footnote.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.top, 14)
+                            .padding(.bottom, 4)
+                            .accessibilityAddTraits(.isHeader)
+                    }
 
                     let slots = PlaceholderRevealTiming.standard.slots(for: model.playlists.prefix(12).map(\.id))
                     PlaceholderReveal(isPlaceholder: model.isLoading && !model.hasSnapshot) {
@@ -53,7 +55,7 @@ struct AddToPlaylistSheet: View {
                                 Button {
                                     Task { @MainActor in
                                         if let addedTo = await model.add(songs, to: playlist) {
-                                            guard source == accounts.currentLibrarySource else { return }
+                                            guard source.accountID == accounts.currentAccountId else { return }
                                             dismiss()
                                             PlaylistConfirmation.show(String(localized: "Added to \(addedTo)"))
                                         }
@@ -117,7 +119,7 @@ struct AddToPlaylistSheet: View {
             Button("Create") {
                 Task { @MainActor in
                     if let addedTo = await model.create(named: name, songs: songs) {
-                        guard source == accounts.currentLibrarySource else { return }
+                        guard source.accountID == accounts.currentAccountId else { return }
                         dismiss()
                         PlaylistConfirmation.show(String(localized: "Added to \(addedTo)"))
                     }
@@ -217,10 +219,12 @@ private final class AddToPlaylistModel {
     private var members: [String: Set<String>] = [:]
     private var library: (any MusicLibraryClient)?
     private var generation = UUID()
+    private var loadRequest = UUID()
     private var cacheAccountID: UUID?
 
     func clear() {
         generation = UUID()
+        loadRequest = UUID()
         playlists = []
         hasSnapshot = false
         members = [:]
@@ -230,21 +234,24 @@ private final class AddToPlaylistModel {
     }
 
     func load(connection: MusicAccountConnection?, accountID: UUID?) async {
-        if cacheAccountID != accountID { clear() } else { generation = UUID() }
+        if cacheAccountID != accountID { clear() }
         cacheAccountID = accountID
-        let request = generation
+        // Apart from the saves: a new address for the same account loads the list again while a save goes on, and that
+        // save never gave the rows back.
+        let request = UUID()
+        loadRequest = request
         library = connection.map { $0.musicLibrary }
         isLoading = true
         hasLoadError = false
-        defer { if generation == request { isLoading = false } }
+        defer { if loadRequest == request { isLoading = false } }
         if !hasSnapshot,
             let cached = await ScreenResponseCache.load([PlaylistSummary].self, accountID: accountID, key: "playlists")
         {
-            guard generation == request, !Task.isCancelled else { return }
+            guard loadRequest == request, !Task.isCancelled else { return }
             apply(cached)
             hasSnapshot = true
         }
-        guard generation == request, !Task.isCancelled else { return }
+        guard loadRequest == request, !Task.isCancelled else { return }
         guard let library else {
             hasLoadError = !hasSnapshot
             return
@@ -253,7 +260,7 @@ private final class AddToPlaylistModel {
             // Every playlist but hidden ones: the music library filter doesn't apply here.
             let loaded = try await library.playlistsForAdding()
             try Task.checkCancellation()
-            guard generation == request else { return }
+            guard loadRequest == request else { return }
             apply(loaded)
             hasSnapshot = true
             // With every music library it's the list Library shows too.
@@ -261,7 +268,7 @@ private final class AddToPlaylistModel {
             await ScreenResponseCache.save(loaded, accountID: accountID, key: "playlists")
             SiriVocabulary.playlistsLoaded(loaded, accountID: accountID)
         } catch {
-            guard generation == request, !Task.isCancelled else { return }
+            guard loadRequest == request, !Task.isCancelled else { return }
             hasLoadError = true
         }
     }
