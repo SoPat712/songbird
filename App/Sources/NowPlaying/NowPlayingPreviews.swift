@@ -1195,6 +1195,9 @@ struct DebugFixtureScreen: View {
             case "fixture-on-device-many": OnDeviceFixtureScreen(many: true)
             // Settings › Swipes with its "Try it" row, which swipes like a real row and needs no server.
             case "fixture-swipes": NavigationStack { SongSwipeSettingsView() }.preferredColorScheme(.dark)
+            case "fixture-equalizer": EqualizerFixtureScreen().preferredColorScheme(.dark)
+            case "fixture-downloads": DownloadsFixtureScreen(query: route.query).preferredColorScheme(.dark)
+            case "fixture-scrobbling": ScrobblingFixtureScreen(query: route.query).preferredColorScheme(.dark)
             case "fixture-home": HomeFixtureScreen(showsMadeForYouList: false)
             case "fixture-for-you": ForYouFixtureScreen()
             case "fixture-listening":

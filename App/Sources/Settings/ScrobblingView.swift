@@ -240,6 +240,23 @@ private struct ListenBrainzConnectionView: View {
     }
 }
 
+#if DEBUG
+/// `fixture-scrobbling`, and `fixture-scrobbling:refused` with a sign-in that no longer counts: the page without an
+/// account.
+struct ScrobblingFixtureScreen: View {
+    let query: String
+
+    var body: some View {
+        NavigationStack {
+            ScrobblingContent(
+                connections: [.listenBrainz: "musicfan"], refused: query == "refused" ? [.listenBrainz] : [],
+                isBusy: false, connect: { _ in }, disconnect: { _ in }
+            )
+        }
+    }
+}
+#endif
+
 #Preview {
     NavigationStack {
         ScrobblingContent(

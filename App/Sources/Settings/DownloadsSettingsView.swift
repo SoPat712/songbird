@@ -766,6 +766,24 @@ private enum DownloadsSettingsPreview {
     }
 }
 
+#if DEBUG
+/// `fixture-downloads`, and `fixture-downloads:full` with no room left: the page without an account.
+struct DownloadsFixtureScreen: View {
+    let query: String
+
+    var body: some View {
+        NavigationStack {
+            if query == "full" {
+                DownloadsSettingsPreview.content(
+                    queue: DownloadsQueueStatus(left: 212, failed: 3, hold: .needsSpace))
+            } else {
+                DownloadsSettingsPreview.content
+            }
+        }
+    }
+}
+#endif
+
 #Preview("Downloads") {
     NavigationStack { DownloadsSettingsPreview.content }
 }

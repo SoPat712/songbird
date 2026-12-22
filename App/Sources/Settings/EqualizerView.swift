@@ -431,6 +431,23 @@ private struct PresetChipLayout: Layout {
     }
 }
 
+#if DEBUG
+/// `fixture-equalizer`: the page without an account, its bands kept only while it is open.
+struct EqualizerFixtureScreen: View {
+    @State private var equalizer = EqualizerSettings.preset(.lateNight)
+    @State private var isEnabled = true
+
+    var body: some View {
+        NavigationStack {
+            EqualizerContent(
+                equalizer: $equalizer, isEnabled: $isEnabled,
+                selectPreset: { equalizer = .preset($0) }, onEditingChanged: { _ in }
+            )
+        }
+    }
+}
+#endif
+
 #Preview {
     NavigationStack {
         EqualizerContent(
