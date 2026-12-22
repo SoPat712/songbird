@@ -205,9 +205,9 @@ struct NowPlayingView: View {
     private var queueIsOnScreen: Bool { presentedPane == .queue }
     private var queueHeaderTrack: PlayableTrack? { queuePresentation.queue?.current?.track ?? player.currentTrack }
     private var isPhoneLandscape: Bool { verticalSizeClass == .compact && !isPadDevice }
-    /// The phone's player, whose pieces move between a cover page, half and full lyrics. The largest text sizes keep
-    /// a page that scrolls, and an iPad its own layouts.
-    private var usesStage: Bool { !isPadDevice && !dynamicTypeSize.isAccessibilitySize }
+    /// The phone's player, whose pieces move between a cover page, half and full lyrics. An iPad uses it in a narrow
+    /// window. The largest text sizes keep a page that scrolls, and a wide window has its own layout.
+    private var usesStage: Bool { !wideLayoutIsActive && !dynamicTypeSize.isAccessibilitySize }
     private var stageSize: NowPlayingStageSize {
         guard mode.isCompact, !(mode == .lyrics && songLacksLyrics) else { return .cover }
         return paneIsFull ? .full : .half
@@ -244,12 +244,12 @@ struct NowPlayingView: View {
             && player.isPlaying && player.status == .playing && !player.isWaitingForConnection
             && scenePhase == .active
             && lyrics?.lines.isEmpty == false
-            && UIDevice.current.userInterfaceIdiom == .phone
+            && !wideLayoutIsActive
             && !dynamicTypeSize.isAccessibilitySize && !voiceOverIsRunning && !switchControlIsRunning
             && !showsSleepTimer && songMenuPresentation == nil && songMenuDestination == nil
     }
     private var canManuallyHideControls: Bool {
-        isVisible && showsLyrics && !isPadDevice && scenePhase == .active && (!usesStage || stageSize == .full)
+        isVisible && showsLyrics && !wideLayoutIsActive && scenePhase == .active && (!usesStage || stageSize == .full)
             && !showsSleepTimer && songMenuPresentation == nil && songMenuDestination == nil
     }
     private var writtenBy: [String] {
@@ -454,7 +454,8 @@ struct NowPlayingView: View {
                         palette: palette,
                         isPlaying: player.isPlaying,
                         dimming: showsQueue ? 0.10 : 0.08,
-                        legibilityRegion: legibilityRegion(width: geometry.size.width),
+                        legibilityRegion: legibilityRegion(
+                            width: geometry.size.width, isSideways: stageIsSideways(geometry.size)),
                         crossfadePalette: crossfadePalette,
                         crossfade: ambientCrossfade,
                         levels: colorsMoveWithMusic ? NowPlayingBeatLevels.following(player) : nil,
@@ -479,7 +480,7 @@ struct NowPlayingView: View {
                 }
             }
             .overlay(alignment: .bottom) {
-                if showsLyrics, !isPadDevice, !usesStage || stageSize == .full {
+                if showsLyrics, !wideLayoutIsActive, !usesStage || stageSize == .full {
                     // Clear of the Home indicator's swipe zone: the old hint sat inside it and swipes went Home. It
                     // stays in the tree and rides the panel: it travels as far as the panel does, on the panel's own
                     // curve, so it is carried up ahead of the returning panel's top edge while it fades, and set
@@ -668,12 +669,12 @@ struct NowPlayingView: View {
         }
     }
 
-    private func legibilityRegion(width: CGFloat) -> CGRect {
+    private func legibilityRegion(width: CGFloat, isSideways: Bool) -> CGRect {
         if usesTabletLayout, width >= 700, !dynamicTypeSize.isAccessibilitySize {
             return CGRect(x: 0.47, y: 0.12, width: 0.53, height: 0.88)
         }
         if usesStage, stageSize != .full {
-            return isPhoneLandscape
+            return isSideways
                 ? CGRect(x: 0.47, y: 0, width: 0.53, height: 1) : CGRect(x: 0, y: 0.52, width: 1, height: 0.48)
         }
         let textFillsThePage = showsLyrics || showsQueue || dynamicTypeSize.isAccessibilitySize
@@ -685,9 +686,12 @@ struct NowPlayingView: View {
     private func stageGeometry(size: CGSize, bottomInset: CGFloat) -> NowPlayingStageGeometry {
         NowPlayingStageGeometry(
             size: CGSize(width: size.width, height: size.height + bottomInset), bottomInset: bottomInset,
-            isSideways: isPhoneLandscape, nameHeight: stageNameHeight
+            isSideways: stageIsSideways(size), nameHeight: stageNameHeight
         )
     }
+
+    /// An iPad's narrow window can still be wider than it is tall.
+    private func stageIsSideways(_ size: CGSize) -> Bool { isPhoneLandscape || (isPadDevice && size.width > size.height) }
 
     private func stageScreen(size: CGSize, safeArea: EdgeInsets) -> some View {
         let geometry = stageGeometry(size: size, bottomInset: safeArea.bottom)
@@ -708,7 +712,7 @@ struct NowPlayingView: View {
             }
             NowPlayingGrabber(color: foreground, dismiss: { dismiss() })
                 .padding(.top, -5)
-                .offset(y: isPhoneLandscape ? -8 : -NowPlayingGrabber.portraitRaise)
+                .offset(y: geometry.isSideways ? -8 : -NowPlayingGrabber.portraitRaise)
         }
         .frame(width: geometry.size.width, height: geometry.size.height, alignment: .top)
         .overlay(alignment: .bottom) {
@@ -798,6 +802,9 @@ struct NowPlayingView: View {
                 onHeightChange: { stageBarHeight = $0 }
             )
         )
+        // In an iPad's narrow window the pieces look and behave as they do on a phone.
+        .environment(\.isPadDevice, false)
+        .environment(\.usesTabletLayout, false)
         .environment(
             \.reportsControlHold, controlHold.reporting { isHeld in updateTouching { touch.controlIsHeld = isHeld } }
         )
@@ -899,7 +906,7 @@ struct NowPlayingView: View {
             )
             .environment(\.lyricsAreOnStage, presentedPane == .lyrics && stageSize != .cover)
             .environment(
-                \.lyricsPaneStyle, LyricsPaneStyle(textScale: isPhoneLandscape ? 1.33 : 1.09, buttonsScale: 1 / scale)
+                \.lyricsPaneStyle, LyricsPaneStyle(textScale: geometry.isSideways ? 1.33 : 1.09, buttonsScale: 1 / scale)
             )
         }
     }
