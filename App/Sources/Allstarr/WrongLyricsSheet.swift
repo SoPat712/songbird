@@ -303,6 +303,7 @@ struct WrongLyricsSheet: View {
         let previousChoice = snapshot.chosenId
         // The choice shows at once: the card reads "In use" and Now Playing switches to its lyrics while allstarr
         // saves it in the background. A save that fails puts the previous choice back.
+        let lyricsBefore = isCurrentSong && lyricsLoader?.follows(song.id) == true ? lyricsLoader?.lyrics : nil
         if !clear, let version {
             withAnimation(SongbirdMotion.small) { self.snapshot?.chosenId = version.id }
             if isCurrentSong, let chosen = cachedLyrics[version.sourceId]?.lyrics ?? version.lyrics {
@@ -312,11 +313,9 @@ struct WrongLyricsSheet: View {
         isSaving = true
         savingClearedChoice = clear
         let service = self.service
-        writeTask = Task {
-            defer {
-                isSaving = false
-                savingClearedChoice = nil
-            }
+        // A task of its own, so neither closing the sheet nor the next song stops it: the choice was made and is on
+        // screen, and stopping the request lost it without a word.
+        let saving = Task {
             func save(_ revision: AllstarrLyricsRevision) async throws -> AllstarrLyricsSources? {
                 if clear { return try await service.clearLyricsSource(itemId: song.id, revision: revision) }
                 guard let version else { return nil }
@@ -329,13 +328,35 @@ struct WrongLyricsSheet: View {
                     result = try await save(snapshot.revision)
                 } catch AllstarrServiceError.conflict {
                     // The listener's own choice is safe to repeat against allstarr's latest revision.
-                    try Task.checkCancellation()
                     let latest = try await service.lyricsSources(itemId: song.id)?.revision ?? snapshot.revision
                     result = try await save(latest)
                 }
+                guard let result else { throw AllstarrServiceError.unavailable }
+                // Refreshes may outlive the short dismissal. The lyrics remembered from before the change go with
+                // the song's sources, so what is on stage stays until allstarr answers for the new choice (before,
+                // the credit still named the old source).
+                Task { await factsStore?.refresh([song.id], dropsLyrics: true) }
+                return result
+            } catch {
+                // The lyrics from before the choice come back too: the player kept showing the ones that weren't
+                // saved until the next song.
+                if let lyricsBefore { lyricsLoader?.show(lyricsBefore, for: song.id) }
+                Task { await factsStore?.refresh([song.id]) }
+                throw error
+            }
+        }
+        writeTask = Task {
+            defer {
+                // Cancelled, the sheet has moved on to another song, whose own save this would end.
+                if !Task.isCancelled {
+                    isSaving = false
+                    savingClearedChoice = nil
+                }
+            }
+            do {
+                let result = try await saving.value
                 try Task.checkCancellation()
                 guard allstarrRequestIsCurrent(source, accounts: accounts) else { return }
-                guard let result else { throw AllstarrServiceError.unavailable }
                 if self.song.id == song.id {
                     self.snapshot?.revision = result.revision
                     if let chosen = result.chosen?.sourceId,
@@ -344,12 +365,8 @@ struct WrongLyricsSheet: View {
                         withAnimation(SongbirdMotion.small) { self.snapshot?.chosenId = chosen }
                     }
                 }
-                // Only a confirmed save earns the checkmark. Refreshes may outlive the short dismissal. The lyrics
-                // remembered from before the change go with the song's sources, so what is on stage stays until
-                // allstarr answers for the new choice (before, the credit still named the old source).
-                Task { await factsStore?.refresh([song.id], dropsLyrics: true) }
                 guard self.song.id == song.id else { return }
-                // The checkmark draws itself (0.35 s) and rests a moment, then the sheet closes.
+                // Only a confirmed save earns the checkmark. It draws itself (0.35 s) and rests a moment, then the sheet closes.
                 savedClearedChoice = clear
                 try await Task.sleep(for: .milliseconds(reduceMotion ? 450 : 650))
                 guard !Task.isCancelled, self.song.id == song.id,
@@ -363,7 +380,6 @@ struct WrongLyricsSheet: View {
                 if self.song.id == song.id {
                     withAnimation(SongbirdMotion.small) { self.snapshot?.chosenId = previousChoice }
                 }
-                await factsStore?.refresh([song.id])
                 feedback = AllstarrFeedback(
                     title: String(localized: "Couldn't update lyrics"),
                     message: String(localized: "Your choice wasn't saved. Try again.")
