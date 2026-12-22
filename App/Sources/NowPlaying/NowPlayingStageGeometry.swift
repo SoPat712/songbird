@@ -118,6 +118,8 @@ struct NowPlayingStageGeometry: Equatable, Sendable {
     static let queueMargin: CGFloat = 20
     /// The width taken by the star and the menu.
     static let actionsWidth: CGFloat = 92
+    /// The lower edge of the pane, over which the lyrics or the rows fade out.
+    static let paneFade: CGFloat = 64
 
     private static let margin: CGFloat = 24
     private static let sidewaysMargin: CGFloat = 12

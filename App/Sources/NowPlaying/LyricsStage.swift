@@ -575,14 +575,16 @@ struct LyricsStage: View {
 
     private func updateViewport(_ size: CGSize, animated: Bool = false) {
         guard let scene, size.width > 0, size.height > 0 else { return }
-        let visibleFraction =
-            (startsLyricsAtTop || isPhoneLandscape)
-            ? min(1, max(44, size.height - controlsOverlayHeight) / size.height) : 1
+        let visibleHeight =
+            startsLyricsAtTop || isPhoneLandscape
+            ? min(size.height, max(44, size.height - controlsOverlayHeight)) : size.height
         let readingHeight = isPhoneLandscape ? max(44, size.height - controlsOverlayHeight) : size.height
         scene.updateViewport(
             size: size, leading: leadingPadding, trailing: trailingPadding,
             top: startsLyricsAtTop ? 12 + topInset : readingHeight * 0.33,
-            bottom: size.height * 0.65, readingFraction: (startsLyricsAtTop ? 0.30 : 0.33) * visibleFraction,
+            bottom: size.height * 0.65, readingFraction: startsLyricsAtTop ? 0.30 : 0.33,
+            visibleHeight: visibleHeight,
+            fadeHeight: paneStyle.map { NowPlayingStageGeometry.paneFade * $0.buttonsScale } ?? 0,
             accessibilityTopInset: dynamicTypeSize.isAccessibilitySize ? 56 : nil,
             controlsHeight: controlsOverlayHeight, startsAtTop: startsLyricsAtTop, at: now
         )
@@ -1414,7 +1416,8 @@ final class LyricsStageScene {
 
     func updateViewport(
         size: CGSize, leading: CGFloat, trailing: CGFloat, top: CGFloat, bottom: CGFloat,
-        readingFraction: CGFloat, accessibilityTopInset: CGFloat?, controlsHeight: CGFloat,
+        readingFraction: CGFloat, visibleHeight: CGFloat, fadeHeight: CGFloat, accessibilityTopInset: CGFloat?,
+        controlsHeight: CGFloat,
         startsAtTop: Bool, at time: TimeInterval
     ) {
         viewport = size
@@ -1423,6 +1426,7 @@ final class LyricsStageScene {
         model.setViewport(
             size: size, leadingPadding: leading, columnWidth: max(0, size.width - leading - trailing),
             topPadding: top, bottomPadding: bottom, readingFraction: readingFraction,
+            visibleHeight: visibleHeight, fadeHeight: fadeHeight,
             accessibilityTopInset: accessibilityTopInset, at: time
         )
         let bottomFadeHeight = max(86, controlsHeight)

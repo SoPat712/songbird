@@ -273,6 +273,10 @@ final class LyricsStageModel {
     private var topPadding: CGFloat = 0
     private var bottomPadding: CGFloat = 0
     private var readingFraction: CGFloat = 0.3
+    /// The part of the viewport above the controls, or above what a smaller pane hides.
+    private var visibleHeight: CGFloat = 0
+    /// The fade at the visible part's lower end, which a line being sung stays above.
+    private var fadeHeight: CGFloat = 0
     private var accessibilityTopInset: CGFloat?
     private var layoutIsDirty = true
     private var followedRows: (first: Int, last: Int)?
@@ -369,6 +373,7 @@ final class LyricsStageModel {
     func setViewport(
         size: CGSize, leadingPadding: CGFloat, columnWidth: CGFloat,
         topPadding: CGFloat, bottomPadding: CGFloat, readingFraction: CGFloat,
+        visibleHeight: CGFloat? = nil, fadeHeight: CGFloat = 0,
         accessibilityTopInset: CGFloat?, at time: TimeInterval
     ) {
         let size = CGSize(width: finiteNonnegative(size.width), height: finiteNonnegative(size.height))
@@ -377,11 +382,13 @@ final class LyricsStageModel {
         let top = finiteNonnegative(topPadding)
         let bottom = finiteNonnegative(bottomPadding)
         let fraction = readingFraction.isFinite ? min(1, max(0, readingFraction)) : 0.3
+        let visible = min(size.height, finiteNonnegative(visibleHeight ?? size.height))
+        let fade = finiteNonnegative(fadeHeight)
         let inset = accessibilityTopInset.flatMap { $0.isFinite ? max(0, $0) : nil }
         guard
             viewportSize != size || self.leadingPadding != leading || self.columnWidth != width
                 || self.topPadding != top || self.bottomPadding != bottom || self.readingFraction != fraction
-                || self.accessibilityTopInset != inset
+                || self.visibleHeight != visible || self.fadeHeight != fade || self.accessibilityTopInset != inset
         else { return }
         advance(to: time)
         viewportSize = size
@@ -390,6 +397,8 @@ final class LyricsStageModel {
         self.topPadding = top
         self.bottomPadding = bottom
         self.readingFraction = fraction
+        self.visibleHeight = visible
+        self.fadeHeight = fade
         self.accessibilityTopInset = inset
         layoutIsDirty = true
     }
@@ -748,7 +757,9 @@ final class LyricsStageModel {
         if let accessibilityTopInset {
             offset = top - accessibilityTopInset
         } else {
-            offset = top - (viewportSize.height - height) * readingFraction
+            // A line of several rows moves up as far as it must to end above the fade, and no higher than the top.
+            let reading = (visibleHeight - height) * readingFraction
+            offset = top - max(0, min(reading, visibleHeight - fadeHeight - height))
         }
         return clampedOffset(offset + followOffsetAdjustment)
     }

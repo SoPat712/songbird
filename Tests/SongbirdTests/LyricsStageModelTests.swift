@@ -215,6 +215,22 @@ struct LyricsStageModelTests {
         #expect(!model.isMoving)
     }
 
+    @Test(arguments: [(40, 78), (200, 30), (220, 16), (280, 0), (400, 0)] as [(CGFloat, CGFloat)])
+    func aLongLineEndsAboveTheFadeOfTheVisiblePart(height: CGFloat, expected: CGFloat) {
+        let model = LyricsStageModel()
+        model.configure(rows: (0..<6).map { _ in .init(spacingAfter: 26) })
+        for index in 0..<6 { model.setHeight(index == 2 ? height : 40, at: index) }
+        model.setViewport(
+            size: CGSize(width: 390, height: 600), leadingPadding: 24, columnWidth: 344,
+            topPadding: 12, bottomPadding: 600, readingFraction: 0.3, visibleHeight: 300, fadeHeight: 64,
+            accessibilityTopInset: nil, at: 0
+        )
+        model.finishMeasurements(at: 0, animated: false)
+        model.follow(firstRow: 2, lastRow: 2, at: 0, motion: .immediate)
+
+        #expect(abs(model.targetY(for: 2) - expected) < 1e-9)
+    }
+
     @Test func beginningAndEndClampToTheContentBounds() {
         let model = makeModel()
         model.follow(firstRow: 0, lastRow: 0, at: 0, motion: .immediate)

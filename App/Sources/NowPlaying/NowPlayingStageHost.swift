@@ -717,7 +717,6 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
 private final class NowPlayingPaneMask: UIView {
     private let solid = UIView()
     private let fade = NowPlayingFadeView()
-    private static let fadeHeight: CGFloat = 64
 
     init() {
         super.init(frame: .zero)
@@ -729,7 +728,7 @@ private final class NowPlayingPaneMask: UIView {
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
 
     func place(_ rect: CGRect) {
-        let fadeHeight = min(Self.fadeHeight, rect.height / 3)
+        let fadeHeight = min(NowPlayingStageGeometry.paneFade, rect.height / 3)
         // Room above for the glow of a first line.
         solid.frame = CGRect(
             x: rect.minX, y: rect.minY - 6, width: rect.width, height: max(0, rect.height - fadeHeight + 6))
