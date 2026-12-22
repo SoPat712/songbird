@@ -61,6 +61,10 @@ private enum NowPlayingPreviewData {
             })
     }()
 
+    /// The same lines without their times.
+    static let plainLyrics = Lyrics(
+        timing: .plain, lines: longLyrics.lines.map { LyricLine(id: $0.id, start: nil, end: nil, text: $0.text) })
+
     /// A three-second held word on each aligned edge, followed by ordinary short words.
     static let heldLyrics = Lyrics(
         timing: .word,
@@ -985,7 +989,8 @@ final class DebugBeatLevels: AmbientLevelSource {
 /// Preview-data screens the simulator tour can open without a server, to inspect Now Playing on a device.
 /// fixture-stage: the phone's player without a server. The query is one or more of `cover`, `half`, `full`, `queue`,
 /// `notes`, `clear` and `bar`, joined by hyphens; `-SongbirdDebugStageDrags` pulls and turns the pieces by itself.
-/// `long` queues forty more songs, and `moves` goes to the next song every four seconds.
+/// `long` queues forty more songs, and `moves` goes to the next song every four seconds. `plain` has lyrics without
+/// times, and `none` has no lyrics.
 private struct DebugStageScreen: View {
     let options: Set<String>
     @State private var size: NowPlayingStageSize
@@ -1020,6 +1025,11 @@ private struct DebugStageScreen: View {
                 (1...40).map { PlayableTrack(id: "later-\($0)", title: "Later song \($0)", artist: "Juno Reyes") })
         }
         _queue = State(initialValue: queue)
+    }
+
+    private var lyrics: Lyrics? {
+        if options.contains("none") { return nil }
+        return options.contains("plain") ? NowPlayingPreviewData.plainLyrics : NowPlayingPreviewData.lyrics
     }
 
     private var isSideways: Bool { verticalSizeClass == .compact }
@@ -1074,7 +1084,7 @@ private struct DebugStageScreen: View {
                 title: song.track.title, isFavorite: isFavorite, favoriteLabel: "Favorite", favoriteIsUpdating: false,
                 keep: nil, palette: palette, onFavorite: { isFavorite.toggle() }, menuItems: { EmptyView() }),
             lyrics: NowPlayingLyricsContent(
-                lyrics: NowPlayingPreviewData.lyrics, position: 96, isLoading: false, color: palette.primaryText,
+                lyrics: lyrics, position: 96, isLoading: false, color: palette.primaryText,
                 onSeek: { _ in }, onEmptySpaceTap: { showsBar.toggle() },
                 controlsOverlayHeight: geometry.hiddenLyricsHeight(size, barHeight: barHeight)
             )
