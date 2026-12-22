@@ -35,12 +35,4 @@ extension AccountManager {
     var currentAllstarrCapabilities: AllstarrCapabilities? {
         currentServerKind == .allstarr ? currentCapabilities : nil
     }
-
-    /// The current account's For You as its pages key their loads by it.
-    var currentForYouSource: ForYouSourceID {
-        ForYouSourceID(
-            accountID: currentAccountId, musicConnection: currentMusicConnection,
-            capabilities: currentAllstarrCapabilities, musicCapabilities: currentMusicCapabilities
-        )
-    }
 }

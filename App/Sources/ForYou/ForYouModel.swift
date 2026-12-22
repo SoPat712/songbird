@@ -36,6 +36,16 @@ struct ForYouSourceID: Hashable, Sendable {
     var supportsFollow: Bool { home.isAllstarr == true && capabilities?.supports(.follow) == true }
 }
 
+extension AccountManager {
+    /// The current account's For You as its pages key their loads by it.
+    var currentForYouSource: ForYouSourceID {
+        ForYouSourceID(
+            accountID: currentAccountId, musicConnection: currentMusicConnection,
+            capabilities: currentAllstarrCapabilities, musicCapabilities: currentMusicCapabilities
+        )
+    }
+}
+
 enum ForYouMixError: Error {
     case empty
 }
