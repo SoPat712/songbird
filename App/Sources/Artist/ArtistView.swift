@@ -150,7 +150,7 @@ struct ArtistView: View {
         .task(id: ArtistLoad(source: source, isOffline: isOffline)) {
             await AccountResponseCache.shared.use(accounts)
             guard !Task.isCancelled else { return }
-            playbackTask?.cancel()
+            if let openedSource, openedSource.library != source.library { playbackTask?.cancel() }
             if let openedSource, openedSource.accountID != source.accountID {
                 model.clear()
                 dismiss()
@@ -242,17 +242,19 @@ struct ArtistView: View {
         )
     }
 
+    /// Whether the page still shows the account and library a tap was for, whatever the server's address is by now.
+    private func isStillOpen(for source: LibrarySourceID) -> Bool {
+        currentSource.library == source.library && openedSource?.library == source.library
+    }
+
     private func preparePlayback(source: LibrarySourceID, shuffle: Bool) {
         guard currentSource == source, openedSource == source, !model.isPreparingPlayback else { return }
         playbackTask?.cancel()
         let requestToken = player.beginPlaybackRequest()
         playbackTask = Task {
-            guard currentSource == source, openedSource == source, player.playbackRequestToken == requestToken else {
-                return
-            }
+            guard isStillOpen(for: source), player.playbackRequestToken == requestToken else { return }
             guard let page = await model.playbackPage(), !Task.isCancelled,
-                currentSource == source, openedSource == source,
-                player.playbackRequestToken == requestToken
+                isStillOpen(for: source), player.playbackRequestToken == requestToken
             else { return }
             let artist = model.detail?.summary ?? summary
             let context = QueueContext(kind: .artist, id: artist.id, title: artist.name)
@@ -268,8 +270,7 @@ struct ArtistView: View {
                 seen: Set(page.tracks.map(\.id)), context: context, accounts: accounts, player: player,
                 requestToken: requestToken
             ) {
-                guard currentSource == source, openedSource == source, player.playbackRequestToken == requestToken
-                else { return }
+                guard isStillOpen(for: source), player.playbackRequestToken == requestToken else { return }
                 model.actionError = String(localized: "Couldn't load the artist's songs. Try again.")
             }
         }

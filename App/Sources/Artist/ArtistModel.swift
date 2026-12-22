@@ -20,6 +20,9 @@ final class ArtistModel {
     private var cacheAccountID: UUID?
     private var cacheItemID: String?
     private var generation = UUID()
+    /// The songs being asked for by Play or Shuffle. A reload of the same page, as when the server's address
+    /// changes, leaves it be.
+    private var playbackRequest: UUID?
 
     func clear() {
         generation = UUID()
@@ -30,6 +33,7 @@ final class ArtistModel {
         isLoading = true
         hasError = false
         serviceDidNotAnswer = false
+        playbackRequest = nil
         isPreparingPlayback = false
         isSavingFavorite = false
         actionError = nil
@@ -51,7 +55,6 @@ final class ArtistModel {
         }
         cacheAccountID = accountID
         cacheItemID = id
-        isPreparingPlayback = false
         isSavingFavorite = false
         actionError = nil
         let request = generation
@@ -125,17 +128,21 @@ final class ArtistModel {
 
     func playbackPage() async -> (tracks: [PlayableTrack], library: any MusicLibraryClient, offset: Int, total: Int)? {
         guard !isPreparingPlayback, let detail, let library else { return nil }
-        let request = generation
+        let request = UUID()
+        playbackRequest = request
         isPreparingPlayback = true
         actionError = nil
         defer {
-            if generation == request { isPreparingPlayback = false }
+            if playbackRequest == request {
+                playbackRequest = nil
+                isPreparingPlayback = false
+            }
         }
         do {
             try Task.checkCancellation()
             let page = try await library.artistSongs(id: detail.summary.id, startIndex: 0, limit: 200)
             try Task.checkCancellation()
-            guard generation == request else { return nil }
+            guard playbackRequest == request else { return nil }
             var seen: Set<String> = []
             let uniqueTracks = page.songs.map(\.track).filter { seen.insert($0.id).inserted }
             guard !uniqueTracks.isEmpty else {
@@ -144,7 +151,7 @@ final class ArtistModel {
             }
             return (uniqueTracks, library, page.songs.count, page.total)
         } catch {
-            guard generation == request, !Task.isCancelled else { return nil }
+            guard playbackRequest == request, !Task.isCancelled else { return nil }
             actionError = String(localized: "Couldn't load the artist's songs. Try again.")
             return nil
         }
