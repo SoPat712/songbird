@@ -41,7 +41,7 @@ final class TipTransactions {
 @Observable
 final class TipJar {
     /// Smallest to largest. Create these consumables in App Store Connect with the same ids.
-    static let productIDs = [
+    nonisolated static let productIDs = [
         "me.joshpatra.songbird.tip.small", "me.joshpatra.songbird.tip.medium", "me.joshpatra.songbird.tip.large",
     ]
 
