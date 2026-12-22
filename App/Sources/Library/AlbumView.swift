@@ -150,13 +150,20 @@ struct AlbumView: View {
                 let shownSongs = origin?.wholeSongCount ?? shown?.tracks.count ?? 0
                 if sources?.serviceSources.contains(twin) == true, shownSongs > 1, let accountID = source.accountID,
                     let jellyfin = connection?.jellyfin,
-                    let service = ExternalAlbumPrefetcher.shared.cached(
-                        .init(id: pageID, accountID: accountID, connection: jellyfin)),
+                    case let request = ExternalAlbumPrefetcher.Request(
+                        id: pageID, accountID: accountID, connection: jellyfin),
+                    let service = ExternalAlbumPrefetcher.shared.cached(request),
                     !service.tracks.isEmpty, service.tracks.count < shownSongs
                 {
                     let name = twin.provider?.name ?? String(localized: "Your service")
-                    let songs = AlbumFormatting.songs(service.tracks.count)
-                    twinMessage = String(localized: "\(name) has only \(songs) of this album.")
+                    if let promised = twin.songCount, service.tracks.count < promised {
+                        // The menu named more songs than came, so the answer is short, not the service's album.
+                        ExternalAlbumPrefetcher.shared.replace(request)
+                        twinMessage = String(localized: "Not all of \(name)'s songs loaded. Try again in a moment.")
+                    } else {
+                        let songs = AlbumFormatting.songs(service.tracks.count)
+                        twinMessage = String(localized: "\(name) has only \(songs) of this album.")
+                    }
                     return
                 }
                 router.albumOrigins[pageID] = origin ?? library

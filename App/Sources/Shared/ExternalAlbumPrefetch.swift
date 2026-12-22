@@ -174,6 +174,14 @@ final class ExternalAlbumPrefetcher {
         return cached.detail
     }
 
+    /// Drops a copy that turned out wrong and asks again right away while its album is still on screen, rather than
+    /// answering every tap with it for the rest of its ten minutes.
+    func replace(_ request: Request) {
+        completed[request.key] = nil
+        attempted[request.key] = nil
+        if visible.values.contains(where: { $0.key == request.key }) { schedule(request) }
+    }
+
     /// Foreground reads bypass the queue and promote an existing task through `task.value`.
     /// A timeout stops waiting without cancelling the shared request, so Retry joins the same work.
     func load(_ request: Request, usesCache: Bool = true, timeout: Duration? = nil) async throws -> AlbumDetail {

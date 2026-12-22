@@ -105,6 +105,24 @@ struct ExternalAlbumPrefetchTests {
         #expect(fixture.loader.ids.isEmpty)
     }
 
+    @Test func aWrongCopyIsAskedForAgainWhileItsAlbumIsOnScreen() async throws {
+        let fixture = Fixture()
+        defer { fixture.loader.finishAll() }
+        let request = fixture.request("ext-album")
+        _ = fixture.prefetcher.appear(request)
+        try await waitUntil { fixture.clock.count == 1 }
+        fixture.clock.advance(by: .milliseconds(300))
+        try await waitUntil { fixture.loader.ids.count == 1 }
+        fixture.loader.finish(request.id)
+        try await waitUntil { fixture.prefetcher.cached(request) != nil }
+
+        fixture.prefetcher.replace(request)
+        #expect(fixture.prefetcher.cached(request) == nil)
+        try await waitUntil { fixture.clock.count == 1 }
+        fixture.clock.advance(by: .milliseconds(300))
+        try await waitUntil { fixture.loader.ids.count == 2 }
+    }
+
     @Test func aFailedPrefetchAlsoKeepsTheCooldown() async throws {
         let fixture = Fixture()
         defer { fixture.loader.finishAll() }
