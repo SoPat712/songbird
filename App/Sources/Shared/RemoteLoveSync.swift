@@ -77,7 +77,9 @@ struct RemoteLoveSync: ViewModifier {
             } catch {
                 saved = false
             }
-            guard source == accounts.currentLibrarySource else { return }
+            // Another address of the same server is no other account: with its tap still pending the button would take
+            // no other.
+            guard accounts.currentAccountId == accountId else { return }
             if pending == change { pending = nil }
             if saved { libraryFavorites[track.id] = change.loved }
             if player.currentTrack?.id == track.id { player.setRemoteLoved(saved ? change.loved : current) }
