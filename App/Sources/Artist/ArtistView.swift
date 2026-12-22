@@ -170,7 +170,13 @@ struct ArtistView: View {
                 await follows.loadKept(source: source)
                 return
             }
-            try? await follows.load(source: source, connection: connection, capabilities: accounts.currentCapabilities)
+            do {
+                try await follows.load(
+                    source: source, connection: connection, capabilities: accounts.currentCapabilities)
+            } catch {
+                // The list as it was last read says more than none at all, which showed every artist as not followed.
+                await follows.loadKept(source: source)
+            }
         }
         .onChange(of: accounts.currentAccountId) {
             playbackTask?.cancel()
@@ -240,14 +246,13 @@ struct ArtistView: View {
         guard currentSource == source, openedSource == source, !model.isPreparingPlayback else { return }
         playbackTask?.cancel()
         let requestToken = player.beginPlaybackRequest()
-        let previousQueue = player.queue
         playbackTask = Task {
             guard currentSource == source, openedSource == source, player.playbackRequestToken == requestToken else {
                 return
             }
             guard let page = await model.playbackPage(), !Task.isCancelled,
                 currentSource == source, openedSource == source,
-                player.queue == previousQueue, player.playbackRequestToken == requestToken
+                player.playbackRequestToken == requestToken
             else { return }
             let artist = model.detail?.summary ?? summary
             let context = QueueContext(kind: .artist, id: artist.id, title: artist.name)
@@ -393,9 +398,12 @@ final class ArtistFollowStore {
 
     /// Follows or unfollows with no server to ask: kept on the phone, shown, and sent later.
     func toggleKept(_ artist: ArtistSummary, source: LibrarySourceID) async {
+        await keep(!isFollowing(artist, source: source), artist: artist, source: source)
+    }
+
+    private func keep(_ following: Bool, artist: ArtistSummary, source: LibrarySourceID) async {
         guard let accountID = source.accountID else { return }
         await loadKept(source: source)
-        let following = !isFollowing(artist, source: source)
         await KeptLibraryWrites.shared.keep(.follow, itemId: artist.id, isOn: following, accountId: accountID)
         keptFollows[accountID, default: [:]][artist.id] = following
     }
@@ -450,16 +458,20 @@ final class ArtistFollowStore {
         _ artist: ArtistSummary, source: LibrarySourceID, connection: JellyfinConnection,
         capabilities: AllstarrCapabilities?
     ) async throws {
+        // What the button said when it was tapped. The list may only arrive now, and then "Follow" on an artist who
+        // was followed all along unfollowed them.
+        let following = !isFollowing(artist, source: source)
         do {
             try await load(source: source, connection: connection, capabilities: capabilities)
         } catch  where KeptLibraryWrites.isUnreachable(error) {
             // The server has gone quiet since the page opened: as with none found.
-            await toggleKept(artist, source: source)
+            await keep(following, artist: artist, source: source)
             return
         }
         try Task.checkCancellation()
+        guard isFollowing(artist, source: source) != following else { return }
         try await saveFollowing(
-            !isFollowing(artist, source: source), artist: artist, source: source,
+            following, artist: artist, source: source,
             service: AllstarrService(connection: connection, capabilities: capabilities)
         )
     }
@@ -482,10 +494,7 @@ final class ArtistFollowStore {
     }
 
     private func keepUnfollow(_ artist: ArtistSummary, source: LibrarySourceID) async {
-        guard let accountID = source.accountID else { return }
-        await loadKept(source: source)
-        await KeptLibraryWrites.shared.keep(.follow, itemId: artist.id, isOn: false, accountId: accountID)
-        keptFollows[accountID, default: [:]][artist.id] = false
+        await keep(false, artist: artist, source: source)
     }
 
     private func saveFollowing(

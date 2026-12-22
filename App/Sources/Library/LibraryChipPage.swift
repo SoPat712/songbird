@@ -140,7 +140,6 @@ struct LibraryChipPageView: View {
         let requestToken = player.beginPlaybackRequest()
         isPreparingShuffle = true
         let context = QueueContext(kind: .songs, id: request.uuidString, title: String(localized: "Albums"))
-        let previousQueue = player.queue
         shuffleTask = Task {
             defer { if shuffleRequest == request { isPreparingShuffle = false } }
             do {
@@ -148,7 +147,7 @@ struct LibraryChipPageView: View {
                 let first = try await library.shuffleStart()
                 try Task.checkCancellation()
                 guard source == currentSource, shuffleRequest == request, !first.songs.isEmpty,
-                    player.queue == previousQueue, player.playbackRequestToken == requestToken
+                    player.playbackRequestToken == requestToken
                 else { return }
                 let tracks = first.songs.map(\.track)
                 player.play(tracks, context: context, shuffle: true, requestToken: requestToken)

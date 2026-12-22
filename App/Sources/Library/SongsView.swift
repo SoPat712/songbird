@@ -132,13 +132,12 @@ struct SongsView: View {
         let context = QueueContext(kind: .songs, id: operation.uuidString, title: String(localized: "Songs"))
         let loadedOffset = model.nextStartIndex
         let loadedTotal = model.total
-        let previousQueue = player.queue
         playbackTask = Task {
             defer { if playbackRequest == operation { isPreparingPlayback = false } }
             do {
                 try Task.checkCancellation()
                 guard request.source == currentSource, playbackRequest == operation,
-                    player.queue == previousQueue, player.playbackRequestToken == requestToken
+                    player.playbackRequestToken == requestToken
                 else { return }
                 let library = connection.musicLibrary
                 let offset: Int
@@ -154,7 +153,7 @@ struct SongsView: View {
                     let first = try await library.shuffleStart(sort: request.sort)
                     try Task.checkCancellation()
                     guard request.source == currentSource, playbackRequest == operation,
-                        player.queue == previousQueue, player.playbackRequestToken == requestToken
+                        player.playbackRequestToken == requestToken
                     else { return }
                     guard !first.songs.isEmpty else { return }
                     let tracks = first.songs.map(\.track)
