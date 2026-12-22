@@ -36,9 +36,14 @@ public final class AppDatabase: Sendable {
         config.busyMode = .timeout(5)
         // "Application Support" has a space; SQLite needs the plain path, not the percent-encoded one.
         let path = folder.appending(path: "songbird.sqlite").path(percentEncoded: false)
-        let queue = try DatabasePool(path: path, configuration: config)
+        let queue = try opening.withLock { _ in try DatabasePool(path: path, configuration: config) }
         return try AppDatabase(queue)
     }
+
+    /// One opener at a time. A new file is switched to write-ahead logging as it is opened, and SQLite refuses that at
+    /// once, whatever the busy timeout, while another connection is in the middle of the same switch. The app, its
+    /// downloads and its song facts all open the file on the first launch.
+    private static let opening = Mutex(())
 
     /// An empty in-memory database for tests and previews.
     public static func makeInMemory() throws -> AppDatabase {
