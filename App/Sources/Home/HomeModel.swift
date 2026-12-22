@@ -525,7 +525,9 @@ final class HomeModel {
         guard self.source == source, !Task.isCancelled else { return }
         var mixSongs: [String: [String]] = [:]
         for mix in storedMixes ?? [] where mix.isReady {
-            if let saved = await savedMix(mix.id, accountID: source.accountID) {
+            if let saved = await SavedMixes.mix(
+                mix.id, accountID: source.accountID, store: savedPages)
+            {
                 mixSongs[mix.id] = saved.tracks.map(\.id)
             }
         }
@@ -593,14 +595,6 @@ final class HomeModel {
 
     /// A mix's songs as it was last opened: the cache's copy, which the mix's own page keeps fresh, or offline the
     /// saved one.
-    private func savedMix(_ id: String, accountID: UUID?) async -> Mix? {
-        if let cached = await ScreenResponseCache.load(Mix.self, accountID: accountID, key: "mix:\(id)") {
-            return cached
-        }
-        guard isOffline else { return nil }
-        return await SavedPages.page(Mix.self, accountID: accountID, key: "mix:\(id)", store: savedPages).value
-    }
-
     /// Keeps a section's fresh contents where iOS doesn't purge them, for when the server can't be asked.
     private func keep<Value: ResponseCacheable>(
         _ value: Value, as page: String, accountID: UUID?, libraries: [String]?
@@ -789,7 +783,9 @@ final class HomeModel {
         if !failedSections.contains(section) { failedSections.append(section) }
     }
 
-    func openMix(_ mix: HomeStoredMix) async throws -> Mix? {
+    /// The mix with its songs. `forPlaying` asks the server for them first: a mix is renewed under the same id, and
+    /// only its page put the copy from last time right, so a play button went on playing the old songs.
+    func openMix(_ mix: HomeStoredMix, forPlaying: Bool = false) async throws -> Mix? {
         guard mix.isReady else { return nil }
         // The mix tapped last is the one that opens; a tap while another still loaded did nothing.
         mixTask?.cancel()
@@ -804,18 +800,16 @@ final class HomeModel {
             }
         }
         let requestSource = source
-        let cached = await savedMix(mix.id, accountID: requestSource?.accountID)
-        guard source == requestSource, mixRequestID == request, !Task.isCancelled else { return nil }
-        if let cached { return cached }
-        // Offline, a mix whose songs were never saved opens in its shape alone: its name and cover over empty rows
-        // (a greyed tile opens).
         guard !isOffline else {
-            return Mix(
-                id: mix.id, title: mix.summary.name, reason: mix.summary.description, tracks: [],
-                coverURLs: mix.coverURLs
-            )
+            let saved = await SavedMixes.offline(
+                mix.summary, coverURLs: mix.coverURLs, accountID: requestSource?.accountID, store: savedPages)
+            guard source == requestSource, mixRequestID == request, !Task.isCancelled else { return nil }
+            return saved
         }
-        guard let service else { return nil }
+        let cached = await SavedMixes.cached(mix.id, accountID: requestSource?.accountID)
+        guard source == requestSource, mixRequestID == request, !Task.isCancelled else { return nil }
+        if let cached, !forPlaying { return cached }
+        guard let service else { return cached }
         loadingMixID = mix.id
         let task = Task {
             let tracks = try await service.mixItems(mixId: mix.id)
@@ -829,12 +823,12 @@ final class HomeModel {
         do {
             let result = try await task.value
             guard source == requestSource, mixRequestID == request else { return nil }
-            await ScreenResponseCache.save(result, accountID: requestSource?.accountID, key: "mix:\(mix.id)")
-            await SavedPages.save(result, accountID: requestSource?.accountID, key: "mix:\(mix.id)", store: savedPages)
+            await SavedMixes.keep(result, accountID: requestSource?.accountID, store: savedPages)
             guard source == requestSource, mixRequestID == request else { return nil }
             return result
         } catch {
             guard source == requestSource, mixRequestID == request else { return nil }
+            if let cached, !(error is CancellationError) { return cached }
             throw error
         }
     }

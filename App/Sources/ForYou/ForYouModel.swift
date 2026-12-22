@@ -403,15 +403,13 @@ final class ForYouModel {
             // The page opens with the songs saved for the mix, or in its shape with none (a
             // greyed tile opens).
             let requestSource = source
-            let saved = await SavedMixes.mix(mix.id, accountID: requestSource?.home.accountID, store: savedPages)
+            let saved = await SavedMixes.offline(
+                mix.summary, coverURLs: [mix.coverURL].compactMap { $0 }, accountID: requestSource?.home.accountID,
+                store: savedPages)
             guard !Task.isCancelled, isCurrentSource(), source == requestSource, mixRequestID == request else {
                 return nil
             }
             return saved
-                ?? Mix(
-                    id: mix.id, title: mix.summary.name, reason: mix.summary.description, tracks: [],
-                    coverURLs: [mix.coverURL].compactMap { $0 }
-                )
         }
         guard let service else { return nil }
         let requestSource = source

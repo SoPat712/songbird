@@ -82,7 +82,7 @@ struct HomeView: View {
                     guard source == currentSource, model.source == source else { return }
                     Task {
                         do {
-                            if let result = try await model.openMix(mix), source == currentSource {
+                            if let result = try await model.openMix(mix, forPlaying: true), source == currentSource {
                                 let tracks = onPhone?.playable(result.tracks) ?? result.tracks
                                 guard !tracks.isEmpty else {
                                     // A play button that did nothing read as a missed tap.

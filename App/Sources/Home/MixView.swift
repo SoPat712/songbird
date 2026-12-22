@@ -20,6 +20,7 @@ struct MixView: View {
     @State private var saveRequest: UUID?
     @State private var showsSaveError = false
     @State private var selection = SongSelection()
+    @State private var songsAnswer = MixSongsAnswer.come
 
     var body: some View {
         let connection = accounts.currentMusicConnection
@@ -32,6 +33,8 @@ struct MixView: View {
             isSaving: saveRequest != nil,
             canSave: connection?.capabilities.playlistEditing == true && openedSource == source && !isOffline,
             isOffline: isOffline,
+            songsAnswer: songsAnswer,
+            retry: { await loadSongs(connection: accounts.currentMusicConnection, source: currentSource) },
             play: { index, shuffle in
                 guard openedSource == source, currentSource == source, !displayedMix.tracks.isEmpty else { return }
                 var tracks = displayedMix.tracks
@@ -60,7 +63,8 @@ struct MixView: View {
         )
         .environment(\.onPhoneIndex, isOffline ? OnPhoneLibrary.shared.index(accountID: source.accountID) : nil)
         .songSelectionHost(selection, songs: displayedMix.tracks.map { songs[$0.id] ?? LibraryTrack(track: $0) })
-        .task(id: source) {
+        // A mix opened while the server was away fills up once it answers again.
+        .task(id: MixLoad(source: source, isOffline: isOffline)) {
             await AccountResponseCache.shared.use(accounts)
             guard !Task.isCancelled else { return }
             if let openedSource, openedSource.accountID != source.accountID {
@@ -114,7 +118,6 @@ struct MixView: View {
         guard metadataRequest == request, currentSource == source, !Task.isCancelled else { return }
         // Offline the page is what was saved for the mix, and a mix opened in its shape alone isn't kept as empty.
         guard !OfflinePages.isOffline(accounts: accounts) else { return }
-        await ScreenResponseCache.save(displayedMix, accountID: source.accountID, key: "mix:\(mix.id)")
         await SavedMixes.keep(displayedMix, accountID: source.accountID)
         guard let connection, metadataRequest == request, currentSource == source, !Task.isCancelled else { return }
         let library = connection.musicLibrary
@@ -123,14 +126,16 @@ struct MixView: View {
             accounts.currentCapabilities?.supports(.mixes) == true
         {
             let service = AllstarrService(connection: jellyfin, capabilities: accounts.currentCapabilities)
-            if let tracks = try? await service.mixItems(mixId: mix.id) {
-                guard metadataRequest == request, currentSource == source, !Task.isCancelled else { return }
+            songsAnswer = .waiting
+            let answer = try? await service.mixItems(mixId: mix.id)
+            guard metadataRequest == request, currentSource == source, !Task.isCancelled else { return }
+            songsAnswer = answer == nil ? .failed : .come
+            if let tracks = answer {
                 let updated = Mix(
                     id: mix.id, title: mix.title, reason: mix.reason, tracks: tracks,
                     coverURLs: tracks.compactMap(\.artworkURL))
                 if updated != displayedMix { refreshedMix = updated }
                 factsStore?.prefetch(tracks.map(\.id))
-                await ScreenResponseCache.save(updated, accountID: source.accountID, key: "mix:\(mix.id)")
                 await SavedMixes.keep(updated, accountID: source.accountID)
             }
         }
@@ -165,6 +170,15 @@ struct MixView: View {
     }
 }
 
+/// What the page loads for: its source, and whether the server may be asked.
+private struct MixLoad: Hashable {
+    let source: LibrarySourceID
+    let isOffline: Bool
+}
+
+/// Whether the server has said which songs the mix holds. Only then may a page without any say it has none.
+private enum MixSongsAnswer { case waiting, come, failed }
+
 private struct MixContent: View {
     let mix: Mix
     let songs: [String: LibraryTrack]
@@ -172,6 +186,8 @@ private struct MixContent: View {
     let canSave: Bool
     /// The page is drawn from what was saved for the mix; with nothing saved, its rows are empty placeholders.
     var isOffline = false
+    var songsAnswer = MixSongsAnswer.come
+    var retry: @MainActor () async -> Void = {}
     let play: @MainActor (Int?, Bool) -> Void
     let save: @MainActor () -> Void
     /// Play Next when true, Play Last when false.
@@ -228,8 +244,8 @@ private struct MixContent: View {
                         PlaylistCoverHeader(
                             eyebrow: String(localized: "MADE FOR YOU"),
                             title: mix.title,
-                            // Opened offline with nothing saved, the mix has no count to give.
-                            subtitle: mix.tracks.isEmpty && isOffline
+                            // Opened with nothing saved, the mix has no count to give until its songs come.
+                            subtitle: mix.tracks.isEmpty && (isOffline || songsAnswer != .come)
                                 ? mix.reason
                                 : [mix.reason, HomeFormatting.mixMetadata(mix, locale: locale)]
                                     .filter { !$0.isEmpty }.joined(separator: " · "),
@@ -247,11 +263,17 @@ private struct MixContent: View {
                                 .frame(maxWidth: usesTabletLayout ? 900 : .infinity)
                         }
                     }
-                    if mix.tracks.isEmpty, isOffline {
+                    if mix.tracks.isEmpty, isOffline || songsAnswer == .waiting {
                         SavedPagePlaceholder(count: 8)
                             .padding(.horizontal, 16)
                             .padding(.top, 6)
                             .frame(maxWidth: readingContentWidth)
+                    } else if mix.tracks.isEmpty, songsAnswer == .failed {
+                        InlineLoadError(
+                            message: String(localized: "Couldn't load this mix"),
+                            spokenRetryLabel: String(localized: "Couldn't load this mix. Try again"), retry: retry
+                        )
+                        .padding(.top, 24)
                     } else if mix.tracks.isEmpty {
                         ContentUnavailableView(
                             "No songs yet", systemImage: "music.note",

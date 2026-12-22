@@ -2,24 +2,6 @@ import Foundation
 import ServerKit
 import SongbirdModels
 
-/// A mix's songs, kept where iOS doesn't purge them, so its page opens when the server can't be asked.
-@MainActor
-enum SavedMixes {
-    static func key(_ id: String) -> String { "mix:\(id)" }
-
-    /// A mix's songs as they were last read: the cache's copy, which the mix's own page keeps fresh, or the one
-    /// saved for offline.
-    static func mix(_ id: String, accountID: UUID?, store: SavedPageStore = .shared) async -> Mix? {
-        if let cached = await ScreenResponseCache.load(Mix.self, accountID: accountID, key: key(id)) { return cached }
-        return await SavedPages.page(Mix.self, accountID: accountID, key: key(id), store: store).value
-    }
-
-    static func keep(_ mix: Mix, accountID: UUID?, store: SavedPageStore = .shared) async {
-        guard !mix.tracks.isEmpty else { return }
-        await SavedPages.save(mix, accountID: accountID, key: key(mix.id), store: store)
-    }
-}
-
 /// Reads each of For You's mixes once while the server answers, so that offline a mix opens with its songs and is
 /// in full color when some of them are on the phone.
 ///

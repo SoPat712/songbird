@@ -69,17 +69,10 @@ struct MadeForYouView: View {
         openTask = Task {
             defer { loadingMixID = nil }
             do {
-                let key = "mix:\(mix.id)"
-                var result = await ScreenResponseCache.load(Mix.self, accountID: source.accountID, key: key)
+                var result = await SavedMixes.cached(mix.id, accountID: source.accountID)
                 if result == nil, OfflinePages.isOffline(accounts: accounts) {
-                    // Offline nothing is asked: the page opens with the songs saved for the mix, or in its shape
-                    // with none.
-                    result =
-                        await SavedMixes.mix(mix.id, accountID: source.accountID)
-                        ?? Mix(
-                            id: mix.id, title: mix.summary.name, reason: mix.summary.description, tracks: [],
-                            coverURLs: mix.coverURLs
-                        )
+                    result = await SavedMixes.offline(
+                        mix.summary, coverURLs: mix.coverURLs, accountID: source.accountID)
                 }
                 if result == nil {
                     guard let connection = accounts.currentConnection else { throw URLError(.notConnectedToInternet) }
@@ -90,7 +83,6 @@ struct MadeForYouView: View {
                         id: mix.id, title: mix.summary.name, reason: mix.summary.description,
                         tracks: tracks, coverURLs: mix.coverURLs
                     )
-                    await ScreenResponseCache.save(loaded, accountID: source.accountID, key: key)
                     await SavedMixes.keep(loaded, accountID: source.accountID)
                     result = loaded
                 }

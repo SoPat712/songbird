@@ -296,7 +296,6 @@ extension CarPlayContext {
             songs.tracks = tracks
             page.replace(tracks)
             let fresh = Mix(id: mix.id, title: mix.title, reason: mix.reason, tracks: tracks, coverURLs: mix.coverURLs)
-            await ScreenResponseCache.save(fresh, accountID: source.accountID, key: SavedMixes.key(mix.id))
             await SavedMixes.keep(fresh, accountID: source.accountID)
         }
     }
