@@ -97,7 +97,8 @@ private struct SearchAccountView: View {
             if term.isEmpty {
                 SearchStartContent(
                     recent: recent,
-                    genres: startShelves?.genres ?? [],
+                    // A genre's songs come from the server.
+                    genres: OfflinePages.isOffline(accounts: accounts) ? [] : startShelves?.genres ?? [],
                     albums: startShelves?.albums ?? [],
                     artists: startShelves?.artists ?? [],
                     supportsLyricsSearch: supportsLyricsSearch,
@@ -207,7 +208,8 @@ private struct SearchAccountView: View {
         }
         .task(
             id: SearchRequest(
-                source: source, query: term, isLyrics: isLyrics, capabilities: capabilities, retryID: retryID)
+                source: source, query: term, isLyrics: isLyrics, capabilities: capabilities,
+                isOffline: OfflinePages.isOffline(accounts: accounts), retryID: retryID)
         ) {
             await model.search(
                 query: term, source: source, connection: connection, isLyrics: isLyrics, capabilities: capabilities)
@@ -445,27 +447,12 @@ private struct SearchAccountView: View {
         }
         do {
             try Task.checkCancellation()
-            guard let connection else { throw URLError(.notConnectedToInternet) }
-            let library = connection.musicLibrary
             let tracks: [PlayableTrack]
             let context: QueueContext
-            switch action.kind {
-            case .song:
-                tracks = [try await library.songDetail(id: action.id).song.track]
-                context = QueueContext(kind: .search, title: action.title)
-            case .album:
-                let album = try await library.album(id: action.id)
-                tracks = album.tracks.map(\.track)
-                context = QueueContext(kind: .album, id: album.id, title: album.summary.title)
-            case .artist:
-                let artist = try await library.artist(id: action.id)
-                tracks = artist.topSongs.map(\.track)
-                context = QueueContext(kind: .artist, id: artist.summary.id, title: artist.summary.name)
-            case .playlist:
-                let playlist = try await library.playlist(id: action.id)
-                tracks = playlist.entries.map(\.song.track)
-                context = QueueContext(kind: .playlist, id: playlist.summary.id, title: playlist.summary.name)
-            case .query: return
+            if OfflinePages.isOffline(accountID: source.accountID) {
+                (tracks, context) = try onPhone(action)
+            } else {
+                (tracks, context) = try await onServer(action)
             }
             try Task.checkCancellation()
             guard source.accountID == accounts.currentAccountId,
@@ -485,6 +472,69 @@ private struct SearchAccountView: View {
             showsActionError = true
         }
     }
+
+    /// What a result plays from the songs on this iPhone. Offline the results come from them, but playing one still
+    /// asked the server for it and failed.
+    private func onPhone(_ action: SearchRecent) throws -> ([PlayableTrack], QueueContext) {
+        let library = OnPhoneLibrary.shared
+        let accountID = source.accountID
+        switch action.kind {
+        case .song:
+            guard let song = library.tracks(accountID: accountID).first(where: { $0.id == action.id }) else {
+                throw URLError(.notConnectedToInternet)
+            }
+            return ([song], QueueContext(kind: .search, title: action.title))
+        case .album:
+            guard let album = library.album(id: action.id, accountID: accountID) else {
+                throw URLError(.notConnectedToInternet)
+            }
+            return (
+                album.tracks.map(\.track), QueueContext(kind: .album, id: album.id, title: album.summary.title)
+            )
+        case .artist:
+            let artist = ArtistSummary(id: action.id, name: action.title)
+            let songs = library.songs(by: artist, accountID: accountID)
+            guard !songs.isEmpty else { throw URLError(.notConnectedToInternet) }
+            return (songs, QueueContext(kind: .artist, id: artist.id, title: artist.name))
+        case .playlist:
+            guard let playlist = library.playlist(id: action.id, summary: nil, accountID: accountID) else {
+                throw URLError(.notConnectedToInternet)
+            }
+            return (
+                playlist.entries.map(\.song.track),
+                QueueContext(kind: .playlist, id: playlist.summary.id, title: playlist.summary.name)
+            )
+        case .query: throw URLError(.resourceUnavailable)
+        }
+    }
+
+    private func onServer(_ action: SearchRecent) async throws -> ([PlayableTrack], QueueContext) {
+        guard let connection else { throw URLError(.notConnectedToInternet) }
+        let library = connection.musicLibrary
+        switch action.kind {
+        case .song:
+            let song = try await library.songDetail(id: action.id).song.track
+            return ([song], QueueContext(kind: .search, title: action.title))
+        case .album:
+            let album = try await library.album(id: action.id)
+            return (
+                album.tracks.map(\.track), QueueContext(kind: .album, id: album.id, title: album.summary.title)
+            )
+        case .artist:
+            let artist = try await library.artist(id: action.id)
+            return (
+                artist.topSongs.map(\.track),
+                QueueContext(kind: .artist, id: artist.summary.id, title: artist.summary.name)
+            )
+        case .playlist:
+            let playlist = try await library.playlist(id: action.id)
+            return (
+                playlist.entries.map(\.song.track),
+                QueueContext(kind: .playlist, id: playlist.summary.id, title: playlist.summary.name)
+            )
+        case .query: throw URLError(.resourceUnavailable)
+        }
+    }
 }
 
 private struct SearchRequest: Hashable {
@@ -492,6 +542,8 @@ private struct SearchRequest: Hashable {
     let query: String
     let isLyrics: Bool
     let capabilities: AllstarrCapabilities?
+    /// Offline only this iPhone is searched, so the same words are looked for again when the server is back.
+    let isOffline: Bool
     let retryID: Int
 }
 
