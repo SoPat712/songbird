@@ -35,6 +35,17 @@ struct OnPhoneSearchTests {
             ])
     }
 
+    @Test func artistAndTitleTogetherFindTheSong() {
+        #expect(OnPhoneSearch.results(for: "flo cry", in: tracks).merged.map(\.id) == ["song-2"])
+        #expect(OnPhoneSearch.results(for: "good iliya", in: tracks).merged.map(\.id) == ["song-3"])
+        #expect(OnPhoneSearch.results(for: "flo nothing", in: tracks).merged.isEmpty)
+    }
+
+    @Test(arguments: ["don't", "don\u{2019}t", "dont"])
+    func anyApostropheFindsTheSong(query: String) {
+        #expect(OnPhoneSearch.results(for: query, in: tracks).merged.map(\.id) == ["song-4"])
+    }
+
     @Test func nothingTypedOrNothingFoundGivesNoResults() {
         #expect(OnPhoneSearch.results(for: "  ", in: tracks).merged.isEmpty)
         #expect(OnPhoneSearch.results(for: "zzz", in: tracks).merged.isEmpty)

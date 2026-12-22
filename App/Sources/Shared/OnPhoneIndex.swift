@@ -113,8 +113,9 @@ struct OnPhoneIndex: Equatable, Sendable {
 /// Search with no server: it looks through the songs on the phone, and the albums and artists they belong to
 /// (in Offline mode, Search showed "Couldn't load results").
 enum OnPhoneSearch {
-    /// What `query` finds among `tracks`. Every word of the query has to be in the name, whatever the case or the
-    /// accents. A name that begins with the query comes before one that only holds it; artists and albums whose own
+    /// What `query` finds among `tracks`. Every word of the query has to be in the name, whatever the case, the
+    /// accents or the kind of apostrophe; for a song the words may be spread over its title, artist and album
+    /// ("adele hello"). A name that begins with the query comes before one that only holds it; artists and albums whose own
     /// name matches come before the songs, as the thing most likely meant.
     static func results(for query: String, in tracks: [PlayableTrack], limit: Int = 40) -> SearchResults {
         let words = folded(query).split(separator: " ").map(String.init)
@@ -123,7 +124,9 @@ enum OnPhoneSearch {
         /// 0 when the name begins with the query, 1 when it holds every word, nil when it doesn't.
         func rank(_ name: String?) -> Int? {
             guard let name else { return nil }
-            let plain = folded(name)
+            return match(folded(name))
+        }
+        func match(_ plain: String) -> Int? {
             guard words.allSatisfy({ plain.contains($0) }) else { return nil }
             return plain.hasPrefix(whole) ? 0 : 1
         }
@@ -147,10 +150,23 @@ enum OnPhoneSearch {
                 )
                 albums.append((rank, .album(album)))
             }
-            // A song is found by its own title, and by its artist or album as a later match.
+            // A song is found by its own title, by all its names together ("adele hello"), and last by its artist or
+            // album alone.
             let byTitle = rank(track.title)
             let byOther = rank(track.artist) ?? rank(track.album)
-            if let found = byTitle ?? byOther.map({ _ in 2 }), seenSongs.insert(track.id).inserted {
+            let found: Int? =
+                if let byTitle {
+                    byTitle
+                } else if byOther != nil {
+                    3
+                } else if match(folded([track.title, track.artist, track.album ?? ""].joined(separator: " ")))
+                    != nil
+                {
+                    2
+                } else {
+                    nil
+                }
+            if let found, seenSongs.insert(track.id).inserted {
                 songs.append((found, .song(LibraryTrack(track: track))))
             }
         }
@@ -174,7 +190,9 @@ enum OnPhoneSearch {
     }
 
     private static func folded(_ text: String) -> String {
-        text.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
+        // The keyboard types a curly apostrophe and tags hold either kind, or none.
+        text.filter { $0 != "'" && $0 != "\u{2019}" && $0 != "\u{2018}" }
+            .folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
             .trimmingCharacters(in: .whitespaces)
     }
 }
