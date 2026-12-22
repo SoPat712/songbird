@@ -129,13 +129,15 @@ struct AlbumView: View {
                     do {
                         if let mix = try await model.openMix(
                             appearance, connection: connection, capabilities: capabilities),
-                            !Task.isCancelled, openedSource == source,
-                            source == accounts.currentLibrarySource
+                            !Task.isCancelled, openedSource?.library == source.library,
+                            source.library == accounts.currentLibrarySource.library
                         {
                             router.show(mix)
                         }
                     } catch {
-                        guard !Task.isCancelled, !(error is CancellationError), openedSource == source else { return }
+                        guard !Task.isCancelled, !(error is CancellationError),
+                            openedSource?.library == source.library
+                        else { return }
                         mixMessage =
                             error is ForYouMixError
                             ? String(localized: "There aren't any playable songs in this mix yet. Try again later.")

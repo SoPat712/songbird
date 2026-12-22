@@ -23,6 +23,15 @@ struct LibrarySourceID: Hashable, Sendable {
         musicLibraryIDs = connection?.musicLibraryIds
         credentialGeneration = connection?.credentialGeneration
     }
+
+    /// The account and music libraries alone. What a tap started goes on while these stay the same: the server's
+    /// other address, taken when the phone leaves home, doesn't undo it.
+    var library: Library { Library(accountID: accountID, musicLibraryIDs: musicLibraryIDs) }
+
+    struct Library: Hashable, Sendable {
+        let accountID: UUID?
+        let musicLibraryIDs: [String]?
+    }
 }
 
 extension AccountManager {

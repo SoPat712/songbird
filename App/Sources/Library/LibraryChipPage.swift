@@ -98,7 +98,7 @@ struct LibraryChipPageView: View {
                     }
                 }
             }
-            .onChange(of: currentSource) {
+            .onChange(of: currentSource.library) {
                 shuffleTask?.cancel()
                 shuffleRequest = UUID()
                 isPreparingShuffle = false
@@ -134,7 +134,7 @@ struct LibraryChipPageView: View {
         }
         guard let connection = accounts.currentMusicConnection else { return }
         shuffleTask?.cancel()
-        let source = currentSource
+        let source = currentSource.library
         let request = UUID()
         shuffleRequest = request
         let requestToken = player.beginPlaybackRequest()
@@ -146,7 +146,7 @@ struct LibraryChipPageView: View {
                 let library = connection.musicLibrary
                 let first = try await library.shuffleStart()
                 try Task.checkCancellation()
-                guard source == currentSource, shuffleRequest == request, !first.songs.isEmpty,
+                guard source == currentSource.library, shuffleRequest == request, !first.songs.isEmpty,
                     player.playbackRequestToken == requestToken
                 else { return }
                 let tracks = first.songs.map(\.track)
@@ -157,13 +157,13 @@ struct LibraryChipPageView: View {
                     seen: Set(tracks.map(\.id)), context: context, accounts: accounts, player: player,
                     requestToken: requestToken
                 ) {
-                    guard source == currentSource, shuffleRequest == request,
+                    guard source == currentSource.library, shuffleRequest == request,
                         player.playbackRequestToken == requestToken
                     else { return }
                     showsShuffleError = true
                 }
             } catch {
-                guard !Task.isCancelled, source == currentSource, shuffleRequest == request,
+                guard !Task.isCancelled, source == currentSource.library, shuffleRequest == request,
                     player.playbackRequestToken == requestToken
                 else { return }
                 showsShuffleError = true

@@ -71,7 +71,7 @@ struct SongsView: View {
             if !Task.isCancelled { UITestRouteSession.shared.loaded("songs") }
             #endif
         }
-        .onChange(of: currentSource) {
+        .onChange(of: currentSource.library) {
             playbackTask?.cancel()
             playbackRequest = UUID()
             isPreparingPlayback = false
@@ -136,7 +136,7 @@ struct SongsView: View {
             defer { if playbackRequest == operation { isPreparingPlayback = false } }
             do {
                 try Task.checkCancellation()
-                guard request.source == currentSource, playbackRequest == operation,
+                guard request.source.library == currentSource.library, playbackRequest == operation,
                     player.playbackRequestToken == requestToken
                 else { return }
                 let library = connection.musicLibrary
@@ -152,7 +152,7 @@ struct SongsView: View {
                 } else {
                     let first = try await library.shuffleStart(sort: request.sort)
                     try Task.checkCancellation()
-                    guard request.source == currentSource, playbackRequest == operation,
+                    guard request.source.library == currentSource.library, playbackRequest == operation,
                         player.playbackRequestToken == requestToken
                     else { return }
                     guard !first.songs.isEmpty else { return }
@@ -167,13 +167,13 @@ struct SongsView: View {
                     library: library, sort: request.sort, offset: offset, total: total,
                     seen: seen, context: context, accounts: accounts, player: player, requestToken: requestToken
                 ) {
-                    guard request.source == currentSource, playbackRequest == operation,
+                    guard request.source.library == currentSource.library, playbackRequest == operation,
                         player.playbackRequestToken == requestToken
                     else { return }
                     showsPlaybackError = true
                 }
             } catch {
-                guard !Task.isCancelled, request.source == currentSource, playbackRequest == operation,
+                guard !Task.isCancelled, request.source.library == currentSource.library, playbackRequest == operation,
                     player.playbackRequestToken == requestToken
                 else { return }
                 showsPlaybackError = true
