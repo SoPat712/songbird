@@ -46,8 +46,9 @@ analytics and no tracking.
 
 **Now Playing**
 - A background made from the cover's colors that moves with the music
-- Liner notes on the back of the cover, an Apple-style queue (Playing Next, Continue Playing, Autoplay), and swipe
-  gestures you can change
+- Pull the lyrics to fill the screen or tuck them away, and turn the cover over for liner notes. It all works sideways
+  too
+- An Apple-style queue (Playing Next, Continue Playing, Autoplay), and swipe gestures you can change
 
 **Library and offline**
 - Home, Library, Search and playlists, with favorites, recently played and new releases
