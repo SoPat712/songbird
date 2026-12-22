@@ -93,6 +93,9 @@ public struct PlayQueue: Codable, Sendable, Equatable {
     public private(set) var isAutoplayOn = true
 
     private var originalContext: [QueueEntry] = []
+    /// The last earlier entry when this context started, if there was one. Going back past the songs played since
+    /// then goes through the context's own earlier songs first.
+    private var lastBeforeContext: UUID?
     /// The listener's latest destination for a moved occurrence, retained through history and restoration.
     private var explicitDestinations: [UUID: Section]?
     // Retain the next cycle's permutation so preloading and advancing choose the same song.
@@ -105,7 +108,7 @@ public struct PlayQueue: Codable, Sendable, Equatable {
     private enum CodingKeys: String, CodingKey {
         case history, current, playingNext, continuePlaying, autoplay, context, isShuffled, repeatMode, isAutoplayOn,
             originalContext
-        case explicitDestinations
+        case explicitDestinations, lastBeforeContext
         case restartIndices = "restartOrder"
     }
 
@@ -142,7 +145,7 @@ public struct PlayQueue: Codable, Sendable, Equatable {
                 break
             }
         }
-        guard history.last?.id == nextID, let current else { return nil }
+        guard previousEntry?.id == nextID, let current else { return nil }
         for (section, entries) in [
             (Section.playingNext, next.playingNext), (.continuePlaying, next.continuePlaying),
             (.autoplay, next.autoplay),
@@ -187,6 +190,7 @@ public struct PlayQueue: Codable, Sendable, Equatable {
     ) {
         if let index, !tracks.indices.contains(index) { return }
         archiveCurrent()
+        lastBeforeContext = history.last?.id
         self.context = context
         isShuffled = shuffle
         originalContext = tracks.map { QueueEntry(track: $0, origin: .context) }
@@ -338,10 +342,23 @@ public struct PlayQueue: Codable, Sendable, Equatable {
         return tracks
     }
 
-    /// Restores the most recent history entry and returns current to its latest chosen section or source.
+    /// What `previous()` goes to: the song played last. For the song a context started at, that is the song before it
+    /// in the context, so an album started at its fifth song goes back to the fourth.
+    public var previousEntry: QueueEntry? { earlierInContext ?? history.last }
+
+    private var earlierInContext: QueueEntry? {
+        guard !isShuffled, history.last?.id == lastBeforeContext, let current,
+            let index = originalContext.firstIndex(where: { $0.id == current.id }), index > 0
+        else { return nil }
+        let earlier = originalContext[index - 1]
+        let isUpcoming = [playingNext, continuePlaying, autoplay].joined().contains { $0.id == earlier.id }
+        return isUpcoming ? nil : earlier
+    }
+
+    /// Goes back to `previousEntry` and returns current to its latest chosen section or source.
     @discardableResult
     public mutating func previous() -> PlayableTrack? {
-        guard let previous = history.popLast() else { return nil }
+        guard let previous = earlierInContext ?? history.popLast() else { return nil }
         if let current { restoreUpcoming([current]) }
         current = previous
         return previous.track

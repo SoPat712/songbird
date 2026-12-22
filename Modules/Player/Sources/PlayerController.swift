@@ -1032,7 +1032,7 @@ public final class PlayerController {
     /// shown the previous song coming in uses this; `previous()` would restart the song instead.
     public func skipToPrevious() {
         if deferUntilQueueRestored({ $0.skipToPrevious() }) { return }
-        guard !queue.history.isEmpty else { return }
+        guard queue.previousEntry != nil else { return }
         cancelRadio()
         resetPlaybackFailures()
         if queue.previous() != nil { loadCurrent(at: 0) }

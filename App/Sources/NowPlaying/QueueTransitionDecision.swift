@@ -30,8 +30,9 @@ struct QueueTransitionDecision: Equatable, Sendable {
             self.init(direction: .forward, rowID: entryID)
         case .backward(let entryID, _)
         where Self.firstUpcomingID(in: next) == departing.id
-            && next.history.count + 1 == previous.history.count
-            && next.history.last?.id == previous.history.dropLast().last?.id:
+            // The song came from the end of the history, or from the context, which leaves the history alone.
+            && (next.history.map(\.id) == previous.history.dropLast().map(\.id)
+                || next.history.map(\.id) == previous.history.map(\.id)):
             self.init(direction: .backward, rowID: entryID)
         default:
             self = .crossfade

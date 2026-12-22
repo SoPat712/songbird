@@ -399,6 +399,54 @@ struct PlayQueueTests {
         #expect(queue.advance() == current.track)
     }
 
+    @Test func previousFromWhereAnAlbumStartedGoesThroughItsEarlierSongs() throws {
+        var queue = PlayQueue()
+        queue.start([track("before")])
+        let before = try #require(queue.current)
+        let album = songs(4)
+        queue.start(album, at: 2)
+
+        // What was played since the album started comes first.
+        queue.advance()
+        #expect(queue.previousEntry?.track == album[2])
+        #expect(queue.previous() == album[2])
+        let beforeStep = queue
+        #expect(queue.previousEntry?.track == album[1])
+        #expect(queue.previous() == album[1])
+        guard case .backward = beforeStep.transition(to: queue) else {
+            Issue.record("Expected the departing song to go back to the upcoming ones")
+            return
+        }
+        // Songs that weren't played aren't listed as played.
+        #expect(queue.history == [before])
+        #expect(queue.continuePlaying.map(\.track) == [album[2], album[3]])
+        #expect(queue.previous() == album[0])
+        // The album's first song: then what played before the album.
+        #expect(queue.previous() == before.track)
+        #expect(queue.history.isEmpty)
+        #expect(queue.advance() == album[0])
+        #expect(queue.continuePlaying.map(\.track) == Array(album.dropFirst()))
+    }
+
+    @Test func previousInAShuffledAlbumOnlyReturnsToPlayedSongs() {
+        var queue = PlayQueue()
+        queue.start(songs(4), at: 2, shuffle: true)
+        #expect(queue.previousEntry == nil)
+        #expect(queue.previous() == nil)
+    }
+
+    @Test func previousStillWorksInAQueueSavedByAnOlderVersion() throws {
+        var queue = PlayQueue()
+        queue.start([track("before")])
+        queue.start(songs(3), at: 1)
+        var saved = try #require(
+            JSONSerialization.jsonObject(with: JSONEncoder().encode(queue)) as? [String: Any])
+        saved["lastBeforeContext"] = nil
+        var restored = try JSONDecoder().decode(
+            PlayQueue.self, from: JSONSerialization.data(withJSONObject: saved))
+        #expect(restored.previous() == track("before"))
+    }
+
     @Test func previousWithoutHistoryKeepsCurrentAndUpcomingUnchanged() {
         var queue = PlayQueue()
         queue.start(songs(3))

@@ -37,7 +37,7 @@ final class NowPlayingSongSwipe {
 
     /// The song a listener's skip in that direction goes to.
     static func neighbour(step: Int, in queue: PlayQueue) -> PlayableTrack? {
-        if step < 0 { return queue.history.last?.track }
+        if step < 0 { return queue.previousEntry?.track }
         if let next = queue.playingNext.first ?? queue.continuePlaying.first ?? queue.autoplay.first {
             return next.track
         }

@@ -493,7 +493,7 @@ struct QueuePresentationSync: ViewModifier {
         var urls: [URL] = []
         if isPresented {
             let upcoming = [queue.playingNext, queue.continuePlaying, queue.autoplay].lazy.joined().prefix(3)
-            let entries = [queue.current, queue.history.last].compactMap { $0 } + Array(upcoming)
+            let entries = [queue.current, queue.previousEntry].compactMap { $0 } + Array(upcoming)
             for entry in entries {
                 if let url = entry.track.artworkURL, !urls.contains(url) { urls.append(url) }
             }
