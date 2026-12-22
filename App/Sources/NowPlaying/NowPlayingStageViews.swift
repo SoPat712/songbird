@@ -323,10 +323,16 @@ struct NowPlayingStageName: View {
             ?? (detail?.song.track.id == shown.id ? detail?.song.isExplicit : nil) ?? false
         return VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .firstTextBaseline, spacing: 7) {
-                Text(MediaTitleFormatting.song(shown.title))
-                    .font(.system(size: titleSize, weight: .bold))
-                    .tracking(-0.2)
-                    .lineLimit(1)
+                // A name a little too long is set smaller rather than cut by its last letters. The line keeps its
+                // full height for it, so the page below stands still from song to song.
+                ZStack(alignment: .leadingFirstTextBaseline) {
+                    Text(verbatim: "A").hidden()
+                    Text(MediaTitleFormatting.song(shown.title))
+                        .tracking(-0.2)
+                        .minimumScaleFactor(0.8)
+                }
+                .font(.system(size: titleSize, weight: .bold))
+                .lineLimit(1)
                 if isExplicit { ExplicitBadge().fixedSize() }
             }
             .accessibilityAddTraits(.isHeader)
