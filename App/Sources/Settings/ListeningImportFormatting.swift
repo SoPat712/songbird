@@ -17,13 +17,9 @@ enum ListeningImportFormatting {
         }
     }
 
-    /// The service a file came from. The server names the file's format, such as "lastfm-recent-tracks".
+    /// The service a file came from, read from the file format the server names, such as "example-listening-history".
     static func source(_ format: String?) -> String? {
-        guard let format = format?.lowercased() else { return nil }
-        let services = [
-            ("spotify", "Spotify"), ("apple-music", "Apple Music"), ("youtube-music", "YouTube Music"),
-            ("lastfm", "Last.fm"), ("listenbrainz", "ListenBrainz"), ("maloja", "Maloja"), ("koito", "Koito"),
-        ]
-        return services.first { format.hasPrefix($0.0) }?.1
+        guard let service = format?.split(separator: "-").first else { return nil }
+        return ForYouFormatting.serviceName(String(service))
     }
 }

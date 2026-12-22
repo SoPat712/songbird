@@ -118,15 +118,26 @@ struct ForYouMixTileTests {
 
     /// An id is never shown raw: an album page opened by its older id said "deezer".
     @Test(arguments: [
-        ("deezer", "Deezer"), ("spotiflac-deezer", "Deezer"), ("spotiflac-tidal-web", "Tidal"),
-        ("apple-download", "Apple Music"), ("spotiflac-soundcloud", "SoundCloud"), ("somenewservice", "Somenewservice"),
+        ("deezer", "Deezer"), ("orbit-music", "Orbit Music"), ("somenewservice", "Somenewservice"),
+        ("lastfm", "Last.fm"), ("listenbrainz", "ListenBrainz"),
     ])
-    func aServiceIdReadsAsItsName(id: String, name: String) {
-        #expect(ForYouFormatting.serviceName(id) == name)
+    func anIdTheServerHasNotNamedReadsAsWords(id: String, name: String) {
+        #expect(ForYouFormatting.serviceName(id, names: ServiceNames()) == name)
+    }
+
+    @Test func theServersOwnNameForAServiceComesFirst() {
+        let names = ServiceNames()
+        names.remember("Orbit", for: "relay-orbit-web")
+        names.remember("relay-comet", for: "relay-comet")
+        #expect(ForYouFormatting.serviceName("relay-orbit-web", names: names) == "Orbit")
+        // An id sent as its own name is no name.
+        #expect(ForYouFormatting.serviceName("relay-comet", names: names) == "Relay Comet")
+        names.remember("Orbit Music", for: "relay-orbit-web")
+        #expect(ForYouFormatting.serviceName("relay-orbit-web", names: names) == "Orbit Music")
     }
 
     @Test(arguments: [
-        ("spotify", "Spotify"), ("apple-music", "Apple Music"), ("lastfm", "Last.fm"), ("listenbrainz", "ListenBrainz"),
+        ("orbit", "Orbit"), ("orbit-music", "Orbit Music"), ("lastfm", "Last.fm"), ("listenbrainz", "ListenBrainz"),
     ])
     func serviceLineNamesTheProviderWithoutEmptySongFacts(source: String, name: String) throws {
         var summary = storedMix("feed", kind: "external", section: "yourServices").summary

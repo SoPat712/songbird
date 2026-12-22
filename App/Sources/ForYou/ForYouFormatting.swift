@@ -66,25 +66,20 @@ enum ForYouFormatting {
         return (daily, personal, services)
     }
 
-    /// A service's name as people write it, from its id, for the places the server sent only an id: a feed's
-    /// source, or an older item id such as `ext-deezer-album-…` (an album page opened from the player said "deezer").
-    /// The gateway and the variant in an id don't name the service: "spotiflac-tidal-web" is Tidal.
-    /// An id that isn't known is at least capitalized, so it reads as a name.
-    static func serviceName(_ source: String) -> String {
-        let names = [
-            "spotify": "Spotify", "apple": "Apple Music", "applemusic": "Apple Music", "lastfm": "Last.fm",
-            "listenbrainz": "ListenBrainz", "deezer": "Deezer", "tidal": "Tidal", "qobuz": "Qobuz",
-            "soundcloud": "SoundCloud", "youtube": "YouTube", "youtubemusic": "YouTube Music",
-            "amazon": "Amazon Music", "amazonmusic": "Amazon Music", "bandcamp": "Bandcamp",
-            "netease": "NetEase", "neteaselyrics": "NetEase", "qqmusic": "QQ Music", "lrcmux": "LRCMux",
-            "jiosaavn": "JioSaavn", "ytmusic": "YouTube Music",
-        ]
-        if let name = names[key(source)] { return name }
-        let parts = source.lowercased().split(whereSeparator: { !$0.isLetter && !$0.isNumber }).map(String.init)
-        if let name = parts.lazy.compactMap({ names[$0] }).first { return name }
-        let gateways: Set = ["spotiflac", "squidwtf", "web", "download", "ext"]
-        let word = parts.first { !gateways.contains($0) } ?? parts.first ?? source
-        return word.prefix(1).uppercased() + word.dropFirst()
+    /// A service's name from its id, for the places the server sent only an id: a feed's source, or an older item id
+    /// such as `ext-example-album-…`. The name the server gave that service elsewhere comes first; an id it hasn't
+    /// named yet is at least written as words. The two listening-history sites are the app's own to spell, as it
+    /// offers scrobbling and shows feeds from them.
+    static func serviceName(_ source: String, names: ServiceNames = .shared) -> String {
+        if let name = names.name(for: source) { return name }
+        switch key(source) {
+        case "listenbrainz": return "ListenBrainz"
+        case "lastfm": return "Last.fm"
+        default: break
+        }
+        let words = source.split(whereSeparator: { !$0.isLetter && !$0.isNumber })
+        return words.isEmpty
+            ? source : words.map { $0.prefix(1).uppercased() + $0.dropFirst() }.joined(separator: " ")
     }
 
     /// SongProviderIcon fetches glyph bytes by provider id; the relative route identifies its cached variant.

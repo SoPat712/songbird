@@ -79,7 +79,7 @@ struct SearchArtistLinkMenu: ViewModifier {
                                 String(
                                     localized: "Not the Same as the \(link.name) Artist",
                                     comment:
-                                        "Splits a wrongly joined streaming artist, such as Not the Same as the Deezer Artist."
+                                        "Splits a wrongly joined streaming artist, such as Not the Same as the Orbit Artist."
                                 ),
                                 systemImage: "personalhotspot.slash"
                             )

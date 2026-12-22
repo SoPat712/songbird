@@ -14,7 +14,7 @@ enum ForYouPreviewData {
         mix("repeat", kind: "on-repeat", name: "On Repeat", detail: "The songs you keep coming back to"),
         mix("rewind", kind: "rewind", name: "Rewind", detail: "Your favorites, revisited", state: .needsListening),
         mix("chill", kind: "chill", name: "Chill", detail: "Music for chill, updated Monday"),
-        serviceFeed("spotify-chart", name: "Top 50", source: "spotify"),
+        serviceFeed("orbit-chart", name: "Top 50", source: "orbit"),
         serviceFeed("loved", name: "Loved on Last.fm", source: "lastfm", inApps: true),
         serviceFeed("recommended", name: "Recommended for you", source: "listenbrainz"),
         mix("long-lost", kind: "rewind", name: "Long Lost", detail: "Not played since October 2025"),

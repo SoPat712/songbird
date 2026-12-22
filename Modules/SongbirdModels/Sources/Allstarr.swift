@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 
 /// A catalog or serving source. Icons are shown for service streams and kept copies.
 public struct AllstarrProvider: Hashable, Sendable {
@@ -14,6 +15,27 @@ public struct AllstarrProvider: Hashable, Sendable {
         self.name = name
         self.iconURL = iconURL
         self.glyphURL = glyphURL
+        ServiceNames.shared.remember(name, for: id)
+    }
+}
+
+/// The names the server has given its services, by id, for the few answers that carry only an id. The app has no list
+/// of services of its own: which ones exist, and what they are called, is the server's to say.
+public final class ServiceNames: Sendable {
+    public static let shared = ServiceNames()
+    private let names = Mutex<[String: String]>([:])
+
+    public init() {}
+
+    /// Keeps the latest name sent for an id. An id repeated as its own name says nothing.
+    public func remember(_ name: String, for id: String) {
+        guard !id.isEmpty, !name.isEmpty, name != id else { return }
+        names.withLock { if $0[id] != name { $0[id] = name } }
+    }
+
+    /// The name the server sent for this id, if any answer has carried one.
+    public func name(for id: String) -> String? {
+        names.withLock { $0[id] }
     }
 }
 

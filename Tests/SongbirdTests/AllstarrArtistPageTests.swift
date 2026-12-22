@@ -46,7 +46,9 @@ struct AllstarrArtistPageTests {
         ("https://www.deezer.com/artist/27", true),
         ("https://listen.tidal.com/track/1", true),
         ("https://music.youtube.com/watch?v=x", true),
-        ("https://example.com/track/1", false),
+        ("https://example.com/track/1", true),
+        ("ftp://example.com/track/1", false),
+        ("https://", false),
         ("daft punk", false),
         ("https://open.spotify.com/track/abc another", false),
     ])

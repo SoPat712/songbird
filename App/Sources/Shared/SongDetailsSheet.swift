@@ -1055,7 +1055,7 @@ private struct SongDetailsMatchPreview: View {
     var reasons: [String] = []
 
     var body: some View {
-        let provider = AllstarrProvider(id: "apple", name: "Apple Music", iconURL: nil)
+        let provider = AllstarrProvider(id: "orbit", name: "Orbit", iconURL: nil)
         let current = AllstarrMatchCandidate(
             id: "catalog-song", title: "Northbound", artist: "Juno Reyes", album: "Open Roads",
             duration: 210, isrc: nil, provider: provider, isExternal: true,

@@ -222,7 +222,7 @@ struct AllstarrIntroView: View {
             detail: String(localized: "Search and play from the streaming services you've connected."))
         IntroCard(
             symbol: "star.fill", title: String(localized: "Favorites keep a copy"),
-            detail: String(localized: "Favorites from streaming services are saved on your server."))
+            detail: String(localized: "Your server can save the songs you favorite."))
         IntroCard(
             symbol: "wand.and.stars", title: String(localized: "Fix it yourself"),
             detail: String(localized: "Wrong song or wrong lyrics? Pick the right one in two taps."))

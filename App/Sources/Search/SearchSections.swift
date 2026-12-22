@@ -31,18 +31,14 @@ func searchTopResult(query: String, proposed: SearchHit?, hits: [SearchHit]) -> 
     return searchIsSureMatch(top, for: query) ? top : nil
 }
 
-/// Whether the search is one streaming-service link (Spotify, Apple Music, Deezer, Tidal, Qobuz, YouTube Music), which
-/// allstarr answers with the song, album or artist it names.
+/// Whether the search is one web link. allstarr knows which services' links it can open, and answers one with the song,
+/// album or artist it names.
 func searchIsLink(_ query: String) -> Bool {
     let text = query.trimmingCharacters(in: .whitespacesAndNewlines)
     guard !text.contains(where: \.isWhitespace), let url = URL(string: text),
-        url.scheme == "https" || url.scheme == "http", let host = url.host()?.lowercased()
+        url.scheme == "https" || url.scheme == "http", let host = url.host()
     else { return false }
-    let services = [
-        "spotify.com", "spotify.link", "music.apple.com", "deezer.com", "deezer.page.link", "tidal.com",
-        "qobuz.com", "music.youtube.com", "youtube.com", "youtu.be",
-    ]
-    return services.contains { host == $0 || host.hasSuffix("." + $0) }
+    return !host.isEmpty
 }
 
 /// Whether results found for `previous` may stay on screen while `query` is searched, or after its search failed. While

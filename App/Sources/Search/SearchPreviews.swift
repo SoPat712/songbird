@@ -46,15 +46,15 @@ private enum SearchPreviewData {
         artist.id: .init(
             id: "jellyfin", name: "Jellyfin",
             alsoOn: [
-                .init(id: "deezer", name: "Deezer", itemID: "ext-deezer-juno"),
-                .init(id: "apple", name: "Apple Music", itemID: "ext-apple-juno"),
+                .init(id: "comet", name: "Comet", itemID: "ext-comet-juno"),
+                .init(id: "orbit", name: "Orbit", itemID: "ext-orbit-juno"),
             ]),
-        "artist-ext-juno": .init(id: "deezer", name: "Deezer", namesakes: [.init(id: "juno", name: "Juno Reyes")]),
+        "artist-ext-juno": .init(id: "comet", name: "Comet", namesakes: [.init(id: "juno", name: "Juno Reyes")]),
         album.id: .init(id: "jellyfin", name: "Jellyfin"),
-        "album-harbor-lights": .init(id: "apple", name: "Apple Music"),
-        "album-ext-static": .init(id: "deezer", name: "Deezer"),
-        "album-ext-moonrise": .init(id: "deezer", name: "Deezer"),
-        "song-ext-moonrise": .init(id: "deezer", name: "Deezer"),
+        "album-harbor-lights": .init(id: "orbit", name: "Orbit"),
+        "album-ext-static": .init(id: "comet", name: "Comet"),
+        "album-ext-moonrise": .init(id: "comet", name: "Comet"),
+        "song-ext-moonrise": .init(id: "comet", name: "Comet"),
     ]
     static let results = SearchResults(top: artist, merged: hits, sources: sources)
     static let snapshot = RankedSearchSnapshot(

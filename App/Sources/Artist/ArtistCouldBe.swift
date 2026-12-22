@@ -377,18 +377,18 @@ extension ArtistCouldBeEntry {
         }
         return [
             entry(
-                1, "spotiflac-apple-music", "Apple Music", picture: true,
+                1, "orbit", "Orbit", picture: true,
                 facts: AllstarrArtistFacts(
                     albumCount: 38, songCount: 412, genres: ["Hip-Hop/Rap"], albums: titles.map { .init(title: $0) },
                     sharedAlbums: Array(titles.prefix(1))), covers: coverURLs),
             entry(
-                2, "deezer", "Deezer", picture: true,
+                2, "comet", "Comet", picture: true,
                 facts: AllstarrArtistFacts(
                     albumCount: 41, songCount: 455, genres: ["Rap/Hip Hop"],
                     albums: titles.reversed().map { .init(title: $0) },
                     matchedSongs: 3), covers: coverURLs.reversed()),
             entry(
-                3, "tidal", "TIDAL", picture: false,
+                3, "harbor", "Harbor", picture: false,
                 facts: AllstarrArtistFacts(
                     albumCount: 1, songCount: 12, genres: ["Instrumental"], albums: [.init(title: "Type Beats Vol. 2")],
                     sharedAlbums: [], matchedSongs: 0), covers: [nil]),

@@ -235,7 +235,7 @@ private struct ListeningImportsContent: View {
         [AllstarrHistoryImport].self,
         from: Data(
             #"""
-            [{"importId":"history-1","displayFileName":"Listening history.json","preview":{"format":"spotify-extended-streaming-history"},
+            [{"importId":"history-1","displayFileName":"Listening history.json","preview":{"format":"orbit-extended-streaming-history"},
               "expiresAt":"2026-12-01T12:00:00Z","importedRows":7209,"resolvedRows":7000,"state":3,"jobState":"completed"}]
             """#.utf8))
     NavigationStack {

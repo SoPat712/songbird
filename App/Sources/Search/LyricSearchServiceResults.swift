@@ -235,7 +235,7 @@ extension LyricSearchFormatting {
 
 #Preview("Lyric search · From your services") {
     let line = "Something in the way that you walk"
-    let provider = AllstarrProvider(id: "neteaselyrics", name: "NetEase", iconURL: nil)
+    let provider = AllstarrProvider(id: "lyricline", name: "Lyric Line", iconURL: nil)
     ScrollView {
         LyricSearchServiceSection(
             group: ServiceLyricGroup(
@@ -273,7 +273,7 @@ extension ServiceLyricSearch {
     }
 
     static func debugSample(for query: String) -> ServiceLyricSearch {
-        let lyrics = AllstarrProvider(id: "neteaselyrics", name: "NetEase", iconURL: nil)
+        let lyrics = AllstarrProvider(id: "lyricline", name: "Lyric Line", iconURL: nil)
         let line = "And \(query) when the lights go low"
         let highlight = [NSRange(location: 4, length: query.utf16.count)]
         func hit(_ id: String, _ title: String, _ artist: String, playable: Bool, service: String?) -> ServiceLyricHit {
@@ -286,7 +286,7 @@ extension ServiceLyricSearch {
         }
         return ServiceLyricSearch(
             hits: [
-                hit("1", "Regatta", "Okoro & Vale", playable: true, service: "Deezer"),
+                hit("1", "Regatta", "Okoro & Vale", playable: true, service: "Comet"),
                 hit("2", "Small Craft Warning", "Mira Holt", playable: true, service: nil),
                 hit("3", "Paper Harbor", "The Lanterns", playable: false, service: nil),
             ],

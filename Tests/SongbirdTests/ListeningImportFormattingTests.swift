@@ -15,7 +15,6 @@ struct ListeningImportFormattingTests {
 
     @Test func unknownValuesShowNothing() {
         #expect(ListeningImportFormatting.status("9") == nil && ListeningImportFormatting.status(nil) == nil)
-        #expect(ListeningImportFormatting.source("future-source") == nil)
         #expect(ListeningImportFormatting.source(nil) == nil)
     }
 }
