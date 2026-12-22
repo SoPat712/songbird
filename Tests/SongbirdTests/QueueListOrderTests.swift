@@ -17,6 +17,22 @@ struct QueueListOrderTests {
         #expect(!disabled.nextCardItems.contains { $0.id == .autoplayLoading })
     }
 
+    /// The queue moves on under a held row: it lands behind the song it was dropped behind.
+    @Test func aRowDroppedAfterTheSongChangedLandsWhereItWasLetGo() {
+        let ids = (0..<5).map { _ in UUID() }
+        let (a, b, c, d, new) = (ids[0], ids[1], ids[2], ids[3], ids[4])
+        // Nothing changed meanwhile.
+        #expect(QueueListOrder.index(of: d, droppedAt: 1, in: [a, d, b, c], now: [a, b, c, d]) == 1)
+        #expect(QueueListOrder.index(of: a, droppedAt: 2, in: [b, c, a, d], now: [a, b, c, d]) == 2)
+        // The first song started playing.
+        #expect(QueueListOrder.index(of: d, droppedAt: 1, in: [a, d, b, c], now: [b, c, d]) == 0)
+        #expect(QueueListOrder.index(of: d, droppedAt: 2, in: [a, b, d, c], now: [b, c, d]) == 1)
+        // A song arrived ahead, and one from another section is dropped at the end.
+        #expect(QueueListOrder.index(of: d, droppedAt: 2, in: [a, b, d, c], now: [new, a, b, c, d]) == 3)
+        #expect(QueueListOrder.index(of: d, droppedAt: 3, in: [a, b, c, d], now: [b, c]) == 2)
+        #expect(QueueListOrder.index(of: d, droppedAt: 0, in: [d], now: []) == 0)
+    }
+
     /// Turning Autoplay on and off is one change of the list each way: the Autoplay row keeps its
     /// place in the order, so it slides under the arriving card instead of leaving and coming back.
     @Test func autoplaysSongsArriveAndLeaveInOneStepAroundTheAutoplayRow() {

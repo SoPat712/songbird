@@ -551,7 +551,21 @@ struct QueueCollectionView: UIViewRepresentable {
             }
             guard !moves.isEmpty else { return }
             var queue = parent.queue
-            for move in moves { queue.move(move.entryID, to: move.section, at: move.index) }
+            // The queue can have moved on while the finger held the row; the list catches up after the drop.
+            var live = held?.queue
+            var liveMoves: [QueueListOrder.Move] = []
+            for move in moves {
+                queue.move(move.entryID, to: move.section, at: move.index)
+                guard let now = live else {
+                    liveMoves.append(move)
+                    continue
+                }
+                let index = QueueListOrder.index(
+                    of: move.entryID, droppedAt: move.index, in: queue.entries(in: move.section).map(\.id),
+                    now: now.entries(in: move.section).map(\.id))
+                live?.move(move.entryID, to: move.section, at: index)
+                liveMoves.append(.init(entryID: move.entryID, section: move.section, index: index))
+            }
             var visibleAutoplayIDs = Set(parent.autoplayRows.map(\.id))
             for move in moves where move.section == .autoplay { visibleAutoplayIDs.insert(move.entryID) }
             let autoplayRows = queue.autoplay.filter { visibleAutoplayIDs.contains($0.id) }
@@ -586,7 +600,7 @@ struct QueueCollectionView: UIViewRepresentable {
             }
             self.order = nextOrder
             content = Content(parent, queue: queue, autoplayRows: autoplayRows)
-            parent.onMove(moves)
+            parent.onMove(liveMoves)
         }
 
         func collectionView(

@@ -171,6 +171,14 @@ struct QueueListOrder {
         return moves
     }
 
+    /// Where a song dropped at `index` of the section as it was shown belongs in the section as it is now: behind the
+    /// same song. Songs that started, came or went during the drag have shifted the places.
+    static func index(of entryID: UUID, droppedAt index: Int, in shown: [UUID], now: [UUID]) -> Int {
+        let others = now.filter { $0 != entryID }
+        let ahead = shown.prefix(index).last { $0 != entryID && others.contains($0) }
+        return ahead.flatMap(others.firstIndex(of:)).map { $0 + 1 } ?? 0
+    }
+
     /// Converts a complete final item order into moves without moving rows shifted by their neighbors.
     func moves(to finalOrder: [ID]) -> [Move] {
         let originalOrder = items.map(\.id)
@@ -344,5 +352,15 @@ enum QueueSnap {
             abs(nearest - target) <= reach, abs(nearest - target) < abs(limit - target)
         else { return nil }
         return nearest
+    }
+}
+
+extension PlayQueue {
+    func entries(in section: Section) -> [QueueEntry] {
+        switch section {
+        case .playingNext: playingNext
+        case .continuePlaying: continuePlaying
+        case .autoplay: autoplay
+        }
     }
 }
