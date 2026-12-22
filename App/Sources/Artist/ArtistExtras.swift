@@ -51,6 +51,9 @@ struct ArtistPageShelves: View {
     let page: AllstarrArtistPage
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var showsWholeBio = false
+    /// How tall the biography is as shown and as a whole: one that fits has nothing more to show.
+    @State private var bioHeight: CGFloat = 0
+    @State private var wholeBioHeight: CGFloat = 0
     @Environment(\.onPhoneIndex) private var onPhone
 
     var body: some View {
@@ -107,13 +110,32 @@ struct ArtistPageShelves: View {
                         .foregroundStyle(.secondary)
                         .lineLimit(showsWholeBio ? nil : 4)
                         .fixedSize(horizontal: false, vertical: true)
-                    Button(showsWholeBio ? String(localized: "Less") : String(localized: "More")) {
-                        withAnimation(reduceMotion ? nil : SongbirdMotion.large) { showsWholeBio.toggle() }
+                        .onGeometryChange(for: CGFloat.self) {
+                            $0.size.height
+                        } action: {
+                            bioHeight = $0
+                        }
+                        .background(alignment: .top) {
+                            Text(bio)
+                                .font(.subheadline)
+                                .fixedSize(horizontal: false, vertical: true)
+                                .onGeometryChange(for: CGFloat.self) {
+                                    $0.size.height
+                                } action: {
+                                    wholeBioHeight = $0
+                                }
+                                .hidden()
+                                .accessibilityHidden(true)
+                        }
+                    if showsWholeBio || wholeBioHeight > bioHeight + 1 {
+                        Button(showsWholeBio ? String(localized: "Less") : String(localized: "More")) {
+                            withAnimation(reduceMotion ? nil : SongbirdMotion.large) { showsWholeBio.toggle() }
+                        }
+                        .font(.subheadline.weight(.semibold))
+                        .frame(minHeight: 44)
+                        .accessibilityLabel(
+                            showsWholeBio ? Text("Show less of the biography") : Text("Show the whole biography"))
                     }
-                    .font(.subheadline.weight(.semibold))
-                    .frame(minHeight: 44)
-                    .accessibilityLabel(
-                        showsWholeBio ? Text("Show less of the biography") : Text("Show the whole biography"))
                 }
                 .padding(.horizontal, SongbirdSpacing.page)
             }

@@ -122,7 +122,9 @@ struct ArtistContent: View {
                                 .phoneLandscapeReadingWidth()
                                 .transition(.opacity)
                         }
-                        if detail.latestRelease == nil, detail.topSongs.isEmpty, detail.albums.isEmpty, !isLoading {
+                        if detail.latestRelease == nil, detail.topSongs.isEmpty, detail.albums.isEmpty, !isLoading,
+                            page?.hasShelves != true
+                        {
                             // A page with nothing on it is a dead end: a song's artist can be one the server
                             // has no music for. It offers the search that finds the artist under the same name.
                             VStack(spacing: 4) {
