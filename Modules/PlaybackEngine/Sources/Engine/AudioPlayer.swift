@@ -1306,7 +1306,9 @@ public final class AudioPlayer {
         let replacement = EngineSong(track: song.track, startAt: seconds)
         replacement.albumGain = song.albumGain
         replacement.didResolveAlbumGain = song.didResolveAlbumGain
-        replacement.stream = song.stream
+        // A rebuilt graph opens the song anew. By then it may have finished downloading, and the resolver knows of the
+        // copy on this iPhone; the old address asked the server for the whole song again, and stopped it without one.
+        replacement.stream = rebuildGraph ? nil : song.stream
         replacement.startFrame = 0
         if !rebuildGraph, let feeder = song.feeder {
             song.feeder = nil
@@ -1326,7 +1328,6 @@ public final class AudioPlayer {
                 let replacement = EngineSong(track: next.track)
                 replacement.albumGain = next.albumGain
                 replacement.didResolveAlbumGain = next.didResolveAlbumGain
-                replacement.stream = next.stream
                 next.cancel()
                 self.next = replacement
             }

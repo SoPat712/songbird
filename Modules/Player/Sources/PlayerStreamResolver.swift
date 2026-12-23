@@ -268,9 +268,10 @@ final class PlayerStreamResolver: StreamResolving, AlbumGainResolving, LocalCopy
         session.isResolving = true
         do {
             let source: StreamSource
-            if let pinned = session.source {
+            if let pinned = session.source, pinned.isLocalFile || !session.isFullyLoaded {
                 source = pinned
             } else {
+                // Not asked for yet, or all of it has arrived: then the copy on this iPhone plays from here on.
                 let resolved = try await resolve(track, sessionId: session.playSessionId)
                 try Task.checkCancellation()
                 source = resolved.source

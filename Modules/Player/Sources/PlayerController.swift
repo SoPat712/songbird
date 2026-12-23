@@ -1631,7 +1631,8 @@ public final class PlayerController {
         }
         wait.retries += 1
         connectionWait = wait
-        guard isConnected() else {
+        // A copy on this iPhone needs no connection: the song finished downloading before it had to be opened again.
+        guard isConnected() || queue.current.map({ isOnPhone($0.track) }) == true else {
             scheduleConnectionRetry()
             return
         }
