@@ -756,6 +756,8 @@ private struct AlbumHeader: View {
                             .accessibilityHidden(true)
                     }
                     .foregroundStyle(secondaryText)
+                    // The line stays as low as the ones above it; a finger gets the usual 44 points.
+                    .contentShape(Rectangle().inset(by: -8))
                 }
                 .transition(.opacity)
                 // The full album on the service loads while its menu is on screen, as a search result's or a new

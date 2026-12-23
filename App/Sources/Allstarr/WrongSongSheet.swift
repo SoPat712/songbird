@@ -287,10 +287,13 @@ private struct WrongSongContent: View {
                         title: String(localized: "Let allstarr Choose"), isSaving: savingAction == .clear,
                         isSaved: savedAction == .clear
                     )
+                    .frame(minHeight: 44)
+                    .padding(.horizontal, 16)
+                    .contentShape(.rect)
                 }
                 .fontWeight(.semibold)
                 .foregroundStyle(palette.primaryText.opacity(0.85))
-                .frame(maxWidth: .infinity, minHeight: 44)
+                .frame(maxWidth: .infinity)
                 .disabled(isLoading || hasLoadError)
                 .allowsHitTesting(!isSaving)
                 .accessibilityLabel("Let allstarr Choose")
@@ -301,9 +304,12 @@ private struct WrongSongContent: View {
                         title: String(localized: "None of These Are Right"), isSaving: savingAction == .reject,
                         isSaved: savedAction == .reject
                     )
+                    .frame(minHeight: 44)
+                    .padding(.horizontal, 16)
+                    .contentShape(.rect)
                 }
                 .foregroundStyle(.red)
-                .frame(maxWidth: .infinity, minHeight: 44)
+                .frame(maxWidth: .infinity)
                 .allowsHitTesting(!isSaving)
                 .accessibilityLabel("None of These Are Right")
             }

@@ -132,16 +132,20 @@ private struct ScrobblingContent: View {
             // Room above and below once the words take more lines than the button is tall.
             .padding(.vertical, 4)
             .frame(maxWidth: .infinity, alignment: .leading)
-            Button(buttonTitle(service)) {
+            Button {
                 if connections[service] == nil || refused.contains(service) {
                     connect(service)
                 } else {
                     disconnect(service)
                 }
+            } label: {
+                // The room to tap belongs to the button's label; around the button, only the word took the tap.
+                Text(buttonTitle(service))
+                    .font(.subheadline)
+                    .contentTransition(.opacity)
+                    .frame(minWidth: 44, minHeight: 44)
+                    .contentShape(.rect)
             }
-            .font(.subheadline)
-            .contentTransition(.opacity)
-            .frame(minWidth: 44, minHeight: 44)
             .accessibilityLabel(
                 connections[service] == nil || refused.contains(service)
                     ? String(localized: "Connect to \(service.name)")

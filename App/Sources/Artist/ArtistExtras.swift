@@ -130,11 +130,14 @@ struct ArtistPageShelves: View {
                                 .accessibilityHidden(true)
                         }
                     if showsWholeBio || wholeBioHeight > bioHeight + 1 {
-                        Button(showsWholeBio ? String(localized: "Less") : String(localized: "More")) {
+                        Button {
                             withAnimation(reduceMotion ? nil : SongbirdMotion.large) { showsWholeBio.toggle() }
+                        } label: {
+                            Text(showsWholeBio ? String(localized: "Less") : String(localized: "More"))
+                                .font(.subheadline.weight(.semibold))
+                                .frame(minWidth: 44, minHeight: 44, alignment: .leading)
+                                .contentShape(.rect)
                         }
-                        .font(.subheadline.weight(.semibold))
-                        .frame(minHeight: 44)
                         .accessibilityLabel(
                             showsWholeBio ? Text("Show less of the biography") : Text("Show the whole biography"))
                     }

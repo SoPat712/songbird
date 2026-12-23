@@ -258,13 +258,15 @@ struct PlayOnSheet: View {
                 .font(.subheadline)
                 .foregroundStyle(foreground.opacity(0.65))
                 .fixedSize(horizontal: false, vertical: true)
-            Button("Open Settings") {
+            Button {
                 if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
+            } label: {
+                Text("Open Settings")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(SongbirdColor.accent)
+                    .frame(minHeight: 44)
+                    .contentShape(.rect)
             }
-            .font(.subheadline.weight(.semibold))
-            .foregroundStyle(SongbirdColor.accent)
-            .frame(minHeight: 44)
-            .contentShape(.rect)
             .buttonStyle(.plain)
         }
     }
