@@ -33,6 +33,7 @@ struct MainView: View {
     @State private var lyricsLoader = NowPlayingLyricsLoader()
     @State private var subsonicLyricsLoader = SubsonicLyricsLoader()
     @State private var playbackCoordinator = LibraryPlaybackCoordinator()
+    @State private var pagesUnderPlayer = PagesUnderPlayer()
     @State private var playbackError: String?
     @State private var usesLiveCapabilities = false
     #if DEBUG
@@ -200,7 +201,12 @@ struct MainView: View {
                 ) { presented in
                     NowPlayingClosing.hasBegun = !presented
                     NowPlayingPresence.shared.coversPages = presented
-                    if !presented { opensNowPlayingInLyrics = false } else { playbackError = nil }
+                    if presented {
+                        playbackError = nil
+                    } else {
+                        opensNowPlayingInLyrics = false
+                        pagesUnderPlayer.reveal()
+                    }
                 }
             )
             .alert(
@@ -471,6 +477,8 @@ struct MainView: View {
 
     @ViewBuilder
     private var tabsWithPlayer: some View {
+        // On the tabs alone: the pages opened from the player lie over it and follow the phone.
+        let tabs = self.tabs.environment(pagesUnderPlayer)
         if #available(iOS 26.1, *) {
             tabs
                 .tabViewBottomAccessory(isEnabled: player.currentTrack != nil) {
@@ -506,12 +514,22 @@ struct MainView: View {
 
     /// The player as the cover presents it. Out of the body's chain, which is as long as the compiler will type-check.
     @ViewBuilder private var nowPlayingCover: some View {
+        let cover =
+            nowPlaying
+            .environment(itemFacts)
+            .background {
+                // A phone's window only changes shape by being turned. An iPad's is resized by hand, with other tabs
+                // for other widths, and its pages follow it all the time.
+                if !isPadDevice {
+                    PlayerCoverWatch(pages: pagesUnderPlayer)
+                        .frame(width: 0, height: 0)
+                        .accessibilityHidden(true)
+                }
+            }
         if reduceMotion {
-            nowPlaying
-                .environment(itemFacts)
+            cover
         } else {
-            nowPlaying
-                .environment(itemFacts)
+            cover
                 .navigationTransition(.zoom(sourceID: NowPlayingTransition.coverID, in: nowPlayingNamespace))
         }
     }

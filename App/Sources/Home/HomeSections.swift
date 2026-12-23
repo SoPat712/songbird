@@ -53,6 +53,7 @@ struct HomeSections: View {
     }
 
     var body: some View {
+        let _ = DebugBodyCount.tick("HomeSections")
         VStack(alignment: .leading, spacing: usesGrid ? 22 : 24) {
             ForEach([HomeLoadingSection.mixes, .recentlyPlayed, .releases, .jumpBackIn, .albums], id: \.self) {
                 section in

@@ -1,0 +1,131 @@
+import Observation
+import SwiftUI
+import UIKit
+
+/// Whether the player hides the tabs' pages completely: from the end of its opening until it begins to close. The
+/// pages stay alive under it, and turning the phone laid them all out again unseen, in the same moment the player
+/// itself has the most to do. While they are hidden they keep the layout they had (`keepsLayoutUnderPlayer`).
+///
+/// `NowPlayingPresence` can't say this: it follows the player's binding, which is set before the opening animation has
+/// covered anything, and which a pull-down that may still be let go has no reason to change. One for each window,
+/// since each has a player of its own.
+@MainActor
+@Observable
+final class PagesUnderPlayer {
+    private(set) var areHidden = false
+
+    func hide() {
+        guard !areHidden else { return }
+        areHidden = true
+        #if DEBUG
+        DebugHitchProbe.note("pages hidden")
+        #endif
+    }
+
+    func reveal() {
+        guard areHidden else { return }
+        // In one step, whatever animation the player closes with: eased, a page would slide into its new layout in
+        // plain sight.
+        var transaction = Transaction()
+        transaction.disablesAnimations = true
+        withTransaction(transaction) { areHidden = false }
+        #if DEBUG
+        DebugHitchProbe.note("pages revealed")
+        #endif
+    }
+}
+
+/// Placed in the player's cover, tells the pages under it when they are hidden. UIKit's own callbacks, because they
+/// come at the start of a pull-down too, before the page behind shows, and again when the pull is let go and the
+/// player stays. Another screen over the player counts as closing: the pages then catch up once, unseen.
+struct PlayerCoverWatch: UIViewControllerRepresentable {
+    let pages: PagesUnderPlayer
+
+    func makeUIViewController(context: Context) -> PlayerCoverWatchController {
+        PlayerCoverWatchController(pages: pages)
+    }
+
+    func updateUIViewController(_ controller: PlayerCoverWatchController, context: Context) {}
+
+    /// A player taken away without closing must not leave the pages in an old layout for good.
+    static func dismantleUIViewController(_ controller: PlayerCoverWatchController, coordinator: ()) {
+        controller.pages.reveal()
+    }
+}
+
+final class PlayerCoverWatchController: UIViewController {
+    let pages: PagesUnderPlayer
+
+    init(pages: PagesUnderPlayer) {
+        self.pages = pages
+        super.init(nibName: nil, bundle: nil)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("init(coder:) isn't used") }
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        view.isUserInteractionEnabled = false
+    }
+
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        pages.hide()
+    }
+
+    override func viewWillDisappear(_ animated: Bool) {
+        super.viewWillDisappear(animated)
+        pages.reveal()
+    }
+}
+
+extension View {
+    /// Keeps a page's size and its choice of layout while the player hides it, so a turn of the phone changes only the
+    /// room its bars take. It has the window's own again, in one step, as the player begins to close.
+    func keepsLayoutUnderPlayer() -> some View {
+        modifier(KeptLayoutUnderPlayer())
+    }
+}
+
+private struct KeptLayoutUnderPlayer: ViewModifier {
+    private struct PageLayout {
+        let size: CGSize
+        let shape: PhonePageShape
+    }
+
+    /// The room the page has, noted without redrawing anything.
+    @MainActor
+    private final class Room {
+        var size = CGSize.zero
+    }
+
+    @Environment(PagesUnderPlayer.self) private var pages: PagesUnderPlayer?
+    @Environment(\.isPhoneLandscape) private var isPhoneLandscape
+    @State private var room = Room()
+    @State private var kept: PageLayout?
+
+    private var shape: PhonePageShape { isPhoneLandscape ? .sideways : .upright }
+
+    func body(content: Content) -> some View {
+        let isHidden = pages?.areHidden == true
+        let kept = isHidden ? kept : nil
+        content
+            // Always set, so hiding and showing a page in the same orientation changes nothing in it.
+            .environment(\.phonePageShape, kept?.shape ?? shape)
+            .frame(width: kept?.size.width, height: kept?.size.height)
+            // The kept size sits at the top of the window's, where the page's bars are.
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: kept == nil ? .center : .top)
+            .onGeometryChange(for: CGSize.self) {
+                $0.size
+            } action: {
+                room.size = $0
+            }
+            .onChange(of: isHidden) {
+                // A page without a size hasn't been on screen: it has no layout to keep.
+                self.kept =
+                    isHidden && room.size.width > 0 && room.size.height > 0
+                    ? PageLayout(size: room.size, shape: shape) : nil
+            }
+    }
+}

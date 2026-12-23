@@ -31,13 +31,17 @@ extension View {
     /// Every page a browsing stack can push. Each tab's NavigationStack root applies this once,
     /// so a row anywhere can push an album, artist, playlist, mix or decade by value.
     func browseDestinations() -> some View {
-        // BrowseRouter's path is [AnyHashable], so SwiftUI looks pages up as AnyHashable,
-        // not by their own types; one destination unwraps them.
-        navigationDestination(for: AnyHashable.self) {
-            BrowseDestination(value: $0)
-                .toolbarBackground(.hidden, for: .navigationBar)
-                .scrollEdgeEffectStyle(.soft, for: .top)
-        }
+        // The root and every page pushed onto it, each on its own: a pushed page doesn't inherit what is set on the
+        // root.
+        keepsLayoutUnderPlayer()
+            // BrowseRouter's path is [AnyHashable], so SwiftUI looks pages up as AnyHashable,
+            // not by their own types; one destination unwraps them.
+            .navigationDestination(for: AnyHashable.self) {
+                BrowseDestination(value: $0)
+                    .toolbarBackground(.hidden, for: .navigationBar)
+                    .scrollEdgeEffectStyle(.soft, for: .top)
+                    .keepsLayoutUnderPlayer()
+            }
     }
 }
 

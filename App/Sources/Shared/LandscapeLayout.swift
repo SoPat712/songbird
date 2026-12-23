@@ -1,10 +1,20 @@
 import SwiftUI
 
+/// Which of a phone's two layouts a browsing page has.
+enum PhonePageShape {
+    case upright, sideways
+}
+
 extension EnvironmentValues {
-    /// Compact height on a phone, independently of the tablet's navigation layout.
+    /// Compact height on a phone, independently of the tablet's navigation layout. A page under the player keeps the
+    /// answer it had when the player covered it (`keepsLayoutUnderPlayer`).
     var isPhoneLandscape: Bool {
-        verticalSizeClass == .compact && !isPadDevice
+        phonePageShape.map { $0 == .sideways } ?? (verticalSizeClass == .compact && !isPadDevice)
     }
+
+    /// What a browsing page is laid out for; nil outside the pages. A value of the app's own, so that the system's
+    /// controls go on seeing the real size class.
+    @Entry var phonePageShape: PhonePageShape?
 
     /// Reuses width-based grid sizing without enabling the tablet's navigation or typography.
     var usesWideContent: Bool { usesTabletLayout || isPhoneLandscape }
