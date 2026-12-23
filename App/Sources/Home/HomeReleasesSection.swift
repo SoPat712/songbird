@@ -7,61 +7,6 @@ struct AllstarrReleasesDestination: Hashable, Sendable {
     let releases: [AllstarrRelease]
 }
 
-struct AllstarrReleasesView: View {
-    let releases: [AllstarrRelease]
-
-    var body: some View {
-        List {
-            BrowseContentTitle(title: String(localized: "New releases"))
-                .listRowSeparator(.hidden)
-                .listRowBackground(Color.clear)
-            ForEach(releases) { release in
-                NavigationLink(
-                    value: AnyHashable(
-                        AlbumSummary(
-                            id: release.albumId, title: release.title, artist: release.artist.name,
-                            artworkURL: release.coverURL
-                        ))
-                ) {
-                    HStack(spacing: 12) {
-                        ArtworkImage(url: release.coverURL, cornerRadius: SongbirdRadius.coverRow, placeholder: .album)
-                            .frame(width: 52, height: 52)
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text(MediaTitleFormatting.album(release.title))
-                                .font(.body.weight(.medium))
-                            Text(MediaTitleFormatting.artist(release.artist.name))
-                                .font(.subheadline)
-                                .foregroundStyle(.secondary)
-                            Text([release.kind.capitalized, release.date].compactMap { $0 }.joined(separator: " · "))
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        }
-                        .fixedSize(horizontal: false, vertical: true)
-                    }
-                    .frame(minHeight: 44)
-                }
-                .accessibilityLabel(
-                    "\(MediaTitleFormatting.album(release.title)), \(MediaTitleFormatting.artist(release.artist.name)), \(release.kind)"
-                )
-                .accessibilityHint("Open album")
-                .prefetchExternalAlbum(id: release.albumId)
-            }
-        }
-        .listStyle(.plain)
-        .phoneLandscapeReadingWidth()
-        .navigationTitle("New releases")
-        .hiddenNavigationTitle()
-        .overlay {
-            if releases.isEmpty {
-                ContentUnavailableView(
-                    "No new releases", systemImage: "music.note.list",
-                    description: Text("New music from artists you follow will appear here."))
-            }
-        }
-        .tint(SongbirdColor.accent)
-    }
-}
-
 struct HomeReleasesSection: View {
     let releases: [AllstarrRelease]
     let followedArtistCount: Int

@@ -213,12 +213,6 @@ private struct HomePreview: View {
         .preferredColorScheme(.dark)
 }
 
-#Preview("New releases") {
-    NavigationStack {
-        AllstarrReleasesView(releases: HomePreviewData.releases)
-    }
-}
-
 #Preview("Home · iPad") {
     HomePreview(showsAllstarr: true)
         .environment(\.usesTabletLayout, true)
