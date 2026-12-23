@@ -164,10 +164,10 @@ struct AccountsView: View {
 
     private func accountButton(_ account: Account) -> some View {
         Button {
-            Task {
-                await accounts.switchTo(account.id)
-                close()
-            }
+            // The account is current at once; what follows is the look for its server, which can take many seconds when
+            // it can't be reached. The pages behind the sheet show that wait, as they do at launch.
+            Task.immediate { await accounts.switchTo(account.id) }
+            close()
         } label: {
             AccountRow(
                 account: account, isCurrent: account.id == accounts.currentAccountId,
