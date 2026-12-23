@@ -113,83 +113,96 @@ private struct ReportProblemContent: View {
     let send: @MainActor () -> Void
     @Environment(\.allstarrSheetPalette) private var palette
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @ScaledMetric(relativeTo: .body) private var titleSize: CGFloat = 16
+
+    private static let detailsEnd = "details-end"
 
     private var noteIsValid: Bool { AllstarrPresentation.reportNote(details: details, kind: kind) != nil }
     @FocusState private var detailsFocused: Bool
 
     var body: some View {
         NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 0) {
-                    songStrip
-                        .padding(.top, 10)
-                    sectionTitle(String(localized: "WHAT'S WRONG?"))
-                    VStack(spacing: 0) {
-                        ForEach(AllstarrReportKind.allCases, id: \.rawValue) { option in
-                            Button {
-                                kind = option
-                            } label: {
-                                HStack(spacing: 12) {
-                                    Image(systemName: kind == option ? "largecircle.fill.circle" : "circle")
-                                        .font(.title3)
-                                        .foregroundStyle(palette.primaryText.opacity(kind == option ? 1 : 0.5))
-                                        .accessibilityHidden(true)
-                                    Text(AllstarrPresentation.reportKindTitle(option))
-                                        .font(.body)
-                                        .foregroundStyle(palette.primaryText)
-                                        .frame(maxWidth: .infinity, alignment: .leading)
+            ScrollViewReader { proxy in
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 0) {
+                        songStrip
+                            .padding(.top, 10)
+                        sectionTitle(String(localized: "WHAT'S WRONG?"))
+                        VStack(spacing: 0) {
+                            ForEach(AllstarrReportKind.allCases, id: \.rawValue) { option in
+                                Button {
+                                    kind = option
+                                } label: {
+                                    HStack(spacing: 12) {
+                                        Image(systemName: kind == option ? "largecircle.fill.circle" : "circle")
+                                            .font(.title3)
+                                            .foregroundStyle(palette.primaryText.opacity(kind == option ? 1 : 0.5))
+                                            .accessibilityHidden(true)
+                                        Text(AllstarrPresentation.reportKindTitle(option))
+                                            .font(.body)
+                                            .foregroundStyle(palette.primaryText)
+                                            .frame(maxWidth: .infinity, alignment: .leading)
+                                    }
+                                    .padding(.horizontal, 16)
+                                    .padding(.vertical, dynamicTypeSize.isAccessibilitySize ? 8 : 0)
+                                    .frame(minHeight: 44)
+                                    .contentShape(.rect)
                                 }
-                                .padding(.horizontal, 16)
-                                .padding(.vertical, dynamicTypeSize.isAccessibilitySize ? 8 : 0)
-                                .frame(minHeight: 44)
-                                .contentShape(.rect)
-                            }
-                            .buttonStyle(.plain)
-                            .accessibilityLabel(AllstarrPresentation.reportKindTitle(option))
-                            .accessibilityAddTraits(kind == option ? .isSelected : [])
-                            if option != .other {
-                                Divider()
-                                    .overlay(palette.primaryText.opacity(0.15))
-                                    .padding(.leading, 16)
-                                    .accessibilityHidden(true)
+                                .buttonStyle(.plain)
+                                .accessibilityLabel(AllstarrPresentation.reportKindTitle(option))
+                                .accessibilityAddTraits(kind == option ? .isSelected : [])
+                                if option != .other {
+                                    Divider()
+                                        .overlay(palette.primaryText.opacity(0.15))
+                                        .padding(.leading, 16)
+                                        .accessibilityHidden(true)
+                                }
                             }
                         }
-                    }
-                    .allstarrGlassCard(cornerRadius: SongbirdRadius.card)
-                    .padding(.horizontal, 16)
-                    .disabled(isSending)
-                    sectionTitle(String(localized: "DETAILS (OPTIONAL)"))
-                    TextField(
-                        "Stops after 20 seconds every time", text: $details,
-                        prompt: Text("Stops after 20 seconds every time").foregroundStyle(
-                            palette.primaryText.opacity(0.5)),
-                        axis: .vertical
-                    )
-                    .font(.body)
-                    .foregroundStyle(palette.primaryText)
-                    .lineLimit(3...6)
-                    .focused($detailsFocused)
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 12)
-                    .wholeBoxStartsTyping { detailsFocused = true }
-                    .allstarrGlassCard(cornerRadius: SongbirdRadius.control)
-                    .padding(.horizontal, 16)
-                    .disabled(isSending)
-                    .accessibilityLabel("Details, optional")
-                    if !noteIsValid {
-                        Text("Keep it under 2,000 characters.")
+                        .allstarrGlassCard(cornerRadius: SongbirdRadius.card)
+                        .padding(.horizontal, 16)
+                        .disabled(isSending)
+                        sectionTitle(String(localized: "DETAILS (OPTIONAL)"))
+                        TextField(
+                            "Stops after 20 seconds every time", text: $details,
+                            prompt: Text("Stops after 20 seconds every time").foregroundStyle(
+                                palette.primaryText.opacity(0.5)),
+                            axis: .vertical
+                        )
+                        .font(.body)
+                        .foregroundStyle(palette.primaryText)
+                        .lineLimit(3...6)
+                        .focused($detailsFocused)
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 12)
+                        .wholeBoxStartsTyping { detailsFocused = true }
+                        .allstarrGlassCard(cornerRadius: SongbirdRadius.control)
+                        .padding(.horizontal, 16)
+                        .disabled(isSending)
+                        .accessibilityLabel("Details, optional")
+                        if !noteIsValid {
+                            Text("Keep it under 2,000 characters.")
+                                .font(.footnote)
+                                .foregroundStyle(.red)
+                                .padding(.horizontal, 32)
+                                .padding(.top, 8)
+                        }
+                        Text("Sent to your server's admin with details of what was playing.")
                             .font(.footnote)
-                            .foregroundStyle(.red)
+                            .foregroundStyle(palette.primaryText.opacity(0.65))
                             .padding(.horizontal, 32)
                             .padding(.top, 8)
+                            .padding(.bottom, 20)
+                            .id(Self.detailsEnd)
                     }
-                    Text("Sent to your server's admin with details of what was playing.")
-                        .font(.footnote)
-                        .foregroundStyle(palette.primaryText.opacity(0.65))
-                        .padding(.horizontal, 32)
-                        .padding(.top, 8)
-                        .padding(.bottom, 20)
+                }
+                // The keyboard left one line of the box in sight, under everything typed so far.
+                .onScrollGeometryChange(for: CGFloat.self) {
+                    $0.contentInsets.bottom
+                } action: { before, after in
+                    guard detailsFocused, after > before else { return }
+                    withAnimation(reduceMotion ? nil : .default) { proxy.scrollTo(Self.detailsEnd, anchor: .bottom) }
                 }
             }
             .phoneLandscapeReadingWidth()
