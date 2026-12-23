@@ -71,6 +71,8 @@ public final class CastController {
     @ObservationIgnored private var chosenAccountID: UUID?
     @ObservationIgnored private var endingDeviceID: String?
     @ObservationIgnored private var pendingDevice: Device?
+    /// Whether the music was playing when it left one speaker for another: it goes on once the other one has it.
+    @ObservationIgnored private var resumesOnNextDevice = false
     @ObservationIgnored private var applicationActive = true
     @ObservationIgnored private var connectionDropped = false
     @ObservationIgnored private var reconnecting = false
@@ -124,7 +126,12 @@ public final class CastController {
         else { return }
         if session != nil || endingDeviceID != nil {
             pendingDevice = device
-            disconnect()
+            // Handed back playing, the music came out of the iPhone until the other speaker was ready.
+            if remote != nil, endingDeviceID == nil, player.isPlaying {
+                resumesOnNextDevice = true
+                player.pause()
+            }
+            endSession()
             return
         }
         guard let receiver = resolvedDevices.first(where: { $0.id == device.id }) else {
@@ -184,6 +191,10 @@ public final class CastController {
                 self.connectedDevice = device
                 self.observeSession(session)
                 self.player?.setRemoteTarget(target)
+                if self.resumesOnNextDevice {
+                    self.resumesOnNextDevice = false
+                    self.player?.resume()
+                }
                 self.updateDiscovery()
             } catch {
                 guard self.generation == token, !Task.isCancelled else { return }
@@ -197,6 +208,16 @@ public final class CastController {
 
     /// Ends the Cast session and resumes playback on this device.
     public func disconnect() {
+        pendingDevice = nil
+        endSession()
+        // This device was chosen while the music was on its way to another speaker.
+        if resumesOnNextDevice {
+            resumesOnNextDevice = false
+            player?.resume()
+        }
+    }
+
+    private func endSession() {
         guard endingDeviceID == nil else { return }
         connectTask?.cancel()
         if let target = remote {
@@ -439,6 +460,7 @@ public final class CastController {
             if let pending = self.pendingDevice {
                 self.pendingDevice = nil
                 self.connect(to: pending)
+                if self.connectingDevice == nil { self.resumesOnNextDevice = false }
             }
         }
     }
@@ -453,6 +475,7 @@ public final class CastController {
     }
 
     private func publishFailure(for device: Device, reason: FailureReason = .serverUnreachable) {
+        resumesOnNextDevice = false
         let message =
             switch reason {
             case .serverUnreachable:
@@ -476,7 +499,11 @@ public final class CastController {
         } onChange: { [weak self] in
             Task { @MainActor [weak self] in self?.observeAccount() }
         }
-        if session != nil || connectingDevice != nil, accountID != chosenAccountID { disconnect() }
+        if session != nil || connectingDevice != nil, accountID != chosenAccountID {
+            pendingDevice = nil
+            resumesOnNextDevice = false
+            endSession()
+        }
     }
 
     private static func description(_ device: CastDevice) -> Device {
