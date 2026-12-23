@@ -22,7 +22,8 @@ struct AlbumShelfCaptionTests {
         #expect(
             AlbumFormatting.releaseLine(date: friday, label: "Atlantic", locale: english)
                 == "Released November 13, 2026 · Atlantic")
-        #expect(heading(friday, now: friday.addingTimeInterval(3_456_000), locale: english) == "LATEST RELEASE · NOV 13")
+        let christmas = friday.addingTimeInterval(42 * 86_400)
+        #expect(heading(friday, now: christmas, locale: english) == "LATEST RELEASE · NOV 13")
     }
 
     @Test func anOlderLatestReleaseSaysItsYear() {
