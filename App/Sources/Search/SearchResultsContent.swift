@@ -260,6 +260,7 @@ private struct RankedSearchRows: View {
     let awaitsLyrics: Bool
     let lyricPlayingID: String?
     let playLyric: @MainActor (LyricSearchHit, Bool) -> Void
+    @Environment(AccountManager.self) private var accounts: AccountManager?
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var shown: [SearchHit]
@@ -408,7 +409,12 @@ private struct RankedSearchRows: View {
                 ContentUnavailableView {
                     Label("No results for “\(query)”", systemImage: "magnifyingglass")
                 } description: {
-                    Text("Try a different spelling or fewer words.")
+                    // Offline the search looks through the phone's own songs alone, so the spelling may be fine.
+                    if accounts.map({ OfflinePages.isOffline(accounts: $0) }) == true {
+                        Text("You're offline, so only music on this iPhone was searched.")
+                    } else {
+                        Text("Try a different spelling or fewer words.")
+                    }
                 }
             }
         }
