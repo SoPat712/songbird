@@ -54,6 +54,49 @@ struct EarlierPlaysTests {
         #expect(split.plays.first?.reports == reports.map(\.id))
     }
 
+    /// What is sent is how much was heard, which the last position alone doesn't say.
+    @Test func aPlayTakenUpAgainOrDraggedForwardSaysHowMuchWasHeard() {
+        // Paused at 2:30 when iOS closed the app, and heard to its end an hour later.
+        let resumed = [report("started", position: 150, at: -3_600), report("stopped", position: 210, at: -3_540)]
+        #expect(EarlierPlays.split(resumed, now: now).plays.first?.play.playedSeconds == 60)
+        // Twenty seconds of listening on the way from the beginning to the end.
+        let dragged = [report("started", at: -3_600), report("stopped", position: 205, at: -3_580)]
+        #expect(EarlierPlays.split(dragged, now: now).plays.first?.play.playedSeconds == 25)
+    }
+
+    /// The server turns a request down whole for one play it won't take. The others went with it.
+    @Test func onePlayTheServerRefusesDoesNotTakeTheOthersWithIt() async throws {
+        let database = try AppDatabase.makeInMemory()
+        try database.migrateDownloads()
+        let connection = JellyfinConnection(
+            baseURL: URL(string: "https://music.example.test")!, authorization: "test-authorization",
+            deviceId: "device", userId: "user", isAllstarr: true
+        )
+        try database.setSetting(
+            AllstarrCapabilities(serverVersion: "2", apiVersion: 2, features: ["datedPlays": true]),
+            forKey: "allstarrCapabilities.\(accountId.uuidString)"
+        )
+        let transport = DatedPlayTransport()
+        await transport.refuse("play-5")
+        let queue = PendingReportQueue(database: { database }, transport: transport)
+        await queue.configure(accountId: accountId, connection: connection, online: false)
+        for index in 0..<9 {
+            let start = -90_000 + TimeInterval(index) * 300
+            for (kind, position) in [("started", 0.0), ("stopped", 200.0)] {
+                try database.enqueueReport(
+                    report(
+                        kind, session: "play-\(index)", item: "song-\(index)", position: position,
+                        at: start + position, from: .now))
+            }
+        }
+
+        await queue.setOnline(true)
+
+        let sent = await transport.plays.map(\.playSessionId)
+        #expect(sent == (0..<9).filter { $0 != 5 }.map { "play-\($0)" })
+        #expect(try database.pendingReports(accountId: accountId).isEmpty)
+    }
+
     @Test func aStartSentLateSaysWhereTheSongIsByNow() throws {
         // Begun with no server two and a half minutes ago and still playing: last heard from at 140 s, 8 s ago.
         let reports = [report("started", at: -150), report("progress", position: 140, at: -8)]
@@ -332,8 +375,10 @@ private actor DatedPlayTransport: PendingReportTransport {
     var plays: [DatedPlay] = []
     private var playsFail = false
     private var playsDelay: Duration?
+    private var refused: String?
 
     func failPlays() { playsFail = true }
+    func refuse(_ session: String) { refused = session }
     func slowPlays(by delay: Duration) { playsDelay = delay }
 
     func send(_ report: PendingReportRecord, connection: JellyfinConnection) async throws {
@@ -342,6 +387,9 @@ private actor DatedPlayTransport: PendingReportTransport {
 
     func send(_ plays: [DatedPlay], connection: JellyfinConnection) async throws {
         if playsFail { throw URLError(.notConnectedToInternet) }
+        if plays.contains(where: { $0.playSessionId == refused }), let refusal = PlaybackReportRefusal(status: 400) {
+            throw refusal
+        }
         if let playsDelay { try await Task.sleep(for: playsDelay) }
         self.plays.append(contentsOf: plays)
     }

@@ -74,6 +74,8 @@ enum EarlierPlays {
     static let lateStart: TimeInterval = 10
     /// A session heard from within this long is still going on: a playing song reports every ten seconds.
     static let aliveWithin: TimeInterval = 30
+    /// A play's own clock and the phone's may differ by this much.
+    static let slack: TimeInterval = 5
 
     /// `reports` in their order, split into the plays heard earlier and the reports that are still sent live.
     /// `standsFor` names, for a start sent late, the session's other waiting reports, which leave the queue with it.
@@ -117,10 +119,17 @@ enum EarlierPlays {
             let position = last.position.isFinite ? max(0, last.position) : 0
             // Its start, when the phone still has it; else counted back from where it stopped.
             let began = start?.createdAt ?? last.createdAt.addingTimeInterval(-position)
+            // Where it stopped isn't how much was heard: a song taken up again halfway began there, and one dragged
+            // forward got there in less time than it takes to play.
+            let played =
+                start.map { start in
+                    let way = position - (start.position.isFinite ? max(0, start.position) : 0)
+                    return max(0, min(way, last.createdAt.timeIntervalSince(start.createdAt) + slack))
+                } ?? position
             plays.append(
                 Play(
                     play: DatedPlay(
-                        trackId: last.itemId, startedAt: began, playedSeconds: position,
+                        trackId: last.itemId, startedAt: began, playedSeconds: played,
                         durationSeconds: duration, playSessionId: last.sessionId
                     ),
                     reports: session.map(\.id)
@@ -163,8 +172,9 @@ struct URLSessionReportTransport: PendingReportTransport {
         guard let status = (response as? HTTPURLResponse)?.statusCode else { throw URLError(.badServerResponse) }
         // The server answers for each play (counted, too short, a duplicate, a song it doesn't know) and every
         // such answer is final. A request it refuses whole (400: a date in the future or older than it keeps) would
-        // be refused again, so those plays leave the queue too instead of holding up every later report.
-        guard (200..<300).contains(status) || status == 400 else { throw URLError(.badServerResponse) }
+        // be refused again.
+        if status == 400, let refusal = PlaybackReportRefusal(status: status) { throw refusal }
+        guard (200..<300).contains(status) else { throw URLError(.badServerResponse) }
     }
 
     private struct Payload: Encodable {
@@ -449,8 +459,7 @@ actor PendingReportQueue {
                     while start < split.plays.count {
                         guard online, currentAccountId == accountId else { return }
                         let batch = Array(split.plays[start..<min(start + EarlierPlays.batchSize, split.plays.count)])
-                        try await transport.send(batch.map(\.play), connection: server)
-                        for id in batch.flatMap(\.reports) { try database.deletePendingReport(id: id) }
+                        try await send(batch, to: server, database: database)
                         start += batch.count
                     }
                     pending = split.live
@@ -484,6 +493,22 @@ actor PendingReportQueue {
         } catch {
             // Leave undelivered events durable for the next connection.
         }
+    }
+
+    /// Sends plays heard earlier, which then leave the queue. The server refuses a request whole for one play it won't
+    /// take, so the others go again without it: only that play is lost, not up to fifty.
+    private func send(_ plays: [EarlierPlays.Play], to server: JellyfinConnection, database: AppDatabase) async throws {
+        do {
+            try await transport.send(plays.map(\.play), connection: server)
+        } catch is PlaybackReportRefusal where plays.count > 1 {
+            let half = plays.count / 2
+            try await send(Array(plays[..<half]), to: server, database: database)
+            try await send(Array(plays[half...]), to: server, database: database)
+            return
+        } catch is PlaybackReportRefusal {
+            // Asked again it would be refused again, and would hold up every later report.
+        }
+        for id in plays.flatMap(\.reports) { try database.deletePendingReport(id: id) }
     }
 
     private func isWaitingAfterRefusal(_ report: PendingReportRecord) -> Bool {
