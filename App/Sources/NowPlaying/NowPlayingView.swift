@@ -933,7 +933,8 @@ struct NowPlayingView: View {
                 \.lyricsPaneStyle,
                 LyricsPaneStyle(
                     textScale: NowPlayingStageGeometry.lyricsTextScale,
-                    fadeHeight: NowPlayingStageGeometry.paneFade(placement.pane.height) / placement.lyricsScale)
+                    fadeHeight: NowPlayingStageGeometry.paneFade(placement.pane.height) / placement.lyricsScale,
+                    centerShift: geometry.lyricsCenterShift(stageSize))
             )
             .environment(\.lyricsPaneButtons, stagePaneButtons)
         }
@@ -2972,6 +2973,9 @@ struct NowPlayingLyricsContent: View, Equatable {
             // Centered in the part that shows: the lyrics are laid out for the whole page, also when half of it or
             // the controls hide the rest.
             .padding(.bottom, isPhoneLandscape || paneStyle != nil ? controlsOverlayHeight : 0)
+            .offset(x: paneStyle?.centerShift ?? 0)
+            // Goes with the pane as it changes size, rather than ahead of it.
+            .animation(reduceMotion ? nil : .smooth(duration: 0.5), value: paneStyle)
             .opacity(messageOpacity)
         }
     }

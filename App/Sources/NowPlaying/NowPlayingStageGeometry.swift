@@ -345,6 +345,21 @@ struct NowPlayingStageGeometry: Equatable, Sendable {
         return (min(Self.widestSidewaysColumn, fullWidth) / max(0.5, sidewaysLayout.lyricsSize)).rounded()
     }
 
+    /// The corner of a cover this wide, on its way between its small and its big place.
+    func coverRadius(at side: CGFloat) -> CGFloat {
+        let small = placement(.full)
+        let big = placement(.half)
+        let way = (side - small.cover.width) / max(1, big.cover.width - small.cover.width)
+        return small.coverRadius + (big.coverRadius - small.coverRadius) * min(1, max(0, way))
+    }
+
+    /// How far the middle of the pane lies from the middle of the lyrics' own layout, in that layout.
+    func lyricsCenterShift(_ size: NowPlayingStageSize) -> CGFloat {
+        let placement = placement(size)
+        let middle = Self.lyricsLeading + placement.pane.width / 2 / max(0.01, placement.lyricsScale)
+        return middle - lyricsLayout.width / 2
+    }
+
     /// The part of the lyrics' own layout that a pane of this size hides below its bottom edge.
     func hiddenLyricsHeight(_ size: NowPlayingStageSize) -> CGFloat {
         let placement = placement(size)

@@ -1121,6 +1121,7 @@ private struct DebugStageScreen: View {
                             onDone: { withAnimation(.smooth(duration: 0.4)) { isArranging = false } })
                     )
                     .onChange(of: sideways.hidesCover) { size = sideways.hidesCover ? .full : .half }
+                    .onChange(of: size) { if size == .full { showsNotes = false } }
                 NowPlayingGrabber(color: palette.primaryText, dismiss: {})
                     .padding(.top, -5)
                     .offset(y: isSideways ? -8 : -NowPlayingGrabber.portraitRaise)
@@ -1190,7 +1191,8 @@ private struct DebugStageScreen: View {
                 \.lyricsPaneStyle,
                 LyricsPaneStyle(
                     textScale: NowPlayingStageGeometry.lyricsTextScale,
-                    fadeHeight: NowPlayingStageGeometry.paneFade(placement.pane.height) / placement.lyricsScale)
+                    fadeHeight: NowPlayingStageGeometry.paneFade(placement.pane.height) / placement.lyricsScale,
+                    centerShift: geometry.lyricsCenterShift(size))
             )
             .environment(\.lyricsPaneButtons, paneButtons)
             .environment(\.lyricsUsesFakeTranslations, options.contains("translate")),

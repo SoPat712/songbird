@@ -111,6 +111,28 @@ struct NowPlayingStageGeometryTests {
         }
     }
 
+    /// Where the lyrics are missing, the reason stands in the middle of the part that shows.
+    @Test(arguments: stages)
+    func aMessageInTheLyricsPlaceIsCentered(stage: NowPlayingStageGeometry) {
+        for size in Size.allCases {
+            let placement = stage.placement(size)
+            let middle = stage.lyricsLayout.width / 2 + stage.lyricsCenterShift(size)
+            let origin = placement.pane.minX - NowPlayingStageGeometry.lyricsLeading * placement.lyricsScale
+            #expect(abs(origin + middle * placement.lyricsScale - placement.pane.midX) < 0.5, "\(size)")
+        }
+    }
+
+    /// A cover caught on its way has the corner its size there asks for.
+    @Test(arguments: stages)
+    func aCaughtCoverKeepsItsCorner(stage: NowPlayingStageGeometry) {
+        let half = stage.placement(.half)
+        let full = stage.placement(.full)
+        #expect(stage.coverRadius(at: full.cover.width) == full.coverRadius)
+        #expect(stage.coverRadius(at: half.cover.width) == half.coverRadius)
+        let middle = half.mixed(with: full, by: 0.4)
+        #expect(abs(stage.coverRadius(at: middle.cover.width) - middle.coverRadius) < 0.01)
+    }
+
     @Test func aPullMovesEveryPieceBetweenTheTwoRests() {
         let stage = Self.upright[0]
         let half = stage.placement(.half)

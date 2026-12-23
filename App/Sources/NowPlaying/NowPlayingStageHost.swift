@@ -299,8 +299,10 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
 
     // MARK: Placing
 
-    private func rest(_ state: NowPlayingStageState) -> NowPlayingStagePlacement {
-        var placement = state.geometry.placement(state.size)
+    private func rest(
+        _ state: NowPlayingStageState, size: NowPlayingStageSize? = nil
+    ) -> NowPlayingStagePlacement {
+        var placement = state.geometry.placement(size ?? state.size)
         // Controls that sit on the picture have no place on the notes behind it.
         if state.isTurned, placement.coverShade > 0 { placement.controls.opacity = 0 }
         return placement
@@ -381,10 +383,11 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
         move(coverSurface, to: placement.cover.origin, scale: coverScale)
         place(nameBesideSurface, placement.nameBeside)
 
-        // Either one draws the whole cover again. Under a finger the corner only scales with the cover, and the
-        // picture's softened part follows in a few steps; letting go sets both.
+        // Either one draws the whole cover again, so under a finger both follow in a few steps: the corner once it is
+        // off by more than the eye would catch, the picture's softened part in fifths. Letting go sets both.
         let isHeld = drag != nil && cornerSpring == nil
-        let radius = isHeld ? look.coverRadius : placement.coverRadius / max(0.01, coverScale)
+        let wanted = placement.coverRadius / max(0.01, coverScale)
+        let radius = isHeld && abs(wanted - look.coverRadius) * coverScale < 1.5 ? look.coverRadius : wanted
         let shade = isHeld ? (placement.coverShade * 5).rounded() / 5 : placement.coverShade
         guard look.coverRadius != radius || look.shade != shade else { return }
         withAnimation(cornerSpring.map { .spring(duration: $0, bounce: 0) }) {
@@ -797,7 +800,7 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
 
     /// Stops every piece where it shows, also in the middle of a spring.
     private func catchPieces() -> NowPlayingStagePlacement {
-        let caught = placementOnScreen() ?? state.map(rest)
+        let caught = placementOnScreen() ?? state.map { rest($0) }
         // The spring's own end has nothing left to do: letting go starts another.
         motionID = UUID()
         for surface in [
@@ -832,7 +835,7 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
                 return
             }
             let pulled = caught.mixed(
-                with: state.geometry.placement(heading),
+                with: rest(state, size: heading),
                 by: abs(translation) / state.geometry.travel(isUpright: isUpright))
             place(pulled, cornerSpring: nil)
             fadeNames(pulled)
@@ -1008,6 +1011,7 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
         else { return placement }
         let side = NowPlayingStageGeometry.coverSide * coverLayer.transform.m11
         shown.cover = CGRect(origin: coverLayer.position, size: CGSize(width: side, height: side))
+        if let state { shown.coverRadius = state.geometry.coverRadius(at: side) }
         func caught(_ place: NowPlayingStageNamePlace, _ layer: CALayer) -> NowPlayingStageNamePlace {
             NowPlayingStageNamePlace(
                 frame: CGRect(origin: layer.position, size: place.frame.size), scale: layer.transform.m11,
