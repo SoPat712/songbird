@@ -861,8 +861,35 @@ final class ProgressiveStream: NSObject, @unchecked Sendable, StreamNetworkChang
         checkConversionDeadline()
     }
 
+    enum ConversionCheck { case running, expired, held }
+
+    /// Whether a conversion has used up its time. A check that comes long after the deadline means that the system
+    /// had stopped the whole app, and the converter with it.
+    static func conversionCheck(deadline: DispatchTime, now: DispatchTime) -> ConversionCheck {
+        guard now >= deadline else { return .running }
+        return now < deadline + 1 ? .expired : .held
+    }
+
+    /// Gives the running conversion its full time, from now on.
+    private func startConversionDeadline() {
+        let id = conversionID
+        let deadline = DispatchTime.now() + timeout
+        conversionDeadline = deadline
+        reconnectQueue.asyncAfter(deadline: deadline) { [weak self] in
+            guard let self else { return }
+            self.condition.lock()
+            defer { self.condition.unlock() }
+            if self.conversionID == id { self.checkConversionDeadline() }
+        }
+    }
+
     private func checkConversionDeadline() {
-        guard let deadline = conversionDeadline, DispatchTime.now() >= deadline, failure == nil else { return }
+        guard let deadline = conversionDeadline, failure == nil else { return }
+        switch Self.conversionCheck(deadline: deadline, now: .now()) {
+        case .running: return
+        case .held: return startConversionDeadline()
+        case .expired: break
+        }
         let error = Failure.decode("Audio conversion timed out")
         terminalFailure(error, reason: "decode")
         // A converter cannot be interrupted. Its queue keeps its inputs alive, but readers and
@@ -1540,15 +1567,7 @@ final class ProgressiveStream: NSObject, @unchecked Sendable, StreamNetworkChang
             var suppliedInput = false
             var storeFailed = false
             conversionID &+= 1
-            let id = conversionID
-            let deadline = DispatchTime.now() + timeout
-            conversionDeadline = deadline
-            reconnectQueue.asyncAfter(deadline: deadline) { [weak self] in
-                guard let self else { return }
-                self.condition.lock()
-                defer { self.condition.unlock() }
-                if self.conversionID == id { self.checkConversionDeadline() }
-            }
+            startConversionDeadline()
             condition.unlock()
             let result = inputs.withBuffers { retain in
                 conversion.convert(converter, output) { _, inputStatus in

@@ -62,6 +62,13 @@ struct ProgressiveConversionTests {
         #expect(failure == .decode("Audio conversion timed out"))
     }
 
+    @Test func aConversionThatWasSuspendedWithTheAppHasNotRunOutOfTime() {
+        let deadline = DispatchTime.now()
+        #expect(ProgressiveStream.conversionCheck(deadline: deadline, now: deadline - 0.1) == .running)
+        #expect(ProgressiveStream.conversionCheck(deadline: deadline, now: deadline + 0.1) == .expired)
+        #expect(ProgressiveStream.conversionCheck(deadline: deadline, now: deadline + 60) == .held)
+    }
+
     @Test func loadingAndCancellationCanFinishWhileConversionIsBlocked() async throws {
         let gate = ConversionGate(blockingCall: 2)
         defer { gate.resume() }
