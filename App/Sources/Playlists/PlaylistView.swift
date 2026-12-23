@@ -945,7 +945,7 @@ struct PlaylistPlaybackButtons: View {
                     .accessibilityHidden(true)
             } else {
                 Image(systemName: icon)
-                    .font(.system(size: icon == "shuffle" ? 18 : 16, weight: weight))
+                    .font(.system(size: icon == "shuffle" ? buttonSize * 1.125 : buttonSize, weight: weight))
                     .accessibilityHidden(true)
             }
             Text(text)

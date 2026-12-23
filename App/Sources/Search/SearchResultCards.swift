@@ -91,6 +91,7 @@ struct SearchCoverTile: View {
     var showsSource = false
     let open: @MainActor () -> Void
     @ScaledMetric(relativeTo: .subheadline) private var gridTitleSize = 14
+    @ScaledMetric(relativeTo: .caption) private var markSize = 16
 
     private var subtitle: String {
         if case .album(let album) = hit {
@@ -107,7 +108,7 @@ struct SearchCoverTile: View {
 
     private func sourceLabel(_ origin: SearchResultOrigin, text: String) -> some View {
         HStack(spacing: 4) {
-            SongProviderIcon(provider: origin.provider, size: 16)
+            SongProviderIcon(provider: origin.provider, size: markSize)
             Text(text)
                 .lineLimit(1)
         }
@@ -254,6 +255,7 @@ private struct SearchOriginLine: View {
     let hit: SearchHit
     let origin: SearchResultOrigin?
     let foreground: Color
+    @ScaledMetric(relativeTo: .footnote) private var markSize = 14
 
     var body: some View {
         ViewThatFits(in: .horizontal) {
@@ -272,7 +274,7 @@ private struct SearchOriginLine: View {
 
     private var source: some View {
         HStack(spacing: 5) {
-            if let origin { SongProviderIcon(provider: origin.provider, size: 14) }
+            if let origin { SongProviderIcon(provider: origin.provider, size: markSize) }
             Text(
                 hit.searchIsLibrary
                     ? String(localized: "Your library") : origin?.provider.name ?? hit.displaySearchSubtitle
@@ -285,7 +287,7 @@ private struct SearchOriginLine: View {
         if let origin, !origin.alsoOn.isEmpty {
             HStack(spacing: 5) {
                 Text("also on")
-                ForEach(origin.alsoOn, id: \.id) { SongProviderIcon(provider: $0, size: 14) }
+                ForEach(origin.alsoOn, id: \.id) { SongProviderIcon(provider: $0, size: markSize) }
             }
         }
     }

@@ -18,6 +18,7 @@ struct StorageBarCard: View {
     /// The narrowest a legend column gets, growing with the text: a fixed 96 points split "Downloads" and
     /// "Library" mid-word at accessibility sizes.
     @ScaledMetric(relativeTo: .caption) private var legendColumn: CGFloat = 96
+    @ScaledMetric(relativeTo: .caption) private var legendMark: CGFloat = 8
 
     private static let otherAppsColor = Color.white.opacity(0.35)
 
@@ -92,10 +93,10 @@ struct StorageBarCard: View {
         HStack(spacing: 5) {
             if differentiateWithoutColor {
                 segmentFill(color, index: index)
-                    .frame(width: 18, height: 10)
+                    .frame(width: legendMark * 2.25, height: legendMark * 1.25)
                     .clipShape(.rect(cornerRadius: 2))
             } else {
-                Circle().fill(color).frame(width: 8, height: 8)
+                Circle().fill(color).frame(width: legendMark, height: legendMark)
             }
             Text(title).font(.caption)
         }
