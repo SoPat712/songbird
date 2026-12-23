@@ -1114,6 +1114,12 @@ private struct DebugStageScreen: View {
                 sidewaysLayout: sideways.layout)
             ZStack(alignment: .top) {
                 palette.background.ignoresSafeArea()
+                // The page's own moving colors: one flat color would hide a piece that doesn't go with them.
+                if song.track.artworkURL != nil {
+                    AmbientBackground(
+                        artworkURL: song.track.artworkURL, palette: palette, isPlaying: isPlaying, dimming: 0.09,
+                        legibilityRegion: CGRect(x: 0, y: 0.14, width: 1, height: 0.86))
+                }
                 stage(geometry)
                     .modifier(
                         NowPlayingArranging(

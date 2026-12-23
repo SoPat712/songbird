@@ -231,12 +231,10 @@ private struct NowPlayingArrangementPicture: View {
         ZStack {
             palette.background
             ArtworkImage(url: track?.artworkURL, item: track?.coverItem, cornerRadius: 2)
-                .overlay {
+                .mask {
                     LinearGradient(
-                        colors: [palette.background.opacity(0), palette.background.opacity(0.9)],
-                        startPoint: UnitPoint(x: 0.5, y: 0.44), endPoint: UnitPoint(x: 0.5, y: 0.75)
-                    )
-                    .opacity(placement.coverShade)
+                        colors: [.black, .black.opacity(1 - placement.coverShade)],
+                        startPoint: UnitPoint(x: 0.5, y: 0.44), endPoint: UnitPoint(x: 0.5, y: 0.8))
                 }
                 .frame(width: cover.width, height: cover.height)
                 .position(x: cover.midX, y: cover.midY)

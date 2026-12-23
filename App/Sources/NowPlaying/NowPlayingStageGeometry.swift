@@ -235,7 +235,7 @@ struct NowPlayingStagePlacement: Equatable, Sendable {
     var controls: NowPlayingStageRowPlace
     /// AirPlay, karaoke, translate and the sleep timer.
     var smallButtons: NowPlayingStageRowPlace
-    /// How far the picture's lower part softens for controls that sit on it.
+    /// How far the picture's lower part dissolves for controls that sit on it.
     var coverShade: CGFloat = 0
     /// Sideways, the middle of the line that makes the cover larger and smaller.
     var divider: CGFloat? = nil

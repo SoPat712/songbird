@@ -378,8 +378,7 @@ struct NowPlayingStageCover: View, Equatable {
         ZStack {
             NowPlayingSongArtwork(
                 track: track, side: side, cornerRadius: look.coverRadius, isEnabled: !showsNotes,
-                followsSwipe: !showsNotes,
-                scrim: look.shade > 0 ? NowPlayingCoverScrim(color: palette.background, opacity: look.shade) : nil
+                followsSwipe: !showsNotes, fade: look.shade
             )
             .modifier(NowPlayingStageCoverFace(look: look, front: true))
             .accessibilityHidden(showsNotes)

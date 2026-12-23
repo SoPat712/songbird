@@ -1,59 +1,71 @@
 import CoreImage
 import SwiftUI
 
-/// The lower part of a cover, softened and going over into the page's color, for controls that lie on it. It has no
-/// edge of its own.
+/// A cover whose lower part softens and dissolves, so the page itself shows behind controls that lie there. Any one
+/// color in its place looks like a box as soon as the page has another.
 ///
-/// The picture is made once for a cover and a color. Blurred and masked live, it was blurred and masked again for
-/// every frame in which the cover moved.
-public struct ArtworkFade: View {
+/// The dissolving picture is made once for a cover and takes the cover's place. Blurred and masked live, the cover was
+/// blurred and masked again for every frame in which it moved.
+public struct ArtworkFade<Cover: View>: View {
     let url: URL?
     let item: String?
-    let color: Color
+    let cornerRadius: CGFloat
+    let amount: Double
+    let cover: Cover
 
     @State private var loaded: (key: ArtworkFadeKey, image: ArtworkDecodedImage)?
 
-    /// Fills its frame, which is the cover's own.
-    public init(url: URL?, item: String? = nil, color: Color) {
+    /// - Parameter amount: 0 shows the whole cover, 1 the dissolving one.
+    public init(
+        url: URL?, item: String? = nil, cornerRadius: CGFloat, amount: Double, @ViewBuilder cover: () -> Cover
+    ) {
         self.url = url
         self.item = item
-        self.color = color
+        self.cornerRadius = cornerRadius
+        self.amount = amount
+        self.cover = cover()
     }
 
     public var body: some View {
         let pipeline = ArtworkPipeline.shared
         let source = pipeline.currentCover(url, item: item)
-        let key = ArtworkFadeKey(
-            url: source, color: color.resolve(in: EnvironmentValues()),
-            authorizationRevision: pipeline.requestRevision(for: source))
-        // The same cover in the last song's color stays until the new one is ready.
+        let key = ArtworkFadeKey(url: source, authorizationRevision: pipeline.requestRevision(for: source))
         let image = ArtworkFades.shared.cached(key) ?? (loaded?.key.url == source ? loaded?.image : nil)
         ZStack {
             if let image {
                 Image(decorative: image.image, scale: 1)
                     .resizable()
                     .interpolation(.high)
+                    .clipShape(.rect(cornerRadius: cornerRadius, style: .continuous))
+                    .opacity(amount > 0 ? 1 : 0)
+                    // Under the cover, which then fades off it: fading both at once would let the page through.
+                    .transition(.identity)
+            }
+            if source == nil, amount > 0 {
+                cover.mask {
+                    LinearGradient(stops: Self.stops(amount), startPoint: .top, endPoint: .bottom)
+                }
             } else {
-                LinearGradient(stops: Self.stops(color), startPoint: .top, endPoint: .bottom)
+                cover
+                    .opacity(image == nil ? 1 : 1 - amount)
+                    .animation(.easeOut(duration: 0.2), value: image == nil)
             }
         }
-        .allowsHitTesting(false)
         .accessibilityHidden(true)
-        .task(id: key) {
-            guard let image = await ArtworkFades.shared.image(for: key), !Task.isCancelled else { return }
+        .task(id: amount > 0 ? key : nil) {
+            guard amount > 0, let image = await ArtworkFades.shared.image(for: key), !Task.isCancelled else { return }
             loaded = (key, image)
         }
     }
 
-    /// Without a cover, or until it has loaded.
-    private static func stops(_ color: Color) -> [Gradient.Stop] {
-        ArtworkFades.tint.map { Gradient.Stop(color: color.opacity($0.opacity), location: $0.location) }
+    /// For the mark that stands in for a missing cover.
+    private static func stops(_ amount: Double) -> [Gradient.Stop] {
+        ArtworkFades.gone.map { Gradient.Stop(color: .black.opacity(1 - $0.opacity * amount), location: $0.location) }
     }
 }
 
 struct ArtworkFadeKey: Hashable, Sendable {
     let url: URL?
-    let color: Color.Resolved
     let authorizationRevision: UInt64
 }
 
@@ -64,21 +76,24 @@ final class ArtworkFades {
     private var images: [ArtworkFadeKey: ArtworkDecodedImage] = [:]
     /// Oldest first.
     private var order: [ArtworkFadeKey] = []
-    private static let limit = 9
-    private nonisolated static let side = 256
+    /// The song's, its neighbours' and the one it follows; they are as large as the cover itself.
+    private static let limit = 4
+    private nonisolated static let side = 1_080
+    /// The softened copy needs no detail.
+    private nonisolated static let softSide = 256
 
-    /// The page's color over the softened cover, from the top of the picture down.
-    nonisolated static let tint = curve(from: 0.36, to: 0.86, reaching: 0.84)
+    /// How much of the cover has dissolved, from the top of the picture down.
+    nonisolated static let gone = curve(from: 0.4, to: 0.84)
     /// How much of the softened copy shows.
-    private nonisolated static let cover = curve(from: 0.34, to: 0.7, reaching: 1)
+    private nonisolated static let soft = curve(from: 0.34, to: 0.66)
 
     /// Slow at both ends: where a straight gradient begins, a pale cover shows a line.
     private nonisolated static func curve(
-        from start: CGFloat, to end: CGFloat, reaching most: CGFloat
+        from start: CGFloat, to end: CGFloat
     ) -> [(location: CGFloat, opacity: CGFloat)] {
         (0...12).map { step in
             let t = CGFloat(step) / 12
-            return (start + (end - start) * t, most * t * t * t * (t * (6 * t - 15) + 10))
+            return (start + (end - start) * t, t * t * t * (t * (6 * t - 15) + 10))
         }
     }
 
@@ -88,7 +103,7 @@ final class ArtworkFades {
         if let image = images[key] { return image }
         guard let url = key.url,
             let cover = try? await ArtworkPipeline.shared.image(for: url, pixelSize: Self.side),
-            let image = await Self.picture(of: cover, color: key.color)
+            let image = await Self.picture(of: cover)
         else { return nil }
         if images.updateValue(image, forKey: key) == nil { order.append(key) }
         while order.count > Self.limit { images[order.removeFirst()] = nil }
@@ -96,52 +111,61 @@ final class ArtworkFades {
     }
 
     @concurrent
-    nonisolated static func picture(
-        of cover: ArtworkDecodedImage, color: Color.Resolved
-    ) async -> ArtworkDecodedImage? {
-        let bounds = CGRect(x: 0, y: 0, width: side, height: side)
-        guard let space = CGColorSpace(name: CGColorSpace.displayP3),
-            let context = CGContext(
-                data: nil, width: side, height: side, bitsPerComponent: 8, bytesPerRow: 0, space: space,
-                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+    nonisolated static func picture(of cover: ArtworkDecodedImage) async -> ArtworkDecodedImage? {
+        guard let small = context(side: softSide), let softened = context(side: side),
+            let picture = context(side: side)
         else { return nil }
-        context.interpolationQuality = .high
-        // Cropped as the cover itself is.
-        let width = CGFloat(cover.image.width)
-        let height = CGFloat(cover.image.height)
-        let scale = max(bounds.width / width, bounds.height / height)
-        context.draw(
-            cover.image,
-            in: CGRect(
-                x: (bounds.width - width * scale) / 2, y: (bounds.height - height * scale) / 2, width: width * scale,
-                height: height * scale))
-        guard let sharp = context.makeImage() else { return nil }
-        let soft = CIImage(cgImage: sharp).clampedToExtent()
-            .applyingGaussianBlur(sigma: Double(side) * 0.053)
+        draw(cover.image, filling: small)
+        guard let sharp = small.makeImage() else { return nil }
+        let bounds = CGRect(x: 0, y: 0, width: softSide, height: softSide)
+        let blur = CIImage(cgImage: sharp).clampedToExtent()
+            .applyingGaussianBlur(sigma: Double(softSide) * 0.053)
             .applyingFilter("CIColorControls", parameters: [kCIInputSaturationKey: 1.15])
-        guard let blurred = CIContext(options: [.cacheIntermediates: false]).createCGImage(soft, from: bounds) else {
+        guard let blurred = CIContext(options: [.cacheIntermediates: false]).createCGImage(blur, from: bounds) else {
             return nil
         }
-        context.clear(bounds)
-        context.draw(blurred, in: bounds)
-        let tintColor = color.cgColor
-        guard let tint = gradient(tint, of: tintColor, in: space),
-            let mask = gradient(Self.cover, of: CGColor(gray: 0, alpha: 1), in: space)
-        else { return nil }
-        // A bitmap's first row is its highest one.
-        let top = CGPoint(x: 0, y: bounds.maxY)
-        let ends: CGGradientDrawingOptions = [.drawsBeforeStartLocation, .drawsAfterEndLocation]
-        context.drawLinearGradient(tint, start: top, end: .zero, options: ends)
-        context.setBlendMode(.destinationIn)
-        context.drawLinearGradient(mask, start: top, end: .zero, options: ends)
-        return context.makeImage().map(ArtworkDecodedImage.init)
+        draw(blurred, filling: softened)
+        keep(soft, of: softened)
+        guard let over = softened.makeImage() else { return nil }
+        draw(cover.image, filling: picture)
+        draw(over, filling: picture)
+        keep(gone.map { ($0.location, 1 - $0.opacity) }, of: picture)
+        return picture.makeImage().map(ArtworkDecodedImage.init)
     }
 
-    private nonisolated static func gradient(
-        _ stops: [(location: CGFloat, opacity: CGFloat)], of color: CGColor, in space: CGColorSpace
-    ) -> CGGradient? {
-        CGGradient(
-            colorsSpace: space, colors: stops.compactMap { color.copy(alpha: $0.opacity) } as CFArray,
-            locations: stops.map(\.location))
+    private nonisolated static func context(side: Int) -> CGContext? {
+        guard let space = CGColorSpace(name: CGColorSpace.displayP3) else { return nil }
+        let context = CGContext(
+            data: nil, width: side, height: side, bitsPerComponent: 8, bytesPerRow: 0, space: space,
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+        context?.interpolationQuality = .high
+        return context
+    }
+
+    /// Cropped as the cover itself is.
+    private nonisolated static func draw(_ image: CGImage, filling context: CGContext) {
+        let side = CGFloat(context.width)
+        let scale = max(side / CGFloat(image.width), side / CGFloat(image.height))
+        let size = CGSize(width: CGFloat(image.width) * scale, height: CGFloat(image.height) * scale)
+        context.draw(
+            image,
+            in: CGRect(
+                x: (side - size.width) / 2, y: (side - size.height) / 2, width: size.width, height: size.height))
+    }
+
+    /// Leaves this much of what is drawn, from the top down.
+    private nonisolated static func keep(
+        _ stops: [(location: CGFloat, opacity: CGFloat)], of context: CGContext
+    ) {
+        let colors = stops.map { CGColor(gray: 0, alpha: $0.opacity) } as CFArray
+        guard let space = context.colorSpace,
+            let gradient = CGGradient(colorsSpace: space, colors: colors, locations: stops.map(\.location))
+        else { return }
+        context.setBlendMode(.destinationIn)
+        // A bitmap's first row is its highest one.
+        context.drawLinearGradient(
+            gradient, start: CGPoint(x: 0, y: CGFloat(context.height)), end: .zero,
+            options: [.drawsBeforeStartLocation, .drawsAfterEndLocation])
+        context.setBlendMode(.normal)
     }
 }

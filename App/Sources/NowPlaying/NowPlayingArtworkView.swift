@@ -166,8 +166,8 @@ struct NowPlayingSongArtwork: View {
     var isEnabled = true
     /// Whether a sideways swipe slides this cover off the neighbouring song's.
     var followsSwipe = false
-    /// Softens the lower part for the buttons on top. It belongs to each picture, so it turns and slides with it.
-    var scrim: NowPlayingCoverScrim? = nil
+    /// How far the lower part dissolves for the buttons on top. Each picture does, so that turns and slides with it.
+    var fade = 0.0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(PlayerController.self) private var player: PlayerController?
     @Environment(NowPlayingSongSwipe.self) private var swipe: NowPlayingSongSwipe?
@@ -190,11 +190,10 @@ struct NowPlayingSongArtwork: View {
             if followsSwipe, let queue = player?.queue {
                 ForEach([-1, 1], id: \.self) { step in
                     if let under = NowPlayingSongSwipe.neighbour(step: step, in: queue) {
-                        ArtworkImage(url: under.artworkURL, item: under.coverItem, cornerRadius: cornerRadius)
-                            .overlay { scrim?.fade(of: under, cornerRadius: cornerRadius) }
+                        cover(of: under)
                             .overlay {
                                 RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                                    .fill(.black.opacity(NowPlayingSwipeCover.underShade(progress)))
+                                    .fill(.black.opacity(NowPlayingSwipeCover.underShade(progress) * (1 - fade)))
                             }
                             .scaleEffect(NowPlayingSwipeCover.underScale(progress))
                             .opacity(shownStep == step ? 1 : 0)
@@ -202,18 +201,10 @@ struct NowPlayingSongArtwork: View {
                 }
             }
             ZStack {
-                ArtworkImage(
-                    url: (frontTrack ?? track).artworkURL, item: (frontTrack ?? track).coverItem,
-                    cornerRadius: cornerRadius
-                )
-                .overlay { scrim?.fade(of: frontTrack ?? track, cornerRadius: cornerRadius) }
-                .modifier(SongArtworkFace(angle: angle, front: true, crossfade: reduceMotion, probe: probe))
-                ArtworkImage(
-                    url: (backTrack ?? track).artworkURL, item: (backTrack ?? track).coverItem,
-                    cornerRadius: cornerRadius
-                )
-                .overlay { scrim?.fade(of: backTrack ?? track, cornerRadius: cornerRadius) }
-                .modifier(SongArtworkFace(angle: angle, front: false, crossfade: reduceMotion))
+                cover(of: frontTrack ?? track)
+                    .modifier(SongArtworkFace(angle: angle, front: true, crossfade: reduceMotion, probe: probe))
+                cover(of: backTrack ?? track)
+                    .modifier(SongArtworkFace(angle: angle, front: false, crossfade: reduceMotion))
             }
             .opacity(NowPlayingSwipeCover.topOpacity(progress))
             .offset(x: progress * side * NowPlayingSwipeCover.travel)
@@ -241,6 +232,12 @@ struct NowPlayingSongArtwork: View {
         .onDisappear {
             guard side >= Self.holdsFrom else { return }
             ArtworkPipeline.shared.hold([], size: .zero, scale: displayScale)
+        }
+    }
+
+    private func cover(of track: PlayableTrack) -> some View {
+        ArtworkFade(url: track.artworkURL, item: track.coverItem, cornerRadius: cornerRadius, amount: fade) {
+            ArtworkImage(url: track.artworkURL, item: track.coverItem, cornerRadius: cornerRadius)
         }
     }
 
@@ -320,18 +317,6 @@ struct NowPlayingSongArtwork: View {
             showsFront = true
             angle = 0
         }
-    }
-}
-
-struct NowPlayingCoverScrim: Equatable {
-    let color: Color
-    let opacity: Double
-
-    /// The picture's own lower part, softened and going over into the page's color.
-    func fade(of track: PlayableTrack, cornerRadius: CGFloat) -> some View {
-        ArtworkFade(url: track.artworkURL, item: track.coverItem, color: color)
-            .clipShape(.rect(cornerRadius: cornerRadius, style: .continuous))
-            .opacity(opacity)
     }
 }
 

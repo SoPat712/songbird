@@ -11,7 +11,7 @@ final class NowPlayingStageLook {
     var coverRadius: CGFloat = 16
     /// Degrees; every half turn swaps the picture and the notes.
     var turn = 0.0
-    /// How far the picture's lower part softens for the controls on it.
+    /// How far the picture's lower part dissolves for the controls on it.
     var shade = 0.0
     /// The playing position between the buttons rather than over them.
     var controlsAreOneLine = false
@@ -384,7 +384,7 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
         place(nameBesideSurface, placement.nameBeside)
 
         // Either one draws the whole cover again, so under a finger both follow in a few steps: the corner once it is
-        // off by more than the eye would catch, the picture's softened part in fifths. Letting go sets both.
+        // off by more than the eye would catch, the picture's dissolving part in fifths. Letting go sets both.
         let isHeld = drag != nil && cornerSpring == nil
         let wanted = placement.coverRadius / max(0.01, coverScale)
         let radius = isHeld && abs(wanted - look.coverRadius) * coverScale < 1.5 ? look.coverRadius : wanted
