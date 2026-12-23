@@ -33,6 +33,7 @@ enum SongFavorites {
         }
         await KeptLibraryWrites.shared.forget(.song, itemId: track.id, accountId: accountId)
         guard accounts.currentAccountId == accountId else { throw CancellationError() }
+        SongFavoriteMemory.shared.note(favorite, songID: track.id, accountID: accountId)
         factsStore?.setFavorite(favorite, for: track.id)
         await factsStore?.refresh([track.id], keepsSupplemental: true)
         guard accounts.currentAccountId == accountId else { throw CancellationError() }
@@ -48,6 +49,7 @@ enum SongFavorites {
     ) async {
         await KeptLibraryWrites.shared.keep(.song, itemId: track.id, isOn: favorite, accountId: accountId)
         guard accounts.currentAccountId == accountId else { return }
+        SongFavoriteMemory.shared.note(favorite, songID: track.id, accountID: accountId)
         factsStore?.setFavorite(favorite, for: track.id)
     }
 }

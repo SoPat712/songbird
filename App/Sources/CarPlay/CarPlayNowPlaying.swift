@@ -8,12 +8,10 @@ import ServerKit
 import SongbirdModels
 import UIKit
 
-/// What CarPlay knows about songs' Saved state beyond the phone's facts: answers from song details, and taps
-/// still saving.
+/// Taps on the car's star that are still saving.
 @MainActor
 @Observable
 private final class CarPlayFavorites {
-    var known: [String: Bool] = [:]
     var pending: [String: Bool] = [:]
 }
 
@@ -26,7 +24,7 @@ final class CarPlayNowPlayingController: NSObject, CPNowPlayingTemplateObserver 
         let hasTrack: Bool
         let isShuffled: Bool
         let repeatMode: RepeatMode
-        /// Nil disables Saved: no song, or no server to save to.
+        /// Nil disables Saved: no song, or nobody knows yet.
         let isFavorite: Bool?
     }
 
@@ -43,7 +41,6 @@ final class CarPlayNowPlayingController: NSObject, CPNowPlayingTemplateObserver 
     private var buttonsObservation: CarPlayObservation<Buttons>?
     private var trackObservation: CarPlayObservation<Playing?>?
     private var detailTask: Task<Void, Never>?
-    private var favoritesSource: LibrarySourceID?
     private var upNextTapped: ContinuousClock.Instant?
     private var commandTargets: [(command: MPRemoteCommand, target: Any)] = []
 
@@ -104,15 +101,15 @@ final class CarPlayNowPlayingController: NSObject, CPNowPlayingTemplateObserver 
         )
     }
 
-    /// The phone's rule (Now Playing's star): a save in progress, then the shared song facts, then song details.
-    /// With no server the star still works where the phone knows the song's state: the save is kept and sent later
-    /// (`SongFavorites`), as on the phone. Not knowing it, offline, the star waits instead of guessing.
+    /// The phone's rule (Now Playing's star): a save in progress, then the shared song facts, then what was asked or
+    /// said since. With no server the star still works where the song's state is known: the save is kept and sent
+    /// later (`SongFavorites`), as on the phone. Not knowing it, the star waits instead of guessing: a favorite whose
+    /// lookup had failed showed an empty star, and tapping it changed nothing.
     private var isFavorite: Bool? {
         guard let context, let track = context.player.currentTrack else { return nil }
         if let pending = favorites.pending[track.id] { return pending }
-        let known = context.runtime.itemFacts?.isFavorite(for: track.id) ?? favorites.known[track.id]
-        guard context.connection != nil, !context.isOffline else { return known }
-        return known ?? false
+        return context.runtime.itemFacts?.isFavorite(for: track.id)
+            ?? SongFavoriteMemory.shared.songs(of: context.accounts.currentAccountId)[track.id]
     }
 
     private func apply(_ buttons: Buttons) {
@@ -167,7 +164,6 @@ final class CarPlayNowPlayingController: NSObject, CPNowPlayingTemplateObserver 
                 try await SongFavorites.setFavorite(
                     favorite, for: track, source: source, accounts: accounts, factsStore: factsStore
                 )
-                self?.favorites.known[track.id] = favorite
             } catch {
                 if !(error is CancellationError) {
                     self?.context?.showFailure(String(localized: "Couldn't save favorite"))
@@ -184,17 +180,21 @@ final class CarPlayNowPlayingController: NSObject, CPNowPlayingTemplateObserver 
         guard let context, !context.isOffline, let track = context.player.currentTrack, let library = context.library
         else { return }
         let source = context.source
-        if favoritesSource != source {
-            favoritesSource = source
-            favorites.known = [:]
-        }
         let id = track.id
-        guard favorites.known[id] == nil, context.runtime.itemFacts?.isFavorite(for: id) == nil else { return }
+        guard let accountID = source.accountID, isFavorite == nil else { return }
         detailTask = Task { [weak self] in
-            guard let detail = try? await library.songDetail(id: id) else { return }
-            guard let self, !Task.isCancelled, self.context?.source == source else { return }
-            if self.favorites.known.count > 200 { self.favorites.known = [:] }
-            self.favorites.known[id] = detail.song.isFavorite
+            // Asked again after a miss: one weak spot at a song's start left it without a star to its end.
+            for wait in [0, 3, 10, 30, 60] {
+                if wait > 0 {
+                    do { try await Task.sleep(for: .seconds(wait)) } catch { return }
+                }
+                guard let detail = try? await library.songDetail(id: id) else { continue }
+                guard let self, !Task.isCancelled, self.context?.source == source else { return }
+                // Set from the Watch or by Siri while the server was asked: that is the newer answer.
+                guard self.isFavorite == nil else { return }
+                SongFavoriteMemory.shared.note(detail.song.isFavorite, songID: id, accountID: accountID)
+                return
+            }
         }
     }
 

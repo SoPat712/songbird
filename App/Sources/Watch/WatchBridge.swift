@@ -40,8 +40,6 @@ final class WatchBridge {
     private var fallbackTask: Task<Void, Never>?
     private var savedLookup: Task<Void, Never>?
     private var resyncTask: Task<Void, Never>?
-    /// Saved answers from the server for songs the facts store doesn't know (a plain Jellyfin server).
-    private var savedSongs: [String: Bool] = [:]
     /// Saves from the Watch still on their way to the server, shown meanwhile.
     private var pendingSaves: [String: Bool] = [:]
 
@@ -158,7 +156,6 @@ final class WatchBridge {
             do {
                 try await SongFavorites.setFavorite(
                     saved, for: track, source: source, accounts: accounts, factsStore: facts)
-                self?.savedSongs[songID] = saved
             } catch {
                 // The state goes back to the stored answer, and the Watch's heart with it.
             }
@@ -323,7 +320,9 @@ final class WatchBridge {
     /// Nil only while nobody knows yet. With no server the star still works where the phone knows the song's state:
     /// the save is kept and sent later, as the phone's and the car's stars do.
     private func isSaved(_ songID: String) -> Bool? {
-        pendingSaves[songID] ?? sharedFacts?.isFavorite(for: songID) ?? savedSongs[songID]
+        // The phone's screens' answer, or what the server or the listener said while none was open.
+        pendingSaves[songID] ?? sharedFacts?.isFavorite(for: songID)
+            ?? SongFavoriteMemory.shared.songs(of: accounts.currentAccountId)[songID]
     }
 
     private func lyricsStatus(for songID: String) -> WatchLyricsStatus {
@@ -376,7 +375,6 @@ final class WatchBridge {
         } changed: { [unowned self] old, new in
             if let old, old.account != new.account {
                 // Two people of one server share its song ids, not their favorites.
-                savedSongs = [:]
                 pendingSaves = [:]
                 songChanged()
             } else if old?.songID != new.songID {
@@ -408,7 +406,6 @@ final class WatchBridge {
         fallbackLyrics = nil
         fallbackSubsonicLyrics = nil
         exported = nil
-        savedSongs = [:]
     }
 
     private func followLyrics() {
@@ -421,7 +418,7 @@ final class WatchBridge {
 
     private func followFavorite() {
         favorite.start { [unowned self] in
-            player.currentTrack.flatMap { sharedFacts?.isFavorite(for: $0.id) }
+            player.currentTrack.flatMap { isSaved($0.id) }
         } changed: { [unowned self] _, _ in
             schedulePublish()
         }
@@ -432,8 +429,6 @@ final class WatchBridge {
         fallbackTask = nil
         savedLookup?.cancel()
         savedLookup = nil
-        // A small memory: the current song is looked up again when needed.
-        if savedSongs.count > 64 { savedSongs = [:] }
         if connection.isReachable { fetchMissing() }
     }
 
@@ -479,12 +474,15 @@ final class WatchBridge {
         if isSaved(track.id) == nil, savedLookup == nil, !OfflinePages.isOffline(accounts: accounts),
             let connection = accounts.currentMusicConnection
         {
+            let accountID = accounts.currentAccountId
             savedLookup = Task { [weak self] in
                 let detail = try? await connection.musicLibrary.songDetail(id: track.id)
                 guard let self, !Task.isCancelled else { return }
                 self.savedLookup = nil
                 guard let detail, self.player.currentTrack?.id == track.id else { return }
-                self.savedSongs[track.id] = detail.song.isFavorite
+                if let accountID, self.isSaved(track.id) == nil {
+                    SongFavoriteMemory.shared.note(detail.song.isFavorite, songID: track.id, accountID: accountID)
+                }
                 self.schedulePublish()
             }
         }
