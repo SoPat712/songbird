@@ -107,6 +107,38 @@ struct AccountIssueTests {
         #expect(fixture.manager.currentAccount?.isAllstarr == staysAllstarr)
         #expect(fixture.manager.currentServerKind == (staysAllstarr ? .allstarr : .jellyfin))
     }
+
+    @Test func signingOutEndsTheSessionOnTheServerToo() async throws {
+        let replies = IssueReplies(account: 200)
+        let fixture = try IssueFixture(replies: replies)
+        defer { withExtendedLifetime(fixture) {} }
+        await fixture.manager.load()
+        for _ in 0..<5 where fixture.manager.currentConnection == nil { await fixture.manager.refresh(fixture.account) }
+        fixture.manager.serverSignOutDelay = .zero
+
+        #expect(await fixture.manager.signOut(fixture.account.id))
+        await fixture.manager.serverSignOut?.value
+
+        let logouts = await replies.logouts
+        #expect(logouts.count == 1)
+        #expect(logouts.first?.httpMethod == "POST")
+        #expect(logouts.first?.value(forHTTPHeaderField: "Authorization")?.contains("old") == true)
+        #expect(fixture.manager.accounts.isEmpty)
+    }
+
+    /// Without a server to tell, the phone is signed out all the same.
+    @Test func aServerThatCannotBeReachedDoesNotHoldUpSigningOut() async throws {
+        let replies = IssueReplies(account: 401)
+        let fixture = try IssueFixture(replies: replies)
+        defer { withExtendedLifetime(fixture) {} }
+        await replies.refuseEverything()
+        await fixture.manager.load()
+
+        #expect(await fixture.manager.signOut(fixture.account.id))
+        #expect(fixture.manager.serverSignOut == nil)
+        #expect(await replies.logouts.isEmpty)
+        #expect(fixture.manager.accounts.isEmpty)
+    }
 }
 
 @MainActor
@@ -146,6 +178,7 @@ private final class IssueFixture {
 private actor IssueReplies {
     private(set) var accountRequests = 0
     private(set) var publicRefusals = 0
+    private(set) var logouts: [URLRequest] = []
     private var account: Int
     private var version: String
     private let session: (status: Int, body: String)
@@ -172,6 +205,9 @@ private actor IssueReplies {
                 request, 200,
                 #"{"Id":"server-1","ServerName":"Home","Version":"\#(version)","ProductName":"Jellyfin Server"}"#)
         case "/allstarr/v1/session": return try reply(request, session.status, session.body)
+        case "/Sessions/Logout":
+            logouts.append(request)
+            return try reply(request, 204, "")
         case "/Users/Me":
             accountRequests += 1
             return try reply(request, account, #"{"Id":"user-1"}"#)

@@ -49,6 +49,8 @@ public final class AccountManager {
     private let detector: AllstarrDetector
     /// Reads and writes of the listener's own allstarr settings; tests point it at their server.
     private let listenerSession: URLSession
+    @ObservationIgnored var serverSignOutDelay: Duration = .seconds(2)
+    @ObservationIgnored private(set) var serverSignOut: Task<Void, Never>?
     @ObservationIgnored private var musicLibrarySyncs: [UUID: Task<Void, Never>] = [:]
     private let signInAuth: any ServerAuthenticating
     private let subsonicTransport: (any HTTPTransport)?
@@ -625,6 +627,8 @@ public final class AccountManager {
     @discardableResult
     public func signOut(_ accountId: UUID) async -> Bool {
         let storageId = credentialStorageID(for: accountId)
+        // Taken while the account still has its token; nil for Subsonic, which has no sessions, and without a server.
+        let endedConnection = connection(for: accountId)
         invalidateLibraryReads(for: accountId)
         pendingSignOuts.insert(accountId)
         refreshes[accountId] = nil
@@ -696,11 +700,29 @@ public final class AccountManager {
             return false
         }
         await persistCapabilities(nil, for: accountId, known: false)
+        if let endedConnection { endServerSession(endedConnection) }
         if wasCurrent, let next = currentAccount {
             invalidateLibraryReads(for: next.id)
             await refresh(next)
         }
         return true
+    }
+
+    /// Tells Jellyfin the listener signed out, so the token stops working there and the phone leaves the server's
+    /// list of devices. The phone is signed out whether or not the server hears of it, so nothing waits for this.
+    private func endServerSession(_ connection: JellyfinConnection) {
+        guard let url = try? connection.url(path: ["Sessions", "Logout"], query: []) else { return }
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.timeoutInterval = 15
+        connection.customHeaders.apply(to: &request)
+        request.setValue(connection.authorization, forHTTPHeaderField: "Authorization")
+        let logout = request
+        serverSignOut = Task { [listenerSession, serverSignOutDelay] in
+            // The song that was playing still reports where it stopped, with the same token.
+            try? await Task.sleep(for: serverSignOutDelay)
+            _ = try? await connection.securityPolicy.data(for: logout, session: listenerSession)
+        }
     }
 
     /// The `Authorization` header from credentials loaded before publishing the account.
