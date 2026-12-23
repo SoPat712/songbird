@@ -47,11 +47,17 @@ struct AmbientRenderer: View {
     let displayScale: CGFloat
     var drawsAtOnce = false
 
-    /// Drawn together with the views around it. A canvas that draws asynchronously is empty for its first frames.
-    func drawnAtOnce() -> Self {
+    /// The field as a square of `side`, to lie over a page while it turns. It is drawn together with the views around it:
+    /// a canvas that draws asynchronously is empty for its first frames. And it is drawn at a quarter of the size and
+    /// enlarged, which its soft colors don't show: a canvas is only drawn as far as 128 of its own points past the page,
+    /// and a page that turns shows more of it than that.
+    func coveringTurn(side: CGFloat) -> some View {
+        let reduction: CGFloat = 4
         var field = self
         field.drawsAtOnce = true
-        return field
+        return field.frame(width: side / reduction, height: side / reduction)
+            .scaleEffect(reduction, anchor: .topLeading)
+            .frame(width: side, height: side, alignment: .topLeading)
     }
 
     var body: some View {

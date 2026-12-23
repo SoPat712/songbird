@@ -162,7 +162,7 @@ public struct AmbientBackground: View {
                     let side =
                         turn?.side ?? (hasTurned(to: proxy.size) ? max(proxy.size.width, proxy.size.height) : nil)
                     if let side {
-                        field.drawnAtOnce().frame(width: side, height: side)
+                        field.coveringTurn(side: side)
                             .transition(.asymmetric(insertion: .identity, removal: .opacity))
                     }
                 }
