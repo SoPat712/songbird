@@ -120,8 +120,10 @@ final class WatchBridge {
                 player.notePause(askedBy: "the watch")
                 player.pause()
             }
-        case .next:
+        case .next(let entryID):
             guard player.currentTrack != nil else { return .notFound }
+            // Already past that song: the state in the reply shows the one it went on to.
+            guard entryID == nil || entryID == player.queue.current?.id else { return nil }
             player.next()
         case .previous:
             guard player.currentTrack != nil else { return .notFound }

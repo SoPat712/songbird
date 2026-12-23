@@ -177,7 +177,10 @@ final class WatchModel {
         await widgetTask?.value
     }
 
-    func next() { send(.next) }
+    func next() {
+        // Tapped again before the first answer, it means one more, whichever song that is by then.
+        send(.next(from: unanswered == 0 ? nowPlaying?.entryID : nil))
+    }
 
     func previous() { send(.previous) }
 

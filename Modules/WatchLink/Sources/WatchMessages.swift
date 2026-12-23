@@ -22,7 +22,9 @@ public enum WatchCommand: Codable, Hashable, Sendable {
     /// What the button said, not a toggle: the Watch can still show a song as playing after Songbird on the iPhone was
     /// ended, and pausing it there would have started it.
     case setPlaying(Bool)
-    case next
+    /// Skips the queue entry the Watch shows, or whichever plays when it names none. A song that ended by itself just
+    /// as the button was pressed took the next one, which nobody had heard, with it.
+    case next(from: UUID?)
     case previous
     case seek(to: TimeInterval, songID: String)
     /// Plays an upcoming queue entry.
