@@ -267,7 +267,8 @@ struct QueueListHeights: Equatable, Sendable {
     let header: Double
 
     init(subheadline: Double, footnote: Double, headline: Double, isAccessibilitySize: Bool) {
-        song = max(54, ceil(subheadline + footnote) + 12)
+        // At accessibility sizes a song's name takes two lines, as few names fit into one there.
+        song = max(54, ceil(subheadline * (isAccessibilitySize ? 2 : 1) + footnote) + 12)
         header = max(44, ceil(headline) + 16)
         contextHeader = max(44, ceil(headline + subheadline * (isAccessibilitySize ? 2 : 1)) + 14)
         stackedButton = isAccessibilitySize ? max(44, ceil(footnote) + 8) : nil

@@ -385,6 +385,7 @@ struct QueueSongRow: View, Equatable {
     /// Touch and hold opens the standard song menu; off where its accounts, player and router aren't provided.
     var showsSongMenu = false
     @Environment(\.usesTabletLayout) private var usesTabletLayout
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
         lhs.entry == rhs.entry && lhs.color == rhs.color && lhs.section == rhs.section
@@ -417,7 +418,8 @@ struct QueueSongRow: View, Equatable {
                     HStack(alignment: .firstTextBaseline, spacing: 6) {
                         Text(MediaTitleFormatting.song(entry.track.title))
                             .font(.subheadline.weight(.semibold))
-                            .lineLimit(1)
+                            // The row's height is worked out ahead for these lines (`QueueListHeights`).
+                            .lineLimit(dynamicTypeSize.isAccessibilitySize ? 2 : 1)
                         SongTitleExplicitMark(itemId: entry.track.id, isExplicit: song.isExplicit)
                     }
                     // In History, a song Autoplay chose says so with Autoplay's own sign.

@@ -686,7 +686,7 @@ struct QueueListHeightsTests {
     @Test func accessibilityAllowsTwoContextLines() {
         let heights = QueueListHeights(subheadline: 42.2, footnote: 36.2, headline: 46.2, isAccessibilitySize: true)
 
-        #expect(heights.song == 91)
+        #expect(heights.song == 133)
         #expect(heights.header == 63)
         #expect(heights.continuePlaying(hasContext: false) == 63)
         #expect(heights.continuePlaying(hasContext: true) == 145)
