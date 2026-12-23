@@ -461,8 +461,10 @@ struct ProgressiveReconnectTests {
         #expect(StreamPlaybackContext(songID: "song", duration: nil).startupTimeout == 15)
     }
 
+    /// `timeout` runs on the real clock, also while the CPU guard holds the test process, so it is long unless a
+    /// test is about running out of it.
     private func open(
-        _ url: URL, expectedDuration: TimeInterval? = nil, timeout: TimeInterval = 1,
+        _ url: URL, expectedDuration: TimeInterval? = nil, timeout: TimeInterval = 60,
         delays: [TimeInterval] = [0.01, 0.02, 0.04], stallTimeout: TimeInterval = 0.08,
         clock: StreamClock = ReconnectTestClock.frozen
     ) throws -> ProgressiveDecoder {
