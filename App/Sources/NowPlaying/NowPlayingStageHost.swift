@@ -326,11 +326,15 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
         coverControls.view.alpha = controls
         place(nameBesideSurface, placement.nameBeside)
 
-        let radius = placement.coverRadius / max(0.01, coverScale)
-        guard look.coverRadius != radius || look.scrim != controls else { return }
+        // Either one draws the whole cover again. Under a finger the corner only scales with the cover, and the shade
+        // behind the controls follows in a few steps; letting go sets both.
+        let isHeld = drag != nil && cornerSpring == nil
+        let radius = isHeld ? look.coverRadius : placement.coverRadius / max(0.01, coverScale)
+        let scrim = isHeld ? (controls * 5).rounded() / 5 : controls
+        guard look.coverRadius != radius || look.scrim != scrim else { return }
         withAnimation(cornerSpring.map { .spring(duration: $0, bounce: 0) }) {
             look.coverRadius = radius
-            look.scrim = controls
+            look.scrim = scrim
         }
     }
 
