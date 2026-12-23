@@ -197,7 +197,7 @@ private struct PlaybackSettingsContent: View {
                                         SettingsRowText(text: String(localized: "Don't crossfade inside albums"))
                                         Text("Keeps live and continuous albums seamless")
                                             .font(.footnote)
-                                            .foregroundStyle(.secondary)
+                                            .foregroundStyle(.secondaryText)
                                             .fixedSize(horizontal: false, vertical: true)
                                     }
                                 }
@@ -274,7 +274,7 @@ private struct PlaybackSettingsContent: View {
                 SettingsRowText(text: String(localized: "Length"))
                 if !dynamicTypeSize.isAccessibilitySize { Spacer(minLength: 8) }
                 SettingsRowText(text: SettingsFormatting.crossfade(crossfadeSeconds))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.secondaryText)
                     .monospacedDigit()
                     .lineLimit(1)
             }
@@ -292,7 +292,7 @@ private struct PlaybackSettingsContent: View {
                     Text("12 s")
                 }
                 .font(.caption)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.secondaryText)
                 .accessibilityHidden(true)
             }
         }
@@ -432,7 +432,7 @@ private struct QueueSnapTuning: View {
                     Spacer(minLength: 8)
                     Text(reach == 1 ? "1 song" : "\(reach.formatted(.number.precision(.fractionLength(0...2)))) songs")
                         .monospacedDigit()
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.secondaryText)
                 }
                 Slider(value: $reach, in: 0.5...3, step: 0.25)
                     .accessibilityLabel("Queue snap reach")
@@ -485,7 +485,7 @@ private struct BeatTimingTuning: View {
                         Spacer(minLength: 8)
                         Text("\(Int(lead)) ms")
                             .monospacedDigit()
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(.secondaryText)
                     }
                     Slider(value: $lead, in: 0...160, step: 10)
                         .accessibilityLabel("Lead")
@@ -550,7 +550,7 @@ private struct LyricsTimingTuning: View {
                 Spacer(minLength: 8)
                 Text(label)
                     .monospacedDigit()
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.secondaryText)
             }
             Slider(value: value, in: range, step: step)
                 .accessibilityLabel(title)

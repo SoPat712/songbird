@@ -1,3 +1,4 @@
+import DesignSystem
 import Player
 import ServerKit
 import SongbirdModels
@@ -14,7 +15,7 @@ struct SongRowMoreLabel: View {
             // Its 44-point frame stays put, so past the largest standard size the glyph stops growing: at accessibility
             // sizes it filled the frame and ran into the source mark beside it.
             .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-            .foregroundStyle(.secondary)
+            .foregroundStyle(.secondaryText)
             .frame(width: 44, height: 44)
             .contentShape(.rect)
     }

@@ -124,7 +124,7 @@ private struct ScrobblingContent: View {
                             : String(localized: "Connected as \(username)")
                     )
                     .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.secondaryText)
                     .fixedSize(horizontal: false, vertical: true)
                     .transition(.opacity)
                 }
@@ -197,7 +197,7 @@ private struct ListenBrainzConnectionView: View {
                     if let errorMessage {
                         Text(errorMessage)
                             .font(.footnote)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(.secondaryText)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     Button {

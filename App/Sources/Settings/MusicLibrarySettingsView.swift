@@ -90,7 +90,7 @@ private struct MusicLibrarySettingsContent: View {
                         }
                         Text(MusicLibraryChoices.footnote(selection, serverKeeps: serverKeepsChoice))
                             .font(.footnote)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(.secondaryText)
                             .fixedSize(horizontal: false, vertical: true)
                             .padding(.horizontal, 16)
                     }
@@ -181,7 +181,7 @@ struct MusicLibraryChoiceSheet: View {
                     .accessibilityAddTraits(.isHeader)
                 Text("You can see more than one music library on this server. You can change this later in Settings.")
                     .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.secondaryText)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.top, 6)
                 VStack(spacing: 10) {

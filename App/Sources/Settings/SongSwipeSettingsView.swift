@@ -51,7 +51,7 @@ struct SongSwipeSettingsView: View {
         return SettingsSection(title: Self.sideTitle(side), footer: Self.footer(side, isFull: !canAdd)) {
             if actions.isEmpty {
                 SettingsRowText(text: String(localized: "No actions"))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.secondaryText)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, 14)
                     .frame(minHeight: 46)
@@ -224,7 +224,7 @@ private struct SongSwipeActionRow: View {
                         if let note {
                             Text(note)
                                 .font(.footnote)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(.secondaryText)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
                     }
@@ -300,14 +300,14 @@ private struct SongSwipeSampleRow: View {
                     .font(.system(size: titleSize, weight: .medium))
                 Text("Artist · 3:21")
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.secondaryText)
             }
             .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity, alignment: .leading)
             Image(systemName: "ellipsis")
                 .font(.body.weight(.semibold))
                 .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.secondaryText)
                 .frame(width: 44, height: 44)
                 .accessibilityHidden(true)
         }

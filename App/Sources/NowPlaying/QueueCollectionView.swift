@@ -822,7 +822,8 @@ struct QueueCollectionView: UIViewRepresentable {
         /// row. VoiceOver moves rows through their own actions.
         private func reorderHandle() -> UICellAccessory {
             let handle = UIImageView(image: UIImage(systemName: "line.3.horizontal"))
-            handle.tintColor = UIColor(parent.color).withAlphaComponent(0.45)
+            let needsContrast = collectionView?.traitCollection.accessibilityContrast == .high
+            handle.tintColor = UIColor(parent.color).withAlphaComponent(needsContrast ? 0.8 : 0.45)
             handle.isAccessibilityElement = false
             return .customView(
                 configuration: .init(

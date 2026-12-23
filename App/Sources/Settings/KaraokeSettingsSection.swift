@@ -175,7 +175,7 @@ private struct KaraokeModelSettingsContent: View {
                     SettingsRowText(text: String(localized: "Load ahead of time"))
                     Text("Karaoke starts at once, but uses more battery each time you open Songbird")
                         .font(.footnote)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.secondaryText)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
@@ -198,7 +198,7 @@ private struct KaraokeModelSettingsContent: View {
                     SettingsRowText(text: String(localized: "Karaoke model"))
                     Text(detail)
                         .font(.footnote)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.secondaryText)
                         .fixedSize(horizontal: false, vertical: true)
                     if case .downloading(let progress) = state {
                         ProgressView(value: progress.fraction)

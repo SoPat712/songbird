@@ -56,7 +56,7 @@ struct LowDataSettingsRows: View {
                     SettingsRowText(text: String(localized: "Low data mode"))
                     Text(note)
                         .font(.footnote)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.secondaryText)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }

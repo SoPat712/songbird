@@ -278,14 +278,14 @@ private struct DownloadsQueueCard: View {
                         SettingsRowText(text: progress.title)
                         Text(progress.detail)
                             .font(.footnote)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(.secondaryText)
                             .fixedSize(horizontal: false, vertical: true)
                             .contentTransition(.numericText(countsDown: true))
                     }
                     Spacer(minLength: 0)
                     Image(systemName: progress.symbol)
                         .font(.title3)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.secondaryText)
                         .accessibilityHidden(true)
                 }
                 .padding(.horizontal, 14)
@@ -386,7 +386,7 @@ private struct DownloadsSettingsContent: View {
             if otherAccountsBytes > 0 {
                 Text("\(DownloadsSettingsFormatting.bytes(otherAccountsBytes)) belong to your other accounts.")
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.secondaryText)
                     .fixedSize(horizontal: false, vertical: true)
                     .listRowInsets(EdgeInsets(top: 0, leading: 32, bottom: 18, trailing: 32))
                     .listRowSeparator(.hidden)
@@ -416,7 +416,7 @@ private struct DownloadsSettingsContent: View {
             if collections.isEmpty {
                 Text("No downloads yet")
                     .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.secondaryText)
                     .frame(maxWidth: .infinity, minHeight: 58, alignment: .leading)
                     .padding(.horizontal, 14)
                     .settingsSurface()
@@ -539,7 +539,7 @@ private struct DownloadsSettingsContent: View {
                         SettingsRowText(text: String(localized: "Download favorites"))
                         Text("Every song you favorite lands on this \(ThisDevice.name)")
                             .font(.footnote)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(.secondaryText)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }
@@ -567,7 +567,7 @@ private struct DownloadsSettingsContent: View {
                             SettingsRowText(text: String(localized: "Download Whole Library"))
                             Text(libraryNote)
                                 .font(.footnote)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(.secondaryText)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
                         Spacer(minLength: 0)
@@ -645,14 +645,14 @@ private struct DownloadsCollectionRow: View {
                         .fixedSize(horizontal: false, vertical: true)
                     Text(subtitle)
                         .font(.footnote)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.secondaryText)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
 
                 Text(DownloadsSettingsFormatting.bytes(collection.bytes))
                     .font(.system(size: sizeFont))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.secondaryText)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }

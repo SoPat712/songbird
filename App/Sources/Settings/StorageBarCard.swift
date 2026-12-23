@@ -34,7 +34,7 @@ struct StorageBarCard: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                 Text("\(DownloadsSettingsFormatting.bytes(freeBytes)) free")
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.secondaryText)
                     .fixedSize(horizontal: false, vertical: true)
             }
 
@@ -99,7 +99,7 @@ struct StorageBarCard: View {
             }
             Text(title).font(.caption)
         }
-        .foregroundStyle(.secondary)
+        .foregroundStyle(.secondaryText)
     }
 
     private func segmentFill(_ color: Color, index: Int) -> some View {

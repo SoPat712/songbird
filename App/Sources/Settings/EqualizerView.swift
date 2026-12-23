@@ -95,7 +95,7 @@ private struct EqualizerContent: View {
                     preamp
                     Text(SettingsFormatting.presetDescription(equalizer.preset))
                         .font(.footnote)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.secondaryText)
                         .fixedSize(horizontal: false, vertical: true)
                         .padding(.horizontal, 4)
                 }
@@ -166,7 +166,7 @@ private struct EqualizerContent: View {
                             .frame(minWidth: 44, minHeight: 300, maxHeight: 300)
                             Text(SettingsFormatting.frequency(EqualizerSettings.frequencies[index]))
                                 .font(.system(size: frequencyFontSize))
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(.secondaryText)
                                 .fixedSize()
                                 .accessibilityHidden(true)
                         }
@@ -204,7 +204,7 @@ private struct EqualizerContent: View {
                             .frame(width: bandWidth, height: 300)
                             Text(SettingsFormatting.frequency(EqualizerSettings.frequencies[index]))
                                 .font(.system(size: frequencyFontSize))
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(.secondaryText)
                                 .fixedSize()
                                 .accessibilityHidden(true)
                         }
@@ -230,7 +230,7 @@ private struct EqualizerContent: View {
             Text("−12")
         }
         .font(.system(size: scaleFontSize))
-        .foregroundStyle(.secondary)
+        .foregroundStyle(.secondaryText)
         .padding(.vertical, 4)
         .frame(width: width, height: 300, alignment: .leading)
         .accessibilityHidden(true)
@@ -246,7 +246,7 @@ private struct EqualizerContent: View {
                 SettingsRowText(text: String(localized: "Preamp", comment: "Equalizer preamplifier gain."))
                 if !dynamicTypeSize.isAccessibilitySize { Spacer(minLength: 8) }
                 SettingsRowText(text: SettingsFormatting.decibels(equalizer.preamp))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.secondaryText)
                     .monospacedDigit()
                     .lineLimit(1)
             }

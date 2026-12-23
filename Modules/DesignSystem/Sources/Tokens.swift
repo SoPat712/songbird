@@ -68,6 +68,19 @@ extension Color {
     public func dimmed(_ opacity: Double) -> DimmedColor { DimmedColor(color: self, opacity: opacity) }
 }
 
+/// `.secondary` for text inside a view with a color of its own. There it is that color made see-through, which stays as
+/// faint with Increase Contrast; over the system's own text color it doesn't.
+public struct SecondaryText: ShapeStyle {
+    public func resolve(in environment: EnvironmentValues) -> AnyShapeStyle {
+        environment.colorSchemeContrast == .increased
+            ? AnyShapeStyle(.primary.opacity(DimmedColor.increased(0.6))) : AnyShapeStyle(.secondary)
+    }
+}
+
+extension ShapeStyle where Self == SecondaryText {
+    public static var secondaryText: SecondaryText { SecondaryText() }
+}
+
 /// How long a change that plays once takes. These five are the timings the app used most
 /// before they had names; what moves on its own (lyrics, the scrubber, the background) runs on Core Animation and
 /// is not timed here. Every use still gives way to Reduce Motion at its own site.
