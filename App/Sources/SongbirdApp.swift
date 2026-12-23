@@ -19,6 +19,7 @@ struct SongbirdApp: App {
 
     init() {
         OfflineGate.install()
+        WebCache.keepOffDisk()
         // Starts watching for iOS's Low Data Mode, so the mode is known before the first song or cover is asked for.
         _ = LowDataModel.shared
         #if DEBUG
