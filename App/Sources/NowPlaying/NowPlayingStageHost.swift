@@ -280,8 +280,9 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
 
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
+        Self.debugCurrent = self
         guard debugTask == nil, ProcessInfo.processInfo.arguments.contains("-SongbirdDebugStageDrags") else { return }
-        debugTask = Task { [weak self] in await self?.debugPlay() }
+        debugTask = Task { [weak self] in await self?.debugPlayAll() }
     }
     #endif
 
@@ -991,44 +992,66 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
     }
 
     #if DEBUG
-    /// `-SongbirdDebugStageDrags`: pulls, turns and lets go as a finger would, to film the motion on a simulator.
-    func debugPlay() async {
+    static weak var debugCurrent: NowPlayingStageController?
+
+    /// Drags played as a finger would make them. The ones that are caught begin before the last one has come to rest.
+    enum DebugDrag: String, CaseIterable {
+        case turn = "cover turned over"
+        case turnCaught = "cover caught while it turns"
+        case turnBack = "cover let go short of a turn"
+        case pullUp = "pulled up to full lyrics"
+        case pullDownCaught = "pulled down and caught"
+        case pullDown = "pulled down to the cover"
+        case pullLeft = "pulled left to full lyrics"
+        case pullRight = "pulled right to the cover"
+        case lineIn = "line dragged in"
+        case lineOut = "line dragged out"
+        case lineAway = "line dragged until the cover is gone"
+        case lineBack = "line brings the cover back"
+    }
+
+    func debugPlay(_ step: DebugDrag) async throws {
         func drag(
-            _ zone: Zone, to end: CGFloat, frames: Int = 34, velocity: CGFloat = 0, rests: Bool = true,
-            midway: () -> Void = {}
+            _ zone: Zone, to end: CGFloat, frames: Int = 34, velocity: CGFloat = 0, rests: Bool = true
         ) async throws {
             beginDrag(zone)
             for frame in 1...frames {
-                if frame == frames / 2 { midway() }
                 moveDrag(end * (1 - pow(1 - CGFloat(frame) / CGFloat(frames), 2)))
                 try await Task.sleep(for: .milliseconds(16))
             }
             endDrag(end, velocity: velocity)
             try await Task.sleep(for: .milliseconds(rests ? 1100 : 160))
         }
-        do {
-            while !Task.isCancelled {
-                try await Task.sleep(for: .milliseconds(1500))
-                guard let state else { continue }
-                try await drag(.turn, to: 150)
-                // Caught on its way back.
-                try await drag(.turn, to: 150, rests: false)
-                try await drag(.turn, to: -40)
-                try await drag(.pull(isUpright: true), to: -60)
-                try await drag(.pull(isUpright: true), to: -190, velocity: -600)
-                try await drag(.pull(isUpright: true), to: 190, rests: false)
-                try await drag(.pull(isUpright: false), to: -170)
-                try await drag(.pull(isUpright: false), to: 170)
-                if state.geometry.isSideways {
-                    try await drag(.divide, to: -120)
-                    try await drag(.divide, to: -200)
-                    try await drag(.divide, to: 330)
-                }
-                // The page changes while the cover is held, as when Up next is opened by voice.
-                try await drag(.turn, to: 40, midway: { self.actions.onSize(.full) })
-                actions.onSize(.half)
+        switch step {
+        case .turn: try await drag(.turn, to: 150)
+        case .turnCaught:
+            try await drag(.turn, to: 150, rests: false)
+            try await drag(.turn, to: 150)
+        case .turnBack: try await drag(.turn, to: -40)
+        case .pullUp: try await drag(.pull(isUpright: true), to: -190, velocity: -600)
+        case .pullDownCaught:
+            try await drag(.pull(isUpright: true), to: 190, rests: false)
+            try await drag(.pull(isUpright: true), to: -190)
+        case .pullDown: try await drag(.pull(isUpright: true), to: 190, velocity: 600)
+        case .pullLeft: try await drag(.pull(isUpright: false), to: -170)
+        case .pullRight: try await drag(.pull(isUpright: false), to: 170)
+        case .lineIn: try await drag(.divide, to: -120)
+        case .lineOut: try await drag(.divide, to: 120)
+        case .lineAway: try await drag(.divide, to: -330)
+        case .lineBack: try await drag(.divide, to: 330)
+        }
+    }
+
+    /// `-SongbirdDebugStageDrags`: all of them, again and again, to film the motion on a simulator.
+    private func debugPlayAll() async {
+        while !Task.isCancelled {
+            guard (try? await Task.sleep(for: .milliseconds(1500))) != nil else { return }
+            for step in DebugDrag.allCases {
+                let isLine = [.lineIn, .lineOut, .lineAway, .lineBack].contains(step)
+                guard let state, !isLine || state.geometry.isSideways else { continue }
+                guard (try? await debugPlay(step)) != nil else { return }
             }
-        } catch {}
+        }
     }
     #endif
 }

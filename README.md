@@ -46,8 +46,8 @@ analytics and no tracking.
 
 **Now Playing**
 - A background made from the cover's colors that moves with the music
-- Pull the lyrics to fill the screen or tuck them away, and turn the cover over for liner notes. It all works sideways
-  too
+- Pull the lyrics to fill the screen or tuck them away, and turn the cover over for liner notes
+- On its side, drag a line to size the cover, pinch the lyrics, and arrange the page the way you like it
 - An Apple-style queue (Playing Next, Continue Playing, Autoplay), and swipe gestures you can change
 
 **Library and offline**

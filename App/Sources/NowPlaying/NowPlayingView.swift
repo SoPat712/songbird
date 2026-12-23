@@ -435,8 +435,7 @@ struct NowPlayingView: View {
                         isPlaying: player.isPlaying,
                         // One value on the phone, where changing it drew the field twice for the length of its fade.
                         dimming: usesStage ? 0.09 : showsQueue ? 0.10 : 0.08,
-                        legibilityRegion: legibilityRegion(
-                            width: geometry.size.width, isSideways: stageLiesSideways),
+                        legibilityRegion: legibilityRegion(width: geometry.size.width),
                         crossfadePalette: crossfadePalette,
                         crossfade: ambientCrossfade,
                         levels: colorsMoveWithMusic ? NowPlayingBeatLevels.following(player) : nil,
@@ -639,15 +638,13 @@ struct NowPlayingView: View {
         }
     }
 
-    private func legibilityRegion(width: CGFloat, isSideways: Bool) -> CGRect {
+    private func legibilityRegion(width: CGFloat) -> CGRect {
         if usesTabletLayout, width >= 700, !dynamicTypeSize.isAccessibilitySize {
             return CGRect(x: 0.47, y: 0.12, width: 0.53, height: 0.88)
         }
-        if usesStage, stageSize != .full {
-            return isSideways
-                ? CGRect(x: sideways.layout.coverIsLeading ? 0.47 : 0, y: 0, width: 0.53, height: 1)
-                : CGRect(x: 0, y: 0.52, width: 1, height: 0.48)
-        }
+        // One area for the phone's page at every size and turned either way: a new one is faded to for over a second,
+        // with the whole background drawn twice, just while the pieces move.
+        if usesStage { return CGRect(x: 0, y: 0.14, width: 1, height: 0.86) }
         let textFillsThePage = showsLyrics || showsQueue || dynamicTypeSize.isAccessibilitySize
         return CGRect(x: 0, y: textFillsThePage ? 0.14 : 0.52, width: 1, height: textFillsThePage ? 0.86 : 0.48)
     }
@@ -706,6 +703,10 @@ struct NowPlayingView: View {
                 onDone: { arrange(false) })
         )
         .onChange(of: stageLiesSideways) { isArranging = false }
+        .onChange(of: showsQueue) {
+            // A song without lyrics can bring Up next in before it was built.
+            if showsQueue, !queuePane.isMounted { queuePane = .visible }
+        }
         .onChange(of: isPadDevice && size.width > size.height, initial: true) { padStageIsWide = $1 }
         .ignoresSafeArea(.container, edges: .bottom)
         .sheet(isPresented: $showsPlayOn) { PlayOnSheet(track: player.currentTrack, palette: palette) }
@@ -822,8 +823,8 @@ struct NowPlayingView: View {
             },
             onNext: player.next,
             // Either button, once lit, makes what it shows larger and smaller.
-            onLyrics: { showsLyrics ? toggleStageSize() : selectMode(.lyrics) },
-            onQueue: { showsQueue ? toggleStageSize() : selectMode(.queue) },
+            onLyrics: { pressStageButton(.lyrics) },
+            onQueue: { pressStageButton(.queue) },
             onWrongLyrics: canChooseLyrics ? presentWrongLyrics : nil,
             onAdjustTiming: canAdjustTiming ? showTimingPill : nil,
             onHeightChange: { if stageControlsHeight != $0 { stageControlsHeight = $0 } }
@@ -978,6 +979,10 @@ struct NowPlayingView: View {
     private func resizeStage(_ size: NowPlayingStageSize) {
         if stageLiesSideways { sideways.hidesCover = size == .full } else { paneIsFull = size == .full }
         if size == .full { showsNotes = false }
+    }
+
+    private func pressStageButton(_ pane: NowPlayingMode) {
+        if presentedPane == pane { toggleStageSize() } else { selectMode(pane) }
     }
 
     private func toggleStageSize() { resizeStage(stageSize == .full ? .half : .full) }
@@ -2057,6 +2062,10 @@ struct NowPlayingView: View {
             } catch {}
             return
         }
+        if ProcessInfo.processInfo.arguments.contains("-SongbirdDebugPlayerAudit") {
+            try? await runPlayerAudit()
+            return
+        }
         // With `-SongbirdDebugQueueSpam` too, the tour is the Up next button pressed again and again, as a thumb does
         // it, which lagged and took about two seconds to settle.
         // First each opening and each closing timed on its own, then rounds of faster presses, each followed by the
@@ -2239,6 +2248,83 @@ struct NowPlayingView: View {
         } catch {
             return
         }
+    }
+
+    /// With `-SongbirdDebugPlayerAudit`: everything a hand does to the page, each kind timed on its own. Upright,
+    /// then on its side, with the turns in between.
+    private func runPlayerAudit() async throws {
+        func pause(_ milliseconds: Int) async throws { try await Task.sleep(for: .milliseconds(milliseconds)) }
+        func turn(_ orientations: UIInterfaceOrientationMask, _ name: String) async throws {
+            DebugHitchProbe.mark(name)
+            for case let scene as UIWindowScene in UIApplication.shared.connectedScenes {
+                scene.requestGeometryUpdate(.iOS(interfaceOrientations: orientations))
+            }
+            try await pause(2200)
+        }
+        func taps(_ way: String) async throws {
+            for pane in [NowPlayingMode.queue, .lyrics] {
+                for count in 1...3 {
+                    DebugHitchProbe.mark("\(way): \(count) quick on \(pane)")
+                    for _ in 1...count {
+                        pressStageButton(pane)
+                        try await pause(140)
+                    }
+                    try await pause(1300)
+                }
+            }
+            // Each before the last one's motion is over.
+            DebugHitchProbe.mark("\(way): from one to the other, mid-way")
+            for step in 0..<12 {
+                pressStageButton(step.isMultiple(of: 2) ? .queue : .lyrics)
+                try await pause(180)
+            }
+            try await pause(1300)
+        }
+        func drags(_ way: String, _ steps: [NowPlayingStageController.DebugDrag]) async throws {
+            for step in steps {
+                DebugHitchProbe.mark("\(way): \(step.rawValue)")
+                try await NowPlayingStageController.debugCurrent?.debugPlay(step)
+            }
+        }
+        try await pause(2500)
+        selectMode(.lyrics)
+        resizeStage(.half)
+        try await pause(2500)
+        try await taps("upright")
+        resizeStage(.half)
+        try await pause(1200)
+        try await drags(
+            "upright", [.turn, .turnCaught, .turnBack, .pullUp, .pullDownCaught, .pullDown, .pullLeft, .pullRight])
+        for round in 1...2 {
+            try await turn(.landscapeRight, "turn to its side #\(round)")
+            try await turn(.portrait, "turn upright #\(round)")
+        }
+        try await turn(.landscapeRight, "turn to its side #3")
+        try await taps("sideways")
+        resizeStage(.half)
+        try await pause(1200)
+        try await drags("sideways", [.turn, .turnBack, .lineIn, .lineOut, .lineAway, .lineBack, .pullUp, .pullDown])
+        DebugHitchProbe.mark("arrange opens")
+        let kept = sideways
+        arrange(true)
+        try await pause(1500)
+        for ready in NowPlayingReadyLayout.allCases + [.balanced] {
+            DebugHitchProbe.mark("arrange: \(ready)")
+            sideways.use(ready)
+            try await pause(1400)
+        }
+        DebugHitchProbe.mark("arrange: larger lyrics")
+        sideways.resizeLyrics(by: 0.2)
+        try await pause(1400)
+        DebugHitchProbe.mark("arrange closes")
+        sideways = kept
+        arrange(false)
+        try await pause(1500)
+        try await turn(.portrait, "turn upright #3")
+        for scene in UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }) {
+            scene.requestGeometryUpdate(.iOS(interfaceOrientations: .allButUpsideDown))
+        }
+        DebugHitchProbe.mark("player audit done")
     }
 
     private func applyDebugRouteMode() {

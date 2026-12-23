@@ -241,6 +241,46 @@ struct NowPlayingStageGeometryTests {
         #expect(NowPlayingStageDrag.restAngle(isTurned: false, from: 110, heading: -1) == 0)
     }
 
+    @Test func aReadyLayoutKeepsTheCoversSide() {
+        var settings = NowPlayingSidewaysSettings()
+        #expect(settings.uses(.balanced))
+        settings.layout.coverIsLeading = false
+        #expect(settings.uses(.balanced))
+        settings.use(.bigLyrics)
+        #expect(settings.hidesCover)
+        #expect(!settings.layout.coverIsLeading)
+        #expect(settings.uses(.bigLyrics))
+        #expect(!settings.uses(.balanced))
+        settings.use(.sidePanel)
+        #expect(!settings.hidesCover)
+        // Once anything is moved the page is the listener's own.
+        settings.layout.coverShare = 0.7
+        #expect(NowPlayingReadyLayout.allCases.allSatisfy { !settings.uses($0) })
+    }
+
+    @Test func aButtonAskedForInALayoutWithoutAnyComesAlone() {
+        var settings = NowPlayingSidewaysSettings()
+        settings.toggle(.karaoke)
+        #expect(NowPlayingSmallButton.allCases.filter(settings.hides) == [.karaoke])
+        settings.toggle(.karaoke)
+        #expect(!settings.hides(.karaoke))
+        settings.use(.cleanCover)
+        #expect(NowPlayingSmallButton.allCases.allSatisfy(settings.hides))
+        settings.toggle(.translate)
+        #expect(NowPlayingSmallButton.allCases.filter { !settings.hides($0) } == [.translate])
+        // Going back to a layout that has them brings them all.
+        settings.use(.balanced)
+        #expect(!NowPlayingSmallButton.allCases.contains(where: settings.hides))
+    }
+
+    @Test func theLyricsSizeStopsAtItsEnds() {
+        var settings = NowPlayingSidewaysSettings()
+        for _ in 0..<20 { settings.resizeLyrics(by: 0.1) }
+        #expect(settings.layout.lyricsSize == 1.6)
+        for _ in 0..<20 { settings.resizeLyrics(by: -0.1) }
+        #expect(settings.layout.lyricsSize == 0.6)
+    }
+
     @Test func anArrangementSurvivesBeingSaved() throws {
         var settings = NowPlayingSidewaysSettings()
         settings.layout = .sidePanel
