@@ -412,7 +412,8 @@ actor PendingReportQueue {
     }
 
     func enqueue(_ report: PendingReportRecord, musicConnection connection: MusicAccountConnection) async throws {
-        connections[report.accountId] = connection
+        // A song that was playing when the server's address changed still reports with the one it began with.
+        if connections[report.accountId] == nil { connections[report.accountId] = connection }
         try await enqueue(report)
     }
 
