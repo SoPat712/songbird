@@ -72,9 +72,19 @@ func searchIsSureMatch(_ hit: SearchHit, for query: String) -> Bool {
         case .playlist(let playlist): [playlist.name]
         }
     let named = names.flatMap(searchWords)
-    // A name written with signs, "AC/DC" typed as "acdc", matches as one run of letters.
-    let run = named.joined()
-    return words.allSatisfy { word in named.contains { $0.hasPrefix(word) } || (word.count >= 3 && run.contains(word)) }
+    // A name written with signs, "AC/DC" typed as "acdc", matches as one run of letters. The run starts where a word
+    // does: "halo" is in the middle of "Alphalove" and says nothing about it.
+    let runs = named.indices.map { named[$0...].joined() }
+    return words.allSatisfy { word in
+        if named.contains(where: { $0.hasPrefix(word) }) { return true }
+        guard word.count >= 3 else { return false }
+        return searchHasNoWordSpaces(word) ? named.joined().contains(word) : runs.contains { $0.hasPrefix(word) }
+    }
+}
+
+/// Whether text is in a script that writes its words without spaces between them, such as Japanese, Chinese or Thai.
+private func searchHasNoWordSpaces(_ text: String) -> Bool {
+    text.unicodeScalars.contains { $0.value >= 0x2E80 || (0x0E00...0x0EFF).contains($0.value) }
 }
 
 /// What stands at the top of the All tab.

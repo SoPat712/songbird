@@ -124,6 +124,20 @@ struct SearchSectionsTests {
         // A word that is in none of its names: not a sure match.
         #expect(!searchIsSureMatch(song, for: "walk away"))
         #expect(!searchIsSureMatch(artist, for: "charli brat"))
+        // Letters in the middle of a word are no match, and neither are the end of one and the start of the next.
+        let remix = SearchHit.song(
+            LibraryTrack(track: PlayableTrack(id: "remix", title: "1999 (Alphalove remix)", artist: "Artist")))
+        #expect(!searchIsSureMatch(remix, for: "halo"))
+        #expect(!searchIsSureMatch(remix, for: "lover"))
+        #expect(searchIsSureMatch(remix, for: "alphaloveremix"))
+        // Japanese has no spaces between words, so any part of a title counts.
+        let japanese = SearchHit.song(
+            LibraryTrack(track: PlayableTrack(id: "night", title: "夜に駆ける", artist: "YOASOBI")))
+        #expect(searchIsSureMatch(japanese, for: "駆ける"))
+        // A name without a letter in it.
+        let signs = SearchHit.artist(ArtistSummary(id: "signs", name: "!!!"))
+        #expect(!searchIsSureMatch(signs, for: "駆ける"))
+        #expect(!searchIsSureMatch(signs, for: "halo"))
         // A line of lyrics brings up whatever shares a word with it.
         let housewife = SearchHit.song(
             LibraryTrack(track: PlayableTrack(id: "housewife", title: "Housewife", artist: "Artist")))
