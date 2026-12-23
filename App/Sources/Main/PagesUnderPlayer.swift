@@ -15,7 +15,8 @@ final class PagesUnderPlayer {
     private(set) var areHidden = false
 
     func hide() {
-        guard !areHidden else { return }
+        // `-SongbirdDebugSkip pageHold` lets the pages follow every turn, for comparing.
+        guard !areHidden, !NowPlayingDebugSkip.skips("pageHold") else { return }
         areHidden = true
         #if DEBUG
         DebugHitchProbe.note("pages hidden")
