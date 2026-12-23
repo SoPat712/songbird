@@ -277,7 +277,8 @@ struct LyricsStage: View {
                 contentKey: LyricsLayerContentKey(
                     // The translations' fade is the layers' own (`LyricsTranslationWave`), so it changes no content.
                     scene: scene.id, translationRevision: translationRevision, translationsAreShown: true,
-                    columnWidth: columnWidth, color: artworkPalette?.primaryText, contrast: colorSchemeContrast,
+                    columnWidth: columnWidth, color: wordsColor, otherColor: artworkPalette?.primaryText ?? .white,
+                    contrast: colorSchemeContrast,
                     clock: .init(fixed: source.fixed, skim: source.skim), stageIsVisible: !followingIsPaused,
                     isTabletLayout: isTabletLayout, lyricScale: lyricScale, dynamicTypeSize: dynamicTypeSize,
                     loadingReveal: loadingReveal, writtenBy: writtenBy
@@ -320,6 +321,11 @@ struct LyricsStage: View {
         )
     }
 
+    private var wordsColor: Color {
+        LyricsStyle.current == .soft && colorSchemeContrast != .increased
+            ? .white : artworkPalette?.primaryText ?? .white
+    }
+
     private func rowSymbol(
         _ entry: LyricsStageEntry, scene: LyricsStageScene, columnWidth: CGFloat,
         parts: LyricsLineContent.Parts
@@ -337,8 +343,7 @@ struct LyricsStage: View {
                 ? nil : entry.row.flatMap { scene.presentation.translations[$0.index] },
             translationIsShown: LyricsStageDebug.usesLayers || translationsAreShown,
             columnWidth: columnWidth, rowState: entry.state,
-            color: entry.row != nil && LyricsStyle.current == .soft && colorSchemeContrast != .increased
-                ? .white : (artworkPalette?.primaryText ?? .white),
+            color: entry.row != nil ? wordsColor : artworkPalette?.primaryText ?? .white,
             clockSource: source,
             clockKey: .init(fixed: source.fixed, skim: source.skim),
             stageIsVisible: !followingIsPaused,

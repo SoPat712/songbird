@@ -17,8 +17,12 @@ struct LyricsLayerContentKey: Equatable {
     let scene: UUID
     let translationRevision: Int
     let translationsAreShown: Bool
-    let columnWidth: CGFloat
-    let color: Color?
+    var columnWidth: CGFloat
+    /// The words' color. White in the usual style, whatever the cover.
+    let color: Color
+    /// What the rows without words, such as the credits, are drawn in: it comes with the cover's colors, after the
+    /// song's first rows.
+    let otherColor: Color
     let contrast: ColorSchemeContrast
     let clock: LyricsStageSymbolClock
     let stageIsVisible: Bool
@@ -31,23 +35,32 @@ struct LyricsLayerContentKey: Equatable {
     /// Whether `other` draws rows differently. Showing or hiding the stage (Up next, the cover) only pauses the rows'
     /// clocks, so their blurred copies stay valid; remaking them all cost ~200 ms per switch on the phone.
     func changesLook(
-        from other: Self?, includesLoadingReveal: Bool = true, includesTranslations: Bool = true
+        from other: Self?, includesLoadingReveal: Bool = true, includesTranslations: Bool = true,
+        hasWords: Bool = true
     ) -> Bool {
         guard let other else { return true }
         let translationsChanged =
             translationRevision != other.translationRevision
             || translationsAreShown != other.translationsAreShown
         return scene != other.scene || (includesTranslations && translationsChanged) || columnWidth != other.columnWidth
-            || color != other.color || contrast != other.contrast || isTabletLayout != other.isTabletLayout
+            || (hasWords ? color != other.color : otherColor != other.otherColor) || contrast != other.contrast
+            || isTabletLayout != other.isTabletLayout
             || lyricScale != other.lyricScale || dynamicTypeSize != other.dynamicTypeSize
             || (includesLoadingReveal && loadingReveal != other.loadingReveal) || writtenBy != other.writtenBy
     }
 
+    /// Whether only the lines' width differs, as after a turn of the phone.
+    func onlyWidthChanges(from other: Self?) -> Bool {
+        guard var other, columnWidth != other.columnWidth else { return false }
+        other.columnWidth = columnWidth
+        return other == self
+    }
+
     /// Whether only the stage's visibility differs, which rows don't draw: replacing every row's content on each
     /// switch to Up next re-laid out and redrew all their text (~240 ms per switch on the phone).
-    func onlyVisibilityChanges(from other: Self?, includesLoadingReveal: Bool = true) -> Bool {
+    func onlyVisibilityChanges(from other: Self?, includesLoadingReveal: Bool = true, hasWords: Bool = true) -> Bool {
         guard let other, stageIsVisible != other.stageIsVisible,
-            !changesLook(from: other, includesLoadingReveal: includesLoadingReveal)
+            !changesLook(from: other, includesLoadingReveal: includesLoadingReveal, hasWords: hasWords)
         else { return false }
         return clock == other.clock
     }
@@ -119,6 +132,10 @@ final class LyricsLayerSurfaceView: UIView {
     /// Another song's rows, hidden at once and let go a few a frame a moment later (`LyricsFirstRows`).
     private var retiring: [LyricsLayerPartView] = []
     private var retireTask: Task<Void, Never>?
+    /// Rows still laid out for the last width, nearest first: a turn of the phone lays out what is on screen at
+    /// once and these a few a frame.
+    private var late: [Key] = []
+    private var lateTask: Task<Void, Never>?
     private let rowsView = UIView()
     private let fade = CAGradientLayer()
 
@@ -150,6 +167,7 @@ final class LyricsLayerSurfaceView: UIView {
                 }
             }
             parts = [:]
+            late = []
             self.scene = scene
         }
         self.makePart = makePart
@@ -172,25 +190,33 @@ final class LyricsLayerSurfaceView: UIView {
         let contentStarted = CACurrentMediaTime()
         defer { LyricsCostTrace.log("ROWS \(wanted.count) changed=\(contentChanged)", since: contentStarted) }
         #endif
+        let wasLate = Set(late)
+        let widthIsAllThatChanged = contentKey.onlyWidthChanges(from: previousContentKey)
+        late = []
         for key in wanted {
             if let view = parts[key] {
+                let hasWords = scene.entries[key.row].row != nil
                 // Loading reveal is passed only to the first row, so other rows keep their content and copies.
                 // Translations are drawn by their own layers alone; a line's layer keeps its content, its word
                 // sweep and its copies through their coming and going.
                 let lookChanged = contentKey.changesLook(
                     from: previousContentKey, includesLoadingReveal: key.row == 0,
-                    includesTranslations: key.part == .translation
+                    includesTranslations: key.part == .translation, hasWords: hasWords
                 )
                 let rowChanged =
                     lookChanged || contentKey.clock != previousContentKey?.clock
                     || contentKey.stageIsVisible != previousContentKey?.stageIsVisible
                 let onlyVisibility = contentKey.onlyVisibilityChanges(
-                    from: previousContentKey, includesLoadingReveal: key.row == 0
+                    from: previousContentKey, includesLoadingReveal: key.row == 0, hasWords: hasWords
                 )
                 // Hiding the stage leaves rows as drawn; showing it updates only rows last drawn while hidden.
                 let skips = onlyVisibility && (!contentKey.stageIsVisible || view.drawnWhileVisible)
-                if rowChanged, !skips {
-                    view.update(makePart(key.row, key.part), keepsCopies: !lookChanged)
+                if skips || !rowChanged {
+                    if wasLate.contains(key) { late.append(key) }
+                } else if LyricsFirstRows.areSpread, widthIsAllThatChanged, isFar(key.row, in: scene) {
+                    late.append(key)
+                } else {
+                    view.update(makePart(key.row, key.part), keepsCopies: !lookChanged && !wasLate.contains(key))
                     view.drawnWhileVisible = contentKey.stageIsVisible
                 }
             } else {
@@ -213,6 +239,37 @@ final class LyricsLayerSurfaceView: UIView {
         stageIsRunning = isRunning
         setRunning(isRunning && contentKey.stageIsVisible)
         tick()
+        if !late.isEmpty { layOutLateRows(in: scene) }
+    }
+
+    /// More than a screen away: also what a taller screen is about to show is laid out at once.
+    private func isFar(_ row: Int, in scene: LyricsStageScene) -> Bool {
+        let frame = scene.model.frame(at: row)
+        let height = scene.viewport.height
+        return frame.maxY < -height || frame.minY > height * 2
+    }
+
+    private func layOutLateRows(in scene: LyricsStageScene) {
+        let middle = scene.viewport.height / 2
+        let distances = Dictionary(
+            uniqueKeysWithValues: late.map { ($0, abs(scene.model.frame(at: $0.row).midY - middle)) })
+        late.sort { (distances[$0] ?? 0, $0.row) < (distances[$1] ?? 0, $1.row) }
+        guard lateTask == nil else { return }
+        lateTask = Task { @MainActor [weak self] in
+            while (try? await Task.sleep(for: .milliseconds(LyricsRowBatches.pause))) != nil {
+                guard let self, !late.isEmpty, !rowsWereLetGo, let scene = self.scene, let makePart = self.makePart
+                else { break }
+                for key in late.prefix(LyricsRowBatches.size) {
+                    guard let view = parts[key] else { continue }
+                    view.update(makePart(key.row, key.part))
+                    view.drawnWhileVisible = contentKey?.stageIsVisible == true
+                    scene.needsMeasurement[key.row] = true
+                }
+                late.removeFirst(min(LyricsRowBatches.size, late.count))
+                scheduleTick(after: 0)
+            }
+            self?.lateTask = nil
+        }
     }
 
     func stop() {
@@ -277,6 +334,7 @@ final class LyricsLayerSurfaceView: UIView {
         let releaseStarted = CACurrentMediaTime()
         #endif
         parts = [:]
+        late = []
         #if DEBUG
         LyricsCostTrace.log("ROWS released", since: releaseStarted)
         #endif
