@@ -340,6 +340,31 @@ struct CastRemotePlaybackTests {
         #expect(Array(commands.suffix(2)) == [.stop, .deviceVolume(0.8)])
     }
 
+    /// While a song loads, the receiver hasn't said yet that it has a level of its own.
+    @Test func aFadeBegunOnTheSpeakersLevelEndsThere() async throws {
+        let session = RemoteSessionFixture(blockLoad: true)
+        let target = makeTarget(session)
+        defer { target.detach() }
+        let observations = RemoteObservations()
+        target.onUpdate = { observations.states.append($0) }
+        target.load(makeQueue(count: 1))
+        try await waitUntil { await session.snapshot().loadBlocked }
+        try await waitUntil {
+            target.setVolume(0, rampDuration: 0)
+            return await session.snapshot().commands.contains(.deviceVolume(0))
+        }
+        await session.releaseLoad()
+        try await waitUntil { !observations.states.isEmpty }
+        target.setVolume(1, rampDuration: 0)
+        try await waitUntil { await session.snapshot().commands.last == .deviceVolume(0.8) }
+
+        // Back at its own level, the next fade is the song's.
+        try await waitUntil {
+            target.setVolume(0.5, rampDuration: 0)
+            return await session.snapshot().commands.contains(.streamVolume(0.5))
+        }
+    }
+
     @Test func reconnectJoinsTheExistingQueueAndRejectsAnotherSendersMedia() async throws {
         let original = RemoteSessionFixture()
         let target = makeTarget(original)

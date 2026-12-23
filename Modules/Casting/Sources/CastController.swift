@@ -62,6 +62,9 @@ public final class CastController {
     @ObservationIgnored private var receiverTask: Task<Void, Never>?
     @ObservationIgnored private var stateTask: Task<Void, Never>?
     @ObservationIgnored private var cacheTask: Task<CastFileCRLCache, Never>?
+    /// Sends the slider's levels one at a time, the newest next.
+    @ObservationIgnored private var volumeTask: Task<Void, Never>?
+    @ObservationIgnored private var wantedVolume: Float?
     @ObservationIgnored private var session: CastSession?
     @ObservationIgnored private var remote: CastRemotePlayback?
     @ObservationIgnored private var resolvedDevices: [CastDevice] = []
@@ -240,7 +243,20 @@ public final class CastController {
         guard remote != nil, !connectionDropped, let session else { return }
         let level = CastStreamVolume.clamped(volume)
         self.volume = level
-        Task { try? await session.setVolume(Double(level)) }
+        wantedVolume = level
+        guard volumeTask == nil else { return }
+        // Each answer carries the level it set. Those of a drag's earlier steps pulled the slider back under the finger.
+        volumeTask = Task { [weak self] in
+            while let next = self?.wantedVolume {
+                self?.wantedVolume = nil
+                try? await session.setVolume(Double(next))
+            }
+            let reported = await session.receiverStatus?.volume?.level
+            guard let self else { return }
+            self.volumeTask = nil
+            // The speaker's own word at the end: some have a fixed level.
+            if self.session === session, let reported { self.volume = CastStreamVolume.clamped(Float(reported)) }
+        }
     }
 
     /// Clears the failure after its alert is dismissed.
@@ -338,6 +354,7 @@ public final class CastController {
         receiverTask = Task { [weak self] in
             for await status in await session.receiverStatuses() {
                 guard !Task.isCancelled, let self, self.session === session else { return }
+                guard self.volumeTask == nil else { continue }
                 self.volume = status.volume?.level.map { CastStreamVolume.clamped(Float($0)) }
             }
         }

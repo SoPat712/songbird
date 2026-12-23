@@ -257,7 +257,9 @@ final class CastRemotePlayback: RemotePlaybackTarget {
         guard !stopped, !suspended else { return }
         volumeTask?.cancel()
         let target = Double(CastStreamVolume.clamped(volume))
-        let stream = mediaStatus?.supportsStreamVolume == true
+        // A fade begun on the speaker's own level ends there too, or the speaker stayed almost silent: between two songs
+        // the receiver doesn't say yet that the song has a level of its own.
+        let stream = originalDeviceVolume == nil && mediaStatus?.supportsStreamVolume == true
         if !stream, originalDeviceVolume == nil { originalDeviceVolume = deviceVolume }
         // A speaker with an unknown original level could not be restored after fading.
         guard stream || originalDeviceVolume != nil else { return }
@@ -276,6 +278,7 @@ final class CastRemotePlayback: RemotePlaybackTarget {
                     guard let self, !self.stopped else { return }
                     if stream { self.updateVolume(Float(level)) } else { self.deviceVolume = level }
                 }
+                if !stream, target == 1 { self?.originalDeviceVolume = nil }
             } catch is CancellationError {
             } catch {
                 guard let self else { return }
