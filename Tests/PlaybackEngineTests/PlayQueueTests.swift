@@ -652,6 +652,45 @@ struct PlayQueueTests {
         #expect(queue.history.map(\.track) == [tracks[2]])
     }
 
+    @Test func shuffleTurnedOffAndOnAgainTakesTheLeftOutSongsBack() throws {
+        let tracks = songs(10)
+        var queue = PlayQueue()
+        var generator = SeededGenerator(seed: 163)
+        queue.start(tracks, at: 7, shuffle: true, using: &generator)
+        #expect(queue.continuePlaying.count == 9)
+        queue.setShuffle(false)
+        #expect(queue.continuePlaying.map(\.track) == [tracks[8], tracks[9]])
+
+        queue.setShuffle(true, using: &generator)
+
+        #expect(queue.current?.track == tracks[7])
+        #expect(Set(queue.continuePlaying.map(\.track)) == Set(tracks).subtracting([tracks[7]]))
+        #expect(queue.continuePlaying.count == 9)
+        // Turned on partway through an album that was in order, it still leaves out what was heard before.
+        var inOrder = PlayQueue()
+        inOrder.start(tracks, at: 7)
+        inOrder.setShuffle(true, using: &generator)
+        #expect(Set(inOrder.continuePlaying.map(\.track)) == [tracks[8], tracks[9]])
+    }
+
+    @Test func aLeftOutSongHeardMeanwhileDoesNotComeBack() throws {
+        let tracks = songs(6)
+        var queue = PlayQueue()
+        var generator = SeededGenerator(seed: 167)
+        queue.start(tracks, at: 3, shuffle: true, using: &generator)
+        queue.setShuffle(false)
+        // Previous goes to the song before in the album, which shuffle had left for later.
+        #expect(queue.previous() == tracks[2])
+        #expect(queue.advance() == tracks[3])
+        let restored = try JSONDecoder().decode(PlayQueue.self, from: JSONEncoder().encode(queue))
+        #expect(restored == queue)
+
+        queue.setShuffle(true, using: &generator)
+
+        #expect(queue.continuePlaying.count == 4)
+        #expect(Set(queue.continuePlaying.map(\.track)) == [tracks[0], tracks[1], tracks[4], tracks[5]])
+    }
+
     @Test func removeAffectsOnlyMatchingUpcomingOccurrences() throws {
         var queue = PlayQueue()
         queue.start([track("older")])

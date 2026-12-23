@@ -96,6 +96,9 @@ public struct PlayQueue: Codable, Sendable, Equatable {
     /// The last earlier entry when this context started, if there was one. Going back past the songs played since
     /// then goes through the context's own earlier songs first.
     private var lastBeforeContext: UUID?
+    /// The context's songs that turning Shuffle off left out, being before the current one in the album's order. They
+    /// come back when it is turned on again. Nil until Shuffle is turned off in this context.
+    private var leftOutByOrder: Set<UUID>?
     /// The listener's latest destination for a moved occurrence, retained through history and restoration.
     private var explicitDestinations: [UUID: Section]?
     // Retain the next cycle's permutation so preloading and advancing choose the same song.
@@ -108,7 +111,7 @@ public struct PlayQueue: Codable, Sendable, Equatable {
     private enum CodingKeys: String, CodingKey {
         case history, current, playingNext, continuePlaying, autoplay, context, isShuffled, repeatMode, isAutoplayOn,
             originalContext
-        case explicitDestinations, lastBeforeContext
+        case explicitDestinations, lastBeforeContext, leftOutByOrder
         case restartIndices = "restartOrder"
     }
 
@@ -191,6 +194,7 @@ public struct PlayQueue: Codable, Sendable, Equatable {
         if let index, !tracks.indices.contains(index) { return }
         archiveCurrent()
         lastBeforeContext = history.last?.id
+        leftOutByOrder = nil
         self.context = context
         isShuffled = shuffle
         originalContext = tracks.map { QueueEntry(track: $0, origin: .context) }
@@ -284,7 +288,7 @@ public struct PlayQueue: Codable, Sendable, Equatable {
             restartIndices.insertShuffled(Array(insertedIndices), using: &generator)
         } else {
             continuePlaying.append(contentsOf: entries)
-            restoreContextOrder()
+            leaveOutEarlierSongs(remembering: leftOutByOrder != nil)
             restartOrder.insert(contentsOf: insertedIndices, at: index)
         }
     }
@@ -315,6 +319,7 @@ public struct PlayQueue: Codable, Sendable, Equatable {
         } else if repeatMode == .all, !originalContext.isEmpty {
             // A new cycle needs new occurrence identities, including for duplicate songs.
             originalContext = originalContext.map { QueueEntry(track: $0.track, origin: .context) }
+            leftOutByOrder = nil
             continuePlaying = restartOrder.map { originalContext[$0] }
             current = continuePlaying.removeFirst()
             prepareRestart(using: &generator)
@@ -361,6 +366,7 @@ public struct PlayQueue: Codable, Sendable, Equatable {
         guard let previous = earlierInContext ?? history.popLast() else { return nil }
         if let current { restoreUpcoming([current]) }
         current = previous
+        leftOutByOrder?.remove(previous.id)
         return previous.track
     }
 
@@ -443,14 +449,19 @@ public struct PlayQueue: Codable, Sendable, Equatable {
         setShuffle(on, using: &generator)
     }
 
-    /// Changes shuffle using the supplied generator, restoring remaining context order when disabled.
+    /// Changes shuffle using the supplied generator, restoring remaining context order when disabled. That leaves out
+    /// the songs before the current one; enabled again, shuffle takes them back with the rest.
     public mutating func setShuffle(_ on: Bool, using generator: inout some RandomNumberGenerator) {
         guard on != isShuffled else { return }
         isShuffled = on
         if on {
+            if let leftOut = leftOutByOrder, !leftOut.isEmpty {
+                continuePlaying += originalContext.filter { leftOut.contains($0.id) }
+            }
+            leftOutByOrder = nil
             continuePlaying.shuffle(using: &generator)
         } else {
-            restoreContextOrder()
+            leaveOutEarlierSongs(remembering: true)
         }
         prepareRestart(using: &generator)
     }
@@ -610,6 +621,13 @@ public struct PlayQueue: Codable, Sendable, Equatable {
             }
         }
         return result
+    }
+
+    private mutating func leaveOutEarlierSongs(remembering: Bool) {
+        let before = Set(continuePlaying.map(\.id))
+        restoreContextOrder()
+        guard remembering else { return }
+        leftOutByOrder = (leftOutByOrder ?? []).union(before.subtracting(continuePlaying.map(\.id)))
     }
 
     private mutating func restoreContextOrder() {
