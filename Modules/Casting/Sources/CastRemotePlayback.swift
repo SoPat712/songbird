@@ -43,7 +43,11 @@ final class CastRemotePlayback: RemotePlaybackTarget {
     /// The song `pendingSeek` was for, once the receiver has said which one plays.
     private var pendingSeekEntry: UUID?
     private var lastState: RemotePlaybackState?
-    private var finishedRevision: UUID?
+    /// The queue whose end was reported: the receiver repeats its last state until something else is loaded.
+    private var endedRevision: UUID?
+    /// Whether the receiver has played any of Songbird's songs. Before that, a failure means it can't reach the
+    /// server; after it, that it can't play this one song.
+    private var hasPlayed = false
     private var failureReported = false
 
     convenience init(session: any CastPlaybackSession, deviceName: String, connection: JellyfinConnection) {
@@ -99,7 +103,7 @@ final class CastRemotePlayback: RemotePlaybackTarget {
         previousCommand?.cancel()
         appending = false
         awaitingLoad = true
-        finishedRevision = nil
+        endedRevision = nil
         failureReported = false
         self.queue = queue
         mediaStatus = nil
@@ -148,7 +152,12 @@ final class CastRemotePlayback: RemotePlaybackTarget {
             } catch is CancellationError {
             } catch {
                 guard self.queue?.revision == queue.revision, !Task.isCancelled, !self.suspended else { return }
-                self.fail()
+                if case CastError.requestFailed = error, self.hasPlayed, let entry = entries.first {
+                    self.awaitingLoad = false
+                    self.reportEnding(.failed, entryID: entry.id, of: queue)
+                } else {
+                    self.fail()
+                }
             }
         }
     }
@@ -293,7 +302,7 @@ final class CastRemotePlayback: RemotePlaybackTarget {
         captureState()
         // The playback goes back paused, also when the receiver hadn't said anything about the latest queue yet: the
         // iPhone started playing out loud after a skip. A queue that has ended stays ended.
-        if let queue, lastState?.hasFinished != true, let entryID = lastState?.entryID ?? queue.entries.first?.id {
+        if let queue, lastState?.ending != .finished, let entryID = lastState?.entryID ?? queue.entries.first?.id {
             onUpdate?(
                 RemotePlaybackState(
                     revision: queue.revision, entryID: entryID,
@@ -351,21 +360,30 @@ final class CastRemotePlayback: RemotePlaybackTarget {
             let rawID = data?["entryID"], let entryID = UUID(uuidString: rawID),
             loadedEntries.contains(entryID)
         else { return }
-        if media.playerState == .idle, media.idleReason == "ERROR" {
-            fail()
+        let duration =
+            (item?.media?.duration ?? media.duration).flatMap { $0.isFinite && $0 > 0 ? $0 : nil }
+            ?? queue.entries.first(where: { $0.id == entryID })?.track.duration
+        if media.playerState == .idle {
+            switch media.idleReason {
+            case "FINISHED": reportEnding(.finished, entryID: entryID, of: queue, duration: duration)
+            case "CANCELLED": reportEnding(.stopped, entryID: entryID, of: queue, duration: duration)
+            case "ERROR":
+                if hasPlayed {
+                    reportEnding(.failed, entryID: entryID, of: queue, duration: duration)
+                } else {
+                    fail()
+                }
+            default: break
+            }
             return
         }
-        let finished = media.playerState == .idle && media.idleReason == "FINISHED"
-        if media.playerState == .idle, !finished { return }
-        if finished, finishedRevision == queue.revision { return }
-        if finished { finishedRevision = queue.revision }
+        if media.playerState == .playing { hasPlayed = true }
         let status: PlaybackStatus
         switch media.playerState {
         case .playing: status = .playing
         case .buffering: status = .buffering
         case .paused: status = .paused
-        case .idle: status = .idle
-        case .loading, .unknown: status = .loading
+        case .idle, .loading, .unknown: status = .loading
         }
         if pendingPlayIntent == nil {
             if media.playerState == .playing {
@@ -374,20 +392,41 @@ final class CastRemotePlayback: RemotePlaybackTarget {
                 wantsPlayback = false
             }
         }
-        let duration =
-            (item?.media?.duration ?? media.duration).flatMap { $0.isFinite && $0 > 0 ? $0 : nil }
-            ?? queue.entries.first(where: { $0.id == entryID })?.track.duration
         let elapsed = statusTime.duration(to: .now).components
         let seconds = extrapolate ? Double(elapsed.seconds) + Double(elapsed.attoseconds) / 1e18 : 0
         let position = pendingSeek ?? (media.currentTime + (media.playerState == .playing ? max(0, seconds) : 0))
         let state = RemotePlaybackState(
             revision: queue.revision, entryID: entryID,
-            position: finished ? (duration ?? position) : min(duration ?? .greatestFiniteMagnitude, position),
-            duration: duration, status: status, isPlaying: finished ? false : wantsPlayback, hasFinished: finished
+            position: min(duration ?? .greatestFiniteMagnitude, position),
+            duration: duration, status: status, isPlaying: wantsPlayback
         )
         lastState = state
         onUpdate?(state)
         if let latest = self.queue { updateQueue(latest) }
+    }
+
+    /// Tells the player, once for each queue, that the receiver has nothing loaded any more. The receiver's own time is
+    /// often zero by then, so the song stays where it was last seen.
+    private func reportEnding(
+        _ ending: RemotePlaybackState.Ending, entryID: UUID, of queue: RemotePlaybackQueue,
+        duration: TimeInterval? = nil
+    ) {
+        guard endedRevision != queue.revision else { return }
+        endedRevision = queue.revision
+        let last = lastState.flatMap { $0.entryID == entryID ? $0 : nil }
+        let position = last?.position ?? 0
+        let duration = duration ?? last?.duration
+        // The song that failed gives way to the next one, which plays if this one was to.
+        let isPlaying = ending == .failed && wantsPlayback
+        if ending == .stopped { wantsPlayback = false }
+        pendingSeek = nil
+        let state = RemotePlaybackState(
+            revision: queue.revision, entryID: entryID,
+            position: ending == .finished ? (duration ?? position) : position, duration: duration,
+            status: ending == .finished ? .idle : (isPlaying ? .loading : .paused), isPlaying: isPlaying, ending: ending
+        )
+        lastState = state
+        onUpdate?(state)
     }
 
     private func observeSession() {
@@ -418,6 +457,10 @@ final class CastRemotePlayback: RemotePlaybackTarget {
                 self.mediaStatus = status
                 self.statusTime = .now
                 self.updateVolume(status?.volume?.level.map { Float($0) })
+                if status == nil, !self.suspended, !self.awaitingLoad, let queue = self.queue, let last = self.lastState
+                {
+                    self.reportEnding(.stopped, entryID: last.entryID, of: queue)
+                }
                 self.captureState()
             }
         }

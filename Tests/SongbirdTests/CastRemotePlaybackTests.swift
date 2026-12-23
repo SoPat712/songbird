@@ -105,11 +105,11 @@ struct CastRemotePlaybackTests {
         try await waitUntil { await session.snapshot().commands.contains(.play) }
         let finished = status(queue, index: 0, position: 59, state: .idle, idleReason: "FINISHED")
         await session.publish(finished)
-        try await waitUntil { observations.states.contains(where: \.hasFinished) }
+        try await waitUntil { observations.states.contains { $0.ending == .finished } }
         await session.publish(finished)
         target.captureState()
-        try await remainsTrue { observations.states.filter(\.hasFinished).count == 1 }
-        let completion = try #require(observations.states.first { $0.hasFinished })
+        try await remainsTrue { observations.states.filter { $0.ending == .finished }.count == 1 }
+        let completion = try #require(observations.states.first { $0.ending == .finished })
         #expect(completion.position == 60)
         #expect(completion.status == .idle)
         #expect(!completion.isPlaying)
@@ -130,7 +130,7 @@ struct CastRemotePlaybackTests {
         await session.refuseCommands()
         target.pause()
         await session.publish(status(queue, index: 0, position: 59, state: .idle, idleReason: "FINISHED"))
-        try await waitUntil { observations.states.contains(where: \.hasFinished) }
+        try await waitUntil { observations.states.contains { $0.ending == .finished } }
         try await Task.sleep(for: .milliseconds(400))
         #expect(observations.failures == 0)
     }
@@ -149,21 +149,72 @@ struct CastRemotePlaybackTests {
         try await waitUntil { observations.failures == 1 }
     }
 
+    /// Nothing has played yet, so it is the server the receiver can't reach.
     @Test func receiverErrorReportsFailureOnce() async throws {
         let session = RemoteSessionFixture()
         let target = makeTarget(session)
         defer { target.detach() }
         let observations = RemoteObservations()
         target.onFailure = { observations.failures += 1 }
-        let queue = makeQueue(count: 1)
+        let queue = makeQueue(count: 1, isPlaying: false)
         target.load(queue)
-        try await waitUntil { await session.snapshot().commands.contains(.play) }
+        try await waitUntil { await session.snapshot().commands.contains(.pause) }
         let failed = status(queue, index: 0, position: 4, state: .idle, idleReason: "ERROR")
         await session.publish(failed)
         try await waitUntil { observations.failures == 1 }
         await session.publish(failed)
         target.captureState()
         try await remainsTrue { observations.failures == 1 }
+    }
+
+    @Test func aSongTheReceiverCannotPlayIsNamedInsteadOfEndingTheSession() async throws {
+        let session = RemoteSessionFixture()
+        let target = makeTarget(session)
+        defer { target.detach() }
+        let observations = RemoteObservations()
+        target.onUpdate = { observations.states.append($0) }
+        target.onFailure = { observations.failures += 1 }
+        let queue = makeQueue(count: 3)
+        target.load(queue)
+        try await waitUntil { observations.states.last?.status == .playing }
+        await session.publish(status(queue, index: 1, position: 0, state: .idle, idleReason: "ERROR"))
+        try await waitUntil { observations.states.last?.ending == .failed }
+        #expect(observations.states.last?.entryID == queue.entries[1].id)
+        #expect(observations.states.last?.isPlaying == true)
+
+        // The next song is refused as it is loaded.
+        await session.refuseLoads()
+        let next = makeQueue(count: 2)
+        target.load(next)
+        try await waitUntil { observations.states.last?.revision == next.revision }
+        #expect(observations.states.last?.ending == .failed)
+        #expect(observations.states.last?.entryID == next.entries[0].id)
+        #expect(observations.failures == 0)
+    }
+
+    /// By voice, with the TV's remote or from another phone: the receiver stays open with nothing loaded.
+    @Test(arguments: [true, false])
+    func aStopOnTheReceiverIsReportedOnceWhereTheSongWas(isGone: Bool) async throws {
+        let session = RemoteSessionFixture()
+        let target = makeTarget(session)
+        defer { target.detach() }
+        let observations = RemoteObservations()
+        target.onUpdate = { observations.states.append($0) }
+        let queue = makeQueue(count: 2)
+        target.load(queue)
+        try await waitUntil { observations.states.last?.status == .playing }
+        await session.publish(status(queue, index: 0, position: 25))
+        try await waitUntil { observations.states.last?.position == 25 }
+        let stopped = isGone ? nil : status(queue, index: 0, position: 0, state: .idle, idleReason: "CANCELLED")
+        await session.publish(stopped)
+        try await waitUntil { observations.states.last?.ending == .stopped }
+        await session.publish(stopped)
+        target.captureState()
+        try await remainsTrue { observations.states.filter { $0.ending != nil }.count == 1 }
+        let last = try #require(observations.states.last)
+        #expect(last.position == 25)
+        #expect(last.status == .paused)
+        #expect(!last.isPlaying)
     }
 
     @Test(arguments: [true, false])
@@ -354,10 +405,10 @@ struct CastRemotePlaybackTests {
         target.load(queue)
         try await waitUntil { !observations.states.isEmpty }
         await session.publish(status(queue, index: 0, position: 59, state: .idle, idleReason: "FINISHED"))
-        try await waitUntil { observations.states.last?.hasFinished == true }
+        try await waitUntil { observations.states.last?.ending == .finished }
         target.sessionEnded()
 
-        #expect(observations.states.last?.hasFinished == true)
+        #expect(observations.states.last?.ending == .finished)
         #expect(observations.disconnects == 1)
     }
 
@@ -479,6 +530,7 @@ private actor RemoteSessionFixture: CastPlaybackSession {
     private var blockLoad: Bool
     private var refusesCommands = false
     private var refusals = 0
+    private var refusesLoads = false
     private var loadGate: CheckedContinuation<Void, any Error>?
     private var loads: [Load] = []
     private var inserts: [[CastQueueItem]] = []
@@ -505,6 +557,7 @@ private actor RemoteSessionFixture: CastPlaybackSession {
 
     func loadQueue(_ items: [CastQueueItem], startIndex: Int, currentTime: TimeInterval) async throws {
         loads.append(Load(items: items, startIndex: startIndex, currentTime: currentTime))
+        if refusesLoads { throw CastError.requestFailed("LOAD_FAILED") }
         if blockLoad {
             try await withTaskCancellationHandler {
                 try await withCheckedThrowingContinuation { loadGate = $0 }
@@ -544,6 +597,7 @@ private actor RemoteSessionFixture: CastPlaybackSession {
         commands.append(.pause)
     }
     func refuseCommands() { refusesCommands = true }
+    func refuseLoads() { refusesLoads = true }
     func seek(to time: TimeInterval, resumeState: CastSeekResumeState?) {
         commands.append(.seek(time, resumeState?.rawValue))
     }
@@ -558,5 +612,5 @@ private actor RemoteSessionFixture: CastPlaybackSession {
     func setVolume(_ level: Double) { commands.append(.deviceVolume(level)) }
     func mediaStatuses() -> AsyncStream<CastMediaStatus?> { mediaPair.stream }
     func receiverStatuses() -> AsyncStream<CastReceiverStatus> { receiverPair.stream }
-    func publish(_ status: CastMediaStatus) { mediaPair.continuation.yield(status) }
+    func publish(_ status: CastMediaStatus?) { mediaPair.continuation.yield(status) }
 }

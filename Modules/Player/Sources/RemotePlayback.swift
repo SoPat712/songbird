@@ -44,13 +44,23 @@ public struct RemotePlaybackState: Sendable {
     public let status: PlaybackStatus
     /// Whether playback should continue, including buffering.
     public let isPlaying: Bool
-    /// Whether the receiver reached the end of its loaded queue.
-    public let hasFinished: Bool
+    /// Why the receiver has nothing to play any more, if it hasn't.
+    public let ending: Ending?
+
+    /// How a receiver came to have nothing loaded. Only a new load plays again.
+    public enum Ending: Sendable {
+        /// It reached the end of its loaded queue.
+        case finished
+        /// Someone stopped it there: by voice, with the TV's remote or from another phone.
+        case stopped
+        /// It couldn't play this occurrence.
+        case failed
+    }
 
     /// Creates a playback observation; positions are bounded by the player on receipt.
     public init(
         revision: UUID, entryID: UUID, position: TimeInterval, duration: TimeInterval? = nil,
-        status: PlaybackStatus, isPlaying: Bool, hasFinished: Bool = false
+        status: PlaybackStatus, isPlaying: Bool, ending: Ending? = nil
     ) {
         self.revision = revision
         self.entryID = entryID
@@ -58,7 +68,7 @@ public struct RemotePlaybackState: Sendable {
         self.duration = duration
         self.status = status
         self.isPlaying = isPlaying
-        self.hasFinished = hasFinished
+        self.ending = ending
     }
 }
 

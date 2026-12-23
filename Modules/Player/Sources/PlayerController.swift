@@ -185,6 +185,9 @@ public final class PlayerController {
     @ObservationIgnored private var remoteRevision = UUID()
     /// The order the receiver was last told of, the playing song first.
     @ObservationIgnored private var remoteEntries: [UUID] = []
+    /// The receiver has no song loaded: the last one ended, failed or was stopped there. Play and seek commands do
+    /// nothing on it then; the song has to be loaded again.
+    @ObservationIgnored private var remoteIsEmpty = false
     @ObservationIgnored private var remoteTimelineID = UUID()
     @ObservationIgnored private var levelMeteringRequests = 0
     @ObservationIgnored private let database: AppDatabase
@@ -552,6 +555,7 @@ public final class PlayerController {
         remoteRevision = UUID()
         let queue = remoteQueue
         remoteEntries = queue.entries.map(\.id)
+        remoteIsEmpty = false
         remoteTarget?.load(queue)
     }
 
@@ -591,12 +595,17 @@ public final class PlayerController {
         position = boundedPosition(state.position, duration: duration)
         status = state.status
         isPlaying = state.isPlaying
+        remoteIsEmpty = state.ending != nil
         if previousEntryID != state.entryID, let track = currentTrack {
             beginReporting(track: track, at: position)
             sleepTimerDidAdvance(from: previousEntryID)
             guard remoteTarget != nil else { return }
         }
-        if state.hasFinished {
+        switch state.ending {
+        case .failed:
+            // As on this device: the next song plays, and three in a row stop.
+            skipAfterPlaybackFailure(countsAsSongFailure: true, onServer: true)
+        case .finished:
             stopReporting(at: position)
             if queue.peekNext() != nil {
                 queue.advance()
@@ -614,7 +623,8 @@ public final class PlayerController {
                 status = .idle
                 sleepTimerPlaybackFinished()
             }
-        } else {
+        case .stopped, nil:
+            if state.status == .playing, position > 1 { resetPlaybackFailures() }
             queueHasEnded = false
             if previousEntryID != state.entryID {
                 let queue = remoteQueue
@@ -942,7 +952,7 @@ public final class PlayerController {
         }
         guard queue.current != nil else { return }
         isPlaying = true
-        if let remoteTarget, !restartsQueue {
+        if let remoteTarget, !restartsQueue, !remoteIsEmpty {
             status = .loading
             remoteTarget.play()
             startProgressUpdates()
@@ -1108,7 +1118,9 @@ public final class PlayerController {
         guard currentTrack != nil else { return }
         let target = boundedPosition(seconds, duration: duration)
         queueHasEnded = false
-        if let remoteTarget {
+        if remoteTarget != nil, remoteIsEmpty {
+            loadCurrent(at: target)
+        } else if let remoteTarget {
             position = target
             remoteTimelineID = UUID()
             remoteTarget.seek(to: target)
@@ -1295,12 +1307,15 @@ public final class PlayerController {
         decodeRetryTask = nil
         if connectionWait?.entryId != queue.current?.id { endConnectionWait() }
         if remoteTarget != nil {
-            stopReporting(at: position)
+            // Stopped over there and played on from the same place, the song is still the same play.
+            let play = seconds > 1 ? playGoingOn(at: position) : nil
+            if play == nil { stopReporting(at: position) }
             isWaitingForContext = false
             pendingAutoplayContinuation = nil
             queueHasEnded = false
+            failedEntryId = nil
             engineLoaded = false
-            playbackID = UUID()
+            if play == nil { playbackID = UUID() }
             remoteTimelineID = UUID()
             currentTrack = track
             duration = track.duration
@@ -1308,7 +1323,7 @@ public final class PlayerController {
             status = isPlaying ? .loading : .paused
             lastError = nil
             streamFormat = nil
-            beginReporting(track: track, at: position)
+            beginReporting(track: track, at: position, with: play?.first, playSessionId: play?.sessionId)
             if isPlaying { startProgressUpdates() }
             queueDidChange()
             return

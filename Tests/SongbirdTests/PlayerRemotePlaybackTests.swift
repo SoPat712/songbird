@@ -336,6 +336,88 @@ struct PlayerRemotePlaybackTests {
         #expect(target.loads.count == 2)
     }
 
+    /// The receiver has nothing loaded any more, so a seek alone left the song loading for ever.
+    @Test func goingBackAfterTheLastSongLoadsItAgain() async throws {
+        let songs = tracks(1)
+        let fixture = try PlayerRegressionFixture(tracks: songs)
+        defer { fixture.cleanUp() }
+        let player = fixture.controller
+        player.setAutoplay(false)
+        player.play(songs)
+        try await fixture.audio.prepareForRendering()
+        let target = RemotePlaybackRecorder()
+        player.setRemoteTarget(target)
+        try target.report(position: 60, finished: true)
+
+        player.previous()
+        #expect(target.loads.count == 2)
+        #expect(target.loads.last?.position == 0)
+        #expect(target.loads.last?.isPlaying == false)
+        player.resume()
+        #expect(target.commands == [.play])
+        #expect(target.loads.count == 2)
+    }
+
+    @Test func aSongStoppedOnTheReceiverPlaysOnFromThereAsTheSamePlay() async throws {
+        let songs = tracks()
+        let fixture = try PlayerRegressionFixture(tracks: songs)
+        defer { fixture.cleanUp() }
+        let player = fixture.controller
+        player.play(songs)
+        try await fixture.audio.prepareForRendering()
+        let target = RemotePlaybackRecorder()
+        player.setRemoteTarget(target)
+        try target.report(position: 27)
+        try target.report(position: 27, playing: false, ending: .stopped)
+        #expect(!player.isPlaying)
+        #expect(player.status == .paused)
+        #expect(player.position == 27)
+
+        player.resume()
+        #expect(target.commands.isEmpty)
+        #expect(target.loads.count == 2)
+        #expect(target.loads.last?.position == 27)
+        #expect(target.loads.last?.isPlaying == true)
+        try target.report(position: 28)
+        player.next()
+        try await playerEventually { await fixture.reporter.events.filter { $0.kind == .started }.count == 2 }
+        #expect(await fixture.reporter.events.filter { $0.kind == .started }.map(\.trackId) == ["song-0", "song-1"])
+    }
+
+    @Test func songsTheReceiverCannotPlayAreSkippedUpToThree() async throws {
+        let songs = tracks(5)
+        let fixture = try PlayerRegressionFixture(tracks: songs)
+        defer { fixture.cleanUp() }
+        let player = fixture.controller
+        player.play(songs)
+        try await fixture.audio.prepareForRendering()
+        let target = RemotePlaybackRecorder()
+        player.setRemoteTarget(target)
+        try target.report(position: 0, ending: .failed)
+        #expect(player.currentTrack == songs[1])
+        #expect(player.isPlaying)
+        #expect(player.playbackFailure?.skipped == true)
+        #expect(target.loads.last?.entries.first?.track == songs[1])
+        try target.report(position: 5)
+
+        for song in songs[2...3] {
+            try target.report(position: 0, ending: .failed)
+            #expect(player.currentTrack == song)
+        }
+        try target.report(position: 0, ending: .failed)
+        #expect(player.currentTrack == songs[3])
+        #expect(!player.isPlaying)
+        #expect(player.playbackFailure?.skipped == false)
+        // The song it stopped at is loaded paused and fails again; that is no reason to go on.
+        try target.report(position: 0, playing: false, ending: .failed)
+        #expect(player.currentTrack == songs[3])
+
+        player.resume()
+        #expect(player.isPlaying)
+        #expect(target.loads.last?.isPlaying == true)
+        #expect(target.loads.last?.entries.first?.track == songs[3])
+    }
+
     @Test func accountChangesStopTheRemoteWithoutResumingTheOldAccount() async throws {
         let songs = tracks()
         let fixture = try PlayerRegressionFixture(tracks: songs)
@@ -502,14 +584,18 @@ private final class RemotePlaybackRecorder: RemotePlaybackTarget {
     func stop() { stopCount += 1 }
     func setVolume(_ volume: Float, rampDuration: TimeInterval) {}
 
-    func report(entryID: UUID? = nil, position: TimeInterval, playing: Bool = true, finished: Bool = false) throws {
+    func report(
+        entryID: UUID? = nil, position: TimeInterval, playing: Bool = true, finished: Bool = false,
+        ending: RemotePlaybackState.Ending? = nil
+    ) throws {
+        let ending = finished ? .finished : ending
         let queue = try #require(loads.last)
         let firstID = try #require(queue.entries.first?.id)
         onUpdate?(
             RemotePlaybackState(
                 revision: queue.revision, entryID: entryID ?? firstID, position: position,
                 duration: 60, status: finished ? .idle : (playing ? .playing : .paused),
-                isPlaying: playing && !finished, hasFinished: finished
+                isPlaying: playing && !finished && ending != .stopped, ending: ending
             ))
     }
 }
