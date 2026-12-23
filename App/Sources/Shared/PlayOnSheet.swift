@@ -17,9 +17,9 @@ struct PlayOnButton: View {
     @Environment(PlayerController.self) private var player: PlayerController?
     @Environment(CastController.self) private var cast: CastController?
     @State private var showsPlayOn = false
-    /// Where the audio goes, so the button shows that device: AirPods, a HomePod, the car.
-    @State private var route = PlayOnAudioRoute.current
 
+    /// Where the audio goes, so the button shows that device: AirPods, a HomePod, the car.
+    private var route: PlayOnAudioRoute { PlayOnAudioRouteWatch.shared.route }
     private var remoteDeviceName: String? { player?.remoteDeviceName ?? cast?.connectedDevice?.name }
     private var label: String {
         if let deviceName = remoteDeviceName {
@@ -51,11 +51,7 @@ struct PlayOnButton: View {
         .buttonStyle(.plain)
         .accessibilityLabel(label)
         .accessibilityValue(remoteDeviceName == nil && !route.isBuiltIn ? route.name : "")
-        .onReceive(
-            NotificationCenter.default.publisher(for: AVAudioSession.routeChangeNotification).receive(on: RunLoop.main)
-        ) { _ in
-            route = PlayOnAudioRoute.current
-        }
+        .onAppear { PlayOnAudioRouteWatch.shared.refresh() }
         .sheet(isPresented: $showsPlayOn) {
             PlayOnSheet(track: track ?? player?.currentTrack, palette: palette)
                 #if DEBUG
@@ -388,28 +384,72 @@ struct PlayOnSheet: View {
     }
 }
 
+/// Where the audio goes, known without asking. The system's answer comes from another process, and every Play On button
+/// waited for it on the main thread as it was made, in the player's opening too. Only the very first one still does.
 @MainActor
-struct PlayOnAudioRoute {
+@Observable
+final class PlayOnAudioRouteWatch {
+    static let shared = PlayOnAudioRouteWatch()
+
+    private(set) var route = PlayOnAudioRoute.current
+    @ObservationIgnored private var asking: Task<Void, Never>?
+
+    private init() {
+        // Lasts as long as the app.
+        _ = NotificationCenter.default.addObserver(
+            forName: AVAudioSession.routeChangeNotification, object: nil, queue: nil
+        ) { _ in
+            Task { @MainActor in Self.shared.refresh() }
+        }
+    }
+
+    /// Asks again away from the main thread. A button does so as it shows: a change while the app slept may have
+    /// passed unannounced.
+    func refresh() {
+        // The newest question has the newest answer.
+        asking?.cancel()
+        asking = Task {
+            let outputs = await Task.detached { PlayOnAudioRoute.outputs }.value
+            guard !Task.isCancelled else { return }
+            let current = PlayOnAudioRoute(outputs: outputs)
+            if current != route { route = current }
+        }
+    }
+}
+
+@MainActor
+struct PlayOnAudioRoute: Equatable {
+    struct Output: Sendable {
+        let port: AVAudioSession.Port
+        let name: String
+    }
+
     let name: String
     let symbol: String
-    var isBuiltIn = false
+    let isBuiltIn: Bool
 
     /// The Now Playing button's glyph: the device itself, or AirPlay while the phone plays on its own speaker.
     var buttonSymbol: String { isBuiltIn ? "airplay.audio" : symbol }
 
-    static var current: Self {
-        let outputs = AVAudioSession.sharedInstance().currentRoute.outputs
+    static var current: Self { Self(outputs: outputs) }
+
+    /// What the audio comes out of now. Waits for another process.
+    nonisolated static var outputs: [Output] {
+        AVAudioSession.sharedInstance().currentRoute.outputs.map { Output(port: $0.portType, name: $0.portName) }
+    }
+
+    init(outputs: [Output]) {
         let builtIn: Set<AVAudioSession.Port> = [.builtInSpeaker, .builtInReceiver]
-        if outputs.isEmpty || outputs.allSatisfy({ builtIn.contains($0.portType) }) {
+        if outputs.allSatisfy({ builtIn.contains($0.port) }) {
             let isTablet = UIDevice.current.userInterfaceIdiom == .pad
-            return Self(
-                name: isTablet ? String(localized: "This iPad") : String(localized: "This iPhone"),
-                symbol: isTablet ? "ipad" : "iphone", isBuiltIn: true
-            )
+            name = isTablet ? String(localized: "This iPad") : String(localized: "This iPhone")
+            symbol = isTablet ? "ipad" : "iphone"
+            isBuiltIn = true
+        } else {
+            name = outputs.map(\.name).joined(separator: ", ")
+            symbol = Self.symbol(port: outputs.first?.port, name: outputs.first?.name ?? "")
+            isBuiltIn = false
         }
-        let output = outputs.first
-        let symbol = Self.symbol(port: output?.portType, name: output?.portName ?? "")
-        return Self(name: outputs.map(\.portName).joined(separator: ", "), symbol: symbol)
     }
 
     /// iOS names the device but not its kind, so the name decides between AirPods models, HomePods and speakers.
