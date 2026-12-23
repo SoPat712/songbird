@@ -92,7 +92,10 @@ struct SongbirdApp: App {
             }
             .onOpenURL { deepLinks.open($0) }
         }
-        .commands { SongbirdCommands(player: launch.session?.player, deepLinks: deepLinks) }
+        .commands {
+            SongbirdCommands(
+                player: launch.session?.player, accounts: launch.session?.accounts, deepLinks: deepLinks)
+        }
     }
 }
 

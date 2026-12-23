@@ -1,11 +1,13 @@
 import PlaybackEngine
 import Player
+import ServerKit
 import SwiftUI
 
 /// The iPad menu bar, also listed when ⌘ is held: playback and the main tabs, each with its shortcut.
 /// Key presses go to a focused text field first, so Space still types a space in Search.
 struct SongbirdCommands: Commands {
     let player: PlayerController?
+    let accounts: AccountManager?
     let deepLinks: DeepLinks
 
     var body: some Commands {
@@ -50,6 +52,11 @@ struct SongbirdCommands: Commands {
                 .keyboardShortcut("1", modifiers: .command)
             Button("Library") { deepLinks.go(to: .tab(.library)) }
                 .keyboardShortcut("2", modifiers: .command)
+            // Only there where the tab is.
+            if accounts?.musicFeatures.showsForYou == true {
+                Button("For You") { deepLinks.go(to: .tab(.forYou)) }
+                    .keyboardShortcut("3", modifiers: .command)
+            }
             Button("Search") { deepLinks.go(to: .tab(.search)) }
                 .keyboardShortcut("f", modifiers: .command)
         }
