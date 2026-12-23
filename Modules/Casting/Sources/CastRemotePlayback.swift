@@ -38,6 +38,8 @@ final class CastRemotePlayback: RemotePlaybackTarget {
     private var pendingPlayIntent: Bool?
     private var pendingPosition: TimeInterval?
     private var pendingSeek: TimeInterval?
+    /// The song `pendingSeek` was for, once the receiver has said which one plays.
+    private var pendingSeekEntry: UUID?
     private var lastState: RemotePlaybackState?
     private var finishedRevision: UUID?
     private var failureReported = false
@@ -206,6 +208,7 @@ final class CastRemotePlayback: RemotePlaybackTarget {
     func seek(to seconds: TimeInterval) {
         guard !stopped, seconds.isFinite, seconds >= 0, let revision = queue?.revision else { return }
         pendingSeek = seconds
+        pendingSeekEntry = lastState.flatMap { $0.revision == revision ? $0.entryID : nil }
         guard !awaitingLoad, !suspended else {
             pendingPosition = seconds
             return
@@ -393,7 +396,12 @@ final class CastRemotePlayback: RemotePlaybackTarget {
                     {
                         self.pendingPlayIntent = nil
                     }
-                    if let seek = self.pendingSeek, abs(status.currentTime - seek) < 2 {
+                    // Close to the end of a song the receiver can go on to the next before it reports the seek; the
+                    // next song then stood still at the old position.
+                    let isAnotherSong = self.pendingSeekEntry.map { entry in
+                        data?["entryID"].map { $0 != entry.uuidString } ?? false
+                    }
+                    if let seek = self.pendingSeek, abs(status.currentTime - seek) < 2 || isAnotherSong == true {
                         self.pendingSeek = nil
                     }
                 }

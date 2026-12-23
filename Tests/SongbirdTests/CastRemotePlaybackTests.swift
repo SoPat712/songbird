@@ -191,6 +191,24 @@ struct CastRemotePlaybackTests {
         try await waitUntil { observations.states.last?.isPlaying == playing }
     }
 
+    @Test func aSeekTheReceiverSkippedPastDoesNotHoldTheNextSong() async throws {
+        let session = RemoteSessionFixture()
+        let target = makeTarget(session)
+        defer { target.detach() }
+        let observations = RemoteObservations()
+        target.onUpdate = { observations.states.append($0) }
+        let queue = makeQueue(count: 3)
+        target.load(queue)
+        try await waitUntil { await session.snapshot().commands.contains(.play) }
+        await session.publish(status(queue, index: 0, position: 10))
+        try await waitUntil { observations.states.last?.position == 10 }
+
+        target.seek(to: 175)
+        await session.publish(status(queue, index: 1, position: 4))
+        try await waitUntil { observations.states.last?.entryID == queue.entries[1].id }
+        #expect(observations.states.last?.position == 4)
+    }
+
     @Test func streamFadeLeavesDeviceVolumeUnchangedWhenStopped() async throws {
         let session = RemoteSessionFixture(supportsStreamVolume: true)
         let target = makeTarget(session)
