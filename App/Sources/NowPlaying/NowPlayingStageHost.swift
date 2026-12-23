@@ -113,6 +113,8 @@ final class NowPlayingStageRow {
     let host = NowPlayingStageController.host()
     /// The place it is laid out for.
     fileprivate var shown: NowPlayingStageRowPlace?
+    /// Where it comes back, while it fades out of its old place.
+    fileprivate var heading: NowPlayingStageRowPlace?
     /// The latest change of place; an earlier one that is still under way ends there.
     fileprivate var changeID = UUID()
 }
@@ -153,6 +155,8 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
     /// Something came while a finger had the pieces, and has to be caught up with when it lets go.
     private var hasMissedUpdate = false
     private var hiddenPaneTask: Task<Void, Never>?
+    /// The lyrics or Up next are fading out to be laid out for the page's other side.
+    private var paneTurnID: UUID?
 
     // SwiftUI owns each hosting view's layer, so the stage moves a plain view around it instead.
     private let coverSurface = UIView()
@@ -249,14 +253,16 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
         let rearranges = old.geometry.sidewaysLayout != new.geometry.sidewaysLayout && new.geometry.isSideways
         let moves = old.size != new.size || rotates || rearranges
         if moves { setMoving(true) }
+        if rotates, !new.reduceMotion { turnPane() }
         // The pane that comes into sight is there at its right size before it does.
         if old.showsQueue != new.showsQueue { layOutPane(new, isQueue: new.showsQueue, keepsHeight: false) }
         layOut(new, growingOnly: moves && !rotates, isMoving: moves)
         if moves {
             settle()
         } else if old.geometry != new.geometry {
+            // A turned page is measured in more than one pass, and the later ones only correct where it is going.
             UIView.performWithoutAnimation {
-                place(rest(new), cornerSpring: nil)
+                place(rest(new), cornerSpring: nil, keepsFades: true)
                 fadeNames(rest(new))
             }
         } else if old.isTurned != new.isTurned {
@@ -354,12 +360,29 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
     }
 
     private func layOutPane(_ state: NowPlayingStageState, isQueue: Bool, keepsHeight: Bool) {
+        guard paneTurnID == nil else { return }
         var size = paneSize(state, isQueue: isQueue)
         let surface = isQueue ? queueSurface : lyricsSurface
         if keepsHeight, isQueue, size.width == surface.bounds.width {
             size.height = max(size.height, surface.bounds.height)
         }
         UIView.performWithoutAnimation { self.size(surface, isQueue ? queue : lyrics, size) }
+    }
+
+    /// On its other side the page breaks the lyrics into other lines. They go out of sight for that, and the turn
+    /// begins without waiting for them.
+    private func turnPane() {
+        let id = UUID()
+        paneTurnID = id
+        let options: UIView.AnimationOptions = [.allowUserInteraction, .beginFromCurrentState]
+        UIView.animate(withDuration: 0.1, delay: 0, options: options) {
+            for surface in [self.lyricsSurface, self.queueSurface, self.followSurface] { surface.alpha = 0 }
+        } completion: { [weak self] _ in
+            guard let self, let state = self.state, paneTurnID == id else { return }
+            paneTurnID = nil
+            layOutPane(state, isQueue: state.showsQueue, keepsHeight: false)
+            UIView.animate(withDuration: 0.24, delay: 0.04, options: options) { self.applyPane(state) }
+        }
     }
 
     private func size(_ surface: UIView, _ host: UIHostingController<AnyView>, _ size: CGSize) {
@@ -369,12 +392,15 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
         host.view.frame = bounds
     }
 
-    private func place(_ placement: NowPlayingStagePlacement, cornerSpring: TimeInterval?) {
+    private func place(
+        _ placement: NowPlayingStagePlacement, cornerSpring: TimeInterval?, keepsFades: Bool = false
+    ) {
         self.placement = placement
         placeCover(placement, cornerSpring: cornerSpring)
         placeRest(placement)
-        set(controls, placement.controls)
-        set(smallButtons, placement.smallButtons)
+        for (row, place) in [(controls, placement.controls), (smallButtons, placement.smallButtons)] {
+            if keepsFades, row.heading != nil { row.heading = place } else { set(row, place) }
+        }
     }
 
     /// The cover and the name that follows its edge.
@@ -442,6 +468,7 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
     /// Puts a row where it belongs right away, as under a finger.
     private func set(_ row: NowPlayingStageRow, _ place: NowPlayingStageRowPlace) {
         row.changeID = UUID()
+        row.heading = nil
         lay(row, for: place)
         row.surface.alpha = place.opacity
     }
@@ -460,27 +487,30 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
     private func settle(_ row: NowPlayingStageRow, to place: NowPlayingStageRowPlace, waits: Bool = false) {
         let id = UUID()
         row.changeID = id
+        row.heading = nil
         let options: UIView.AnimationOptions = [.allowUserInteraction, .beginFromCurrentState]
-        func enter(delay: TimeInterval) {
+        func enter(_ place: NowPlayingStageRowPlace, delay: TimeInterval) {
+            lay(row, for: place)
             UIView.animate(withDuration: 0.22, delay: delay, options: options) {
                 row.surface.alpha = place.opacity
             }
         }
         guard let shown = row.shown, !shown.matches(place) else {
-            lay(row, for: place)
-            enter(delay: 0)
+            enter(place, delay: 0)
             return
         }
+        row.heading = place
         UIView.animate(withDuration: row.surface.alpha > 0.01 ? 0.1 : 0, delay: 0, options: options) {
             row.surface.alpha = 0
-        } completion: { [weak self] _ in
-            guard let self, row.changeID == id else { return }
-            lay(row, for: place)
-            enter(delay: waits ? 0.2 : 0.06)
+        } completion: { _ in
+            guard row.changeID == id, let place = row.heading else { return }
+            row.heading = nil
+            enter(place, delay: waits ? 0.2 : 0.06)
         }
     }
 
     private func applyPane(_ state: NowPlayingStageState) {
+        guard paneTurnID == nil else { return }
         lyricsSurface.alpha = state.showsQueue ? 0 : 1
         queueSurface.alpha = state.showsQueue ? 1 : 0
         followSurface.alpha = state.showsQueue ? 0 : 1
@@ -534,11 +564,15 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
             return
         }
         swapNames(target)
+        // White buttons would be lost on a pale cover that hasn't dissolved under them yet.
+        let coverDissolves = target.coverShade > (placement?.coverShade ?? 0)
         for (row, place) in [(controls, target.controls), (smallButtons, target.smallButtons)] {
             settle(
                 row, to: place,
-                waits: NowPlayingStageRowPlace.enteringBegins(
-                    place.frame, from: placement?.pane ?? target.pane, to: target.pane) > 0.5)
+                waits: coverDissolves
+                    || NowPlayingStageRowPlace.enteringBegins(
+                        place.frame, from: placement?.pane ?? target.pane, to: target.pane) > 0.5
+            )
         }
         let change = placement?.coverChange(to: target) ?? .stays
         placement = target
