@@ -42,6 +42,8 @@ public struct AmbientBackground: View {
     @State private var stillFrame: AmbientStillFrame?
     /// Where the field is on screen.
     @State private var fieldFrame = CGRect.zero
+    /// While the phone turns, the field is drawn once more behind itself, as a square of the longer side.
+    @State private var turn: Turn?
     /// The card the cover that just arrived stood on, in the field's own points, and when it arrived.
     @State private var spreadFrom: (origin: CGRect, at: TimeInterval)?
 
@@ -140,7 +142,7 @@ public struct AmbientBackground: View {
             #if DEBUG
             let _ = AmbientSpreadTrace.drawn(composition.spread(at: now)?.fraction, at: now)
             #endif
-            AmbientRenderer(
+            let field = AmbientRenderer(
                 contributions: frame?.contributions
                     ?? composition.contributions(
                         at: now, progress: reduceMotion ? 1 : crossfade?.progress(at: now)
@@ -151,12 +153,22 @@ public struct AmbientBackground: View {
                 phase: frame?.phase ?? motion.phase(at: now) + beat.phaseOffset, look: frame?.look ?? beat.look,
                 grain: grain, displayScale: displayScale
             )
+            // The page turns with the phone, but a canvas has its new shape at once: half the page showed the plain
+            // color under the field until the turn was over.
+            field.background(alignment: .topLeading) {
+                if let turn {
+                    field.frame(width: turn.side, height: turn.side).transition(.identity)
+                }
+            }
         }
         // The field itself, measured inside `ignoresSafeArea`: outside it the frame is the safe area's, and the
         // card's place came out a status bar too high.
         .onGeometryChange(for: CGRect.self) {
             $0.frame(in: .global)
         } action: { frame in
+            if fieldFrame.width > 0, (fieldFrame.width > fieldFrame.height) != (frame.width > frame.height) {
+                turn = Turn(side: max(frame.width, frame.height))
+            }
             fieldFrame = frame
             place?.fieldFrame = frame
         }
@@ -215,6 +227,11 @@ public struct AmbientBackground: View {
         .task(id: motionRequest) {
             await updateMotion(motionRequest)
         }
+        .task(id: turn?.id) {
+            guard turn != nil else { return }
+            do { try await Task.sleep(for: Turn.duration) } catch { return }
+            turn = nil
+        }
         .task(id: respondsToBeat) {
             guard respondsToBeat, let levels else { return }
             // The audio is measured only while this field can show the response.
@@ -234,6 +251,14 @@ public struct AmbientBackground: View {
                 // A replacement cover or hidden view cancels this fade's cleanup.
             }
         }
+    }
+
+    private struct Turn {
+        /// Longer than the system takes to turn the page.
+        static let duration: Duration = .milliseconds(700)
+
+        let id = UUID()
+        let side: CGFloat
     }
 
     /// Reduce Motion, Low Power Mode and a still field get no beat response at all.
