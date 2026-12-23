@@ -25,27 +25,35 @@ public struct HomeSectionResults: Sendable {
 }
 
 extension JellyfinLibrary {
-    /// A release date worth showing as a day. Servers store "unknown" as year 1, and a tag with only a year as
-    /// midnight UTC on January 1 of it ("Released Jan 1, 2025" for a song out in March); both leave the year alone.
     /// The year a release date names, for an item whose only date is a year-only tag; none for Jellyfin's year 1.
     static func releaseYear(_ date: Date?) -> Int? {
-        guard let date else { return nil }
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = .gmt
-        let year = calendar.component(.year, from: date)
+        guard let day = date.map(releaseDay) else { return nil }
+        let year = gregorianGMT.component(.year, from: day)
         return year >= 1000 ? year : nil
     }
 
+    /// A release date worth showing as a day, at midnight UTC. Servers store "unknown" as year 1, and a tag with
+    /// only a year as January 1 of it ("Released Jan 1, 2025" for a song out in March); both leave the year alone.
     static func releaseDate(_ date: Date?) -> Date? {
-        guard let date else { return nil }
+        guard let day = date.map(releaseDay) else { return nil }
+        let parts = gregorianGMT.dateComponents([.year, .month, .day], from: day)
+        guard let year = parts.year, year >= 1000 else { return nil }
+        return parts.month == 1 && parts.day == 1 ? nil : day
+    }
+
+    /// A release date is a day, but Jellyfin sends a moment: that day's midnight, in UTC or in the server's own time
+    /// zone (05:00Z from New York, 23:00Z the evening before from Berlin). Whichever it was, thirteen hours later it
+    /// is that day in UTC, from Hawaii to New Zealand.
+    private static func releaseDay(_ date: Date) -> Date {
+        let day: TimeInterval = 86_400
+        return Date(timeIntervalSince1970: ((date.timeIntervalSince1970 + 13 * 3_600) / day).rounded(.down) * day)
+    }
+
+    private static let gregorianGMT: Calendar = {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = .gmt
-        let parts = calendar.dateComponents([.year, .month, .day, .hour, .minute, .second], from: date)
-        guard let year = parts.year, year >= 1000 else { return nil }
-        let isYearOnly =
-            parts.month == 1 && parts.day == 1 && parts.hour == 0 && parts.minute == 0 && parts.second == 0
-        return isYearOnly ? nil : date
-    }
+        return calendar
+    }()
 
     /// Loads Home sections independently so an unavailable request cannot discard another section.
     public func homeSections(now: Date = .now) async -> HomeSectionResults {

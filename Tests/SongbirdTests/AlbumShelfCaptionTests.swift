@@ -15,6 +15,32 @@ struct AlbumShelfCaptionTests {
         #expect(AlbumFormatting.releaseLine(date: nil, label: "Atlantic") == "Atlantic")
     }
 
+    /// Release dates are days kept as midnight UTC, and the page said the day before in every American time zone.
+    @Test func releaseDaysDoNotDependOnTheTimeZone() {
+        let english = Locale(identifier: "en_US")
+        let friday = Date(timeIntervalSince1970: 1_794_528_000)
+        #expect(
+            AlbumFormatting.releaseLine(date: friday, label: "Atlantic", locale: english)
+                == "Released November 13, 2026 · Atlantic")
+        #expect(heading(friday, now: friday.addingTimeInterval(3_456_000), locale: english) == "LATEST RELEASE · NOV 13")
+    }
+
+    @Test func anOlderLatestReleaseSaysItsYear() {
+        let english = Locale(identifier: "en_US")
+        let july = Date(timeIntervalSince1970: 1_309_824_000)
+        #expect(
+            heading(july, now: Date(timeIntervalSince1970: 1_798_000_000), locale: english)
+                == "LATEST RELEASE · JUL 5, 2011")
+    }
+
+    private func heading(_ released: Date, now: Date, locale: Locale) -> String {
+        let summary = album(year: nil, songs: nil)
+        let detail = AlbumDetail(
+            summary: summary, genres: [], songCount: 0, totalDuration: 0, playCount: 0, quality: nil,
+            releaseDate: released, label: nil, tracks: [], moreFromArtist: [])
+        return ArtistFormatting.releaseHeading(summary, detail: detail, locale: locale, now: now)
+    }
+
     /// A server that counts albums but not songs sends 0, and the row said "1 album · 0 songs".
     @Test func anArtistsZeroSongCountIsLeftOut() {
         #expect(ArtistFormatting.counts(ArtistSummary(id: "a", name: "A", albumCount: 1, songCount: 0)) == "1 album")

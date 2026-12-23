@@ -107,7 +107,7 @@ public struct JellyfinLibrary: Sendable {
             totalDuration: tracks.reduce(0) { $0 + ($1.track.duration ?? 0) },
             playCount: tracks.reduce(0) { $0 + $1.playCount },
             quality: quality,
-            releaseDate: item.premiereDate,
+            releaseDate: Self.releaseDate(item.premiereDate),
             label: item.studios?.first?.name,
             tracks: tracks,
             moreFromArtist: includesMoreFromArtist ? try await otherAlbums(from: item) : []

@@ -94,11 +94,12 @@ enum AlbumFormatting {
             .filter { !$0.isEmpty && $0.lowercased() != "[no label]" }
     }
 
+    /// Release dates are days kept as midnight UTC: in the phone's own time zone they'd be the day before in America.
     static func releaseLine(date: Date?, label: String?, locale: Locale = .current) -> String? {
         var parts: [String] = []
         if let date {
-            parts.append(
-                String(localized: "Released \(CachedFormatting.string(from: date, dateStyle: .long, locale: locale))"))
+            let day = CachedFormatting.string(from: date, dateStyle: .long, locale: locale, timeZone: .gmt)
+            parts.append(String(localized: "Released \(day)"))
         }
         if let label = realLabels([label].compactMap { $0 }).first {
             parts.append(label)

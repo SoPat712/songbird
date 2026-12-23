@@ -31,7 +31,10 @@ struct LinerNotesFacts: Sendable {
     ) {
         album = (detail.albumTitle ?? track.album).flatMap(Self.nonEmpty)
 
-        let year = detail.year ?? detail.releaseDate.map { calendar.component(.year, from: $0) }
+        // Release dates are days kept as midnight UTC.
+        var releaseCalendar = calendar
+        releaseCalendar.timeZone = .gmt
+        let year = detail.year ?? detail.releaseDate.map { releaseCalendar.component(.year, from: $0) }
         let yearText = year.map { $0.formatted(.number.grouping(.never).locale(locale)) }
         var parts: [String] = []
         if let number = detail.trackNumber ?? track.trackNumber {
@@ -49,6 +52,9 @@ struct LinerNotesFacts: Sendable {
             date: .abbreviated, time: .omitted,
             locale: locale, calendar: calendar, timeZone: calendar.timeZone
         )
+        let releaseStyle = Date.FormatStyle(
+            date: .abbreviated, time: .omitted, locale: locale, calendar: releaseCalendar, timeZone: .gmt
+        )
         var items: [Item] = []
         if let duration = detail.duration ?? track.duration,
             let length = Self.length(duration, locale: locale)
@@ -59,7 +65,7 @@ struct LinerNotesFacts: Sendable {
         if !genres.isEmpty {
             items.append(Item(id: .genre, label: String(localized: "Genre", locale: locale), value: genres))
         }
-        if let released = detail.releaseDate.map({ $0.formatted(dateStyle) }) ?? yearText {
+        if let released = detail.releaseDate.map({ $0.formatted(releaseStyle) }) ?? yearText {
             items.append(Item(id: .released, label: String(localized: "Released", locale: locale), value: released))
         }
         items.append(

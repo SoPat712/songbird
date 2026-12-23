@@ -31,11 +31,20 @@ enum ArtistFormatting {
         return parts.joined(separator: " · ")
     }
 
-    static func releaseHeading(_ album: AlbumSummary, detail: AlbumDetail?, locale: Locale) -> String {
+    /// The day alone for a release of this year. An older one says its year too: "JUL 5" over an album from the
+    /// nineties read as if it came out last summer.
+    static func releaseHeading(
+        _ album: AlbumSummary, detail: AlbumDetail?, locale: Locale, now: Date = .now
+    ) -> String {
         let date: String?
         if let releaseDate = detail?.releaseDate {
-            date = CachedFormatting.string(from: releaseDate, template: "MMM d", locale: locale).uppercased(
-                with: locale)
+            // Release dates are days kept as midnight UTC.
+            var calendar = Calendar(identifier: .gregorian)
+            calendar.timeZone = .gmt
+            let isThisYear = calendar.isDate(releaseDate, equalTo: now, toGranularity: .year)
+            date = CachedFormatting.string(
+                from: releaseDate, template: isThisYear ? "MMM d" : "yMMMd", locale: locale, timeZone: .gmt
+            ).uppercased(with: locale)
         } else {
             date = album.year.map { $0.formatted(.number.grouping(.never)) }
         }

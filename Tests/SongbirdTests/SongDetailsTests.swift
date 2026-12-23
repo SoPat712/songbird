@@ -48,12 +48,26 @@ struct SongDetailsTests {
     }
 
     /// A tag with only a year arrives as January 1 at midnight UTC; the details show the year, not a made-up day.
-    @Test(arguments: ["2025-01-01T00:00:00Z", "2025-01-01T00:00:00.0000000Z", "0001-01-01T00:00:00Z"])
+    @Test(arguments: [
+        "2025-01-01T00:00:00Z", "2025-01-01T00:00:00.0000000Z", "2025-01-01T05:00:00Z", "2024-12-31T23:00:00Z",
+        "0001-01-01T00:00:00Z",
+    ])
     func aYearOnlyDateShowsNoDay(premiere: String) async throws {
         let detail = try await load(
             #"{"Id":"song","Type":"Audio","Name":"Northbound","ProductionYear":2025,"PremiereDate":"\#(premiere)"}"#)
         #expect(detail.releaseDate == nil)
         #expect(detail.year == 2025)
+    }
+
+    /// Midnight in UTC, New York, Honolulu, Berlin, Tokyo and Auckland, as servers there send the same day.
+    @Test(arguments: [
+        "2026-11-13T00:00:00Z", "2026-11-13T05:00:00Z", "2026-11-13T10:00:00Z", "2026-11-12T23:00:00Z",
+        "2026-11-12T15:00:00Z", "2026-11-12T11:00:00Z",
+    ])
+    func aReleaseDateIsTheSameDayWhereverTheServerIs(premiere: String) async throws {
+        let detail = try await load(
+            #"{"Id":"song","Type":"Audio","Name":"Northbound","ProductionYear":2026,"PremiereDate":"\#(premiere)"}"#)
+        #expect(detail.releaseDate == (try date("2026-11-13T00:00:00Z")))
     }
 
     @Test func aJanuaryReleaseWithATimeKeepsItsDay() async throws {
