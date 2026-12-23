@@ -870,7 +870,11 @@ public final class AudioPlayer {
     private func schedule(_ song: EngineSong, at frame: AVAudioFramePosition) throws {
         guard let graph, let start = song.startFrame, let feeder = song.feeder else { return }
         let played = song.played(at: frame)
-        let horizon = frame + AVAudioFramePosition(graph.format.sampleRate * 6)
+        // As much as is decoded ahead (`reserve`): only what is queued here plays on while the main thread is held up.
+        // Karaoke's stems are queued by a schedule of their own, and the song's own audio stays level with them.
+        let rate = graph.format.sampleRate
+        let seconds = karaokeSettings == nil ? Self.reserve(afterPlaying: Double(played) / rate) : 6
+        let horizon = frame + AVAudioFramePosition(rate * seconds)
         for chunk in song.chunks {
             let offset = max(chunk.offset, max(song.scheduledThrough, played))
             guard offset < chunk.end else { continue }

@@ -114,7 +114,7 @@ public final class AudioLevelsAhead: Sendable {
 }
 
 /// The analyzer's levels hop by hop and every hit it found, for a reader that asks about a moment instead of taking
-/// the latest. Twelve to twenty-four seconds are kept.
+/// the latest. Twenty-five to fifty seconds are kept, more than the player ever queues ahead of what is heard.
 struct AudioLevelHistory: Sendable {
     private struct Hop {
         let time: TimeInterval
@@ -127,7 +127,7 @@ struct AudioLevelHistory: Sendable {
         var strength: Float
     }
 
-    private static let kept = 1_200
+    private static let kept = 2_500
     private var hops: [Hop] = []
     private var hits: [Hit] = []
 
