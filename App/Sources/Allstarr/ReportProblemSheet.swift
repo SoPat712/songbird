@@ -116,6 +116,7 @@ private struct ReportProblemContent: View {
     @ScaledMetric(relativeTo: .body) private var titleSize: CGFloat = 16
 
     private var noteIsValid: Bool { AllstarrPresentation.reportNote(details: details, kind: kind) != nil }
+    @FocusState private var detailsFocused: Bool
 
     var body: some View {
         NavigationStack {
@@ -168,8 +169,10 @@ private struct ReportProblemContent: View {
                     .font(.body)
                     .foregroundStyle(palette.primaryText)
                     .lineLimit(3...6)
+                    .focused($detailsFocused)
                     .padding(.horizontal, 16)
                     .padding(.vertical, 12)
+                    .wholeBoxStartsTyping { detailsFocused = true }
                     .allstarrGlassCard(cornerRadius: SongbirdRadius.control)
                     .padding(.horizontal, 16)
                     .disabled(isSending)
