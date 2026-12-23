@@ -777,8 +777,8 @@ struct NowPlayingView: View {
                 .equatable()
                 // A thumb that sinks while it scrubs doesn't close the player.
                 .simultaneousGesture(
-                    headerDismiss(in: .named(NowPlayingStageLook.controlsSpace)) { [stageLook] in
-                        !stageLook.scrubberFrame.contains($0)
+                    headerDismiss(in: .local) { [stageLook, stageSize] in
+                        stageSize == .half && !stageLook.scrubberFrame.contains($0)
                     }),
             smallButtons: NowPlayingStageSmallButtons(
                 shown: stageSmallButtons(isSideways: geometry.isSideways), track: player.currentTrack, palette: palette,
@@ -967,8 +967,13 @@ struct NowPlayingView: View {
         .offset(x: pane.minX - 24, y: pane.minY)
     }
 
+    /// For actions, which can run from a copy of this view made before the phone turned.
+    private var stageSizeNow: NowPlayingStageSize {
+        (stageLook.isSideways ? sideways.hidesCover : paneIsFull) ? .full : .half
+    }
+
     private func tapStageCover() {
-        if stageSize == .full {
+        if stageSizeNow == .full {
             resizeStage(.half)
         } else if showsNotes {
             showsNotes = false
@@ -977,7 +982,7 @@ struct NowPlayingView: View {
 
     /// A pull, the lit button or a tap on the small cover changed how much of the page the lyrics or Up next take.
     private func resizeStage(_ size: NowPlayingStageSize) {
-        if stageLiesSideways { sideways.hidesCover = size == .full } else { paneIsFull = size == .full }
+        if stageLook.isSideways { sideways.hidesCover = size == .full } else { paneIsFull = size == .full }
         if size == .full { showsNotes = false }
     }
 
@@ -985,7 +990,7 @@ struct NowPlayingView: View {
         if presentedPane == pane { toggleStageSize() } else { selectMode(pane) }
     }
 
-    private func toggleStageSize() { resizeStage(stageSize == .full ? .half : .full) }
+    private func toggleStageSize() { resizeStage(stageSizeNow == .full ? .half : .full) }
 
     private func fillStage() { resizeStage(.full) }
 
@@ -1928,6 +1933,13 @@ struct NowPlayingView: View {
     }
 
     #if DEBUG
+    /// The tours' "cover" is the page with the big cover, and their lyrics and Up next the ones that fill the page.
+    private func debugSelect(_ mode: NowPlayingMode) {
+        guard usesStage, mode != .details else { return selectMode(mode) }
+        if mode != .cover { selectMode(mode) }
+        resizeStage(mode == .cover ? .half : .full)
+    }
+
     private func cycleDebugModes() async {
         // `-SongbirdDebugOpenArtist` / `-SongbirdDebugOpenAlbum`: what the artist menu's entries do, for a screenshot.
         let arguments = ProcessInfo.processInfo.arguments
@@ -1976,7 +1988,7 @@ struct NowPlayingView: View {
                 if step > 0 { try await Task.sleep(for: .milliseconds(2500)) }
                 guard !Task.isCancelled, isVisible else { return }
                 DebugHitchProbe.mark("to \(modes[step % modes.count])")
-                selectMode(modes[step % modes.count])
+                debugSelect(modes[step % modes.count])
             }
             try await Task.sleep(for: .milliseconds(2500))
             for _ in 0..<4 {
@@ -2007,16 +2019,16 @@ struct NowPlayingView: View {
                 ]
                 for (name, destination) in cycle {
                     DebugHitchProbe.mark(name)
-                    selectMode(destination)
+                    debugSelect(destination)
                     try await pause(1.2)
                 }
                 DebugHitchProbe.mark("rapid lyrics toggles")
                 for toggle in 0..<16 {
-                    selectMode(toggle.isMultiple(of: 2) ? .lyrics : .cover)
+                    debugSelect(toggle.isMultiple(of: 2) ? .lyrics : .cover)
                     try await pause(0.25)
                 }
                 try await pause(1)
-                selectMode(.lyrics)
+                debugSelect(.lyrics)
                 try await pause(1.5)
                 DebugHitchProbe.mark("rapid play/pause")
                 for _ in 0..<8 {
@@ -2056,7 +2068,7 @@ struct NowPlayingView: View {
                     hideTimingPill()
                     try await pause(1)
                 }
-                selectMode(.cover)
+                debugSelect(.cover)
                 try await pause(1)
                 DebugHitchProbe.mark("Now Playing stress done")
             } catch {}
@@ -2076,13 +2088,13 @@ struct NowPlayingView: View {
                 // `-SongbirdDebugQueueSpamLong`: one opening to build what the first one builds, then half a minute
                 // of steady presses and nothing else, for a call-stack sample taken in the middle.
                 if ProcessInfo.processInfo.arguments.contains("-SongbirdDebugQueueSpamLong") {
-                    selectMode(.queue)
+                    debugSelect(.queue)
                     try await pause(1.5)
-                    selectMode(.cover)
+                    debugSelect(.cover)
                     try await pause(7.5)
                     DebugHitchProbe.mark("Up next pressed every 300 ms, for the sample")
                     for press in 0..<100 {
-                        selectMode(press.isMultiple(of: 2) ? .queue : .cover)
+                        debugSelect(press.isMultiple(of: 2) ? .queue : .cover)
                         try await pause(0.3)
                     }
                     DebugHitchProbe.mark("Up next presses done")
@@ -2090,19 +2102,19 @@ struct NowPlayingView: View {
                 }
                 for press in 1...6 {
                     DebugHitchProbe.mark("Up next opens #\(press)")
-                    selectMode(.queue)
+                    debugSelect(.queue)
                     try await pause(0.6)
                     DebugHitchProbe.mark("Up next closes #\(press)")
-                    selectMode(.cover)
+                    debugSelect(.cover)
                     try await pause(0.6)
                 }
                 for gap in [0.3, 0.2, 0.12] {
                     DebugHitchProbe.mark("Up next pressed every \(Int(gap * 1000)) ms")
                     for press in 0..<20 {
-                        selectMode(press.isMultiple(of: 2) ? .queue : .cover)
+                        debugSelect(press.isMultiple(of: 2) ? .queue : .cover)
                         try await pause(gap)
                     }
-                    selectMode(.cover)
+                    debugSelect(.cover)
                     DebugHitchProbe.mark("first second after presses every \(Int(gap * 1000)) ms")
                     try await pause(1)
                     DebugHitchProbe.mark("second second after presses every \(Int(gap * 1000)) ms")
@@ -2120,14 +2132,14 @@ struct NowPlayingView: View {
             let gap = max(1, UserDefaults.standard.double(forKey: "SongbirdDebugSkips"))
             do {
                 try await pause(2)
-                selectMode(.lyrics)
+                debugSelect(.lyrics)
                 try await pause(3)
                 // `-SongbirdDebugSkipsPairs`: some seconds on a song (the gap, at least five), then two skips a second
                 // apart, three times: the quick second skip that was silent far from the server.
                 // `-SongbirdDebugSkipsTwice`: on the cover, a second skip at three points in the first's half turn
                 // (before and after it is edge-on), to watch the cover follow both.
                 if ProcessInfo.processInfo.arguments.contains("-SongbirdDebugSkipsTwice") {
-                    selectMode(.cover)
+                    debugSelect(.cover)
                     for (round, second) in [0.08, 0.2, 0.35].enumerated() {
                         try await pause(3)
                         DebugHitchProbe.mark("skip twice #\(round + 1) first")
@@ -2169,7 +2181,7 @@ struct NowPlayingView: View {
                     DebugHitchProbe.mark("skips done")
                     return
                 }
-                selectMode(.cover)
+                debugSelect(.cover)
                 try await pause(2)
                 for round in 1...4 {
                     DebugHitchProbe.mark("skip on the cover #\(round)")
@@ -2196,14 +2208,14 @@ struct NowPlayingView: View {
                 for round in 1...3 {
                     for (name, destination) in rounds {
                         DebugHitchProbe.mark("\(name) #\(round)")
-                        selectMode(destination)
+                        debugSelect(destination)
                         try await pause(1.6)
                     }
                 }
                 // Then the lyrics button pressed rapidly, as a listener might: sixteen toggles, four a second.
                 DebugHitchProbe.mark("rapid lyrics toggles")
                 for toggle in 0..<16 {
-                    selectMode(toggle.isMultiple(of: 2) ? .lyrics : .cover)
+                    debugSelect(toggle.isMultiple(of: 2) ? .lyrics : .cover)
                     try await pause(0.25)
                 }
                 try await pause(1.5)
@@ -2214,17 +2226,17 @@ struct NowPlayingView: View {
         do {
             try await pause(2)
             DebugHitchProbe.mark("cover to lyrics")
-            selectMode(.lyrics)
+            debugSelect(.lyrics)
             try await pause(1)
             DebugHitchProbe.mark("lyrics playing")
             try await pause(5)
             DebugHitchProbe.mark("lyrics to Up next")
-            selectMode(.queue)
+            debugSelect(.queue)
             try await pause(1)
             DebugHitchProbe.mark("Up next open")
             try await pause(2)
             DebugHitchProbe.mark("Up next to lyrics")
-            selectMode(.lyrics)
+            debugSelect(.lyrics)
             try await pause(2)
             DebugHitchProbe.mark("timing bar")
             showTimingPill()
@@ -2239,10 +2251,10 @@ struct NowPlayingView: View {
             songMenuPresentation = nil
             try await pause(2)
             DebugHitchProbe.mark("lyrics to cover")
-            selectMode(.cover)
+            debugSelect(.cover)
             try await pause(2)
             DebugHitchProbe.mark("cover to lyrics again")
-            selectMode(.lyrics)
+            debugSelect(.lyrics)
             try await pause(2)
             DebugHitchProbe.mark("lyrics settled")
         } catch {
@@ -2345,7 +2357,8 @@ struct NowPlayingView: View {
         guard let track = player.currentTrack else { return false }
         switch UITestSupport.route?.name {
         case "now-playing-artwork":
-            return !showsLyrics && !showsQueue && !showsNotes && debugArtworkIsReady
+            return (usesStage ? stageSize == .half : !showsLyrics && !showsQueue) && !showsNotes
+                && debugArtworkIsReady
         case "now-playing-notes":
             return (usesStage || mode == .details) && (wideLayoutIsActive ? notesPane.isMounted : showsNotes)
                 && activeRequest?.trackID == track.id && !detailIsLoading

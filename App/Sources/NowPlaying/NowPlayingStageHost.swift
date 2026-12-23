@@ -17,6 +17,9 @@ final class NowPlayingStageLook {
     var controlsAreOneLine = false
     /// The page's pieces are on their way to another size, or under a finger.
     var isMoving = false
+    /// The way the phone lies now. An action can run from a copy of the player's view made before the phone turned,
+    /// whose environment still says the other way.
+    @ObservationIgnored var isSideways = false
     /// The angle the cover shows, also in the middle of a turn.
     @ObservationIgnored let turnProbe = CoverTurnProbe()
     /// The playing position's bar and times, in `controlsSpace`: a drag there scrubs.
@@ -121,8 +124,8 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
         case pull(NowPlayingStagePlacement, isUpright: Bool)
         /// The cover, from the angle it was caught at.
         case turn(Double)
-        /// The line beside the cover, from the cover's width.
-        case divide(CGFloat)
+        /// The line beside the cover, from the cover's width and, where it caught the pieces on their way, from there.
+        case divide(CGFloat, caught: NowPlayingStagePlacement?)
     }
 
     let cover = NowPlayingStageController.host()
@@ -219,6 +222,7 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
     // MARK: State
 
     func update(_ new: NowPlayingStageState) {
+        look.isSideways = new.geometry.isSideways
         guard let old = state else {
             state = new
             look.turn = new.isTurned ? 180 : 0
@@ -232,6 +236,9 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
         }
         guard old != new else { return }
         state = new
+        let rotates = old.geometry.isSideways != new.geometry.isSideways
+        // The page under the finger is gone, and with it what the finger was dragging.
+        if rotates { letGo() }
         let turnIsHeld = if case .turn? = drag { true } else { false }
         if old.isTurned != new.isTurned, !turnIsHeld { turnCover(new, heading: new.isTurned ? 1 : -1) }
         // The finger has the pieces; letting go settles them where the new state wants them.
@@ -239,7 +246,6 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
             hasMissedUpdate = true
             return
         }
-        let rotates = old.geometry.isSideways != new.geometry.isSideways
         let rearranges = old.geometry.sidewaysLayout != new.geometry.sidewaysLayout && new.geometry.isSideways
         let moves = old.size != new.size || rotates || rearranges
         if moves { setMoving(true) }
@@ -273,7 +279,7 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
         super.viewDidDisappear(animated)
         hiddenPaneTask?.cancel()
         // A motion cut short here has no end of its own to say so.
-        stillness?.setMoving(false)
+        setMoving(false)
         #if DEBUG
         debugTask?.cancel()
         debugTask = nil
@@ -577,7 +583,7 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
         divider.accessibilityValue =
             state.size == .full
             ? String(localized: "No cover")
-            : Double(rest.cover.width / state.geometry.widestSidewaysCover)
+            : Double(state.geometry.sidewaysCover / state.geometry.widestSidewaysCover)
                 .formatted(.percent.precision(.fractionLength(0)))
         reportControls()
     }
@@ -638,7 +644,16 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
     private func canHold(at point: CGPoint, _ state: NowPlayingStageState) -> Bool {
         let rest = rest(state)
         let isOnRow = [rest.controls, rest.smallButtons].contains { $0.opacity > 0 && $0.frame.contains(point) }
-        return !isOnRow && !rest.pane.contains(point) && !state.isTurned
+        // A finger that rests on the line before it moves is still about to drag it.
+        return !isOnRow && !rest.pane.contains(point) && !state.isTurned && !isOnLine(point, rest, state, reach: 22)
+    }
+
+    private func isOnLine(
+        _ point: CGPoint, _ placement: NowPlayingStagePlacement, _ state: NowPlayingStageState, reach: CGFloat
+    ) -> Bool {
+        guard let x = placement.divider else { return false }
+        return abs(point.x - x) < reach
+            && abs(point.y - state.geometry.size.height / 2) < NowPlayingStageDividerView.height / 2
     }
 
     /// A ruler that scrolls sideways, as the one for the lyrics' timing, keeps its drags.
@@ -666,11 +681,7 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
         guard let state else { return nil }
         let placement = rest(state)
         let isUpright = abs(velocity.y) > abs(velocity.x)
-        if !isUpright, let x = placement.divider, abs(point.x - x) < (state.isArranging ? 34 : 22),
-            abs(point.y - state.geometry.size.height / 2) < NowPlayingStageDividerView.height / 2
-        {
-            return .divide
-        }
+        if !isUpright, isOnLine(point, placement, state, reach: state.isArranging ? 34 : 22) { return .divide }
         guard !state.isArranging else { return nil }
         if placement.controls.opacity > 0 {
             let inControls = view.convert(point, to: controls.host.view)
@@ -758,11 +769,30 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
             place(caught, cornerSpring: nil)
             fadeNames(caught)
         case .divide:
+            let wasMoving = look.isMoving
             let caught = catchPieces()
-            drag = .divide(state.size == .full ? 0 : caught.cover.width)
+            drag = .divide(
+                state.size == .full ? 0 : state.geometry.sidewaysCover, caught: wasMoving ? caught : nil)
             divider.isHeld = true
             setMoving(true)
+            place(caught, cornerSpring: nil)
+            fadeNames(caught)
         }
+    }
+
+    /// Ends a drag or a pinch where it is, without what it would have asked for.
+    private func letGo() {
+        guard drag != nil || pinched != nil else { return }
+        let wasTurning = if case .turn? = drag { true } else { false }
+        drag = nil
+        pinched = nil
+        takenZone = nil
+        hasMissedUpdate = false
+        for recognizer in [pan, pinch] where recognizer.state == .began || recognizer.state == .changed {
+            recognizer.isEnabled = false
+            recognizer.isEnabled = true
+        }
+        if wasTurning, let state { turnCover(state, heading: nil) }
     }
 
     /// Stops every piece where it shows, also in the middle of a spring.
@@ -785,8 +815,8 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
         switch drag {
         case .turn(let caught):
             look.turn = caught + NowPlayingStageDrag.turn(translation)
-        case .divide(let start):
-            place(divided(state, start: start, translation: translation).placement, cornerSpring: nil)
+        case .divide(let start, let caught):
+            place(divided(state, start: start, caught: caught, translation: translation), cornerSpring: nil)
         case .pull(let caught, let isUpright):
             let heading = NowPlayingStageDrag.heading(from: state.size, translation: translation)
             guard heading != state.size else {
@@ -809,27 +839,29 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
         }
     }
 
-    /// The page with the line beside the cover dragged this far. Under its smallest size the cover makes way.
-    private func divided(
-        _ state: NowPlayingStageState, start: CGFloat, translation: CGFloat
-    ) -> (placement: NowPlayingStagePlacement, cover: CGFloat) {
-        let geometry = state.geometry
+    /// The cover's width once the line beside it was dragged this far.
+    private func dividedCover(_ geometry: NowPlayingStageGeometry, start: CGFloat, translation: CGFloat) -> CGFloat {
         let wanted = start + (geometry.sidewaysLayout.coverIsLeading ? translation : -translation)
-        let cover = min(geometry.widestSidewaysCover, max(0, wanted))
-        var placement = geometry.withCover(cover).placement(.half)
-        let smallest = NowPlayingStageGeometry.smallestSidewaysCover
-        if cover < smallest {
-            placement = placement.mixed(with: geometry.placement(.full), by: 1 - cover / smallest)
-        }
-        // A row that would change its shape waits, out of sight, for the finger to choose one.
+        return min(geometry.widestSidewaysCover, max(0, wanted))
+    }
+
+    private func divided(
+        _ state: NowPlayingStageState, start: CGFloat, caught: NowPlayingStagePlacement?, translation: CGFloat
+    ) -> NowPlayingStagePlacement {
+        let cover = dividedCover(state.geometry, start: start, translation: translation)
+        var placement = state.geometry.divided(cover: cover, from: rest(state))
+        // Pieces caught on their way join the finger within its first bit of travel.
+        if let caught { placement = caught.mixed(with: placement, by: abs(translation) / 60) }
+        // A row that would change its shape fades out, and waits for the finger to choose one.
+        let faded = max(0, 1 - abs(translation) / 50)
         for (row, path) in [
             (controls, \NowPlayingStagePlacement.controls), (smallButtons, \NowPlayingStagePlacement.smallButtons),
         ] {
             guard let shown = row.shown, !shown.matches(placement[keyPath: path]) else { continue }
             placement[keyPath: path] = shown
-            placement[keyPath: path].opacity = 0
+            placement[keyPath: path].opacity = shown.opacity * faded
         }
-        return (placement, cover)
+        return placement
     }
 
     private func endDrag(_ translation: CGFloat, velocity: CGFloat) {
@@ -855,12 +887,13 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
             }
             refreshInteraction()
             if turns { actions.onTurn(new.isTurned) }
-        case .divide(let start):
+        case .divide(let start, _):
             divider.isHeld = new.isArranging
-            let cover = divided(new, start: start, translation: translation).cover
+            let cover = dividedCover(new.geometry, start: start, translation: translation)
             // Let go near its smallest size the cover stays; well under it, or thrown that way, it goes.
             let away = new.geometry.sidewaysLayout.coverIsLeading ? -velocity : velocity
-            let goes = cover < 90 || (cover < 200 && away > 700)
+            let smallest = new.geometry.smallestSidewaysCover
+            let goes = cover < smallest * 0.7 || (cover < smallest * 1.5 && away > 700)
             let changesSize = goes != (new.size == .full)
             new.size = goes ? .full : .half
             if !goes { new.geometry = new.geometry.withCover(cover) }
@@ -907,7 +940,7 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
             return
         }
         let next = share + (grows ? 0.12 : -0.12)
-        if next * state.geometry.widestSidewaysCover < NowPlayingStageGeometry.smallestSidewaysCover {
+        if next * state.geometry.widestSidewaysCover < state.geometry.smallestSidewaysCover {
             actions.onSize(.full)
         } else {
             actions.onCoverShare(min(1, next))
@@ -928,6 +961,8 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
             let caught = catchPieces()
             pinched = (caught, state.geometry.sidewaysLayout.lyricsSize)
             setMoving(true)
+            place(caught, cornerSpring: nil)
+            fadeNames(caught)
         case .changed:
             guard let pinched else { return }
             let scale = pinchedSize(recognizer.scale) / pinched.size

@@ -187,6 +187,54 @@ struct NowPlayingStageGeometryTests {
         #expect(small.lyricsLayout.width == stage.lyricsLayout.width)
     }
 
+    /// Under the finger nothing jumps, in any layout: the line stays with it, and every piece goes a little at a time.
+    @Test(arguments: onItsSide)
+    func theLineStaysUnderTheFinger(stage: NowPlayingStageGeometry) throws {
+        let step: CGFloat = 4
+        for ready in NowPlayingReadyLayout.allCases {
+            for coverIsLeading in [true, false] {
+                var layout = ready.layout
+                layout.coverIsLeading = coverIsLeading
+                let page = stage.arranged(layout)
+                for size in Size.allCases {
+                    let start = page.placement(size)
+                    var last: NowPlayingStagePlacement?
+                    for cover in stride(from: page.widestSidewaysCover, through: 0, by: -step) {
+                        let place = "\(ready), cover first \(coverIsLeading), from \(size), \(cover)"
+                        let placement = page.divided(cover: cover, from: start)
+                        let line = try #require(placement.divider)
+                        if let last, let lastLine = last.divider {
+                            let way = (lastLine - line) * (coverIsLeading ? 1 : -1)
+                            #expect(way > step * 0.8 && way < step * 1.4, "the line, \(place)")
+                            #expect(abs(last.pane.minX - placement.pane.minX) < step * 1.6, "lyrics, \(place)")
+                            #expect(abs(last.pane.maxX - placement.pane.maxX) < step * 1.6, "lyrics' end, \(place)")
+                            #expect(abs(last.pane.maxY - placement.pane.maxY) < step, "lyrics' foot, \(place)")
+                            #expect(abs(last.cover.minY - placement.cover.minY) < step * 2.5, "cover, \(place)")
+                            #expect(abs(last.cover.width - placement.cover.width) < step * 3, "cover's size, \(place)")
+                            #expect(abs(last.lyricsScale - placement.lyricsScale) < 0.03, "words, \(place)")
+                            #expect(abs(last.coverShade - placement.coverShade) < 0.06, "shade, \(place)")
+                        }
+                        last = placement
+                    }
+                }
+            }
+        }
+    }
+
+    /// Taking hold of the line moves nothing yet.
+    @Test(arguments: onItsSide)
+    func holdingTheLineLeavesThePageAsItIs(stage: NowPlayingStageGeometry) {
+        for ready in NowPlayingReadyLayout.allCases {
+            let page = stage.arranged(ready.layout)
+            let half = page.placement(.half)
+            let held = page.divided(cover: page.sidewaysCover, from: half)
+            #expect(abs(held.cover.width - half.cover.width) < 1, "\(ready)")
+            #expect(abs(held.pane.minX - half.pane.minX) < 1, "\(ready)")
+            #expect(held.pane.maxY == half.pane.maxY, "\(ready)")
+            #expect(page.divided(cover: 0, from: page.placement(.full)).cover == page.placement(.full).cover)
+        }
+    }
+
     @Test func aPullLeftOrUpGrowsTheLyricsAndRightOrDownShrinksThem() {
         #expect(NowPlayingStageDrag.size(after: -90, velocity: 0, from: .half) == .full)
         #expect(NowPlayingStageDrag.size(after: -90, velocity: 0, from: .full) == .full)
@@ -239,6 +287,24 @@ struct NowPlayingStageGeometryTests {
         #expect(NowPlayingStageDrag.restAngle(isTurned: true, from: -70, heading: -1) == -180)
         #expect(NowPlayingStageDrag.restAngle(isTurned: false, from: 250, heading: 1) == 360)
         #expect(NowPlayingStageDrag.restAngle(isTurned: false, from: 110, heading: -1) == 0)
+    }
+
+    /// A setting this version doesn't know, or one that isn't there yet, costs only itself.
+    @Test func aSavedPageIsReadAsFarAsItGoes() throws {
+        let saved = """
+            {"layout": {"coverShare": 0.6, "controls": "somewhereNew", "coverIsLeading": false},
+            "hiddenButtons": ["karaoke", "aButtonThatWas"], "showsTimes": false}
+            """
+        let settings = try JSONDecoder().decode(NowPlayingSidewaysSettings.self, from: Data(saved.utf8))
+        #expect(settings.layout.coverShare == 0.6)
+        #expect(!settings.layout.coverIsLeading)
+        #expect(settings.layout.controls == .onCover)
+        #expect(settings.hiddenButtons == [.karaoke])
+        #expect(!settings.showsTimes)
+        #expect(settings.showsQuality)
+        let copy = try JSONDecoder().decode(
+            NowPlayingSidewaysSettings.self, from: JSONEncoder().encode(settings))
+        #expect(copy == settings)
     }
 
     @Test func aReadyLayoutKeepsTheCoversSide() {

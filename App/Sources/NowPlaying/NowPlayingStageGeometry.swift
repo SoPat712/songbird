@@ -24,16 +24,32 @@ struct NowPlayingSidewaysLayout: Equatable, Codable, Sendable {
     static let bigLyrics = Self(controls: .belowLyrics)
     static let cleanCover = Self(coverShare: 1, lyricsSize: 0.9, controls: .belowLyrics, smallButtons: .hidden)
     static let sidePanel = Self(
-        coverShare: 0.53, lyricsSize: 1.05, name: .underCover, controls: .underCover, smallButtons: .hidden)
+        coverShare: 0.79, lyricsSize: 1.05, name: .underCover, controls: .underCover, smallButtons: .hidden)
 
     var coverIsLeading = true
-    /// The cover's width as a share of the tallest one the page has room for.
+    /// The width of the cover's column as a share of the tallest cover the page has room for. The cover fills it, unless
+    /// what sits under it takes some of the height.
     var coverShare: CGFloat = 0.96
     /// The words' size against the usual one.
     var lyricsSize: CGFloat = 1
     var name = Place.aboveLyrics
     var controls = Place.onCover
     var smallButtons = Place.belowLyrics
+}
+
+extension NowPlayingSidewaysLayout {
+    /// Reads what it can: a field that is missing or no longer known takes its usual value, and the rest stays as the
+    /// listener left it.
+    init(from decoder: any Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        self.init()
+        coverIsLeading = (try? values.decode(Bool.self, forKey: .coverIsLeading)) ?? coverIsLeading
+        coverShare = (try? values.decode(CGFloat.self, forKey: .coverShare)) ?? coverShare
+        lyricsSize = (try? values.decode(CGFloat.self, forKey: .lyricsSize)) ?? lyricsSize
+        name = (try? values.decode(Place.self, forKey: .name)) ?? name
+        controls = (try? values.decode(Place.self, forKey: .controls)) ?? controls
+        smallButtons = (try? values.decode(Place.self, forKey: .smallButtons)) ?? smallButtons
+    }
 }
 
 /// Arrangements to start from.
@@ -107,6 +123,20 @@ struct NowPlayingSidewaysSettings: Equatable, Codable, Sendable {
     func save() {
         guard let data = try? JSONEncoder().encode(self) else { return }
         UserDefaults.standard.set(data, forKey: Self.key)
+    }
+}
+
+extension NowPlayingSidewaysSettings {
+    /// As forgiving as the layout's.
+    init(from decoder: any Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        self.init()
+        layout = (try? values.decode(NowPlayingSidewaysLayout.self, forKey: .layout)) ?? layout
+        hidesCover = (try? values.decode(Bool.self, forKey: .hidesCover)) ?? hidesCover
+        let hidden = (try? values.decode([String].self, forKey: .hiddenButtons)) ?? []
+        hiddenButtons = Set(hidden.compactMap(NowPlayingSmallButton.init))
+        showsTimes = (try? values.decode(Bool.self, forKey: .showsTimes)) ?? showsTimes
+        showsQuality = (try? values.decode(Bool.self, forKey: .showsQuality)) ?? showsQuality
     }
 }
 
@@ -286,8 +316,8 @@ struct NowPlayingStageGeometry: Equatable, Sendable {
     /// which keeps one text size both ways round, so turning the phone only changes where the lines break.
     private static let widestSidewaysColumn: CGFloat = 484
     private static let sidewaysLyricsScale: CGFloat = 1.36
-    /// A smaller cover than this goes away.
-    static let smallestSidewaysCover: CGFloat = 130
+    /// The narrowest cover the controls fit on.
+    private static let smallestCoverForControls: CGFloat = 230
     private static let smallNameScale: CGFloat = 0.8
     private static let bigRadius: CGFloat = 16
     private static let smallRadius: CGFloat = 9
@@ -336,7 +366,7 @@ struct NowPlayingStageGeometry: Equatable, Sendable {
     /// The same page with a cover this wide.
     func withCover(_ side: CGFloat) -> Self {
         var geometry = self
-        let share = min(1, max(Self.smallestSidewaysCover, side) / widestSidewaysCover)
+        let share = min(1, max(smallestSidewaysCover, side) / widestSidewaysCover)
         geometry.sidewaysLayout.coverShare = (share * 1000).rounded() / 1000
         return geometry
     }
@@ -417,8 +447,28 @@ struct NowPlayingStageGeometry: Equatable, Sendable {
 
     /// The tallest cover the page has room for.
     var widestSidewaysCover: CGFloat { max(1, sidewaysBottom - Self.sidewaysTop) }
+    /// The narrowest: a smaller one goes away. The name or the buttons under it need more width than the cover does.
+    var smallestSidewaysCover: CGFloat {
+        let layout = sidewaysLayout
+        return [layout.name, layout.controls, layout.smallButtons].contains(.underCover) ? 220 : 130
+    }
+    /// The width of the cover's column, whose edge the line follows.
+    var sidewaysCover: CGFloat {
+        max(smallestSidewaysCover, min(1, sidewaysLayout.coverShare) * widestSidewaysCover)
+    }
     private static let sidewaysTop: CGFloat = 24
     private var sidewaysBottom: CGFloat { usableHeight - (bottomInset > 0 ? 2 : 12) }
+
+    /// The page while the line is dragged and the cover is this wide. The controls change places only once it is let
+    /// go, so nothing but the cover, the line and the lyrics' edge moves under the finger; under its smallest size the
+    /// cover makes way. `start` is the page the drag began on.
+    func divided(cover: CGFloat, from start: NowPlayingStagePlacement) -> NowPlayingStagePlacement {
+        var placement = withCover(cover).placement(.half)
+        placement.pane.size.height = max(1, start.pane.maxY - placement.pane.minY)
+        placement.coverShade = start.coverShade
+        guard cover < smallestSidewaysCover else { return placement }
+        return placement.mixed(with: self.placement(.full), by: 1 - cover / smallestSidewaysCover)
+    }
 
     private func sideways(_ stageSize: NowPlayingStageSize) -> NowPlayingStagePlacement {
         typealias Place = NowPlayingSidewaysLayout.Place
@@ -432,7 +482,7 @@ struct NowPlayingStageGeometry: Equatable, Sendable {
         var name = layout.name
         var controls = layout.controls
         var small = smallButtonCount > 0 ? layout.smallButtons : .hidden
-        let wanted = max(Self.smallestSidewaysCover, min(1, layout.coverShare) * widestSidewaysCover)
+        let wanted = sidewaysCover
         if coverIsGone {
             // What was with the cover joins the lyrics.
             func moved(_ place: Place, to other: Place) -> Place {
@@ -441,18 +491,18 @@ struct NowPlayingStageGeometry: Equatable, Sendable {
             name = moved(name, to: .aboveLyrics)
             controls = moved(controls, to: .belowLyrics)
             small = moved(small, to: .belowLyrics)
-        } else if controls == .onCover, wanted < 230 {
-            controls = .underCover
+        } else if controls == .onCover, wanted < Self.smallestCoverForControls {
+            controls = .belowLyrics
         }
 
         // The cover's column, with what sits under the cover.
-        var under: [(piece: Int, height: CGFloat, width: CGFloat)] = []
-        if name == .underCover { under.append((0, nameHeight, 280)) }
-        if controls == .underCover { under.append((1, controlsHeight, 256)) }
-        if small == .underCover { under.append((2, Self.smallButtonsHeight, smallWidth)) }
+        var under: [(piece: Int, height: CGFloat)] = []
+        if name == .underCover { under.append((0, nameHeight)) }
+        if controls == .underCover { under.append((1, controlsHeight)) }
+        if small == .underCover { under.append((2, Self.smallButtonsHeight)) }
         let underHeight = under.reduce(0) { $0 + $1.height + 10 }
         let side = coverIsGone ? 0 : max(80, min(wanted, bottom - top - underHeight))
-        let column = coverIsGone ? 0 : max(side, under.map(\.width).max() ?? 0)
+        let column = coverIsGone ? 0 : wanted
         let columnX = layout.coverIsLeading ? left : right - column
         let textX = coverIsGone || !layout.coverIsLeading ? left : left + column + 40
         let textWidth = max(1, coverIsGone ? right - left : right - left - column - 40)
