@@ -9,8 +9,15 @@ import WatchLink
 final class PhoneLink: NSObject, WCSessionDelegate, WatchMusicSource, @unchecked Sendable {
     let events: AsyncStream<WatchSourceEvent>
     private let continuation: AsyncStream<WatchSourceEvent>.Continuation
-    /// A reply that hasn't come by now isn't coming; the screens say so instead of waiting.
-    private static let timeout = Duration.seconds(12)
+    /// A reply that hasn't come by now isn't coming; the screens say so instead of waiting. A play or a page waits for
+    /// the music server behind the iPhone, which can take twenty seconds: the Watch said that the iPhone didn't
+    /// respond, and then the music started.
+    private static func timeout(for request: WatchRequest) -> Duration {
+        switch request {
+        case .command(.play), .browse: .seconds(30)
+        default: .seconds(12)
+        }
+    }
 
     override init() {
         (events, continuation) = AsyncStream.makeStream(bufferingPolicy: .bufferingNewest(16))
@@ -46,7 +53,7 @@ final class PhoneLink: NSObject, WCSessionDelegate, WatchMusicSource, @unchecked
                 errorHandler: { _ in
                     reply.finish(.failure(WatchFailure.unavailable))
                 })
-            reply.expire(after: Self.timeout)
+            reply.expire(after: Self.timeout(for: request))
         }
     }
 
