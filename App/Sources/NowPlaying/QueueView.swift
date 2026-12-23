@@ -428,7 +428,7 @@ struct QueueSongRow: View, Equatable {
                             MediaTitleFormatting.artist(entry.track.artist), duration: entry.track.duration))
                     (chosenByAutoplay ? Text("\(Image(systemName: "infinity")) ") + subtitle : subtitle)
                         .font(.footnote)
-                        .foregroundStyle(color.opacity(0.65))
+                        .foregroundStyle(color.dimmed(0.65))
                         .lineLimit(1)
                 }
                 .fixedSize(horizontal: false, vertical: true)

@@ -472,7 +472,7 @@ struct LinerNotesContent: View {
         if includesFlipHint {
             Text("Tap the notes to flip back to the cover")
                 .font(.caption)
-                .foregroundStyle(color.opacity(0.6))
+                .foregroundStyle(color.dimmed(0.6))
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: .infinity)
                 .fixedSize(horizontal: false, vertical: true)
@@ -505,7 +505,7 @@ struct LinerNotesContent: View {
             } else {
                 Text("Song details are unavailable")
                     .font(.caption)
-                    .foregroundStyle(color.opacity(0.65))
+                    .foregroundStyle(color.dimmed(0.65))
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -515,7 +515,7 @@ struct LinerNotesContent: View {
         Text("LINER NOTES")
             .font(.system(size: headingSize, weight: .heavy))
             .tracking(1.6)
-            .foregroundStyle(color.opacity(0.55))
+            .foregroundStyle(color.dimmed(0.55))
             .accessibilityAddTraits(.isHeader)
     }
 
@@ -525,7 +525,7 @@ struct LinerNotesContent: View {
             Text("SIDE \(sideName) · \(number.formatted(.number.precision(.integerLength(2)).grouping(.never)))")
                 .font(.system(size: headingSize, weight: .bold))
                 .tracking(1)
-                .foregroundStyle(color.opacity(0.45))
+                .foregroundStyle(color.dimmed(0.45))
         }
     }
 
@@ -556,7 +556,7 @@ struct LinerNotesContent: View {
                     if let sleeveLine = facts.sleeveLine {
                         Text(sleeveLine)
                             .font(.caption.weight(.semibold))
-                            .foregroundStyle(color.opacity(0.65))
+                            .foregroundStyle(color.dimmed(0.65))
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }
@@ -568,7 +568,7 @@ struct LinerNotesContent: View {
                             .textCase(.uppercase)
                             .font(.system(size: headingSize, weight: .black))
                             .tracking(1.2)
-                            .foregroundStyle(color.opacity(0.45))
+                            .foregroundStyle(color.dimmed(0.45))
                         Text(item.value)
                             .font(.caption.weight(.bold))
                             .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
@@ -583,7 +583,7 @@ struct LinerNotesContent: View {
                 VStack(alignment: .leading, spacing: 4) {
                     ForEach(Array(facts.credits.enumerated()), id: \.offset) { _, credit in
                         Text(
-                            "\(Text(credit.role).fontWeight(.semibold).foregroundStyle(color.opacity(0.55))) \(Text(credit.names).foregroundStyle(color.opacity(0.9)))"
+                            "\(Text(credit.role).fontWeight(.semibold).foregroundStyle(color.dimmed(0.55))) \(Text(credit.names).foregroundStyle(color.opacity(0.9)))"
                         )
                         .font(.caption)
                         .fixedSize(horizontal: false, vertical: true)

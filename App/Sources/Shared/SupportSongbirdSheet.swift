@@ -23,7 +23,7 @@ struct SupportSongbirdSheet: View {
 
                 Text("Made by one person. No ads, no tracking. A tip helps keep it going.")
                     .font(.subheadline)
-                    .foregroundStyle(.white.opacity(0.7))
+                    .foregroundStyle(Color.white.dimmed(0.7))
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.top, 6)
                     .padding(.horizontal, 12)
@@ -33,7 +33,7 @@ struct SupportSongbirdSheet: View {
 
                 Text("Thank you for listening.")
                     .font(.footnote)
-                    .foregroundStyle(.white.opacity(0.5))
+                    .foregroundStyle(Color.white.dimmed(0.5))
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.top, 14)
             }
@@ -91,7 +91,7 @@ struct SupportSongbirdSheet: View {
         case .unavailable:
             Text("Tips aren't available right now. Thank you for thinking of it!")
                 .font(.subheadline)
-                .foregroundStyle(.white.opacity(0.7))
+                .foregroundStyle(Color.white.dimmed(0.7))
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(14)
                 .frame(maxWidth: .infinity)
@@ -99,7 +99,7 @@ struct SupportSongbirdSheet: View {
         case .waiting:
             Text("Your tip is waiting for approval. There's nothing more to do here. Thank you!")
                 .font(.subheadline)
-                .foregroundStyle(.white.opacity(0.7))
+                .foregroundStyle(Color.white.dimmed(0.7))
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(14)
                 .frame(maxWidth: .infinity)
@@ -151,7 +151,7 @@ struct SupportSongbirdSheet: View {
             .fixedSize(horizontal: false, vertical: true)
         Text(jar.price(of: tier.productID) ?? "")
             .font(.caption)
-            .foregroundStyle(.white.opacity(0.6))
+            .foregroundStyle(Color.white.dimmed(0.6))
             .fixedSize(horizontal: false, vertical: true)
     }
 

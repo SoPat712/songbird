@@ -856,7 +856,7 @@ struct PlaylistCoverHeader: View {
             Text(eyebrow)
                 .font(.caption2.bold())
                 .tracking(1.2)
-                .foregroundStyle(.primary.opacity(0.75))
+                .foregroundStyle(Color.primary.dimmed(0.75))
             Text(title)
                 .font(.largeTitle.weight(.heavy))
                 .tracking(-0.5)

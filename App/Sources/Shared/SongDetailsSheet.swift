@@ -160,7 +160,7 @@ struct SongDetailsContent: View {
     @ScaledMetric(relativeTo: .caption2) private var explicitSize = 9
     @ScaledMetric(relativeTo: .caption2) private var explicitHeight = 13
 
-    private let secondaryText = Color.primary.opacity(0.6)
+    private let secondaryText = Color.primary.dimmed(0.6)
     private var isExplicit: Bool { facts?.explicit ?? song.isExplicit ?? false }
     private var provider: AllstarrProvider? {
         factsStore?.source(for: facts, playback: playback).provider
@@ -463,7 +463,7 @@ struct SongDetailsContent: View {
                 // Opened on any other song, nothing plays from there.
                 Text(playback == nil ? String(localized: "Source") : String(localized: "Playing from"))
                     .font(.caption)
-                    .foregroundStyle(.primary.opacity(0.65))
+                    .foregroundStyle(Color.primary.dimmed(0.65))
                 Text(
                     playsKeptCopy
                         ? "allstarr"
@@ -479,7 +479,7 @@ struct SongDetailsContent: View {
                 {
                     Text(caption)
                         .font(.caption)
-                        .foregroundStyle(.primary.opacity(0.65))
+                        .foregroundStyle(Color.primary.dimmed(0.65))
                 }
             }
             // A caption that wraps ("saved on your server · first from Deezer") keeps its lines at the left edge;
@@ -508,7 +508,7 @@ struct SongDetailsContent: View {
                 if !resolution.isEmpty {
                     Text(resolution)
                         .font(.caption)
-                        .foregroundStyle(.primary.opacity(0.65))
+                        .foregroundStyle(Color.primary.dimmed(0.65))
                 }
             }
             .fixedSize(horizontal: false, vertical: true)
@@ -539,7 +539,7 @@ struct SongDetailsContent: View {
                 if !resolution.isEmpty {
                     Text(resolution)
                         .font(.caption)
-                        .foregroundStyle(.primary.opacity(0.65))
+                        .foregroundStyle(Color.primary.dimmed(0.65))
                 }
             }
             .fixedSize(horizontal: false, vertical: true)
@@ -564,7 +564,7 @@ struct SongDetailsContent: View {
                     .font(.subheadline.bold())
                 Text(description)
                     .font(.caption)
-                    .foregroundStyle(.primary.opacity(0.65))
+                    .foregroundStyle(Color.primary.dimmed(0.65))
             }
             .multilineTextAlignment(.leading)
         }
@@ -642,7 +642,7 @@ struct SongDetailsContent: View {
                 .monospacedDigit()
             Text(label)
                 .font(.caption)
-                .foregroundStyle(.primary.opacity(0.65))
+                .foregroundStyle(Color.primary.dimmed(0.65))
         }
         .fixedSize(horizontal: false, vertical: true)
         .frame(maxWidth: .infinity, alignment: .leading)

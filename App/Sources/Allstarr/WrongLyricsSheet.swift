@@ -535,7 +535,7 @@ struct WrongLyricsContent: View {
                 "Swipe to compare while the song plays. Your choice only affects you."
             )
             .font(.subheadline)
-            .foregroundStyle(palette.primaryText.opacity(0.65))
+            .foregroundStyle(palette.primaryText.dimmed(0.65))
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 20)
             .padding(.top, 2)
@@ -613,7 +613,7 @@ struct WrongLyricsContent: View {
                     Text("· Show").fontWeight(.semibold)
                 }
                 .font(.footnote)
-                .foregroundStyle(palette.primaryText.opacity(0.65))
+                .foregroundStyle(palette.primaryText.dimmed(0.65))
                 .frame(minHeight: 30)
                 // A 44 pt target without moving the footer's visible content.
                 .contentShape(Rectangle().inset(by: -7))
@@ -742,7 +742,7 @@ struct WrongLyricsContent: View {
             .accessibilityLabel("Let allstarr Choose")
             if canReport {
                 Button("None of These Match", role: .destructive, action: report)
-                    .foregroundStyle(palette.primaryText.opacity(0.6))
+                    .foregroundStyle(palette.primaryText.dimmed(0.6))
                     .frame(maxWidth: .infinity, minHeight: 44)
                     .disabled(isSaving)
                     .accessibilityLabel("None of These Match")
@@ -776,7 +776,7 @@ private struct WrongLyricsSongTime: View {
             } ?? String(localized: "\(MediaTitleFormatting.artist(artist)) · \(AllstarrPresentation.duration(elapsed))")
         )
         .font(.footnote)
-        .foregroundStyle(palette.primaryText.opacity(0.65))
+        .foregroundStyle(palette.primaryText.dimmed(0.65))
     }
 }
 

@@ -374,7 +374,7 @@ struct NowPlayingStageName: View {
             }
             .font(.system(size: artistSize))
             .lineLimit(1)
-            .foregroundStyle(color.opacity(0.7))
+            .foregroundStyle(color.dimmed(0.7))
         }
     }
 }

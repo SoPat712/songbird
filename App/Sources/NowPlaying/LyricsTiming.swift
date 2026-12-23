@@ -371,7 +371,7 @@ private struct LyricsTimingReadoutStyle: ButtonStyle {
                     .animation(reduceMotion ? nil : .snappy(duration: 0.15), value: value)
                 Text(LyricsTimingOffsets.direction(value))
                     .font(.caption2.weight(.medium))
-                    .foregroundStyle(color.opacity(0.7))
+                    .foregroundStyle(color.dimmed(0.7))
                     .contentTransition(.interpolate)
                     .animation(
                         reduceMotion ? nil : .smooth(duration: 0.25), value: LyricsTimingOffsets.direction(value))

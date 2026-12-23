@@ -141,7 +141,7 @@ private struct LibraryRequestsContent: View {
             if hasError {
                 Text("Couldn't refresh. Pull down to try again.")
                     .font(.footnote)
-                    .foregroundStyle(.white.opacity(0.6))
+                    .foregroundStyle(Color.white.dimmed(0.6))
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, 16)
@@ -169,7 +169,7 @@ private struct LibraryRequestsContent: View {
             LoadingDots()
             Text("Loading library requests")
                 .font(.footnote)
-                .foregroundStyle(.white.opacity(0.6))
+                .foregroundStyle(Color.white.dimmed(0.6))
                 .multilineTextAlignment(.center)
         }
         .accessibilityElement(children: .ignore)
@@ -196,7 +196,7 @@ private struct LibraryRequestsContent: View {
                 SettingsRowText(text: String(localized: "Nothing added or requested yet"))
                 Text("Songs and albums you add to your library show up here.")
                     .font(.subheadline)
-                    .foregroundStyle(.white.opacity(0.6))
+                    .foregroundStyle(Color.white.dimmed(0.6))
                     .fixedSize(horizontal: false, vertical: true)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -240,11 +240,11 @@ private struct LibraryRequestRow: View {
             SettingsRowText(text: LibraryAdditionPresentation.title(addition))
             Text(LibraryAdditionPresentation.subtitle(addition))
                 .font(.subheadline)
-                .foregroundStyle(.white.opacity(0.6))
+                .foregroundStyle(Color.white.dimmed(0.6))
                 .fixedSize(horizontal: false, vertical: true)
             Text(status)
                 .font(.subheadline)
-                .foregroundStyle(.white.opacity(0.6))
+                .foregroundStyle(Color.white.dimmed(0.6))
                 .fixedSize(horizontal: false, vertical: true)
                 .contentTransition(.opacity)
             if addition.state == .adding, let progress = addition.progress, progress.isFinite {
@@ -257,7 +257,7 @@ private struct LibraryRequestRow: View {
             if let note = addition.note?.trimmingCharacters(in: .whitespacesAndNewlines), !note.isEmpty {
                 Text("Your note: \(note)")
                     .font(.footnote)
-                    .foregroundStyle(.white.opacity(0.6))
+                    .foregroundStyle(Color.white.dimmed(0.6))
                     .fixedSize(horizontal: false, vertical: true)
             }
         }

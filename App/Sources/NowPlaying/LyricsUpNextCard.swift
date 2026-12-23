@@ -130,13 +130,13 @@ struct LyricsUpNextCard: View {
                     .textCase(.uppercase)
                     .font(.system(size: labelSize, weight: .bold))
                     .tracking(0.5)
-                    .foregroundStyle(ink.opacity(0.62))
+                    .foregroundStyle(ink.dimmed(0.62))
                 Group {
                     Text(title)
                         .font(.system(size: titleSize, weight: .semibold))
                     Text(artist)
                         .font(.system(size: artistSize))
-                        .foregroundStyle(ink.opacity(0.66))
+                        .foregroundStyle(ink.dimmed(0.66))
                 }
                 .lineLimit(1)
             }

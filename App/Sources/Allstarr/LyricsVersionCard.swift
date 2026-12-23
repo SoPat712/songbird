@@ -89,14 +89,14 @@ struct LyricsVersionCard: View {
                 if let staticNote {
                     Text(staticNote)
                         .font(.caption)
-                        .foregroundStyle(palette.primaryText.opacity(0.65))
+                        .foregroundStyle(palette.primaryText.dimmed(0.65))
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
         } else {
             Text(missingMessage)
                 .font(.subheadline)
-                .foregroundStyle(palette.primaryText.opacity(0.65))
+                .foregroundStyle(palette.primaryText.dimmed(0.65))
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.top, 24)
         }
@@ -182,13 +182,13 @@ struct LyricsVersionCard: View {
                 .textCase(.uppercase)
                 .tracking(1.2)
                 .lineLimit(1)
-                .foregroundStyle(palette.primaryText.opacity(0.7))
+                .foregroundStyle(palette.primaryText.dimmed(0.7))
                 .accessibilityLabel(title)
                 .accessibilityAddTraits(.isHeader)
             if !version.detail.isEmpty {
                 Text(version.detail)
                     .font(.caption)
-                    .foregroundStyle(palette.primaryText.opacity(0.65))
+                    .foregroundStyle(palette.primaryText.dimmed(0.65))
             }
         }
         .fixedSize(horizontal: false, vertical: true)
@@ -204,7 +204,7 @@ struct LyricsVersionCard: View {
                 .tracking(1.2)
                 .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
                 .fixedSize(horizontal: !dynamicTypeSize.isAccessibilitySize, vertical: true)
-                .foregroundStyle(palette.primaryText.opacity(0.7))
+                .foregroundStyle(palette.primaryText.dimmed(0.7))
                 .padding(.horizontal, 7)
                 .padding(.vertical, 3)
                 .background(palette.primaryText.opacity(0.1), in: .rect(cornerRadius: SongbirdRadius.chip))
@@ -217,7 +217,7 @@ struct LyricsVersionCard: View {
         if isInUse {
             Label("In use", systemImage: "checkmark")
                 .font(.caption.bold())
-                .foregroundStyle(palette.primaryText.opacity(0.7))
+                .foregroundStyle(palette.primaryText.dimmed(0.7))
                 .fixedSize()
                 .accessibilityLabel("In use")
         }

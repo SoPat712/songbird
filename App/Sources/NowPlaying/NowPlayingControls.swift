@@ -336,7 +336,7 @@ struct NowPlayingControls: View, Equatable {
                 .accessibilityHidden(true)
         }
         .font(.caption)
-        .foregroundStyle(foreground.opacity(0.75))
+        .foregroundStyle(foreground.dimmed(0.75))
         .frame(minHeight: 44)
     }
 
@@ -404,7 +404,7 @@ struct NowPlayingControls: View, Equatable {
                 Text(upNext(nextTrack))
                     .font(.caption)
                     .multilineTextAlignment(.center)
-                    .foregroundStyle(foreground.opacity(0.6))
+                    .foregroundStyle(foreground.dimmed(0.6))
                     .frame(maxWidth: .infinity)
                     .fixedSize(horizontal: false, vertical: true)
             } else {
@@ -1130,7 +1130,7 @@ struct NowPlayingScrubber: View {
         }
         .font(isTabletLayout ? .caption : .caption2)
         .monospacedDigit()
-        .foregroundStyle(color.opacity(0.68))
+        .foregroundStyle(color.dimmed(0.68))
         .fixedSize(horizontal: false, vertical: true)
     }
 

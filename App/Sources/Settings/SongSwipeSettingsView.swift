@@ -98,7 +98,7 @@ struct SongSwipeSettingsView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                 Image(systemName: "chevron.down")
                     .font(.caption2.weight(.semibold))
-                    .foregroundStyle(.white.opacity(0.35))
+                    .foregroundStyle(Color.white.dimmed(0.35))
                     .accessibilityHidden(true)
             }
             .padding(.horizontal, 14)
@@ -217,7 +217,7 @@ private struct SongSwipeActionRow: View {
                             if !replacements.isEmpty, !dynamicTypeSize.isAccessibilitySize {
                                 Image(systemName: "chevron.up.chevron.down")
                                     .font(.caption2.weight(.semibold))
-                                    .foregroundStyle(.white.opacity(0.45))
+                                    .foregroundStyle(Color.white.dimmed(0.45))
                                     .accessibilityHidden(true)
                             }
                         }
@@ -292,7 +292,7 @@ private struct SongSwipeSampleRow: View {
                 .frame(width: 44, height: 44)
                 .overlay {
                     Image(systemName: "music.note")
-                        .foregroundStyle(.white.opacity(0.6))
+                        .foregroundStyle(Color.white.dimmed(0.6))
                 }
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {

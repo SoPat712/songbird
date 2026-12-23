@@ -198,7 +198,7 @@ private struct WrongSongContent: View {
                             "Pick the version that should play for “\(MediaTitleFormatting.song(track.title))”. This only changes it for you."
                         )
                         .font(.subheadline)
-                        .foregroundStyle(palette.primaryText.opacity(0.65))
+                        .foregroundStyle(palette.primaryText.dimmed(0.65))
                         .padding(.horizontal, 20)
                         .padding(.top, 6)
                     }
@@ -217,7 +217,7 @@ private struct WrongSongContent: View {
                     } else if review == nil {
                         Text("This song is from your library, so there's nothing to change.")
                             .font(.subheadline)
-                            .foregroundStyle(palette.primaryText.opacity(0.65))
+                            .foregroundStyle(palette.primaryText.dimmed(0.65))
                             .fixedSize(horizontal: false, vertical: true)
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .padding(.horizontal, 20)
@@ -250,7 +250,7 @@ private struct WrongSongContent: View {
                             if candidates.isEmpty {
                                 Text("No other versions found")
                                     .font(.subheadline)
-                                    .foregroundStyle(palette.primaryText.opacity(0.65))
+                                    .foregroundStyle(palette.primaryText.dimmed(0.65))
                                     .frame(maxWidth: .infinity, alignment: .leading)
                                     .padding(.vertical, 16)
                             }
@@ -325,7 +325,7 @@ private struct WrongSongContent: View {
     private func sectionTitle(_ title: String) -> some View {
         Text(title)
             .font(.footnote.weight(.semibold))
-            .foregroundStyle(palette.primaryText.opacity(0.65))
+            .foregroundStyle(palette.primaryText.dimmed(0.65))
             .padding(.horizontal, 16)
             .accessibilityAddTraits(.isHeader)
     }
@@ -347,7 +347,7 @@ private struct WrongSongContent: View {
                     .foregroundStyle(palette.primaryText)
                 Text(candidateMetadata(candidate))
                     .font(.footnote)
-                    .foregroundStyle(palette.primaryText.opacity(0.65))
+                    .foregroundStyle(palette.primaryText.dimmed(0.65))
                 if let candidate {
                     HStack(spacing: 4) {
                         SongProviderIcon(provider: candidate.provider)
@@ -361,7 +361,7 @@ private struct WrongSongContent: View {
                             .compactMap { $0 }.joined(separator: " · ")
                         )
                         .font(.caption)
-                        .foregroundStyle(palette.primaryText.opacity(0.5))
+                        .foregroundStyle(palette.primaryText.dimmed(0.5))
                     }
                 }
             }

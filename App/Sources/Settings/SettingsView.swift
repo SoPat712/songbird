@@ -645,7 +645,7 @@ private struct SettingsContent: View {
                 }
                 Image(systemName: "chevron.right")
                     .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(.white.opacity(0.35))
+                    .foregroundStyle(Color.white.dimmed(0.35))
                     .accessibilityHidden(true)
             }
             .padding(.horizontal, 14)
@@ -680,7 +680,7 @@ private struct SettingsContent: View {
                 if isAllstarrConnected {
                     Text("allstarr")
                         .font(.caption2.weight(.semibold))
-                        .foregroundStyle(.white.opacity(0.6))
+                        .foregroundStyle(Color.white.dimmed(0.6))
                         .padding(.horizontal, 7)
                         .padding(.vertical, 3)
                         .settingsSurface(cornerRadius: SongbirdRadius.card, usesGlass: false)
@@ -689,7 +689,7 @@ private struct SettingsContent: View {
             }
             Text(account.displayAddress)
                 .font(.footnote)
-                .foregroundStyle(.white.opacity(0.6))
+                .foregroundStyle(Color.white.dimmed(0.6))
                 .fixedSize(horizontal: false, vertical: true)
             if isInsecure {
                 InsecureAccountBadge()
@@ -713,7 +713,7 @@ private struct AccountStatusLine: View {
                 .fixedSize(horizontal: false, vertical: true)
         }
         .font(.footnote)
-        .foregroundStyle(.white.opacity(0.6))
+        .foregroundStyle(Color.white.dimmed(0.6))
     }
 
     private var color: Color {

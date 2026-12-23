@@ -672,7 +672,7 @@ struct NowPlayingView: View {
                     let name = geometry.placement(.cover).name
                     Text("No lyrics for this song")
                         .font(.body)
-                        .foregroundStyle(foreground.opacity(0.6))
+                        .foregroundStyle(foreground.dimmed(0.6))
                         .frame(width: name.width, alignment: .leading)
                         .offset(x: name.midX - geometry.size.width / 2, y: name.maxY + 18)
                         .transition(.opacity)
@@ -2822,7 +2822,7 @@ struct NowPlayingLyricsContent: View, Equatable {
                         ? String(localized: "Couldn't load lyrics") : String(localized: "No lyrics for this song")
             )
             .font(.body.weight(.semibold))
-            .foregroundStyle(color.opacity(0.6))
+            .foregroundStyle(color.dimmed(0.6))
             .multilineTextAlignment(.center)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             // Centered in the part that shows: the lyrics are laid out for the whole page, also when half of it or

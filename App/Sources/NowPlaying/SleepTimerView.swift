@@ -165,7 +165,7 @@ struct SleepTimerContent: View {
                     if let countdownTitle {
                         Text(countdownTitle)
                             .font(.footnote.weight(.semibold))
-                            .foregroundStyle(color.opacity(0.7))
+                            .foregroundStyle(color.dimmed(0.7))
                     }
                     Text(countdownText(at: timeline.date))
                         .font(

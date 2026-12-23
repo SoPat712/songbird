@@ -1305,7 +1305,7 @@ private struct QueueCollectionHeader: View {
             Button(action: onClear) {
                 Text("Clear")
                     .font(.system(size: clearSize, weight: .semibold))
-                    .foregroundStyle(color.opacity(0.75))
+                    .foregroundStyle(color.dimmed(0.75))
                     // Its text ends where the handles below it do.
                     .frame(minWidth: 44, minHeight: 44, alignment: .trailing)
                     .contentShape(.rect)
@@ -1323,7 +1323,7 @@ private struct QueueCollectionHeader: View {
             if showsNextCard {
                 Text(contextTitle.map { String(localized: "From \($0)") } ?? String(localized: "Continue Playing"))
                     .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(color.opacity(0.6))
+                    .foregroundStyle(color.dimmed(0.6))
                     .lineLimit(1)
             } else {
                 Text("Continue Playing")
@@ -1332,7 +1332,7 @@ private struct QueueCollectionHeader: View {
                 if let contextTitle {
                     Text("from \(contextTitle)")
                         .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(color.opacity(0.6))
+                        .foregroundStyle(color.dimmed(0.6))
                         .lineLimit(dynamicTypeSize.isAccessibilitySize ? 2 : 1)
                 }
             }

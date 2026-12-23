@@ -649,7 +649,10 @@ private struct AlbumHeader: View {
 
     private var background: Color { palette?.background ?? Color(.darkGray) }
     private var primaryText: Color { palette?.primaryText ?? .white }
-    private var secondaryText: Color { palette?.secondaryText ?? .white.opacity(0.85) }
+    private var secondaryText: Color {
+        if environment.colorSchemeContrast == .increased { return primaryText }
+        return palette?.secondaryText ?? .white.opacity(0.85)
+    }
     private var keep: ItemFacts.Keep? { factsStore?.keep(for: detail?.tracks.map(\.id) ?? []) }
 
     @ViewBuilder

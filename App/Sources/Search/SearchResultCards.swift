@@ -267,7 +267,7 @@ private struct SearchOriginLine: View {
             }
         }
         .font(.footnote)
-        .foregroundStyle(foreground.opacity(0.7))
+        .foregroundStyle(foreground.dimmed(0.7))
     }
 
     private var source: some View {

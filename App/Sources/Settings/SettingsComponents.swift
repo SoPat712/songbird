@@ -196,12 +196,12 @@ struct SettingsValueRow: View {
                 HStack(spacing: 4) {
                     Text(value)
                         .font(.subheadline)
-                        .foregroundStyle(.white.opacity(0.6))
+                        .foregroundStyle(Color.white.dimmed(0.6))
                         .fixedSize(horizontal: false, vertical: true)
                     if opensMenu {
                         Image(systemName: "chevron.down")
                             .font(.caption2.weight(.semibold))
-                            .foregroundStyle(.white.opacity(0.35))
+                            .foregroundStyle(Color.white.dimmed(0.35))
                             .accessibilityHidden(true)
                     }
                 }
@@ -209,7 +209,7 @@ struct SettingsValueRow: View {
             if showsDisclosure {
                 Image(systemName: "chevron.right")
                     .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(.white.opacity(0.35))
+                    .foregroundStyle(Color.white.dimmed(0.35))
                     .accessibilityHidden(true)
             }
         }
@@ -253,7 +253,7 @@ struct SettingsDestructiveRow: View {
                 if !value.isEmpty {
                     Text(value)
                         .font(.subheadline)
-                        .foregroundStyle(.white.opacity(0.6))
+                        .foregroundStyle(Color.white.dimmed(0.6))
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }

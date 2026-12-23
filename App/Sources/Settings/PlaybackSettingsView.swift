@@ -367,10 +367,10 @@ private struct PlaybackSettingsContent: View {
                         .fixedSize(horizontal: false, vertical: true)
                     Image(systemName: "chevron.down")
                         .font(.caption2.weight(.semibold))
-                        .foregroundStyle(.white.opacity(0.35))
+                        .foregroundStyle(Color.white.dimmed(0.35))
                         .accessibilityHidden(true)
                 }
-                .foregroundStyle(.white.opacity(0.6))
+                .foregroundStyle(Color.white.dimmed(0.6))
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 6)
@@ -402,10 +402,10 @@ private struct QualityMenuLabel: View {
                     .fixedSize(horizontal: false, vertical: true)
                 Image(systemName: "chevron.down")
                     .font(.caption2.weight(.semibold))
-                    .foregroundStyle(.white.opacity(0.35))
+                    .foregroundStyle(Color.white.dimmed(0.35))
                     .accessibilityHidden(true)
             }
-            .foregroundStyle(.white.opacity(0.6))
+            .foregroundStyle(Color.white.dimmed(0.6))
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 6)

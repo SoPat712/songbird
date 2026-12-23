@@ -299,7 +299,7 @@ private struct KaraokeStemSlider: View {
                 .fill(.white.opacity(0.92))
                 .frame(height: fill)
             glyph.foregroundStyle(foreground)
-            glyph.foregroundStyle(.black.opacity(0.55))
+            glyph.foregroundStyle(Color.black.dimmed(0.55))
                 .mask(alignment: .bottom) { Rectangle().frame(height: fill) }
         }
         .frame(width: width, height: height, alignment: .bottom)

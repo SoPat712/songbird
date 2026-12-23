@@ -464,7 +464,7 @@ struct LyricSearchBestMatch: View {
                             )
                         )
                         .font(.system(size: quoteSize, weight: .heavy))
-                        .foregroundStyle(foreground.opacity(0.6))
+                        .foregroundStyle(foreground.dimmed(0.6))
                         .fixedSize(horizontal: false, vertical: true)
                         HStack(spacing: 10) {
                             ArtworkImage(url: artworkURL, cornerRadius: SongbirdRadius.coverRow)
@@ -475,7 +475,7 @@ struct LyricSearchBestMatch: View {
                                     .font(.system(size: titleSize, weight: .medium))
                                 Text(LyricSearchFormatting.metadata(hit))
                                     .font(.footnote)
-                                    .foregroundStyle(foreground.opacity(0.7))
+                                    .foregroundStyle(foreground.dimmed(0.7))
                             }
                             .fixedSize(horizontal: false, vertical: true)
                             .frame(maxWidth: .infinity, alignment: .leading)

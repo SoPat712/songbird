@@ -1,3 +1,4 @@
+import DesignSystem
 import Intents
 import SwiftUI
 import UIKit
@@ -17,18 +18,18 @@ struct SiriSettingsRow: View {
                     SettingsRowText(text: String(localized: "Siri"))
                     Text("Ask Siri to play your music in Songbird")
                         .font(.footnote)
-                        .foregroundStyle(.white.opacity(0.6))
+                        .foregroundStyle(Color.white.dimmed(0.6))
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 Text(value)
                     .font(.subheadline)
-                    .foregroundStyle(.white.opacity(0.6))
+                    .foregroundStyle(Color.white.dimmed(0.6))
                     .fixedSize(horizontal: false, vertical: true)
                 if status != .restricted {
                     Image(systemName: "chevron.right")
                         .font(.system(size: 14, weight: .semibold))
-                        .foregroundStyle(.white.opacity(0.35))
+                        .foregroundStyle(Color.white.dimmed(0.35))
                         .accessibilityHidden(true)
                 }
             }

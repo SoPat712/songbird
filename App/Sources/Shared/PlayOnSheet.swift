@@ -123,7 +123,7 @@ struct PlayOnSheet: View {
                                     : String(localized: "Looking for Cast devices…")
                             )
                             .font(.subheadline)
-                            .foregroundStyle(foreground.opacity(0.65))
+                            .foregroundStyle(foreground.dimmed(0.65))
                         }
                         .frame(minHeight: 44)
                     } else {
@@ -145,7 +145,7 @@ struct PlayOnSheet: View {
                         )
                 )
                 .font(.footnote)
-                .foregroundStyle(foreground.opacity(0.6))
+                .foregroundStyle(foreground.dimmed(0.6))
                 .fixedSize(horizontal: false, vertical: true)
             }
             .padding(24)
@@ -203,7 +203,7 @@ struct PlayOnSheet: View {
                         .lineLimit(2)
                     Text(MediaTitleFormatting.artist(track.artist))
                         .font(.caption)
-                        .foregroundStyle(foreground.opacity(0.65))
+                        .foregroundStyle(foreground.dimmed(0.65))
                         .lineLimit(2)
                 }
             }
@@ -256,7 +256,7 @@ struct PlayOnSheet: View {
         VStack(alignment: .leading, spacing: 0) {
             Text("Allow Local Network for Songbird in Settings to find Cast devices.")
                 .font(.subheadline)
-                .foregroundStyle(foreground.opacity(0.65))
+                .foregroundStyle(foreground.dimmed(0.65))
                 .fixedSize(horizontal: false, vertical: true)
             Button {
                 if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
@@ -347,7 +347,7 @@ struct PlayOnSheet: View {
             if let subtitle, !subtitle.isEmpty {
                 Text(subtitle)
                     .font(.caption)
-                    .foregroundStyle(foreground.opacity(0.65))
+                    .foregroundStyle(foreground.dimmed(0.65))
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
@@ -366,7 +366,7 @@ struct PlayOnSheet: View {
         } else {
             Image(systemName: "chevron.right")
                 .font(.caption.weight(.semibold))
-                .foregroundStyle(foreground.opacity(0.45))
+                .foregroundStyle(foreground.dimmed(0.45))
                 .accessibilityHidden(true)
         }
     }

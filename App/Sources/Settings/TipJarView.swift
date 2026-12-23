@@ -171,7 +171,7 @@ struct TipJarView: View {
             SettingsCard {
                 Text("Tips aren't available right now. Thank you for thinking of it!")
                     .font(.subheadline)
-                    .foregroundStyle(.white.opacity(0.7))
+                    .foregroundStyle(Color.white.dimmed(0.7))
                     .padding(14)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
@@ -179,7 +179,7 @@ struct TipJarView: View {
             SettingsCard {
                 Text("Your tip is waiting for approval. There's nothing more to do here. Thank you!")
                     .font(.subheadline)
-                    .foregroundStyle(.white.opacity(0.7))
+                    .foregroundStyle(Color.white.dimmed(0.7))
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(14)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -196,7 +196,7 @@ struct TipJarView: View {
                         .font(.title3.bold())
                     Text("Your tip means a lot.")
                         .font(.subheadline)
-                        .foregroundStyle(.white.opacity(0.7))
+                        .foregroundStyle(Color.white.dimmed(0.7))
                 }
                 .padding(24)
                 .frame(maxWidth: .infinity)
@@ -230,7 +230,7 @@ struct TipJarView: View {
                     if !product.description.isEmpty {
                         Text(product.description)
                             .font(.footnote)
-                            .foregroundStyle(.white.opacity(0.6))
+                            .foregroundStyle(Color.white.dimmed(0.6))
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)

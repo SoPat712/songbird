@@ -50,6 +50,24 @@ public enum SongbirdColor {
     }
 }
 
+/// See-through text or a see-through symbol that comes closer to solid with Increase Contrast. System styles such as
+/// `.secondary` do that by themselves; a color with an opacity doesn't.
+public struct DimmedColor: ShapeStyle {
+    let color: Color
+    let opacity: Double
+
+    public func resolve(in environment: EnvironmentValues) -> Color {
+        color.opacity(
+            environment.colorSchemeContrast == .increased ? Self.increased(opacity) : opacity)
+    }
+
+    static func increased(_ opacity: Double) -> Double { opacity + (1 - opacity) * 0.6 }
+}
+
+extension Color {
+    public func dimmed(_ opacity: Double) -> DimmedColor { DimmedColor(color: self, opacity: opacity) }
+}
+
 /// How long a change that plays once takes. These five are the timings the app used most
 /// before they had names; what moves on its own (lyrics, the scrubber, the background) runs on Core Animation and
 /// is not timed here. Every use still gives way to Reduce Motion at its own site.

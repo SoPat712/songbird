@@ -213,7 +213,7 @@ struct AccountsView: View {
                         SettingsRowText(text: Self.label(for: address))
                         Text(address.isPrivateNetworkAddress ? "Home network" : "Anywhere")
                             .font(.footnote)
-                            .foregroundStyle(.white.opacity(0.6))
+                            .foregroundStyle(Color.white.dimmed(0.6))
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     if isInUse {

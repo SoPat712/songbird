@@ -2010,7 +2010,7 @@ struct LyricsCredits: View {
             creditLine(sourceCredit)
         }
         .font(.system(size: fontSize, weight: .medium))
-        .foregroundStyle(color.opacity(0.6))
+        .foregroundStyle(color.dimmed(0.6))
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .combine)
     }
@@ -2193,7 +2193,7 @@ struct LyricsLineContent: View {
                 Text(singer.uppercased())
                     .font(.system(size: isTabletLayout ? tabletSingerSize : singerSize * lyricScale, weight: .bold))
                     .tracking(1.2)
-                    .foregroundStyle(color.opacity(0.6))
+                    .foregroundStyle(color.dimmed(0.6))
                     .fixedSize(horizontal: false, vertical: true)
                     .opacity(parts.contains(.singer) ? Double(loadingProgress ?? 1) : 0)
             }
