@@ -30,3 +30,11 @@ enum ShelfCover {
         return size >= .accessibility4 ? sides.largest : size.isAccessibilitySize ? sides.large : sides.usual
     }
 }
+
+extension View {
+    /// Keeps a shelf as tall as its tiles. A view that scrolls sideways takes any height it is offered, so two of
+    /// them on a page could share its height evenly: one got a gap under it and the other cut its covers off.
+    func shelfHeight() -> some View {
+        fixedSize(horizontal: false, vertical: true)
+    }
+}

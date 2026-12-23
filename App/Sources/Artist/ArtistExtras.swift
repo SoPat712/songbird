@@ -102,6 +102,7 @@ struct ArtistPageShelves: View {
                         .padding(.horizontal, SongbirdSpacing.page)
                     }
                     .scrollIndicators(.hidden)
+                    .shelfHeight()
                 }
             }
             if let bio = page.bio {
@@ -175,6 +176,7 @@ struct ArtistPageShelves: View {
                 .padding(.horizontal, SongbirdSpacing.page)
             }
             .scrollIndicators(.hidden)
+            .shelfHeight()
         }
     }
 }

@@ -515,6 +515,7 @@ struct ArtistContent: View {
                     .padding(.horizontal, SongbirdSpacing.page)
                 }
                 .scrollIndicators(.hidden)
+                .shelfHeight()
             }
         }
     }
