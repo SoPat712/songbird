@@ -36,6 +36,36 @@ struct SubsonicServerDifferencesTests {
         #expect(album.songCount == 0 && album.created == nil && album.starred == nil)
     }
 
+    /// `most` songs at a time from a server that has `total`, the one at `unreadable` without an id.
+    private static func songPage(
+        _ request: StubSubsonicRequest, total: Int, most: Int, unreadable: Int? = nil
+    ) -> StubSubsonicServer.Answer? {
+        guard request.endpoint == "search3" else { return nil }
+        let start = request.offset ?? 0
+        let end = max(start, min(total, start + most))
+        let songs = (start..<end).map { $0 == unreadable ? #"{"title":"No id"}"# : #"{"id":"\#($0)","title":"T"}"# }
+        return .payload(#""searchResult3":{"song":[\#(songs.joined(separator: ","))]}"#)
+    }
+
+    @Test(arguments: [(4_321, 500, 0), (2_000, 500, 700), (730, 100, 0), (1_100, 800, 0)])
+    func aLongLibraryIsReadWholeAndInOrder(total: Int, most: Int, unreadable: Int) async throws {
+        let server = StubSubsonicServer {
+            Self.songPage($0, total: total, most: most, unreadable: unreadable == 0 ? nil : unreadable)
+        }
+        let songs = try await server.library().allSongs()
+        #expect(songs.map(\.id) == (0..<total).filter { unreadable == 0 || $0 != unreadable }.map(String.init))
+        // No more than the pages it has and a few past its end.
+        #expect(server.requests(to: "search3").count <= total / min(most, 500) + 5)
+    }
+
+    @Test func aServerThatRefusesPagesPastTheEndStillGivesTheWholeLibrary() async throws {
+        let server = StubSubsonicServer { request in
+            guard (request.offset ?? 0) < 2_300 else { return .error(0) }
+            return Self.songPage(request, total: 2_300, most: 500)
+        }
+        #expect(try await server.library().allSongs().count == 2_300)
+    }
+
     @Test func aPlaylistWithAnUnreadableSongIsNotReorderedOrCutByPosition() async throws {
         let server = StubSubsonicServer { request in
             request.endpoint == "getPlaylist"

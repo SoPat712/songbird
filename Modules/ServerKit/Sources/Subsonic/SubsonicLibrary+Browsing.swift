@@ -361,37 +361,71 @@ extension SubsonicLibrary {
 
     /// The most a server gives in one page, by the API's own limit.
     static let pageSize = 500
+    /// How many pages of a long list are read at the same time. One after the other, 30,000 songs took 60 waits.
+    static let pagesAtOnce = 4
 
     /// Loads a list to its end, in its order. A page shorter than asked for isn't the end: a server may give fewer at
     /// a time, and an item that couldn't be read is missing from it. Only an empty page is, or one that repeats what
     /// came before, from a server that ignores the offset.
+    ///
+    /// Once two pages were full, as many are read at once as came before, up to `pagesAtOnce`. A page of another length
+    /// moves where the next one starts, so those read past it are left out and the list goes on one page at a time.
     static func everyPage<Item: Identifiable & Sendable>(
-        _ load: (Int) async throws -> SubsonicPage<Item>
+        _ load: @escaping @Sendable (Int) async throws -> SubsonicPage<Item>
     ) async throws -> [Item] where Item.ID == String {
         var values: [Item] = []
         var seen: Set<String> = []
         var offset = 0
         var mayHaveEnded = false
+        var atOnce = 1
         while true {
             try Task.checkCancellation()
-            let page: SubsonicPage<Item>
-            do {
-                page = try await load(offset)
-            } catch let error as SwiftSonicError {
-                // Some servers refuse an offset past the end instead of answering with nothing.
-                guard mayHaveEnded, case .api = error, !error.isAuthenticationFailure else { throw error }
-                return values
+            var allAreFull = true
+            for answer in await pages(atOnce, from: offset, load) {
+                let page: SubsonicPage<Item>
+                do {
+                    page = try answer.get()
+                } catch let error as SwiftSonicError {
+                    // Some servers refuse an offset past the end instead of answering with nothing.
+                    guard mayHaveEnded, case .api = error, !error.isAuthenticationFailure else { throw error }
+                    return values
+                }
+                guard page.received > 0 else { return values }
+                let new = page.items.filter { seen.insert($0.id).inserted }
+                if new.isEmpty {
+                    // Whole pages that repeat would leave the rest of the library out without a word.
+                    guard mayHaveEnded else { throw URLError(.cannotParseResponse) }
+                    return values
+                }
+                values += new
+                offset += page.received
+                mayHaveEnded = page.received < pageSize
+                if page.received != pageSize {
+                    allAreFull = false
+                    break
+                }
             }
-            guard page.received > 0 else { return values }
-            let new = page.items.filter { seen.insert($0.id).inserted }
-            if new.isEmpty {
-                // Whole pages that repeat would leave the rest of the library out without a word.
-                guard mayHaveEnded else { throw URLError(.cannotParseResponse) }
-                return values
+            atOnce = allAreFull ? max(1, min(offset / pageSize, pagesAtOnce)) : 1
+        }
+    }
+
+    /// This many full pages from `offset`, read at the same time and given in their order.
+    private static func pages<Item: Sendable>(
+        _ count: Int, from offset: Int, _ load: @escaping @Sendable (Int) async throws -> SubsonicPage<Item>
+    ) async -> [Result<SubsonicPage<Item>, any Error>] {
+        await withTaskGroup(of: (Int, Result<SubsonicPage<Item>, any Error>).self) { group in
+            for index in 0..<count {
+                group.addTask {
+                    do {
+                        return (index, .success(try await load(offset + index * pageSize)))
+                    } catch {
+                        return (index, .failure(error))
+                    }
+                }
             }
-            values += new
-            offset += page.received
-            mayHaveEnded = page.received < pageSize
+            var answers: [Int: Result<SubsonicPage<Item>, any Error>] = [:]
+            for await (index, answer) in group { answers[index] = answer }
+            return (0..<count).compactMap { answers[$0] }
         }
     }
 
