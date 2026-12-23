@@ -3,6 +3,7 @@ import DesignSystem
 import OSLog
 import Observation
 import Persistence
+import PlaybackEngine
 import Player
 import ServerKit
 import SongbirdModels
@@ -24,6 +25,7 @@ struct SongbirdApp: App {
         UITestSupport.resetSynchronouslyIfRequested()
         CastDebugProbe.runIfRequested()
         #endif
+        PlaybackLeftovers.remove()
         _launch = State(initialValue: AppLaunchModel())
         TipTransactions.shared.start()
     }
