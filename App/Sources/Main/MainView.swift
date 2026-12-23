@@ -17,7 +17,7 @@ struct MainView: View {
     @Environment(\.scenePhase) private var scenePhase
     @Environment(PinnedPlaylists.self) private var pins
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.isWideTabletWindow) private var usesTabletLayout
     @Namespace private var nowPlayingNamespace
     @State private var showsNowPlaying = false
     @State private var opensNowPlayingInLyrics = false
@@ -52,10 +52,6 @@ struct MainView: View {
     }
 
     private var isPadDevice: Bool { UIDevice.current.userInterfaceIdiom == .pad }
-
-    private var usesTabletLayout: Bool {
-        isPadDevice && horizontalSizeClass == .regular
-    }
 
     var body: some View {
         let _ = DebugBodyCount.tick("MainView")
@@ -768,6 +764,11 @@ private struct PadDeviceKey: EnvironmentKey {
 }
 
 extension EnvironmentValues {
+    /// Whether the main view lays itself out as on a tablet. One answer in place of the size class itself: the largest
+    /// iPhones have the regular width on their side, so reading that redraws the root of the app and every tab on each
+    /// turn, for a layout they never use.
+    fileprivate var isWideTabletWindow: Bool { isPadDevice && horizontalSizeClass == .regular }
+
     /// Keeps device names correct when an iPad window uses the compact layout.
     var isPadDevice: Bool {
         get { self[PadDeviceKey.self] || usesTabletLayout }
