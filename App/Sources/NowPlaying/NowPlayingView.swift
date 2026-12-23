@@ -955,6 +955,8 @@ struct NowPlayingView: View {
         let width = pane.width + 48
         return LyricsUpNextCard(
             isActive: showsLyrics && player.queue.repeatMode != .one,
+            // Lyrics without times stay where they were scrolled to.
+            sungLineTop: lyrics?.timing == .plain ? .infinity : pane.height * 0.3,
             onOpenQueue: { selectMode(.queue) },
             onShowingChange: { shows in
                 if upNextCardShows != shows { upNextCardShows = shows }

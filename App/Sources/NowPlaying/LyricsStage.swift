@@ -603,7 +603,7 @@ struct LyricsStage: View {
             top: startsLyricsAtTop ? 12 + topInset : readingHeight * 0.33,
             bottom: size.height * 0.65, readingFraction: startsLyricsAtTop ? 0.30 : 0.33,
             visibleHeight: visibleHeight,
-            fadeHeight: paneStyle?.fadeHeight ?? 0,
+            fadeHeight: paneStyle?.fadeHeight ?? 0, coveredHeight: topInset,
             accessibilityTopInset: dynamicTypeSize.isAccessibilitySize ? 56 : nil,
             controlsHeight: controlsOverlayHeight, startsAtTop: startsLyricsAtTop, at: now
         )
@@ -1437,8 +1437,8 @@ final class LyricsStageScene {
 
     func updateViewport(
         size: CGSize, leading: CGFloat, trailing: CGFloat, top: CGFloat, bottom: CGFloat,
-        readingFraction: CGFloat, visibleHeight: CGFloat, fadeHeight: CGFloat, accessibilityTopInset: CGFloat?,
-        controlsHeight: CGFloat,
+        readingFraction: CGFloat, visibleHeight: CGFloat, fadeHeight: CGFloat, coveredHeight: CGFloat,
+        accessibilityTopInset: CGFloat?, controlsHeight: CGFloat,
         startsAtTop: Bool, at time: TimeInterval
     ) {
         viewport = size
@@ -1447,7 +1447,7 @@ final class LyricsStageScene {
         model.setViewport(
             size: size, leadingPadding: leading, columnWidth: max(0, size.width - leading - trailing),
             topPadding: top, bottomPadding: bottom, readingFraction: readingFraction,
-            visibleHeight: visibleHeight, fadeHeight: fadeHeight,
+            visibleHeight: visibleHeight, fadeHeight: fadeHeight, coveredHeight: coveredHeight,
             accessibilityTopInset: accessibilityTopInset, at: time
         )
         let bottomFadeHeight = max(86, controlsHeight)

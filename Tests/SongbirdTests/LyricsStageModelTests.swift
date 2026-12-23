@@ -231,6 +231,23 @@ struct LyricsStageModelTests {
         #expect(abs(model.targetY(for: 2) - expected) < 1e-9)
     }
 
+    /// The card that names the next song covers 74 points: enough of a small pane to hide the line being sung.
+    @Test(arguments: [(160, 40, 74), (160, 80, 50), (600, 40, 168)] as [(CGFloat, CGFloat, CGFloat)])
+    func theLineBeingSungStaysBelowWhatCoversTheTop(visible: CGFloat, height: CGFloat, expected: CGFloat) {
+        let model = LyricsStageModel()
+        model.configure(rows: (0..<6).map { _ in .init(spacingAfter: 26) })
+        for index in 0..<6 { model.setHeight(index == 3 ? height : 40, at: index) }
+        model.setViewport(
+            size: CGSize(width: 390, height: 600), leadingPadding: 24, columnWidth: 344,
+            topPadding: 86, bottomPadding: 600, readingFraction: 0.3, visibleHeight: visible, fadeHeight: 30,
+            coveredHeight: 74, accessibilityTopInset: nil, at: 0
+        )
+        model.finishMeasurements(at: 0, animated: false)
+        model.follow(firstRow: 3, lastRow: 3, at: 0, motion: .immediate)
+
+        #expect(abs(model.targetY(for: 3) - expected) < 1e-9)
+    }
+
     @Test func beginningAndEndClampToTheContentBounds() {
         let model = makeModel()
         model.follow(firstRow: 0, lastRow: 0, at: 0, motion: .immediate)

@@ -15,11 +15,13 @@ import SwiftUI
 struct LyricsUpNextCard: View {
     /// Lyrics are on screen, the queue isn't, and the song doesn't repeat.
     let isActive: Bool
+    /// How far down the lyrics the line being sung sits.
+    var sungLineTop: CGFloat = .infinity
     let onOpenQueue: @MainActor () -> Void
     /// Whether the card is on screen, for the field behind the page to grow out of it.
     var onShowingChange: @MainActor (Bool) -> Void = { _ in }
-    /// The room the lyrics leave at their top while the card names the new song's next one: the new song's first
-    /// lines start below the card rather than under it, and glide up once it leaves.
+    /// The room the lyrics leave at their top for the card: a new song's first lines start below it rather than under
+    /// it, and so does the line being sung where the lyrics are short. They glide up once the card leaves.
     var onLyricsTopInsetChange: @MainActor (CGFloat) -> Void = { _ in }
 
     nonisolated static let settingKey = "nowPlaying.upNextOverLyrics"
@@ -70,10 +72,12 @@ struct LyricsUpNextCard: View {
     /// Not behind the cover or with the phone locked, where nobody sees the card.
     private var watchesTheEnd: Bool { isOn && isActive && scenePhase == .active }
 
-    /// Only after the switch: before it the line being sung sits a third of the way down, and the card covers lines
-    /// already sung.
+    /// Before the switch only where the lyrics are short: down a whole page of them the line being sung sits below the
+    /// card, which covers lines already sung.
     private var lyricsTopInset: CGFloat {
-        isShowing && afterSwitchUntil != nil && cardHeight > 0 ? cardHeight + Self.topPadding + 6 : 0
+        guard isShowing, cardHeight > 0 else { return 0 }
+        let room = cardHeight + Self.topPadding + 6
+        return afterSwitchUntil != nil || sungLineTop < room ? room : 0
     }
 
     var body: some View {
