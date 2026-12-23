@@ -101,3 +101,11 @@ struct MoreRowsLoading: View {
             .accessibilityLabel(spokenLabel)
     }
 }
+
+extension View {
+    /// A text field takes touches only on its line of text, 22 points of a box of 52: a tap near the box's edge did
+    /// nothing. This lets the whole box start typing.
+    func wholeBoxStartsTyping(_ startTyping: @escaping @MainActor () -> Void) -> some View {
+        contentShape(.rect).onTapGesture(perform: startTyping)
+    }
+}

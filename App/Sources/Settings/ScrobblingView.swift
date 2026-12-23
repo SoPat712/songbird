@@ -168,6 +168,7 @@ private struct ListenBrainzConnectionView: View {
     @State private var token = ""
     @State private var isConnecting = false
     @State private var errorMessage: String?
+    @FocusState private var tokenFocused: Bool
 
     var body: some View {
         NavigationStack {
@@ -179,8 +180,10 @@ private struct ListenBrainzConnectionView: View {
                             .textInputAutocapitalization(.never)
                             .autocorrectionDisabled()
                             .accessibilityLabel("ListenBrainz user token")
+                            .focused($tokenFocused)
                             .frame(minHeight: 46)
                             .padding(.horizontal, 14)
+                            .wholeBoxStartsTyping { tokenFocused = true }
                         SettingsDivider()
                         Link("Find your user token", destination: URL(string: "https://listenbrainz.org/settings/")!)
                             .frame(maxWidth: .infinity, minHeight: 46, alignment: .leading)

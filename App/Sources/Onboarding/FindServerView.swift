@@ -107,6 +107,7 @@ struct FindServerView: View {
                                     ? (addressFocused ? SongbirdColor.accent : .clear) : InsecureConnectionStyle.red,
                                 lineWidth: 2)
                     }
+                    .wholeBoxStartsTyping { addressFocused = true }
                     if insecureAddress != nil {
                         InsecureAddressWarning()
                             .padding(.top, 6)

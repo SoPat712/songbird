@@ -89,7 +89,7 @@ struct SignInView: View {
                 }
 
                 VStack(spacing: SongbirdSpacing.m) {
-                    LabeledField(title: String(localized: "USERNAME")) {
+                    LabeledField(title: String(localized: "USERNAME"), startTyping: { focusedField = .username }) {
                         TextField("Username", text: $username)
                             .textContentType(.username)
                             .textInputAutocapitalization(.never)
@@ -99,7 +99,10 @@ struct SignInView: View {
                             .submitLabel(.next)
                             .onSubmit { focusedField = .password }
                     }
-                    LabeledField(title: usesAPIKey ? String(localized: "API KEY") : String(localized: "PASSWORD")) {
+                    LabeledField(
+                        title: usesAPIKey ? String(localized: "API KEY") : String(localized: "PASSWORD"),
+                        startTyping: { focusedField = .password }
+                    ) {
                         SecureField(
                             usesAPIKey ? String(localized: "API key") : String(localized: "Password"), text: $password
                         )
@@ -334,6 +337,7 @@ struct SignInView: View {
 
 private struct LabeledField<Field: View>: View {
     let title: String
+    let startTyping: @MainActor () -> Void
     @ViewBuilder let field: Field
 
     var body: some View {
@@ -345,6 +349,7 @@ private struct LabeledField<Field: View>: View {
                 .padding(.horizontal, 14)
                 .frame(minHeight: 52)
                 .background(Color(.secondarySystemBackground), in: .rect(cornerRadius: SongbirdRadius.control))
+                .wholeBoxStartsTyping(startTyping)
         }
     }
 }
