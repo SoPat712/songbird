@@ -58,7 +58,7 @@ public struct RankedSearchSections: Sendable, Equatable {
     }
 }
 
-/// Replaces ranked results at increasing revisions while retaining the first chosen top match.
+/// Replaces ranked results at increasing revisions while retaining the first chosen top match that can stand.
 public struct RankedSearchResults: Sendable {
     /// The latest accepted replacement, including its unmodified category orders.
     public private(set) var snapshot: RankedSearchSnapshot?
@@ -70,12 +70,15 @@ public struct RankedSearchResults: Sendable {
     /// Starts an empty accumulator for one search.
     public init() {}
 
-    /// Accepts a newer revision and removes repeated underlying server item IDs.
+    /// Accepts a newer revision and removes repeated underlying server item IDs. A top match that `keepsTop` turns down
+    /// is never shown, so a later revision's takes its place.
     @discardableResult
-    public mutating func receive(_ snapshot: RankedSearchSnapshot) -> Bool {
+    public mutating func receive(
+        _ snapshot: RankedSearchSnapshot, keepsTop: (SearchHit) -> Bool = { _ in true }
+    ) -> Bool {
         if let previous = self.snapshot, snapshot.revision <= previous.revision { return false }
         self.snapshot = snapshot
-        if pinnedTop == nil { pinnedTop = snapshot.top }
+        if let top = snapshot.top, pinnedTop.map({ !keepsTop($0) }) ?? true { pinnedTop = top }
         // Earlier revisions' sources stay, so a pinned top keeps its icon after it leaves the snapshot.
         sources.merge(snapshot.sources) { _, new in new }
         var seen: Set<String> = []

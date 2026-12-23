@@ -126,6 +126,23 @@ struct RankedSearchSnapshotTests {
         #expect(state.results == SearchResults(top: first, merged: [first, other]))
     }
 
+    @Test func aTopThatCannotStandGivesWayToALaterOne() {
+        let unsure = Self.song("unsure")
+        let sure = Self.song("sure")
+        let later = Self.song("later")
+        var state = RankedSearchResults()
+        let keepsTop: (SearchHit) -> Bool = { $0 != unsure }
+        state.receive(RankedSearchSnapshot(revision: 1, top: unsure, items: [unsure]), keepsTop: keepsTop)
+        #expect(state.results.top == unsure)
+        // A revision without a top changes nothing.
+        state.receive(RankedSearchSnapshot(revision: 2, items: [unsure]), keepsTop: keepsTop)
+        #expect(state.results.top == unsure)
+        state.receive(RankedSearchSnapshot(revision: 3, top: sure, items: [sure, unsure]), keepsTop: keepsTop)
+        #expect(state.results == SearchResults(top: sure, merged: [sure, unsure]))
+        state.receive(RankedSearchSnapshot(revision: 4, top: later, items: [later, sure]), keepsTop: keepsTop)
+        #expect(state.results.top == sure)
+    }
+
     @Test func theLibraryAccumulatorIgnoresRankedSnapshots() {
         let requestID = UUID()
         let library = Self.song("library")

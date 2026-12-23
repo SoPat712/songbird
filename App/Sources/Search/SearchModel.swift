@@ -206,7 +206,9 @@ final class SearchModel {
             {
                 let search = AllstarrSearchStream(connection: jellyfin)
                 streamedResults = SearchStreamResults(requestID: request)
-                snapshotCoalescer = RankedSearchCoalescer { [weak self] state in
+                snapshotCoalescer = RankedSearchCoalescer(
+                    keepsTop: { searchIsLink(query) || searchIsSureMatch($0, for: query) }
+                ) { [weak self] state in
                     guard let self, self.generation == request else { return }
                     self.results = state.results
                     self.rankedSnapshot = state.snapshot
