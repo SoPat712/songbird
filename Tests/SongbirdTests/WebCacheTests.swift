@@ -11,7 +11,8 @@ struct WebCacheTests {
     }
 
     @Test func savedAnswersGoAndOtherCachesStay() throws {
-        let folder = URL.temporaryDirectory.appending(path: "web-cache-\(UUID().uuidString)", directoryHint: .isDirectory)
+        let folder = URL.temporaryDirectory
+            .appending(path: "web-cache-\(UUID().uuidString)", directoryHint: .isDirectory)
         let bodies = folder.appending(path: "fsCachedData", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: bodies, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: folder) }
