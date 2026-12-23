@@ -186,6 +186,10 @@ public final class CastController {
                         }
                     }
                 }
+                target.onWaitingCommand = { [weak self, weak target] in
+                    guard let self, let target, self.remote === target else { return }
+                    self.rejoinForCommand()
+                }
                 self.remote = target
                 self.connectingDevice = nil
                 self.connectedDevice = device
@@ -352,6 +356,14 @@ public final class CastController {
         }
     }
 
+    /// A command from the lock screen or the Watch reaches the app in the background, where it doesn't rejoin by itself:
+    /// a pause was only carried out once the app was opened again.
+    private func rejoinForCommand() {
+        guard connectionDropped, !reconnecting, endingDeviceID == nil else { return }
+        resumeDeadline = .now.advanced(by: .seconds(10))
+        reconnect()
+    }
+
     private func reconnect() {
         guard !reconnecting, connectionDropped, let old = session,
             let receiver = selectedReceiver, let device = connectedDevice
@@ -366,46 +378,70 @@ public final class CastController {
             await old.disconnect()
             self.resolvedDevices = []
             await self.discovery.refresh()
-            // Give Bonjour a chance to resolve a group's current leader before the single retry.
+            // Give Bonjour a chance to resolve a group's current leader first.
             for _ in 0..<10 {
                 if self.resolvedDevices.contains(where: { $0.id == device.id }) { break }
                 do { try await Task.sleep(for: .milliseconds(100)) } catch { return }
             }
-            let endpoint = self.resolvedDevices.first { $0.id == device.id } ?? receiver
-            let replacement = await self.makeSession(device: endpoint, senderID: old.senderID)
-            guard !Task.isCancelled, self.generation == token else {
-                await replacement.disconnect()
-                return
-            }
-            self.session = replacement
-            do {
-                try await Self.connectForResume(replacement, deadline: deadline)
+            while true {
+                let endpoint = self.resolvedDevices.first { $0.id == device.id } ?? receiver
+                let replacement = await self.makeSession(device: endpoint, senderID: old.senderID)
                 guard !Task.isCancelled, self.generation == token else {
                     await replacement.disconnect()
                     return
                 }
-                let status = await replacement.mediaStatus
-                guard let status, self.remote?.canResume(status) == true else {
+                self.session = replacement
+                do {
+                    try await self.rejoin(replacement, at: endpoint, before: deadline, token: token)
+                    return
+                } catch {
+                    guard self.generation == token, !Task.isCancelled else { return }
+                    // Wi-Fi that is still coming back refuses at once, so the speaker is asked until the time is up.
+                    if Self.canTryAgain(after: error), .now.advanced(by: .seconds(1)) < deadline {
+                        do { try await Task.sleep(for: .seconds(1)) } catch { return }
+                        guard self.generation == token else { return }
+                        continue
+                    }
+                    if error as? CastError == .authenticationFailed {
+                        self.publishFailure(for: device, reason: .authentication)
+                    }
+                    // Transport loss and takeover return to the local timeline without an alert.
                     self.sessionEnded()
                     return
                 }
-                if status.playerState != .idle {
-                    try await replacement.adoptMediaSession(status.mediaSessionID)
-                }
-                self.selectedReceiver = endpoint
-                self.connectionDropped = false
-                self.reconnecting = false
-                self.resumeDeadline = nil
-                self.remote?.replaceSession(replacement)
-                self.observeSession(replacement)
-            } catch {
-                guard self.generation == token, !Task.isCancelled else { return }
-                if error as? CastError == .authenticationFailed {
-                    self.publishFailure(for: device, reason: .authentication)
-                }
-                // Transport loss and takeover return to the local timeline without an alert.
-                self.sessionEnded()
             }
+        }
+    }
+
+    /// Joins what the speaker plays; ends the session when that isn't Songbird's any more.
+    private func rejoin(
+        _ replacement: CastSession, at endpoint: CastDevice, before deadline: ContinuousClock.Instant, token: UUID
+    ) async throws {
+        try await Self.connectForResume(replacement, deadline: deadline)
+        guard !Task.isCancelled, generation == token else {
+            await replacement.disconnect()
+            return
+        }
+        let status = await replacement.mediaStatus
+        guard let status, remote?.canResume(status) == true else {
+            sessionEnded()
+            return
+        }
+        if status.playerState != .idle {
+            try await replacement.adoptMediaSession(status.mediaSessionID)
+        }
+        selectedReceiver = endpoint
+        connectionDropped = false
+        reconnecting = false
+        resumeDeadline = nil
+        remote?.replaceSession(replacement)
+        observeSession(replacement)
+    }
+
+    private static func canTryAgain(after error: any Error) -> Bool {
+        switch error as? CastError {
+        case .connectionFailed, .connectionClosed, .deviceLost: true
+        default: false
         }
     }
 

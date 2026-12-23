@@ -12,6 +12,8 @@ final class CastRemotePlayback: RemotePlaybackTarget {
     var onDisconnect: (@MainActor () -> Void)?
     var onStop: (@MainActor () -> Void)?
     var onFailure: (@MainActor () -> Void)?
+    /// A command was given while the connection was gone; it goes out once there is one again.
+    var onWaitingCommand: (@MainActor () -> Void)?
     var onVolumeChange: (@MainActor (Float?) -> Void)?
 
     private var session: any CastPlaybackSession
@@ -116,7 +118,10 @@ final class CastRemotePlayback: RemotePlaybackTarget {
         pendingPosition = queue.position
         pendingSeek = nil
         loadedEntries = []
-        guard !suspended else { return }
+        guard !suspended else {
+            onWaitingCommand?()
+            return
+        }
         let entries = Array(queue.entries.prefix(queue.repeatMode == .one ? 1 : 11))
         let session = session
         loadTask = Task { [weak self] in
@@ -209,12 +214,14 @@ final class CastRemotePlayback: RemotePlaybackTarget {
         wantsPlayback = true
         pendingPlayIntent = true
         sendPlayIntent()
+        if suspended { onWaitingCommand?() }
     }
 
     func pause() {
         wantsPlayback = false
         pendingPlayIntent = false
         sendPlayIntent()
+        if suspended { onWaitingCommand?() }
     }
 
     private func sendPlayIntent() {
@@ -234,6 +241,7 @@ final class CastRemotePlayback: RemotePlaybackTarget {
         pendingSeekEntry = lastState.flatMap { $0.revision == revision ? $0.entryID : nil }
         guard !awaitingLoad, !suspended else {
             pendingPosition = seconds
+            if suspended { onWaitingCommand?() }
             return
         }
         let playing = wantsPlayback
