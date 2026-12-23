@@ -35,6 +35,7 @@ final class CarPlayContext: NSObject, CPInterfaceControllerDelegate {
     private var pages: [Page] = []
     private var downloadedCache: (revision: UUID, library: OfflineHomeLibrary)?
     private var playingObservation: CarPlayObservation<CarPlayNowPlaying>?
+    private var failureObservation: CarPlayObservation<PlayerController.PlaybackFailure?>?
 
     init(interface: CPInterfaceController, accounts: AccountManager, player: PlayerController) {
         self.interface = interface
@@ -49,10 +50,18 @@ final class CarPlayContext: NSObject, CPInterfaceControllerDelegate {
         }) { [weak self] nowPlaying in
             self?.playingRows.update(nowPlaying)
         }
+        // A song that couldn't play just stopped in the car: the reason showed only on the phone. A skipped song says
+        // nothing here, since the music goes on, and a failure from before the car was connected is old news.
+        let earlier = player.playbackFailure?.id
+        failureObservation = CarPlayObservation({ [weak player] in player?.playbackFailure }) { [weak self] failure in
+            guard let failure, !failure.skipped, failure.id != earlier else { return }
+            self?.showAlert(failure.message)
+        }
     }
 
     func stop() {
         playingObservation?.cancel()
+        failureObservation?.cancel()
         artwork.stop()
         pages = []
     }
