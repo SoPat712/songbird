@@ -142,6 +142,8 @@ final class NowPlayingSongSwipe {
     func songChanged(to id: String?) {
         guard arrivedTrackID == nil || arrivedTrackID != id else { return }
         arrivedTrackID = nil
+        // What is left of the drag asks for nothing: its next move would have brought in the song after the next.
+        if isSideways == true { isSideways = false }
         guard arriving == nil, progress != 0 || neighbour != nil else { return }
         trace("the song changed under the drag")
         reset()
