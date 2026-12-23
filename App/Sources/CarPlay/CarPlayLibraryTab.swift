@@ -9,15 +9,12 @@ import UIKit
 /// shows the music on this iPhone instead, as the phone's Library does.
 @MainActor
 final class CarPlayLibraryTab: CarPlayTabContent {
-    private struct DownloadsKey: Equatable {
-        let revision: UUID
-        let collections: [String]
-    }
-
     private let list: CarPlayList
     private weak var context: CarPlayContext?
     private var state: CarPlayTabState?
-    private var downloadsObservation: CarPlayObservation<DownloadsKey>?
+    private var onPhoneObservation: CarPlayObservation<CarPlayContext.OnPhoneKey?>?
+    /// What the tab shows offline; its rows ask it for more.
+    private var musicOnPhone: CarPlayPagedList<CarPlayPhoneAlbum>?
     private var renderID = UUID()
 
     var template: CPListTemplate { list.template }
@@ -34,9 +31,10 @@ final class CarPlayLibraryTab: CarPlayTabContent {
         let wasOffline = self.state?.account.isOffline
         self.state = state
         guard wasOffline != state.account.isOffline else { return }
-        downloadsObservation?.cancel()
+        onPhoneObservation?.cancel()
+        musicOnPhone = nil
         renderID = UUID()
-        if state.account.isOffline { followDownloads() } else { showCategories() }
+        if state.account.isOffline { followMusicOnPhone() } else { showCategories() }
     }
 
     func didSelect() {}
@@ -52,21 +50,18 @@ final class CarPlayLibraryTab: CarPlayTabContent {
         list.show([CarPlayListSection(rows: rows)], ifEmpty: CarPlayMessage(.loading))
     }
 
-    private func followDownloads() {
+    private func followMusicOnPhone() {
         list.showEmpty(.loading)
-        downloadsObservation = CarPlayObservation({
-            let downloads = DownloadManager.shared
-            return DownloadsKey(
-                revision: downloads.downloadedItemsRevision, collections: downloads.collections.map(\.id))
-        }) { [weak self] _ in
+        onPhoneObservation = CarPlayObservation({ [weak context] in context?.onPhoneKey }) { [weak self] _ in
             guard let self else { return }
             let id = UUID()
             self.renderID = id
             Task {
                 guard let context = self.context else { return }
-                let sections = await context.downloadedSections()
-                guard self.renderID == id else { return }
-                self.list.show(sections, ifEmpty: CarPlayMessage(.nothingDownloaded))
+                let page = await context.musicOnPhone(title: Self.title(.downloaded), in: self.list) {
+                    self.renderID == id
+                }
+                if let page { self.musicOnPhone = page }
             }
         }
     }
@@ -78,11 +73,9 @@ final class CarPlayLibraryTab: CarPlayTabContent {
         // a tap did nothing, Downloaded included.
         if category == .downloaded {
             Task {
-                let sections = await context.downloadedSections()
-                guard context.isStillWanted(opening) else { return done() }
-                let page = CarPlayList(title: Self.title(category), context: context)
-                page.show(sections, ifEmpty: CarPlayMessage(.nothingDownloaded))
-                context.push(page.template, owner: page, then: done)
+                let page = await context.musicOnPhone(title: Self.title(category))
+                guard let page, context.isStillWanted(opening) else { return done() }
+                context.push(page.list.template, owner: page, then: done)
             }
             return
         }

@@ -33,7 +33,7 @@ final class CarPlayContext: NSObject, CPInterfaceControllerDelegate {
     /// Counts the pages and tabs that have come on screen.
     private var moves = 0
     private var pages: [Page] = []
-    private var downloadedCache: (revision: UUID, library: OfflineHomeLibrary)?
+    private var onPhoneCache: (key: OnPhoneKey, library: OfflineHomeLibrary)?
     private var playingObservation: CarPlayObservation<CarPlayNowPlaying>?
     private var failureObservation: CarPlayObservation<PlayerController.PlaybackFailure?>?
 
@@ -305,18 +305,40 @@ final class CarPlayContext: NSObject, CPInterfaceControllerDelegate {
 
     // MARK: Downloads
 
-    /// The current account's downloaded albums, grouped off the main actor once per change.
-    func downloadedLibrary() async -> OfflineHomeLibrary {
+    /// What the lists of music on this iPhone are made from; read in an observation, it is followed.
+    struct OnPhoneKey: Equatable {
+        let revision: UUID
+        let collections: [String]
+        let isOffline: Bool
+    }
+
+    var onPhoneKey: OnPhoneKey {
+        OnPhoneKey(
+            revision: OnPhoneLibrary.shared.revision(accountID: accounts.currentAccountId),
+            collections: DownloadManager.shared.collections.map(\.id), isOffline: isOffline
+        )
+    }
+
+    /// The current account's albums on this iPhone, grouped off the main actor once per change. Offline the songs
+    /// kept from listening count as much as downloads, as on the phone's lists: they play, and the car said
+    /// "Nothing downloaded yet" over them.
+    func libraryOnPhone() async -> OfflineHomeLibrary {
+        let key = onPhoneKey
+        if let onPhoneCache, onPhoneCache.key == key { return onPhoneCache.library }
         let downloads = DownloadManager.shared
-        let revision = downloads.downloadedItemsRevision
-        if let cached = downloadedCache, cached.revision == revision { return cached.library }
-        let items = downloads.accountId == accounts.currentAccountId ? downloads.downloadedItems : []
-        let library = await Task.detached(priority: .userInitiated) { OfflineHomeLibrary(items: items) }.value
-        if downloads.downloadedItemsRevision == revision { downloadedCache = (revision, library) }
+        let accountID = accounts.currentAccountId
+        let tracks =
+            if key.isOffline {
+                OnPhoneLibrary.shared.tracks(accountID: accountID)
+            } else {
+                downloads.accountId == accountID ? downloads.downloadedItems.map(\.track) : []
+            }
+        let library = await Task.detached(priority: .userInitiated) { OfflineHomeLibrary(tracks: tracks) }.value
+        if onPhoneKey == key { onPhoneCache = (key, library) }
         return library
     }
 
-    /// Downloaded playlists and mixes with at least one finished song, as offline Home lists them.
+    /// Downloaded playlists and mixes with at least one song in `library`, as offline Home lists them.
     func downloadedPlaylists(in library: OfflineHomeLibrary) -> [DownloadCollection] {
         let downloads = DownloadManager.shared
         guard downloads.accountId == accounts.currentAccountId else { return [] }

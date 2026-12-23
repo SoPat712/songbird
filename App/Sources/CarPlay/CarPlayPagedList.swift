@@ -5,7 +5,7 @@ import CarPlayContent
 /// continues in a new one rather than growing. Rows already known (a cached page, or a whole album) show
 /// first; the server's first page replaces them in place when it arrives.
 @MainActor
-final class CarPlayPagedList<Item: Identifiable & Hashable & Sendable> where Item.ID == String {
+final class CarPlayPagedList<Item: Identifiable & Equatable & Sendable> where Item.ID == String {
     typealias Fetch = @MainActor (_ startIndex: Int, _ limit: Int) async throws -> (items: [Item], total: Int)
     typealias MakeRow =
         @MainActor (
@@ -42,14 +42,15 @@ final class CarPlayPagedList<Item: Identifiable & Hashable & Sendable> where Ite
     private var moreAfterRefresh: (() -> Void)?
     private var isRefreshing = false
 
+    /// `list` is a tab's own list to show the rows in; without it they get a page of their own.
     init(
-        title: String?, context: CarPlayContext, base: Int = 0, items: [Item] = [], nextStart: Int? = nil,
+        title: String?, in list: CarPlayList? = nil, context: CarPlayContext, base: Int = 0, items: [Item] = [], nextStart: Int? = nil,
         total: Int? = nil, header: String? = nil, leading: [CarPlayListSection] = [], empty: CarPlayMessage,
         fetch: Fetch?, join: @escaping Join = { $0 + $1 }, makeRow: @escaping MakeRow
     ) {
         self.nextStart = nextStart ?? base + items.count
         let items = Self.unique(items)
-        list = CarPlayList(title: title, context: context)
+        self.list = list ?? CarPlayList(title: title, context: context)
         self.title = title
         self.context = context
         self.base = base

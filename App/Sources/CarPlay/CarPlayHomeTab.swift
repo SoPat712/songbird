@@ -42,11 +42,6 @@ final class CarPlayHomeTab: CarPlayTabContent {
         var hasError: Bool
     }
 
-    private struct DownloadsKey: Equatable {
-        let revision: UUID
-        let collections: [String]
-    }
-
     /// Rows of each album section: both fit in the twelve rows some cars stop at.
     private static let albumLimit = 6
 
@@ -55,7 +50,9 @@ final class CarPlayHomeTab: CarPlayTabContent {
     private let model = HomeModel()
     private var state: CarPlayTabState?
     private var observation: CarPlayObservation<Display>?
-    private var downloadsObservation: CarPlayObservation<DownloadsKey>?
+    private var onPhoneObservation: CarPlayObservation<CarPlayContext.OnPhoneKey?>?
+    /// What the tab shows offline; its rows ask it for more.
+    private var musicOnPhone: CarPlayPagedList<CarPlayPhoneAlbum>?
     private var loadTask: Task<Void, Never>?
     private var renderID = UUID()
 
@@ -72,10 +69,11 @@ final class CarPlayHomeTab: CarPlayTabContent {
         guard state != self.state else { return }
         self.state = state
         observation?.cancel()
-        downloadsObservation?.cancel()
+        onPhoneObservation?.cancel()
+        musicOnPhone = nil
         loadTask?.cancel()
         renderID = UUID()
-        if state.account.isOffline { followDownloads() } else { followHome() }
+        if state.account.isOffline { followMusicOnPhone() } else { followHome() }
     }
 
     func didSelect() {
@@ -225,25 +223,19 @@ final class CarPlayHomeTab: CarPlayTabContent {
         }
     }
 
-    private func followDownloads() {
+    private func followMusicOnPhone() {
         list.showEmpty(.loading)
-        downloadsObservation = CarPlayObservation({
-            let downloads = DownloadManager.shared
-            return DownloadsKey(
-                revision: downloads.downloadedItemsRevision, collections: downloads.collections.map(\.id))
-        }) { [weak self] _ in
-            self?.renderDownloads()
-        }
-    }
-
-    private func renderDownloads() {
-        let id = UUID()
-        renderID = id
-        Task {
-            guard let context else { return }
-            let sections = await context.downloadedSections()
-            guard renderID == id else { return }
-            list.show(sections, ifEmpty: CarPlayMessage(.nothingDownloaded))
+        onPhoneObservation = CarPlayObservation({ [weak context] in context?.onPhoneKey }) { [weak self] _ in
+            guard let self else { return }
+            let id = UUID()
+            self.renderID = id
+            Task {
+                guard let context = self.context else { return }
+                let page = await context.musicOnPhone(
+                    title: String(localized: "On this iPhone"), in: self.list
+                ) { self.renderID == id }
+                if let page { self.musicOnPhone = page }
+            }
         }
     }
 }

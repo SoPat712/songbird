@@ -10,7 +10,11 @@ public struct OfflineHomeLibrary: Sendable {
 
     /// Prepares the current completed-song snapshot outside view evaluation.
     public init(items: [DownloadItem] = []) {
-        let tracks = items.map(\.track)
+        self.init(tracks: items.map(\.track))
+    }
+
+    /// The same for any songs on the phone, downloaded or kept from listening.
+    public init(tracks: [PlayableTrack]) {
         downloadedIds = Set(tracks.map(\.id))
         albums = Dictionary(grouping: tracks) { $0.albumId ?? "\($0.album ?? "")|\($0.artist)" }
             .values.map {

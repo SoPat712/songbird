@@ -19,6 +19,7 @@ final class OnPhoneLibrary {
     }
 
     private var key: Key?
+    private var revision = UUID()
     private var index = OnPhoneIndex()
     private var songs: [PlayableTrack] = []
 
@@ -28,6 +29,14 @@ final class OnPhoneLibrary {
     ) -> OnPhoneIndex {
         update(accountID: accountID, downloads: downloads, cachedSongs: cachedSongs)
         return index
+    }
+
+    /// Another value each time what is on the phone for `accountID` changes. Read in an observation, it is followed.
+    func revision(
+        accountID: UUID?, downloads: DownloadManager = .shared, cachedSongs: CachedSongsIndex = .shared
+    ) -> UUID {
+        update(accountID: accountID, downloads: downloads, cachedSongs: cachedSongs)
+        return revision
     }
 
     /// Every song on the phone, downloads first, then the songs kept from listening: what Shuffle plays offline.
@@ -162,6 +171,7 @@ final class OnPhoneLibrary {
 
     private func update(accountID: UUID?, downloads: DownloadManager, cachedSongs: CachedSongsIndex) {
         guard let accountID else {
+            if key != nil { revision = UUID() }
             key = nil
             index = OnPhoneIndex()
             songs = []
@@ -176,6 +186,7 @@ final class OnPhoneLibrary {
         )
         guard next != key else { return }
         key = next
+        revision = UUID()
         var seen: Set<String> = []
         songs = (downloaded.map(\.track) + kept.map(\.track)).filter { seen.insert($0.id).inserted }
         let whole = collections.compactMap { collection -> OnPhoneCollection? in

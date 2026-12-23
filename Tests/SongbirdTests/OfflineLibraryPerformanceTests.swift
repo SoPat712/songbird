@@ -42,6 +42,18 @@ struct OfflineLibraryPerformanceTests {
         #expect(library.albums.contains { $0.map(\.id) == ["fallback"] })
     }
 
+    @Test func songsKeptFromListeningMakeAlbumsToo() {
+        let kept = [
+            PlayableTrack(id: "two", title: "Two", artist: "Artist", album: "Kept", albumId: "k", trackNumber: 2),
+            PlayableTrack(id: "one", title: "One", artist: "Artist", album: "Kept", albumId: "k", trackNumber: 1),
+        ]
+        let library = OfflineHomeLibrary(tracks: kept)
+
+        #expect(library.albums.map { $0.map(\.id) } == [["one", "two"]])
+        #expect(library.downloadedIds == ["one", "two"])
+        #expect(library.containsDownloadedItem(in: collection([kept[0]])))
+    }
+
     @Test func collectionMembershipResolvesCanonicalMetadataAndIsAccountScoped() {
         let accountId = UUID()
         let otherAccountId = UUID()

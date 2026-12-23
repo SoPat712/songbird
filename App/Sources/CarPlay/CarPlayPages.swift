@@ -144,7 +144,7 @@ extension CarPlayContext {
         if let kept = OnPhoneLibrary.shared.album(id: id, accountID: source.accountID) {
             return kept.tracks.map(\.track)
         }
-        return await downloadedLibrary().albums.first { ($0.first?.albumId ?? $0.first?.id) == id }
+        return await libraryOnPhone().albums.first { ($0.first?.albumId ?? $0.first?.id) == id }
     }
 
     private func playlistOnPhone(id: String) -> DownloadCollection? {
@@ -322,10 +322,11 @@ extension CarPlayContext {
         push(page.list.template, owner: page, then: done)
     }
 
-    /// A downloaded playlist or mix's finished songs.
+    /// A downloaded playlist or mix's songs that are on this iPhone.
     func showDownloadedPlaylist(_ collection: DownloadCollection, then done: @escaping () -> Void) {
         let source = self.source
-        let tracks = collection.tracks.filter { DownloadManager.shared.isDownloaded($0.id) }
+        let here = OnPhoneLibrary.shared.index(accountID: source.accountID).songIDs
+        let tracks = collection.tracks.filter { here.contains($0.id) }
         let songs = CarPlayTracks(tracks)
         let playlistContext = QueueContext(kind: .playlist, id: collection.itemId, title: collection.title)
         let page = CarPlayPagedList(
@@ -341,42 +342,74 @@ extension CarPlayContext {
         push(page.list.template, owner: page, then: done)
     }
 
-    /// Downloaded playlists and albums, for offline Home, the Library's Downloaded page and offline Library.
-    func downloadedSections() async -> [CarPlayListSection] {
-        let library = await downloadedLibrary()
-        let playlists = downloadedPlaylists(in: library).map { collection in
-            row(
-                collection.title, detail: collection.subtitle,
-                image: .artwork([collection.artworkURL].compactMap { $0 }),
-                key: .collection(.playlist, collection.itemId), opens: true
-            ) { [weak self] done in
-                guard let self else { return done() }
-                self.showDownloadedPlaylist(collection, then: done)
-            }
-        }
-        let albums = library.albums.compactMap { tracks -> CarPlayRow? in
-            guard let first = tracks.first else { return nil }
-            return row(
-                MediaTitleFormatting.album(first.album ?? first.title),
-                detail: MediaTitleFormatting.artist(first.artist),
-                image: .artwork([first.artworkURL].compactMap { $0 }),
-                key: .collection(.album, first.albumId ?? first.id), opens: true
-            ) { [weak self] done in
-                guard let self else { return done() }
-                self.showDownloadedAlbum(tracks, then: done)
-            }
-        }
-        let counts = CarPlayPaging.fit(
-            [playlists.count, albums.count], maximumItemCount: maximumItemCount,
-            maximumSectionCount: maximumSectionCount
+    /// Downloaded playlists, then the albums on this iPhone, for offline Home, the Library's Downloaded page and
+    /// offline Library: in `list` when a tab shows them itself. The car trims a long list without a word, so both
+    /// kinds end in More…. Nil, with `list` as it was, when `isWanted` says so once the albums are grouped.
+    func musicOnPhone(
+        title: String?, in list: CarPlayList? = nil, isWanted: @MainActor () -> Bool = { true }
+    ) async -> CarPlayPagedList<CarPlayPhoneAlbum>? {
+        let library = await libraryOnPhone()
+        guard isWanted() else { return nil }
+        // Every downloaded playlist is here, mixes saved as playlists among them.
+        let playlists = CarPlayListSection(
+            header: String(localized: "Downloaded playlists").carPlayHeader,
+            rows: playlistOnPhoneRows(downloadedPlaylists(in: library))
         )
-        return [
-            // Every downloaded playlist is here, mixes saved as playlists among them.
-            CarPlayListSection(
-                header: String(localized: "Downloaded playlists").carPlayHeader,
-                rows: Array(playlists.prefix(counts[0]))),
-            CarPlayListSection(
-                header: String(localized: "On this iPhone").carPlayHeader, rows: Array(albums.prefix(counts[1]))),
+        return CarPlayPagedList(
+            title: title, in: list, context: self, items: library.albums.compactMap(CarPlayPhoneAlbum.init),
+            header: String(localized: "On this iPhone").carPlayHeader, leading: [playlists],
+            empty: CarPlayMessage(.nothingDownloaded), fetch: nil
+        ) { context, album, _, _ in
+            context.row(
+                MediaTitleFormatting.album(album.first.album ?? album.first.title),
+                detail: MediaTitleFormatting.artist(album.first.artist),
+                image: .artwork([album.first.artworkURL].compactMap { $0 }), key: .collection(.album, album.id),
+                opens: true
+            ) { [weak context] done in
+                guard let context else { return done() }
+                context.showDownloadedAlbum(album.tracks, then: done)
+            }
+        }
+    }
+
+    /// At most half of the list, so the albums after them have room too; the rest are behind a More… of their own.
+    private func playlistOnPhoneRows(_ playlists: [DownloadCollection]) -> [CarPlayRow] {
+        let room = max(2, maximumItemCount / 2)
+        guard playlists.count > room else { return playlists.map(playlistOnPhoneRow) }
+        let rest = Array(playlists.dropFirst(room - 1))
+        return playlists.prefix(room - 1).map(playlistOnPhoneRow) + [
+            moreRow { [weak self] done in
+                guard let self else { return done() }
+                let page = CarPlayPagedList(
+                    title: String(localized: "Downloaded playlists"), context: self, items: rest,
+                    empty: CarPlayMessage(.nothingDownloaded), fetch: nil
+                ) { context, playlist, _, _ in context.playlistOnPhoneRow(playlist) }
+                self.push(page.list.template, owner: page, then: done)
+            }
         ]
+    }
+
+    private func playlistOnPhoneRow(_ playlist: DownloadCollection) -> CarPlayRow {
+        row(
+            playlist.title, detail: playlist.subtitle, image: .artwork([playlist.artworkURL].compactMap { $0 }),
+            key: .collection(.playlist, playlist.itemId), opens: true
+        ) { [weak self] done in
+            guard let self else { return done() }
+            self.showDownloadedPlaylist(playlist, then: done)
+        }
+    }
+}
+
+/// An album's songs on this iPhone, for a paged list.
+struct CarPlayPhoneAlbum: Identifiable, Equatable, Sendable {
+    let id: String
+    let first: PlayableTrack
+    let tracks: [PlayableTrack]
+
+    init?(_ tracks: [PlayableTrack]) {
+        guard let first = tracks.first else { return nil }
+        id = first.albumId ?? first.id
+        self.first = first
+        self.tracks = tracks
     }
 }
