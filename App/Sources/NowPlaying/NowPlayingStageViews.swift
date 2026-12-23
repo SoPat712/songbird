@@ -388,11 +388,16 @@ struct NowPlayingStageCover: View, Equatable {
             )
             .modifier(NowPlayingStageCoverFace(look: look, front: true))
             .accessibilityHidden(showsNotes)
-            NowPlayingStageNotesOnceNeeded(look: look, isSmall: isSmall, showsNotes: showsNotes) {
-                LinerNotesContent(
-                    track: track, detail: detail, lyrics: lyrics, isLoading: isLoading, color: palette.primaryText,
-                    background: palette.background, includesFlipHint: true
-                )
+            ZStack {
+                // The card is always there: made in the middle of a turn, it would have no angle to come from.
+                Color.clear
+                if look.notesAreWanted || showsNotes {
+                    LinerNotesContent(
+                        track: track, detail: detail, lyrics: lyrics, isLoading: isLoading, color: palette.primaryText,
+                        background: palette.background, includesFlipHint: true
+                    )
+                    .transition(.identity)
+                }
             }
             .frame(width: side, height: side)
             .background(palette.background, in: .rect(cornerRadius: look.coverRadius, style: .continuous))
@@ -425,38 +430,6 @@ struct NowPlayingStageCover: View, Equatable {
         .accessibilityAction { isSmall ? onTap() : onTurn() }
         .modifier(NowPlayingFullScreenAction(action: onFullScreen))
         .sensoryFeedback(.impact(weight: .light), trigger: showsNotes)
-    }
-}
-
-/// The liner notes, made once the player is open and nothing moves, or as soon as the cover starts to turn. They are out
-/// of sight as the player opens, and the small cover can't be turned over at all. The card they are on is always there:
-/// made in the middle of a turn, it would have no angle to come from.
-private struct NowPlayingStageNotesOnceNeeded<Notes: View>: View {
-    let look: NowPlayingStageLook
-    let isSmall: Bool
-    let showsNotes: Bool
-    @ViewBuilder let notes: Notes
-
-    @Environment(\.nowPlayingStillness) private var stillness
-    @State private var isBuilt = false
-
-    var body: some View {
-        ZStack {
-            Color.clear
-            // The angle comes last: read in every pass, it would run this again at every step of a turn.
-            if isBuilt || showsNotes || look.turn != 0 {
-                notes
-                    .transition(.identity)
-                    .onAppear { isBuilt = true }
-            }
-        }
-        .task(id: isSmall) {
-            guard !isSmall, !isBuilt, (try? await Task.sleep(for: .milliseconds(1200))) != nil else { return }
-            while stillness?.isStill() == false {
-                guard (try? await Task.sleep(for: .milliseconds(200))) != nil else { return }
-            }
-            isBuilt = true
-        }
     }
 }
 

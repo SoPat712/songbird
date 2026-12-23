@@ -20,6 +20,9 @@ final class NowPlayingStageLook {
     var controlsAreOneLine = false
     /// The page's pieces are on their way to another size, or under a finger.
     var isMoving = false
+    /// The liner notes are made when a finger first lands on the cover, or as it turns by itself. As part of every
+    /// opening they slowed it down, needed or not, and made a moment after it they stopped the lyrics on their way.
+    var notesAreWanted = false
     /// The way the phone lies now. An action can run from a copy of the player's view made before the phone turned,
     /// whose environment still says the other way.
     @ObservationIgnored var isSideways = false
@@ -790,8 +793,13 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
 
     // MARK: Turning the cover
 
+    private func wantNotes() {
+        if !look.notesAreWanted { look.notesAreWanted = true }
+    }
+
     /// Turns the cover to the side the state wants from the angle it shows, whichever turn or finger it was in.
     private func turnCover(_ state: NowPlayingStageState, heading: Double?) {
+        if heading != nil { wantNotes() }
         let id = UUID()
         turnID = id
         let rest = state.isTurned ? 180.0 : 0
@@ -851,6 +859,7 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
     /// A ruler that scrolls sideways, as the one for the lyrics' timing, keeps its drags.
     func gestureRecognizer(_ recognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
         guard recognizer === pan else { return true }
+        if let placement, state?.size == .half, placement.cover.contains(touch.location(in: page)) { wantNotes() }
         var touched = touch.view
         while let current = touched, current !== page {
             if let scroll = current as? UIScrollView, scroll.isScrollEnabled,
@@ -942,6 +951,7 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
         guard let state else { return }
         switch zone {
         case .turn:
+            wantNotes()
             turnID = UUID()
             // Taken over at the angle it shows, also in the middle of a turn.
             let caught = look.turnProbe.angle
