@@ -564,15 +564,11 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
             return
         }
         swapNames(target)
-        // White buttons would be lost on a pale cover that hasn't dissolved under them yet.
-        let coverDissolves = target.coverShade > (placement?.coverShade ?? 0)
         for (row, place) in [(controls, target.controls), (smallButtons, target.smallButtons)] {
             settle(
                 row, to: place,
-                waits: coverDissolves
-                    || NowPlayingStageRowPlace.enteringBegins(
-                        place.frame, from: placement?.pane ?? target.pane, to: target.pane) > 0.5
-            )
+                waits: NowPlayingStageRowPlace.enteringBegins(
+                    place.frame, from: placement?.pane ?? target.pane, to: target.pane) > 0.5)
         }
         let change = placement?.coverChange(to: target) ?? .stays
         placement = target

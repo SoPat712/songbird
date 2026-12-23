@@ -45,16 +45,34 @@ struct AmbientRenderer: View {
     let look: AmbientBeatLook
     let grain: CGImage?
     let displayScale: CGFloat
-    var drawsAtOnce = false
+    /// The shape the colors are placed in while the field covers a turning page.
+    private var turningShape: CGSize?
 
-    /// The field as a square of `side`, to lie over a page while it turns. It is drawn together with the views around it:
-    /// a canvas that draws asynchronously is empty for its first frames. And it is drawn at a quarter of the size and
-    /// enlarged, which its soft colors don't show: a canvas is only drawn as far as 128 of its own points past the page,
-    /// and a page that turns shows more of it than that.
-    func coveringTurn(side: CGFloat) -> some View {
-        let reduction: CGFloat = 4
+    private static let turnReduction: CGFloat = 4
+
+    init(
+        contributions: [AmbientContribution], spread: AmbientBlend<AmbientScene>.Spread? = nil,
+        appearance: AmbientAppearance, phase: TimeInterval, look: AmbientBeatLook, grain: CGImage?,
+        displayScale: CGFloat
+    ) {
+        self.contributions = contributions
+        self.spread = spread
+        self.appearance = appearance
+        self.phase = phase
+        self.look = look
+        self.grain = grain
+        self.displayScale = displayScale
+    }
+
+    /// The field over a page while it turns: a square of the page's longer side, which covers the page on either side.
+    /// Its colors lie where they do in a page of `shape`, so the field can go from the one side to the other without a
+    /// jump. It is drawn together with the views around it: a canvas that draws asynchronously is empty for its first
+    /// frames. And it is drawn at a quarter of the size and enlarged, which its soft colors don't show: a canvas is
+    /// only drawn as far as 128 of its own points past the page, and a page that turns shows more of it than that.
+    func coveringTurn(shape: CGSize, side: CGFloat) -> some View {
+        let reduction = Self.turnReduction
         var field = self
-        field.drawsAtOnce = true
+        field.turningShape = shape
         return field.frame(width: side / reduction, height: side / reduction)
             .scaleEffect(reduction, anchor: .topLeading)
             .frame(width: side, height: side, alignment: .topLeading)
@@ -70,28 +88,37 @@ struct AmbientRenderer: View {
         let brightness = look.brightness
         let grain = self.grain
         let displayScale = self.displayScale
+        let turningShape = self.turningShape
         // Extended range is used for its depth, not for brighter-than-white colors: the canvas keeps more than
         // 8 bits per color and the system dithers it down for the screen. In plain linear mode each fill was rounded
         // to 8 bits as it was drawn, so the field's slow gradients showed as bands, and the grain, drawn last,
         // could only sit on top of them.
-        Canvas(opaque: true, colorMode: Self.colorMode, rendersAsynchronously: !drawsAtOnce) {
-            @Sendable context, size in
+        Canvas(opaque: true, colorMode: Self.colorMode, rendersAsynchronously: turningShape == nil) {
+            @Sendable context, canvas in
+            var size = canvas
+            if turningShape != nil {
+                let reduction = Self.turnReduction
+                context.scaleBy(x: 1 / reduction, y: 1 / reduction)
+                size = CGSize(width: canvas.width * reduction, height: canvas.height * reduction)
+            }
+            let shape = turningShape ?? size
             let bounds = CGRect(origin: .zero, size: size)
             context.fill(Path(bounds), with: .color(.black))
             if let spread {
                 // What was there, whole, and over it the new field inside a soft-edged oval grown out of the card.
-                AmbientDrawing.draw(spread.base, in: &context, size: size, phase: phase, look: look)
+                AmbientDrawing.draw(spread.base, in: &context, size: size, shape: shape, phase: phase, look: look)
                 context.drawLayer { layer in
-                    AmbientDrawing.draw(spread.incoming, in: &layer, size: size, phase: phase, look: look)
+                    AmbientDrawing.draw(
+                        spread.incoming, in: &layer, size: size, shape: shape, phase: phase, look: look)
                     AmbientDrawing.keepSpread(from: spread.origin, grown: spread.fraction, in: &layer, size: size)
                 }
             } else {
-                AmbientDrawing.draw(contributions, in: &context, size: size, phase: phase, look: look)
+                AmbientDrawing.draw(contributions, in: &context, size: size, shape: shape, phase: phase, look: look)
             }
             if brightness > 1.0005 { AmbientDrawing.brighten(by: brightness, in: &context, size: size) }
             // Contrast follows the current text color, including during a cover cross-fade and a beat's lift.
             AmbientDrawing.drawLegibility(
-                appearance, contributions: contributions, brightness: brightness, in: &context, size: size
+                appearance, contributions: contributions, brightness: brightness, in: &context, size: size, shape: shape
             )
             if let grain {
                 context.opacity = 0.012
@@ -109,13 +136,13 @@ struct AmbientRenderer: View {
 enum AmbientDrawing {
     private static let layers = AmbientFieldMotion.layers
 
-    /// Scenes mixed by their weights.
+    /// Scenes mixed by their weights. The colors fill `size` and lie where they do in a field of `shape`.
     static func draw(
-        _ contributions: [AmbientContribution], in context: inout GraphicsContext, size: CGSize, phase: TimeInterval,
-        look: AmbientBeatLook
+        _ contributions: [AmbientContribution], in context: inout GraphicsContext, size: CGSize, shape: CGSize,
+        phase: TimeInterval, look: AmbientBeatLook
     ) {
         if contributions.count == 1, let contribution = contributions.first {
-            draw(contribution.scene, in: &context, size: size, phase: phase, look: look)
+            draw(contribution.scene, in: &context, size: size, shape: shape, phase: phase, look: look)
             return
         }
         for contribution in contributions where contribution.weight > 0 {
@@ -125,7 +152,7 @@ enum AmbientDrawing {
             layer.drawLayer { contents in
                 contents.opacity = 1
                 contents.blendMode = .normal
-                draw(contribution.scene, in: &contents, size: size, phase: phase, look: look)
+                draw(contribution.scene, in: &contents, size: size, shape: shape, phase: phase, look: look)
             }
         }
     }
@@ -171,17 +198,18 @@ enum AmbientDrawing {
 
     /// - Parameter look: What the beat does to this frame.
     static func draw(
-        _ scene: AmbientScene, in context: inout GraphicsContext, size: CGSize, phase: TimeInterval,
-        look: AmbientBeatLook = .still
+        _ scene: AmbientScene, in context: inout GraphicsContext, size: CGSize, shape: CGSize? = nil,
+        phase: TimeInterval, look: AmbientBeatLook = .still
     ) {
         guard size.width > 0, size.height > 0 else { return }
+        let shape = shape ?? size
         var field = context
         // A color matrix is linear, so filtering each fill as it is drawn is the same as filtering the finished
         // field, without another full-screen layer.
         if abs(look.saturation - 1) > 0.002 { field.addFilter(.saturation(look.saturation)) }
-        drawFallback(scene.appearance, in: &field, size: size, phase: phase, look: look)
+        drawFallback(scene.appearance, in: &field, size: size, shape: shape, phase: phase, look: look)
         if let texture = scene.texture {
-            draw(texture, in: &field, size: size, phase: phase, look: look)
+            draw(texture, in: &field, size: size, shape: shape, phase: phase, look: look)
         }
         if look.tint > 0.002, let bold = scene.texture?.boldColor ?? scene.appearance.fallbackColors.first {
             // The color blend takes the bold color's hue and saturation and keeps the field's own light, so a hit
@@ -206,16 +234,18 @@ enum AmbientDrawing {
 
     static func drawLegibility(
         _ appearance: AmbientAppearance, contributions: [AmbientContribution], brightness: Double,
-        in context: inout GraphicsContext, size: CGSize
+        in context: inout GraphicsContext, size: CGSize, shape: CGSize? = nil
     ) {
         let bounds = CGRect(origin: .zero, size: size)
+        let shape = shape ?? size
         context.fill(Path(bounds), with: .color(appearance.shade.opacity(appearance.dimming)))
         let opacity = scrimOpacity(contributions, appearance: appearance, brightness: brightness)
         drawScrim(
-            in: &context, size: size, region: appearance.legibilityRegion, shade: appearance.shade, opacity: opacity)
+            in: &context, bounds: bounds, shape: shape, region: appearance.legibilityRegion, shade: appearance.shade,
+            opacity: opacity)
         if appearance.legibilityRegion.minX > 0 {
             drawScrim(
-                in: &context, size: size,
+                in: &context, bounds: bounds, shape: shape,
                 region: CGRect(x: 0, y: 0.62, width: max(0, appearance.legibilityRegion.minX - 0.04), height: 0.38),
                 shade: appearance.shade, opacity: opacity
             )
@@ -223,7 +253,7 @@ enum AmbientDrawing {
     }
 
     private static func draw(
-        _ texture: AmbientTexture, in context: inout GraphicsContext, size: CGSize, phase: TimeInterval,
+        _ texture: AmbientTexture, in context: inout GraphicsContext, size: CGSize, shape: CGSize, phase: TimeInterval,
         look: AmbientBeatLook
     ) {
         var composition = context
@@ -236,10 +266,11 @@ enum AmbientDrawing {
                 // turn to lead only its hits grow more: it covers every corner and never changes size for long.
                 let side =
                     index == 0
-                    ? AmbientFieldMotion.baseSide(size: size) * (1 + look.grow / 2 * (1 + max(0, look.emphasis(of: 0))))
+                    ? AmbientFieldMotion.baseSide(size: shape)
+                        * (1 + look.grow / 2 * (1 + max(0, look.emphasis(of: 0))))
                     : max(size.width, size.height) * layer.scale * look.scale(of: index)
                 let rect = CGRect(x: -side / 2, y: -side / 2, width: side, height: side)
-                let center = AmbientFieldMotion.position(of: layer, size: size, phase: phase)
+                let center = AmbientFieldMotion.position(of: layer, size: shape, phase: phase)
                 var copy = contents
                 copy.translateBy(x: center.x, y: center.y)
                 copy.rotate(
@@ -271,7 +302,7 @@ enum AmbientDrawing {
             let bounds = CGRect(origin: .zero, size: size)
             for (offset, tone) in texture.tones.enumerated() {
                 let layer = layers[(layers.count - 1 - offset) % layers.count]
-                let center = AmbientFieldMotion.position(of: layer, size: size, phase: phase)
+                let center = AmbientFieldMotion.position(of: layer, size: shape, phase: phase)
                 contents.fill(
                     Path(bounds),
                     with: .radialGradient(
@@ -287,15 +318,15 @@ enum AmbientDrawing {
     }
 
     private static func drawFallback(
-        _ appearance: AmbientAppearance, in context: inout GraphicsContext, size: CGSize, phase: TimeInterval,
-        look: AmbientBeatLook
+        _ appearance: AmbientAppearance, in context: inout GraphicsContext, size: CGSize, shape: CGSize,
+        phase: TimeInterval, look: AmbientBeatLook
     ) {
         let bounds = CGRect(origin: .zero, size: size)
         let colors = appearance.fallbackColors
         guard let base = colors.first else { return }
         context.fill(Path(bounds), with: .color(base.color))
         for index in colors.indices.dropFirst() {
-            let center = AmbientFieldMotion.position(of: layers[index], size: size, phase: phase)
+            let center = AmbientFieldMotion.position(of: layers[index], size: shape, phase: phase)
             context.fill(
                 Path(bounds),
                 with: .radialGradient(
@@ -337,23 +368,22 @@ enum AmbientDrawing {
     }
 
     private static func drawScrim(
-        in context: inout GraphicsContext, size: CGSize, region: CGRect, shade: Color, opacity: Double
+        in context: inout GraphicsContext, bounds: CGRect, shape: CGSize, region: CGRect, shade: Color, opacity: Double
     ) {
         guard opacity > 0 else { return }
-        let bounds = CGRect(origin: .zero, size: size)
         context.drawLayer { layer in
             layer.fill(
                 Path(bounds),
                 with: .linearGradient(
                     featheredGradient(start: region.minY, end: region.maxY, color: shade.opacity(opacity)),
-                    startPoint: .zero, endPoint: CGPoint(x: 0, y: size.height)
+                    startPoint: .zero, endPoint: CGPoint(x: 0, y: shape.height)
                 ))
             layer.blendMode = .destinationIn
             layer.fill(
                 Path(bounds),
                 with: .linearGradient(
                     featheredGradient(start: region.minX, end: region.maxX, color: .black),
-                    startPoint: .zero, endPoint: CGPoint(x: size.width, y: 0)
+                    startPoint: .zero, endPoint: CGPoint(x: shape.width, y: 0)
                 ))
         }
     }

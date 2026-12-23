@@ -132,7 +132,8 @@ public struct AmbientBackground: View {
         TimelineView(
             .animation(
                 minimumInterval: 1 / AmbientFieldMotion.framesPerSecond,
-                paused: !isActive || reduceMotion || (!isAdvancing && !isCrossFading && crossfade?.isAdvancing != true)
+                paused: !isActive || reduceMotion
+                    || (turn == nil && !isAdvancing && !isCrossFading && crossfade?.isAdvancing != true)
             )
         ) { _ in
             let now = ProcessInfo.processInfo.systemUptime
@@ -156,13 +157,12 @@ public struct AmbientBackground: View {
             // The page turns with the phone, but the field is in its new shape long before the turn is over: half the
             // page showed the plain color under it. The square covers both shapes. It goes over the field, not
             // under it, or the edge between the two showed; and it is there in the pass that lays out the new
-            // shape, before `turn` is set.
+            // shape, before `turn` is set. Its colors start where they were and move to their places in the new
+            // shape, so nothing jumps when it comes or goes.
             field.overlay(alignment: .topLeading) {
                 GeometryReader { proxy in
-                    let side =
-                        turn?.side ?? (hasTurned(to: proxy.size) ? max(proxy.size.width, proxy.size.height) : nil)
-                    if let side {
-                        field.coveringTurn(side: side)
+                    if let shape = turningShape(in: proxy.size, at: now) {
+                        field.coveringTurn(shape: shape, side: max(proxy.size.width, proxy.size.height))
                             .transition(.asymmetric(insertion: .identity, removal: .opacity))
                     }
                 }
@@ -174,7 +174,8 @@ public struct AmbientBackground: View {
             $0.frame(in: .global)
         } action: { frame in
             if hasTurned(to: frame.size) {
-                turn = Turn(side: max(frame.width, frame.height))
+                let now = ProcessInfo.processInfo.systemUptime
+                turn = Turn(from: turn?.shape(at: now) ?? fieldFrame.size, to: frame.size, began: now)
             }
             fieldFrame = frame
             place?.fieldFrame = frame
@@ -260,6 +261,12 @@ public struct AmbientBackground: View {
         }
     }
 
+    /// The shape the colors lie in while a page of this size turns, or nil for one that doesn't.
+    private func turningShape(in size: CGSize, at time: TimeInterval) -> CGSize? {
+        guard turn != nil || hasTurned(to: size) else { return nil }
+        return reduceMotion ? size : turn?.shape(at: time) ?? fieldFrame.size
+    }
+
     /// Whether the field was last laid out on its other side.
     private func hasTurned(to size: CGSize) -> Bool {
         fieldFrame.width > 0 && size.width > 0
@@ -271,7 +278,18 @@ public struct AmbientBackground: View {
         static let duration: Duration = .milliseconds(700)
 
         let id = UUID()
-        let side: CGFloat
+        let from: CGSize
+        let to: CGSize
+        let began: TimeInterval
+
+        /// The shape the colors lie in at this moment, on the way from the one side to the other.
+        func shape(at time: TimeInterval) -> CGSize {
+            let t = min(1, max(0, (time - began) / 0.6))
+            let done = t * t * (3 - 2 * t)
+            return CGSize(
+                width: from.width + (to.width - from.width) * done,
+                height: from.height + (to.height - from.height) * done)
+        }
     }
 
     /// Reduce Motion, Low Power Mode and a still field get no beat response at all.
