@@ -256,7 +256,11 @@ final class PlayerStreamResolver: StreamResolving, AlbumGainResolving, LocalCopy
         let session: PlayerStreamSession
         if let current, current.track.id == track.id, !current.isResolving || next?.track.id != track.id {
             session = current
-        } else if let next, next.track.id == track.id, !next.isResolving {
+        } else if let next, next.track.id == track.id,
+            !next.isResolving || (next.source != nil && current?.track.id != track.id)
+        {
+            // Also when the engine opens the prepared song again, after a failure or an output change: a session of its
+            // own would leave the play reports and the quality label without the stream that plays.
             session = next
         } else {
             session = PlayerStreamSession(track: track)
@@ -313,6 +317,7 @@ final class PlayerStreamResolver: StreamResolving, AlbumGainResolving, LocalCopy
             }
             return identified
         } catch {
+            if session === next, session.source == nil { session.isResolving = false }
             if tracksPlaybackFailures { throw PlayerStreamFailure(sessionId: session.id, underlying: error) }
             throw error
         }

@@ -22,6 +22,12 @@ public protocol StreamResolving: Sendable {
     func source(for track: PlayableTrack) async throws -> StreamSource
 }
 
+/// A resolver's or source's own error around the one that stopped the stream, so the engine can tell a dropped
+/// connection from a song that can't be played.
+public protocol StreamFailureWrapping: Error {
+    var underlying: any Error { get }
+}
+
 /// A resolver whose songs can play from a copy on this iPhone (the song cache or a download) and
 /// can give that copy up when it won't play, so the song streams instead.
 public protocol LocalCopyDiscarding: Sendable {

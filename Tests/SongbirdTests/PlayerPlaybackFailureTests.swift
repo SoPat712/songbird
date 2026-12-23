@@ -119,6 +119,35 @@ struct PlayerPlaybackFailureTests {
         #expect(fixture.controller.queue.history.count == 2)
     }
 
+    /// A prepared next song that drops on the connection starts over before its turn. Its reports and quality label
+    /// need the stream that plays, so the second try keeps the first one's session.
+    @Test func aDroppedPreloadStartsOverInTheSameSession() async throws {
+        let songs = ["first", "second"].map { PlayableTrack(id: $0, title: $0, artist: "Artist", duration: 2) }
+        let resolver = PlayerStreamResolver(resolver: PlayerTestResolver())
+        let openings = Mutex<[String]>([])
+        let sources = PCMSourceFactory { source, _ in
+            let isSecond = source.url.absoluteString.contains("second")
+            let count = openings.withLock {
+                $0.append(isSecond ? "second" : "first")
+                return $0.filter { $0 == "second" }.count
+            }
+            if isSecond, count == 1 { throw ProgressiveDecoder.Failure.network("Dropped") }
+            return PlayerTestPCMSource(seconds: 2)
+        }
+        let fixture = try PlayerRegressionFixture(tracks: songs, sources: sources, resolver: resolver)
+        defer { fixture.cleanUp() }
+        fixture.controller.play(songs)
+        let session = try #require(resolver.next)
+        try await fixture.audio.prepareForRendering()
+        #expect(openings.withLock { $0 } == ["first", "second", "second"])
+        _ = try fixture.audio.render(frames: 3 * 44_100)
+
+        #expect(fixture.controller.currentTrack?.id == "second")
+        #expect(fixture.controller.playbackFailure == nil)
+        #expect(resolver.current === session)
+        #expect(session.method != nil)
+    }
+
     @Test func playingASongResetsTheFailureCountBeforeAFailedPreloadBecomesCurrent() async throws {
         let songs = [
             track("broken-1"), track("broken-2"), track("healthy", seconds: 1),

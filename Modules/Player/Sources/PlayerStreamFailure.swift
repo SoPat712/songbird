@@ -2,7 +2,7 @@ import AVFAudio
 import Foundation
 import PlaybackEngine
 
-struct PlayerStreamFailure: LocalizedError {
+struct PlayerStreamFailure: LocalizedError, StreamFailureWrapping {
     let sessionId: String
     let underlying: any Error
 

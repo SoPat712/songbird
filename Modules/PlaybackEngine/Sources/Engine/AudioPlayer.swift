@@ -811,9 +811,9 @@ public final class AudioPlayer {
     /// comes; that failure was then reported at the change, though the server may well answer by then. A next song
     /// that fails on the connection or the server starts over once, so its error is reported only if that fails too.
     private func retriesFailedPreload(_ failed: EngineSong) -> Bool {
-        guard let error = failed.failure, !failed.retriedPreload, !failed.reportedFailure,
-            isPassingStreamFailure(error)
-        else { return false }
+        guard let failure = failed.failure, !failed.retriedPreload, !failed.reportedFailure else { return false }
+        let error = (failure as? any StreamFailureWrapping)?.underlying ?? failure
+        guard isPassingStreamFailure(error) else { return false }
         // A URL error's own text holds the stream's address, sign-in and all.
         logGlitch(
             "next-retried", "of=\(failed.track.id) error=\((error as NSError).domain) \((error as NSError).code)")
