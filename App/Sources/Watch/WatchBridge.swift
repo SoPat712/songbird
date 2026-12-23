@@ -365,14 +365,26 @@ final class WatchBridge {
         return nil
     }
 
+    /// Whether the accounts and the account's saved queue are read. Woken by the Watch, Songbird first told it that
+    /// nothing was playing, and the Watch left the page it had opened; the state after that said otherwise.
+    private var isReady: Bool {
+        guard accounts.isLoaded else { return false }
+        // Nobody is signed in, or is about to be: there is no queue to wait for.
+        guard let accountID = accounts.currentAccountId, !accounts.pendingSignOuts.contains(accountID) else {
+            return true
+        }
+        return player.accountId == accountID
+    }
+
     /// Gathers the burst of changes a skip or a new queue makes into one message.
     private func schedulePublish() {
         guard isActive, publishTask == nil else { return }
         publishTask = Task { [weak self] in
             do { try await Task.sleep(for: .milliseconds(120)) } catch { return }
-            guard let self else { return }
+            await self?.player.waitForQueueRestoration()
+            guard let self, !Task.isCancelled else { return }
             self.publishTask = nil
-            guard self.isActive else { return }
+            guard self.isActive, self.isReady else { return }
             self.connection.publish(self.state())
         }
     }
@@ -567,6 +579,8 @@ final class WatchBridge {
 private struct PlaybackKey: Equatable {
     let account: UUID?
     let isLoaded: Bool
+    /// The player follows a moment after the accounts are read; its queue is told once it has.
+    let playerAccount: UUID?
     let isConnected: Bool
     let track: PlayableTrack?
     let entry: UUID?
@@ -587,6 +601,7 @@ private struct PlaybackKey: Equatable {
     init(accounts: AccountManager, player: PlayerController) {
         account = accounts.currentAccountId.flatMap { accounts.pendingSignOuts.contains($0) ? nil : $0 }
         isLoaded = accounts.isLoaded
+        playerAccount = player.accountId
         isConnected = accounts.currentMusicConnection != nil
         track = player.currentTrack
         entry = player.queue.current?.id

@@ -67,6 +67,8 @@ final class WatchModel {
     @ObservationIgnored private var reachTask: Task<Void, Never>?
     /// The newest state the iPhone sent, without what a tap showed ahead of its answer.
     @ObservationIgnored private var confirmed: WatchPhoneState?
+    /// Whose pages are open.
+    @ObservationIgnored private var pagesAccount: UUID?
     /// Commands tapped and not answered yet.
     @ObservationIgnored private var unanswered = 0
 
@@ -288,8 +290,15 @@ final class WatchModel {
     private func apply(_ newState: WatchPhoneState, isReply: Bool) {
         if isReply || confirmed.map({ newState.sentAt > $0.sentAt }) ?? true { confirmed = newState }
         if !isReply, let state, newState.sentAt <= state.sentAt { return }
-        // Pages of the account that signed out, or was left for another, can't open or play for the next one.
-        if newState.account == .signedOut || state?.accountID.map({ $0 != newState.accountID }) == true { path = [] }
+        // Pages of the account that signed out, or was left for another, can't open or play for the next one. A state
+        // without an account says nothing about them: the iPhone hadn't read its own yet.
+        if newState.account == .signedOut {
+            path = []
+            pagesAccount = nil
+        } else if let account = newState.accountID {
+            if let pagesAccount, pagesAccount != account { path = [] }
+            pagesAccount = account
+        }
         if state != newState { state = newState }
         isSettled = true
         updateLyrics()
