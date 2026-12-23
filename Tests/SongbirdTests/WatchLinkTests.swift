@@ -30,6 +30,18 @@ struct WatchWireTests {
         #expect(try WatchWire.decode(WatchPhoneState.self, from: WatchWire.encode(original)) == original)
     }
 
+    @Test func whyNothingPlaysTravelsAndIsNews() throws {
+        let playing = state()
+        var waiting = playing
+        waiting.nowPlaying?.trouble = .waitingForConnection
+        #expect(try WatchWire.decode(WatchPhoneState.self, from: WatchWire.encode(waiting)) == waiting)
+        #expect(!playing.isEquivalent(to: waiting))
+        var publisher = WatchStatePublisher()
+        #expect(try publisher.payload(for: playing) != nil)
+        #expect(try publisher.payload(for: waiting) != nil)
+        #expect(try publisher.payload(for: waiting) == nil)
+    }
+
     @Test func signedOutStateRoundTrips() throws {
         let original = WatchPhoneState(account: .signedOut, sentAt: start)
         let decoded = try WatchWire.decode(WatchPhoneState.self, from: WatchWire.encode(original))

@@ -300,13 +300,23 @@ final class WatchBridge {
                 lyrics: lyricsStatus(for: track.id),
                 canGoNext: queue.current != nil && (queue.upcomingCount > 0 || queue.repeatMode == .all),
                 source: queue.context?.title,
-                device: player.remoteDeviceName
+                device: player.remoteDeviceName, trouble: Self.trouble(player)
             )
         }
         return WatchPhoneState(
             account: .ready, accountID: accountID, nowPlaying: nowPlaying, upNext: upNext,
             upNextCount: queue.upcomingCount, sentAt: date
         )
+    }
+
+    /// What the phone says under the song. The Watch showed a paused song, or one playing without a sound, and no
+    /// reason. A skipped song is none: the next one plays.
+    fileprivate static func trouble(_ player: PlayerController) -> WatchPlaybackTrouble? {
+        if player.isWaitingForConnection {
+            return player.isWaitingForServer ? .waitingForServer : .waitingForConnection
+        }
+        guard !player.isPlaying, player.lastError != nil, player.playbackFailure?.skipped == false else { return nil }
+        return .failed
     }
 
     static func song(_ track: PlayableTrack, duration: TimeInterval? = nil) -> WatchSong {
@@ -566,6 +576,7 @@ private struct PlaybackKey: Equatable {
     let playbackID: UUID
     let duration: TimeInterval?
     let device: String?
+    let trouble: WatchPlaybackTrouble?
     /// The lyrics timing nudge moves the position the Watch is sent, so a nudge is sent at once rather than at the
     /// next resync, which runs only while the Watch app is open during playback.
     let lyricsOffset: TimeInterval
@@ -585,6 +596,7 @@ private struct PlaybackKey: Equatable {
         playbackID = player.playbackID
         duration = player.duration
         device = player.remoteDeviceName
+        trouble = WatchBridge.trouble(player)
         lyricsOffset = player.lyricsClock.offset
     }
 }

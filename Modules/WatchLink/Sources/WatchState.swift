@@ -70,6 +70,14 @@ public enum WatchLyricsStatus: Codable, Hashable, Sendable {
     case available(revision: String)
 }
 
+/// Why no music comes though the listener asked for it.
+public enum WatchPlaybackTrouble: String, Codable, Hashable, Sendable {
+    /// The song holds its place until the connection is back, or until the server has it.
+    case waitingForConnection, waitingForServer
+    /// It couldn't play, and the music stopped.
+    case failed
+}
+
 public struct WatchNowPlaying: Codable, Hashable, Sendable {
     public var song: WatchSong
     /// This occurrence in the queue; the same song queued twice has two.
@@ -85,10 +93,13 @@ public struct WatchNowPlaying: Codable, Hashable, Sendable {
     public var source: String?
     /// The speaker or TV playing, when it isn't the iPhone.
     public var device: String?
+    /// Nil while all is well.
+    public var trouble: WatchPlaybackTrouble?
 
     public init(
         song: WatchSong, entryID: UUID? = nil, isPlaying: Bool, anchor: WatchPlaybackAnchor, isSaved: Bool? = nil,
-        lyrics: WatchLyricsStatus = .loading, canGoNext: Bool = true, source: String? = nil, device: String? = nil
+        lyrics: WatchLyricsStatus = .loading, canGoNext: Bool = true, source: String? = nil, device: String? = nil,
+        trouble: WatchPlaybackTrouble? = nil
     ) {
         self.song = song
         self.entryID = entryID
@@ -99,6 +110,7 @@ public struct WatchNowPlaying: Codable, Hashable, Sendable {
         self.canGoNext = canGoNext
         self.source = source
         self.device = device
+        self.trouble = trouble
     }
 
     /// Equal apart from when the anchor was taken, as long as it describes the same motion.

@@ -58,6 +58,12 @@ struct NowPlayingScreen: View {
     }
 
     private func subtitle(for now: WatchNowPlaying) -> String {
+        switch now.trouble {
+        case .waitingForConnection?: return String(localized: "Waiting for connection")
+        case .waitingForServer?: return String(localized: "Waiting for the server")
+        case .failed?: return String(localized: "Couldn't play")
+        case nil: break
+        }
         guard let device = now.device else { return now.song.artist }
         return String(localized: "\(now.song.artist) · \(device)")
     }

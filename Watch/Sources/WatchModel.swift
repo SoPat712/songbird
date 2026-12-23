@@ -157,6 +157,7 @@ final class WatchModel {
         let plays = !now.isPlaying
         edit { now in
             now.isPlaying = plays
+            now.trouble = nil
             now.anchor = now.anchor.moving(plays, from: .now)
         }
         send(.setPlaying(plays))
@@ -201,6 +202,7 @@ final class WatchModel {
             now.anchor = WatchPlaybackAnchor(position: 0, date: .now, rate: 0)
             now.isSaved = nil
             now.lyrics = .loading
+            now.trouble = nil
             state.nowPlaying = now
             state.upNext.removeFirst(index + 1)
             state.upNextCount = max(0, state.upNextCount - index - 1)
