@@ -50,6 +50,7 @@ struct NowPlayingView: View {
     /// The playing song has no lyrics: the page stays on its cover and says so. Kept while the next song's load.
     @State private var songLacksLyrics = false
     @State private var stageLook = NowPlayingStageLook()
+    @State private var stagePaneButtons = LyricsPaneButtonsSlot()
     @State private var stageNameHeight: CGFloat = 51
     @State private var stageBarHeight: CGFloat = 104
     @State private var showsPlayOn = false
@@ -772,6 +773,7 @@ struct NowPlayingView: View {
             buttons: stageButtons(headerTrack),
             lyrics: stageLyrics(geometry, barHeight: barHeight),
             queue: stageQueue,
+            paneButtons: NowPlayingStagePaneButtons(slot: stagePaneButtons, look: stageLook, color: foreground),
             bar: NowPlayingStageBar(
                 controls: stageControls(color: foreground, takesKeys: stageSize == .full),
                 background: palette.background,
@@ -887,9 +889,10 @@ struct NowPlayingView: View {
             .environment(
                 \.lyricsPaneStyle,
                 LyricsPaneStyle(
-                    textScale: geometry.isSideways ? 1.33 : 1.09, buttonsScale: 1 / scale,
-                    bottomInset: stageSize == .full ? geometry.bottomInset / scale : 0)
+                    textScale: geometry.isSideways ? 1.33 : 1.09,
+                    fadeHeight: NowPlayingStageGeometry.paneFade / scale)
             )
+            .environment(\.lyricsPaneButtons, stagePaneButtons)
         }
     }
 

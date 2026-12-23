@@ -36,6 +36,7 @@ struct LyricsStage: View {
     @Environment(PlayerController.self) private var player: PlayerController?
     @Environment(\.lyricsAreOnStage) private var isOnStage
     @Environment(\.lyricsPaneStyle) private var paneStyle
+    @Environment(\.lyricsPaneButtons) private var paneButtons
     @Environment(\.lyricsArtworkPalette) private var artworkPalette
     @Environment(\.lyricsAnnouncementsAreSuppressed) private var announcementsAreSuppressed
     @Environment(\.lyricsViewportSnapshot) private var viewportSnapshot
@@ -367,21 +368,32 @@ struct LyricsStage: View {
             Spacer(minLength: 0)
             HStack(alignment: .bottom) {
                 LyricsStageFollowIndicator(following: following) { symbol in
-                    LyricsFollowTranslationPill(
-                        showsFollowButton: following.isBrowsing, currentLineSymbol: symbol,
-                        showsTranslationButton: showsTranslation, isOn: showsTranslations, phase: translationPhase,
-                        toggleFeedback: translationToggleFeedback, failureFeedback: translationFailureFeedback,
-                        foreground: artworkPalette?.primaryText ?? .white,
-                        onFollow: { resumeFollowing(explicitly: true) },
-                        onToggle: toggleTranslations
-                    )
+                    if let paneButtons {
+                        LyricsPaneButtonsPublisher(
+                            slot: paneButtons,
+                            buttons: LyricsPaneButtons(
+                                owner: scene.id, showsFollowButton: following.isBrowsing, currentLineSymbol: symbol,
+                                showsTranslationButton: showsTranslation, isOn: showsTranslations,
+                                phase: translationPhase, toggleFeedback: translationToggleFeedback,
+                                failureFeedback: translationFailureFeedback),
+                            onFollow: { resumeFollowing(explicitly: true) }, onToggle: toggleTranslations)
+                    } else {
+                        LyricsFollowTranslationPill(
+                            showsFollowButton: following.isBrowsing, currentLineSymbol: symbol,
+                            showsTranslationButton: showsTranslation, isOn: showsTranslations,
+                            phase: translationPhase, toggleFeedback: translationToggleFeedback,
+                            failureFeedback: translationFailureFeedback,
+                            foreground: artworkPalette?.primaryText ?? .white,
+                            onFollow: { resumeFollowing(explicitly: true) },
+                            onToggle: toggleTranslations
+                        )
+                    }
                 }
                 Spacer(minLength: 0)
             }
-            .scaleEffect(paneStyle?.buttonsScale ?? 1, anchor: .bottomLeading)
         }
         .padding(.horizontal, 16)
-        .padding(.bottom, max(controlsOverlayHeight, paneStyle?.bottomInset ?? 0) + 16)
+        .padding(.bottom, controlsOverlayHeight + 16)
         // The buttons sit on the panel, so they rise and settle with it instead of jumping.
         .animation(reduceMotion ? NowPlayingTransition.fade : NowPlayingTransition.panel, value: controlsOverlayHeight)
         .animation(LyricsFollowTranslationPill.animation(reduceMotion: reduceMotion), value: following.isBrowsing)
@@ -585,7 +597,7 @@ struct LyricsStage: View {
             top: startsLyricsAtTop ? 12 + topInset : readingHeight * 0.33,
             bottom: size.height * 0.65, readingFraction: startsLyricsAtTop ? 0.30 : 0.33,
             visibleHeight: visibleHeight,
-            fadeHeight: paneStyle.map { NowPlayingStageGeometry.paneFade * $0.buttonsScale } ?? 0,
+            fadeHeight: paneStyle?.fadeHeight ?? 0,
             accessibilityTopInset: dynamicTypeSize.isAccessibilitySize ? 56 : nil,
             controlsHeight: controlsOverlayHeight, startsAtTop: startsLyricsAtTop, at: now
         )

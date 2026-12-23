@@ -172,6 +172,34 @@ private struct NowPlayingStageCoverFace: ViewModifier {
     }
 }
 
+/// Back to the current line and Translate, over the lower edge of the lyrics and clear of its fade.
+struct NowPlayingStagePaneButtons: View {
+    static let width: CGFloat = 60
+    /// Both buttons, one on the other.
+    static let height: CGFloat = 100
+
+    let slot: LyricsPaneButtonsSlot
+    let look: NowPlayingStageLook
+    let color: Color
+
+    var body: some View {
+        LyricsFollowTranslationPill(
+            showsFollowButton: slot.buttons?.showsFollowButton ?? false,
+            currentLineSymbol: slot.buttons?.currentLineSymbol ?? "arrow.down.to.line",
+            showsTranslationButton: slot.buttons?.showsTranslationButton ?? false, isOn: slot.buttons?.isOn ?? false,
+            phase: slot.buttons?.phase ?? .idle, toggleFeedback: slot.buttons?.toggleFeedback ?? 0,
+            failureFeedback: slot.buttons?.failureFeedback ?? 0, foreground: color, onFollow: { slot.onFollow() },
+            onToggle: { slot.onToggle() }
+        )
+        .onGeometryChange(for: CGFloat.self) {
+            $0.size.height
+        } action: {
+            look.paneButtonsHeight = $0
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
+    }
+}
+
 /// The controls at the bottom of the full size, with the page's own color behind them.
 struct NowPlayingStageBar: View {
     let controls: NowPlayingStageControls

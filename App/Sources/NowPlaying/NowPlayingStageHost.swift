@@ -17,6 +17,8 @@ final class NowPlayingStageLook {
     var isMoving = false
     /// The playing position's bar and times, in `coverSpace`: a drag there scrubs.
     @ObservationIgnored var scrubberFrame = CGRect.null
+    /// The height the lyrics' own buttons take now; touches above it are the lyrics'.
+    @ObservationIgnored var paneButtonsHeight: CGFloat = 0
     /// The whole of the cover's controls, in the cover's own layout.
     nonisolated static let coverSpace = "stage cover controls"
 }
@@ -58,7 +60,8 @@ struct NowPlayingStageActions {
 /// Hosts the player's pieces at fixed sizes and moves only their layers, so nothing is laid out while they travel.
 @MainActor
 struct NowPlayingStageHost<
-    Cover: View, CoverControls: View, Name: View, Buttons: View, LyricsPane: View, QueuePane: View, Bar: View
+    Cover: View, CoverControls: View, Name: View, Buttons: View, LyricsPane: View, QueuePane: View,
+    PaneButtons: View, Bar: View
 >: UIViewControllerRepresentable {
     let state: NowPlayingStageState
     let look: NowPlayingStageLook
@@ -69,6 +72,7 @@ struct NowPlayingStageHost<
     let buttons: Buttons
     let lyrics: LyricsPane
     let queue: QueuePane
+    let paneButtons: PaneButtons
     let bar: Bar
 
     func makeUIViewController(context: Context) -> NowPlayingStageController {
@@ -85,6 +89,7 @@ struct NowPlayingStageHost<
         controller.buttons.rootView = hosted(buttons, environment)
         controller.lyrics.rootView = hosted(lyrics, environment)
         controller.queue.rootView = hosted(queue, environment)
+        controller.paneButtons.rootView = hosted(paneButtons, environment)
         controller.bar.rootView = hosted(bar, environment)
         controller.update(state)
     }
@@ -110,6 +115,7 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
     let buttons = NowPlayingStageController.host()
     let lyrics = NowPlayingStageController.host()
     let queue = NowPlayingStageController.host()
+    let paneButtons = NowPlayingStageController.host()
     let bar = NowPlayingStageController.host()
     var actions = NowPlayingStageActions()
 
@@ -133,6 +139,7 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
     private let lyricsSurface = UIView()
     private let queueSurface = UIView()
     private let barSurface = UIView()
+    private let paneButtonsSurface = NowPlayingPassthroughView()
     private lazy var pan = UIPanGestureRecognizer(target: self, action: #selector(pan(_:)))
 
     private static let spring: TimeInterval = 0.5
@@ -155,7 +162,10 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
         view.backgroundColor = .clear
         paneWindow.mask = paneMask
         view.addSubview(paneWindow)
-        for surface in [nameBelowSurface, nameBesideSurface, buttonsSurface, coverSurface, barSurface] {
+        // The lyrics' own buttons lie over the bar's shading.
+        for surface in [
+            nameBelowSurface, nameBesideSurface, buttonsSurface, coverSurface, barSurface, paneButtonsSurface,
+        ] {
             view.addSubview(surface)
         }
         paneWindow.addSubview(lyricsSurface)
@@ -163,12 +173,15 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
         for (host, surface) in [
             (lyrics, lyricsSurface), (queue, queueSurface), (nameBelow, nameBelowSurface),
             (nameBeside, nameBesideSurface), (buttons, buttonsSurface), (cover, coverSurface),
-            (coverControls, coverSurface), (bar, barSurface),
+            (coverControls, coverSurface), (bar, barSurface), (paneButtons, paneButtonsSurface),
         ] {
             surface.layer.anchorPoint = .zero
             addChild(host)
             surface.addSubview(host.view)
             host.didMove(toParent: self)
+        }
+        paneButtonsSurface.takesTouch = { [look] point in
+            point.y >= NowPlayingStagePaneButtons.height - look.paneButtonsHeight
         }
         pan.delegate = self
         pan.maximumNumberOfTouches = 1
@@ -285,6 +298,9 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
             }
             size(queueSurface, [queue], queueSize)
             size(barSurface, [bar], barFrame(state).size)
+            size(
+                paneButtonsSurface, [paneButtons],
+                CGSize(width: NowPlayingStagePaneButtons.width, height: NowPlayingStagePaneButtons.height))
         }
     }
 
@@ -340,6 +356,11 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
         queueSurface.center = CGPoint(
             x: placement.pane.minX - NowPlayingStageGeometry.queueMargin, y: placement.pane.minY)
         paneWindow.alpha = placement.paneOpacity
+        // At the lyrics' lower edge, or the Home indicator's where they run on under it.
+        let buttonsBottom = min(placement.pane.maxY, state.geometry.size.height - state.geometry.bottomInset) - 12
+        paneButtonsSurface.center = CGPoint(
+            x: placement.pane.minX - 8, y: buttonsBottom - NowPlayingStagePaneButtons.height)
+        paneButtonsSurface.alpha = state.showsQueue ? 0 : placement.paneOpacity
         let barFrame = barFrame(state)
         let barIsUp = state.showsBar && state.size == .full
         barSurface.center = CGPoint(x: barFrame.minX, y: barFrame.minY + (barIsUp ? 0 : 36))
@@ -349,6 +370,7 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
     private func applyFades(_ state: NowPlayingStageState) {
         lyricsSurface.alpha = state.showsQueue ? 0 : 1
         queueSurface.alpha = state.showsQueue ? 1 : 0
+        paneButtonsSurface.alpha = state.showsQueue ? 0 : placement?.paneOpacity ?? 1
         let controls = state.showsCoverControls ? placement?.coverControls ?? 1 : 0
         coverControls.view.alpha = controls
         if look.scrim != controls { withAnimation(.easeOut(duration: 0.25)) { look.scrim = controls } }
@@ -436,7 +458,7 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
             (lyrics, paneIsUp && !state.showsQueue), (queue, paneIsUp && state.showsQueue),
             (coverControls, state.size != .full && state.showsCoverControls && !state.isTurned),
             (nameBelow, rest(state).nameBelow.opacity > 0), (nameBeside, rest(state).nameBeside.opacity > 0),
-            (bar, state.size == .full && state.showsBar),
+            (bar, state.size == .full && state.showsBar), (paneButtons, paneIsUp && !state.showsQueue),
         ] {
             host.view.isUserInteractionEnabled = isActive
             host.view.accessibilityElementsHidden = !isActive
@@ -782,9 +804,10 @@ private final class NowPlayingFadeView: UIView {
 @MainActor
 private class NowPlayingPassthroughView: UIView {
     var touchArea = CGRect.infinite
+    var takesTouch: (CGPoint) -> Bool = { _ in true }
 
     override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
-        guard touchArea.contains(point) else { return nil }
+        guard touchArea.contains(point), takesTouch(point) else { return nil }
         let hit = super.hitTest(point, with: event)
         return hit === self ? nil : hit
     }

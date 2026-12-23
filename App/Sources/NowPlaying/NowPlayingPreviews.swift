@@ -990,7 +990,7 @@ final class DebugBeatLevels: AmbientLevelSource {
 /// fixture-stage: the phone's player without a server. The query is one or more of `cover`, `half`, `full`, `queue`,
 /// `notes`, `clear` and `bar`, joined by hyphens; `-SongbirdDebugStageDrags` pulls and turns the pieces by itself.
 /// `long` queues forty more songs, and `moves` goes to the next song every four seconds. `plain` has lyrics without
-/// times, and `none` has no lyrics.
+/// times, and `none` has no lyrics. `translate` offers a translation.
 private struct DebugStageScreen: View {
     let options: Set<String>
     @State private var size: NowPlayingStageSize
@@ -1002,6 +1002,7 @@ private struct DebugStageScreen: View {
     @State private var isFavorite = false
     @State private var queue = NowPlayingPreviewData.queue
     @State private var look = NowPlayingStageLook()
+    @State private var paneButtons = LyricsPaneButtonsSlot()
     @State private var swipe = NowPlayingSongSwipe()
     @State private var presentation = QueuePresentation()
     @State private var nameHeight: CGFloat = 51
@@ -1092,15 +1093,17 @@ private struct DebugStageScreen: View {
             .environment(
                 \.lyricsPaneStyle,
                 LyricsPaneStyle(
-                    textScale: isSideways ? 1.33 : 1.09, buttonsScale: 1 / scale,
-                    bottomInset: size == .full ? geometry.bottomInset / scale : 0)
-            ),
+                    textScale: isSideways ? 1.33 : 1.09, fadeHeight: NowPlayingStageGeometry.paneFade / scale)
+            )
+            .environment(\.lyricsPaneButtons, paneButtons)
+            .environment(\.lyricsUsesFakeTranslations, options.contains("translate")),
             queue: QueueContent(
                 queue: queue, color: palette.primaryText, background: palette.background,
                 onJump: { queue.jump(to: $0) }, onRemove: { queue.remove([$0]) },
                 onMove: { queue.move($0, to: $1, at: $2) }, onClear: { queue.clearPlayingNext() },
                 onShuffle: { queue.setShuffle($0) }, onRepeat: { queue.setRepeat($0) },
                 onAutoplay: { queue.setAutoplay($0) }),
+            paneButtons: NowPlayingStagePaneButtons(slot: paneButtons, look: look, color: palette.primaryText),
             bar: NowPlayingStageBar(
                 controls: controls(palette.primaryText), background: palette.background,
                 onHeightChange: { self.barHeight = $0 })

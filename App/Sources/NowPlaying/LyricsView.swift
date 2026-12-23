@@ -63,16 +63,72 @@ extension EnvironmentValues {
     @Entry var lyricsAreOnStage = true
     /// Set by the phone's player, whose lyrics pane changes size; nil keeps the lyrics' own rules.
     @Entry var lyricsPaneStyle: LyricsPaneStyle?
+    /// Where the lyrics leave their round buttons for the phone's player to draw; nil draws them over the lyrics.
+    @Entry var lyricsPaneButtons: LyricsPaneButtonsSlot?
+}
+
+/// Back to the current line and Translate, as the lyrics last had them.
+struct LyricsPaneButtons: Equatable {
+    /// The song or stage the actions belong to: they are handed over again when it changes.
+    var owner: UUID
+    var showsFollowButton: Bool
+    var currentLineSymbol: String
+    var showsTranslationButton: Bool
+    var isOn: Bool
+    var phase: LyricsTranslationPhase
+    var toggleFeedback: Int
+    var failureFeedback: Int
+}
+
+/// The player fades the lyrics out at their lower edge and shades the bar below. Drawn inside the lyrics, the buttons
+/// were faded and shaded with them; the player draws them on top instead.
+@MainActor
+@Observable
+final class LyricsPaneButtonsSlot {
+    private(set) var buttons: LyricsPaneButtons?
+    @ObservationIgnored private(set) var onFollow: @MainActor () -> Void = {}
+    @ObservationIgnored private(set) var onToggle: @MainActor () -> Void = {}
+
+    func show(
+        _ buttons: LyricsPaneButtons, onFollow: @escaping @MainActor () -> Void,
+        onToggle: @escaping @MainActor () -> Void
+    ) {
+        self.onFollow = onFollow
+        self.onToggle = onToggle
+        if self.buttons != buttons { self.buttons = buttons }
+    }
+
+    /// Lyrics that went away take their buttons with them, unless the next song's are already here.
+    func clear(_ owner: UUID) {
+        if buttons?.owner == owner { buttons = nil }
+    }
+}
+
+/// Hands the buttons over to the player that shows these lyrics.
+struct LyricsPaneButtonsPublisher: View {
+    let slot: LyricsPaneButtonsSlot
+    let buttons: LyricsPaneButtons
+    let onFollow: @MainActor () -> Void
+    let onToggle: @MainActor () -> Void
+
+    var body: some View {
+        Color.clear
+            .onChange(of: buttons, initial: true) { old, new in
+                if old.owner != new.owner { slot.clear(old.owner) }
+                slot.show(new, onFollow: onFollow, onToggle: onToggle)
+            }
+            .onDisappear { slot.clear(buttons.owner) }
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+    }
 }
 
 /// The phone's player lays the lyrics out once, at their full size, and scales that layout with the pane.
 struct LyricsPaneStyle: Equatable, Sendable {
     /// The words' size at full size, against the usual one.
     var textScale: CGFloat
-    /// Undoes the pane's scale for the buttons over the lyrics, which keep their size.
-    var buttonsScale: CGFloat
-    /// The Home indicator's zone where the pane runs down to the screen's edge, in the lyrics' own layout.
-    var bottomInset: CGFloat = 0
+    /// The pane's lower fade, in the lyrics' own layout.
+    var fadeHeight: CGFloat
 }
 
 #if DEBUG
@@ -250,6 +306,8 @@ struct LyricsView: View {
     var reveal: LyricsReveal = .shown
     @Environment(\.lyricsAreOnStage) private var isOnStage
     @Environment(\.lyricsPaneStyle) private var paneStyle
+    @Environment(\.lyricsPaneButtons) private var paneButtons
+    @State private var buttonsOwner = UUID()
     /// Lets the loading overlay reveal the first row before the remaining rows enter.
     var loadingReveal: LyricsLoadingReveal?
     /// Extra room at the trailing edge, for the timing pill.
@@ -751,36 +809,43 @@ struct LyricsView: View {
                         let showsTranslationButton =
                             (translationsAreAvailable || translationPhase == .translating)
                             && !loadingIsActive && reveal.isShown
-                        VStack {
-                            Spacer(minLength: 0)
-                            HStack(alignment: .bottom) {
-                                LyricsFollowTranslationPill(
-                                    showsFollowButton: showsFollowButton,
-                                    currentLineSymbol: showsFollowButton
-                                        ? currentLineSymbol(bounds: bounds, in: viewport) : "arrow.down.to.line",
-                                    showsTranslationButton: showsTranslationButton,
-                                    isOn: showsTranslations, phase: translationPhase,
-                                    toggleFeedback: translationToggleFeedback,
-                                    failureFeedback: translationFailureFeedback,
-                                    foreground: artworkPalette?.primaryText ?? .white,
-                                    onFollow: {
-                                        resumeTask?.cancel()
-                                        resumeFollowing(using: proxy, explicitly: true)
-                                    },
-                                    onToggle: {
-                                        translationToggleFeedback += 1
-                                        translationWasAskedFor = !showsTranslations
-                                        translatesLyrics = !showsTranslations
-                                        translationFailed = false
-                                        translationPhase = showsTranslations ? .translating : .idle
-                                        if !showsTranslations { updateTranslations([:]) }
+                        let symbol =
+                            showsFollowButton ? currentLineSymbol(bounds: bounds, in: viewport) : "arrow.down.to.line"
+                        let follow: @MainActor () -> Void = {
+                            resumeTask?.cancel()
+                            resumeFollowing(using: proxy, explicitly: true)
+                        }
+                        Group {
+                            if let paneButtons {
+                                LyricsPaneButtonsPublisher(
+                                    slot: paneButtons,
+                                    buttons: LyricsPaneButtons(
+                                        owner: buttonsOwner, showsFollowButton: showsFollowButton,
+                                        currentLineSymbol: symbol, showsTranslationButton: showsTranslationButton,
+                                        isOn: showsTranslations, phase: translationPhase,
+                                        toggleFeedback: translationToggleFeedback,
+                                        failureFeedback: translationFailureFeedback),
+                                    onFollow: follow, onToggle: toggleTranslations)
+                            } else {
+                                VStack {
+                                    Spacer(minLength: 0)
+                                    HStack(alignment: .bottom) {
+                                        LyricsFollowTranslationPill(
+                                            showsFollowButton: showsFollowButton, currentLineSymbol: symbol,
+                                            showsTranslationButton: showsTranslationButton,
+                                            isOn: showsTranslations, phase: translationPhase,
+                                            toggleFeedback: translationToggleFeedback,
+                                            failureFeedback: translationFailureFeedback,
+                                            foreground: artworkPalette?.primaryText ?? .white,
+                                            onFollow: follow, onToggle: toggleTranslations
+                                        )
+                                        Spacer(minLength: 0)
                                     }
-                                )
-                                Spacer(minLength: 0)
+                                }
+                                .padding(.horizontal, 16)
+                                .padding(.bottom, controlsOverlayHeight + 16)
                             }
                         }
-                        .padding(.horizontal, 16)
-                        .padding(.bottom, max(controlsOverlayHeight, paneStyle?.bottomInset ?? 0) + 16)
                         .animation(LyricsFollowTranslationPill.animation(reduceMotion: reduceMotion), value: isBrowsing)
                         .animation(
                             LyricsFollowTranslationPill.animation(reduceMotion: reduceMotion),
@@ -867,6 +932,15 @@ struct LyricsView: View {
                 onBrowsingChange(false)
             }
         }
+    }
+
+    private func toggleTranslations() {
+        translationToggleFeedback += 1
+        translationWasAskedFor = !showsTranslations
+        translatesLyrics = !showsTranslations
+        translationFailed = false
+        translationPhase = showsTranslations ? .translating : .idle
+        if !showsTranslations { updateTranslations([:]) }
     }
 
     private var fakeTranslationsAreRequested: Bool {
