@@ -177,7 +177,12 @@ struct AccountCapabilityCacheTests {
         let started = CapabilityCacheGate()
         let release = CapabilityCacheGate()
         await replies.pauseNextRequest(at: path, started: started, until: release)
-        let refreshing = Task { await manager.refresh(account) }
+        // Opened at the latest when the work ends: the CPU guard can stop the test process for so long that the server
+        // check runs out of time, and the request this waits for never comes. The test then waited for ever.
+        let refreshing = Task {
+            await manager.refresh(account)
+            await started.open()
+        }
         await started.wait()
 
         await manager.signOut(account.id)

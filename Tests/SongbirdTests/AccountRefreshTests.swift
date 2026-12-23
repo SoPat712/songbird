@@ -155,7 +155,12 @@ struct AccountRefreshTests {
         let tokens = InMemoryTokenStore()
         try tokens.setToken("test-token", for: account.id)
         let manager = accountRefreshManager(database: database, server: server, tokens: tokens)
-        let loading = Task { await manager.load() }
+        // Opened at the latest when the work ends: the CPU guard can stop the test process for so long that the server
+        // check runs out of time, and the request this waits for never comes. The test then waited for ever.
+        let loading = Task {
+            await manager.load()
+            await started.open()
+        }
         await started.wait()
 
         await manager.signOut(account.id)
@@ -226,7 +231,10 @@ struct AccountRefreshTests {
         let manager = accountRefreshManager(database: database, server: server)
         await manager.load()
         await replies.pauseNextDetection(started: started, until: release)
-        let olderRefresh = Task { await manager.refresh(account) }
+        let olderRefresh = Task {
+            await manager.refresh(account)
+            await started.open()
+        }
         await started.wait()
 
         await replies.setReply(.notFound)
