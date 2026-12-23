@@ -51,7 +51,7 @@ struct OpeningRowLabel<Picture: View, Trailing: View>: View {
                     .font(.system(size: titleSize, weight: .medium))
                     .foregroundStyle(.primary)
                 if !subtitle.isEmpty {
-                    Text(subtitle)
+                    Text(subtitle.breakingAfterDots)
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }

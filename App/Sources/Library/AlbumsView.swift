@@ -192,7 +192,7 @@ struct AlbumTile: View {
                         usesTabletLayout ? .subheadline.weight(.semibold) : .system(size: titleSize, weight: .semibold)
                     )
                     .foregroundStyle(.primary)
-                Text(AlbumFormatting.artistAndYear(album))
+                Text(AlbumFormatting.artistAndYear(album).breakingAfterDots)
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             }

@@ -494,7 +494,7 @@ struct AlbumContent: View {
         VStack(alignment: .leading, spacing: 0) {
             if let release = AlbumFormatting.releaseLine(date: detail.releaseDate, label: detail.label, locale: locale)
             {
-                Text(release)
+                Text(release.breakingAfterDots)
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .padding(.horizontal, SongbirdSpacing.page)
@@ -706,7 +706,7 @@ private struct AlbumHeader: View {
 
     private var information: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text(AlbumFormatting.eyebrow(summary, genres: detail?.genres ?? []))
+            Text(AlbumFormatting.eyebrow(summary, genres: detail?.genres ?? []).breakingAfterDots)
                 .font(.caption2.bold())
                 .tracking(1)
                 .foregroundStyle(secondaryText)
@@ -732,7 +732,8 @@ private struct AlbumHeader: View {
                 let playCount = detail.shownPlayCount(factsStore)
                 Text(
                     AlbumFormatting.metadata(
-                        songCount: detail.songCount, duration: detail.totalDuration, playCount: playCount)
+                        songCount: detail.songCount, duration: detail.totalDuration, playCount: playCount
+                    ).breakingAfterDots
                 )
                 .animation(reduceMotion ? nil : SongbirdMotion.quick, value: playCount)
                 .font(.caption)

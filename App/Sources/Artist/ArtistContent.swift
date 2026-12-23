@@ -221,7 +221,7 @@ struct ArtistContent: View {
             let subtitle = ArtistFormatting.subtitle(
                 summary: artist, detail: detail, showsPlays: factsStore?.countsPlays != true)
             if !subtitle.isEmpty {
-                Text(subtitle)
+                Text(subtitle.breakingAfterDots)
                     .font(.footnote)
                     .foregroundStyle(headerPalette?.secondaryText ?? .secondary)
                     .transition(.opacity)
@@ -300,7 +300,7 @@ struct ArtistContent: View {
             let subtitle = ArtistFormatting.subtitle(
                 summary: artist, detail: detail, showsPlays: factsStore?.countsPlays != true)
             if !subtitle.isEmpty {
-                Text(subtitle)
+                Text(subtitle.breakingAfterDots)
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             }

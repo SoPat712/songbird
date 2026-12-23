@@ -869,7 +869,7 @@ struct PlaylistCoverHeader: View {
                 } action: {
                     titleMoved($0)
                 }
-            Text(subtitle)
+            Text(subtitle.breakingAfterDots)
                 .font(.subheadline)
                 .foregroundStyle(secondaryText)
                 .lineLimit(isPhoneLandscape || dynamicTypeSize.isAccessibilitySize ? nil : 1)

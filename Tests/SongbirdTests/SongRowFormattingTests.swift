@@ -8,6 +8,14 @@ struct SongRowFormattingTests {
         #expect(!SongRowFormatting.subtitle("Juno Reyes · Two Moons", duration: 201).hasSuffix(" · 3:21"))
     }
 
+    @Test func aLineBreaksAfterADotAndNeverBeforeIt() {
+        #expect("Various Artists · 2001".breakingAfterDots == "Various Artists\u{00A0}· 2001")
+        #expect(
+            SongRowFormatting.subtitle("Juno Reyes · Two Moons", duration: 201)
+                == "Juno Reyes\u{00A0}· Two Moons\u{00A0}·\u{00A0}3:21")
+        #expect(SongRowFormatting.subtitle("Juno Reyes · Two Moons", duration: nil) == "Juno Reyes\u{00A0}· Two Moons")
+    }
+
     @Test func aRowWithoutASubtitleShowsTheLengthAlone() {
         #expect(SongRowFormatting.subtitle("", duration: 58) == "0:58")
     }
