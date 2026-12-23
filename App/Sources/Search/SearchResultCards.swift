@@ -284,10 +284,10 @@ private struct SearchOriginLine: View {
     }
 
     @ViewBuilder private var linked: some View {
-        if let origin, !origin.alsoOn.isEmpty {
+        if let services = origin?.shownAlsoOn, !services.isEmpty {
             HStack(spacing: 5) {
                 Text("also on")
-                ForEach(origin.alsoOn, id: \.id) { SongProviderIcon(provider: $0, size: markSize) }
+                ForEach(services, id: \.id) { SongProviderIcon(provider: $0, size: markSize) }
             }
         }
     }
@@ -300,9 +300,10 @@ struct SearchSourceBadge: View {
         if let origin {
             HStack(spacing: 6) {
                 SongProviderIcon(provider: origin.provider, size: 24)
-                if !origin.alsoOn.isEmpty {
+                let services = origin.shownAlsoOn
+                if !services.isEmpty {
                     HStack(spacing: 3) {
-                        ForEach(origin.alsoOn, id: \.id) { SongProviderIcon(provider: $0, size: 14) }
+                        ForEach(services, id: \.id) { SongProviderIcon(provider: $0, size: 14) }
                     }
                 }
             }
@@ -341,6 +342,12 @@ struct SearchResultOrigin: Equatable {
     let provider: AllstarrProvider
     var alsoOn: [AllstarrProvider] = []
     let source: SearchResultSource
+
+    /// The linked services to show. One reached two ways (its own account and a relay) is one service to the listener.
+    var shownAlsoOn: [AllstarrProvider] {
+        var seen: Set<String> = [provider.name.lowercased()]
+        return alsoOn.filter { seen.insert($0.name.lowercased()).inserted }
+    }
 }
 
 extension SearchResultSource {
@@ -396,8 +403,9 @@ extension SearchHit {
         guard let origin else { return "" }
         let source =
             searchIsLibrary ? String(localized: "Your library") : String(localized: "From \(origin.provider.name)")
-        guard !origin.alsoOn.isEmpty else { return source }
-        let linked = ListFormatter.localizedString(byJoining: origin.alsoOn.map(\.name))
+        let services = origin.shownAlsoOn
+        guard !services.isEmpty else { return source }
+        let linked = ListFormatter.localizedString(byJoining: services.map(\.name))
         return String(localized: "\(source), also on \(linked)")
     }
 
