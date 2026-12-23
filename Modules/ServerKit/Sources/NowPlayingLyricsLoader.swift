@@ -199,11 +199,11 @@ public final class NowPlayingLyricsLoader {
             self.request = request
             return
         }
+        // The account's server at its other address has the same song: leaving home in the middle of one took its lyrics
+        // off the screen until the new address had answered.
         let changesSong =
             self.request?.itemId != request.itemId
             || self.request?.source.accountId != request.source.accountId
-            || self.request?.source.address != request.source.address
-            || self.request?.source.userId != request.source.userId
         loadTask?.cancel()
         loadTask = nil
         lookup = nil
@@ -288,7 +288,7 @@ public final class NowPlayingLyricsLoader {
                     }
                     // Without a connection the lookup waits and tries again instead of ending on "Couldn't load"
                     // (in a dead spot the lyrics failed and never came back).
-                    guard Self.isConnectionError(error) else {
+                    guard KeptLibraryWrites.isUnreachable(error) else {
                         self.fail()
                         return
                     }
@@ -331,15 +331,6 @@ public final class NowPlayingLyricsLoader {
 
     private func waitForConnection() {
         state = lyrics.map { .showing($0, refreshing: false) } ?? .waiting
-    }
-
-    /// Errors that mean the server couldn't be reached, rather than that it answered with an error.
-    static func isConnectionError(_ error: any Error) -> Bool {
-        guard let error = error as? URLError else { return false }
-        return [
-            .notConnectedToInternet, .networkConnectionLost, .timedOut, .cannotConnectToHost, .cannotFindHost,
-            .dnsLookupFailed, .dataNotAllowed, .internationalRoamingOff, .callIsActive, .secureConnectionFailed,
-        ].contains(error.code)
     }
 }
 

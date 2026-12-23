@@ -41,13 +41,18 @@ extension JellyfinLibrary {
                     break
                 case .undocumented(statusCode: 204, _):
                     break
+                case .serviceUnavailable:
+                    throw ServerNotReady(busy: 503)
+                case .undocumented(let status, _) where NetworkRetryPolicy.isTransient(status: status):
+                    throw ServerNotReady(busy: status)
                 default:
                     let rich = try response.ok.body.json
                     let parsed = Self.richLyrics(rich)
                     if Self.hasLyricText(parsed) { return parsed }
                 }
-            } catch let error as ClientError where error.response?.status.code == 404 {
+            } catch let error as ClientError {
                 // Older servers can return an empty or HTML 404 instead of the documented JSON.
+                guard error.response?.status.code == 404 else { throw ServerNotReady.orOwn(error) }
             }
         }
         try Task.checkCancellation()
@@ -56,6 +61,10 @@ extension JellyfinLibrary {
             switch response {
             case .notFound, .undocumented(statusCode: 204, _):
                 return nil
+            case .serviceUnavailable:
+                throw ServerNotReady(busy: 503)
+            case .undocumented(let status, _) where NetworkRetryPolicy.isTransient(status: status):
+                throw ServerNotReady(busy: status)
             default:
                 let dto: JellyfinAPI.Components.Schemas.LyricDto
                 switch try response.ok.body {
@@ -66,7 +75,8 @@ extension JellyfinLibrary {
                 let parsed = Self.jellyfinLyrics(dto)
                 return Self.hasLyricText(parsed) ? parsed : nil
             }
-        } catch let error as ClientError where error.response?.status.code == 404 {
+        } catch let error as ClientError {
+            guard error.response?.status.code == 404 else { throw ServerNotReady.orOwn(error) }
             return nil
         }
     }

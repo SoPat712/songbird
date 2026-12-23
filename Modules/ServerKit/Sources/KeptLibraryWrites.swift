@@ -169,4 +169,18 @@ struct ServerNotReady: Error {
         guard [401, 429, 502, 503, 504].contains(status) else { return nil }
         self.status = status
     }
+
+    /// For a read: a server between restarts, or its proxy, answers every request alike, and that says nothing about
+    /// what was asked. A refused sign-in is an answer there.
+    init(busy status: Int) {
+        self.status = status
+    }
+
+    /// This error when `error` came with such an answer (a proxy's own page doesn't parse), else `error` itself.
+    static func orOwn(_ error: ClientError) -> any Error {
+        guard let status = error.response?.status.code, NetworkRetryPolicy.isTransient(status: status) else {
+            return error
+        }
+        return ServerNotReady(busy: status)
+    }
 }

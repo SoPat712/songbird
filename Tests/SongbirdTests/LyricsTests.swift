@@ -284,6 +284,38 @@ struct LyricsTests {
         let requests = await transport.requests
         #expect(requests.count == 1)
     }
+
+    /// A server between restarts said nothing about the song, so its lyrics are asked for again.
+    @Test(arguments: [HTTPResponse.Status.serviceUnavailable, .badGateway], [false, true])
+    func aBusyServersAnswerIsNoRefusal(status: HTTPResponse.Status, isRich: Bool) async throws {
+        for json in [nil, #"{"code":"Unavailable","error":"Starting"}"#] {
+            // The transport asks a few times before it hands the answer on.
+            let transport = LyricsTestTransport(
+                replies: Array(repeating: .init(status: status, json: json), count: 8))
+            let library = JellyfinLibrary(connection: lyricsConnection(), transport: transport)
+            do {
+                _ = try await library.lyrics(itemId: "song-1", allstarrRich: isRich, richTransport: transport)
+                Issue.record("A busy server gave lyrics")
+            } catch {
+                #expect(KeptLibraryWrites.isUnreachable(error), "\(error)")
+            }
+        }
+    }
+
+    /// The client hands a lost connection on wrapped in its own error.
+    @Test func aLostConnectionIsToldFromARefusal() async throws {
+        let transport = LyricsTestTransport(replies: [], failure: .notConnectedToInternet)
+        let library = JellyfinLibrary(connection: lyricsConnection(), transport: transport)
+        for isRich in [false, true] {
+            do {
+                _ = try await library.lyrics(itemId: "song-1", allstarrRich: isRich, richTransport: transport)
+                Issue.record("Lyrics without a connection")
+            } catch {
+                #expect(error is ClientError)
+                #expect(KeptLibraryWrites.isUnreachable(error))
+            }
+        }
+    }
 }
 
 /// A connection to a server that announces a song's lyrics, unless `trackLyrics` is off.
@@ -310,15 +342,18 @@ private actor LyricsTestTransport: ClientTransport {
     private var replies: [LyricsTestReply]
     private(set) var requests: [Request] = []
 
-    init(replies: [LyricsTestReply]) {
+    private let failure: URLError.Code
+
+    init(replies: [LyricsTestReply], failure: URLError.Code = .badServerResponse) {
         self.replies = replies
+        self.failure = failure
     }
 
     func send(
         _ request: HTTPRequest, body: HTTPBody?, baseURL: URL, operationID: String
     ) async throws -> (HTTPResponse, HTTPBody?) {
         requests.append(Request(request: request, baseURL: baseURL, operationID: operationID))
-        guard !replies.isEmpty else { throw URLError(.badServerResponse) }
+        guard !replies.isEmpty else { throw URLError(failure) }
         let reply = replies.removeFirst()
         var response = HTTPResponse(status: reply.status)
         if let json = reply.json {

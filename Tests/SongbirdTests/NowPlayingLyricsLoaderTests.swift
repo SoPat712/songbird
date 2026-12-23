@@ -1,5 +1,6 @@
 import Foundation
 import LyricsKit
+import OpenAPIRuntime
 import SongbirdModels
 import Testing
 
@@ -318,8 +319,39 @@ struct NowPlayingLyricsLoaderTests {
         #expect(probe.calls.count == 1)
     }
 
-    /// In a dead spot the lookup fails once; the lyrics have to come back.
-    @Test func aLostConnectionWaitsAndTriesAgainUntilTheLyricsArrive() async {
+    /// Leaving home moves the account to its other address, in the middle of a song.
+    @Test func theServersOtherAddressKeepsTheDisplayedLyrics() async {
+        let probe = NowPlayingLyricsProbe()
+        let model = makeLoader(probe)
+        model.update(request(), connection: connection)
+        await probe.waitForCalls(1)
+        probe.complete(0, with: .success(original))
+        await model.loadTask?.value
+
+        // First no address answers, then the other one does.
+        model.update(request(through: nil), connection: nil)
+        #expect(model.lyrics == original)
+        let away = JellyfinConnection(
+            baseURL: URL(string: "https://away.example.test")!, authorization: "test-token", deviceId: "device",
+            userId: "user", isAllstarr: true
+        )
+        model.update(request(through: away), connection: away)
+        #expect(model.state == .showing(original, refreshing: true))
+        await probe.waitForCalls(2)
+        probe.complete(1, with: .success(replacement))
+        await model.loadTask?.value
+        #expect(model.state == .showing(replacement, refreshing: false))
+    }
+
+    /// In a dead spot the lookup fails once; the lyrics have to come back. The Jellyfin client wraps the error.
+    @Test(arguments: [false, true])
+    func aLostConnectionWaitsAndTriesAgainUntilTheLyricsArrive(isWrapped: Bool) async {
+        func lost(_ code: URLError.Code) -> any Error {
+            guard isWrapped else { return URLError(code) }
+            return ClientError(
+                operationID: "GetLyrics", operationInput: "song", causeDescription: "Transport threw an error.",
+                underlyingError: URLError(code))
+        }
         let probe = NowPlayingLyricsProbe()
         let model = NowPlayingLyricsLoader(
             cached: { _, _ in nil },
@@ -328,12 +360,12 @@ struct NowPlayingLyricsLoaderTests {
             }, retryDelay: { _ in .zero }, isOnline: { false })
         model.update(request(), connection: connection)
         await probe.waitForCalls(1)
-        probe.complete(0, with: .failure(URLError(.notConnectedToInternet)))
+        probe.complete(0, with: .failure(lost(.notConnectedToInternet)))
         await probe.waitForCalls(2)
 
         #expect(model.state == .waiting)
         #expect(!model.isLoading)
-        probe.complete(1, with: .failure(URLError(.timedOut)))
+        probe.complete(1, with: .failure(lost(.timedOut)))
         await probe.waitForCalls(3)
         probe.complete(2, with: .success(replacement))
         await model.loadTask?.value
@@ -465,6 +497,14 @@ struct NowPlayingLyricsLoaderTests {
         JellyfinConnection(
             baseURL: URL(string: "https://music.example.test")!, authorization: "test-token",
             deviceId: "device", userId: "user", isAllstarr: true
+        )
+    }
+
+    private func request(through connection: JellyfinConnection?) -> NowPlayingLyricsRequest {
+        NowPlayingLyricsRequest(
+            itemId: "song",
+            source: ItemFactsConnectionID(accountId: accountId, connection: connection, capabilities: nil),
+            allstarrRich: true
         )
     }
 
