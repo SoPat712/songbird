@@ -205,6 +205,40 @@ struct PlayerInterruptionTests {
         #expect(!fixture.controller.isPlaying)
     }
 
+    /// Play and at once Next, while the audio session is still being made ready: the next song showed as playing and
+    /// stayed silent, since the only attempt to start belonged to the song before.
+    @Test func skippingWhileActivationIsPendingPlaysTheNextSong() async throws {
+        let second = PlayableTrack(id: "second", title: "Second", artist: "Artist", duration: 20)
+        let fixture = try PlayerRegressionFixture(tracks: [song, second])
+        defer { cleanUp(fixture) }
+        fixture.controller.play([song, second])
+        try await fixture.audio.prepareForRendering()
+        fixture.controller.pause()
+        let (releases, continuation) = AsyncStream<Void>.makeStream()
+        defer { continuation.finish() }
+        var attempts = 0
+        var played: [String] = []
+        fixture.controller.activateSession = {
+            attempts += 1
+            guard attempts == 1 else { return }
+            var iterator = releases.makeAsyncIterator()
+            _ = await iterator.next()
+        }
+        fixture.controller.playEngine = { engine in
+            played.append(engine.currentTrack?.id ?? "none")
+            engine.play()
+        }
+        fixture.controller.resume()
+        try await playerEventually { attempts == 1 }
+        fixture.controller.next()
+        continuation.yield(())
+
+        try await playerEventually { fixture.controller.status == .playing }
+        #expect(played == ["second"])
+        #expect(fixture.controller.currentTrack == second)
+        #expect(fixture.controller.isPlaying)
+    }
+
     @Test func mediaServicesResetKeepsTheSongAndPositionPaused() async throws {
         let fixture = try PlayerRegressionFixture(tracks: [song])
         defer { cleanUp(fixture) }

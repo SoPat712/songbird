@@ -1832,6 +1832,9 @@ public final class PlayerController {
         streamFormat = streamResolver?.current?.format
         lastError = nil
         beginReporting(track: queuedTrack, at: audio.position)
+        // The audio session was still being made ready for the song before. That attempt ends with its song, so
+        // without one of its own this song showed as playing and stayed silent.
+        if activationTask != nil, isPlaying || resumeAfterAudioSystemRecovery { activateAndPlay() }
         synchronizeEngine()
         sleepTimerDidAdvance(from: previousEntryId)
         queueDidChange()

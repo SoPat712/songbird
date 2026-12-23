@@ -295,11 +295,11 @@ public final class AudioPlayer {
 
     /// Rebuilds schedules and warms a stopped engine without starting the song or resolving its source again.
     public func prepareForPlayback() async throws {
-        guard audioSystemSuspended, let song = current else { return }
+        guard audioSystemSuspended, let suspended = current else { return }
         playingRequested = false
         let revision = UUID()
         audioSystemRevision = revision
-        let seconds = position
+        let suspendedAt = position
         if graph != nil {
             rebaseScheduledAudio(reason: "interruption", stoppingGraph: true)
             configurationTask?.cancel()
@@ -316,10 +316,12 @@ public final class AudioPlayer {
             prepared.stop()
             throw AudioSystemError(error)
         }
-        guard !Task.isCancelled, revision == audioSystemRevision, current === song else {
+        // A seek or a skip meanwhile gave the engine another start or another song; the graph fits that one as well.
+        guard !Task.isCancelled, revision == audioSystemRevision, let song = current else {
             prepared.stop()
             throw CancellationError()
         }
+        let seconds = song === suspended ? suspendedAt : position
         let sourceNeedsRecovery = song.snapshot.failure.map { playbackErrorCategory(for: $0) == .audioSystem } ?? false
         if recoverySampleRate.map({ $0 != prepared.format.sampleRate }) == true || sourceNeedsRecovery {
             replaceCurrent(song, at: seconds, rebuildGraph: true)
