@@ -240,6 +240,8 @@ public enum DownloadHold: Equatable, Sendable {
     case needsWiFi
     /// The device has next to no room left.
     case needsSpace
+    /// The server turned the account's saved sign-in down, as after a changed password.
+    case needsSignIn
 }
 
 /// The download volume's size and what is free on it.

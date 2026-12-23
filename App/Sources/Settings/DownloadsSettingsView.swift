@@ -325,6 +325,12 @@ private struct DownloadsQueueCard: View {
                 String(localized: "\(songs) left. They go on when this \(ThisDevice.name) has room."),
                 "internaldrive"
             )
+        case .needsSignIn:
+            return (
+                String(localized: "Sign in again"),
+                String(localized: "\(songs) left. The server no longer accepts this account's sign-in."),
+                "person.crop.circle.badge.exclamationmark"
+            )
         case nil:
             return (String(localized: "Downloading"), left, "arrow.down.circle")
         }

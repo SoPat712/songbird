@@ -403,10 +403,15 @@ private actor PlaylistDownloadTransport: DownloadTransport {
     }
     func setSuspended(_ suspended: Bool) async {}
     func onCancellation(_ handler: @escaping @Sendable (DownloadTaskID) async -> Void) { cancellationHandler = handler }
-    func emit(_ event: DownloadTransportEvent) async { await handler?(event) }
+    /// Ends like a batch from iOS, which the engine answers once the next songs have started.
+    func emit(_ event: DownloadTransportEvent) async {
+        await handler?(event)
+        if case .progress = event { return }
+        await handler?(.finishedBackgroundEvents)
+    }
     func complete(_ id: DownloadTaskID, directory: URL) async throws {
         let file = directory.appending(path: UUID().uuidString)
         try Data(repeating: 1, count: 100).write(to: file)
-        await handler?(.completed(id, file: file, bytes: 100))
+        await emit(.completed(id, file: file, bytes: 100))
     }
 }

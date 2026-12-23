@@ -94,6 +94,17 @@ extension ServerError {
             return false
         }
     }
+
+    /// Whether a Subsonic request failed for a reason that says nothing about what was asked for: no connection, a
+    /// server that is busy or restarting, or a page of something in between, as a hotel's Wi-Fi sends.
+    public static func isPassing(_ error: any Error) -> Bool {
+        switch error {
+        case SwiftSonicError.network(let failure): failure.code != .badURL && failure.code != .unsupportedURL
+        case SwiftSonicError.httpError(let status, _, _): NetworkRetryPolicy.isTransient(status: status)
+        case SwiftSonicError.rateLimited, SwiftSonicError.decoding: true
+        default: false
+        }
+    }
 }
 
 // The versioned payload is written only to TokenStore, never to database settings or account rows.

@@ -503,6 +503,11 @@ public final class DownloadManager {
         await engine.discardBrokenFile(accountId: accountId, itemId: itemId)
     }
 
+    /// A song whose recording was corrected on the server downloads again, also when it was still on its way.
+    func replaceRecording(accountId: UUID, itemId: String) async {
+        await engine.replaceRecording(accountId: accountId, itemId: itemId)
+    }
+
     func resolverAccountId(connection: JellyfinConnection?) async -> UUID? {
         await resolverAccountId(musicConnection: connection.map(MusicAccountConnection.init))
     }

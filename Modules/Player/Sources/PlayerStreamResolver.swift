@@ -398,7 +398,7 @@ final class PlayerStreamResolver: StreamResolving, AlbumGainResolving, LocalCopy
             }
             for id in ids {
                 await songCache?.discard(accountId: accountId, itemId: id)
-                await downloads.discardBrokenDownload(accountId: accountId, itemId: id)
+                await downloads.replaceRecording(accountId: accountId, itemId: id)
             }
         }
     }

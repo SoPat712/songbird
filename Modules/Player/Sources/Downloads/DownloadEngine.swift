@@ -73,6 +73,8 @@ actor DownloadEngine {
     static let spaceCheckInterval: TimeInterval = 60
     /// The shortest and longest wait taken from a server's `Retry-After`.
     static let serverWait: ClosedRange<TimeInterval> = 1...300
+    /// How long a refused sign-in holds the queue before one song is tried again.
+    static let signInWait: TimeInterval = 300
 
     /// The link Allstarr's resolver gave for one download. A retry fetches the same link while it is valid, because
     /// only that continues the bytes already here: a new link for a song from a service can name another copy.
@@ -86,6 +88,8 @@ actor DownloadEngine {
         let quality: String
         /// The delivered container, to name the file when the answer carries no media type.
         let container: String?
+        /// The address the link was asked at, which is the one it points to.
+        let server: URL
     }
     private var links: [Key: ResolvedLink] = [:]
     private let resolveSession: URLSession
@@ -111,6 +115,12 @@ actor DownloadEngine {
     private var capacityCheckedAt: ContinuousClock.Instant?
     /// Songs are queued and the device has no room for them.
     private var waitsForSpace = false
+    /// Set when the server turned the sign-in down: every song would be refused, so none is started before then, or
+    /// before the account is set up again.
+    private var refusedSignInUntil: Date?
+    /// The latest question for a song's link or address, which a changed song no longer waits for.
+    private var questions: [Key: UUID] = [:]
+    private var pumpTask: Task<Void, Never>?
 
     init(
         directory: URL,
@@ -270,6 +280,12 @@ actor DownloadEngine {
             return
         }
         changingAccount = nil
+        if refusedSignInUntil != nil {
+            refusedSignInUntil = nil
+            for (key, record) in records where record.state == "queued" && record.retryAt != nil {
+                records[key]?.retryAt = nil
+            }
+        }
         if self.accountId != accountId || self.connection?.baseURL != connection?.baseURL {
             serverReachable = connection != nil
         }
@@ -589,6 +605,7 @@ actor DownloadEngine {
             changed.append(record)
         }
         guard !changed.isEmpty else { return }
+        refusedSignInUntil = nil
         do {
             try database?.saveDownloads(changed)
             for record in changed { records[Key(accountId: accountId, itemId: record.itemId)] = record }
@@ -720,6 +737,40 @@ actor DownloadEngine {
         await pump()
     }
 
+    /// The song has another recording on the server now. A downloaded file is replaced; one still on its way starts
+    /// over, since what has arrived, and the link it came from, are the old recording's.
+    func replaceRecording(accountId: UUID, itemId: String) async {
+        await start()
+        let key = Key(accountId: accountId, itemId: itemId)
+        guard var record = records[key] else { return }
+        guard record.state != "downloaded" else {
+            await discardBrokenFile(accountId: accountId, itemId: itemId)
+            return
+        }
+        let running = active.filter { $0.accountId == accountId && $0.itemId == itemId }
+        links[key] = nil
+        questions[key] = nil
+        resumeData[key] = nil
+        attemptStartBytes[key] = nil
+        attemptReceivedBytes[key] = nil
+        if record.state == "downloading" || record.state == "queued" {
+            record.state = "queued"
+            record.taskId = nil
+            record.bytes = 0
+            record.progress = 0
+            record.attempts = 0
+            record.retryAt = nil
+            records[key] = record
+            try? database?.saveDownload(record)
+        }
+        for id in running {
+            _ = await transport?.cancel(id)
+            active.remove(id)
+        }
+        await publish()
+        await pump()
+    }
+
     func isOfflineForAccount(_ id: UUID?) -> Bool { offlineReason(forAccount: id) != nil }
 
     func offlineReason(forAccount id: UUID?) -> DownloadOfflineReason? {
@@ -747,6 +798,7 @@ actor DownloadEngine {
     private var hold: DownloadHold? {
         guard !isOffline else { return nil }
         guard canTransfer else { return .needsWiFi }
+        if refusedSignInUntil != nil { return .needsSignIn }
         return waitsForSpace ? .needsSpace : nil
     }
 
@@ -769,6 +821,14 @@ actor DownloadEngine {
             }
             await publish()
             return
+        }
+        if let until = refusedSignInUntil {
+            guard until <= Date() else {
+                pumpAgain(at: until)
+                await publish()
+                return
+            }
+            refusedSignInUntil = nil
         }
         pumping = true
         // Set when the server couldn't be asked for a link: the queue then waits for that song's next try instead of
@@ -797,6 +857,8 @@ actor DownloadEngine {
         while active.count < Self.transferLimit, changingAccount == nil, canTransfer, self.accountId == accountId {
             guard var record = nextQueued(accountId: accountId) else { break }
             let key = Key(accountId: accountId, itemId: record.itemId)
+            let question = UUID()
+            questions[key] = question
             do {
                 let track = try tracks[key] ?? JSONDecoder().decode(PlayableTrack.self, from: record.metadata)
                 let quality = DownloadQuality(rawValue: record.quality) ?? .original
@@ -815,10 +877,13 @@ actor DownloadEngine {
                         playSessionId: Self.transcodeSessionId(for: record)
                     )
                 }
-                // Resolution suspends this actor; removal and account changes can happen meanwhile.
-                guard records[key] != nil, changingAccount == nil, self.accountId == accountId, canTransfer else {
-                    continue
-                }
+                // Resolution suspends this actor; removal and account changes can happen meanwhile. A song removed
+                // and added again at another quality, or given another recording, is asked for anew.
+                guard let current = records[key], current.state == "queued", current.quality == record.quality,
+                    current.addedAt == record.addedAt, questions[key] == question,
+                    changingAccount == nil, self.accountId == accountId, canTransfer
+                else { continue }
+                record = current
                 if let link { keep(link, for: key) }
                 let id = DownloadTaskID(accountId: accountId, itemId: record.itemId)
                 record.state = "downloading"
@@ -836,8 +901,20 @@ actor DownloadEngine {
                 attemptReceivedBytes[key] = startBytes
                 await transport.start(request, id: id, resumeData: data)
                 await publish()
-            } catch let error where resolves && Self.isPassingTrouble(error) {
-                // The link couldn't be asked for: a dropped connection or a server that is busy or restarting, which
+            } catch let error where ServerError.refusesSignIn(error) || PlaybackFailureCause.isSignInRefused(error) {
+                // Every song would be refused the same way. They all failed one after the other, and stayed failed
+                // after the listener had signed in again.
+                if var waiting = records[key], waiting.state == "queued" {
+                    waiting.retryAt = holdForSignIn()
+                    records[key] = waiting
+                    try? database.saveDownload(waiting)
+                } else {
+                    _ = holdForSignIn()
+                }
+                waitsForServer = true
+                break
+            } catch let error where Self.isPassingTrouble(error) {
+                // The server couldn't be asked: a dropped connection or a server that is busy or restarting, which
                 // says nothing about the song. It waits without losing a try. The wait suspended this actor, so the
                 // song is looked up again rather than written back.
                 if var waiting = records[key], waiting.state == "queued" {
@@ -848,8 +925,11 @@ actor DownloadEngine {
                 waitsForServer = true
                 break
             } catch {
-                // Asking for a link suspends this actor; a song removed meanwhile stays removed.
-                guard records[key] != nil else { continue }
+                // Asking for a link suspends this actor; a song removed or changed meanwhile stays that way.
+                guard let current = records[key], current.state == "queued", current.addedAt == record.addedAt,
+                    questions[key] == question
+                else { continue }
+                record = current
                 record.state = "failed"
                 records[key] = record
                 try? database.saveDownload(record)
@@ -857,18 +937,43 @@ actor DownloadEngine {
             }
         }
         let convertingFull = convertingIsFull
-        if active.count < Self.transferLimit,
+        if let refusedSignInUntil {
+            pumpAgain(at: refusedSignInUntil)
+        } else if active.count < Self.transferLimit,
             let retryAt = records.values
                 .filter({ $0.accountId == accountId && $0.state == "queued" && !(convertingFull && Self.converts($0)) })
                 .compactMap(\.retryAt).min()
         {
-            let delay = max(0.05, retryAt.timeIntervalSinceNow)
-            retryTask = Task { [weak self] in
-                do { try await Task.sleep(for: .seconds(delay)) } catch { return }
-                await self?.pump()
-            }
+            pumpAgain(at: retryAt)
         }
         await publish()
+    }
+
+    /// Holds the queue after a refused sign-in. Returns when the refused song goes again: just after the others, so that
+    /// a server that refuses one song this way doesn't hold them up for good.
+    private func holdForSignIn() -> Date {
+        let until = Date().addingTimeInterval(Self.signInWait)
+        refusedSignInUntil = until
+        return until.addingTimeInterval(1)
+    }
+
+    private func pumpAgain(at date: Date) {
+        let delay = max(0.05, date.timeIntervalSinceNow)
+        retryTask?.cancel()
+        retryTask = Task { [weak self] in
+            do { try await Task.sleep(for: .seconds(delay)) } catch { return }
+            await self?.pump()
+        }
+    }
+
+    /// Starts the next songs apart from the event that made room for them. Events arrive one at a time, and asking for
+    /// a song's link can take most of a minute: songs that had arrived meanwhile waited to be recorded.
+    private func pumpApart() {
+        let previous = pumpTask
+        pumpTask = Task {
+            await previous?.value
+            await pump()
+        }
     }
 
     /// Whether there is room to start another song. A volume that says nothing is given the benefit of the doubt.
@@ -926,7 +1031,9 @@ actor DownloadEngine {
     private func link(
         for record: DownloadRecord, track: PlayableTrack, quality: DownloadQuality, key: Key, server: JellyfinConnection
     ) async throws -> ResolvedLink {
-        if let held = links[key], held.quality == record.quality, held.expiresAt.timeIntervalSinceNow > Self.linkMargin
+        // A link from the home address leads nowhere once the phone has left home.
+        if let held = links[key], held.quality == record.quality, held.server == server.baseURL,
+            held.expiresAt.timeIntervalSinceNow > Self.linkMargin
         {
             return held
         }
@@ -942,7 +1049,7 @@ actor DownloadEngine {
             url: answer.url, cacheKey: answer.cacheKey,
             // The server signs a link for twelve hours; an answer without the time is taken at that.
             expiresAt: answer.expiresAt ?? Date().addingTimeInterval(12 * 3_600),
-            quality: record.quality, container: container == "adts" ? "aac" : container
+            quality: record.quality, container: container == "adts" ? "aac" : container, server: server.baseURL
         )
     }
 
@@ -963,6 +1070,8 @@ actor DownloadEngine {
         }
         switch event {
         case .finishedBackgroundEvents:
+            // iOS may put the app to sleep right after, and the next songs have to be started by then.
+            await pumpTask?.value
             await publish()
             await backgroundEvents?()
             return
@@ -1020,7 +1129,8 @@ actor DownloadEngine {
                         ?? (Self.converts(record) ? "aac" : track.container)
                 } else {
                     if record.quality != "original" {
-                        container = "mp3"
+                        // A Navidrome server sends a small enough M4A as it is.
+                        container = Self.container(forContentType: contentType) ?? "mp3"
                     } else if Self.playsAsItIs(track.container) {
                         container = track.container
                     } else {
@@ -1039,7 +1149,7 @@ actor DownloadEngine {
                     try? database?.saveDownload(record)
                     if record.state == "failed" { errorMessage = Self.songFailure }
                     await publish()
-                    await pump()
+                    pumpApart()
                     return
                 }
                 let path = Self.relativePath(accountId: id.accountId, itemId: id.itemId, container: container)
@@ -1120,10 +1230,23 @@ actor DownloadEngine {
                     let wasHeld = links.removeValue(forKey: key) != nil
                     linkIsGone = wasHeld || capabilities(for: id.accountId)?.resolvesDownloads == true
                 }
-                countFailure(
-                    &record, key: key, resumeData: nil,
-                    retryable: linkIsGone || status == 408 || status == 429 || status >= 500
-                )
+                if status == 401, !linkIsGone {
+                    // The account's sign-in, not this song: it keeps its try and its place.
+                    resumeData[key] = nil
+                    attemptStartBytes[key] = nil
+                    attemptReceivedBytes[key] = nil
+                    record.attempts = max(0, record.attempts - 1)
+                    record.state = "queued"
+                    record.retryAt = holdForSignIn()
+                } else {
+                    // A proxy says 502 to 504 while the server behind it restarts, which takes longer than three quick
+                    // tries did.
+                    countFailure(
+                        &record, key: key, resumeData: nil,
+                        retryable: linkIsGone || status == 408 || status == 429 || status >= 500,
+                        waitingLonger: (502...504).contains(status)
+                    )
+                }
                 // A song given up on after the server's errors asks for a new link when the listener tries it again:
                 // the server may then send it from somewhere else.
                 if record.state == "failed" { links[key] = nil }
@@ -1133,11 +1256,13 @@ actor DownloadEngine {
             if record.state == "failed" { errorMessage = Self.songFailure }
         }
         await publish()
-        await pump()
+        pumpApart()
     }
 
     /// Ends a try that brought no file: the song is queued again, later each time, until three tries are spent.
-    private func countFailure(_ record: inout DownloadRecord, key: Key, resumeData data: Data?, retryable: Bool) {
+    private func countFailure(
+        _ record: inout DownloadRecord, key: Key, resumeData data: Data?, retryable: Bool, waitingLonger: Bool = false
+    ) {
         resumeData[key] = data
         let startBytes = attemptStartBytes.removeValue(forKey: key) ?? record.bytes
         if retryable, data != nil, (attemptReceivedBytes[key] ?? record.bytes) - startBytes >= Self.progressRefundBytes
@@ -1147,7 +1272,8 @@ actor DownloadEngine {
         record.state = retryable && record.attempts < 3 ? "queued" : "failed"
         record.retryAt =
             record.state == "queued"
-            ? Date().addingTimeInterval(retryInterval * pow(2, Double(max(0, record.attempts - 1)))) : nil
+            ? Date().addingTimeInterval(
+                retryInterval * (waitingLonger ? 15 : 1) * pow(2, Double(max(0, record.attempts - 1)))) : nil
     }
 
     private func removeUnreferencedFiles(accountId: UUID, itemIds: [String]) async throws {
@@ -1424,7 +1550,7 @@ actor DownloadEngine {
     /// Whether asking for a link failed for a reason that says nothing about the song: no connection, a server
     /// that is busy or restarting, or a wait that was cancelled.
     static func isPassingTrouble(_ error: any Error) -> Bool {
-        if error is CancellationError { return true }
+        if error is CancellationError || ServerError.isPassing(error) { return true }
         if let error = error as? URLError {
             let ownFault: [URLError.Code] = [.badURL, .unsupportedURL, .appTransportSecurityRequiresSecureConnection]
             return !ownFault.contains(error.code)

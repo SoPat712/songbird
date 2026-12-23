@@ -544,7 +544,12 @@ private actor ResilienceDownloadTransport: DownloadTransport {
     }
     func cancel(_ id: DownloadTaskID) async -> Data? { nil }
     func setSuspended(_ suspended: Bool) async {}
-    func emit(_ event: DownloadTransportEvent) async { await handler?(event) }
+    /// Ends like a batch from iOS, which the engine answers once the next songs have started.
+    func emit(_ event: DownloadTransportEvent) async {
+        await handler?(event)
+        if case .progress = event { return }
+        await handler?(.finishedBackgroundEvents)
+    }
 }
 
 /// Answers with the start of a file and then sends nothing more, like a server that stopped partway.

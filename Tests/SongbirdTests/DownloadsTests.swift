@@ -1212,18 +1212,23 @@ private actor DownloadTestTransport: DownloadTransport {
         return nil
     }
     func setSuspended(_ suspended: Bool) async { isSuspended = suspended }
-    func emit(_ event: DownloadTransportEvent) async { await handler?(event) }
+    /// Ends like a batch from iOS, which the engine answers once the next songs have started.
+    func emit(_ event: DownloadTransportEvent) async {
+        await handler?(event)
+        if case .progress = event { return }
+        await handler?(.finishedBackgroundEvents)
+    }
     func complete(_ id: DownloadTaskID, directory: URL, bytes: Int) async {
         let file = directory.appending(path: UUID().uuidString)
         do {
             try Data(repeating: 1, count: bytes).write(to: file)
             active.remove(id)
-            await handler?(.completed(id, file: file, bytes: Int64(bytes)))
+            await emit(.completed(id, file: file, bytes: Int64(bytes)))
         } catch { Issue.record(error) }
     }
     func fail(_ id: DownloadTaskID, resumeData: Data) async {
         active.remove(id)
-        await handler?(.failed(id, resumeData: resumeData, retryable: true))
+        await emit(.failed(id, resumeData: resumeData, retryable: true))
     }
 }
 
