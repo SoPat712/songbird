@@ -419,6 +419,13 @@ public final class CastController {
                         guard self.generation == token else { return }
                         continue
                     }
+                    // Asked by a command from the lock screen, away from home or with the network asleep: the speaker
+                    // plays on, so opening the app, or another command, looks for it again.
+                    if !self.applicationActive, Self.canTryAgain(after: error) || error as? CastError == .timedOut {
+                        self.reconnecting = false
+                        self.resumeDeadline = nil
+                        return
+                    }
                     if error as? CastError == .authenticationFailed {
                         self.publishFailure(for: device, reason: .authentication)
                     }
