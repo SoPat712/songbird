@@ -90,6 +90,19 @@ public struct RankedSearchResults: Sendable {
     }
 }
 
+extension SearchResults {
+    /// These results, with the top match already on screen for the same search while they have none. The server may
+    /// name its top match only once enough services have answered; until then the library's stays, where it would
+    /// go away and come back.
+    public func keepingTop(of shown: SearchResults?) -> SearchResults {
+        guard top == nil, let shown, let shownTop = shown.top else { return self }
+        var kept = self
+        kept.top = shownTop
+        if kept.sources[shownTop.id] == nil { kept.sources[shownTop.id] = shown.sources[shownTop.id] }
+        return kept
+    }
+}
+
 extension SearchHit {
     var rankedSearchID: String {
         switch self {

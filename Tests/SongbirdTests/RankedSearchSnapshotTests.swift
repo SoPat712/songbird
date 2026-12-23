@@ -143,6 +143,24 @@ struct RankedSearchSnapshotTests {
         #expect(state.results.top == sure)
     }
 
+    @Test func theLibraryTopStaysUntilTheServerNamesOne() {
+        let library = Self.song("library")
+        let named = Self.song("named")
+        let source = SearchResultSource(id: "library", name: "Library")
+        let shown = SearchResults(top: library, merged: [library], sources: [library.id: source])
+        var state = RankedSearchResults()
+        state.receive(RankedSearchSnapshot(revision: 1, items: [named]))
+        let early = state.results.keepingTop(of: shown)
+        #expect(early.top == library)
+        #expect(early.merged == [named])
+        #expect(early.sources[library.id] == source)
+        // It is kept over the next early answer too, and then the server's own takes its place.
+        #expect(state.results.keepingTop(of: early).top == library)
+        state.receive(RankedSearchSnapshot(revision: 2, top: named, items: [named]))
+        #expect(state.results.keepingTop(of: early) == state.results)
+        #expect(SearchResults(top: nil, merged: []).keepingTop(of: nil).top == nil)
+    }
+
     @Test func theLibraryAccumulatorIgnoresRankedSnapshots() {
         let requestID = UUID()
         let library = Self.song("library")

@@ -210,7 +210,9 @@ final class SearchModel {
                     keepsTop: { searchIsLink(query) || searchIsSureMatch($0, for: query) }
                 ) { [weak self] state in
                     guard let self, self.generation == request else { return }
-                    self.results = state.results
+                    let isOver = state.snapshot?.done == true
+                    let shown = self.resultsRequest == request && !isOver ? self.results : nil
+                    self.results = state.results.keepingTop(of: shown)
                     self.rankedSnapshot = state.snapshot
                     self.resultsRequest = request
                     self.resultsQuery = query
