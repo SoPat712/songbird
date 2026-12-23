@@ -131,6 +131,8 @@ struct LyricsPaneStyle: Equatable, Sendable {
     var fadeHeight: CGFloat
     /// From the middle of the lyrics' own layout to the middle of the pane, for a message in the lyrics' place.
     var centerShift: CGFloat = 0
+    /// The pane can show the lyrics at less than half their own layout's size.
+    var mayBeSmall = false
 }
 
 #if DEBUG

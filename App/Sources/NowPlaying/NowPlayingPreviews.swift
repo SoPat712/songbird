@@ -1050,8 +1050,8 @@ final class DebugBeatLevels: AmbientLevelSource {
 /// and sideways one of `balanced`, `big`, `clean` and `panel`, `right` for the cover on that side and `under` for the
 /// controls under it, joined by hyphens; `-SongbirdDebugStageDrags` pulls and turns the pieces by itself.
 /// `long` queues forty more songs, and `moves` goes to the next song every four seconds. `plain` has lyrics without
-/// times, and `none` has no lyrics. `translate` has lyrics in another language. `cover` and `pale` give the song a
-/// picture, and the page its colors.
+/// times, `none` has no lyrics, and `tiny` has them at their smallest sideways. `translate` has lyrics in another
+/// language. `cover` and `pale` give the song a picture, and the page its colors.
 private struct DebugStageScreen: View {
     let options: Set<String>
     @State private var size: NowPlayingStageSize
@@ -1085,6 +1085,7 @@ private struct DebugStageScreen: View {
             : options.contains("clean") ? .cleanCover : options.contains("panel") ? .sidePanel : .balanced
         if options.contains("right") { sideways.coverIsLeading = false }
         if options.contains("under") { sideways.controls = .underCover }
+        if options.contains("tiny") { sideways.lyricsSize = NowPlayingSidewaysSettings.lyricsSizes.lowerBound }
         _sideways = State(initialValue: NowPlayingSidewaysSettings(layout: sideways))
         _isArranging = State(initialValue: false)
         var queue = NowPlayingPreviewData.queue
@@ -1192,7 +1193,7 @@ private struct DebugStageScreen: View {
                 LyricsPaneStyle(
                     textScale: NowPlayingStageGeometry.lyricsTextScale,
                     fadeHeight: NowPlayingStageGeometry.paneFade(placement.pane.height) / placement.lyricsScale,
-                    centerShift: geometry.lyricsCenterShift(size))
+                    centerShift: geometry.lyricsCenterShift(size), mayBeSmall: geometry.isSideways)
             )
             .environment(\.lyricsPaneButtons, paneButtons)
             .environment(\.lyricsUsesFakeTranslations, options.contains("translate")),

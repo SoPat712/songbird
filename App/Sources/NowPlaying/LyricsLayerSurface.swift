@@ -75,13 +75,14 @@ struct LyricsLayerStageSurface: View {
     let motionIsRunning: Bool
     let onTransportChange: @MainActor () -> Void
     let contentKey: LyricsLayerContentKey
+    var mayBeSmall = false
     let makePart: @MainActor (Int, LyricsLineContent.Parts) -> AnyView
 
     var body: some View {
         let clock = clockSource.clock
         LyricsLayerSurface(
             scene: scene, mounted: mounted, isRunning: !(paused || (clock.anchor.rate == 0 && !motionIsRunning)),
-            contentKey: contentKey, makePart: makePart
+            contentKey: contentKey, mayBeSmall: mayBeSmall, makePart: makePart
         )
         .padding(.horizontal, -max(LyricsDrawingRoom.leading, LyricsDrawingRoom.trailing))
         .allowsHitTesting(false)
@@ -95,13 +96,17 @@ struct LyricsLayerSurface: UIViewRepresentable {
     let mounted: [Int]
     let isRunning: Bool
     let contentKey: LyricsLayerContentKey
+    /// The page can show the rows at less than half the size they are drawn at.
+    let mayBeSmall: Bool
     /// Rebuilt each time the stage's body runs; hosted rows take it only when `contentKey` changes.
     let makePart: @MainActor (Int, LyricsLineContent.Parts) -> AnyView
 
     func makeUIView(context: Context) -> LyricsLayerSurfaceView { LyricsLayerSurfaceView() }
 
     func updateUIView(_ view: LyricsLayerSurfaceView, context: Context) {
-        view.update(scene: scene, mounted: mounted, isRunning: isRunning, contentKey: contentKey, makePart: makePart)
+        view.update(
+            scene: scene, mounted: mounted, isRunning: isRunning, contentKey: contentKey, mayBeSmall: mayBeSmall,
+            makePart: makePart)
     }
 
     static func dismantleUIView(_ view: LyricsLayerSurfaceView, coordinator: ()) { view.stop() }
@@ -118,6 +123,7 @@ final class LyricsLayerSurfaceView: UIView {
     private var parts: [Key: LyricsLayerPartView] = [:]
     private var makePart: (@MainActor (Int, LyricsLineContent.Parts) -> AnyView)?
     private var contentKey: LyricsLayerContentKey?
+    private var mayBeSmall = false
     private var link: CADisplayLink?
     private var tickIsScheduled = false
     private var isStopped = false
@@ -151,11 +157,12 @@ final class LyricsLayerSurfaceView: UIView {
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
 
     func update(
-        scene: LyricsStageScene, mounted: [Int], isRunning: Bool, contentKey: LyricsLayerContentKey,
+        scene: LyricsStageScene, mounted: [Int], isRunning: Bool, contentKey: LyricsLayerContentKey, mayBeSmall: Bool,
         makePart: @escaping @MainActor (Int, LyricsLineContent.Parts) -> AnyView
     ) {
         let previousContentKey = self.contentKey
         self.contentKey = contentKey
+        self.mayBeSmall = mayBeSmall
         isStopped = false
         if self.scene !== scene {
             if LyricsFirstRows.areSpread, self.scene != nil {
@@ -195,6 +202,7 @@ final class LyricsLayerSurfaceView: UIView {
         late = []
         for key in wanted {
             if let view = parts[key] {
+                view.hasSpareRoom = mayBeSmall
                 let hasWords = scene.entries[key.row].row != nil
                 // Loading reveal is passed only to the first row, so other rows keep their content and copies.
                 // Translations are drawn by their own layers alone; a line's layer keeps its content, its word
@@ -225,6 +233,7 @@ final class LyricsLayerSurfaceView: UIView {
                     initialBlur: scene.partAppearance(at: key.row, part: key.part).blur
                 )
                 view.onCopiesInvalidated = { [weak self] in self?.scheduleTick(after: 0.3) }
+                view.hasSpareRoom = mayBeSmall
                 view.drawnWhileVisible = contentKey.stageIsVisible
                 rowsView.addSubview(view)
                 parts[key] = view
@@ -352,7 +361,8 @@ final class LyricsLayerSurfaceView: UIView {
         #endif
         rowsWereLetGo = false
         update(
-            scene: scene, mounted: mountedRows, isRunning: stageIsRunning, contentKey: contentKey, makePart: makePart)
+            scene: scene, mounted: mountedRows, isRunning: stageIsRunning, contentKey: contentKey,
+            mayBeSmall: mayBeSmall, makePart: makePart)
     }
 
     /// Moves the current line's word sweep on with this display frame, or skips this frame while frames run late.
@@ -526,7 +536,11 @@ private struct LyricsLayerFallbackBlur: View {
     let content: AnyView
     let state: LyricsLayerFallbackBlurState
 
-    var body: some View { content.blur(radius: state.radius) }
+    var body: some View {
+        content.blur(radius: state.radius)
+            // The hosting view can be larger than the row (`LyricsLayerPartView.hasSpareRoom`).
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
 }
 
 /// One row part: its live hosting view, plus copies blurred in today's 1.25 pt steps that are blended by opacity,
@@ -535,6 +549,7 @@ private struct LyricsLayerFallbackBlur: View {
 private final class LyricsLayerPartView: UIView {
     private nonisolated static let blurStep: CGFloat = 1.25
     private nonisolated static let levels = 4
+    private static let spareRoom: CGFloat = 4_000
     // CIContext is documented as safe to use from any thread; only the blur work below touches it.
     private nonisolated(unsafe) static let context = CIContext(options: [.cacheIntermediates: false])
     private let host: UIHostingController<AnyView>
@@ -559,6 +574,12 @@ private final class LyricsLayerPartView: UIView {
 
     /// Whether the row's content was last made with the stage visible (its clocks running).
     var drawnWhileVisible = true
+    /// A canvas shown at less than half its size is drawn only as far as its hosting view's own size on the screen
+    /// and 128 points more, which cut the ends off long lines. With room to spare in the hosting view, the whole row
+    /// lies within that.
+    var hasSpareRoom = false {
+        didSet { if hasSpareRoom != oldValue { placeHost() } }
+    }
     var onCopiesInvalidated: (@MainActor () -> Void)?
 
     /// Shown with a blur whose copies aren't made yet.
@@ -746,10 +767,17 @@ private final class LyricsLayerPartView: UIView {
         // Even a cached size must retire work for the previous size before restoring its images.
         invalidateBlur()
         bounds = CGRect(origin: .zero, size: size)
-        host.view.frame = bounds
+        placeHost()
         if let cached = copiesBySize[size] {
             install(cached, size: size, scale: 1, caching: false)
         }
+    }
+
+    private func placeHost() {
+        guard bounds.width > 0, bounds.height > 0 else { return }
+        // The room is at the trailing end, so a row that begins at the right has none.
+        let room = hasSpareRoom && effectiveUserInterfaceLayoutDirection == .leftToRight ? Self.spareRoom : 0
+        host.view.frame = CGRect(x: 0, y: 0, width: bounds.width + room, height: bounds.height + room)
     }
 
     /// Returns whether it drew the sweep's stills, which uses the frame's budget for drawing rows.

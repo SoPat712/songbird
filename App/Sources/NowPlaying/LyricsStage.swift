@@ -282,7 +282,7 @@ struct LyricsStage: View {
                     clock: .init(fixed: source.fixed, skim: source.skim), stageIsVisible: !followingIsPaused,
                     isTabletLayout: isTabletLayout, lyricScale: lyricScale, dynamicTypeSize: dynamicTypeSize,
                     loadingReveal: loadingReveal, writtenBy: writtenBy
-                )
+                ), mayBeSmall: paneStyle?.mayBeSmall ?? false
             ) { index, part in
                 AnyView(
                     rowSymbol(scene.entries[index], scene: scene, columnWidth: columnWidth, parts: part)

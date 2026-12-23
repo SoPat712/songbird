@@ -934,7 +934,7 @@ struct NowPlayingView: View {
                 LyricsPaneStyle(
                     textScale: NowPlayingStageGeometry.lyricsTextScale,
                     fadeHeight: NowPlayingStageGeometry.paneFade(placement.pane.height) / placement.lyricsScale,
-                    centerShift: geometry.lyricsCenterShift(stageSize))
+                    centerShift: geometry.lyricsCenterShift(stageSize), mayBeSmall: geometry.isSideways)
             )
             .environment(\.lyricsPaneButtons, stagePaneButtons)
         }
