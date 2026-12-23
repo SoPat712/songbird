@@ -137,6 +137,24 @@ struct StreamHeadTests {
         }
     }
 
+    /// A song whose later part comes from another service, or another file, starts again instead of playing noise.
+    @Test(arguments: [true, false])
+    func aLaterRangeOfAnotherFileFailsTheStream(anotherService: Bool) async throws {
+        let data = Self.body(3 * 1024 * 1024)
+        let path = "/later-\(UUID().uuidString)"
+        let url = RangeServer.register(data, path: path, stallAfter: 64 * 1024, provider: "qobuz")
+        let cache = try StreamCache(url: url, configuration: RangeServer.configuration)
+        defer { cache.cancel() }
+        cache.start()
+        try #require(await waitFor { cache.isCached(0..<(64 * 1024)) })
+
+        _ = RangeServer.register(
+            anotherService ? data : data + Data([0]), path: path, provider: anotherService ? "deezer" : "qobuz")
+        #expect(throws: StreamCache.Failure.headMismatch) {
+            try read(cache, at: 2 * 1024 * 1024, count: 1_024)
+        }
+    }
+
     @Test func streamsSharingASessionEachGetTheirOwnBytesAndCancellingOneLeavesTheSession() async throws {
         let sessions = StreamSessions(configuration: RangeServer.configuration, isShared: true)
         let first = Self.body(300 * 1024)

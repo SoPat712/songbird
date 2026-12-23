@@ -343,6 +343,8 @@ public final class StreamCache: NSObject, @unchecked Sendable, StreamNetworkChan
     private var headLength: Int64?
     /// The service the head's bytes came from, which the rest must come from too.
     private var headProvider: String?
+    /// The service this download's bytes come from, as its latest answer said.
+    private var answeredProvider: String?
     private var available = ByteRanges()
     private var contentLength: Int64?
     private var receivedResponse = false
@@ -1118,6 +1120,25 @@ extension StreamCache: StreamSessionClient {
                 return
             }
             if declared != nil { headLength = nil }
+        } else if (200...299).contains(http.statusCode) {
+            // A later range can come from another service too. Joined to what is here it would play as noise from
+            // there on, and stay in the song cache.
+            let declared =
+                http.statusCode == 206
+                ? http.value(forHTTPHeaderField: "Content-Range")?.split(separator: "/").last.flatMap { Int64($0) }
+                : nil
+            let provider = http.value(forHTTPHeaderField: Self.providerHeader)
+            let isAnotherLength = declared.flatMap { total in contentLength.map { $0 != total } } == true
+            let isAnotherService = provider.flatMap { name in answeredProvider.map { $0 != name } } == true
+            if available.contiguousCount(from: 0) > 0 || receivedResponse, isAnotherLength || isAnotherService {
+                record(event: "status", reason: "changed")
+                failDownload(.headMismatch, reason: Self.headMismatch)
+                completionHandler(.cancel)
+                return
+            }
+        }
+        if let provider = http.value(forHTTPHeaderField: Self.providerHeader), http.statusCode < 300 {
+            answeredProvider = provider
         }
         // The same task may replay its original Range after a connection reset.
         let resumeOffset = writeOffset
