@@ -990,7 +990,8 @@ final class DebugBeatLevels: AmbientLevelSource {
 /// fixture-stage: the phone's player without a server. The query is one or more of `cover`, `half`, `full`, `queue`,
 /// `notes`, `clear` and `bar`, joined by hyphens; `-SongbirdDebugStageDrags` pulls and turns the pieces by itself.
 /// `long` queues forty more songs, and `moves` goes to the next song every four seconds. `plain` has lyrics without
-/// times, and `none` has no lyrics. `translate` offers a translation.
+/// times, and `none` has no lyrics. `translate` has lyrics in
+/// another language.
 private struct DebugStageScreen: View {
     let options: Set<String>
     @State private var size: NowPlayingStageSize
@@ -1030,6 +1031,7 @@ private struct DebugStageScreen: View {
 
     private var lyrics: Lyrics? {
         if options.contains("none") { return nil }
+        if options.contains("translate") { return NowPlayingPreviewData.translationLyrics }
         return options.contains("plain") ? NowPlayingPreviewData.plainLyrics : NowPlayingPreviewData.lyrics
     }
 
