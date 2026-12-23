@@ -15,11 +15,12 @@ struct ProgressiveDecoderTests {
     }
 
     private func decoder(
-        url: URL, container: String = "mp3", startTime: TimeInterval = 0, timeout: TimeInterval = 5
+        url: URL, container: String = "mp3", startTime: TimeInterval = 0, timeout: TimeInterval = 5,
+        expectedDuration: TimeInterval? = nil
     ) throws -> ProgressiveDecoder {
         try ProgressiveDecoder(
             url: url, headers: ["X-Stream-Test": "progressive"], container: container, startTime: startTime,
-            configuration: ChunkedServer.configuration, timeout: timeout
+            configuration: ChunkedServer.configuration, timeout: timeout, expectedDuration: expectedDuration
         )
     }
 
@@ -252,6 +253,45 @@ struct ProgressiveDecoderTests {
         #expect(urls.map { ticks(in: $0) } == [[], [String(tickValue)], [String(tickValue)]])
     }
 
+    /// Subsonic servers start a conversion at a whole second. The part before the start asked for used to play, and
+    /// the song's position and lyrics were up to a second off from there on.
+    @Test func aServerThatTakesWholeSecondsStillStartsWhereItWasAsked() throws {
+        let target: AVAudioFramePosition = 119_070  // 2.7 s
+        let path = "/\(UUID().uuidString)/rest/stream.view"
+        let url = ChunkedServer.register(
+            try transcodeTone(startFrame: 0), path: path,
+            dataAtStartTicks: [20_000_000: try transcodeTone(startFrame: 88_200)])
+        let decoder = try decoder(url: url, container: "flac")
+        try decoder.seek(to: target)
+        #expect(decoder.position == target)
+        let first = try #require(try decoder.read(maxFrames: 512))
+        expectTone(first, at: target)
+        var frames = Int(first.frameLength)
+        while let buffer = try decoder.read() { frames += Int(buffer.frameLength) }
+        #expect(abs(frames - (Self.frameCount - Int(target))) < 4_096)
+    }
+
+    /// Navidrome sends a stretch it has converted before as a finished file with byte ranges. It begins where it was
+    /// asked to; taken for the whole song, playback jumped to twice the position.
+    @Test func aConvertedStretchSentAsAFinishedFileIsNotTakenForTheWholeSong() throws {
+        let target: AVAudioFramePosition = 88_200
+        let rest = try transcodeTone(startFrame: Int(target))
+        let duration = Double(Self.frameCount) / Self.sampleRate
+        let bitrate = Int(Double(rest.count) * 8 / (duration - 2) / 1_000)
+        let path = "/\(UUID().uuidString)/rest/stream.view"
+        let address = ChunkedServer.register(
+            try transcodeTone(startFrame: 0), path: path, declaresLength: true, acceptsRanges: true,
+            dataAtStartTicks: [20_000_000: rest])
+        let url = address.appending(queryItems: [URLQueryItem(name: "maxBitRate", value: String(bitrate))])
+        let decoder = try decoder(url: url, container: "flac", startTime: 2, expectedDuration: duration)
+        #expect(decoder.position == target)
+        let first = try #require(try decoder.read(maxFrames: 512))
+        expectTone(first, at: target)
+        var frames = Int(first.frameLength)
+        while let buffer = try decoder.read() { frames += Int(buffer.frameLength) }
+        #expect(abs(frames - (Self.frameCount - Int(target))) < 4_096)
+    }
+
     private func expectTone(_ buffer: AVAudioPCMBuffer, at frame: AVAudioFramePosition) {
         for channel in 0..<2 {
             let worst =
@@ -342,6 +382,29 @@ struct ProgressiveDecoderTests {
 }
 
 struct ProgressiveDecoderSeekParameterTests {
+    @Test func theLengthTellsAConvertedStretchFromTheWholeSong() {
+        func fromTheStart(_ length: Int64, ranges: Bool = true, full: Int64? = nil, bitrate: Double? = 64_000) -> Bool {
+            ProgressiveStream.answersFromTheStart(
+                length: length, time: 60, acceptsRanges: ranges, fullFileLength: full, bitrate: bitrate, duration: 286)
+        }
+        // 226 s at 64 kbps, as Navidrome sent it.
+        #expect(!fromTheStart(1_811_415))
+        // The original, which the server sent in place of a conversion.
+        #expect(fromTheStart(10_552_623))
+        #expect(fromTheStart(1_811_415, full: 1_811_415))
+        #expect(!fromTheStart(10_552_623, ranges: false))
+        // Without a bitrate to measure by, ranges still mean a file.
+        #expect(fromTheStart(1_811_415, bitrate: nil))
+    }
+
+    @Test func theAddressSaysTheBitrateAskedFor() throws {
+        let jellyfin = try #require(URL(string: "https://music.test/Audio/a/universal?audioBitRate=128000"))
+        let subsonic = try #require(URL(string: "https://music.test/rest/stream.view?format=mp3&maxBitRate=128"))
+        #expect(ProgressiveStream.requestedBitrate(in: jellyfin) == 128_000)
+        #expect(ProgressiveStream.requestedBitrate(in: subsonic) == 128_000)
+        #expect(ProgressiveStream.requestedBitrate(in: try #require(URL(string: "https://music.test/a"))) == nil)
+    }
+
     @Test func eachServerGetsItsOwnStartParameter() {
         #expect(ProgressiveStream.seekParameter(forPath: "/Audio/abc/universal") == ("startTimeTicks", false))
         #expect(ProgressiveStream.seekParameter(forPath: "/music/rest/stream.view") == ("timeOffset", true))

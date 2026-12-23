@@ -588,6 +588,32 @@ final class ProgressiveStream: NSObject, @unchecked Sendable, StreamNetworkChang
         condition.broadcast()
     }
 
+    private var startsAtWholeSeconds: Bool { Self.seekParameter(forPath: url.path(percentEncoded: false)).inSeconds }
+
+    /// Whether an answer of `length` bytes to a request from `time` holds the song from its first second. A server that
+    /// can't start a conversion later sends the whole song again. Byte ranges alone don't show that: Navidrome, asked a
+    /// second time for a stretch it has converted, sends the finished file with ranges, and it begins where it was
+    /// asked to. The length tells them apart: a stretch is as long as the rest of the song at the bitrate asked for.
+    static func answersFromTheStart(
+        length: Int64, time: TimeInterval, acceptsRanges: Bool, fullFileLength: Int64?, bitrate: Double?,
+        duration: TimeInterval?
+    ) -> Bool {
+        if length == fullFileLength { return true }
+        guard acceptsRanges else { return false }
+        guard let bitrate, bitrate > 0, let duration, duration > time else { return true }
+        return Double(length) > 1.25 * (duration - time) * bitrate / 8
+    }
+
+    /// The bitrate the address asks the server to convert to, in bits per second.
+    static func requestedBitrate(in url: URL) -> Double? {
+        for item in URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? [] {
+            guard let value = item.value.flatMap(Double.init) else { continue }
+            if item.name.caseInsensitiveCompare("audioBitRate") == .orderedSame { return value }
+            if item.name.caseInsensitiveCompare("maxBitRate") == .orderedSame { return value * 1_000 }
+        }
+        return nil
+    }
+
     /// The query parameter that starts a transcode at an offset on the server behind `path`.
     static func seekParameter(forPath path: String) -> (name: String, inSeconds: Bool) {
         if path.hasSuffix("/rest/getTranscodeStream.view") { return ("offset", true) }
@@ -1310,7 +1336,13 @@ final class ProgressiveStream: NSObject, @unchecked Sendable, StreamNetworkChang
         }
         pieces[index].inputFormat = input
         pieces[index].startFrame = target
-        pieces[index].origin = pieces[index].discards ? 0 : target
+        // A server that takes whole seconds starts at the one before; the audio up to the start asked for is dropped,
+        // where it used to play and leave the lyrics up to a second behind.
+        let answered =
+            startsAtWholeSeconds
+            ? min(target, AVAudioFramePosition(pieces[index].time.rounded(.down) * output.sampleRate))
+            : target
+        pieces[index].origin = pieces[index].discards ? 0 : answered
         condition.broadcast()
     }
 
@@ -1780,8 +1812,7 @@ extension ProgressiveStream: URLSessionDataDelegate {
             completionHandler(.cancel)
             return
         }
-        // Chunked transcodes have no fixed length. A byte-addressable response, or the
-        // same length as the earlier response from zero, is the original file again.
+        // Chunked transcodes have no fixed length. One that declares its length may be the whole song again.
         if http.statusCode == 200, let index = pieces.indices.last,
             http.value(forHTTPHeaderField: "Transfer-Encoding")?.lowercased().contains("chunked") != true,
             let value = http.value(forHTTPHeaderField: "Content-Length"),
@@ -1792,7 +1823,11 @@ extension ProgressiveStream: URLSessionDataDelegate {
                 .lowercased().split(separator: ",").contains { $0.trimmingCharacters(in: .whitespaces) == "bytes" }
                 == true
             let time = pieces[index].time
-            if time > 0, !pieces[index].discards, acceptsRanges || fullFileLength == length {
+            if time > 0, !pieces[index].discards,
+                Self.answersFromTheStart(
+                    length: length, time: time, acceptsRanges: acceptsRanges, fullFileLength: fullFileLength,
+                    bitrate: Self.requestedBitrate(in: url), duration: expectedDuration)
+            {
                 ignoresStartTime = true
                 pieces[index].discards = true
                 StreamDiagnostics.recordOffsetFallback(

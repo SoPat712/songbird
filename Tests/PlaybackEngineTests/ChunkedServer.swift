@@ -84,9 +84,10 @@ final class ChunkedServer: URLProtocol, @unchecked Sendable {
             Self.recordedRequests[path, default: []].append(request)
             return Self.responses[path]
         }
+        let query = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
         let ticks =
-            URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?
-            .first { $0.name == "startTimeTicks" }?.value.flatMap(Int64.init) ?? 0
+            query.first { $0.name == "startTimeTicks" }?.value.flatMap(Int64.init)
+            ?? query.first { $0.name == "timeOffset" }?.value.flatMap(Int64.init).map { $0 * 10_000_000 } ?? 0
         if let data = body?.dataAtStartTicks[ticks] { body?.data = data }
         var start = 0
         if body?.statusCode == 200, body?.declaresLength == true, body?.acceptsRanges == true,
