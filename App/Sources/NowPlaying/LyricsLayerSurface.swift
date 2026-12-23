@@ -259,6 +259,8 @@ final class LyricsLayerSurfaceView: UIView {
             while (try? await Task.sleep(for: .milliseconds(LyricsRowBatches.pause))) != nil {
                 guard let self, !late.isEmpty, !rowsWereLetGo, let scene = self.scene, let makePart = self.makePart
                 else { break }
+                // Not under the turn itself: its motion takes half a second, and nobody scrolls a screen in that.
+                if scene.stillness?.isMoving == true { continue }
                 for key in late.prefix(LyricsRowBatches.size) {
                     guard let view = parts[key] else { continue }
                     view.update(makePart(key.row, key.part))

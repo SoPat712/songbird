@@ -745,6 +745,9 @@ struct QueueCollectionView: UIViewRepresentable {
             pendingHistory?.cancel()
             pendingHistory = Task { @MainActor [weak self] in
                 try? await Task.sleep(for: .milliseconds(450))
+                while !Task.isCancelled, self?.parent.stillness?.isMoving == true {
+                    try? await Task.sleep(for: .milliseconds(100))
+                }
                 guard !Task.isCancelled else { return }
                 self?.flushHistory()
             }

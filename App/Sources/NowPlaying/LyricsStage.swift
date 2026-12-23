@@ -450,6 +450,7 @@ struct LyricsStage: View {
         scene.playbackID = player?.playbackID
         scene.selectionIsStale = self.scene?.selectionIsStale ?? followingIsPaused
         scene.isOutOfSight = followingIsPaused
+        scene.stillness = stillness
         self.scene = scene
         updateCredits()
         let position = clockSource.clock.position(at: LyricsFrameTime.hostTime)
@@ -1303,6 +1304,7 @@ final class LyricsStageScene {
     var selectionIsStale = false
     /// The cover or Up next is up instead; kept here so the row-building task reads it as it is now.
     var isOutOfSight = false
+    var stillness: NowPlayingStillness?
     var lastLineChangeTime: TimeInterval?
     var tapTarget: LyricsScrollID?
     var settleTask: Task<Void, Never>?

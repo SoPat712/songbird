@@ -84,6 +84,7 @@ struct NowPlayingStageHost<
     func updateUIViewController(_ controller: NowPlayingStageController, context: Context) {
         let environment = context.environment
         controller.actions = actions
+        controller.stillness = environment.nowPlayingStillness
         controller.cover.rootView = hosted(cover, environment)
         controller.nameBelow.rootView = hosted(name, environment)
         controller.nameBeside.rootView = hosted(name, environment)
@@ -134,6 +135,8 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
     let controls = NowPlayingStageRow()
     let smallButtons = NowPlayingStageRow()
     var actions = NowPlayingStageActions()
+    /// Told while the pieces move, so nothing out of sight is built under them.
+    var stillness: NowPlayingStillness?
 
     private let look: NowPlayingStageLook
     private var state: NowPlayingStageState?
@@ -269,6 +272,8 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
     override func viewDidDisappear(_ animated: Bool) {
         super.viewDidDisappear(animated)
         hiddenPaneTask?.cancel()
+        // A motion cut short here has no end of its own to say so.
+        stillness?.setMoving(false)
         #if DEBUG
         debugTask?.cancel()
         debugTask = nil
@@ -550,6 +555,7 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
 
     private func setMoving(_ isMoving: Bool) {
         if look.isMoving != isMoving { look.isMoving = isMoving }
+        stillness?.setMoving(isMoving)
     }
 
     /// Pieces out of sight take no touches and aren't read out.
