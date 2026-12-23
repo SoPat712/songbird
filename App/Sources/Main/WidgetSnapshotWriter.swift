@@ -251,11 +251,15 @@ final class WidgetSnapshotWriter {
     }
 
     private func updateHeroArtwork() {
-        let id = shownPlaylists.first?.id
+        let playlist = shownPlaylists.first
+        let id = playlist?.id
         guard heroPlaylistID != id else { return }
         heroPlaylistID = id
         heroTask?.cancel()
         guard let id, let connection = accounts.currentMusicConnection else { return }
+        // A Subsonic server, which has no pins, sends a playlist whole. One with thousands of songs is megabytes at
+        // every launch for four covers, so the widget shows the playlist's own cover instead.
+        if !accounts.musicFeatures.showsPlaylistPins, let playlist, playlist.songCount > 500 { return }
         let version = revision
         heroTask = Task { [weak self] in
             do {
