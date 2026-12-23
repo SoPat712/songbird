@@ -65,12 +65,22 @@ final class ArtworkFades {
     /// Oldest first.
     private var order: [ArtworkFadeKey] = []
     private static let limit = 9
-    private nonisolated static let side = 128
+    private nonisolated static let side = 256
 
     /// The page's color over the softened cover, from the top of the picture down.
-    nonisolated static let tint: [(location: CGFloat, opacity: CGFloat)] = [(0.44, 0), (0.66, 0.62), (1, 0.86)]
+    nonisolated static let tint = curve(from: 0.36, to: 0.86, reaching: 0.84)
     /// How much of the softened copy shows.
-    private nonisolated static let cover: [(location: CGFloat, opacity: CGFloat)] = [(0.44, 0), (0.68, 1)]
+    private nonisolated static let cover = curve(from: 0.34, to: 0.7, reaching: 1)
+
+    /// Slow at both ends: where a straight gradient begins, a pale cover shows a line.
+    private nonisolated static func curve(
+        from start: CGFloat, to end: CGFloat, reaching most: CGFloat
+    ) -> [(location: CGFloat, opacity: CGFloat)] {
+        (0...12).map { step in
+            let t = CGFloat(step) / 12
+            return (start + (end - start) * t, most * t * t * t * (t * (6 * t - 15) + 10))
+        }
+    }
 
     func cached(_ key: ArtworkFadeKey) -> ArtworkDecodedImage? { images[key] }
 
