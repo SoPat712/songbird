@@ -321,8 +321,7 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
     private func placeCover(_ placement: NowPlayingStagePlacement, cornerSpring: TimeInterval?) {
         guard let state else { return }
         let coverScale = placement.cover.width / NowPlayingStageGeometry.coverSide
-        coverSurface.center = placement.cover.origin
-        coverSurface.transform = CGAffineTransform(scaleX: coverScale, y: coverScale)
+        move(coverSurface, to: placement.cover.origin, scale: coverScale)
         let controls = state.showsCoverControls ? placement.coverControls : 0
         coverControls.view.alpha = controls
         place(nameBesideSurface, placement.nameBeside)
@@ -336,34 +335,47 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
     }
 
     private func place(_ surface: UIView, _ name: NowPlayingStageNamePlace) {
-        surface.center = name.frame.origin
-        surface.transform = CGAffineTransform(scaleX: name.scale, y: name.scale)
+        move(surface, to: name.frame.origin, scale: name.scale)
+    }
+
+    /// Moves a piece by its layer. Through the view's own center and transform, UIKit told everything inside that it
+    /// had moved, and SwiftUI then laid out and drew every row of the lyrics again at each step of a drag.
+    private func move(_ surface: UIView, to origin: CGPoint, scale: CGFloat = 1) {
+        surface.layer.position = origin
+        surface.layer.transform = CATransform3DMakeScale(scale, scale, 1)
     }
 
     private func placeRest(_ placement: NowPlayingStagePlacement) {
         guard let state else { return }
         place(nameBelowSurface, placement.nameBelow)
         // The last glyph lines up with the margin, not its touch area.
-        buttonsSurface.center = CGPoint(
-            x: placement.name.maxX - Self.buttonsSize.width + 9, y: placement.name.midY - Self.buttonsSize.height / 2)
+        move(
+            buttonsSurface,
+            to: CGPoint(
+                x: placement.name.maxX - Self.buttonsSize.width + 9,
+                y: placement.name.midY - Self.buttonsSize.height / 2))
         let visible = placement.pane.insetBy(dx: -NowPlayingStageGeometry.lyricsLeading, dy: 0)
         paneMask.place(visible)
         paneWindow.touchArea = visible
-        lyricsSurface.center = CGPoint(
-            x: placement.pane.minX - NowPlayingStageGeometry.lyricsLeading * placement.lyricsScale,
-            y: placement.pane.minY)
-        lyricsSurface.transform = CGAffineTransform(scaleX: placement.lyricsScale, y: placement.lyricsScale)
-        queueSurface.center = CGPoint(
-            x: placement.pane.minX - NowPlayingStageGeometry.queueMargin, y: placement.pane.minY)
+        move(
+            lyricsSurface,
+            to: CGPoint(
+                x: placement.pane.minX - NowPlayingStageGeometry.lyricsLeading * placement.lyricsScale,
+                y: placement.pane.minY),
+            scale: placement.lyricsScale)
+        move(
+            queueSurface,
+            to: CGPoint(x: placement.pane.minX - NowPlayingStageGeometry.queueMargin, y: placement.pane.minY))
         paneWindow.alpha = placement.paneOpacity
         // At the lyrics' lower edge, or the Home indicator's where they run on under it.
         let buttonsBottom = min(placement.pane.maxY, state.geometry.size.height - state.geometry.bottomInset) - 12
-        paneButtonsSurface.center = CGPoint(
-            x: placement.pane.minX - 8, y: buttonsBottom - NowPlayingStagePaneButtons.height)
+        move(
+            paneButtonsSurface,
+            to: CGPoint(x: placement.pane.minX - 8, y: buttonsBottom - NowPlayingStagePaneButtons.height))
         paneButtonsSurface.alpha = state.showsQueue ? 0 : placement.paneOpacity
         let barFrame = barFrame(state)
         let barIsUp = state.showsBar && state.size == .full
-        barSurface.center = CGPoint(x: barFrame.minX, y: barFrame.minY + (barIsUp ? 0 : 36))
+        move(barSurface, to: CGPoint(x: barFrame.minX, y: barFrame.minY + (barIsUp ? 0 : 36)))
         barSurface.alpha = barIsUp ? 1 : 0
     }
 
