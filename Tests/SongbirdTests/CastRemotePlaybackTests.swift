@@ -10,6 +10,20 @@ import Testing
 @Suite(.serialized, .patientLimit)
 @MainActor
 struct CastRemotePlaybackTests {
+    /// The home network doesn't help where the speaker refuses the certificate or lacks the headers.
+    @Test func theFailureNamesWhatTheSpeakerLacks() {
+        let plain = CastController.serverMessage(
+            deviceName: "Kitchen", hasTrustedCertificate: false, hasHeaders: false)
+        #expect(plain.contains("home network"))
+        let certificate = CastController.serverMessage(
+            deviceName: "Kitchen", hasTrustedCertificate: true, hasHeaders: true)
+        #expect(certificate.contains("certificate"))
+        let headers = CastController.serverMessage(
+            deviceName: "Kitchen", hasTrustedCertificate: false, hasHeaders: true)
+        #expect(headers.contains("headers"))
+        for message in [plain, certificate, headers] { #expect(message.hasPrefix("Kitchen couldn't")) }
+    }
+
     @Test func queueLoadsElevenAndAppendsTenOnlyBelowTwentyRemaining() async throws {
         let session = RemoteSessionFixture()
         let target = makeTarget(session)

@@ -532,10 +532,11 @@ public final class CastController {
         let message =
             switch reason {
             case .serverUnreachable:
-                String(
-                    localized:
-                        "\(device.name) couldn't reach your server. Cast works on your home network or with a public HTTPS server address."
-                )
+                Self.serverMessage(
+                    deviceName: device.name,
+                    hasTrustedCertificate: chosenAccountID.map { accounts?.trustedCertificates(for: $0).isEmpty == false }
+                        ?? false,
+                    hasHeaders: chosenAccountID.map { accounts?.customHeaders(for: $0).isEmpty == false } ?? false)
             case .speakerUnreachable:
                 String(
                     localized:
@@ -544,6 +545,27 @@ public final class CastController {
                 String(localized: "\(device.name) couldn't prove it's a genuine Google Cast device.")
             }
         failure = Failure(title: String(localized: "Couldn't play on \(device.name)"), message: message)
+    }
+
+    /// A speaker loads the music itself. It can't be told to trust a certificate of the server's own, and it sends
+    /// none of the headers this app adds, so with either the usual advice would lead nowhere.
+    static func serverMessage(deviceName: String, hasTrustedCertificate: Bool, hasHeaders: Bool) -> String {
+        if hasTrustedCertificate {
+            return String(
+                localized:
+                    "\(deviceName) couldn't load from your server. Cast devices don't accept the certificate you trusted for it. Use an address with a public certificate."
+            )
+        }
+        if hasHeaders {
+            return String(
+                localized:
+                    "\(deviceName) couldn't load from your server. Cast devices can't send the custom headers you added for it. Use an address that works without them."
+            )
+        }
+        return String(
+            localized:
+                "\(deviceName) couldn't reach your server. Cast works on your home network or with a public HTTPS server address."
+        )
     }
 
     private func observeAccount() {
