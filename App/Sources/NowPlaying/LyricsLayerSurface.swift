@@ -546,7 +546,9 @@ private final class LyricsLayerPartView: UIView {
         super.init(frame: .zero)
         isUserInteractionEnabled = false
         layer.anchorPoint = .zero
-        host.view.backgroundColor = .clear
+        // A hosting view starts with the system's background. A row made while the phone turns is made inside UIKit's
+        // animation of the turn, which faded that background away: each new line lay on a dark box.
+        UIView.performWithoutAnimation { host.view.backgroundColor = .clear }
         host.view.isUserInteractionEnabled = false
         addSubview(host.view)
         layer.addSublayer(sweep.layer)
