@@ -57,6 +57,7 @@ final class CarPlayHomeTab: CarPlayTabContent {
     private var musicOnPhone: CarPlayPagedList<CarPlayPhoneAlbum>?
     private var loadTask: Task<Void, Never>?
     private var renderID = UUID()
+    private lazy var retry = CarPlayRetry { [weak self] in await self?.model.refresh() }
 
     var template: CPListTemplate { list.template }
 
@@ -74,6 +75,7 @@ final class CarPlayHomeTab: CarPlayTabContent {
         onPhoneObservation?.cancel()
         musicOnPhone = nil
         loadTask?.cancel()
+        retry.stop()
         renderID = UUID()
         if state.account.isOffline { followMusicOnPhone() } else { followHome() }
     }
@@ -138,9 +140,13 @@ final class CarPlayHomeTab: CarPlayTabContent {
             isLoading: display.isLoading, hasError: display.hasError
         )
         if let empty = CarPlayLayout.homeEmptyState(content, isOffline: false) {
+            if empty == .loading, retry.isNeeded { return }
+            // An account the server refuses isn't asked about again and again; its tabs load once it is put right.
+            if empty == .failed, context.accountProblem == nil { retry.start() } else { retry.stop() }
             list.showEmpty(empty)
             return
         }
+        retry.stop()
         // Loading finishing with the same rows changes nothing on screen.
         guard !list.isShowing(display.rows) else { return }
         let counts = CarPlayPaging.fit(

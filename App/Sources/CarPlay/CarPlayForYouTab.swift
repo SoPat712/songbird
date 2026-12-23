@@ -23,6 +23,7 @@ final class CarPlayForYouTab: CarPlayTabContent {
     private var state: CarPlayTabState?
     private var observation: CarPlayObservation<Display>?
     private var loadTask: Task<Void, Never>?
+    private lazy var retry = CarPlayRetry { [weak self] in await self?.model.refresh() }
 
     var template: CPListTemplate { list.template }
 
@@ -38,6 +39,7 @@ final class CarPlayForYouTab: CarPlayTabContent {
         self.state = state
         observation?.cancel()
         loadTask?.cancel()
+        retry.stop()
         model.cancelActions()
         guard !state.account.isOffline else {
             list.showEmpty(.offline)
@@ -101,13 +103,21 @@ final class CarPlayForYouTab: CarPlayTabContent {
             ) { $0.summary }
             : []
         if daily.isEmpty, personal.isEmpty, releases.isEmpty {
-            if display.isLoading { return list.showEmpty(.loading) }
-            if display.failed { return list.showEmpty(.failed) }
+            if display.isLoading {
+                if !retry.isNeeded { list.showEmpty(.loading) }
+                return
+            }
+            if display.failed {
+                if context.accountProblem == nil { retry.start() } else { retry.stop() }
+                return list.showEmpty(.failed)
+            }
+            retry.stop()
             return list.showMessage(
                 String(localized: "More music, made for you"),
                 subtitle: String(localized: "Your personal mixes will appear as you listen.")
             )
         }
+        retry.stop()
         let version: AnyHashable = [AnyHashable(daily), AnyHashable(personal), AnyHashable(releases)]
         guard !list.isShowing(version) else { return }
         let counts = CarPlayPaging.fit(
