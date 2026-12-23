@@ -17,6 +17,7 @@ struct PlaylistView: View {
     @Environment(PinnedPlaylists.self) private var pins
     @Environment(ItemFactsStore.self) private var factsStore: ItemFactsStore?
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var model = PlaylistModel()
     @State private var openedSource: LibrarySourceID?
     @State private var isEditing = false
@@ -52,9 +53,9 @@ struct PlaylistView: View {
             coverURLs: model.coverURLs.isEmpty ? summary.artworkURL.map { [$0] } ?? [] : model.coverURLs,
             sort: Binding(
                 get: { model.sort },
-                set: {
+                set: { preference in
                     isEditing = false
-                    model.changeSort($0)
+                    withAnimation(reduceMotion ? nil : SongbirdMotion.quick) { model.changeSort(preference) }
                 }),
             isPreparingSort: model.isPreparingSort,
             isOrderReady: model.hasRestoredSort && !model.isPreparingSort && (!model.hasError || model.sort.isDefault),
@@ -689,26 +690,28 @@ private struct PlaylistHeader: View {
                 eyebrow: String(localized: "PLAYLIST"), title: title, subtitle: subtitle,
                 coverURLs: coverURLs, width: width, topInset: topInset,
                 pullDown: scroll?.pullDown ?? pullDown, titleMoved: titleMoved,
-                keepsSubtitleOnOneLine: true,
                 canPlayInLandscape: canPlay,
                 playInLandscape: play
             )
-            HStack(spacing: 8) {
-                Text(sortDescription ?? " ")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                    .accessibilityHidden(sortDescription == nil)
-                Spacer(minLength: 0)
-                if isPreparingSort {
-                    LoadingDots(size: .small)
-                        .controlSize(.mini)
-                        .accessibilityLabel("Loading playlist order")
+            // The playlist's own order needs no line, and an empty one left a gap above Play.
+            if let sortDescription {
+                HStack(spacing: 8) {
+                    Text(sortDescription)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                    Spacer(minLength: 0)
+                    if isPreparingSort {
+                        LoadingDots(size: .small)
+                            .controlSize(.mini)
+                            .accessibilityLabel("Loading playlist order")
+                    }
                 }
+                .frame(height: statusHeight)
+                .padding(.horizontal, 16)
+                .frame(maxWidth: readingContentWidth)
+                .transition(.opacity)
             }
-            .frame(height: statusHeight)
-            .padding(.horizontal, 16)
-            .frame(maxWidth: readingContentWidth)
             if !isPhoneLandscape {
                 PlaylistPlaybackButtons(title: title, canPlay: canPlay, play: play)
                     .padding(.horizontal, 16)
@@ -728,7 +731,6 @@ struct PlaylistCoverHeader: View {
     let topInset: CGFloat
     let pullDown: CGFloat
     let titleMoved: (CGFloat) -> Void
-    var keepsSubtitleOnOneLine = false
     var canPlayInLandscape = false
     var playInLandscape: @MainActor (Int?, Bool) -> Void = { _, _ in }
     @Environment(\.self) private var environment
