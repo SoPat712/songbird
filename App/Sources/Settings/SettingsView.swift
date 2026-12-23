@@ -217,8 +217,19 @@ struct SettingsView: View {
                     // Saved now, so the switch follows the stored setting again.
                     if offlineModeDraft == value { offlineModeDraft = nil }
                 }
+                if !value { showChecking() }
             }
         )
+    }
+
+    /// Out of Offline mode the server is looked for, and what was last known of it says nothing: opened in Offline
+    /// mode, the app never reached it. A server that is there answers well within these seconds.
+    private func showChecking() {
+        shownReachability = .checking
+        Task {
+            try? await Task.sleep(for: .seconds(6))
+            if shownReachability == .checking { shownReachability = downloads.reachability.phase }
+        }
     }
 }
 

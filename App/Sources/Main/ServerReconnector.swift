@@ -43,6 +43,11 @@ final class ServerReconnector {
             observation({ [downloads] in downloads.networkChanges }) { [weak self] _ in
                 Task { await self?.lookForServer() }
             },
+            // Opened in Offline mode, the app knows no address that answers, so switching the mode off left it
+            // offline until the next look, up to 30 s later.
+            observation({ [downloads] in downloads.settings.offlineMode }) { [weak self] isOn in
+                if !isOn { Task { await self?.lookForServer() } }
+            },
         ]
         let pace = CarPlayObservation({ [weak self] in
             self?.pace ?? CheckPace(isNeeded: false, songIsWaiting: false)
