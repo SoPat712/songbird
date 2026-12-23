@@ -14,11 +14,15 @@ struct MixArtwork: View {
 
     var body: some View {
         let request = MixArtworkRequest(source: source, summary: summary)
+        // Covers this mix was drawn with before are there in the first frame. Its card is built again when the page
+        // changes between its layouts, in sight when the player closes after a turn of the phone, and showed the
+        // shimmer until its task had run.
+        let covers = loadedRequest == request ? coverURLs : MixArtworkCache.shared.known(for: request)
         // The covers fade in over the shimmer in place; covers already loaded just appear.
-        PlaylistMosaic(urls: loadedRequest == request ? coverURLs : [])
+        PlaylistMosaic(urls: covers ?? [])
             .clipShape(.rect(cornerRadius: cornerRadius))
             .revealSlot(0, over: placeholder, rises: false)
-            .placeholderReveal(isPlaceholder: summary.state == .ready && loadedRequest != request)
+            .placeholderReveal(isPlaceholder: summary.state == .ready && covers == nil)
             .accessibilityHidden(true)
             .task(id: request) {
                 palette?.wrappedValue = nil
@@ -35,6 +39,7 @@ struct MixArtwork: View {
                     for: request, connection: connection, capabilities: accounts.currentCapabilities
                 )
                 guard !Task.isCancelled, source == request.source else { return }
+                MixArtworkCache.shared.keep(covers, for: request)
                 coverURLs = covers
                 loadedRequest = request
                 if let palette {
@@ -73,6 +78,15 @@ final class MixArtworkCache {
     static let shared = MixArtworkCache()
     private var values: [MixArtworkRequest: [URL]] = [:]
     private var pending: [MixArtworkRequest: Task<[URL], Never>] = [:]
+    /// What each mix was last drawn with. Apart from `values`, which stand in for a mix's own cover that didn't load.
+    private var drawn: [MixArtworkRequest: [URL]] = [:]
+
+    func known(for request: MixArtworkRequest) -> [URL]? { drawn[request] }
+
+    func keep(_ covers: [URL], for request: MixArtworkRequest) {
+        // None is the answer of a server that couldn't be reached, too: the next card asks again.
+        drawn[request] = covers.isEmpty ? nil : covers
+    }
 
     func covers(
         for request: MixArtworkRequest, connection: JellyfinConnection, capabilities: AllstarrCapabilities?
