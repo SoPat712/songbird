@@ -372,6 +372,31 @@ struct CastKitSessionTests: Sendable {
         }
     }
 
+    /// Two quick skips: the first load is given up, and the receiver ends the song before it all the same.
+    @Test func aLoadGivenUpForANewerOneIsNoTakeover() async throws {
+        try await withHarness(options: ScriptOptions(unmatchedRequestType: "QUEUE_LOAD")) { harness in
+            try await harness.session.connect()
+            try await harness.session.load(fixtureMedia())
+            let skip = Task { try await harness.session.loadQueue([CastQueueItem(media: fixtureMedia())]) }
+            try await waitUntil {
+                await harness.transport.snapshot().written.contains { json($0)?["type"].string == "QUEUE_LOAD" }
+            }
+            skip.cancel()
+            _ = await skip.result
+            let interrupted: [String: CastJSON] = [
+                "mediaSessionId": .number(41), "playerState": .string("IDLE"), "idleReason": .string("INTERRUPTED"),
+            ]
+            try await harness.transport.broadcastStatus(interrupted)
+            try await waitUntil { await harness.session.mediaStatus?.idleReason == "INTERRUPTED" }
+            #expect(await harness.session.state == .connected)
+
+            // The next load is answered, and from then on another sender's song is a takeover again.
+            try await harness.session.load(fixtureMedia())
+            try await harness.transport.broadcastMedia(time: 0, state: .playing, mediaSessionID: 42)
+            try await waitUntil { await harness.session.state == .ended }
+        }
+    }
+
     @Test func resumeDoesNotLaunchAMissingReceiverApplication() async throws {
         try await withHarness { harness in
             let error = await captureError { try await harness.session.connect(launchIfNeeded: false) }
