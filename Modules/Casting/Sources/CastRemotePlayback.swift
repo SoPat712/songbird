@@ -18,6 +18,8 @@ final class CastRemotePlayback: RemotePlaybackTarget {
     private let makeMedia: @Sendable (PlayableTrack) async throws -> CastMedia
     private var queue: RemotePlaybackQueue?
     private var loadedEntries: [UUID] = []
+    /// Every queue the receiver was given; without a connection it plays on with the last one that reached it.
+    private var sentRevisions: Set<UUID> = []
     private var loadTask: Task<Void, Never>?
     private var appendTask: Task<Void, Never>?
     private var commandTask: Task<Void, Never>?
@@ -117,7 +119,9 @@ final class CastRemotePlayback: RemotePlaybackTarget {
             guard let self else { return }
             do {
                 guard !entries.isEmpty else {
-                    try await session.stop()
+                    // A speaker chosen before anything was played has nothing to stop, and says so with an error.
+                    try? await session.stop()
+                    guard self.queue?.revision == queue.revision, !self.stopped else { return }
                     self.awaitingLoad = false
                     return
                 }
@@ -128,6 +132,7 @@ final class CastRemotePlayback: RemotePlaybackTarget {
                 let start = self.pendingPosition ?? queue.position
                 self.pendingPosition = nil
                 self.loadedEntries = entries.map(\.id)
+                self.sentRevisions.insert(queue.revision)
                 try await session.loadQueue(items, startIndex: 0, currentTime: start)
                 try Task.checkCancellation()
                 guard self.queue?.revision == queue.revision, !self.stopped else { return }
@@ -286,11 +291,14 @@ final class CastRemotePlayback: RemotePlaybackTarget {
 
     func sessionEnded() {
         captureState()
-        if let lastState {
+        // The playback goes back paused, also when the receiver hadn't said anything about the latest queue yet: the
+        // iPhone started playing out loud after a skip. A queue that has ended stays ended.
+        if let queue, lastState?.hasFinished != true, let entryID = lastState?.entryID ?? queue.entries.first?.id {
             onUpdate?(
                 RemotePlaybackState(
-                    revision: lastState.revision, entryID: lastState.entryID, position: lastState.position,
-                    duration: lastState.duration, status: .paused, isPlaying: false
+                    revision: queue.revision, entryID: entryID,
+                    position: lastState?.position ?? pendingPosition ?? queue.position,
+                    duration: lastState?.duration, status: .paused, isPlaying: false
                 ))
         }
         detach()
@@ -327,10 +335,12 @@ final class CastRemotePlayback: RemotePlaybackTarget {
         guard let queue, let status else { return false }
         let item = status.currentItemID.flatMap { id in status.items.first { $0.itemID == id } }
         let data = item?.customData ?? item?.media?.customData ?? status.media?.customData
-        guard data?["revision"] == queue.revision.uuidString,
-            let rawID = data?["entryID"], let entryID = UUID(uuidString: rawID)
+        guard let revision = data?["revision"].flatMap(UUID.init), let entryID = data?["entryID"].flatMap(UUID.init)
         else { return false }
-        return loadedEntries.contains(entryID)
+        // A skip made without the connection never reached the receiver, which still plays an earlier queue. It is
+        // Songbird's all the same, and gets the new one as soon as the connection is back.
+        if awaitingLoad { return sentRevisions.contains(revision) }
+        return revision == queue.revision && loadedEntries.contains(entryID)
     }
 
     func captureState(extrapolate: Bool = true) {

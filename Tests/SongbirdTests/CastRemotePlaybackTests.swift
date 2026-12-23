@@ -284,6 +284,83 @@ struct CastRemotePlaybackTests {
         #expect(await replacement.snapshot().loads.isEmpty)
     }
 
+    /// Picked before anything was played, a speaker "couldn't reach your server".
+    @Test func aSpeakerChosenWithNothingQueuedStaysConnected() async throws {
+        let session = RemoteSessionFixture()
+        await session.refuseCommands()
+        let target = makeTarget(session)
+        defer { target.detach() }
+        let observations = RemoteObservations()
+        target.onFailure = { observations.failures += 1 }
+        target.load(RemotePlaybackQueue(revision: UUID(), queue: PlayQueue(), position: 0, isPlaying: false))
+        try await waitUntil { await session.snapshot().refusals == 1 }
+        try await remainsTrue { observations.failures == 0 }
+
+        target.load(makeQueue(count: 1))
+        try await waitUntil { await session.snapshot().loads.count == 1 }
+        #expect(observations.failures == 0)
+    }
+
+    @Test func aSkipMadeWithoutTheConnectionIsLoadedOnceItIsBack() async throws {
+        let target = makeTarget(RemoteSessionFixture())
+        defer { target.detach() }
+        let queue = makeQueue(count: 3)
+        let observations = RemoteObservations()
+        target.onUpdate = { observations.states.append($0) }
+        target.load(queue)
+        try await waitUntil { !observations.states.isEmpty }
+        target.suspendConnection()
+
+        let skipped = makeQueue(count: 2)
+        target.load(skipped)
+        #expect(target.canResume(status(queue, index: 0, position: 25)))
+        #expect(!target.canResume(status(makeQueue(count: 3), index: 0, position: 0)))
+        let replacement = RemoteSessionFixture()
+        target.replaceSession(replacement)
+        try await waitUntil { await replacement.snapshot().loads.count == 1 }
+        #expect(
+            await replacement.snapshot().loads.first?.items.first?.customData?["entryID"]
+                == skipped.entries[0].id.uuidString)
+    }
+
+    @Test func aSessionLostRightAfterASkipReturnsPaused() async throws {
+        let target = makeTarget(RemoteSessionFixture())
+        defer { target.detach() }
+        let observations = RemoteObservations()
+        target.onUpdate = { observations.states.append($0) }
+        target.load(makeQueue(count: 3))
+        try await waitUntil { !observations.states.isEmpty }
+        target.suspendConnection()
+        let skipped = makeQueue(count: 2)
+        target.load(skipped)
+        target.sessionEnded()
+
+        let last = try #require(observations.states.last)
+        #expect(last.revision == skipped.revision)
+        #expect(last.entryID == skipped.entries[0].id)
+        #expect(last.position == 3)
+        #expect(!last.isPlaying)
+    }
+
+    /// The receiver closes itself some minutes after its last song.
+    @Test func aSessionLostAfterTheLastSongStaysEnded() async throws {
+        let session = RemoteSessionFixture()
+        let target = makeTarget(session)
+        defer { target.detach() }
+        let observations = RemoteObservations()
+        target.onUpdate = { observations.states.append($0) }
+        target.onDisconnect = { observations.disconnects += 1 }
+        let queue = makeQueue(count: 1)
+        target.load(queue)
+        try await waitUntil { !observations.states.isEmpty }
+        await session.publish(status(queue, index: 0, position: 59, state: .idle, idleReason: "FINISHED"))
+        try await waitUntil { observations.states.last?.hasFinished == true }
+        target.sessionEnded()
+
+        #expect(observations.states.last?.hasFinished == true)
+        #expect(observations.disconnects == 1)
+    }
+
     @Test func lostSessionReturnsTheLastReceiverPositionPaused() async throws {
         let session = RemoteSessionFixture()
         let target = makeTarget(session)
@@ -393,6 +470,7 @@ private actor RemoteSessionFixture: CastPlaybackSession {
         let inserts: [[CastQueueItem]]
         let commands: [Command]
         let loadBlocked: Bool
+        let refusals: Int
     }
 
     private let mediaPair = AsyncStream<CastMediaStatus?>.makeStream(bufferingPolicy: .bufferingNewest(100))
@@ -400,6 +478,7 @@ private actor RemoteSessionFixture: CastPlaybackSession {
     private let supportsStreamVolume: Bool
     private var blockLoad: Bool
     private var refusesCommands = false
+    private var refusals = 0
     private var loadGate: CheckedContinuation<Void, any Error>?
     private var loads: [Load] = []
     private var inserts: [[CastQueueItem]] = []
@@ -421,7 +500,7 @@ private actor RemoteSessionFixture: CastPlaybackSession {
     }
 
     func snapshot() -> Snapshot {
-        Snapshot(loads: loads, inserts: inserts, commands: commands, loadBlocked: loadGate != nil)
+        Snapshot(loads: loads, inserts: inserts, commands: commands, loadBlocked: loadGate != nil, refusals: refusals)
     }
 
     func loadQueue(_ items: [CastQueueItem], startIndex: Int, currentTime: TimeInterval) async throws {
@@ -468,7 +547,13 @@ private actor RemoteSessionFixture: CastPlaybackSession {
     func seek(to time: TimeInterval, resumeState: CastSeekResumeState?) {
         commands.append(.seek(time, resumeState?.rawValue))
     }
-    func stop() { commands.append(.stop) }
+    func stop() throws {
+        if refusesCommands {
+            refusals += 1
+            throw CastError.invalidState
+        }
+        commands.append(.stop)
+    }
     func setStreamVolume(_ level: Double) { commands.append(.streamVolume(level)) }
     func setVolume(_ level: Double) { commands.append(.deviceVolume(level)) }
     func mediaStatuses() -> AsyncStream<CastMediaStatus?> { mediaPair.stream }
