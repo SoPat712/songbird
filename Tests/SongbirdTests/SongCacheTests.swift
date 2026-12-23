@@ -613,6 +613,64 @@ struct SongCacheResolverTests {
         #expect(try await !fixture.resolver.source(for: song).isLocalFile)
     }
 
+    /// The next song is prepared before its turn; a recording picked for it then still played the old one.
+    @Test func anotherRecordingOfThePreparedNextSongIsOpenedInItsPlace() async throws {
+        let fixture = try SongCacheResolverFixture()
+        defer { fixture.cleanUp() }
+        await fixture.prepare()
+        let song = songTrack("playing")
+        let next = songTrack("rematched")
+        await fixture.files.cache.insert(
+            try WholeSongFixture.write(in: fixture.files.root), for: fixture.files.key(next.id), container: "flac")
+        let openings = Mutex<[Bool]>([])
+        let sources = PCMSourceFactory { source, _ in
+            let url = source.url
+            let id =
+                url.isFileURL
+                ? SongCacheKey(file: url)?.itemId : url.deletingLastPathComponent().lastPathComponent
+            if id == next.id { openings.withLock { $0.append(url.isFileURL) } }
+            return PlayerTestPCMSource(seconds: 20)
+        }
+        let player = try PlayerRegressionFixture(
+            tracks: [song, next], database: fixture.database, accountId: fixture.files.account,
+            sources: sources, resolver: fixture.resolver
+        )
+        defer { player.cleanUp() }
+        player.controller.play([song, next])
+        try await player.audio.prepareForRendering()
+        #expect(openings.withLock { $0 } == [true])
+
+        player.controller.recordingChanged(forTrackID: next.id)
+        try await player.audio.prepareForRendering()
+        #expect(openings.withLock { $0 } == [true, false])
+    }
+
+    /// The output can change to another sample rate, and the song is opened anew. All of it had arrived, and it was
+    /// still asked from the server again, which stopped it without a connection.
+    @Test func aSongThatHasFinishedDownloadingOpensAgainFromItsCopy() async throws {
+        let fixture = try SongCacheResolverFixture()
+        defer { fixture.cleanUp() }
+        await fixture.prepare()
+        fixture.resolver.update(settings: StreamingQualitySettings(onWiFi: .low))
+        let song = toneTrack("reopened")
+        fixture.resolver.prepare(song, next: nil)
+        let source = try await fixture.resolver.source(for: song)
+        try #require(!source.isLocalFile)
+        #expect(try await fixture.resolver.source(for: song) == source)
+        let factory = try fixture.transcodeFactory()
+        try await Task.detached {
+            let decoder = try StreamCache.withPlaybackContext(track: song) { try factory.open(source, 0) }
+            while try decoder.read(maxFrames: 8192) != nil {}
+        }.value
+        let loaded = await fixture.waitFor { fixture.resolver.current?.isFullyLoaded == true }
+        try #require(loaded)
+
+        let session = fixture.resolver.current
+        #expect(try await fixture.resolver.source(for: song).isLocalFile)
+        #expect(fixture.resolver.current === session)
+        #expect(TranscodeFixtureServer.requests(for: song.id) == 1)
+    }
+
     @Test(arguments: [false, true])
     func aCachedFailureRetriesOnlyDecodingAndOnlyOnce(unsupported: Bool) async throws {
         let fixture = try SongCacheResolverFixture()

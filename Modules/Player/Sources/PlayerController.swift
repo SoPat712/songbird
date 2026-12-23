@@ -1068,6 +1068,8 @@ public final class PlayerController {
     /// The listener chose another recording for this song, so what the phone kept of the old one goes.
     public func recordingChanged(forTrackID id: String) {
         streamResolver?.recordingChanged(itemId: id)
+        // Already prepared, it would still play the recording it was opened with.
+        if preloadedNext?.id == id { invalidatePreload(reason: "recording") }
     }
 
     /// Library songs teach the stand-in level as they are played.

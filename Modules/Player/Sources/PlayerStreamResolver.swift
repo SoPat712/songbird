@@ -379,7 +379,11 @@ final class PlayerStreamResolver: StreamResolving, AlbumGainResolving, LocalCopy
         for id in ids {
             heads?.discard(id)
             if prefetcher?.itemId == id { prefetcher?.stop() }
-            if let next, next.track.id == id { self.next = PlayerStreamSession(track: next.track) }
+            if let next, next.track.id == id {
+                self.next = PlayerStreamSession(track: next.track)
+                // It may be asked for again before its old copies are gone.
+                streamsOnly.insert(id)
+            }
         }
         let previous = cacheActivity
         cacheActivity = Task { [songCache, downloads, connection] in
