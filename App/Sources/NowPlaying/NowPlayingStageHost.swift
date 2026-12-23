@@ -48,8 +48,15 @@ struct NowPlayingStageState: Equatable {
     var showsQueue: Bool
     var isTurned: Bool
     var reduceMotion: Bool
-    /// The listener is arranging the page: only the line and the words' size answer to a finger.
+    /// The listener is arranging the page: it is smaller, and only the line and the words' size answer to a finger.
     var isArranging = false
+    /// The color of the frame around the smaller page.
+    var frameColor = Color.white
+}
+
+extension NowPlayingStageState {
+    /// Only a phone on its side can be arranged; as it turns upright, `isArranging` is a step behind.
+    var isArranged: Bool { isArranging && geometry.isSideways }
 }
 
 @MainActor
@@ -220,6 +227,9 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
     /// The lyrics or Up next are fading out to be laid out for the page's other side.
     private var paneTurnID: UUID?
 
+    /// Everything below, moved as one while the listener arranges it.
+    private let page = NowPlayingStageRootView()
+    private let pageFrame = UIView()
     // SwiftUI owns each hosting view's layer, so the stage moves a plain view around it instead.
     private let coverSurface = UIView()
     private let nameBelowSurface = UIView()
@@ -252,15 +262,23 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
     init(look: NowPlayingStageLook) {
         self.look = look
         super.init(nibName: nil, bundle: nil)
-        view = NowPlayingStageRootView()
+        view = NowPlayingPassthroughView()
         view.backgroundColor = .clear
+        page.layer.anchorPoint = .zero
+        view.addSubview(page)
+        pageFrame.isUserInteractionEnabled = false
+        pageFrame.alpha = 0
+        pageFrame.layer.cornerRadius = 46
+        pageFrame.layer.cornerCurve = .continuous
+        pageFrame.layer.borderWidth = 2
+        page.addSubview(pageFrame)
         paneWindow.mask = paneMask
-        view.addSubview(paneWindow)
+        page.addSubview(paneWindow)
         for surface in [
             nameBelowSurface, nameBesideSurface, buttonsSurface, coverSurface, smallButtons.surface, controls.surface,
             followSurface, divider,
         ] {
-            view.addSubview(surface)
+            page.addSubview(surface)
         }
         paneWindow.addSubview(lyricsSurface)
         paneWindow.addSubview(queueSurface)
@@ -277,7 +295,7 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
         pan.maximumNumberOfTouches = 1
         for recognizer in [pan, pinch, hold] {
             recognizer.delegate = self
-            view.addGestureRecognizer(recognizer)
+            page.addGestureRecognizer(recognizer)
         }
         divider.addGestureRecognizer(dividerTap)
         divider.onAccessibilityAdjust = { [weak self] grows in self?.adjustCover(grows: grows) }
@@ -332,6 +350,8 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
             place(rest(new), cornerSpring: nil)
             fadeNames(rest(new))
             applyPane(new)
+            colorPageFrame(new)
+            placePage(new, spring: nil)
             refreshInteraction()
             return
         }
@@ -340,6 +360,12 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
         let rotates = old.geometry.isSideways != new.geometry.isSideways
         // The page under the finger is gone, and with it what the finger was dragging.
         if rotates { letGo() }
+        if old.frameColor != new.frameColor { colorPageFrame(new) }
+        if old.isArranged != new.isArranged {
+            placePage(new, spring: rotates ? Self.spring : NowPlayingStageGeometry.arrangingSpring)
+        } else if new.isArranged, old.geometry.arrangedPage != new.geometry.arrangedPage {
+            placePage(new, spring: nil)
+        }
         let turnIsHeld = if case .turn? = drag { true } else { false }
         if old.isTurned != new.isTurned, !turnIsHeld { turnCover(new, heading: new.isTurned ? 1 : -1) }
         // The finger has the pieces; letting go settles them where the new state wants them.
@@ -375,7 +401,11 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
 
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
-        if paneWindow.frame != view.bounds { paneWindow.frame = view.bounds }
+        // Its bounds alone: a view that is drawn smaller has no frame to set.
+        guard page.bounds.size != view.bounds.size else { return }
+        page.bounds = CGRect(origin: .zero, size: view.bounds.size)
+        pageFrame.frame = page.bounds.insetBy(dx: -12, dy: 0)
+        paneWindow.frame = page.bounds
     }
 
     override func viewDidDisappear(_ animated: Bool) {
@@ -529,6 +559,34 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
     private func move(_ surface: UIView, to origin: CGPoint, scale: CGFloat = 1) {
         surface.layer.position = origin
         surface.layer.transform = CATransform3DMakeScale(scale, scale, 1)
+    }
+
+    /// Carries the whole page to where it is arranged, and back, from wherever it shows. By its layer too: scaled by
+    /// SwiftUI, every piece on it was told at each step that it had moved.
+    private func placePage(_ state: NowPlayingStageState, spring: TimeInterval?) {
+        let small = state.isArranged ? state.geometry.arrangedPage : nil
+        let place = {
+            self.move(
+                self.page, to: small?.origin ?? .zero,
+                scale: small.map { $0.width / max(1, state.geometry.size.width) } ?? 1)
+            self.pageFrame.alpha = small == nil ? 0 : 1
+        }
+        let options: UIView.AnimationOptions = [.allowUserInteraction, .beginFromCurrentState]
+        if let spring, !state.reduceMotion {
+            UIView.animate(
+                springDuration: spring, bounce: 0, initialSpringVelocity: 0, delay: 0, options: options,
+                animations: place)
+        } else if spring != nil {
+            UIView.animate(withDuration: 0.2, delay: 0, options: options.union(.curveEaseOut), animations: place)
+        } else {
+            UIView.performWithoutAnimation(place)
+        }
+    }
+
+    private func colorPageFrame(_ state: NowPlayingStageState) {
+        let color = UIColor(state.frameColor)
+        pageFrame.backgroundColor = color.withAlphaComponent(0.07)
+        pageFrame.layer.borderColor = color.withAlphaComponent(0.35).cgColor
     }
 
     private func placeRest(_ placement: NowPlayingStagePlacement) {
@@ -727,7 +785,7 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
         let rest = rest(state)
         let rows = [rest.controls, rest.smallButtons].filter { $0.opacity > 0 }.map(\.frame)
         let frame = rows.reduce(CGRect.null) { $0.union($1) }
-        actions.onControlsFrame(frame.isNull ? .zero : view.convert(frame, to: nil))
+        actions.onControlsFrame(frame.isNull ? .zero : page.convert(frame, to: nil))
     }
 
     // MARK: Turning the cover
@@ -759,17 +817,17 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
         case pinch:
             let pane = rest(state).pane
             return drag == nil && state.geometry.isSideways && !state.showsQueue
-                && pane.contains(pinch.location(in: view))
+                && pane.contains(pinch.location(in: page))
         case hold:
             return drag == nil && state.geometry.isSideways && !state.isArranging
-                && canHold(at: hold.location(in: view), state)
+                && canHold(at: hold.location(in: page), state)
         case pan:
             guard pinched == nil else { return false }
-            let translation = pan.translation(in: view)
-            let location = pan.location(in: view)
+            let translation = pan.translation(in: page)
+            let location = pan.location(in: page)
             return zone(
                 at: CGPoint(x: location.x - translation.x, y: location.y - translation.y),
-                velocity: pan.velocity(in: view)) != nil
+                velocity: pan.velocity(in: page)) != nil
         default: return true
         }
     }
@@ -794,7 +852,7 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
     func gestureRecognizer(_ recognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
         guard recognizer === pan else { return true }
         var touched = touch.view
-        while let current = touched, current !== view {
+        while let current = touched, current !== page {
             if let scroll = current as? UIScrollView, scroll.isScrollEnabled,
                 scroll.contentSize.width > scroll.bounds.width + 1
             {
@@ -818,7 +876,7 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
         if !isUpright, isOnLine(point, placement, state, reach: state.isArranging ? 34 : 22) { return .divide }
         guard !state.isArranging else { return nil }
         if placement.controls.opacity > 0 {
-            let inControls = view.convert(point, to: controls.host.view)
+            let inControls = page.convert(point, to: controls.host.view)
             if look.scrubberFrame.insetBy(dx: -8, dy: -10).contains(inControls) { return nil }
         }
         if isUpright {
@@ -829,7 +887,7 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
             else { return nil }
             return .pull(isUpright: true)
         }
-        guard NowPlayingStageDrag.begins(velocity: velocity, startX: view.convert(point, to: nil).x) else { return nil }
+        guard NowPlayingStageDrag.begins(velocity: velocity, startX: page.convert(point, to: nil).x) else { return nil }
         // A swipe on the name changes songs.
         if placement.name.insetBy(dx: 0, dy: -6).contains(point) { return nil }
         if placement.cover.contains(point) { return state.size == .full ? .pull(isUpright: false) : .turn }
@@ -837,7 +895,7 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
         // Up next's rows have swipes of their own. Where a row has none that way the drag is a pull: left to the
         // row, letting go of it counted as a tap and played the song.
         if state.showsQueue, let list = queueList(at: point),
-            list.takesDrag?(view.convert(point, to: list), velocity.x > 0) == true
+            list.takesDrag?(page.convert(point, to: list), velocity.x > 0) == true
         {
             return nil
         }
@@ -845,8 +903,8 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
     }
 
     private func queueList(at point: CGPoint) -> QueueNativeCollectionView? {
-        var touched = view.hitTest(point, with: nil)
-        while let current = touched, current !== view {
+        var touched = page.hitTest(point, with: nil)
+        while let current = touched, current !== page {
             if let list = current as? QueueNativeCollectionView { return list }
             touched = current.superview
         }
@@ -857,12 +915,12 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
     private var isDividing: Bool { if case .divide? = drag { true } else { false } }
 
     @objc private func pan(_ recognizer: UIPanGestureRecognizer) {
-        let translation = recognizer.translation(in: view)
-        let velocity = recognizer.velocity(in: view)
+        let translation = recognizer.translation(in: page)
+        let velocity = recognizer.velocity(in: page)
         func along(_ point: CGPoint) -> CGFloat { takenZone == .pull(isUpright: true) ? point.y : point.x }
         switch recognizer.state {
         case .began:
-            let location = recognizer.location(in: view)
+            let location = recognizer.location(in: page)
             let start = CGPoint(x: location.x - translation.x, y: location.y - translation.y)
             // The velocity can have turned since the drag was allowed to begin; its whole way so far has not.
             let zone = zone(at: start, velocity: translation) ?? zone(at: start, velocity: velocity)

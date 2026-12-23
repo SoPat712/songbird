@@ -2,8 +2,8 @@ import DesignSystem
 import SongbirdModels
 import SwiftUI
 
-/// The player of a phone on its side while the listener arranges it: the page itself, smaller, with ready-made
-/// layouts and what to show beside it. Every change is on the page at once.
+/// The player of a phone on its side while the listener arranges it: ready-made layouts and what to show, beside the
+/// page itself, which the stage draws smaller. Every change is on the page at once.
 struct NowPlayingArranging: ViewModifier {
     let isOn: Bool
     @Binding var settings: NowPlayingSidewaysSettings
@@ -15,26 +15,13 @@ struct NowPlayingArranging: ViewModifier {
     let onDone: () -> Void
     @Environment(\.displayScale) private var displayScale
 
-    fileprivate static let panelWidth: CGFloat = 232
-    fileprivate static let trayHeight: CGFloat = 44
-
     func body(content: Content) -> some View {
-        let page = pageFrame
-        let scale = isOn ? page.width / geometry.size.width : 1
         content
-            .background {
-                RoundedRectangle(cornerRadius: 46, style: .continuous)
-                    .fill(palette.primaryText.opacity(0.07))
-                    .strokeBorder(palette.primaryText.opacity(0.35), lineWidth: 2)
-                    .padding(.horizontal, -12)
-                    .opacity(isOn ? 1 : 0)
-            }
-            .scaleEffect(scale, anchor: .topLeading)
-            .offset(x: isOn ? page.minX : 0, y: isOn ? page.minY : 0)
             .overlay(alignment: .topLeading) {
                 if isOn {
                     NowPlayingArrangeChoices(
-                        settings: $settings, geometry: geometry, page: page, buttons: buttons, track: track,
+                        settings: $settings, geometry: geometry, page: geometry.arrangedPage, buttons: buttons,
+                        track: track,
                         palette: palette, onDone: onDone
                     )
                     .foregroundStyle(palette.primaryText)
@@ -63,17 +50,19 @@ struct NowPlayingArranging: ViewModifier {
             ArtworkPipeline.shared.warm(url, pixelSize: Int((width * scale).rounded(.up)))
         }
     }
+}
 
-    /// As large as the room beside the choices allows, in the middle of it.
-    private var pageFrame: CGRect {
-        let room = CGSize(
-            width: geometry.size.width - Self.panelWidth - 28,
-            height: geometry.size.height - geometry.bottomInset - Self.trayHeight - 32)
-        let scale = min(room.width / geometry.size.width, room.height / geometry.size.height)
-        let size = CGSize(width: geometry.size.width * scale, height: geometry.size.height * scale)
-        return CGRect(
-            x: 8 + (room.width - size.width) / 2, y: 10 + (room.height - size.height) / 2, width: size.width,
-            height: size.height)
+/// Shrinks what lies over the stage without being one of its pieces, together with the page.
+struct NowPlayingShrinksWithPage: ViewModifier {
+    let isOn: Bool
+    let geometry: NowPlayingStageGeometry
+
+    func body(content: Content) -> some View {
+        let page = geometry.arrangedPage
+        content
+            .frame(width: geometry.size.width, height: geometry.size.height, alignment: .top)
+            .scaleEffect(isOn ? page.width / max(1, geometry.size.width) : 1, anchor: .topLeading)
+            .offset(x: isOn ? page.minX : 0, y: isOn ? page.minY : 0)
     }
 }
 
@@ -92,11 +81,14 @@ private struct NowPlayingArrangeChoices: View {
     var body: some View {
         ZStack(alignment: .topLeading) {
             tray
-                .frame(width: page.width, height: NowPlayingArranging.trayHeight)
+                .frame(width: page.width, height: NowPlayingStageGeometry.arrangeTrayHeight)
                 .offset(x: page.minX, y: page.maxY + 12)
             panel
-                .frame(width: NowPlayingArranging.panelWidth, height: geometry.size.height - geometry.bottomInset)
-                .offset(x: geometry.size.width - NowPlayingArranging.panelWidth)
+                .frame(
+                    width: NowPlayingStageGeometry.arrangePanelWidth,
+                    height: geometry.size.height - geometry.bottomInset
+                )
+                .offset(x: geometry.size.width - NowPlayingStageGeometry.arrangePanelWidth)
         }
     }
 
@@ -216,6 +208,22 @@ private struct NowPlayingArrangeChoices: View {
 }
 
 extension NowPlayingStageGeometry {
+    static let arrangingSpring: TimeInterval = 0.4
+    fileprivate static let arrangePanelWidth: CGFloat = 232
+    fileprivate static let arrangeTrayHeight: CGFloat = 44
+
+    /// Where the page is while it is arranged: as large as the room beside the choices allows, in the middle of it.
+    var arrangedPage: CGRect {
+        let room = CGSize(
+            width: size.width - Self.arrangePanelWidth - 28,
+            height: size.height - bottomInset - Self.arrangeTrayHeight - 32)
+        let scale = min(room.width / max(1, size.width), room.height / max(1, size.height))
+        let small = CGSize(width: size.width * scale, height: size.height * scale)
+        return CGRect(
+            x: 8 + (room.width - small.width) / 2, y: 10 + (room.height - small.height) / 2, width: small.width,
+            height: small.height)
+    }
+
     /// Where a ready-made layout really puts everything on this phone.
     fileprivate func placement(
         _ ready: NowPlayingReadyLayout, _ settings: NowPlayingSidewaysSettings, _ buttons: [NowPlayingSmallButton]

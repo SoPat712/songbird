@@ -1189,7 +1189,7 @@ private struct DebugStageScreen: View {
         return NowPlayingStageHost(
             state: NowPlayingStageState(
                 geometry: geometry, size: size, showsQueue: showsQueue, isTurned: showsNotes,
-                reduceMotion: reduceMotion, isArranging: isArranging),
+                reduceMotion: reduceMotion, isArranging: isArranging, frameColor: palette.primaryText),
             look: look,
             actions: NowPlayingStageActions(
                 onSize: {

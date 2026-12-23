@@ -668,23 +668,28 @@ struct NowPlayingView: View {
         return ZStack(alignment: .top) {
             if let track = player.currentTrack {
                 stageHost(track, geometry: geometry)
-                stageUpNextCard(pane)
-                    .modifier(NowPlayingStageHidesWhileMoving(look: stageLook))
-                if stageSaysNoLyrics {
-                    Text("No lyrics for this song")
-                        .font(.footnote)
-                        .foregroundStyle(foreground.dimmed(0.6))
-                        .frame(width: pane.width, height: geometry.noteHeight, alignment: .topLeading)
-                        .offset(x: pane.midX - geometry.size.width / 2, y: pane.minY - geometry.noteHeight)
-                        .allowsHitTesting(false)
-                        .modifier(NowPlayingStageHidesWhileMoving(look: stageLook))
-                        .transition(.opacity)
-                }
             }
-            NowPlayingGrabber(color: foreground, dismiss: { dismiss() })
-                .padding(.top, -5)
-                .offset(y: geometry.isSideways ? -8 : -NowPlayingGrabber.portraitRaise)
-                .opacity(isArranging ? 0 : 1)
+            ZStack(alignment: .top) {
+                if player.currentTrack != nil {
+                    stageUpNextCard(pane)
+                        .modifier(NowPlayingStageHidesWhileMoving(look: stageLook))
+                    if stageSaysNoLyrics {
+                        Text("No lyrics for this song")
+                            .font(.footnote)
+                            .foregroundStyle(foreground.dimmed(0.6))
+                            .frame(width: pane.width, height: geometry.noteHeight, alignment: .topLeading)
+                            .offset(x: pane.midX - geometry.size.width / 2, y: pane.minY - geometry.noteHeight)
+                            .allowsHitTesting(false)
+                            .modifier(NowPlayingStageHidesWhileMoving(look: stageLook))
+                            .transition(.opacity)
+                    }
+                }
+                NowPlayingGrabber(color: foreground, dismiss: { dismiss() })
+                    .padding(.top, -5)
+                    .offset(y: geometry.isSideways ? -8 : -NowPlayingGrabber.portraitRaise)
+                    .opacity(isArranging ? 0 : 1)
+            }
+            .modifier(NowPlayingShrinksWithPage(isOn: isArranging, geometry: geometry))
         }
         .frame(width: geometry.size.width, height: geometry.size.height, alignment: .top)
         .overlay(alignment: .top) {
@@ -695,6 +700,7 @@ struct NowPlayingView: View {
                     .modifier(KaraokePanelControls(foreground: foreground))
                     .frame(width: pane.width + 16, height: max(1, pane.maxY - 8), alignment: .bottom)
                     .offset(x: pane.midX - geometry.size.width / 2)
+                    .modifier(NowPlayingShrinksWithPage(isOn: isArranging, geometry: geometry))
             }
         }
         .animation(NowPlayingTransition.fade, value: stageSaysNoLyrics)
@@ -757,7 +763,7 @@ struct NowPlayingView: View {
         return NowPlayingStageHost(
             state: NowPlayingStageState(
                 geometry: geometry, size: stageSize, showsQueue: showsQueue, isTurned: showsNotes,
-                reduceMotion: reduceMotion, isArranging: isArranging
+                reduceMotion: reduceMotion, isArranging: isArranging, frameColor: palette.primaryText
             ),
             look: stageLook,
             actions: NowPlayingStageActions(
@@ -908,7 +914,9 @@ struct NowPlayingView: View {
 
     private func arrange(_ isOn: Bool) {
         if isOn { showsNotes = false }
-        withAnimation(reduceMotion ? NowPlayingTransition.fade : .smooth(duration: 0.4)) { isArranging = isOn }
+        withAnimation(
+            reduceMotion ? NowPlayingTransition.fade : .smooth(duration: NowPlayingStageGeometry.arrangingSpring)
+        ) { isArranging = isOn }
     }
 
     @ViewBuilder
