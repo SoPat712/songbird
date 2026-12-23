@@ -247,6 +247,23 @@ struct SubsonicServerDifferencesTests {
         #expect(await deliver("four") == .notSent)
     }
 
+    @Test func aPlayThatCountedButWasNotSentCountsWithTheNextReport() async throws {
+        let answer = Mutex(StubSubsonicServer.Answer.payload(""))
+        let server = StubSubsonicServer { $0.endpoint == "scrobble" ? answer.withLock { $0 } : nil }
+        let reporter = SubsonicPlaybackReporter(connection: server.connection())
+        func deliver(_ event: PlaybackReportEvent) async -> PlaybackReportDelivery {
+            await reporter.deliver(event, track: Self.track, playSessionId: "one")
+        }
+        #expect(await deliver(.started(positionSeconds: 95, isPaused: false)) == .sent)
+        answer.withLock { $0 = .failure(.notConnectedToInternet) }
+        #expect(await deliver(.progress(positionSeconds: 110, isPaused: false)) == .notSent)
+        answer.withLock { $0 = .payload("") }
+        #expect(await deliver(.progress(positionSeconds: 120, isPaused: false)) == .sent)
+        #expect(await deliver(.stopped(positionSeconds: 200)) == .sent)
+        // The one that failed and the one that arrived, and no other for the stop.
+        #expect(server.requests(to: "scrobble").count { $0.values["submission"] == ["true"] } == 2)
+    }
+
     @Test func aStartThatWasNotSentKeepsThePlay() async throws {
         let answer = Mutex(StubSubsonicServer.Answer.failure(.notConnectedToInternet))
         let server = StubSubsonicServer { $0.endpoint == "scrobble" ? answer.withLock { $0 } : nil }

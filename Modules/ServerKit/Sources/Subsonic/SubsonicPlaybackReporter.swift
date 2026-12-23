@@ -14,6 +14,12 @@ public actor SubsonicPlaybackReporter: MusicPlaybackReporting {
         let startedAt: Date
         /// The server never heard of the start, which may be sent again. The play still dates from it.
         var startWasLost = false
+        /// The last position heard of, to tell playing on from a jump through the song.
+        var position: TimeInterval = 0
+        /// The play has been submitted, which happens once, as soon as enough of the song has gone by. Decided at its
+        /// stop alone, a song heard almost to its end and started again, or paused when iOS closed the app, counted
+        /// for nothing.
+        var isCounted = false
     }
 
     private let connection: SubsonicConnection
@@ -65,7 +71,7 @@ public actor SubsonicPlaybackReporter: MusicPlaybackReporting {
         guard delivery == .notSent else { return delivery }
         switch event {
         case .started: sessions[playSessionId]?.startWasLost = true
-        case .progress: break
+        case .progress: sessions[playSessionId]?.isCounted = report.previousSession?.isCounted ?? false
         case .stopped, .heardEarlier:
             sessions[playSessionId] = report.previousSession
             finished.remove(playSessionId)
@@ -87,21 +93,32 @@ public actor SubsonicPlaybackReporter: MusicPlaybackReporting {
         switch event {
         case .started(let position, let isPaused):
             guard !finished.contains(playSessionId), session?.startWasLost ?? true else { return nil }
-            sessions[playSessionId] = Session(songID: track.id, startedAt: session?.startedAt ?? .now)
+            sessions[playSessionId] = Session(
+                songID: track.id, startedAt: session?.startedAt ?? .now, position: position)
             task = enqueue { sender in
                 try await sender.writingClient.scrobble(id: track.id, submission: false)
                 await Self.reportState(isPaused ? .paused : .playing, of: track.id, at: position, to: sender)
             }
         case .progress(let position, let isPaused):
-            guard session?.songID == track.id else { return nil }
-            task = enqueue { await Self.reportState(isPaused ? .paused : .playing, of: track.id, at: position, to: $0) }
+            guard let session, session.songID == track.id else { return nil }
+            // Reached by playing on: a jump past the middle and back again isn't a listen.
+            let counts =
+                !session.isCounted && Self.counts(position, of: track.duration)
+                && (0...Self.longestStep).contains(position - session.position)
+            sessions[playSessionId]?.position = position
+            if counts { sessions[playSessionId]?.isCounted = true }
+            task = enqueue { sender in
+                await Self.reportState(isPaused ? .paused : .playing, of: track.id, at: position, to: sender)
+                guard counts else { return }
+                try await sender.writingClient.scrobble(id: track.id, time: session.startedAt, submission: true)
+            }
         case .stopped(let position):
             guard let session, session.songID == track.id else { return nil }
             sessions[playSessionId] = nil
             finish(playSessionId)
             task = enqueue { sender in
                 await Self.reportState(.stopped, of: track.id, at: position, to: sender)
-                guard Self.counts(position, of: track.duration) else { return }
+                guard !session.isCounted, Self.counts(position, of: track.duration) else { return }
                 try await sender.writingClient.scrobble(id: track.id, time: session.startedAt, submission: true)
             }
         case .heardEarlier(let position, let startedAt):
@@ -126,9 +143,12 @@ public actor SubsonicPlaybackReporter: MusicPlaybackReporting {
             mediaId: songID, positionMs: milliseconds(position), state: state, ignoreScrobble: true)
     }
 
+    /// A playing song says where it is every ten seconds; a longer way since the last report was a jump.
+    static let longestStep: TimeInterval = 30
+
     /// Whether a play that stopped at `position` counts: half the song or four minutes, whichever is less. A song
     /// whose length isn't known needs the four minutes.
-    static func counts(_ position: TimeInterval, of duration: TimeInterval?) -> Bool {
+    public static func counts(_ position: TimeInterval, of duration: TimeInterval?) -> Bool {
         guard position.isFinite else { return false }
         let needed = duration.flatMap { $0.isFinite && $0 > 0 ? min($0 / 2, 240) : nil } ?? 240
         return position >= needed

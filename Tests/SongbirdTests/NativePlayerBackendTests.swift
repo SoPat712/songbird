@@ -272,6 +272,53 @@ struct NativePlayerBackendTests {
         #expect(!requests.contains { $0.url?.lastPathComponent == "reportPlayback.view" })
     }
 
+    /// iOS closes a paused app without a word, so a play heard without a connection may never say that it stopped.
+    @Test(arguments: [(150.0, 1), (40.0, 0)])
+    func aPlayWithoutAStopCountsOnceEnoughOfItWasHeard(position: Double, plays: Int) async throws {
+        let database = try AppDatabase.makeInMemory()
+        let transport = NativePlaybackHTTPTransport()
+        let connection = nativePlaybackConnection(transport: transport)
+        let accountID = UUID()
+        let queue = PendingReportQueue(database: { database })
+        await queue.configure(accountId: accountID, musicConnection: connection, online: false)
+        let song = nativePlaybackTrack("paused-for-good")
+        let began = Date(timeIntervalSince1970: (Date.now.timeIntervalSince1970 - 3_600).rounded())
+        for (kind, reached) in [("started", 0), ("progress", position)] {
+            try await queue.enqueue(
+                PendingReportRecord(
+                    accountId: accountID, sessionId: "session", itemId: song.id, kind: kind, position: reached,
+                    isPaused: kind == "progress", method: "DirectPlay", createdAt: began.addingTimeInterval(reached),
+                    duration: song.duration), musicConnection: connection)
+        }
+
+        await queue.setOnline(true)
+        try await playerEventually { (try? database.pendingReports(accountId: accountID).isEmpty) == true }
+        let scrobbles = await transport.requests.filter { $0.url?.lastPathComponent == "scrobble.view" }
+        #expect(scrobbles.count == plays)
+        #expect(scrobbles.allSatisfy { nativePlaybackQuery($0.url)["submission"] == "true" })
+        let time = String(Int64(began.timeIntervalSince1970 * 1000))
+        #expect(scrobbles.allSatisfy { nativePlaybackQuery($0.url)["time"] == time })
+    }
+
+    /// The song playing when the phone left home still reports with the address it began with.
+    @Test func reportsGoToTheServersNewAddress() async throws {
+        let database = try AppDatabase.makeInMemory()
+        let transport = NativePlaybackHTTPTransport()
+        let home = nativePlaybackConnection(transport: transport)
+        let away = nativePlaybackConnection(
+            transport: transport, baseURL: try #require(URL(string: "https://away.example/music")))
+        let accountID = UUID()
+        let queue = PendingReportQueue(database: { database })
+        await queue.configure(accountId: accountID, musicConnection: home, online: true)
+        let reporter = DownloadPlaybackReporter(accountId: accountID, musicConnection: home, queue: queue)
+        await queue.configure(accountId: accountID, musicConnection: away, online: true)
+        await reporter.stopped(track: nativePlaybackTrack("left-home"), playSessionId: "one", positionSeconds: 180)
+        try await playerEventually { (try? database.pendingReports(accountId: accountID).isEmpty) == true }
+        let hosts = await transport.requests.compactMap { $0.url?.host() }
+        #expect(!hosts.isEmpty)
+        #expect(Set(hosts) == ["away.example"])
+    }
+
     @Test func castUsesTheNativeSignedStreamAndArtwork() async throws {
         let connection = nativePlaybackConnection(transport: NativePlaybackHTTPTransport())
         var song = nativePlaybackTrack("cast")

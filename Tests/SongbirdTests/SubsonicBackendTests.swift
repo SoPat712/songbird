@@ -1008,6 +1008,44 @@ struct SubsonicBackendTests {
                 && SubsonicPlaybackReporter.counts(.nan, of: 205) == false)
     }
 
+    /// A play is submitted once enough of it has gone by, not at its stop: what comes after can't take it back, and
+    /// iOS may close a paused app before there is a stop.
+    @Test func aSongHeardPastHalfCountsOnceWhateverFollows() async throws {
+        let transport = SubsonicFixtureTransport()
+        let reporter = SubsonicPlaybackReporter(connection: connection(transport: transport))
+        let song = PlayableTrack(id: "song-1", title: "Northbound", artist: "Juno Reyes", duration: 205)
+        func submissions() async -> Int {
+            await reporter.waitForPendingReports()
+            return await transport.requests.count {
+                $0.endpoint == "scrobble" && $0.query["submission"] == ["true"]
+            }
+        }
+        func progress(_ session: String, _ positions: [TimeInterval]) async {
+            for position in positions {
+                await reporter.progress(
+                    track: song, playSessionId: session, positionSeconds: position, isPaused: false,
+                    method: .directPlay)
+            }
+        }
+        for session in ["again", "peeked"] {
+            await reporter.started(
+                track: song, playSessionId: session, positionSeconds: 0, isPaused: false, method: .directPlay)
+        }
+
+        await progress("again", Array(stride(from: 10, through: 100, by: 10)))
+        #expect(await submissions() == 0)
+        await progress("again", [110, 120, 200])
+        #expect(await submissions() == 1)
+        // Started over and left after five seconds: that much was heard all the same, and it stays one play.
+        await progress("again", [2])
+        await reporter.stopped(track: song, playSessionId: "again", positionSeconds: 5)
+        #expect(await submissions() == 1)
+        // A look at the end and back again isn't a listen.
+        await progress("peeked", [10, 190, 12])
+        await reporter.stopped(track: song, playSessionId: "peeked", positionSeconds: 15)
+        #expect(await submissions() == 1)
+    }
+
     @Test func legacyPlaybackScrobblesOnceAtStartAndEndOfEachSession() async throws {
         let transport = SubsonicFixtureTransport()
         let reporter = SubsonicPlaybackReporter(connection: connection(transport: transport))

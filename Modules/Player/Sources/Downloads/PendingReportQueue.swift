@@ -263,6 +263,13 @@ private actor NativeReportDelivery {
                     }
                     throw error
                 }
+            } else if report.kind == "progress", connection.subsonic != nil,
+                SubsonicPlaybackReporter.counts(report.position, of: report.duration)
+            {
+                // Enough of it was heard. It may never say that it stopped: iOS closes a paused app without a word. A
+                // stop that does come is the same play, which the reporter knows by its session.
+                try await deliver(
+                    .heardEarlier(positionSeconds: report.position, startedAt: began), track, report, to: reporter)
             } else {
                 // A session that never stops (the app was closed mid-song) must not pile up here.
                 if account.earlierStarts.count > 512 { account.earlierStarts.removeAll() }
