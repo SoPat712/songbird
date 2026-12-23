@@ -42,6 +42,9 @@ final class CastRemotePlayback: RemotePlaybackTarget {
     private var pendingSeek: TimeInterval?
     /// The song `pendingSeek` was for, once the receiver has said which one plays.
     private var pendingSeekEntry: UUID?
+    /// When the receiver answered `pendingSeek`. A converted song can't be moved in: the receiver answers and plays on
+    /// where it was.
+    private var seekAnswered: ContinuousClock.Instant?
     private var lastState: RemotePlaybackState?
     /// The queue whose end was reported: the receiver repeats its last state until something else is loaded.
     private var endedRevision: UUID?
@@ -182,7 +185,12 @@ final class CastRemotePlayback: RemotePlaybackTarget {
                 let items = try await self.makeItems(additions, revision: queue.revision)
                 try Task.checkCancellation()
                 guard self.queue?.revision == queue.revision, !self.stopped else { return }
-                try await session.insertQueueItems(items)
+                do {
+                    try await session.insertQueueItems(items)
+                } catch let error where Self.leavesTheSpeakerThere(error) {
+                    // Whether they arrived isn't known. Sent again they could play twice; missing, the queue ends
+                    // where they would have come, and the player loads the next song.
+                }
                 try Task.checkCancellation()
                 guard self.queue?.revision == queue.revision, !self.stopped else { return }
                 self.loadedEntries.append(contentsOf: additions.map(\.id))
@@ -222,6 +230,7 @@ final class CastRemotePlayback: RemotePlaybackTarget {
     func seek(to seconds: TimeInterval) {
         guard !stopped, seconds.isFinite, seconds >= 0, let revision = queue?.revision else { return }
         pendingSeek = seconds
+        seekAnswered = nil
         pendingSeekEntry = lastState.flatMap { $0.revision == revision ? $0.entryID : nil }
         guard !awaitingLoad, !suspended else {
             pendingPosition = seconds
@@ -231,6 +240,7 @@ final class CastRemotePlayback: RemotePlaybackTarget {
         enqueue { [weak self] session in
             try await session.seek(to: seconds, resumeState: playing ? .play : .pause)
             guard let self, self.queue?.revision == revision else { return }
+            if self.pendingSeek == seconds { self.seekAnswered = .now }
             self.captureState()
         }
     }
@@ -392,6 +402,10 @@ final class CastRemotePlayback: RemotePlaybackTarget {
                 wantsPlayback = false
             }
         }
+        if let seekAnswered, seekAnswered.duration(to: .now) > .seconds(3) {
+            pendingSeek = nil
+            self.seekAnswered = nil
+        }
         let elapsed = statusTime.duration(to: .now).components
         let seconds = extrapolate ? Double(elapsed.seconds) + Double(elapsed.attoseconds) / 1e18 : 0
         let position = pendingSeek ?? (media.currentTime + (media.playerState == .playing ? max(0, seconds) : 0))
@@ -478,13 +492,20 @@ final class CastRemotePlayback: RemotePlaybackTarget {
         let revision = queue?.revision
         commandTask = Task { [weak self] in
             await previous?.value
-            guard !Task.isCancelled, let self, !self.stopped, !self.suspended, self.queue?.revision == revision else {
-                return
-            }
-            do { try await operation(session) } catch is CancellationError {
-            } catch {
-                guard !Task.isCancelled, !self.suspended, self.queue?.revision == revision else { return }
-                await self.failUnlessEnded(error, revision: revision)
+            for isLastTry in [false, true] {
+                guard !Task.isCancelled, let self, !self.stopped, !self.suspended, self.queue?.revision == revision
+                else { return }
+                do {
+                    return try await operation(session)
+                } catch is CancellationError {
+                    return
+                } catch CastError.requestFailed where !isLastTry {
+                    // Between two songs a receiver refuses a pause or a seek. It is asked once more.
+                    do { try await Task.sleep(for: .milliseconds(500)) } catch { return }
+                } catch {
+                    guard !Task.isCancelled, !self.suspended, self.queue?.revision == revision else { return }
+                    return await self.failUnlessEnded(error, revision: revision)
+                }
             }
         }
     }
@@ -496,14 +517,41 @@ final class CastRemotePlayback: RemotePlaybackTarget {
         onVolumeChange?(volume)
     }
 
+    /// Whether an error came from a speaker that is still there: it refused a command, or took too long to answer one. A
+    /// speaker that has gone falls silent, which the session notices by itself.
+    private static func leavesTheSpeakerThere(_ error: any Error) -> Bool {
+        switch error as? CastError {
+        case .requestFailed, .timedOut: true
+        default: false
+        }
+    }
+
     /// The last song can end just before a command or an addition for it goes out, and the receiver then has nothing
     /// to use it on. Its own state, on the way here, says so; the connection is fine.
     private func failUnlessEnded(_ error: any Error, revision: UUID?) async {
+        if case CastError.requestFailed = error { return dropCommands() }
+        if case CastError.timedOut = error {
+            // Unanswered, a command is kept to be sent again, should the connection turn out to be gone. That shows by
+            // now; a speaker that is still there ignored it.
+            Task { [weak self] in
+                do { try await Task.sleep(for: .seconds(12)) } catch { return }
+                guard let self, !self.stopped, !self.suspended, self.queue?.revision == revision else { return }
+                self.dropCommands()
+            }
+            return
+        }
         if case CastError.invalidState = error {
             do { try await Task.sleep(for: .milliseconds(250)) } catch { return }
             guard !suspended, queue?.revision == revision, mediaStatus?.playerState != .idle else { return }
         }
         fail()
+    }
+
+    /// Lets the receiver's own state show again instead of what it was asked for.
+    private func dropCommands() {
+        pendingPlayIntent = nil
+        pendingSeek = nil
+        captureState()
     }
 
     private func fail() {

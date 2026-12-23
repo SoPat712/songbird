@@ -167,6 +167,32 @@ struct CastRemotePlaybackTests {
         try await remainsTrue { observations.failures == 1 }
     }
 
+    /// Between two songs a receiver refuses a pause, and a busy one doesn't answer in time.
+    @Test(arguments: [CastError.requestFailed("INVALID_PLAYER_STATE"), .timedOut])
+    func aCommandTheReceiverDoesNotTakeKeepsTheSession(error: CastError) async throws {
+        let session = RemoteSessionFixture()
+        let target = makeTarget(session)
+        defer { target.detach() }
+        let observations = RemoteObservations()
+        target.onUpdate = { observations.states.append($0) }
+        target.onFailure = { observations.failures += 1 }
+        let queue = makeQueue(count: 1)
+        target.load(queue)
+        try await waitUntil { observations.states.last?.status == .playing }
+
+        await session.refuseCommands(with: error)
+        target.pause()
+        if error != .timedOut {
+            try await waitUntil { await session.snapshot().refusals == 2 }
+            // The song plays on, and the button says so.
+            await session.publish(status(queue, index: 0, position: 9, state: .playing))
+            try await waitUntil { observations.states.last?.isPlaying == true }
+        } else {
+            try await waitUntil { await session.snapshot().refusals == 1 }
+        }
+        try await remainsTrue { observations.failures == 0 }
+    }
+
     @Test func aSongTheReceiverCannotPlayIsNamedInsteadOfEndingTheSession() async throws {
         let session = RemoteSessionFixture()
         let target = makeTarget(session)
@@ -528,7 +554,7 @@ private actor RemoteSessionFixture: CastPlaybackSession {
     private let receiverPair = AsyncStream<CastReceiverStatus>.makeStream(bufferingPolicy: .bufferingNewest(10))
     private let supportsStreamVolume: Bool
     private var blockLoad: Bool
-    private var refusesCommands = false
+    private var refusal: CastError?
     private var refusals = 0
     private var refusesLoads = false
     private var loadGate: CheckedContinuation<Void, any Error>?
@@ -593,20 +619,22 @@ private actor RemoteSessionFixture: CastPlaybackSession {
     func insertQueueItems(_ items: [CastQueueItem]) { inserts.append(items) }
     func play() { commands.append(.play) }
     func pause() throws {
-        if refusesCommands { throw CastError.invalidState }
+        try takeCommand()
         commands.append(.pause)
     }
-    func refuseCommands() { refusesCommands = true }
+    func refuseCommands(with error: CastError = .invalidState) { refusal = error }
     func refuseLoads() { refusesLoads = true }
     func seek(to time: TimeInterval, resumeState: CastSeekResumeState?) {
         commands.append(.seek(time, resumeState?.rawValue))
     }
     func stop() throws {
-        if refusesCommands {
-            refusals += 1
-            throw CastError.invalidState
-        }
+        try takeCommand()
         commands.append(.stop)
+    }
+    private func takeCommand() throws {
+        guard let refusal else { return }
+        refusals += 1
+        throw refusal
     }
     func setStreamVolume(_ level: Double) { commands.append(.streamVolume(level)) }
     func setVolume(_ level: Double) { commands.append(.deviceVolume(level)) }
