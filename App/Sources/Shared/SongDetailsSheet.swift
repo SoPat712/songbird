@@ -615,6 +615,8 @@ struct SongDetailsContent: View {
                     .accessibilityValue(detail.dateAdded.map(fullDate) ?? String(localized: "Unknown"))
             }
         }
+        // As tall as the tallest tile, which the others then fill.
+        .fixedSize(horizontal: false, vertical: true)
     }
 
     private var matchValue: (text: String, accessibility: String) {
@@ -648,7 +650,7 @@ struct SongDetailsContent: View {
                 .foregroundStyle(Color.primary.dimmed(0.65))
         }
         .fixedSize(horizontal: false, vertical: true)
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .padding(.horizontal, 12)
         .padding(.vertical, 10)
         .background(cardBackground)
