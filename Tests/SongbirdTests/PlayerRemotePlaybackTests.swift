@@ -389,6 +389,73 @@ struct PlayerRemotePlaybackTests {
         #expect(target.loads.last?.isPlaying == true)
     }
 
+    /// To the server the song goes on: a stop at the hand-over counted it once there and again at its end, and the
+    /// phone took it back under a play that had already ended.
+    @Test func aSongMovedToAnotherDeviceAndBackIsOnePlay() async throws {
+        let songs = tracks()
+        let fixture = try PlayerRegressionFixture(tracks: songs)
+        defer { fixture.cleanUp() }
+        let player = fixture.controller
+        player.play(songs)
+        try await fixture.audio.prepareForRendering()
+        player.seek(to: 12)
+        let target = RemotePlaybackRecorder()
+        player.setRemoteTarget(target)
+        try target.report(position: 40)
+        target.onDisconnect?()
+        try await fixture.audio.prepareForRendering()
+        #expect(fixture.audio.position == 40)
+        player.next()
+        try await playerEventually { await fixture.reporter.events.filter { $0.kind == .started }.count == 2 }
+
+        let first = await fixture.reporter.events.filter { $0.trackId == songs[0].id }
+        #expect(Set(first.map(\.sessionId)).count == 1)
+        #expect(first.filter { $0.kind == .started }.map(\.position) == [0])
+        #expect(first.filter { $0.kind == .stopped }.map(\.position) == [40])
+        #expect(first.last?.kind == .stopped)
+    }
+
+    @Test(arguments: [(10.0, 10.0), (58.0, 60.0)])
+    func aSongLeftOnTheReceiverStopsWhereItWasLeft(last: TimeInterval, expected: TimeInterval) async throws {
+        let songs = tracks()
+        let fixture = try PlayerRegressionFixture(tracks: songs)
+        defer { fixture.cleanUp() }
+        let player = fixture.controller
+        player.play(songs)
+        try await fixture.audio.prepareForRendering()
+        let target = RemotePlaybackRecorder()
+        player.setRemoteTarget(target)
+        try target.report(position: last)
+        try target.report(entryID: #require(player.queue.continuePlaying.first?.id), position: 0)
+
+        #expect(player.currentTrack == songs[1])
+        try await playerEventually { await fixture.reporter.events.contains { $0.kind == .stopped } }
+        #expect(await fixture.reporter.events.first { $0.kind == .stopped }?.position == expected)
+    }
+
+    @Test(arguments: [false, true])
+    func songsAddedAfterTheEndPlayNextInsteadOfTheAlbumAgain(last: Bool) async throws {
+        let songs = tracks(3)
+        let fixture = try PlayerRegressionFixture(tracks: songs)
+        defer { fixture.cleanUp() }
+        let player = fixture.controller
+        player.play([songs[0], songs[1]], startingAt: 1)
+        try await fixture.audio.prepareForRendering()
+        _ = try fixture.audio.render(frames: 61 * 44_100)
+        try await playerEventually { !player.isPlaying }
+
+        if last { player.playLast([songs[2]]) } else { player.playNext([songs[2]]) }
+        #expect(!player.isPlaying)
+        player.resume()
+        try await fixture.audio.prepareForRendering()
+
+        #expect(player.isPlaying)
+        #expect(player.currentTrack == songs[2])
+        #expect(fixture.audio.currentTrack == songs[2])
+        #expect(fixture.audio.position == 0)
+        #expect(player.queue.upcomingCount == 0)
+    }
+
     @Test func completedRemoteQueueCanRestartLocallyAfterDisconnecting() async throws {
         let songs = tracks(1)
         let fixture = try PlayerRegressionFixture(tracks: songs)

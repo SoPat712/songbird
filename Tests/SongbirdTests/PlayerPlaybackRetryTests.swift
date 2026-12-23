@@ -392,6 +392,7 @@ struct PlayerPlaybackRetryTests {
         )
         defer { fixture.cleanUp() }
         fixture.controller.play(songs)
+        fixture.controller.seek(to: 20)
         try await fixture.audio.prepareForRendering()
         try await playerEventually { clock.pendingDelays == [.seconds(2)] }
         clock.advance(by: .seconds(120))
@@ -405,6 +406,14 @@ struct PlayerPlaybackRetryTests {
         #expect(
             fixture.controller.playbackFailure?.message
                 == "There was no connection for 10 minutes. Press play to try again.")
+
+        // Play goes on with the same play: a stop there left the rest of the song unreported.
+        fixture.controller.resume()
+        try await fixture.audio.prepareForRendering()
+        try await playerEventually { await fixture.reporter.events.count >= 2 }
+        let events = await fixture.reporter.events
+        #expect(!events.contains { $0.kind == .stopped })
+        #expect(Set(events.map(\.sessionId)).count == 1)
     }
 
     @Test func afterHalfAMinuteWithoutTheConnectionThePlayerPlaysOnWithWhatIsOnThePhone() async throws {

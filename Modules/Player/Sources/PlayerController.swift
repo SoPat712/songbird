@@ -324,6 +324,8 @@ public final class PlayerController {
     ]
     private static let onlineConnectionWaitLimit = Duration.seconds(120)
     private static let connectionWaitLimit = Duration.seconds(600)
+    /// A song a receiver moved on from this close to its end was heard out. It says where it is once a second.
+    private static let receiverEndMargin: TimeInterval = 10
     /// How long a song waits for the connection before the player plays on with what is on the phone.
     static let playOnAfter = Duration.seconds(30)
 
@@ -450,7 +452,8 @@ public final class PlayerController {
         if deferUntilQueueRestored({ $0.setRemoteTarget(target) }) { return }
         if remoteTarget === target { return }
         let seconds = playbackPosition
-        stopReporting(at: seconds)
+        let play = playGoingOn(at: seconds)
+        if play == nil { stopReporting(at: seconds) }
         releaseRemoteTarget()
         cancelAudioSystemRecovery()
         audio.pause()
@@ -478,7 +481,9 @@ public final class PlayerController {
             guard let self, let target, self.remoteTarget === target else { return }
             self.disconnectRemotePlayback()
         }
-        if let track = currentTrack { beginReporting(track: track, at: seconds) }
+        if let track = currentTrack {
+            beginReporting(track: track, at: seconds, with: play?.first, playSessionId: play?.sessionId)
+        }
         reloadRemoteQueue()
         sleepTimerFadeDidChange()
         if isPlaying { startProgressUpdates() }
@@ -490,16 +495,21 @@ public final class PlayerController {
         guard remoteTarget != nil else { return }
         let seconds = position
         let hasEnded = queueHasEnded
-        stopReporting(at: seconds)
         releaseRemoteTarget()
         if hasEnded {
+            stopReporting(at: seconds)
             audio.stop()
             engineLoaded = false
             status = .idle
             updateSystemControls()
             return
         }
-        if queue.current != nil { loadCurrent(at: seconds) } else { stopEngine() }
+        if queue.current != nil {
+            loadCurrent(at: seconds)
+        } else {
+            stopReporting(at: seconds)
+            stopEngine()
+        }
         sleepTimerFadeDidChange()
     }
 
@@ -568,7 +578,9 @@ public final class PlayerController {
                 (queue.history + queue.playingNext + queue.continuePlaying + queue.autoplay)
                     .contains(where: { $0.id == state.entryID })
             else { return }
-            stopReporting(at: duration ?? position)
+            // The receiver says where it is about once a second. Skipped there early on, the song wasn't heard out.
+            let heardOut = duration.map { $0 - position < Self.receiverEndMargin } ?? false
+            stopReporting(at: heardOut ? duration ?? position : position)
             queue.jump(to: state.entryID)
             currentTrack = queue.current?.track
             playbackID = UUID()
@@ -1306,26 +1318,14 @@ public final class PlayerController {
         cancelAudioSystemRecovery()
         // Loaded again partway through (a smaller stream on a weak line, a retry after the connection dropped), the
         // song is still the same play. From its start it is a new one, as when it is repeated or played again.
-        let continued =
-            seconds > 1 ? reportedPlay.flatMap { $0.entryId == queue.current?.id ? $0.playSessionId : nil } : nil
-        // The same play is reported on without a stop and a second start: the server read that stop as a skip at
-        // the reload's position for a song that kept playing (Allstarr). Its reports go on as progress,
-        // which carries the new way of playing. A start that hadn't gone out yet still goes out, once.
-        var reportsOn: PlayerReportEvent?
-        if let continued, let session = reportSession, session.resolution.playSessionId == continued {
-            let startIsWaiting = session.pending.contains { if case .started = $0 { true } else { false } }
-            reportsOn =
-                startIsWaiting
-                ? .started(position: playbackPosition, paused: !isPlaying)
-                : .progress(position: playbackPosition, paused: !isPlaying)
-            reportSession = nil
-        } else {
-            stopReporting(at: playbackPosition)
-        }
+        let play = seconds > 1 ? playGoingOn(at: playbackPosition) : nil
+        if play == nil { stopReporting(at: playbackPosition) }
+        let continued = play?.sessionId
         queueHasEnded = false
         failedEntryId = nil
         engineEntryId = queue.current?.id
-        playbackID = UUID()
+        // A listen counted by the seconds heard goes on too; one that began again with each reload never got to half.
+        if continued == nil { playbackID = UUID() }
         streamFormat = nil
         lastError = nil
         engineRevision += 1
@@ -1336,7 +1336,7 @@ public final class PlayerController {
         position = boundedPosition(seconds, duration: track.duration)
         currentTrack = track
         duration = track.duration
-        beginReporting(track: track, at: position, with: reportsOn)
+        beginReporting(track: track, at: position, with: play?.first)
         noteLoudness(of: track, next)
         audio.load(track, next: next, startAt: position, autoplay: isPlaying && !requiresAudioSystemActivation)
         if isPlaying, requiresAudioSystemActivation { activateAndPlay() }
@@ -1643,7 +1643,8 @@ public final class PlayerController {
         let now = connectionRetryNow()
         wait.updateConnection(online: isConnected() && !wait.resolverWasOffline, now: now)
         if wait.began.duration(to: now) >= Self.connectionWaitLimit {
-            stopReporting(at: position)
+            // Play goes on from here with the same play; stopped, the rest of the song wasn't reported.
+            suspendReporting(at: position)
             endConnectionWait()
             isPlaying = false
             status = .paused
@@ -2377,9 +2378,12 @@ public final class PlayerController {
     }
 
     /// `first` is what a play already under way reports first after being loaded again, in place of a start.
-    private func beginReporting(track: PlayableTrack, at seconds: TimeInterval, with first: PlayerReportEvent? = nil) {
+    private func beginReporting(
+        track: PlayableTrack, at seconds: TimeInterval, with first: PlayerReportEvent? = nil,
+        playSessionId: String? = nil
+    ) {
         guard let reporter else { return }
-        let resolution = streamResolver?.current ?? PlayerStreamSession(track: track)
+        let resolution = streamResolver?.current ?? PlayerStreamSession(track: track, playSessionId: playSessionId)
         if streamResolver == nil || remoteTarget != nil { resolution.method = .directPlay }
         let session = PlayerReportSession(resolution: resolution, reporter: reporter, position: seconds)
         reportSession = session
@@ -2391,6 +2395,22 @@ public final class PlayerController {
         case .started, .stopped, nil: session.pending.append(.started(position: seconds, paused: !isPlaying))
         }
         flushReports(for: session)
+    }
+
+    /// Lets go of the current song's reports so that they go on under the same play, on this device or another one,
+    /// and says what goes out first. A stop and a second start read as a skip at that position for a song that kept
+    /// playing (Allstarr), or counted it twice. Its reports go on as progress, which carries the new way of playing. A
+    /// start that hadn't gone out yet still goes out, once. Nil when this song has no play under way.
+    private func playGoingOn(at seconds: TimeInterval) -> (sessionId: String, first: PlayerReportEvent)? {
+        guard let session = reportSession, let reportedPlay, reportedPlay.entryId == queue.current?.id,
+            session.resolution.playSessionId == reportedPlay.playSessionId
+        else { return nil }
+        reportSession = nil
+        let startIsWaiting = session.pending.contains { if case .started = $0 { true } else { false } }
+        let first: PlayerReportEvent =
+            startIsWaiting
+            ? .started(position: seconds, paused: !isPlaying) : .progress(position: seconds, paused: !isPlaying)
+        return (reportedPlay.playSessionId, first)
     }
 
     private func reportProgress() {
@@ -2418,6 +2438,7 @@ public final class PlayerController {
         if session.resolution.method == nil { session.resolution.method = .directPlay }
         flushReports(for: session)
         reportSession = nil
+        reportedPlay = nil
     }
 
     private func flushReports(for session: PlayerReportSession) {
