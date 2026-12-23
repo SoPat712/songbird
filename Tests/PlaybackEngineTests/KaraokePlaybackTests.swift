@@ -562,6 +562,7 @@ struct KaraokePlaybackTests {
         audio.karaoke = KaraokeSettings(vocals: 0)
         queue.runAll()
         try await audio.prepareKaraokeForRendering()
+        try await confirmSchedule(of: audio, through: Int64(20 * sampleRate), running: queue)
 
         #expect(separations.withLock { $0 } == separated)
         let ranges = audio.karaokeScheduledRanges.sorted { $0.lowerBound < $1.lowerBound }
@@ -573,6 +574,16 @@ struct KaraokePlaybackTests {
         #expect(
             rms(Array(output[(Int(sampleRate) / 10)..<(output.count - Int(sampleRate) / 10)])) / (0.2 / sqrt(2)) < 0.001
         )
+    }
+
+    /// Runs what the players were asked for until the main actor has heard of all of it, which takes a slow Mac longer.
+    private func confirmSchedule(
+        of audio: AudioPlayer, through end: Int64, running queue: KaraokeSchedulingQueue
+    ) async throws {
+        for _ in 0..<2_000 where (audio.karaokeScheduledRanges.map(\.upperBound).max() ?? 0) < end {
+            queue.runAll()
+            try await Task.sleep(for: .milliseconds(1))
+        }
     }
 
     @Test func cancellingBeforeAConfirmationArrivesNeverSchedulesTheSameStemsTwice() async throws {
@@ -599,6 +610,7 @@ struct KaraokePlaybackTests {
         audio.karaoke = KaraokeSettings(vocals: 0)
         queue.runAll()
         try await audio.prepareKaraokeForRendering()
+        try await confirmSchedule(of: audio, through: Int64(20 * rate), running: queue)
 
         let ranges = audio.karaokeScheduledRanges.sorted { $0.lowerBound < $1.lowerBound }
         let first = try #require(ranges.first)
