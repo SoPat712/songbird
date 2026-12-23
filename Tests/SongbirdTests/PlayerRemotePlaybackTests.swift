@@ -230,6 +230,31 @@ struct PlayerRemotePlaybackTests {
         #expect(target.loads.last?.position == 15)
     }
 
+    /// Queued by hand behind the last song, they come after what the receiver has just as well.
+    @Test func songsQueuedLastReachTheReceiverWithoutReloading() async throws {
+        let songs = tracks(5)
+        let fixture = try PlayerRegressionFixture(tracks: songs)
+        defer { fixture.cleanUp() }
+        let player = fixture.controller
+        player.setAutoplay(false)
+        player.play([songs[0]])
+        try await fixture.audio.prepareForRendering()
+        let target = RemotePlaybackRecorder()
+        player.setRemoteTarget(target)
+        try target.report(position: 15)
+
+        player.playNext([songs[1]])
+        player.playLast([songs[2]])
+        #expect(target.loads.count == 1)
+        #expect(target.updates.last?.entries.map(\.track) == Array(songs.prefix(3)))
+
+        // Ahead of a song the receiver has already been told about, it needs the new order.
+        player.playNext([songs[3]])
+        #expect(target.loads.count == 2)
+        #expect(target.loads.last?.position == 15)
+        #expect(target.loads.last?.entries.map(\.track) == [songs[0], songs[3], songs[1], songs[2]])
+    }
+
     /// The receiver is idle after its last song and refuses additions, which would end the connection.
     @Test func songsAddedAfterTheLastOneEndedAreLoadedPaused() async throws {
         let songs = tracks(3)

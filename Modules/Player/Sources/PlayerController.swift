@@ -732,7 +732,7 @@ public final class PlayerController {
             isPlaying = true
             loadCurrent(at: 0)
         } else {
-            queueDidChange()
+            queueDidChange(addsSongs: true)
         }
     }
 
@@ -835,7 +835,7 @@ public final class PlayerController {
             isPlaying = true
             loadCurrent(at: 0)
         } else {
-            queueDidChange()
+            queueDidChange(addsSongs: true)
         }
     }
 
