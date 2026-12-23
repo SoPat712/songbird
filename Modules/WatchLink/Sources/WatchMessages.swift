@@ -61,6 +61,10 @@ public enum WatchFailure: String, Codable, Hashable, Sendable, Error {
     case signedOut
     /// The music server can't be reached.
     case offline
+    /// The server no longer takes the account's sign-in.
+    case signInExpired
+    /// The server is too old for Songbird.
+    case serverTooOld
     /// Songbird on the iPhone isn't ready, or the Watch can't reach the iPhone.
     case unavailable
     /// The album, playlist, song or cover is gone.

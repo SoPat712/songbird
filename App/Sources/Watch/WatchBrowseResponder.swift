@@ -107,7 +107,7 @@ final class WatchBrowseResponder {
             }
             return .page(page)
         } catch {
-            return .failed(.offline)
+            return .failed(accounts.watchFailure)
         }
     }
 
@@ -167,11 +167,11 @@ final class WatchBrowseResponder {
         case .artists:
             page = WatchPaging.page(items: here.artists(accountID: accountID).map(Self.item), offset: offset)
         case .album(let id, _):
-            guard let album = here.album(id: id, accountID: accountID) else { return .failed(.offline) }
+            guard let album = here.album(id: id, accountID: accountID) else { return .failed(accounts.watchFailure) }
             page = WatchPaging.page(songs: album.tracks.map { WatchBridge.song($0.track) }, offset: offset)
         case .playlist(let id, _):
             guard let playlist = here.playlist(id: id, summary: nil, accountID: accountID) else {
-                return .failed(.offline)
+                return .failed(accounts.watchFailure)
             }
             page = WatchPaging.page(songs: playlist.entries.map { WatchBridge.song($0.song.track) }, offset: offset)
         case .artist(let id, _):
@@ -218,5 +218,17 @@ final class WatchBrowseResponder {
             },
             artwork: artist.artworkURL?.absoluteString
         )
+    }
+}
+
+extension AccountManager {
+    /// Why the server gave the Watch nothing: the account's own trouble when it has one. "Server unavailable" for a
+    /// sign-in that had ended sent the listener to look at a server that was fine.
+    var watchFailure: WatchFailure {
+        switch currentIssue {
+        case .signInExpired?: .signInExpired
+        case .serverTooOld?: .serverTooOld
+        case nil: .offline
+        }
     }
 }

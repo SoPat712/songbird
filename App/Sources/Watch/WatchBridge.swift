@@ -229,7 +229,7 @@ final class WatchBridge {
                 return .invalid
             }
         } catch {
-            return isCurrent() ? .offline : .unavailable
+            return isCurrent() ? accounts.watchFailure : .unavailable
         }
         return nil
     }
@@ -251,7 +251,7 @@ final class WatchBridge {
         case .artist:
             return .invalid
         }
-        guard !tracks.isEmpty else { return .offline }
+        guard !tracks.isEmpty else { return accounts.watchFailure }
         let start = WatchCommand.startIndex(index, songID: songID, in: tracks.map(\.id))
         player.play(tracks, startingAt: start, context: context, shuffle: shuffle)
         return nil

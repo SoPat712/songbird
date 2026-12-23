@@ -158,6 +158,8 @@ extension WatchFailure {
         switch self {
         case .signedOut: "Sign in on your iPhone"
         case .offline: "Server unavailable"
+        case .signInExpired: "Server signed you out"
+        case .serverTooOld: "Server needs an update"
         case .unavailable: "iPhone didn't respond"
         case .notFound: "No longer available"
         case .invalid: "Can't do that from Apple Watch"
@@ -169,6 +171,8 @@ extension WatchFailure {
         switch self {
         case .signedOut: "Sign in to Songbird on your iPhone."
         case .offline: "Your music server is unavailable."
+        case .signInExpired: "Your server signed you out. Sign in again on your iPhone."
+        case .serverTooOld: "Your music server is too old for Songbird. Update it and try again."
         case .unavailable: "Your iPhone didn't respond. Keep it nearby and try again."
         case .notFound: "This is no longer available."
         case .invalid: "This can't be opened on Apple Watch."
@@ -177,10 +181,10 @@ extension WatchFailure {
 
     var symbol: String {
         switch self {
-        case .signedOut: "person.crop.circle.badge.xmark"
+        case .signedOut, .signInExpired: "person.crop.circle.badge.xmark"
         case .offline: "wifi.slash"
         case .unavailable: "iphone.slash"
-        case .notFound, .invalid: "exclamationmark.circle"
+        case .notFound, .invalid, .serverTooOld: "exclamationmark.circle"
         }
     }
 }

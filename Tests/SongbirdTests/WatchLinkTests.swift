@@ -86,7 +86,10 @@ struct WatchWireTests {
             ],
             offset: 0, total: 1
         )
-        for reply in [WatchReply.state(state()), .page(page), .lyricsLoading, .noLyrics, .failed(.offline)] {
+        for reply in [
+            WatchReply.state(state()), .page(page), .lyricsLoading, .noLyrics, .failed(.offline),
+            .failed(.signInExpired), .failed(.serverTooOld),
+        ] {
             #expect(try WatchWire.decode(WatchReply.self, from: WatchWire.encode(reply)) == reply)
         }
     }
