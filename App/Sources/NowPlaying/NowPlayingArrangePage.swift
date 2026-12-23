@@ -13,9 +13,10 @@ struct NowPlayingArranging: ViewModifier {
     let track: PlayableTrack?
     let palette: ArtworkPalette
     let onDone: () -> Void
+    @Environment(\.displayScale) private var displayScale
 
-    private static let panelWidth: CGFloat = 232
-    private static let trayHeight: CGFloat = 44
+    fileprivate static let panelWidth: CGFloat = 232
+    fileprivate static let trayHeight: CGFloat = 44
 
     func body(content: Content) -> some View {
         let page = pageFrame
@@ -32,19 +33,35 @@ struct NowPlayingArranging: ViewModifier {
             .offset(x: isOn ? page.minX : 0, y: isOn ? page.minY : 0)
             .overlay(alignment: .topLeading) {
                 if isOn {
-                    ZStack(alignment: .topLeading) {
-                        tray
-                            .frame(width: page.width, height: Self.trayHeight)
-                            .offset(x: page.minX, y: page.maxY + 12)
-                        panel
-                            .frame(width: Self.panelWidth, height: geometry.size.height - geometry.bottomInset)
-                            .offset(x: geometry.size.width - Self.panelWidth)
-                    }
+                    NowPlayingArrangeChoices(
+                        settings: $settings, geometry: geometry, page: page, buttons: buttons, track: track,
+                        palette: palette, onDone: onDone
+                    )
                     .foregroundStyle(palette.primaryText)
                     .transition(.opacity)
                     .accessibilityAction(.escape) { onDone() }
                 }
             }
+            .task(id: coverForPictures) { await warmPictures() }
+    }
+
+    /// The cover the small pictures of the layouts show, while the phone lies on its side.
+    private var coverForPictures: URL? {
+        geometry.isSideways
+            ? ArtworkPipeline.shared.currentCover(track?.artworkURL, item: track?.coverItem) : nil
+    }
+
+    /// Has the cover ready at the pictures' sizes. No other view asks for it that small, so the pictures came in with
+    /// a shimmer and faded to the cover while the page was shrinking.
+    private func warmPictures() async {
+        guard let url = coverForPictures, geometry.size.width > 0,
+            // The phone may only just have been turned.
+            (try? await Task.sleep(for: .milliseconds(600))) != nil
+        else { return }
+        let scale = NowPlayingArrangementPicture.width / geometry.size.width * displayScale
+        for width in Set(NowPlayingReadyLayout.allCases.map { geometry.placement($0, settings, buttons).cover.width }) {
+            ArtworkPipeline.shared.warm(url, pixelSize: Int((width * scale).rounded(.up)))
+        }
     }
 
     /// As large as the room beside the choices allows, in the middle of it.
@@ -57,6 +74,30 @@ struct NowPlayingArranging: ViewModifier {
         return CGRect(
             x: 8 + (room.width - size.width) / 2, y: 10 + (room.height - size.height) / 2, width: size.width,
             height: size.height)
+    }
+}
+
+/// What can be chosen, beside the page and under it. A view of its own, so that the player's type, which Swift puts
+/// together as the player first opens, holds only its name.
+private struct NowPlayingArrangeChoices: View {
+    @Binding var settings: NowPlayingSidewaysSettings
+    let geometry: NowPlayingStageGeometry
+    /// Where the smaller page is.
+    let page: CGRect
+    let buttons: [NowPlayingSmallButton]
+    let track: PlayableTrack?
+    let palette: ArtworkPalette
+    let onDone: () -> Void
+
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            tray
+                .frame(width: page.width, height: NowPlayingArranging.trayHeight)
+                .offset(x: page.minX, y: page.maxY + 12)
+            panel
+                .frame(width: NowPlayingArranging.panelWidth, height: geometry.size.height - geometry.bottomInset)
+                .offset(x: geometry.size.width - NowPlayingArranging.panelWidth)
+        }
     }
 
     private var tray: some View {
@@ -95,7 +136,8 @@ struct NowPlayingArranging: ViewModifier {
                     } label: {
                         VStack(spacing: 5) {
                             NowPlayingArrangementPicture(
-                                placement: placement(ready), size: geometry.size, track: track, palette: palette)
+                                placement: geometry.placement(ready, settings, buttons), size: geometry.size,
+                                track: track, palette: palette)
                             Text(title(ready))
                         }
                         .padding(.vertical, 6)
@@ -171,12 +213,16 @@ struct NowPlayingArranging: ViewModifier {
         case .sidePanel: String(localized: "Side Panel")
         }
     }
+}
 
-    /// Where the layout really puts everything on this phone.
-    private func placement(_ ready: NowPlayingReadyLayout) -> NowPlayingStagePlacement {
+extension NowPlayingStageGeometry {
+    /// Where a ready-made layout really puts everything on this phone.
+    fileprivate func placement(
+        _ ready: NowPlayingReadyLayout, _ settings: NowPlayingSidewaysSettings, _ buttons: [NowPlayingSmallButton]
+    ) -> NowPlayingStagePlacement {
         var used = settings
         used.use(ready)
-        var geometry = geometry
+        var geometry = self
         geometry.sidewaysLayout = used.layout
         geometry.smallButtonCount = buttons.count { !used.hides($0) }
         return geometry.placement(used.hidesCover ? .full : .half)
@@ -223,7 +269,7 @@ private struct NowPlayingArrangementPicture: View {
     let track: PlayableTrack?
     let palette: ArtworkPalette
 
-    private static let width: CGFloat = 88
+    static let width: CGFloat = 88
 
     var body: some View {
         let scale = Self.width / size.width
