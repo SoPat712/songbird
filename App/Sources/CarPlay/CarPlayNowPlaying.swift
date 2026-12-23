@@ -43,6 +43,9 @@ final class CarPlayNowPlayingController: NSObject, CPNowPlayingTemplateObserver 
     private var detailTask: Task<Void, Never>?
     private var upNextTapped: ContinuousClock.Instant?
     private var commandTargets: [(command: MPRemoteCommand, target: Any)] = []
+    /// The one that turned the shuffle and repeat commands on last. A new car screen can open before the old one
+    /// closes, and the old one must not turn off what the new one uses.
+    private static weak var commandsOwner: CarPlayNowPlayingController?
 
     init(context: CarPlayContext) {
         self.context = context
@@ -76,7 +79,7 @@ final class CarPlayNowPlayingController: NSObject, CPNowPlayingTemplateObserver 
         detailTask?.cancel()
         for (command, target) in commandTargets {
             command.removeTarget(target)
-            command.isEnabled = false
+            if Self.commandsOwner === self { command.isEnabled = false }
         }
         commandTargets = []
     }
@@ -218,6 +221,7 @@ final class CarPlayNowPlayingController: NSObject, CPNowPlayingTemplateObserver 
             Task { @MainActor in player?.setRepeat(mode) }
             return .success
         }
+        Self.commandsOwner = self
         center.changeShuffleModeCommand.isEnabled = true
         center.changeRepeatModeCommand.isEnabled = true
         commandTargets = [(center.changeShuffleModeCommand, shuffle), (center.changeRepeatModeCommand, repeats)]
