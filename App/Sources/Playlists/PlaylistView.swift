@@ -30,6 +30,8 @@ struct PlaylistView: View {
     @State private var showsRename = false
     @State private var renameText = ""
     @State private var showsDeleteConfirmation = false
+    /// Looked up as the question opens: read in the body, every step of a download would draw the page again.
+    @State private var hasDownload = false
 
     init(summary: PlaylistSummary, showsBackButton: Bool = true) {
         self.summary = summary
@@ -110,7 +112,13 @@ struct PlaylistView: View {
                 renameText = model.detail?.summary.name ?? summary.name
                 showsRename = true
             },
-            deletePlaylist: { showsDeleteConfirmation = true },
+            deletePlaylist: {
+                let downloads = DownloadManager.shared
+                hasDownload =
+                    downloads.accountId == accounts.currentAccountId
+                    && downloads.collections.contains { $0.kind == .playlist && $0.itemId == summary.id }
+                showsDeleteConfirmation = true
+            },
             showsBackButton: showsBackButton,
             isRefreshing: model.isLoading,
             isReloadingInPlace: model.isReloadingInPlace,
@@ -182,11 +190,19 @@ struct PlaylistView: View {
                     guard await model.deletePlaylist() else { return }
                     if pins.isPinned(summary.id) { pins.unpin(summary.id) }
                     dismiss()
+                    // With its page gone, the saved songs could only be found and removed in Settings.
+                    if hasDownload { await DownloadManager.shared.remove(playlistId: summary.id) }
                 }
             }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("It's removed from your server for every device. The songs stay in your library.")
+            if hasDownload {
+                Text(
+                    "It's removed from your server for every device, and its download from this \(ThisDevice.name). The songs stay in your library."
+                )
+            } else {
+                Text("It's removed from your server for every device. The songs stay in your library.")
+            }
         }
         .alert("Couldn't delete playlist", isPresented: $model.showsDeleteError) {
             Button("OK", role: .cancel) {}
