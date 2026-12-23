@@ -90,7 +90,7 @@ final class CarPlayController: NSObject, CPTabBarTemplateDelegate {
                 ),
                 source: LibrarySourceID(accountID: accountID, musicConnection: connection),
                 address: connection?.baseURL, capabilities: capabilities,
-                musicCapabilities: accounts.currentMusicCapabilities
+                musicCapabilities: accounts.currentMusicCapabilities, issue: accounts.currentIssue
             )
         }) { [weak self] state in
             self?.apply(state)

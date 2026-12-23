@@ -5,13 +5,15 @@ import ServerKit
 import SongbirdModels
 import UIKit
 
-/// What a tab reloads for: the account, its server address and allstarr features, and offline.
+/// What a tab reloads for: the account and its troubles, its server address and allstarr features, and offline.
 struct CarPlayTabState: Equatable {
     let account: CarPlayAccountState
     let source: LibrarySourceID
     let address: URL?
     let capabilities: AllstarrCapabilities?
     let musicCapabilities: MusicServerCapabilities?
+    /// What is wrong with the account, which a tab that couldn't load names; its end is a reason to load again.
+    let issue: AccountIssue?
 }
 
 @MainActor
@@ -192,7 +194,7 @@ final class CarPlayHomeTab: CarPlayTabContent {
             } catch {
                 done()
                 guard !(error is CancellationError), let context, context.isStillWanted(opening) else { return }
-                context.showAlert(String(localized: "Couldn't open this mix. Try again."))
+                context.showFailure(String(localized: "Couldn't open this mix. Try again."))
             }
         }
     }

@@ -178,7 +178,7 @@ final class CarPlayPagedList<Item: Identifiable & Equatable & Sendable> where It
                 guard let self else { return }
                 self.isLoading = false
                 if !(error is CancellationError) {
-                    self.context?.showAlert(String(localized: "Couldn't load more. Try again."))
+                    self.context?.showFailure(String(localized: "Couldn't load more. Try again."))
                 }
             }
         }

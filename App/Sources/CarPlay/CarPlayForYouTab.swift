@@ -159,7 +159,7 @@ final class CarPlayForYouTab: CarPlayTabContent {
             } catch {
                 done()
                 guard !(error is CancellationError), let context, context.isStillWanted(opening) else { return }
-                context.showAlert(
+                context.showFailure(
                     error is ForYouMixError
                         ? String(localized: "There aren't any playable songs in this mix yet. Try again later.")
                         : String(localized: "Couldn't open this mix. Try again."))

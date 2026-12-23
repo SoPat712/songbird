@@ -170,7 +170,7 @@ final class CarPlayNowPlayingController: NSObject, CPNowPlayingTemplateObserver 
                 self?.favorites.known[track.id] = favorite
             } catch {
                 if !(error is CancellationError) {
-                    self?.context?.showAlert(String(localized: "Couldn't save favorite"))
+                    self?.context?.showFailure(String(localized: "Couldn't save favorite"))
                 }
             }
             self?.favorites.pending[track.id] = nil

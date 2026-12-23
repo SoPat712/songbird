@@ -112,7 +112,7 @@ extension CarPlayContext {
                 if let tracks { return showDownloadedAlbum(tracks, then: done) }
                 done()
                 guard library != nil else { return showStillLooking() }
-                return showAlert(String(localized: "Couldn't open this album. Try again."))
+                return showFailure(String(localized: "Couldn't open this album. Try again."))
             }
             let songs = CarPlayTracks(detail.tracks.map(\.track))
             let albumContext = QueueContext(kind: .album, id: detail.id, title: detail.summary.title)
@@ -178,7 +178,7 @@ extension CarPlayContext {
                 }
                 done()
                 guard library != nil else { return showStillLooking() }
-                return showAlert(String(localized: "Couldn't open this playlist. Try again."))
+                return showFailure(String(localized: "Couldn't open this playlist. Try again."))
             }
             let id = summary.id
             let title = detail.summary.name
@@ -237,7 +237,7 @@ extension CarPlayContext {
                 if showArtistOnPhone(id: id, name: name, source: source, then: done) { return }
                 done()
                 guard library != nil else { return showStillLooking() }
-                return showAlert(String(localized: "Couldn't open this artist. Try again."))
+                return showFailure(String(localized: "Couldn't open this artist. Try again."))
             }
             let page = CarPlayPagedList(
                 title: MediaTitleFormatting.artist(detail.summary.name), context: self, items: detail.albums,

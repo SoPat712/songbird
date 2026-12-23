@@ -55,7 +55,7 @@ final class CarPlayContext: NSObject, CPInterfaceControllerDelegate {
         let earlier = player.playbackFailure?.id
         failureObservation = CarPlayObservation({ [weak player] in player?.playbackFailure }) { [weak self] failure in
             guard let failure, !failure.skipped, failure.id != earlier else { return }
-            self?.showAlert(failure.message)
+            self?.showFailure(failure.message)
         }
     }
 
@@ -182,6 +182,21 @@ final class CarPlayContext: NSObject, CPInterfaceControllerDelegate {
         interface.presentTemplate(alert, animated: true) { _, _ in }
     }
 
+    /// What is wrong with the account itself, when something is. The connection was blamed for a sign-in the server had
+    /// ended, and no reception brings that back.
+    var accountProblem: String? {
+        switch accounts.currentIssue {
+        case .signInExpired?: String(localized: "Your server signed you out")
+        case .serverTooOld?: String(localized: "Your music server needs an update")
+        case nil: nil
+        }
+    }
+
+    /// Says that something couldn't be opened or played, or what is wrong with the account when that is why.
+    func showFailure(_ title: String) {
+        showAlert(accountProblem ?? title)
+    }
+
     /// Before the first server check ends there is no server to ask, and a tap did nothing.
     func showStillLooking() {
         showAlert(String(localized: "Still looking for your music server. Try again in a moment."))
@@ -260,7 +275,7 @@ final class CarPlayContext: NSObject, CPInterfaceControllerDelegate {
         let library = connection.musicLibrary
         let failure: @MainActor () -> Void = { [weak self] in
             guard let self, self.source == source, self.player.playbackRequestToken == requestToken else { return }
-            self.showAlert(String(localized: "Couldn't load all songs"))
+            self.showFailure(String(localized: "Couldn't load all songs"))
         }
         if base == 0 {
             runtime.playbackCoordinator.continueLoading(
@@ -298,7 +313,7 @@ final class CarPlayContext: NSObject, CPInterfaceControllerDelegate {
             requestToken: requestToken
         ) { [weak self] in
             guard let self, self.source == source, self.player.playbackRequestToken == requestToken else { return }
-            self.showAlert(String(localized: "Couldn't load all songs"))
+            self.showFailure(String(localized: "Couldn't load all songs"))
         }
         showNowPlaying()
     }
@@ -498,6 +513,9 @@ final class CarPlayList {
     }
 
     func showEmpty(_ state: CarPlayEmptyState) {
+        if state == .failed, let problem = context?.accountProblem {
+            return showMessage(problem, subtitle: String(localized: "Music on this iPhone still plays."))
+        }
         let message = CarPlayMessage(state)
         showMessage(message.title, subtitle: message.subtitle, isLoading: state == .loading)
     }

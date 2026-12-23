@@ -110,7 +110,7 @@ final class CarPlaySearchTab: CarPlayTabContent {
             // Something else picked while this one was looked up is what plays.
             guard context.isLatest(opening), context.player.playbackRequestToken == request else { return }
             guard let song else {
-                return context.showAlert(String(localized: "Couldn't play this song. Try again."))
+                return context.showFailure(String(localized: "Couldn't play this song. Try again."))
             }
             context.playNow(song.track, context: QueueContext(kind: .search, title: recent.title), source: source)
         }
@@ -142,7 +142,7 @@ final class CarPlaySearchTab: CarPlayTabContent {
             guard context.isStillWanted(opening) else { return done() }
             guard let results else {
                 done()
-                return context.showAlert(String(localized: "Couldn't search. Check your connection and try again."))
+                return context.showFailure(String(localized: "Couldn't search. Check your connection and try again."))
             }
             guard context.isCurrentAccount(source) else { return done() }
             let page = CarPlayList(title: query, context: context)

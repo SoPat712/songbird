@@ -149,7 +149,7 @@ final class CarPlayLibraryTab: CarPlayTabContent {
             guard context.isStillWanted(opening), context.isCurrentAccount(source) else { return done() }
             guard let playlists else {
                 done()
-                return context.showAlert(String(localized: "Couldn't load playlists. Try again."))
+                return context.showFailure(String(localized: "Couldn't load playlists. Try again."))
             }
             let pins = context.accounts.musicFeatures.showsPlaylistPins ? (context.runtime.pins?.playlists ?? []) : []
             let pinned = Array(pins.map(context.playlistRow).prefix(max(0, context.maximumItemCount / 2)))
