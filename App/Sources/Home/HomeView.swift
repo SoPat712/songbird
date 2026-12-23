@@ -80,9 +80,13 @@ struct HomeView: View {
                 },
                 playStoredMix: { mix in
                     guard source == currentSource, model.source == source else { return }
+                    // Taken before the mix loads, so something else started meanwhile stays.
+                    let requestToken = player.beginPlaybackRequest()
                     Task {
                         do {
-                            if let result = try await model.openMix(mix, forPlaying: true), source == currentSource {
+                            if let result = try await model.openMix(mix, forPlaying: true), source == currentSource,
+                                player.playbackRequestToken == requestToken
+                            {
                                 let tracks = onPhone?.playable(result.tracks) ?? result.tracks
                                 guard !tracks.isEmpty else {
                                     // A play button that did nothing read as a missed tap.
@@ -90,10 +94,13 @@ struct HomeView: View {
                                     return
                                 }
                                 player.play(
-                                    tracks, context: QueueContext(kind: .mix, id: result.id, title: result.title))
+                                    tracks, context: QueueContext(kind: .mix, id: result.id, title: result.title),
+                                    requestToken: requestToken)
                             }
                         } catch {
-                            guard source == currentSource, !(error is CancellationError) else { return }
+                            guard source == currentSource, player.playbackRequestToken == requestToken,
+                                !(error is CancellationError)
+                            else { return }
                             actionError = .mix
                         }
                     }

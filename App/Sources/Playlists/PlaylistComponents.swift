@@ -219,11 +219,16 @@ private struct PlaylistContextMenu: ViewModifier {
         guard let connection = accounts.currentMusicConnection else { return }
         let accountID = accounts.currentAccountId
         isLoading = true
+        // Taken before the songs load, so something else started meanwhile stays: a slow playlist replaced it.
+        let startsPlaying = [.play, .shuffle].contains(action)
+        let requestToken = startsPlaying ? player.beginPlaybackRequest() : nil
         Task { @MainActor in
             defer { isLoading = false }
             do {
                 let detail = try await connection.musicLibrary.playlist(id: playlist.id)
-                guard accountID == accounts.currentAccountId else { return }
+                guard accountID == accounts.currentAccountId,
+                    requestToken == nil || player.playbackRequestToken == requestToken
+                else { return }
                 let tracks = detail.entries.map(\.song.track)
                 guard !tracks.isEmpty else {
                     showsEmpty = true
@@ -233,7 +238,7 @@ private struct PlaylistContextMenu: ViewModifier {
                 case .play, .shuffle:
                     player.play(
                         tracks, context: QueueContext(kind: .playlist, id: playlist.id, title: playlist.name),
-                        shuffle: action == .shuffle)
+                        shuffle: action == .shuffle, requestToken: requestToken)
                 case .queue:
                     player.playLast(tracks)
                     QueueConfirmation.show(next: false)
@@ -242,7 +247,9 @@ private struct PlaylistContextMenu: ViewModifier {
                     QueueConfirmation.show(next: true)
                 }
             } catch {
-                guard accountID == accounts.currentAccountId else { return }
+                guard accountID == accounts.currentAccountId,
+                    requestToken == nil || player.playbackRequestToken == requestToken
+                else { return }
                 showsError = true
             }
         }

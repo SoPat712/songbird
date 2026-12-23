@@ -422,11 +422,13 @@ private struct SearchAccountView: View {
         defer {
             if lyricAction?.id == action.id { lyricAction = nil }
         }
+        let requestToken = player.beginPlaybackRequest()
         do {
             guard let connection else { throw URLError(.notConnectedToInternet) }
             let song = try await connection.musicLibrary.songDetail(id: action.hit.itemId).song
             try Task.checkCancellation()
-            guard source == currentSource, lyricAction?.id == action.id else { return }
+            guard source == currentSource, lyricAction?.id == action.id, player.playbackRequestToken == requestToken
+            else { return }
             player.playNow(song.track, context: QueueContext(kind: .search, title: action.query))
             if action.fromLine, let startMs = action.hit.startMs, let entryID = player.queue.current?.id {
                 lyricSeek.start(
@@ -435,7 +437,9 @@ private struct SearchAccountView: View {
                 )
             }
         } catch {
-            guard !Task.isCancelled, source == currentSource, lyricAction?.id == action.id else { return }
+            guard !Task.isCancelled, source == currentSource, lyricAction?.id == action.id,
+                player.playbackRequestToken == requestToken
+            else { return }
             failedLyricAction = action
             showsActionError = true
         }
@@ -445,6 +449,8 @@ private struct SearchAccountView: View {
         defer {
             if !Task.isCancelled && pendingAction == action && actionRetryID == requestID { pendingAction = nil }
         }
+        // Taken before the songs load, so something else started meanwhile stays: a slow result replaced it.
+        let requestToken = player.beginPlaybackRequest()
         do {
             try Task.checkCancellation()
             let tracks: [PlayableTrack]
@@ -456,17 +462,17 @@ private struct SearchAccountView: View {
             }
             try Task.checkCancellation()
             guard source.accountID == accounts.currentAccountId,
-                pendingAction == action, actionRetryID == requestID
+                pendingAction == action, actionRetryID == requestID, player.playbackRequestToken == requestToken
             else { return }
             guard let first = tracks.first else { throw URLError(.resourceUnavailable) }
             if action.kind == .song {
                 player.playNow(first, context: context)
             } else {
-                player.play(tracks, startingAt: 0, context: context)
+                player.play(tracks, startingAt: 0, context: context, requestToken: requestToken)
             }
         } catch {
             guard !Task.isCancelled, source.accountID == accounts.currentAccountId,
-                pendingAction == action, actionRetryID == requestID
+                pendingAction == action, actionRetryID == requestID, player.playbackRequestToken == requestToken
             else { return }
             failedAction = action
             showsActionError = true
