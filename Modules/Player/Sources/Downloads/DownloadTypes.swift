@@ -168,6 +168,12 @@ public struct DownloadCollection: Identifiable, Equatable, Sendable {
     /// Completed-file bytes; shared songs are counted once within this collection.
     public let bytes: Int64
 
+    /// Whether a playlist of `songCount` songs is the one this download holds. The ids alone can't say: a song that is
+    /// in the playlist twice is downloaded once, so the count the playlist had is compared as well.
+    public func holdsPlaylist(songCount: Int) -> Bool {
+        itemIds.count >= songCount || subtitle == DownloadEngine.playlistSubtitle(songCount: songCount)
+    }
+
     private let accountId: UUID
     private let trackStore: DownloadTrackStore
     private let metadataRevision: UInt64

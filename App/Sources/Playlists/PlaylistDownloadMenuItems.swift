@@ -18,7 +18,7 @@ struct PlaylistDownloadMenuItems: View {
 
     private var isKept: Bool {
         guard let collection else { return false }
-        guard let detail else { return collection.itemIds.count >= playlist.songCount }
+        guard let detail else { return collection.holdsPlaylist(songCount: playlist.songCount) }
         let ids = Set(collection.tracks.map(\.id))
         return !detail.entries.isEmpty && detail.entries.allSatisfy { ids.contains($0.song.id) }
     }
