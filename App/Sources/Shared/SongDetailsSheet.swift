@@ -640,6 +640,9 @@ struct SongDetailsContent: View {
             Text(value)
                 .font(.system(size: statisticSize, weight: .heavy))
                 .monospacedDigit()
+                // "May 2025" is a little wider than a third of the page: wrapped, its tile stood taller than the others.
+                .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
+                .minimumScaleFactor(0.7)
             Text(label)
                 .font(.caption)
                 .foregroundStyle(Color.primary.dimmed(0.65))
