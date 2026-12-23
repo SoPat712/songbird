@@ -153,6 +153,24 @@ struct ProgressiveReconnectTests {
         #expect(zip(positions, positions.dropFirst()).allSatisfy { $0 < $1 })
     }
 
+    /// Three reconnects used to be all a conversion ever got, however far apart its drops were.
+    @Test func dropsFarApartEachGetTheFullSetOfReconnects() async throws {
+        let audio = try ProgressiveDecoderTests.fixture()
+        let path = "/Audio/ext-\(UUID().uuidString)/stream.mp3"
+        let drop = ReconnectResponse.Step(data: audio + audio, end: .reset)
+        let url = ReconnectResponse.register(
+            Array(repeating: drop, count: 5) + [.init(data: audio, end: .eof)], path: path)
+        let decoder = try open(url, delays: [0, 0, 0])
+        let reading = Task.detached {
+            var frames = 0
+            while let buffer = try decoder.read() { frames += Int(buffer.frameLength) }
+            return frames
+        }
+        let frames = try await reading.value
+        #expect(ReconnectResponse.requests(path).count == 6)
+        #expect(frames > 10 * ProgressiveDecoderTests.frameCount)
+    }
+
     @Test func bufferedAudioCanBeReadDuringReconnectBackoff() async throws {
         let audio = try ProgressiveDecoderTests.fixture()
         let path = "/Audio/ext-\(UUID().uuidString)/stream.mp3"

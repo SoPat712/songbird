@@ -185,6 +185,11 @@ final class ProgressiveStream: NSObject, @unchecked Sendable, StreamNetworkChang
     private var feed: CacheFeed?
     private var watchdog: DispatchSourceTimer?
     private var reconnectPolicy: StreamReconnectPolicy
+    // Bytes of new audio since the last reconnect, toward refunding the reconnects.
+    private var bytesSinceReconnect: Int64 = 0
+    /// Half a minute at the smallest quality. An original file's limit (`StreamReconnectPolicy.refundBytes`) would be
+    /// more than two minutes of it.
+    private static let refundBytes: Int64 = 262_144
     private var reconnectPending = false
     private var reconnectID: UInt64 = 0
     private var reconnectDueAt: TimeInterval = 0
@@ -1052,6 +1057,7 @@ final class ProgressiveStream: NSObject, @unchecked Sendable, StreamNetworkChang
         reconnectID &+= 1
         let id = reconnectID
         reconnectDueAt = clock.now() + backoff
+        bytesSinceReconnect = 0
         log(event: "failure", reason: reason, position: time)
         let work = DispatchWorkItem { [weak self] in
             self?.reconnect(at: time, frame: frame, id: id, reason: reason, kind: kind)
@@ -1891,6 +1897,12 @@ extension ProgressiveStream: URLSessionDataDelegate {
         guard status == noErr else {
             fail(.parse(status))
             return nil
+        }
+        if reconnectPolicy.attempts > 0, pieces.last?.hasAudio == true {
+            // A reconnect that brings the song further proves the connection works again, so a later drop gets the full
+            // set of reconnects. A long conversion on a line that dropped now and then failed at the fourth drop.
+            bytesSinceReconnect += Int64(data.count)
+            if bytesSinceReconnect >= Self.refundBytes { reconnectPolicy.refund() }
         }
         // A megabyte without a packet is no header to keep; the song still plays, it just isn't cached.
         if (headerBytes?.count ?? 0) > 1 << 20 { headerBytes = nil }
