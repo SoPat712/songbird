@@ -84,7 +84,8 @@ struct NowPlayingView: View {
     @State private var controlHold = NowPlayingControlHold()
     @State private var idleTask: Task<Void, Never>?
     @State private var switchControlIsRunning = UIAccessibility.isSwitchControlRunning
-    @State private var isVisible = false
+    /// True from the start: set as the page appeared, it drew the whole player again before its first frame.
+    @State private var isVisible = true
     @State private var lyricsAreBrowsing = false
     @State private var failureAnnouncements = PlaybackFailureAnnouncements()
     @State private var showsSleepTimer = false
@@ -276,6 +277,7 @@ struct NowPlayingView: View {
         let _ = NowPlayingDebugChanges.isOn ? DebugHitchProbe.note("player body") : ()
         let _ = NowPlayingDebugChanges.isOn ? Self._printChanges() : ()
         #endif
+        let _ = queuePresentation.begin(with: player, reduceMotion: reduceMotion)
         let connection = accounts.currentMusicConnection
         let request = NowPlayingRequest(
             trackID: player.currentTrack?.id,

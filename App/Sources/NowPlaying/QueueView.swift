@@ -139,11 +139,26 @@ final class QueuePresentation {
     @ObservationIgnored var arrivesBySwipe = false
     private(set) var headerArrivedBySwipe = false
 
+    @ObservationIgnored private var hasBegun = false
+
+    /// Takes over the queue as the page is first drawn, once. Left to the first `update`, which comes as the page
+    /// appears, it drew the whole player a second time before its first frame.
+    func begin(with player: PlayerController, reduceMotion: Bool) {
+        guard !hasBegun else { return }
+        hasBegun = true
+        reducesMotion = reduceMotion
+        animatesList = false
+        queue = player.queue
+        isLoadingAutoplay = player.isLoadingAutoplay
+    }
+
     /// A drop, a removal and Clear change only the queue and leave `isLoadingAutoplay` out.
     func update(_ next: PlayQueue, isLoadingAutoplay: Bool? = nil, isPresented: Bool, reduceMotion: Bool) {
         let loading = isLoadingAutoplay ?? self.isLoadingAutoplay
         let swiped = arrivesBySwipe
         arrivesBySwipe = false
+        // As `begin` left it: setting it all again would draw the page again for nothing.
+        if queue == next, reducesMotion == reduceMotion, self.isLoadingAutoplay == loading, !animatesList { return }
         guard let previous = queue, isPresented else {
             var transaction = Transaction()
             transaction.disablesAnimations = true
