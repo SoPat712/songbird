@@ -487,8 +487,11 @@ final class PlaylistModel {
             let rows = ordered.enumerated().map { PlaylistDisplayRow(entry: $0.element, index: $0.offset) }
             let metadata = PlaylistFormatting.metadata(detail.summary)
             let subtitle =
-                date.map {
-                    String(localized: "\(metadata) · Updated \($0.formatted(.dateTime.month(.abbreviated).day()))")
+                date.map { date in
+                    let day = Date.FormatStyle.dateTime.month(.abbreviated).day()
+                    let isThisYear = Calendar.current.isDate(date, equalTo: .now, toGranularity: .year)
+                    return String(
+                        localized: "\(metadata) · Updated \(date.formatted(isThisYear ? day : day.year()))")
                 } ?? metadata
             var covers: [URL] = []
             var seen: Set<URL> = []

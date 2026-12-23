@@ -757,8 +757,11 @@ struct SongDetailsContent: View {
             }
     }
 
+    /// "Dec 21" this year, "Mar 2024" before it: without the year a song added long ago looked new.
     private func shortDate(_ date: Date) -> String {
-        date.formatted(.dateTime.month(.abbreviated).day().locale(locale))
+        let month = Date.FormatStyle.dateTime.month(.abbreviated).locale(locale)
+        let isThisYear = Calendar.current.isDate(date, equalTo: .now, toGranularity: .year)
+        return date.formatted(isThisYear ? month.day() : month.year())
     }
 
     private func fullDate(_ date: Date) -> String {
