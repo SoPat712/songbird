@@ -2892,7 +2892,8 @@ public final class PlayerController {
             interruptionInProgress = false
             #if os(iOS)
             if let streamResolver {
-                stopReporting(at: seconds)
+                // The song goes on in the new engine, and so does its play (`loadCurrent`).
+                position = seconds
                 audio.onAdvance = nil
                 audio.onFinished = nil
                 audio.onError = nil
