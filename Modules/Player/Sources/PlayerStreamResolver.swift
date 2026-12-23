@@ -324,6 +324,11 @@ final class PlayerStreamResolver: StreamResolving, AlbumGainResolving, LocalCopy
         }
     }
 
+    /// Gives the songs kept from earlier plays back to a full iPhone.
+    func makeRoom() async {
+        await songCache?.removeAll()
+    }
+
     /// Whether the song plays from the song cache or a download, which a stream could replace.
     func playsLocalCopy(of track: PlayableTrack) -> Bool {
         guard sourceResolver == nil,

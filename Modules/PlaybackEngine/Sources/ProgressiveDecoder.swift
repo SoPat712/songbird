@@ -28,6 +28,8 @@ public final class ProgressiveDecoder: PCMSource, LoadingReporting {
         case timedOut
         /// The decoder was closed.
         case cancelled
+        /// The iPhone has no room for the audio that arrives.
+        case storageFull
         /// Core Audio could not open the stream parser.
         case open(OSStatus)
         /// Core Audio could not read a supported audio format.

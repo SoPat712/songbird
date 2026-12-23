@@ -256,6 +256,7 @@ public final class PlayerController {
     @ObservationIgnored private var decodeRetryEntryId: UUID?
     /// The entry that already loaded again after its first seconds fetched ahead didn't match the rest.
     @ObservationIgnored private var headRetryEntryId: UUID?
+    @ObservationIgnored private var storageRetryEntryId: UUID?
     /// The song that was asked again at a smaller quality after its stream timed out or stalled, so it is stepped
     /// down once and then judged like any other.
     @ObservationIgnored private var weakLineEntryId: UUID?
@@ -1387,6 +1388,35 @@ public final class PlayerController {
         if PlaybackFailureCause.isHeadMismatch(error), headRetryEntryId != entry.id {
             headRetryEntryId = entry.id
             loadCurrent(at: playbackPosition)
+            return
+        }
+        // A full iPhone fails every song alike, and it isn't the connection. The songs kept from earlier plays make
+        // room once; when that isn't enough, the message says what is.
+        if PlaybackFailureCause.isStorageFull(underlying) {
+            let seconds = playbackPosition
+            let makesRoom = storageRetryEntryId != entry.id && isPlaying
+            storageRetryEntryId = entry.id
+            endConnectionWait()
+            if makesRoom { suspendReporting(at: seconds) } else { stopReporting(at: seconds) }
+            stopEngine()
+            queueHasEnded = false
+            position = seconds
+            isPlaying = makesRoom
+            status = makesRoom ? .buffering : .paused
+            if makesRoom {
+                decodeRetryTask = Task { [weak self] in
+                    await self?.streamResolver?.makeRoom()
+                    guard !Task.isCancelled, let self, self.isPlaying, self.queue.current?.id == entry.id else {
+                        return
+                    }
+                    self.decodeRetryTask = nil
+                    self.loadCurrent(at: seconds)
+                }
+            } else {
+                publishPlaybackFailure("This iPhone is out of storage. Free up some space, then press play.")
+            }
+            queueDidChange()
+            updateSystemControls()
             return
         }
         // The server turned the account down: each song after this one would fail alike, three skipped, and the

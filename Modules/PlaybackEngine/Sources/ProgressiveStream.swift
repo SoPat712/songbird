@@ -1031,6 +1031,7 @@ final class ProgressiveStream: NSObject, @unchecked Sendable, StreamNetworkChang
         case .timedOut: "stall"
         case .network, .httpStatus, .unplayable: "reset"
         case .noAudio: "EOF"
+        case .storageFull: "storage"
         default: "decode"
         }
     }
@@ -1470,7 +1471,12 @@ final class ProgressiveStream: NSObject, @unchecked Sendable, StreamNetworkChang
             // The socket keeps draining into the store whatever the PCM buffer holds.
             try store.append(buffer, encodedStart: pieces[piece].encodedFrames)
         } catch {
-            decodeFailed((error as? Failure) ?? .decode("Could not keep the downloaded audio"))
+            // Asking for the rest again can't help a full iPhone.
+            if StreamCache.isStorageFull(error) {
+                fail(.storageFull)
+            } else {
+                decodeFailed((error as? Failure) ?? .decode("Could not keep the downloaded audio"))
+            }
             return
         }
         pieces[piece].encodedFrames = encodedFrames.partialValue

@@ -18,6 +18,12 @@ enum PlaybackFailureCause: Equatable {
         ((error as? PlayerStreamFailure)?.underlying ?? error) as? StreamCache.Failure == .headMismatch
     }
 
+    /// Whether the iPhone had no room for the song's audio as it arrived.
+    static func isStorageFull(_ error: any Error) -> Bool {
+        let error = (error as? PlayerStreamFailure)?.underlying ?? error
+        return error as? StreamCache.Failure == .storageFull || error as? ProgressiveDecoder.Failure == .storageFull
+    }
+
     /// Whether a stream failed the way a slow line makes it fail: no bytes in time, or a stall, with no answer from
     /// the server that says otherwise. Such a song is worth asking for again at a smaller quality.
     static func isSlowLine(_ error: any Error) -> Bool {
@@ -28,6 +34,7 @@ enum PlaybackFailureCause: Equatable {
             // what it can't open (an extension's service failing showed "weak connection" and dropped the quality).
             if case .network(let reason) = failure {
                 return reason != "decode" && reason != "refused" && reason != "server" && failure != .headMismatch
+                    && failure != .storageFull
             }
             return false
         case let failure as ProgressiveDecoder.Failure:
@@ -99,7 +106,7 @@ enum PlaybackFailureCause: Equatable {
             self = .connection
         case let failure as StreamCache.Failure:
             switch failure {
-            case .network(let reason): self = reason == "decode" ? .song : .connection
+            case .network(let reason): self = reason == "decode" || failure == .storageFull ? .song : .connection
             case .httpStatus(let status): self = Self.isTemporary(status) ? .connection : .song
             case .noLength, .cancelled, .unplayable: self = .song
             }

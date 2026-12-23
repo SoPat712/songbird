@@ -148,6 +148,32 @@ struct PlayerPlaybackFailureTests {
         #expect(session.method != nil)
     }
 
+    /// A full iPhone fails every song alike: three were skipped, and the message blamed the connection.
+    @Test func aFullIPhoneTriesOnceMoreAndThenSaysSoWithoutSkipping() async throws {
+        let songs = [track("first"), track("second")]
+        let openings = Mutex(0)
+        let sources = PCMSourceFactory { source, _ in
+            guard source.url.absoluteString.contains("first") else { return PlayerTestPCMSource(seconds: 20) }
+            openings.withLock { $0 += 1 }
+            throw StreamCache.Failure.storageFull
+        }
+        let fixture = try PlayerRegressionFixture(tracks: songs, sources: sources)
+        defer { fixture.cleanUp() }
+        fixture.controller.play(songs)
+        try? await fixture.audio.prepareForRendering()
+        try await playerEventually { fixture.audio.currentTrack?.id == "first" }
+        try? await fixture.audio.prepareForRendering()
+        try await playerEventually { fixture.controller.playbackFailure != nil }
+
+        #expect(openings.withLock { $0 } == 2)
+        #expect(fixture.controller.currentTrack?.id == "first")
+        #expect(fixture.controller.status == .paused)
+        #expect(!fixture.controller.isPlaying)
+        #expect(
+            fixture.controller.playbackFailure?.message
+                == "This iPhone is out of storage. Free up some space, then press play.")
+    }
+
     @Test func playingASongResetsTheFailureCountBeforeAFailedPreloadBecomesCurrent() async throws {
         let songs = [
             track("broken-1"), track("broken-2"), track("healthy", seconds: 1),

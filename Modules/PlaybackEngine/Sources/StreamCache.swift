@@ -288,9 +288,23 @@ public final class StreamCache: NSObject, @unchecked Sendable, StreamNetworkChan
 
         /// The rest of the file didn't match the head it started from; the song plays again without it.
         public static let headMismatch = Failure.network(StreamCache.headMismatch)
+
+        /// The iPhone has no room for the audio that arrives.
+        public static let storageFull = Failure.network(StreamCache.storageFull)
     }
 
     static let headMismatch = "head"
+    static let storageFull = "storage"
+
+    /// What to say of audio that couldn't be written down.
+    static func writeFailureReason(_ error: any Error) -> String { isStorageFull(error) ? storageFull : "decode" }
+
+    static func isStorageFull(_ error: any Error) -> Bool {
+        let error = error as NSError
+        if error.domain == NSCocoaErrorDomain, error.code == NSFileWriteOutOfSpaceError { return true }
+        if error.domain == NSPOSIXErrorDomain, error.code == Int(ENOSPC) || error.code == Int(EDQUOT) { return true }
+        return (error.userInfo[NSUnderlyingErrorKey] as? any Error).map(isStorageFull) ?? false
+    }
 
     // The decoding thread owns this binding, so a reader reopened there takes over the download.
     private static let sharedKey = "PlaybackEngine.sharedStreamCache"
@@ -1223,7 +1237,8 @@ extension StreamCache: StreamSessionClient {
             try handle.seek(toOffset: UInt64(writeOffset))
             try handle.write(contentsOf: remaining)
         } catch {
-            failDownload(.network("decode"), reason: "decode")
+            let reason = Self.writeFailureReason(error)
+            failDownload(.network(reason), reason: reason)
             return
         }
         available.insert(writeOffset..<(writeOffset + Int64(remaining.count)))
