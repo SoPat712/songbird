@@ -202,10 +202,27 @@ struct KaraokeMixerCard: View {
     let foreground: Color
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var isBuilt = false
 
     var body: some View {
-        let isShown = controls.showsSliders
-        KaraokeSliderStack(controls: controls, foreground: foreground, bottomPadding: 12)
+        ZStack {
+            // Made when it is first asked for: its glass and its faders would otherwise be part of every opening of the
+            // player, out of sight. The note about karaoke that couldn't start sits on the card's upper edge, so it
+            // needs the card as well.
+            if isBuilt || controls.showsSliders || controls.showsFailure {
+                card
+                    .transition(.identity)
+                    // It is there out of sight first, and comes in from that.
+                    .onAppear { isBuilt = true }
+            } else {
+                Color.clear.frame(height: 1)
+            }
+        }
+    }
+
+    private var card: some View {
+        let isShown = isBuilt && controls.showsSliders
+        return KaraokeSliderStack(controls: controls, foreground: foreground, bottomPadding: 12)
             .padding(.top, 14)
             .padding(.horizontal, 8)
             .foregroundStyle(foreground)
