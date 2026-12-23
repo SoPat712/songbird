@@ -1160,8 +1160,32 @@ private struct DebugStageScreen: View {
 
     private var smallButtons: [NowPlayingSmallButton] { [.playOn, .translate, .sleepTimer] }
 
+    private struct ButtonsKey: Equatable {
+        let song: PlayableTrack
+        let isFavorite: Bool
+        let palette: ArtworkPalette
+    }
+
+    private struct LyricsKey: Equatable {
+        let words: NowPlayingLyricsContent
+        let style: LyricsPaneStyle
+        let areShown: Bool
+    }
+
+    private struct QueueKey: Equatable {
+        let queue: PlayQueue
+        let palette: ArtworkPalette
+    }
+
     private func stage(_ geometry: NowPlayingStageGeometry) -> some View {
         let placement = geometry.placement(size)
+        let words = NowPlayingLyricsContent(
+            lyrics: lyrics, position: 96, isLoading: false, color: palette.primaryText,
+            onSeek: { _ in }, onEmptySpaceTap: {}, controlsOverlayHeight: geometry.hiddenLyricsHeight(size))
+        let style = LyricsPaneStyle(
+            textScale: NowPlayingStageGeometry.lyricsTextScale,
+            fadeHeight: NowPlayingStageGeometry.paneFade(placement.pane.height) / placement.lyricsScale,
+            centerShift: geometry.lyricsCenterShift(size), mayBeSmall: geometry.isSideways)
         return NowPlayingStageHost(
             state: NowPlayingStageState(
                 geometry: geometry, size: size, showsQueue: showsQueue, isTurned: showsNotes,
@@ -1179,37 +1203,37 @@ private struct DebugStageScreen: View {
                 isLoading: false, palette: palette, showsNotes: showsNotes, isSmall: size == .full, look: look,
                 onTap: { if size == .full { size = .half } else if showsNotes { showsNotes = false } },
                 onTurn: { showsNotes.toggle() }
-            ).equatable(),
+            ),
             name: NowPlayingStageName(
                 track: song.track, entryID: nil, presentation: presentation, detail: NowPlayingPreviewData.detail,
                 color: palette.primaryText,
                 artistMenu: NowPlayingArtistMenu(artist: song.track.artist, limitsLines: true),
                 onHeightChange: { nameHeight = $0 }
-            ).equatable(),
-            buttons: NowPlayingStageButtons(
-                title: song.track.title, isFavorite: isFavorite, favoriteLabel: "Favorite", favoriteIsUpdating: false,
-                keep: nil, palette: palette, onFavorite: { isFavorite.toggle() }, menuItems: { EmptyView() }),
-            lyrics: NowPlayingLyricsContent(
-                lyrics: lyrics, position: 96, isLoading: false, color: palette.primaryText,
-                onSeek: { _ in }, onEmptySpaceTap: {}, controlsOverlayHeight: geometry.hiddenLyricsHeight(size)
-            )
-            .environment(\.lyricsAreOnStage, !showsQueue)
-            .environment(
-                \.lyricsPaneStyle,
-                LyricsPaneStyle(
-                    textScale: NowPlayingStageGeometry.lyricsTextScale,
-                    fadeHeight: NowPlayingStageGeometry.paneFade(placement.pane.height) / placement.lyricsScale,
-                    centerShift: geometry.lyricsCenterShift(size), mayBeSmall: geometry.isSideways)
-            )
-            .environment(\.lyricsPaneButtons, paneButtons)
-            .environment(\.lyricsUsesFakeTranslations, options.contains("translate")),
-            queue: QueueContent(
-                queue: queue, color: palette.primaryText, background: palette.background,
-                onJump: { queue.jump(to: $0) }, onRemove: { queue.remove([$0]) },
-                onMove: { queue.move($0, to: $1, at: $2) }, onClear: { queue.clearPlayingNext() },
-                onShuffle: { queue.setShuffle($0) }, onRepeat: { queue.setRepeat($0) },
-                onAutoplay: { queue.setAutoplay($0) }),
-            followButton: NowPlayingStageFollowButton(slot: paneButtons, color: palette.primaryText),
+            ),
+            buttons: NowPlayingStagePiece(key: ButtonsKey(song: song.track, isFavorite: isFavorite, palette: palette)) {
+                NowPlayingStageButtons(
+                    title: song.track.title, isFavorite: isFavorite, favoriteLabel: "Favorite",
+                    favoriteIsUpdating: false, keep: nil, palette: palette, onFavorite: { isFavorite.toggle() },
+                    menuItems: { EmptyView() })
+            },
+            lyrics: NowPlayingStagePiece(key: LyricsKey(words: words, style: style, areShown: !showsQueue)) {
+                words
+                    .environment(\.lyricsAreOnStage, !showsQueue)
+                    .environment(\.lyricsPaneStyle, style)
+                    .environment(\.lyricsPaneButtons, paneButtons)
+                    .environment(\.lyricsUsesFakeTranslations, options.contains("translate"))
+            },
+            queue: NowPlayingStagePiece(key: QueueKey(queue: queue, palette: palette)) {
+                QueueContent(
+                    queue: queue, color: palette.primaryText, background: palette.background,
+                    onJump: { queue.jump(to: $0) }, onRemove: { queue.remove([$0]) },
+                    onMove: { queue.move($0, to: $1, at: $2) }, onClear: { queue.clearPlayingNext() },
+                    onShuffle: { queue.setShuffle($0) }, onRepeat: { queue.setRepeat($0) },
+                    onAutoplay: { queue.setAutoplay($0) })
+            },
+            followButton: NowPlayingStagePiece(key: palette) {
+                NowPlayingStageFollowButton(slot: paneButtons, color: palette.primaryText)
+            },
             controls: NowPlayingStageControls(
                 playbackID: nil, position: 96, duration: song.track.duration,
                 quality: NowPlayingPreviewData.detail.quality, isPlaying: isPlaying, canGoNext: true,
@@ -1220,7 +1244,7 @@ private struct DebugStageScreen: View {
                 onTogglePlayPause: { isPlaying.toggle() }, onNext: { queue.advance(userInitiated: true) },
                 onLyrics: { select(queue: false) }, onQueue: { select(queue: true) },
                 onHeightChange: { controlsHeight = $0 }
-            ).equatable(),
+            ),
             smallButtons: NowPlayingStageSmallButtons(
                 shown: geometry.isSideways ? smallButtons.filter { !sideways.hides($0) } : smallButtons,
                 track: song.track, palette: palette, sleepTimer: nil, showsLyrics: !showsQueue,

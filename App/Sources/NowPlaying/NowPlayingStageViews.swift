@@ -176,7 +176,7 @@ struct NowPlayingStageControls: View, Equatable {
 
 /// AirPlay, karaoke, translate and the sleep timer. Each keeps its place whatever the song, so a tap never finds
 /// another one there.
-struct NowPlayingStageSmallButtons: View {
+struct NowPlayingStageSmallButtons: View, Equatable {
     let shown: [NowPlayingSmallButton]
     let track: PlayableTrack?
     let palette: ArtworkPalette
@@ -185,6 +185,12 @@ struct NowPlayingStageSmallButtons: View {
     let showsLyrics: Bool
     let slot: LyricsPaneButtonsSlot
     let onSleepTimer: @MainActor () -> Void
+
+    nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.shown == rhs.shown && lhs.track == rhs.track && lhs.palette == rhs.palette
+            && lhs.sleepTimer == rhs.sleepTimer && lhs.showsLyrics == rhs.showsLyrics
+    }
+
     @Environment(\.lyricsKaraokeControls) private var karaokeControls: KaraokeControlsState?
 
     private var color: Color { palette.primaryText }

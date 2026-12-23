@@ -741,6 +741,17 @@ struct NowPlayingView: View {
     private func stageHost(_ track: PlayableTrack, geometry: NowPlayingStageGeometry) -> some View {
         let headerTrack = queueIsOnScreen ? queueHeaderTrack ?? track : track
         let onFullScreen = stageSize == .half ? fillStage : nil
+        let cover = NowPlayingStageCover(
+            track: track, detail: detail, lyrics: lyrics, isLoading: detailIsLoading, palette: palette,
+            showsNotes: showsNotes, isSmall: stageSize == .full, look: stageLook, onTap: tapStageCover,
+            onTurn: { showsNotes.toggle() }, onFullScreen: onFullScreen
+        )
+        let name = NowPlayingStageName(
+            track: headerTrack, entryID: queuePresentation.queue?.current?.id, presentation: queuePresentation,
+            detail: detail, color: foreground, artistMenu: stageArtistMenu(headerTrack),
+            onFullScreen: onFullScreen, onHeightChange: { stageNameHeight = $0 }
+        )
+        let controls = stageControls
         return NowPlayingStageHost(
             state: NowPlayingStageState(
                 geometry: geometry, size: stageSize, showsQueue: showsQueue, isTurned: showsNotes,
@@ -753,33 +764,27 @@ struct NowPlayingView: View {
                 onHold: { arrange(true) },
                 onControlsFrame: { touch.controlsBounds = $0 }
             ),
-            cover: NowPlayingStageCover(
-                track: track, detail: detail, lyrics: lyrics, isLoading: detailIsLoading, palette: palette,
-                showsNotes: showsNotes, isSmall: stageSize == .full, look: stageLook, onTap: tapStageCover,
-                onTurn: { showsNotes.toggle() }, onFullScreen: onFullScreen
-            )
-            .equatable()
-            // The notes scroll.
-            .simultaneousGesture(stageDismiss, including: showsNotes ? .subviews : .all),
-            name: NowPlayingStageName(
-                track: headerTrack, entryID: queuePresentation.queue?.current?.id, presentation: queuePresentation,
-                detail: detail, color: foreground, artistMenu: stageArtistMenu(headerTrack),
-                onFullScreen: onFullScreen, onHeightChange: { stageNameHeight = $0 }
-            )
-            .equatable()
-            .simultaneousGesture(stageDismiss),
+            cover: NowPlayingStagePiece(key: StagePieceKey(piece: cover, size: stageSize)) {
+                // The notes scroll.
+                cover.equatable().simultaneousGesture(stageDismiss, including: showsNotes ? .subviews : .all)
+            },
+            name: NowPlayingStagePiece(key: StagePieceKey(piece: name, size: stageSize)) {
+                name.equatable().simultaneousGesture(stageDismiss)
+            },
             buttons: stageButtons(headerTrack),
             lyrics: stageLyrics(geometry),
             queue: stageQueue,
-            followButton: NowPlayingStageFollowButton(slot: stagePaneButtons, color: foreground),
-            controls:
-                stageControls
-                .equatable()
-                // A thumb that sinks while it scrubs doesn't close the player.
-                .simultaneousGesture(
-                    headerDismiss(in: .local) { [stageLook, stageSize] in
-                        stageSize == .half && !stageLook.scrubberFrame.contains($0)
-                    }),
+            followButton: NowPlayingStagePiece(key: foreground) {
+                NowPlayingStageFollowButton(slot: stagePaneButtons, color: foreground)
+            },
+            controls: NowPlayingStagePiece(key: StagePieceKey(piece: controls, size: stageSize)) {
+                controls.equatable()
+                    // A thumb that sinks while it scrubs doesn't close the player.
+                    .simultaneousGesture(
+                        headerDismiss(in: .local) { [stageLook, stageSize] in
+                            stageSize == .half && !stageLook.scrubberFrame.contains($0)
+                        })
+            },
             smallButtons: NowPlayingStageSmallButtons(
                 shown: stageSmallButtons(isSideways: geometry.isSideways), track: player.currentTrack, palette: palette,
                 sleepTimer: player.sleepTimer, showsLyrics: showsLyrics, slot: stagePaneButtons,
@@ -841,14 +846,38 @@ struct NowPlayingView: View {
         )
     }
 
-    private func stageButtons(_ track: PlayableTrack) -> some View {
+    private struct StagePieceKey<Piece: Equatable>: Equatable {
+        let piece: Piece
+        let size: NowPlayingStageSize
+    }
+
+    private struct StageButtonsKey: Equatable {
+        let menu: SongMenu
+        let isFavorite: Bool
+        let palette: ArtworkPalette
+        let showsNotes: Bool
+        let showsLyrics: Bool
+        let size: NowPlayingStageSize
+        let liesSideways: Bool
+        let putAway: [NowPlayingSmallButton]
+    }
+
+    private func stageButtons(_ track: PlayableTrack) -> some View & Equatable {
         let menu = songMenu(for: track)
-        return NowPlayingStageButtons(
-            title: track.title, isFavorite: isFavorite, favoriteLabel: menu.favoriteLabel,
-            favoriteIsUpdating: menu.favoriteIsUpdating, keep: menu.keep, palette: palette, onFavorite: toggleFavorite
+        return NowPlayingStagePiece(
+            key: StageButtonsKey(
+                menu: menu, isFavorite: isFavorite, palette: palette, showsNotes: showsNotes, showsLyrics: showsLyrics,
+                size: stageSize, liesSideways: stageLiesSideways,
+                putAway: stageLiesSideways ? stageSmallButtons(isSideways: false).filter(sideways.hides) : [])
         ) {
-            stageMenuItems
-            songMenuItems(menu)
+            NowPlayingStageButtons(
+                title: track.title, isFavorite: isFavorite, favoriteLabel: menu.favoriteLabel,
+                favoriteIsUpdating: menu.favoriteIsUpdating, keep: menu.keep, palette: palette,
+                onFavorite: toggleFavorite
+            ) {
+                stageMenuItems
+                songMenuItems(menu)
+            }
         }
     }
 
@@ -920,33 +949,55 @@ struct NowPlayingView: View {
         }
     }
 
-    @ViewBuilder
-    private func stageLyrics(_ geometry: NowPlayingStageGeometry) -> some View {
-        if supportsLyrics, lyricsPane.isMounted, !NowPlayingDebugSkip.skips("lyrics") {
-            let placement = geometry.placement(stageSize)
-            lyricsContent(
-                overlayHeight: geometry.hiddenLyricsHeight(stageSize),
-                topInset: upNextLyricsInset / placement.lyricsScale
-            )
-            .environment(\.lyricsAreOnStage, showsLyrics)
-            .environment(
-                \.lyricsPaneStyle,
-                LyricsPaneStyle(
-                    textScale: NowPlayingStageGeometry.lyricsTextScale,
-                    fadeHeight: NowPlayingStageGeometry.paneFade(placement.pane.height) / placement.lyricsScale,
-                    centerShift: geometry.lyricsCenterShift(stageSize), mayBeSmall: geometry.isSideways)
-            )
-            .environment(\.lyricsPaneButtons, stagePaneButtons)
+    private struct StageLyricsKey: Equatable {
+        let isMounted: Bool
+        let words: NowPlayingLyricsContent
+        let playbackID: UUID?
+        let style: LyricsPaneStyle
+        let mode: NowPlayingMode
+        let areShown: Bool
+        let liesSideways: Bool
+        let showsTimingPill: Bool
+        let timingBarHeight: CGFloat
+        let canAdjustTiming: Bool
+    }
+
+    private func stageLyrics(_ geometry: NowPlayingStageGeometry) -> some View & Equatable {
+        let isMounted = supportsLyrics && lyricsPane.isMounted && !NowPlayingDebugSkip.skips("lyrics")
+        let placement = geometry.placement(stageSize)
+        let overlayHeight = geometry.hiddenLyricsHeight(stageSize)
+        let topInset = upNextLyricsInset / placement.lyricsScale
+        let style = LyricsPaneStyle(
+            textScale: NowPlayingStageGeometry.lyricsTextScale,
+            fadeHeight: NowPlayingStageGeometry.paneFade(placement.pane.height) / placement.lyricsScale,
+            centerShift: geometry.lyricsCenterShift(stageSize), mayBeSmall: geometry.isSideways)
+        return NowPlayingStagePiece(
+            key: StageLyricsKey(
+                isMounted: isMounted, words: lyricsWords(overlayHeight: overlayHeight, topInset: topInset),
+                playbackID: player.playbackID, style: style, mode: mode, areShown: showsLyrics,
+                liesSideways: isPhoneLandscape, showsTimingPill: showsTimingPill, timingBarHeight: timingBarHeight,
+                canAdjustTiming: canAdjustTiming)
+        ) {
+            if isMounted {
+                lyricsContent(overlayHeight: overlayHeight, topInset: topInset)
+                    .environment(\.lyricsAreOnStage, showsLyrics)
+                    .environment(\.lyricsPaneStyle, style)
+                    .environment(\.lyricsPaneButtons, stagePaneButtons)
+            }
         }
     }
 
-    @ViewBuilder
-    private var stageQueue: some View {
-        if queuePane.isMounted {
-            NowPlayingRetainedQueue(
-                palette: palette, isPresented: queueIsOnScreen, presentation: queuePresentation, showsNextCard: true
-            )
-            .equatable()
+    private struct StageQueueKey: Equatable {
+        let isMounted: Bool
+        let list: NowPlayingRetainedQueue
+    }
+
+    private var stageQueue: some View & Equatable {
+        let isMounted = queuePane.isMounted
+        let list = NowPlayingRetainedQueue(
+            palette: palette, isPresented: queueIsOnScreen, presentation: queuePresentation, showsNextCard: true)
+        return NowPlayingStagePiece(key: StageQueueKey(isMounted: isMounted, list: list)) {
+            if isMounted { list.equatable() }
         }
     }
 
@@ -1092,7 +1143,7 @@ struct NowPlayingView: View {
     }
 
     /// `overlayHeight`: how much of the lyrics' lower part is covered or out of sight.
-    private func lyricsContent(overlayHeight: CGFloat, topInset: CGFloat) -> some View {
+    private func lyricsWords(overlayHeight: CGFloat, topInset: CGFloat) -> NowPlayingLyricsContent {
         NowPlayingLyricsContent(
             lyrics: lyrics, isLoading: lyricsAreLoading, color: foreground,
             // A line tapped under a timing nudge plays where it shows.
@@ -1120,23 +1171,27 @@ struct NowPlayingView: View {
             topInset: topInset,
             actionsKey: (isPhoneLandscape ? 1 : 0) + (scenePhase == .active ? 2 : 0) + (voiceOverIsRunning ? 4 : 0)
         )
-        .equatable()
-        .id(player.playbackID)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .overlay(alignment: .bottom) {
-            if showsTimingPill, showsLyrics || wideLayoutIsActive {
-                NowPlayingLyricsTimingBar(
-                    color: foreground, onCommit: setTimingOffset, onDone: hideTimingPill,
-                    onHeightChange: { timingBarHeight = max(LyricsTimingBar.totalHeight, $0) }
-                )
-                .padding(.horizontal, 24)
-                .padding(.bottom, overlayHeight + 6)
-                .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
+    }
+
+    private func lyricsContent(overlayHeight: CGFloat, topInset: CGFloat) -> some View {
+        lyricsWords(overlayHeight: overlayHeight, topInset: topInset)
+            .equatable()
+            .id(player.playbackID)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .overlay(alignment: .bottom) {
+                if showsTimingPill, showsLyrics || wideLayoutIsActive {
+                    NowPlayingLyricsTimingBar(
+                        color: foreground, onCommit: setTimingOffset, onDone: hideTimingPill,
+                        onHeightChange: { timingBarHeight = max(LyricsTimingBar.totalHeight, $0) }
+                    )
+                    .padding(.horizontal, 24)
+                    .padding(.bottom, overlayHeight + 6)
+                    .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
+                }
             }
-        }
-        .animation(reduceMotion ? NowPlayingTransition.fade : SongbirdMotion.list, value: showsTimingPill)
-        .onChange(of: canAdjustTiming) { if !canAdjustTiming { showsTimingPill = false } }
-        .onChange(of: mode) { if mode != .lyrics, !wideLayoutIsActive { showsTimingPill = false } }
+            .animation(reduceMotion ? NowPlayingTransition.fade : SongbirdMotion.list, value: showsTimingPill)
+            .onChange(of: canAdjustTiming) { if !canAdjustTiming { showsTimingPill = false } }
+            .onChange(of: mode) { if mode != .lyrics, !wideLayoutIsActive { showsTimingPill = false } }
     }
 
     private func showTimingPill() {
@@ -1265,7 +1320,7 @@ struct NowPlayingView: View {
     }
 
     /// What a song's ••• menu and star need, the same in every layout.
-    private struct SongMenu {
+    private struct SongMenu: Equatable {
         let song: LibraryTrack
         let favoriteTitle: String
         let favoriteLabel: String

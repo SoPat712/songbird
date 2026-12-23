@@ -1,4 +1,7 @@
 #if canImport(UIKit)
+import DesignSystem
+import Player
+import ServerKit
 import SwiftUI
 import UIKit
 
@@ -62,11 +65,67 @@ struct NowPlayingStageActions {
     var onControlsFrame: (CGRect) -> Void = { _ in }
 }
 
+/// A piece of the stage and all that it shows. It is handed on only when that has changed: the page's own view is
+/// made again several times while the phone turns, or lyrics and Up next change places, mostly for reasons that don't
+/// concern the pieces.
+struct NowPlayingStagePiece<Key: Equatable, Content: View>: View, Equatable {
+    let key: Key
+    @ViewBuilder let content: @MainActor () -> Content
+
+    nonisolated static func == (lhs: Self, rhs: Self) -> Bool { lhs.key == rhs.key }
+
+    var body: some View { content() }
+}
+
+/// What the pieces read from around them, for telling whether it has changed: `EnvironmentValues` can't be compared.
+/// The way the phone lies isn't among it, since only the lyrics ask for it. They have it in their own key.
+struct NowPlayingStageSurroundings: Equatable {
+    private let dynamicTypeSize: DynamicTypeSize
+    private let colorScheme: ColorScheme
+    private let contrast: ColorSchemeContrast
+    private let legibilityWeight: LegibilityWeight?
+    private let layoutDirection: LayoutDirection
+    private let displayScale: CGFloat
+    private let locale: Locale
+    private let isEnabled: Bool
+    private let scenePhase: ScenePhase
+    private let accessibility: [Bool]
+    private let suppressesAnnouncements: Bool
+    private let lyricsPalette: ArtworkPalette?
+    private let objects: [ObjectIdentifier?]
+
+    init(_ values: EnvironmentValues) {
+        dynamicTypeSize = values.dynamicTypeSize
+        colorScheme = values.colorScheme
+        contrast = values.colorSchemeContrast
+        legibilityWeight = values.legibilityWeight
+        layoutDirection = values.layoutDirection
+        displayScale = values.displayScale
+        locale = values.locale
+        isEnabled = values.isEnabled
+        scenePhase = values.scenePhase
+        accessibility = [
+            values.accessibilityReduceMotion, values.accessibilityReduceTransparency,
+            values.accessibilityVoiceOverEnabled, values.accessibilitySwitchControlEnabled,
+            values.accessibilityDifferentiateWithoutColor, values.accessibilityShowButtonShapes,
+        ]
+        suppressesAnnouncements = values.lyricsAnnouncementsAreSuppressed
+        lyricsPalette = values.lyricsArtworkPalette
+        objects = [
+            values[PlayerController.self].map(ObjectIdentifier.init),
+            values[AccountManager.self].map(ObjectIdentifier.init),
+            values[ItemFactsStore.self].map(ObjectIdentifier.init),
+            values.lyricsKaraokeControls.map(ObjectIdentifier.init),
+        ]
+    }
+}
+
 /// Hosts the player's pieces at fixed sizes and moves only their layers, so nothing is laid out while they travel.
 @MainActor
 struct NowPlayingStageHost<
-    Cover: View, Name: View, Buttons: View, LyricsPane: View, QueuePane: View, FollowButton: View, Controls: View,
-    SmallButtons: View
+    Cover: View & Equatable, Name: View & Equatable, Buttons: View & Equatable, LyricsPane: View & Equatable,
+    QueuePane: View & Equatable, FollowButton: View & Equatable, Controls: View & Equatable,
+    SmallButtons: View & Equatable
 >: UIViewControllerRepresentable {
     let state: NowPlayingStageState
     let look: NowPlayingStageLook
@@ -88,21 +147,24 @@ struct NowPlayingStageHost<
         let environment = context.environment
         controller.actions = actions
         controller.stillness = environment.nowPlayingStillness
-        controller.cover.rootView = hosted(cover, environment)
-        controller.nameBelow.rootView = hosted(name, environment)
-        controller.nameBeside.rootView = hosted(name, environment)
-        controller.buttons.rootView = hosted(buttons, environment)
-        controller.lyrics.rootView = hosted(lyrics, environment)
-        controller.queue.rootView = hosted(queue, environment)
-        controller.followButton.rootView = hosted(followButton, environment)
-        controller.controls.host.rootView = hosted(controls, environment)
-        controller.smallButtons.host.rootView = hosted(smallButtons, environment)
+        let surroundings = NowPlayingStageSurroundings(environment)
+        func show(_ piece: some View & Equatable, in host: UIHostingController<AnyView>) {
+            controller.show(piece, in: host, environment, surroundings)
+        }
+        show(cover, in: controller.cover)
+        show(name, in: controller.nameBelow)
+        show(name, in: controller.nameBeside)
+        show(buttons, in: controller.buttons)
+        show(queue, in: controller.queue)
+        show(followButton, in: controller.followButton)
+        show(controls, in: controller.controls.host)
+        show(smallButtons, in: controller.smallButtons.host)
+        controller.waitingLyrics = { [weak controller, lyrics] in
+            guard let controller else { return }
+            controller.show(lyrics, in: controller.lyrics, environment, surroundings)
+        }
         controller.update(state)
-    }
-
-    private func hosted(_ content: some View, _ environment: EnvironmentValues) -> AnyView {
-        // Hosting controllers start a new tree; forward the inherited objects and values together.
-        AnyView(content.environment(\.self, environment))
+        controller.showWaitingLyrics()
     }
 }
 
@@ -222,6 +284,41 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
+
+    // MARK: Content
+
+    private struct Shown<Piece: Equatable> {
+        let piece: Piece
+        let surroundings: NowPlayingStageSurroundings
+    }
+
+    /// What each piece was last given.
+    private var shown: [ObjectIdentifier: Any] = [:]
+    /// The lyrics' next content, which a turning page takes once they are out of sight.
+    fileprivate var waitingLyrics: (() -> Void)?
+
+    fileprivate func show<Piece: View & Equatable>(
+        _ piece: Piece, in host: UIHostingController<AnyView>, _ environment: EnvironmentValues,
+        _ surroundings: NowPlayingStageSurroundings
+    ) {
+        let id = ObjectIdentifier(host)
+        if let last = shown[id] as? Shown<Piece>, last.surroundings == surroundings, last.piece == piece,
+            // `-SongbirdDebugSkip pieceCheck` hands every piece on each time, for comparing.
+            !NowPlayingDebugSkip.skips("pieceCheck")
+        {
+            return
+        }
+        DebugBodyCount.tick("stage piece")
+        shown[id] = Shown(piece: piece, surroundings: surroundings)
+        // Hosting controllers start a new tree; forward the inherited objects and values together.
+        host.rootView = AnyView(piece.environment(\.self, environment))
+    }
+
+    fileprivate func showWaitingLyrics() {
+        guard paneTurnID == nil, let waitingLyrics else { return }
+        self.waitingLyrics = nil
+        waitingLyrics()
+    }
 
     // MARK: State
 
@@ -380,6 +477,7 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
         } completion: { [weak self] _ in
             guard let self, let state = self.state, paneTurnID == id else { return }
             paneTurnID = nil
+            showWaitingLyrics()
             layOutPane(state, isQueue: state.showsQueue, keepsHeight: false)
             UIView.animate(withDuration: 0.24, delay: 0.04, options: options) { self.applyPane(state) }
         }
