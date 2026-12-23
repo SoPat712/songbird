@@ -245,6 +245,8 @@ private struct ListenBrainzConnectionView: View {
             }
             .tint(SongbirdColor.accent)
         }
+        // A sheet of its own: the account sheet's background, which its pages show through to, isn't behind it.
+        .settingsSheetTheme()
         .interactiveDismissDisabled(isConnecting)
     }
 }
