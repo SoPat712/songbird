@@ -77,6 +77,8 @@ public actor CastDiscovery {
     private var observers: [UUID: AsyncStream<[CastDevice]>.Continuation] = [:]
     private var accessObserver: (@Sendable (Bool) async -> Void)?
     private var isAllowed = true
+    /// Whether browsing failed and starts again in a moment.
+    private var isRestarting = false
 
     /// Creates an idle browser; call start only while device discovery is requested.
     public init() {}
@@ -110,6 +112,7 @@ public actor CastDiscovery {
     /// Starts Bonjour browsing and resolves each service's actual host and port.
     public func start() {
         guard browser == nil else { return }
+        isRestarting = false
         let token = UUID()
         generation = token
         let browser = NWBrowser(
@@ -133,6 +136,7 @@ public actor CastDiscovery {
 
     /// Stops browsing and cancels outstanding resolutions, without keeping LAN activity alive.
     public func stop() {
+        isRestarting = false
         generation = UUID()
         browser?.cancel()
         browser = nil
@@ -147,7 +151,7 @@ public actor CastDiscovery {
 
     /// Re-resolves current services after a failed connection instead of reusing an old group leader.
     public func refresh() {
-        guard browser != nil else { return }
+        guard browser != nil || isRestarting else { return }
         stop()
         start()
     }
@@ -172,7 +176,22 @@ public actor CastDiscovery {
         await accessObserver?(allowed)
     }
 
-    private func failed(generation token: UUID) { if token == generation { stop() } }
+    /// iOS ends the browser while the app is away. Whoever started it still waits for devices, so it starts again until
+    /// `stop()`; the list stayed empty for as long as the sheet or the session was open.
+    private func failed(generation token: UUID) {
+        guard token == generation else { return }
+        stop()
+        isRestarting = true
+        let failure = generation
+        Task { [weak self] in
+            do { try await Task.sleep(for: .seconds(2)) } catch { return }
+            await self?.startAgain(after: failure)
+        }
+    }
+
+    private func startAgain(after failure: UUID) {
+        if failure == generation, isRestarting { start() }
+    }
 
     private func update(_ updated: Set<NWBrowser.Result>, generation token: UUID) {
         guard token == generation else { return }
