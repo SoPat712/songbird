@@ -536,14 +536,14 @@ public final class CastController {
 
     private func publishFailure(for device: Device, reason: FailureReason = .serverUnreachable) {
         resumesOnNextDevice = false
+        let certificates = chosenAccountID.flatMap { accounts?.trustedCertificates(for: $0) }
+        let headers = chosenAccountID.flatMap { accounts?.customHeaders(for: $0) }
         let message =
             switch reason {
             case .serverUnreachable:
                 Self.serverMessage(
-                    deviceName: device.name,
-                    hasTrustedCertificate: chosenAccountID.map { accounts?.trustedCertificates(for: $0).isEmpty == false }
-                        ?? false,
-                    hasHeaders: chosenAccountID.map { accounts?.customHeaders(for: $0).isEmpty == false } ?? false)
+                    deviceName: device.name, hasTrustedCertificate: certificates?.isEmpty == false,
+                    hasHeaders: headers?.isEmpty == false)
             case .speakerUnreachable:
                 String(
                     localized:
