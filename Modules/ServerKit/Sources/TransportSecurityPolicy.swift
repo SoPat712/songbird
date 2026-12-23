@@ -37,10 +37,14 @@ public struct TransportSecurityPolicy: Hashable, Sendable {
     }
 
     /// Sends a request while checking redirects against the same host permissions.
-    public func data(for request: URLRequest, session: URLSession = .api) async throws -> (Data, URLResponse) {
+    ///
+    /// `sending` learns whether the request went out, for one that must not be made twice when only its answer is lost.
+    public func data(
+        for request: URLRequest, session: URLSession = .api, sending: RequestSending? = nil
+    ) async throws -> (Data, URLResponse) {
         guard let url = request.url else { throw URLError(.badURL) }
         try validate(url)
-        let delegate = TransportSecurityRedirectDelegate(policy: self)
+        let delegate = TransportSecurityRedirectDelegate(policy: self, sending: sending)
         let result = try await session.data(for: request, delegate: delegate)
         ServerAnswers.shared.note(result.1)
         try delegate.validateRedirects()
@@ -79,14 +83,38 @@ public struct TransportSecurityPolicy: Hashable, Sendable {
     }
 }
 
+/// Whether a request with a body left the phone. After a timeout it tells a server that was never reached from one that
+/// may have what it was sent.
+public final class RequestSending: Sendable {
+    private let sent = Mutex(false)
+
+    /// Creates a note for one request.
+    public init() {}
+
+    /// Whether all of the body went out.
+    public var isSent: Bool { sent.withLock { $0 } }
+
+    func finish() { sent.withLock { $0 = true } }
+}
+
 /// Stops redirects before they send a request to an unapproved remote HTTP host.
 public final class TransportSecurityRedirectDelegate: NSObject, URLSessionTaskDelegate {
     private let policy: TransportSecurityPolicy
+    private let sending: RequestSending?
     private let rejectedURL = Mutex<URL?>(nil)
 
     /// Shares the immutable permissions of the request's account or sign-in attempt.
-    public init(policy: TransportSecurityPolicy) {
+    public init(policy: TransportSecurityPolicy, sending: RequestSending? = nil) {
         self.policy = policy
+        self.sending = sending
+    }
+
+    /// Notes a body that has gone out whole.
+    public func urlSession(
+        _ session: URLSession, task: URLSessionTask, didSendBodyData bytesSent: Int64, totalBytesSent: Int64,
+        totalBytesExpectedToSend: Int64
+    ) {
+        if totalBytesSent >= totalBytesExpectedToSend { sending?.finish() }
     }
 
     /// Applies the policy to every redirect before URLSession follows it. A redirect that leaves the host the

@@ -207,7 +207,18 @@ struct URLSessionReportTransport: PendingReportTransport {
                 isPaused: stopped ? nil : report.isPaused, canSeek: stopped ? nil : true,
                 playMethod: stopped ? nil : report.method
             ))
-        let (_, response) = try await connection.securityPolicy.data(for: request, session: session)
+        let sending = RequestSending()
+        let response: URLResponse
+        do {
+            response = try await connection.securityPolicy.data(for: request, session: session, sending: sending).1
+        } catch let error as URLError
+            where report.kind == "started" && !connection.isAllstarr && sending.isSent
+            && [.timedOut, .networkConnectionLost].contains(error.code)
+        {
+            // Jellyfin adds a play with every start it is told of. This one went out and only its answer was lost, so
+            // it isn't sent again: on a weak line one listen became several.
+            return
+        }
         guard let status = (response as? HTTPURLResponse)?.statusCode else { throw URLError(.badServerResponse) }
         guard (200..<300).contains(status) else {
             if let refusal = PlaybackReportRefusal(status: status) { throw refusal }
