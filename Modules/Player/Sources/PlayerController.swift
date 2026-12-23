@@ -913,13 +913,18 @@ public final class PlayerController {
         let restartsQueue = queueHasEnded
         if queueHasEnded {
             beginPlaybackRequest()
-            let tracks =
-                contextTracks.isEmpty
-                ? (queue.history + (queue.current.map { [$0] } ?? [])).map(\.track)
-                : contextTracks
-            playGeneration = UUID()
-            contextIsLoading = false
-            queue.start(tracks, context: queue.context, shuffle: queue.isShuffled)
+            if queue.upcomingCount > 0 {
+                // Songs added since the last one ended are what comes next, not the whole album again.
+                queue.advance(userInitiated: true)
+            } else {
+                let tracks =
+                    contextTracks.isEmpty
+                    ? (queue.history + (queue.current.map { [$0] } ?? [])).map(\.track)
+                    : contextTracks
+                playGeneration = UUID()
+                contextIsLoading = false
+                queue.start(tracks, context: queue.context, shuffle: queue.isShuffled)
+            }
             queueHasEnded = false
             position = 0
         }
