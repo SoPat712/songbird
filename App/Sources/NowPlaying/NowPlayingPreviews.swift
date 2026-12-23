@@ -875,15 +875,7 @@ private struct DebugQueueSkipsScreen: View {
                     context.setFillColor(CGColor(gray: 0.08, alpha: 1))
                     context.fill(CGRect(x: 0, y: CGFloat(135 - index * 3), width: 192, height: 70))
                     guard let image = context.makeImage() else { return [] }
-                    let data = NSMutableData()
-                    guard let destination = CGImageDestinationCreateWithData(data, "public.png" as CFString, 1, nil)
-                    else { return [] }
-                    CGImageDestinationAddImage(destination, image, nil)
-                    guard CGImageDestinationFinalize(destination) else { return [] }
-                    let hash = SHA256.hash(data: Data(url.absoluteString.utf8)).map { String(format: "%02x", $0) }
-                        .joined()
-                    try (data as Data).write(
-                        to: directory.appendingPathComponent(hash).appendingPathExtension("artwork"), options: .atomic)
+                    guard try DebugArtworkFile.write(image, for: url, in: directory) else { return [] }
                     urls.append(url)
                 }
                 return urls
@@ -891,6 +883,73 @@ private struct DebugQueueSkipsScreen: View {
                 return []
             }
         }.value
+    }
+}
+
+private enum DebugArtworkFile {
+    /// Puts a picture where the artwork disk cache looks for the one at `url`.
+    static func write(_ image: CGImage, for url: URL, in directory: URL) throws -> Bool {
+        let data = NSMutableData()
+        guard let destination = CGImageDestinationCreateWithData(data, "public.png" as CFString, 1, nil) else {
+            return false
+        }
+        CGImageDestinationAddImage(destination, image, nil)
+        guard CGImageDestinationFinalize(destination) else { return false }
+        let hash = SHA256.hash(data: Data(url.absoluteString.utf8)).map { String(format: "%02x", $0) }.joined()
+        try (data as Data).write(
+            to: directory.appendingPathComponent(hash).appendingPathExtension("artwork"), options: .atomic)
+        return true
+    }
+
+    /// A made-up cover with detail down to its lower edge: hills under a low sun, in the evening or, `pale`, in snow.
+    static func landscape(pale: Bool) -> URL? {
+        guard let url = URL(string: "https://queue-fixtures.invalid/landscape/\(pale ? "pale" : "evening")"),
+            let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first
+        else { return nil }
+        let side: CGFloat = 900
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let picture = UIGraphicsImageRenderer(size: CGSize(width: side, height: side), format: format).image {
+            context in
+            let sky: [UIColor] =
+                pale
+                ? [
+                    .init(red: 0.93, green: 0.95, blue: 0.97, alpha: 1),
+                    .init(red: 0.99, green: 0.96, blue: 0.93, alpha: 1),
+                ]
+                : [
+                    .init(red: 0.12, green: 0.2, blue: 0.42, alpha: 1),
+                    .init(red: 0.96, green: 0.55, blue: 0.36, alpha: 1),
+                ]
+            let gradient = CGGradient(
+                colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: sky.map(\.cgColor) as CFArray, locations: [0, 0.7])
+            if let gradient {
+                context.cgContext.drawLinearGradient(
+                    gradient, start: .zero, end: CGPoint(x: 0, y: side), options: .drawsAfterEndLocation)
+            }
+            UIColor(red: 1, green: 0.86, blue: 0.6, alpha: 1).setFill()
+            context.cgContext.fillEllipse(in: CGRect(x: 520, y: 330, width: 190, height: 190))
+            for hill in 0..<5 {
+                let path = UIBezierPath()
+                path.move(to: CGPoint(x: 0, y: side))
+                for x in stride(from: CGFloat(0), through: side, by: 6) {
+                    let row = CGFloat(hill)
+                    let wave = sin(x / (150 - row * 14) + row * 1.9) * (46 - row * 4) + sin(x / 37 + row) * 7
+                    path.addLine(to: CGPoint(x: x, y: 500 + row * 82 + wave))
+                }
+                path.addLine(to: CGPoint(x: side, y: side))
+                let shade = CGFloat(hill) / 4
+                (pale
+                    ? UIColor(white: 0.9 - shade * 0.22, alpha: 1)
+                    : UIColor(hue: 0.68 + shade * 0.12, saturation: 0.55, brightness: 0.5 - shade * 0.36, alpha: 1))
+                    .setFill()
+                path.fill()
+            }
+        }
+        let directory = caches.appendingPathComponent("Artwork", isDirectory: true)
+        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        guard let image = picture.cgImage, (try? write(image, for: url, in: directory)) == true else { return nil }
+        return url
     }
 }
 
@@ -991,8 +1050,8 @@ final class DebugBeatLevels: AmbientLevelSource {
 /// and sideways one of `balanced`, `big`, `clean` and `panel`, `right` for the cover on that side and `under` for the
 /// controls under it, joined by hyphens; `-SongbirdDebugStageDrags` pulls and turns the pieces by itself.
 /// `long` queues forty more songs, and `moves` goes to the next song every four seconds. `plain` has lyrics without
-/// times, and `none` has no lyrics. `translate` has lyrics in
-/// another language.
+/// times, and `none` has no lyrics. `translate` has lyrics in another language. `cover` and `pale` give the song a
+/// picture, and the page its colors.
 private struct DebugStageScreen: View {
     let options: Set<String>
     @State private var size: NowPlayingStageSize
@@ -1011,8 +1070,8 @@ private struct DebugStageScreen: View {
     @State private var controlsHeight: CGFloat = 104
     @Environment(\.verticalSizeClass) private var verticalSizeClass
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    private let palette = NowPlayingPreviewData.palette
-    private let song = NowPlayingPreviewData.song
+    @State private var palette = NowPlayingPreviewData.palette
+    @State private var song = NowPlayingPreviewData.song
 
     init(query: String) {
         let options = Set(query.split(separator: "-").map(String.init))
@@ -1027,7 +1086,7 @@ private struct DebugStageScreen: View {
         if options.contains("right") { sideways.coverIsLeading = false }
         if options.contains("under") { sideways.controls = .underCover }
         _sideways = State(initialValue: NowPlayingSidewaysSettings(layout: sideways))
-        _isArranging = State(initialValue: options.contains("arrange"))
+        _isArranging = State(initialValue: false)
         var queue = NowPlayingPreviewData.queue
         if options.contains("long") {
             queue.appendToContext(
@@ -1073,6 +1132,18 @@ private struct DebugStageScreen: View {
         .environment(swipe)
         .foregroundStyle(palette.primaryText)
         .preferredColorScheme(.dark)
+        .task {
+            guard options.contains("cover") || options.contains("pale"),
+                let url = DebugArtworkFile.landscape(pale: options.contains("pale"))
+            else { return }
+            song.track.artworkURL = url
+            if let colors = await ArtworkPalette.load(from: url) { palette = colors.nowPlaying }
+        }
+        .task {
+            // From the page at rest, as a hold on it does.
+            guard options.contains("arrange"), (try? await Task.sleep(for: .milliseconds(500))) != nil else { return }
+            withAnimation(.smooth(duration: 0.4)) { isArranging = true }
+        }
         .task {
             guard options.contains("moves") else { return }
             while (try? await Task.sleep(for: .seconds(4))) != nil { queue.advance(userInitiated: false) }
