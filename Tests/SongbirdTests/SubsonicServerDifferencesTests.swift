@@ -254,7 +254,11 @@ struct SubsonicServerDifferencesTests {
         func deliver(_ event: PlaybackReportEvent) async -> PlaybackReportDelivery {
             await reporter.deliver(event, track: Self.track, playSessionId: "one")
         }
-        #expect(await deliver(.started(positionSeconds: 95, isPaused: false)) == .sent)
+        #expect(await deliver(.started(positionSeconds: 0, isPaused: false)) == .sent)
+        for position in [25.0, 50, 75, 100] {
+            #expect(await deliver(.progress(positionSeconds: position, isPaused: false)) == .sent)
+        }
+        #expect(server.requests(to: "scrobble").count { $0.values["submission"] == ["true"] } == 0)
         answer.withLock { $0 = .failure(.notConnectedToInternet) }
         #expect(await deliver(.progress(positionSeconds: 110, isPaused: false)) == .notSent)
         answer.withLock { $0 = .payload("") }

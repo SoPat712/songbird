@@ -300,6 +300,45 @@ struct NativePlayerBackendTests {
         #expect(scrobbles.allSatisfy { nativePlaybackQuery($0.url)["time"] == time })
     }
 
+    /// The play counted while it was heard. What the closed app hadn't sent of it goes out with the next start and
+    /// must not count it again, whether that is a minute later or a day.
+    @Test(arguments: [-20.0, -90_000])
+    func aPlayThatCountedDoesNotCountAgainAfterARestart(left: TimeInterval) async throws {
+        let database = try AppDatabase.makeInMemory()
+        let transport = NativePlaybackHTTPTransport()
+        let connection = nativePlaybackConnection(transport: transport)
+        let accountID = UUID()
+        let song = nativePlaybackTrack("closed-midway")
+        func submissions() async -> Int {
+            await transport.requests.count { nativePlaybackQuery($0.url)["submission"] == "true" }
+        }
+        func isEmpty() -> Bool { (try? database.pendingReports(accountId: accountID).isEmpty) == true }
+        let before = PendingReportQueue(database: { database })
+        await before.configure(accountId: accountID, musicConnection: connection, online: true)
+        let reporter = DownloadPlaybackReporter(accountId: accountID, musicConnection: connection, queue: before)
+        await reporter.started(
+            track: song, playSessionId: "one", positionSeconds: 0, isPaused: false, method: .directPlay)
+        for position in stride(from: 20.0, through: 100, by: 20) {
+            await reporter.progress(
+                track: song, playSessionId: "one", positionSeconds: position, isPaused: false, method: .directPlay)
+            try await playerEventually { isEmpty() }
+        }
+        #expect(await submissions() == 1)
+
+        await before.setOnline(false)
+        for (kind, position) in [("progress", 140.0), ("stopped", 150)] {
+            try await before.enqueue(
+                PendingReportRecord(
+                    accountId: accountID, sessionId: "one", itemId: song.id, kind: kind, position: position,
+                    isPaused: true, method: "DirectPlay", createdAt: .now.addingTimeInterval(left),
+                    duration: song.duration), musicConnection: connection)
+        }
+        let after = PendingReportQueue(database: { database })
+        await after.configure(accountId: accountID, musicConnection: connection, online: true)
+        try await playerEventually { isEmpty() }
+        #expect(await submissions() == 1)
+    }
+
     /// The song playing when the phone left home still reports with the address it began with.
     @Test func reportsGoToTheServersNewAddress() async throws {
         let database = try AppDatabase.makeInMemory()

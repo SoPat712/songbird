@@ -64,6 +64,27 @@ enum EarlierPlays {
     /// allstarr takes this many plays in one request.
     static let batchSize = 50
 
+    /// When and where in the song a play began.
+    struct Start: Sendable {
+        let at: Date
+        let position: TimeInterval
+
+        /// From the play's first report, or counted back from a later one when the first is gone.
+        init(_ report: PendingReportRecord) {
+            let position = report.position.isFinite ? max(0, report.position) : 0
+            let isFirst = report.kind == "started"
+            at = isFirst ? report.createdAt : report.createdAt.addingTimeInterval(-position)
+            self.position = isFirst ? position : 0
+        }
+
+        /// How much was heard by a later report. Where the song stood isn't that: one taken up again halfway began
+        /// there, and one dragged forward got there in less time than it takes to play.
+        func heard(until report: PendingReportRecord) -> TimeInterval {
+            let position = report.position.isFinite ? max(0, report.position) : 0
+            return max(0, min(position - self.position, report.createdAt.timeIntervalSince(at) + EarlierPlays.slack))
+        }
+    }
+
     struct Play: Equatable, Sendable {
         var play: DatedPlay
         /// The reports the play stands for, which leave the queue with it.
@@ -119,13 +140,7 @@ enum EarlierPlays {
             let position = last.position.isFinite ? max(0, last.position) : 0
             // Its start, when the phone still has it; else counted back from where it stopped.
             let began = start?.createdAt ?? last.createdAt.addingTimeInterval(-position)
-            // Where it stopped isn't how much was heard: a song taken up again halfway began there, and one dragged
-            // forward got there in less time than it takes to play.
-            let played =
-                start.map { start in
-                    let way = position - (start.position.isFinite ? max(0, start.position) : 0)
-                    return max(0, min(way, last.createdAt.timeIntervalSince(start.createdAt) + slack))
-                } ?? position
+            let played = start.map { Start($0).heard(until: last) } ?? position
             plays.append(
                 Play(
                     play: DatedPlay(
@@ -237,13 +252,36 @@ struct URLSessionReportTransport: PendingReportTransport {
     }
 }
 
+/// The plays a Subsonic server has counted that haven't stopped yet, kept for the next start of the app: iOS may close
+/// it before the last reports go out, and the same play must not count again with them.
+private struct CountedPlays: Sendable {
+    private static let key = "countedPlays"
+    /// Plays that never stop stay in the list until newer ones push them out.
+    private static let limit = 50
+
+    private func name(_ report: PendingReportRecord) -> String { "\(report.accountId.uuidString) \(report.sessionId)" }
+    private var names: [String] { UserDefaults.standard.stringArray(forKey: Self.key) ?? [] }
+
+    func contains(_ report: PendingReportRecord) -> Bool { names.contains(name(report)) }
+
+    func insert(_ report: PendingReportRecord) {
+        guard !contains(report) else { return }
+        UserDefaults.standard.set(Array((names + [name(report)]).suffix(Self.limit)), forKey: Self.key)
+    }
+
+    func remove(_ report: PendingReportRecord) {
+        let left = names.filter { $0 != name(report) }
+        if left.count != names.count { UserDefaults.standard.set(left, forKey: Self.key) }
+    }
+}
+
 private actor NativeReportDelivery {
     private struct AccountReporter {
         let scope: MusicLibraryScope
         let reporter: any MusicPlaybackReporting
         var sessions: Set<String> = []
-        /// When plays heard earlier began, until their stop arrives.
-        var earlierStarts: [String: Date] = [:]
+        /// Where plays heard earlier began, until their stop arrives.
+        var earlierStarts: [String: EarlierPlays.Start] = [:]
     }
 
     /// An event older than this was heard offline (or before a long outage) and is delivered after the fact; a
@@ -251,6 +289,7 @@ private actor NativeReportDelivery {
     static let liveWindow: TimeInterval = 120
 
     private var reporters: [UUID: AccountReporter] = [:]
+    private let counted = CountedPlays()
 
     func send(_ report: PendingReportRecord, connection: MusicAccountConnection) async throws {
         guard ["started", "progress", "stopped"].contains(report.kind) else {
@@ -269,33 +308,27 @@ private actor NativeReportDelivery {
         if !account.sessions.contains(report.sessionId),
             Date.now.timeIntervalSince(report.createdAt) > Self.liveWindow
         {
-            let began =
-                account.earlierStarts[report.sessionId]
-                ?? report.createdAt.addingTimeInterval(report.kind == "started" ? 0 : -max(0, report.position))
-            if report.kind == "stopped" {
-                account.earlierStarts[report.sessionId] = nil
-                reporters[report.accountId] = account
-                do {
-                    try await deliver(
-                        .heardEarlier(positionSeconds: report.position, startedAt: began), track, report, to: reporter)
-                } catch {
-                    if reporters[report.accountId]?.scope == connection.scope {
-                        reporters[report.accountId]?.earlierStarts[report.sessionId] = began
-                    }
-                    throw error
-                }
-            } else if report.kind == "progress", connection.subsonic != nil,
-                SubsonicPlaybackReporter.counts(report.position, of: report.duration)
-            {
-                // Enough of it was heard. It may never say that it stopped: iOS closes a paused app without a word. A
-                // stop that does come is the same play, which the reporter knows by its session.
-                try await deliver(
-                    .heardEarlier(positionSeconds: report.position, startedAt: began), track, report, to: reporter)
-            } else {
-                // A session that never stops (the app was closed mid-song) must not pile up here.
+            let start = account.earlierStarts[report.sessionId] ?? EarlierPlays.Start(report)
+            let heard = start.heard(until: report)
+            // Enough of it was heard. It may never say that it stopped: iOS closes a paused app without a word. A stop
+            // that does come is the same play, which has counted by then.
+            let countsAlready =
+                report.kind == "progress" && connection.subsonic != nil
+                && SubsonicPlaybackReporter.counts(heard, of: report.duration)
+            guard report.kind == "stopped" || countsAlready else {
+                // A session that never stops must not pile up here.
                 if account.earlierStarts.count > 512 { account.earlierStarts.removeAll() }
-                account.earlierStarts[report.sessionId] = began
+                account.earlierStarts[report.sessionId] = start
                 reporters[report.accountId] = account
+                return
+            }
+            if !counted.contains(report) {
+                try await deliver(
+                    .heardEarlier(positionSeconds: heard, startedAt: start.at), track, report, to: reporter)
+            }
+            if countsAlready { counted.insert(report) } else { counted.remove(report) }
+            if reporters[report.accountId]?.scope == connection.scope {
+                reporters[report.accountId]?.earlierStarts[report.sessionId] = countsAlready ? start : nil
             }
             return
         }
@@ -307,13 +340,24 @@ private actor NativeReportDelivery {
             if startsSession {
                 try await deliver(
                     .started(positionSeconds: report.position, isPaused: report.isPaused), track, report, to: reporter)
+                if report.kind != "started" {
+                    let start = account.earlierStarts[report.sessionId] ?? EarlierPlays.Start(report)
+                    await (reporter as? SubsonicPlaybackReporter)?
+                        .takeUp(
+                            report.sessionId, startedAt: start.at, from: start.position,
+                            isCounted: counted.contains(report))
+                }
             }
             switch report.kind {
             case "progress":
                 try await deliver(
                     .progress(positionSeconds: report.position, isPaused: report.isPaused), track, report, to: reporter)
+                if await (reporter as? SubsonicPlaybackReporter)?.hasCounted(report.sessionId) == true {
+                    counted.insert(report)
+                }
             case "stopped":
                 try await deliver(.stopped(positionSeconds: report.position), track, report, to: reporter)
+                counted.remove(report)
             default: break
             }
         } catch {

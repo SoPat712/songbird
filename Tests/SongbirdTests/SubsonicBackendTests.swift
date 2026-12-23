@@ -1044,6 +1044,15 @@ struct SubsonicBackendTests {
         await progress("peeked", [10, 190, 12])
         await reporter.stopped(track: song, playSessionId: "peeked", positionSeconds: 15)
         #expect(await submissions() == 1)
+        // Closed at 2:30 and taken up again there: it counted before, and the last minute isn't another play. Taken up
+        // near its beginning, what follows is one.
+        for (session, start) in [("last-minute", 150.0), ("most-of-it", 40)] {
+            await reporter.started(
+                track: song, playSessionId: session, positionSeconds: start, isPaused: false, method: .directPlay)
+            await progress(session, Array(stride(from: start + 10, through: 200, by: 10)))
+            await reporter.stopped(track: song, playSessionId: session, positionSeconds: 205)
+        }
+        #expect(await submissions() == 2)
     }
 
     @Test func legacyPlaybackScrobblesOnceAtStartAndEndOfEachSession() async throws {

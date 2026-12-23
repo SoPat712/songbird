@@ -9,7 +9,7 @@ public enum PlaybackReportEvent: Equatable, Sendable {
     case progress(positionSeconds: TimeInterval, isPaused: Bool)
     /// The song ended or was left; it counts as a play once enough of it was heard.
     case stopped(positionSeconds: TimeInterval)
-    /// A whole play heard without the server, dated when it began.
+    /// A play heard without the server: for how long, and when it began.
     case heardEarlier(positionSeconds: TimeInterval, startedAt: Date)
 }
 

@@ -14,6 +14,9 @@ public actor SubsonicPlaybackReporter: MusicPlaybackReporting {
         let startedAt: Date
         /// The server never heard of the start, which may be sent again. The play still dates from it.
         var startWasLost = false
+        /// Where in the song the play began. One paused past the middle when iOS closed the app has counted by then, and
+        /// what is left of the song doesn't count again.
+        var start: TimeInterval = 0
         /// The last position heard of, to tell playing on from a jump through the song.
         var position: TimeInterval = 0
         /// The play has been submitted, which happens once, as soon as enough of the song has gone by. Decided at its
@@ -52,7 +55,7 @@ public actor SubsonicPlaybackReporter: MusicPlaybackReporting {
         _ = enqueue(.stopped(positionSeconds: positionSeconds), track, playSessionId)
     }
 
-    /// A play heard offline and delivered later: one scrobble dated when it was heard. Without the date the server
+    /// A play heard offline and delivered later: one scrobble dated when it was heard, if enough of it was. Without the date the server
     /// filed it under the moment the phone came back online, and a morning's offline listening landed in one minute
     /// of its history. No now-playing notice and no playback state, since nothing is playing now.
     public func heardEarlier(
@@ -80,6 +83,18 @@ public actor SubsonicPlaybackReporter: MusicPlaybackReporting {
         return delivery
     }
 
+    /// Tells of a play whose first reports this reporter didn't see, or saw too late to be of now: when and where in the
+    /// song it began, and whether the server has already been told that it counts.
+    public func takeUp(_ playSessionId: String, startedAt: Date, from position: TimeInterval, isCounted: Bool) {
+        guard let session = sessions[playSessionId] else { return }
+        sessions[playSessionId] = Session(
+            songID: session.songID, startedAt: startedAt, startWasLost: session.startWasLost, start: position,
+            position: session.position, isCounted: isCounted)
+    }
+
+    /// Whether a play still going on has been submitted.
+    public func hasCounted(_ playSessionId: String) -> Bool { sessions[playSessionId]?.isCounted ?? false }
+
     private struct Report {
         let task: Task<PlaybackReportDelivery, Never>
         /// What was known of the session before this report, to go back to when a stop wasn't sent.
@@ -94,7 +109,7 @@ public actor SubsonicPlaybackReporter: MusicPlaybackReporting {
         case .started(let position, let isPaused):
             guard !finished.contains(playSessionId), session?.startWasLost ?? true else { return nil }
             sessions[playSessionId] = Session(
-                songID: track.id, startedAt: session?.startedAt ?? .now, position: position)
+                songID: track.id, startedAt: session?.startedAt ?? .now, start: position, position: position)
             task = enqueue { sender in
                 try await sender.writingClient.scrobble(id: track.id, submission: false)
                 await Self.reportState(isPaused ? .paused : .playing, of: track.id, at: position, to: sender)
@@ -103,7 +118,7 @@ public actor SubsonicPlaybackReporter: MusicPlaybackReporting {
             guard let session, session.songID == track.id else { return nil }
             // Reached by playing on: a jump past the middle and back again isn't a listen.
             let counts =
-                !session.isCounted && Self.counts(position, of: track.duration)
+                !session.isCounted && Self.counts(position - session.start, of: track.duration)
                 && (0...Self.longestStep).contains(position - session.position)
             sessions[playSessionId]?.position = position
             if counts { sessions[playSessionId]?.isCounted = true }
@@ -118,7 +133,7 @@ public actor SubsonicPlaybackReporter: MusicPlaybackReporting {
             finish(playSessionId)
             task = enqueue { sender in
                 await Self.reportState(.stopped, of: track.id, at: position, to: sender)
-                guard !session.isCounted, Self.counts(position, of: track.duration) else { return }
+                guard !session.isCounted, Self.counts(position - session.start, of: track.duration) else { return }
                 try await sender.writingClient.scrobble(id: track.id, time: session.startedAt, submission: true)
             }
         case .heardEarlier(let position, let startedAt):
@@ -146,12 +161,12 @@ public actor SubsonicPlaybackReporter: MusicPlaybackReporting {
     /// A playing song says where it is every ten seconds; a longer way since the last report was a jump.
     static let longestStep: TimeInterval = 30
 
-    /// Whether a play that stopped at `position` counts: half the song or four minutes, whichever is less. A song
+    /// Whether a play that went on for `heard` seconds counts: half the song or four minutes, whichever is less. A song
     /// whose length isn't known needs the four minutes.
-    public static func counts(_ position: TimeInterval, of duration: TimeInterval?) -> Bool {
-        guard position.isFinite else { return false }
+    public static func counts(_ heard: TimeInterval, of duration: TimeInterval?) -> Bool {
+        guard heard.isFinite else { return false }
         let needed = duration.flatMap { $0.isFinite && $0 > 0 ? min($0 / 2, 240) : nil } ?? 240
-        return position >= needed
+        return heard >= needed
     }
 
     func waitForPendingReports() async { _ = await pending?.value }
