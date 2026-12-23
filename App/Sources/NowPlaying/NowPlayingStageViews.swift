@@ -22,6 +22,8 @@ struct NowPlayingStageControls: View, Equatable {
     let track: PlayableTrack?
     let color: Color
     let look: NowPlayingStageLook
+    var showsTimes = true
+    var showsQuality = true
     let onSeek: @MainActor (TimeInterval) -> Void
     let onPrevious: @MainActor () -> Void
     let onTogglePlayPause: @MainActor () -> Void
@@ -39,6 +41,7 @@ struct NowPlayingStageControls: View, Equatable {
             && lhs.quality == rhs.quality && lhs.isPlaying == rhs.isPlaying && lhs.canGoNext == rhs.canGoNext
             && lhs.showsLyrics == rhs.showsLyrics && lhs.showsQueue == rhs.showsQueue
             && lhs.supportsLyrics == rhs.supportsLyrics && lhs.hasLyrics == rhs.hasLyrics && lhs.track == rhs.track
+            && lhs.showsTimes == rhs.showsTimes && lhs.showsQuality == rhs.showsQuality
             && lhs.color == rhs.color && (lhs.onWrongLyrics == nil) == (rhs.onWrongLyrics == nil)
             && (lhs.onAdjustTiming == nil) == (rhs.onAdjustTiming == nil)
     }
@@ -94,7 +97,8 @@ struct NowPlayingStageControls: View, Equatable {
     private func scrubber(isInline: Bool) -> some View {
         NowPlayingScrubber(
             position: position, duration: duration, quality: quality, color: color, onSeek: onSeek, track: track,
-            namesRemoteDevice: true, sourcePill: sourcePill, isInline: isInline
+            namesRemoteDevice: true, sourcePill: sourcePill, isInline: isInline, showsTimes: showsTimes,
+            showsQuality: showsQuality
         )
         .id(playbackID)
         .onGeometryChange(for: CGRect.self) {

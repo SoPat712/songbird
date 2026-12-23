@@ -998,7 +998,8 @@ private struct DebugStageScreen: View {
     @State private var size: NowPlayingStageSize
     @State private var showsQueue: Bool
     @State private var showsNotes: Bool
-    @State private var sideways: NowPlayingSidewaysLayout
+    @State private var sideways: NowPlayingSidewaysSettings
+    @State private var isArranging: Bool
     @State private var isPlaying = true
     @State private var isFavorite = false
     @State private var queue = NowPlayingPreviewData.queue
@@ -1025,7 +1026,8 @@ private struct DebugStageScreen: View {
             : options.contains("clean") ? .cleanCover : options.contains("panel") ? .sidePanel : .balanced
         if options.contains("right") { sideways.coverIsLeading = false }
         if options.contains("under") { sideways.controls = .underCover }
-        _sideways = State(initialValue: sideways)
+        _sideways = State(initialValue: NowPlayingSidewaysSettings(layout: sideways))
+        _isArranging = State(initialValue: options.contains("arrange"))
         var queue = NowPlayingPreviewData.queue
         if options.contains("long") {
             queue.appendToContext(
@@ -1048,10 +1050,18 @@ private struct DebugStageScreen: View {
             let geometry = NowPlayingStageGeometry(
                 size: CGSize(width: proxy.size.width, height: proxy.size.height + bottom), bottomInset: bottom,
                 isSideways: isSideways, nameHeight: nameHeight, controlsHeight: controlsHeight,
-                smallButtonCount: smallButtons.count, sidewaysLayout: sideways)
+                smallButtonCount: isSideways ? smallButtons.filter { !sideways.hides($0) }.count : smallButtons.count,
+                sidewaysLayout: sideways.layout)
             ZStack(alignment: .top) {
                 palette.background.ignoresSafeArea()
                 stage(geometry)
+                    .modifier(
+                        NowPlayingArranging(
+                            isOn: isArranging, settings: $sideways, geometry: geometry, buttons: smallButtons,
+                            track: song.track, palette: palette,
+                            onDone: { withAnimation(.smooth(duration: 0.4)) { isArranging = false } })
+                    )
+                    .onChange(of: sideways.hidesCover) { size = sideways.hidesCover ? .full : .half }
                 NowPlayingGrabber(color: palette.primaryText, dismiss: {})
                     .padding(.top, -5)
                     .offset(y: isSideways ? -8 : -NowPlayingGrabber.portraitRaise)
@@ -1076,11 +1086,15 @@ private struct DebugStageScreen: View {
         return NowPlayingStageHost(
             state: NowPlayingStageState(
                 geometry: geometry, size: size, showsQueue: showsQueue, isTurned: showsNotes,
-                reduceMotion: reduceMotion),
+                reduceMotion: reduceMotion, isArranging: isArranging),
             look: look,
             actions: NowPlayingStageActions(
-                onSize: { size = $0 }, onTurn: { showsNotes = $0 }, onCoverShare: { sideways.coverShare = $0 },
-                onLyricsSize: { sideways.lyricsSize = $0 }),
+                onSize: {
+                    size = $0
+                    if geometry.isSideways { sideways.hidesCover = $0 == .full }
+                }, onTurn: { showsNotes = $0 }, onCoverShare: { sideways.layout.coverShare = $0 },
+                onLyricsSize: { sideways.layout.lyricsSize = $0 },
+                onHold: { withAnimation(.smooth(duration: 0.4)) { isArranging = true } }),
             cover: NowPlayingStageCover(
                 track: song.track, detail: NowPlayingPreviewData.detail, lyrics: NowPlayingPreviewData.lyrics,
                 isLoading: false, palette: palette, showsNotes: showsNotes, isSmall: size == .full, look: look,
@@ -1120,13 +1134,16 @@ private struct DebugStageScreen: View {
                 playbackID: nil, position: 96, duration: song.track.duration,
                 quality: NowPlayingPreviewData.detail.quality, isPlaying: isPlaying, canGoNext: true,
                 showsLyrics: !showsQueue, showsQueue: showsQueue, supportsLyrics: true, hasLyrics: lyrics != nil,
-                track: song.track, color: palette.primaryText, look: look, onSeek: { _ in }, onPrevious: {},
+                track: song.track, color: palette.primaryText, look: look,
+                showsTimes: !geometry.isSideways || sideways.showsTimes,
+                showsQuality: !geometry.isSideways || sideways.showsQuality, onSeek: { _ in }, onPrevious: {},
                 onTogglePlayPause: { isPlaying.toggle() }, onNext: { queue.advance(userInitiated: true) },
                 onLyrics: { select(queue: false) }, onQueue: { select(queue: true) },
                 onHeightChange: { controlsHeight = $0 }
             ).equatable(),
             smallButtons: NowPlayingStageSmallButtons(
-                shown: smallButtons, track: song.track, palette: palette, sleepTimer: nil, showsLyrics: !showsQueue,
+                shown: geometry.isSideways ? smallButtons.filter { !sideways.hides($0) } : smallButtons,
+                track: song.track, palette: palette, sleepTimer: nil, showsLyrics: !showsQueue,
                 slot: paneButtons, onSleepTimer: {})
         )
     }

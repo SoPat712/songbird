@@ -166,7 +166,7 @@ struct NowPlayingSongArtwork: View {
     var isEnabled = true
     /// Whether a sideways swipe slides this cover off the neighbouring song's.
     var followsSwipe = false
-    /// Darkens the lower part for the buttons on top. It belongs to each picture, so it turns and slides with it.
+    /// Softens the lower part for the buttons on top. It belongs to each picture, so it turns and slides with it.
     var scrim: NowPlayingCoverScrim? = nil
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(PlayerController.self) private var player: PlayerController?
@@ -191,7 +191,7 @@ struct NowPlayingSongArtwork: View {
                 ForEach([-1, 1], id: \.self) { step in
                     if let under = NowPlayingSongSwipe.neighbour(step: step, in: queue) {
                         ArtworkImage(url: under.artworkURL, item: under.coverItem, cornerRadius: cornerRadius)
-                            .overlay { scrim?.gradient(cornerRadius: cornerRadius) }
+                            .overlay { scrim?.fade(of: under, cornerRadius: cornerRadius) }
                             .overlay {
                                 RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
                                     .fill(.black.opacity(NowPlayingSwipeCover.underShade(progress)))
@@ -206,13 +206,13 @@ struct NowPlayingSongArtwork: View {
                     url: (frontTrack ?? track).artworkURL, item: (frontTrack ?? track).coverItem,
                     cornerRadius: cornerRadius
                 )
-                .overlay { scrim?.gradient(cornerRadius: cornerRadius) }
+                .overlay { scrim?.fade(of: frontTrack ?? track, cornerRadius: cornerRadius) }
                 .modifier(SongArtworkFace(angle: angle, front: true, crossfade: reduceMotion, probe: probe))
                 ArtworkImage(
                     url: (backTrack ?? track).artworkURL, item: (backTrack ?? track).coverItem,
                     cornerRadius: cornerRadius
                 )
-                .overlay { scrim?.gradient(cornerRadius: cornerRadius) }
+                .overlay { scrim?.fade(of: backTrack ?? track, cornerRadius: cornerRadius) }
                 .modifier(SongArtworkFace(angle: angle, front: false, crossfade: reduceMotion))
             }
             .opacity(NowPlayingSwipeCover.topOpacity(progress))
@@ -327,16 +327,11 @@ struct NowPlayingCoverScrim: Equatable {
     let color: Color
     let opacity: Double
 
-    func gradient(cornerRadius: CGFloat) -> some View {
-        LinearGradient(
-            stops: [
-                .init(color: color.opacity(0), location: 0.36), .init(color: color.opacity(0.55), location: 0.62),
-                .init(color: color.opacity(0.88), location: 0.86), .init(color: color.opacity(0.9), location: 1),
-            ], startPoint: .top, endPoint: .bottom
-        )
-        .clipShape(.rect(cornerRadius: cornerRadius, style: .continuous))
-        .opacity(opacity)
-        .allowsHitTesting(false)
+    /// The picture's own lower part, softened and going over into the page's color.
+    func fade(of track: PlayableTrack, cornerRadius: CGFloat) -> some View {
+        ArtworkFade(url: track.artworkURL, item: track.coverItem, color: color)
+            .clipShape(.rect(cornerRadius: cornerRadius, style: .continuous))
+            .opacity(opacity)
     }
 }
 

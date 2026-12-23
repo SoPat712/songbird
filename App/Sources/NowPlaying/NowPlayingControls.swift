@@ -942,6 +942,10 @@ struct NowPlayingScrubber: View {
     var sourcePill: SongPlaybackPillState? = nil
     /// The times at the bar's two ends instead of under it, for a row with the width but not the height.
     var isInline = false
+    /// Hidden times still show while the position is being dragged.
+    var showsTimes = true
+    /// Without it the place between the times is for a wait, an error or the device playing.
+    var showsQuality = true
     @GestureState private var isTouching = false
     @State private var touch: NowPlayingScrubberTouch?
     @State private var needsNewTouch = true
@@ -989,24 +993,39 @@ struct NowPlayingScrubber: View {
         Group {
             if isInline {
                 HStack(spacing: 12) {
-                    elapsedLabel
+                    if showsTimes { elapsedLabel }
                     bar
                         .overlay(alignment: .top) {
-                            timeMiddle(isStacked: true)
-                                .lineLimit(1)
-                                .fixedSize(horizontal: false, vertical: true)
-                                .offset(y: 13 + 5 * holdProgress)
+                            Group {
+                                if !showsTimes, draggedPosition != nil {
+                                    HStack {
+                                        elapsedLabel
+                                        remainingLabel
+                                    }
+                                } else {
+                                    timeMiddle(isStacked: true)
+                                }
+                            }
+                            .lineLimit(1)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .offset(y: 13 + 5 * holdProgress)
                         }
-                    remainingLabel
+                    if showsTimes { remainingLabel }
                 }
                 .modifier(NowPlayingTimeStyle(isTabletLayout: isTabletLayout, color: color))
                 .frame(minHeight: 44)
             } else {
                 VStack(spacing: isTabletLayout ? 6 : 5) {
-                    bar
-                    timeLabels
-                        // The bar's bottom grows by 5 pt; the entire row follows the same curve.
-                        .offset(y: 5 * holdProgress)
+                    // With nothing to say most of the time, the row keeps no height: what comes up lies over the
+                    // room above the buttons, which stay where they are.
+                    if showsTimes || showsQuality {
+                        bar
+                        timeLabels
+                            // The bar's bottom grows by 5 pt; the entire row follows the same curve.
+                            .offset(y: 5 * holdProgress)
+                    } else {
+                        bar.overlay(alignment: .top) { timeLabels.offset(y: 11 + 5 * holdProgress) }
+                    }
                 }
                 .padding(.bottom, 5)
                 .frame(minHeight: 44, alignment: .top)
@@ -1158,15 +1177,17 @@ struct NowPlayingScrubber: View {
                 }
             } else {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    elapsedLabel
+                    if timesAreShown { elapsedLabel }
                     timeMiddle(isStacked: false)
-                    remainingLabel
+                    if timesAreShown { remainingLabel }
                 }
             }
         }
         .modifier(NowPlayingTimeStyle(isTabletLayout: isTabletLayout, color: color))
         .fixedSize(horizontal: false, vertical: true)
     }
+
+    private var timesAreShown: Bool { showsTimes || draggedPosition != nil }
 
     private var elapsedLabel: some View {
         timeLabel(NowPlayingTime.string(elapsed), alignment: .leading)
@@ -1199,6 +1220,8 @@ struct NowPlayingScrubber: View {
                 .frame(maxWidth: .infinity)
                 .multilineTextAlignment(.center)
             // A pill still dimmed from the previous song keeps its place until this song's label is known.
+        } else if !showsQuality {
+            Spacer(minLength: 0)
         } else if showsSource || sourcePill?.shown != nil, let track {
             SongPlaybackSourceLine(
                 track: track, showsDetails: $showsSourceDetails, quality: playbackQuality, color: color,

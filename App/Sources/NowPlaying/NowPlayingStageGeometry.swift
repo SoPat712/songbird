@@ -21,8 +21,7 @@ struct NowPlayingSidewaysLayout: Equatable, Codable, Sendable {
     }
 
     static let balanced = Self()
-    /// With no cover: the words have the page.
-    static let bigLyrics = Self(coverShare: 0.84, controls: .belowLyrics)
+    static let bigLyrics = Self(controls: .belowLyrics)
     static let cleanCover = Self(coverShare: 1, lyricsSize: 0.9, controls: .belowLyrics, smallButtons: .hidden)
     static let sidePanel = Self(
         coverShare: 0.53, lyricsSize: 1.05, name: .underCover, controls: .underCover, smallButtons: .hidden)
@@ -37,14 +36,66 @@ struct NowPlayingSidewaysLayout: Equatable, Codable, Sendable {
     var smallButtons = Place.belowLyrics
 }
 
+/// Arrangements to start from.
+enum NowPlayingReadyLayout: CaseIterable, Sendable {
+    case balanced, bigLyrics, cleanCover, sidePanel
+
+    var layout: NowPlayingSidewaysLayout {
+        switch self {
+        case .balanced: .balanced
+        case .bigLyrics: .bigLyrics
+        case .cleanCover: .cleanCover
+        case .sidePanel: .sidePanel
+        }
+    }
+
+    /// The words have the page.
+    var hidesCover: Bool { self == .bigLyrics }
+}
+
 /// The player on its side, as the listener left it.
 struct NowPlayingSidewaysSettings: Equatable, Codable, Sendable {
     var layout = NowPlayingSidewaysLayout()
+    var hidesCover = false
     /// Small buttons that were put away; they are in the ••• menu.
     var hiddenButtons: Set<NowPlayingSmallButton> = []
+    var showsTimes = true
+    var showsQuality = true
 
     func hides(_ button: NowPlayingSmallButton) -> Bool {
         layout.smallButtons == .hidden || hiddenButtons.contains(button)
+    }
+
+    /// Shows a button or puts it away. In a layout with none of them, the one that was asked for comes alone.
+    mutating func toggle(_ button: NowPlayingSmallButton) {
+        if layout.smallButtons == .hidden {
+            layout.smallButtons = .belowLyrics
+            hiddenButtons = Set(NowPlayingSmallButton.allCases).subtracting([button])
+        } else if hiddenButtons.remove(button) == nil {
+            hiddenButtons.insert(button)
+        }
+    }
+
+    /// Takes over a ready layout. The side the cover is on stays: it goes with the hand that holds the phone.
+    mutating func use(_ ready: NowPlayingReadyLayout) {
+        let coverIsLeading = layout.coverIsLeading
+        layout = ready.layout
+        layout.coverIsLeading = coverIsLeading
+        hidesCover = ready.hidesCover
+        if layout.smallButtons != .hidden { hiddenButtons = [] }
+    }
+
+    func uses(_ ready: NowPlayingReadyLayout) -> Bool {
+        var other = self
+        other.use(ready)
+        return other.layout == layout && other.hidesCover == hidesCover
+    }
+
+    static let lyricsSizes: ClosedRange<CGFloat> = 0.6...1.6
+
+    mutating func resizeLyrics(by step: CGFloat) {
+        let size = min(Self.lyricsSizes.upperBound, max(Self.lyricsSizes.lowerBound, layout.lyricsSize + step))
+        layout.lyricsSize = (size * 100).rounded() / 100
     }
 
     static let key = "nowPlaying.sideways"

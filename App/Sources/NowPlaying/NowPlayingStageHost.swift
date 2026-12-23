@@ -42,6 +42,8 @@ struct NowPlayingStageState: Equatable {
     var showsQueue: Bool
     var isTurned: Bool
     var reduceMotion: Bool
+    /// The listener is arranging the page: only the line and the words' size answer to a finger.
+    var isArranging = false
 }
 
 @MainActor
@@ -557,10 +559,12 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
             (lyrics, !state.showsQueue), (queue, state.showsQueue), (followButton, !state.showsQueue),
             (nameBelow, rest.nameBelow.opacity > 0), (nameBeside, rest.nameBeside.opacity > 0),
             (controls.host, rest.controls.opacity > 0), (smallButtons.host, rest.smallButtons.opacity > 0),
+            (cover, true), (buttons, true),
         ] {
-            host.view.isUserInteractionEnabled = isActive
+            host.view.isUserInteractionEnabled = isActive && !state.isArranging
             host.view.accessibilityElementsHidden = !isActive
         }
+        divider.isHeld = state.isArranging || isDividing
         divider.isUserInteractionEnabled = rest.divider != nil
         divider.isAccessibilityElement = rest.divider != nil
         divider.accessibilityValue =
@@ -610,7 +614,8 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
             return drag == nil && state.geometry.isSideways && !state.showsQueue
                 && pane.contains(pinch.location(in: view))
         case hold:
-            return drag == nil && state.geometry.isSideways && canHold(at: hold.location(in: view), state)
+            return drag == nil && state.geometry.isSideways && !state.isArranging
+                && canHold(at: hold.location(in: view), state)
         case pan:
             guard pinched == nil else { return false }
             let translation = pan.translation(in: view)
@@ -654,11 +659,12 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
         guard let state else { return nil }
         let placement = rest(state)
         let isUpright = abs(velocity.y) > abs(velocity.x)
-        if !isUpright, let x = placement.divider, abs(point.x - x) < 22,
+        if !isUpright, let x = placement.divider, abs(point.x - x) < (state.isArranging ? 34 : 22),
             abs(point.y - state.geometry.size.height / 2) < NowPlayingStageDividerView.height / 2
         {
             return .divide
         }
+        guard !state.isArranging else { return nil }
         if placement.controls.opacity > 0 {
             let inControls = view.convert(point, to: controls.host.view)
             if look.scrubberFrame.insetBy(dx: -8, dy: -10).contains(inControls) { return nil }
@@ -696,6 +702,7 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
     }
 
     private var takenZone: Zone?
+    private var isDividing: Bool { if case .divide? = drag { true } else { false } }
 
     @objc private func pan(_ recognizer: UIPanGestureRecognizer) {
         let translation = recognizer.translation(in: view)
@@ -842,7 +849,7 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
             refreshInteraction()
             if turns { actions.onTurn(new.isTurned) }
         case .divide(let start):
-            divider.isHeld = false
+            divider.isHeld = new.isArranging
             let cover = divided(new, start: start, translation: translation).cover
             // Let go near its smallest size the cover stays; well under it, or thrown that way, it goes.
             let away = new.geometry.sidewaysLayout.coverIsLeading ? -velocity : velocity
@@ -943,8 +950,9 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
     }
 
     private func pinchedSize(_ scale: CGFloat) -> CGFloat {
-        let size = (pinched?.size ?? 1) * scale
-        return (min(1.6, max(0.6, size)) * 100).rounded() / 100
+        let sizes = NowPlayingSidewaysSettings.lyricsSizes
+        let size = min(sizes.upperBound, max(sizes.lowerBound, (pinched?.size ?? 1) * scale))
+        return (size * 100).rounded() / 100
     }
 
     /// The placement as the layers show it now, which in the middle of a spring isn't the one they are heading for.
