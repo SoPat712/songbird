@@ -32,8 +32,28 @@ final class NowPlayingSongSwipe {
     @ObservationIgnored var willArrive: @MainActor () -> Void = {}
     /// Decided once per drag: one that starts downward stays the swipe that closes the player.
     @ObservationIgnored private var isSideways: Bool?
-    @ObservationIgnored private var isArriving = false
+    /// What a swipe that was let go far enough is bringing in.
+    @ObservationIgnored private var arriving: Neighbour?
+    /// The entry it is leaving. A song can also end by itself in the last moment.
+    @ObservationIgnored private var leaving: UUID?
     @ObservationIgnored private var motion = 0
+    /// The spring that `progress` is on after a drag, to know where it shows.
+    @ObservationIgnored private var flight: Flight?
+    /// What to add to the finger's way: where the title was when it was caught, less the way the touch took to
+    /// count as a drag.
+    @ObservationIgnored private var start: CGFloat = 0
+
+    private struct Flight {
+        let from: CGFloat
+        let to: CGFloat
+        let spring: Spring
+        let began = ContinuousClock.now
+
+        var shown: CGFloat {
+            let time = began.duration(to: .now) / .seconds(1)
+            return from + spring.value(target: to - from, time: time)
+        }
+    }
 
     /// The song a listener's skip in that direction goes to.
     static func neighbour(step: Int, in queue: PlayQueue) -> PlayableTrack? {
@@ -44,28 +64,38 @@ final class NowPlayingSongSwipe {
         return queue.repeatMode == .all ? queue.peekNext() : nil
     }
 
-    func drag(translation: CGSize, travel: CGFloat, queue: PlayQueue) {
-        guard !isArriving else { return }
+    func drag(translation: CGSize, travel: CGFloat, player: PlayerController) {
+        guard travel > 0 else { return }
         if isSideways == nil {
             isSideways = abs(translation.width) > 1.5 * abs(translation.height)
             trace(
                 "touch moved \(Int(translation.width)), \(Int(translation.height)): \(isSideways == true ? "sideways" : "not a song swipe")"
             )
+            if isSideways == true { start = caughtProgress(player) * travel - translation.width }
         }
         guard isSideways == true else { return }
-        let step = translation.width < 0 ? 1 : -1
-        let shown = Self.neighbour(step: step, in: queue).map { Neighbour(step: step, track: $0) }
-        // A touch that catches a title on its way back takes it over where it is.
+        let way = translation.width + start
+        let step = way < 0 ? 1 : -1
+        let shown = Self.neighbour(step: step, in: player.queue).map { Neighbour(step: step, track: $0) }
         motion += 1
+        flight = nil
         var transaction = Transaction()
         transaction.disablesAnimations = true
         withTransaction(transaction) {
             if neighbour != shown { neighbour = shown }
-            arrivedTrackID = nil
-            progress = NowPlayingTitleSwipe.progress(
-                translation: translation.width, travel: travel, hasNeighbour: shown != nil
-            )
+            // Kept for a song that arrived a moment ago: the cover and the title haven't heard of it yet.
+            if arrivedTrackID != player.currentTrack?.id { arrivedTrackID = nil }
+            progress = NowPlayingTitleSwipe.progress(translation: way, travel: travel, hasNeighbour: shown != nil)
         }
+    }
+
+    /// A touch takes a moving title over where it shows. One that is still arriving has arrived: its song plays, and
+    /// what was left of its way is the new drag's start.
+    private func caughtProgress(_ player: PlayerController) -> CGFloat {
+        let shown = flight?.shown ?? progress
+        guard let arriving else { return shown }
+        arrive(arriving, player: player)
+        return shown + CGFloat(arriving.step)
     }
 
     func release(
@@ -73,7 +103,6 @@ final class NowPlayingSongSwipe {
     ) {
         let wasSideways = isSideways == true
         isSideways = nil
-        guard !isArriving else { return }
         if reduceMotion {
             // Nothing follows the finger; the swipe changes the song as it ends, as it did before.
             guard let step = NowPlayingTitleSwipe.step(translation: translation, predicted: predicted),
@@ -86,7 +115,7 @@ final class NowPlayingSongSwipe {
         guard wasSideways else { return }
         guard let neighbour, travel > 0,
             NowPlayingTitleSwipe.commits(
-                progress: progress, predicted: predicted.width / travel
+                progress: progress, predicted: (predicted.width + start) / travel
             )
         else {
             trace("let go at \(progress), back to the song")
@@ -94,14 +123,10 @@ final class NowPlayingSongSwipe {
             return
         }
         trace("let go at \(progress), on to \(neighbour.track.title)")
-        isArriving = true
-        motion += 1
-        let id = motion
+        arriving = neighbour
+        leaving = player.queue.current?.id
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
-        withAnimation(.spring(duration: 0.3, bounce: 0), completionCriteria: .logicallyComplete) {
-            progress = CGFloat(-neighbour.step)
-        } completion: {
-            guard self.motion == id else { return }
+        fly(to: CGFloat(-neighbour.step), Spring(duration: 0.3, bounce: 0)) {
             self.arrive(neighbour, player: player)
         }
     }
@@ -110,14 +135,14 @@ final class NowPlayingSongSwipe {
     func touchEnded() {
         guard isSideways != nil else { return }
         isSideways = nil
-        if !isArriving { settleBack() }
+        if arriving == nil { settleBack() }
     }
 
     /// The player changed songs: a drag toward a neighbour that is no longer the neighbour is dropped.
     func songChanged(to id: String?) {
         guard arrivedTrackID == nil || arrivedTrackID != id else { return }
         arrivedTrackID = nil
-        guard !isArriving, progress != 0 || neighbour != nil else { return }
+        guard arriving == nil, progress != 0 || neighbour != nil else { return }
         trace("the song changed under the drag")
         reset()
     }
@@ -127,17 +152,34 @@ final class NowPlayingSongSwipe {
             neighbour = nil
             return
         }
+        fly(to: 0, Spring(duration: 0.35, bounce: 0.2)) { self.neighbour = nil }
+    }
+
+    /// Lets the title go to a rest. `completion` runs only if nothing took it over on the way.
+    private func fly(to end: CGFloat, _ spring: Spring, completion: @escaping @MainActor () -> Void) {
         motion += 1
         let id = motion
-        withAnimation(.spring(duration: 0.35, bounce: 0.2), completionCriteria: .logicallyComplete) {
-            progress = 0
+        flight = Flight(from: progress, to: end, spring: spring)
+        withAnimation(.spring(spring), completionCriteria: .logicallyComplete) {
+            progress = end
         } completion: {
             guard self.motion == id else { return }
-            self.neighbour = nil
+            self.flight = nil
+            completion()
         }
     }
 
     private func arrive(_ neighbour: Neighbour, player: PlayerController) {
+        let hasEnded = player.queue.current?.id != leaving
+        motion += 1
+        flight = nil
+        arriving = nil
+        leaving = nil
+        guard !hasEnded else {
+            trace("the song ended by itself")
+            reset()
+            return
+        }
         var transaction = Transaction()
         transaction.disablesAnimations = true
         withTransaction(transaction) {
@@ -146,13 +188,13 @@ final class NowPlayingSongSwipe {
             if neighbour.step > 0 { player.next() } else { player.skipToPrevious() }
             progress = 0
             self.neighbour = nil
-            isArriving = false
         }
         trace("arrived at \(player.currentTrack?.title ?? "nothing")")
     }
 
     private func reset() {
         motion += 1
+        flight = nil
         var transaction = Transaction()
         transaction.disablesAnimations = true
         withTransaction(transaction) {
@@ -181,7 +223,7 @@ final class NowPlayingSongSwipe {
             for step in 1...steps {
                 let eased = 1 - pow(1 - Double(step) / Double(steps), 2)
                 self.drag(
-                    translation: CGSize(width: end * eased, height: 0), travel: Self.titleTravel, queue: player.queue
+                    translation: CGSize(width: end * eased, height: 0), travel: Self.titleTravel, player: player
                 )
                 try await Task.sleep(for: .milliseconds(16))
             }
@@ -199,6 +241,13 @@ final class NowPlayingSongSwipe {
                 try await drag(to: -170, flick: -60)
                 try await Task.sleep(for: .milliseconds(2500))
                 try await drag(to: 170, flick: 60)
+                try await Task.sleep(for: .milliseconds(2500))
+                // Caught on its way back, then two songs on without a rest in between.
+                try await drag(to: -110, flick: 0)
+                try await Task.sleep(for: .milliseconds(80))
+                try await drag(to: -170, flick: -60)
+                try await Task.sleep(for: .milliseconds(100))
+                try await drag(to: -170, flick: -60)
             }
         } catch {
             trace("driver stopped")
@@ -224,7 +273,7 @@ struct NowPlayingSongSwipeGesture: ViewModifier {
                     .updating($isTouching) { _, state, _ in state = true }
                     .onChanged { value in
                         guard let swipe, let player, !reduceMotion else { return }
-                        swipe.drag(translation: value.translation, travel: travel, queue: player.queue)
+                        swipe.drag(translation: value.translation, travel: travel, player: player)
                     }
                     .onEnded { value in
                         guard let swipe, let player else { return }
