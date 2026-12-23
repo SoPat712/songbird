@@ -94,6 +94,9 @@ final class BackgroundDownloadTransport: NSObject, URLSessionDownloadDelegate, S
         makeConfiguration = configuration
         self.stallCheckInterval = stallCheckInterval
         state = Mutex(State(stallWatch: DownloadStallWatch(quietChecks: stallChecks)))
+        // Files that arrived but weren't recorded when the app last ended: their songs download again, and these
+        // stayed for good, uncounted.
+        try? FileManager.default.removeItem(at: stagingDirectory)
         try FileManager.default.createDirectory(at: stagingDirectory, withIntermediateDirectories: true)
         super.init()
     }
@@ -358,7 +361,11 @@ final class BackgroundDownloadTransport: NSObject, URLSessionDownloadDelegate, S
         let failure = error as NSError
         // A transfer cut short can usually pick up where it stopped; the next try checks the data's addresses.
         let resumeData = failure.userInfo[NSURLSessionDownloadTaskResumeData] as? Data
-        emit(.failed(id, resumeData: resumeData, retryable: failure.code != NSURLErrorCancelled))
+        // Only iOS cancels a transfer the engine still waits for, as when the listener swipes the app away: that is no
+        // fault of the song's, which was left as failed.
+        emit(
+            failure.code == NSURLErrorCancelled
+                ? .stalled(id, resumeData: resumeData) : .failed(id, resumeData: resumeData, retryable: true))
     }
 
     #if DEBUG
