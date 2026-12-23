@@ -782,6 +782,8 @@ struct DownloadsFixtureScreen: View {
             if query == "full" {
                 DownloadsSettingsPreview.content(
                     queue: DownloadsQueueStatus(left: 212, failed: 3, hold: .needsSpace))
+            } else if query == "signin" {
+                DownloadsSettingsPreview.content(queue: DownloadsQueueStatus(left: 12, hold: .needsSignIn))
             } else {
                 DownloadsSettingsPreview.content
             }
