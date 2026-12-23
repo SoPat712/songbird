@@ -45,6 +45,14 @@ struct AmbientRenderer: View {
     let look: AmbientBeatLook
     let grain: CGImage?
     let displayScale: CGFloat
+    var drawsAtOnce = false
+
+    /// Drawn together with the views around it. A canvas that draws asynchronously is empty for its first frames.
+    func drawnAtOnce() -> Self {
+        var field = self
+        field.drawsAtOnce = true
+        return field
+    }
 
     var body: some View {
         // The asynchronous canvas reads immutable snapshots, never view state.
@@ -60,7 +68,8 @@ struct AmbientRenderer: View {
         // 8 bits per color and the system dithers it down for the screen. In plain linear mode each fill was rounded
         // to 8 bits as it was drawn, so the field's slow gradients showed as bands, and the grain, drawn last,
         // could only sit on top of them.
-        Canvas(opaque: true, colorMode: Self.colorMode, rendersAsynchronously: true) { @Sendable context, size in
+        Canvas(opaque: true, colorMode: Self.colorMode, rendersAsynchronously: !drawsAtOnce) {
+            @Sendable context, size in
             let bounds = CGRect(origin: .zero, size: size)
             context.fill(Path(bounds), with: .color(.black))
             if let spread {

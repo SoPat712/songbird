@@ -42,7 +42,7 @@ public struct AmbientBackground: View {
     @State private var stillFrame: AmbientStillFrame?
     /// Where the field is on screen.
     @State private var fieldFrame = CGRect.zero
-    /// While the phone turns, the field is drawn once more behind itself, as a square of the longer side.
+    /// While the phone turns, the field is drawn once more over itself, as a square of the longer side.
     @State private var turn: Turn?
     /// The card the cover that just arrived stood on, in the field's own points, and when it arrived.
     @State private var spreadFrom: (origin: CGRect, at: TimeInterval)?
@@ -153,11 +153,18 @@ public struct AmbientBackground: View {
                 phase: frame?.phase ?? motion.phase(at: now) + beat.phaseOffset, look: frame?.look ?? beat.look,
                 grain: grain, displayScale: displayScale
             )
-            // The page turns with the phone, but a canvas has its new shape at once: half the page showed the plain
-            // color under the field until the turn was over.
-            field.background(alignment: .topLeading) {
-                if let turn {
-                    field.frame(width: turn.side, height: turn.side).transition(.identity)
+            // The page turns with the phone, but the field is in its new shape long before the turn is over: half the
+            // page showed the plain color under it. The square covers both shapes. It goes over the field, not
+            // under it, or the edge between the two showed; and it is there in the pass that lays out the new
+            // shape, before `turn` is set.
+            field.overlay(alignment: .topLeading) {
+                GeometryReader { proxy in
+                    let side =
+                        turn?.side ?? (hasTurned(to: proxy.size) ? max(proxy.size.width, proxy.size.height) : nil)
+                    if let side {
+                        field.drawnAtOnce().frame(width: side, height: side)
+                            .transition(.asymmetric(insertion: .identity, removal: .opacity))
+                    }
                 }
             }
         }
@@ -166,7 +173,7 @@ public struct AmbientBackground: View {
         .onGeometryChange(for: CGRect.self) {
             $0.frame(in: .global)
         } action: { frame in
-            if fieldFrame.width > 0, (fieldFrame.width > fieldFrame.height) != (frame.width > frame.height) {
+            if hasTurned(to: frame.size) {
                 turn = Turn(side: max(frame.width, frame.height))
             }
             fieldFrame = frame
@@ -230,7 +237,7 @@ public struct AmbientBackground: View {
         .task(id: turn?.id) {
             guard turn != nil else { return }
             do { try await Task.sleep(for: Turn.duration) } catch { return }
-            turn = nil
+            withAnimation(.easeOut(duration: 0.3)) { turn = nil }
         }
         .task(id: respondsToBeat) {
             guard respondsToBeat, let levels else { return }
@@ -251,6 +258,12 @@ public struct AmbientBackground: View {
                 // A replacement cover or hidden view cancels this fade's cleanup.
             }
         }
+    }
+
+    /// Whether the field was last laid out on its other side.
+    private func hasTurned(to size: CGSize) -> Bool {
+        fieldFrame.width > 0 && size.width > 0
+            && (fieldFrame.width > fieldFrame.height) != (size.width > size.height)
     }
 
     private struct Turn {
