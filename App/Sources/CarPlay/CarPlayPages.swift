@@ -185,7 +185,9 @@ extension CarPlayContext {
             let page = CarPlayPagedList(
                 title: title, context: self, items: detail.entries, total: detail.summary.songCount,
                 empty: CarPlayMessage(String(localized: "No songs in this playlist")),
-                fetch: { start, limit in
+                fetch: { [weak self] start, limit in
+                    guard let self else { throw CancellationError() }
+                    let library = try self.library(for: source)
                     if start == 0 {
                         let first = try await library.playlist(id: id, entryLimit: limit)
                         return (first.entries, first.summary.songCount)

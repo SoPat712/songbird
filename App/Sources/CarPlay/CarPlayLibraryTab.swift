@@ -79,9 +79,14 @@ final class CarPlayLibraryTab: CarPlayTabContent {
             }
             return
         }
-        guard let library = context.library else {
+        guard context.library != nil else {
             done()
             return context.showStillLooking()
+        }
+        let source = context.source
+        let library: @MainActor () throws -> any MusicLibraryClient = { [weak context] in
+            guard let context else { throw CancellationError() }
+            return try context.library(for: source)
         }
         let defaults = UserDefaults.standard
         switch category {
@@ -94,7 +99,7 @@ final class CarPlayLibraryTab: CarPlayTabContent {
                 title: Self.title(category), cacheKey: "albums:\(sort.rawValue)",
                 empty: CarPlayMessage(String(localized: "No albums")),
                 fetch: { start, limit in
-                    let page = try await library.albums(sort: sort, startIndex: start, limit: limit)
+                    let page = try await library().albums(sort: sort, startIndex: start, limit: limit)
                     return (page.albums, page.total)
                 },
                 makeRow: { context, album, _, _ in context.albumRow(album) }, then: done
@@ -105,19 +110,18 @@ final class CarPlayLibraryTab: CarPlayTabContent {
                 title: Self.title(category), cacheKey: "artists:\(sort.rawValue)",
                 empty: CarPlayMessage(String(localized: "No artists")),
                 fetch: { start, limit in
-                    let page = try await library.artists(sort: sort, startIndex: start, limit: limit)
+                    let page = try await library().artists(sort: sort, startIndex: start, limit: limit)
                     return (page.artists, page.total)
                 },
                 makeRow: { context, artist, _, _ in context.artistRow(artist) }, then: done
             )
         case .songs:
             let sort = defaults.string(forKey: "library.songs.sort").flatMap(SongSort.init) ?? .title
-            let source = context.source
             openPaged(
                 title: Self.title(category), cacheKey: "songs:\(sort.rawValue)",
                 empty: CarPlayMessage(String(localized: "No songs")),
                 fetch: { start, limit in
-                    let page = try await library.songs(sort: sort, startIndex: start, limit: limit)
+                    let page = try await library().songs(sort: sort, startIndex: start, limit: limit)
                     return (page.songs, page.total)
                 },
                 makeRow: { context, song, index, list in

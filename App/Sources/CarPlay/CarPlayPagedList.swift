@@ -44,7 +44,8 @@ final class CarPlayPagedList<Item: Identifiable & Equatable & Sendable> where It
 
     /// `list` is a tab's own list to show the rows in; without it they get a page of their own.
     init(
-        title: String?, in list: CarPlayList? = nil, context: CarPlayContext, base: Int = 0, items: [Item] = [], nextStart: Int? = nil,
+        title: String?, in list: CarPlayList? = nil, context: CarPlayContext, base: Int = 0, items: [Item] = [],
+        nextStart: Int? = nil,
         total: Int? = nil, header: String? = nil, leading: [CarPlayListSection] = [], empty: CarPlayMessage,
         fetch: Fetch?, join: @escaping Join = { $0 + $1 }, makeRow: @escaping MakeRow
     ) {

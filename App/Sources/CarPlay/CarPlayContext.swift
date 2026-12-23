@@ -88,6 +88,13 @@ final class CarPlayContext: NSObject, CPInterfaceControllerDelegate {
     }
     var connection: MusicAccountConnection? { accounts.currentMusicConnection }
     var library: (any MusicLibraryClient)? { connection.map { $0.musicLibrary } }
+    /// The account's library where it answers now, for a list that asks for more later. One opened at home kept asking
+    /// the home address once the car had left, and its More… failed for good.
+    func library(for source: LibrarySourceID) throws -> any MusicLibraryClient {
+        guard isCurrentAccount(source) else { throw CancellationError() }
+        guard let library else { throw URLError(.notConnectedToInternet) }
+        return library
+    }
     var source: LibrarySourceID {
         LibrarySourceID(accountID: accounts.currentAccountId, musicConnection: connection)
     }
@@ -274,7 +281,9 @@ final class CarPlayContext: NSObject, CPInterfaceControllerDelegate {
         player.play(entries.map(\.song.track), startingAt: index - base, context: context, requestToken: requestToken)
         let library = connection.musicLibrary
         let failure: @MainActor () -> Void = { [weak self] in
-            guard let self, self.source == source, self.player.playbackRequestToken == requestToken else { return }
+            guard let self, self.isCurrentAccount(source), self.player.playbackRequestToken == requestToken else {
+                return
+            }
             self.showFailure(String(localized: "Couldn't load all songs"))
         }
         if base == 0 {
@@ -312,7 +321,9 @@ final class CarPlayContext: NSObject, CPInterfaceControllerDelegate {
             seen: Set(loaded.map(\.id)), context: context, accounts: accounts, player: player,
             requestToken: requestToken
         ) { [weak self] in
-            guard let self, self.source == source, self.player.playbackRequestToken == requestToken else { return }
+            guard let self, self.isCurrentAccount(source), self.player.playbackRequestToken == requestToken else {
+                return
+            }
             self.showFailure(String(localized: "Couldn't load all songs"))
         }
         showNowPlaying()
