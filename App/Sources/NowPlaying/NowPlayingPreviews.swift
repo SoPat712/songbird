@@ -987,8 +987,9 @@ final class DebugBeatLevels: AmbientLevelSource {
 }
 
 /// Preview-data screens the simulator tour can open without a server, to inspect Now Playing on a device.
-/// fixture-stage: the phone's player without a server. The query is one or more of `cover`, `half`, `full`, `queue`,
-/// `notes`, `clear` and `bar`, joined by hyphens; `-SongbirdDebugStageDrags` pulls and turns the pieces by itself.
+/// fixture-stage: the phone's player without a server. The query is one or more of `full`, `queue`, `notes`,
+/// and sideways one of `balanced`, `big`, `clean` and `panel`, `right` for the cover on that side and `under` for the
+/// controls under it, joined by hyphens; `-SongbirdDebugStageDrags` pulls and turns the pieces by itself.
 /// `long` queues forty more songs, and `moves` goes to the next song every four seconds. `plain` has lyrics without
 /// times, and `none` has no lyrics. `translate` has lyrics in
 /// another language.
@@ -997,8 +998,7 @@ private struct DebugStageScreen: View {
     @State private var size: NowPlayingStageSize
     @State private var showsQueue: Bool
     @State private var showsNotes: Bool
-    @State private var showsControls: Bool
-    @State private var showsBar: Bool
+    @State private var sideways: NowPlayingSidewaysLayout
     @State private var isPlaying = true
     @State private var isFavorite = false
     @State private var queue = NowPlayingPreviewData.queue
@@ -1007,7 +1007,7 @@ private struct DebugStageScreen: View {
     @State private var swipe = NowPlayingSongSwipe()
     @State private var presentation = QueuePresentation()
     @State private var nameHeight: CGFloat = 51
-    @State private var barHeight: CGFloat = 104
+    @State private var controlsHeight: CGFloat = 104
     @Environment(\.verticalSizeClass) private var verticalSizeClass
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private let palette = NowPlayingPreviewData.palette
@@ -1016,11 +1016,16 @@ private struct DebugStageScreen: View {
     init(query: String) {
         let options = Set(query.split(separator: "-").map(String.init))
         self.options = options
-        _size = State(initialValue: options.contains("full") ? .full : options.contains("cover") ? .cover : .half)
+        _size = State(initialValue: options.contains("full") || options.contains("big") ? .full : .half)
         _showsQueue = State(initialValue: options.contains("queue"))
         _showsNotes = State(initialValue: options.contains("notes"))
-        _showsControls = State(initialValue: !options.contains("clear"))
-        _showsBar = State(initialValue: options.contains("bar"))
+        var sideways =
+            options.contains("big")
+            ? NowPlayingSidewaysLayout.bigLyrics
+            : options.contains("clean") ? .cleanCover : options.contains("panel") ? .sidePanel : .balanced
+        if options.contains("right") { sideways.coverIsLeading = false }
+        if options.contains("under") { sideways.controls = .underCover }
+        _sideways = State(initialValue: sideways)
         var queue = NowPlayingPreviewData.queue
         if options.contains("long") {
             queue.appendToContext(
@@ -1042,11 +1047,11 @@ private struct DebugStageScreen: View {
             let bottom = proxy.safeAreaInsets.bottom
             let geometry = NowPlayingStageGeometry(
                 size: CGSize(width: proxy.size.width, height: proxy.size.height + bottom), bottomInset: bottom,
-                isSideways: isSideways, nameHeight: nameHeight)
-            let bar = size == .full && showsBar ? barHeight : nil
+                isSideways: isSideways, nameHeight: nameHeight, controlsHeight: controlsHeight,
+                smallButtonCount: smallButtons.count, sidewaysLayout: sideways)
             ZStack(alignment: .top) {
                 palette.background.ignoresSafeArea()
-                stage(geometry, barHeight: bar)
+                stage(geometry)
                 NowPlayingGrabber(color: palette.primaryText, dismiss: {})
                     .padding(.top, -5)
                     .offset(y: isSideways ? -8 : -NowPlayingGrabber.portraitRaise)
@@ -1064,38 +1069,43 @@ private struct DebugStageScreen: View {
         }
     }
 
-    private func stage(_ geometry: NowPlayingStageGeometry, barHeight: CGFloat?) -> some View {
-        let scale = geometry.placement(size == .cover ? .half : size).lyricsScale
+    private var smallButtons: [NowPlayingSmallButton] { [.playOn, .translate, .sleepTimer] }
+
+    private func stage(_ geometry: NowPlayingStageGeometry) -> some View {
+        let placement = geometry.placement(size)
         return NowPlayingStageHost(
             state: NowPlayingStageState(
-                geometry: geometry, size: size, showsQueue: showsQueue, showsCoverControls: showsControls,
-                showsBar: barHeight != nil, barHeight: self.barHeight, isTurned: showsNotes, canPull: true,
+                geometry: geometry, size: size, showsQueue: showsQueue, isTurned: showsNotes,
                 reduceMotion: reduceMotion),
-            look: look, actions: NowPlayingStageActions(onSize: { size = $0 }, onTurn: { showsNotes = $0 }),
+            look: look,
+            actions: NowPlayingStageActions(
+                onSize: { size = $0 }, onTurn: { showsNotes = $0 }, onCoverShare: { sideways.coverShare = $0 },
+                onLyricsSize: { sideways.lyricsSize = $0 }),
             cover: NowPlayingStageCover(
                 track: song.track, detail: NowPlayingPreviewData.detail, lyrics: NowPlayingPreviewData.lyrics,
                 isLoading: false, palette: palette, showsNotes: showsNotes, isSmall: size == .full, look: look,
-                onTap: tapCover, onTurn: { showsNotes.toggle() }),
-            coverControls: NowPlayingStageCoverControls(
-                controls: controls(.white, look: look), look: look, onTap: tapCover),
+                onTap: { if size == .full { size = .half } else if showsNotes { showsNotes = false } },
+                onTurn: { showsNotes.toggle() }
+            ).equatable(),
             name: NowPlayingStageName(
                 track: song.track, entryID: nil, presentation: presentation, detail: NowPlayingPreviewData.detail,
                 color: palette.primaryText,
                 artistMenu: NowPlayingArtistMenu(artist: song.track.artist, limitsLines: true),
-                onHeightChange: { nameHeight = $0 }),
+                onHeightChange: { nameHeight = $0 }
+            ).equatable(),
             buttons: NowPlayingStageButtons(
                 title: song.track.title, isFavorite: isFavorite, favoriteLabel: "Favorite", favoriteIsUpdating: false,
                 keep: nil, palette: palette, onFavorite: { isFavorite.toggle() }, menuItems: { EmptyView() }),
             lyrics: NowPlayingLyricsContent(
                 lyrics: lyrics, position: 96, isLoading: false, color: palette.primaryText,
-                onSeek: { _ in }, onEmptySpaceTap: { showsBar.toggle() },
-                controlsOverlayHeight: geometry.hiddenLyricsHeight(size, barHeight: barHeight)
+                onSeek: { _ in }, onEmptySpaceTap: {}, controlsOverlayHeight: geometry.hiddenLyricsHeight(size)
             )
-            .environment(\.lyricsAreOnStage, !showsQueue && size != .cover)
+            .environment(\.lyricsAreOnStage, !showsQueue)
             .environment(
                 \.lyricsPaneStyle,
                 LyricsPaneStyle(
-                    textScale: isSideways ? 1.33 : 1.09, fadeHeight: NowPlayingStageGeometry.paneFade / scale)
+                    textScale: NowPlayingStageGeometry.lyricsTextScale,
+                    fadeHeight: NowPlayingStageGeometry.paneFade(placement.pane.height) / placement.lyricsScale)
             )
             .environment(\.lyricsPaneButtons, paneButtons)
             .environment(\.lyricsUsesFakeTranslations, options.contains("translate")),
@@ -1105,40 +1115,24 @@ private struct DebugStageScreen: View {
                 onMove: { queue.move($0, to: $1, at: $2) }, onClear: { queue.clearPlayingNext() },
                 onShuffle: { queue.setShuffle($0) }, onRepeat: { queue.setRepeat($0) },
                 onAutoplay: { queue.setAutoplay($0) }),
-            paneButtons: NowPlayingStagePaneButtons(slot: paneButtons, look: look, color: palette.primaryText),
-            bar: NowPlayingStageBar(
-                controls: controls(palette.primaryText), background: palette.background,
-                onHeightChange: { self.barHeight = $0 })
+            followButton: NowPlayingStageFollowButton(slot: paneButtons, color: palette.primaryText),
+            controls: NowPlayingStageControls(
+                playbackID: nil, position: 96, duration: song.track.duration,
+                quality: NowPlayingPreviewData.detail.quality, isPlaying: isPlaying, canGoNext: true,
+                showsLyrics: !showsQueue, showsQueue: showsQueue, supportsLyrics: true, hasLyrics: lyrics != nil,
+                track: song.track, color: palette.primaryText, look: look, onSeek: { _ in }, onPrevious: {},
+                onTogglePlayPause: { isPlaying.toggle() }, onNext: { queue.advance(userInitiated: true) },
+                onLyrics: { select(queue: false) }, onQueue: { select(queue: true) },
+                onHeightChange: { controlsHeight = $0 }
+            ).equatable(),
+            smallButtons: NowPlayingStageSmallButtons(
+                shown: smallButtons, track: song.track, palette: palette, sleepTimer: nil, showsLyrics: !showsQueue,
+                slot: paneButtons, onSleepTimer: {})
         )
     }
 
-    private func controls(_ color: Color, look: NowPlayingStageLook? = nil) -> NowPlayingStageControls {
-        NowPlayingStageControls(
-            playbackID: nil, position: 96, duration: song.track.duration,
-            quality: NowPlayingPreviewData.detail.quality, isPlaying: isPlaying, canGoNext: true,
-            showsLyrics: size != .cover && !showsQueue, showsQueue: size != .cover && showsQueue, supportsLyrics: true,
-            track: song.track, color: color, look: look, onSeek: { _ in }, onPrevious: {},
-            onTogglePlayPause: { isPlaying.toggle() }, onNext: { queue.advance(userInitiated: true) },
-            onToggleLyrics: { toggle(queue: false) }, onToggleQueue: { toggle(queue: true) })
-    }
-
-    private func toggle(queue: Bool) {
-        if size != .cover, showsQueue == queue {
-            size = .cover
-        } else {
-            showsQueue = queue
-            if size == .cover { size = .half }
-        }
-    }
-
-    private func tapCover() {
-        if size == .full {
-            size = .half
-        } else if showsNotes {
-            showsNotes = false
-        } else {
-            showsControls.toggle()
-        }
+    private func select(queue: Bool) {
+        if showsQueue == queue { size = size == .full ? .half : .full } else { showsQueue = queue }
     }
 }
 

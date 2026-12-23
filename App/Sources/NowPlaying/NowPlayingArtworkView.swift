@@ -761,6 +761,21 @@ struct NowPlayingArtistMenu: View {
     var sourceTitle: String?
     var limitsLines = true
 
+    /// What it shows and offers, without its actions, which can't be compared.
+    struct Key: Equatable {
+        let artist: String
+        let albumTitle: String?
+        let sourceTitle: String?
+        let artistNames: [String]
+        let goesTo: [Bool]
+    }
+
+    nonisolated var key: Key {
+        Key(
+            artist: artist, albumTitle: albumTitle, sourceTitle: sourceTitle, artistNames: artistLinks.map(\.name),
+            goesTo: [onArtist != nil, onAlbum != nil, onSource != nil])
+    }
+
     var body: some View {
         if onArtist == nil, onAlbum == nil, onSource == nil, artistLinks.isEmpty {
             name

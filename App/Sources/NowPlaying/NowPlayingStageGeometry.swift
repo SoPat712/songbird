@@ -3,17 +3,65 @@ import Foundation
 
 /// How much of the phone's player the lyrics or Up next take.
 enum NowPlayingStageSize: Int, CaseIterable, Comparable, Sendable {
-    /// Only the cover, with its controls, and the song's name.
-    case cover
     /// The lyrics or Up next beside the big cover.
     case half
-    /// The lyrics or Up next fill the screen, with a small cover beside the name.
+    /// The lyrics or Up next have the page, with a small cover beside the name.
     case full
 
     static func < (lhs: Self, rhs: Self) -> Bool { lhs.rawValue < rhs.rawValue }
 
-    var larger: Self { Self(rawValue: rawValue + 1) ?? self }
-    var smaller: Self { Self(rawValue: rawValue - 1) ?? self }
+    var larger: Self { .full }
+    var smaller: Self { .half }
+}
+
+/// Where the pieces sit when the phone lies sideways.
+struct NowPlayingSidewaysLayout: Equatable, Codable, Sendable {
+    enum Place: String, Codable, Sendable {
+        case aboveLyrics, belowLyrics, underCover, onCover, hidden
+    }
+
+    static let balanced = Self()
+    /// With no cover: the words have the page.
+    static let bigLyrics = Self(coverShare: 0.84, controls: .belowLyrics)
+    static let cleanCover = Self(coverShare: 1, lyricsSize: 0.9, controls: .belowLyrics, smallButtons: .hidden)
+    static let sidePanel = Self(
+        coverShare: 0.53, lyricsSize: 1.05, name: .underCover, controls: .underCover, smallButtons: .hidden)
+
+    var coverIsLeading = true
+    /// The cover's width as a share of the tallest one the page has room for.
+    var coverShare: CGFloat = 0.96
+    /// The words' size against the usual one.
+    var lyricsSize: CGFloat = 1
+    var name = Place.aboveLyrics
+    var controls = Place.onCover
+    var smallButtons = Place.belowLyrics
+}
+
+/// The player on its side, as the listener left it.
+struct NowPlayingSidewaysSettings: Equatable, Codable, Sendable {
+    var layout = NowPlayingSidewaysLayout()
+    /// Small buttons that were put away; they are in the ••• menu.
+    var hiddenButtons: Set<NowPlayingSmallButton> = []
+
+    func hides(_ button: NowPlayingSmallButton) -> Bool {
+        layout.smallButtons == .hidden || hiddenButtons.contains(button)
+    }
+
+    static let key = "nowPlaying.sideways"
+
+    static var saved: Self {
+        UserDefaults.standard.data(forKey: key).flatMap { try? JSONDecoder().decode(Self.self, from: $0) } ?? Self()
+    }
+
+    func save() {
+        guard let data = try? JSONEncoder().encode(self) else { return }
+        UserDefaults.standard.set(data, forKey: Self.key)
+    }
+}
+
+/// The small buttons of the player, in their order.
+enum NowPlayingSmallButton: String, CaseIterable, Codable, Sendable {
+    case playOn, karaoke, translate, sleepTimer
 }
 
 /// One of the name's two homes. It fades from one to the other: moving there, it would cross the cover.
@@ -34,7 +82,49 @@ struct NowPlayingStageNamePlace: Equatable, Sendable {
     }
 }
 
+/// Where a row of buttons sits. Between two places it fades out of one and into the other, each time at rest: moving,
+/// it would cross the cover or the lyrics, and changing its width would lay it out again for every frame.
+struct NowPlayingStageRowPlace: Equatable, Sendable {
+    var frame: CGRect
+    var opacity: CGFloat
+    /// Everything on one line, where there is width for it: more height for the lyrics.
+    var isOneLine = false
+
+    /// The buttons in one place are the ones in the other: only how they show can differ.
+    func matches(_ other: Self) -> Bool { frame == other.frame && isOneLine == other.isOneLine }
+
+    /// A row the lyrics are coming to leaves ahead of them, and one they are leaving waits until they have.
+    func mixed(with other: Self, by t: CGFloat, from pane: CGRect, to otherPane: CGRect) -> Self {
+        guard !matches(other) else {
+            var mixed = self
+            mixed.opacity += (other.opacity - opacity) * t
+            return mixed
+        }
+        let isGone = opacity == 0 ? 0 : Self.leavingEnds(frame, from: pane, to: otherPane)
+        let begins = max(isGone, Self.enteringBegins(other.frame, from: pane, to: otherPane))
+        if t < begins {
+            var leaving = self
+            leaving.opacity *= isGone > 0 ? max(0, 1 - t / isGone) : 0
+            return leaving
+        }
+        var entering = other
+        entering.opacity *= (t - begins) / (1 - begins)
+        return entering
+    }
+
+    /// How far along the lyrics are when they get to this row.
+    private static func leavingEnds(_ row: CGRect, from pane: CGRect, to other: CGRect) -> CGFloat {
+        stride(from: 0.4, to: 0.15, by: -0.05).first { !pane.mixed(with: other, by: $0).intersects(row) } ?? 0.15
+    }
+
+    /// How far along they are once they have left it.
+    static func enteringBegins(_ row: CGRect, from pane: CGRect, to other: CGRect) -> CGFloat {
+        stride(from: 0.5, to: 0.85, by: 0.05).first { !pane.mixed(with: other, by: $0).intersects(row) } ?? 0.85
+    }
+}
+
 extension CGRect {
+    /// The frame on its way to another.
     fileprivate func mixed(with other: CGRect, by t: CGFloat) -> CGRect {
         func mix(_ a: CGFloat, _ b: CGFloat) -> CGFloat { a + (b - a) * t }
         return CGRect(
@@ -51,8 +141,6 @@ enum NowPlayingStageCoverChange: Sendable {
 struct NowPlayingStagePlacement: Equatable, Sendable {
     var cover: CGRect
     var coverRadius: CGFloat
-    /// The opacity of the controls that sit on the cover.
-    var coverControls: CGFloat
     /// The row the name shares with the buttons at its end.
     var name: CGRect
     /// The name under the cover, and the one beside it. At rest one of them shows, in `name`'s place.
@@ -62,7 +150,14 @@ struct NowPlayingStagePlacement: Equatable, Sendable {
     var pane: CGRect
     /// The lyrics are laid out once, at their full size, and drawn at this scale, so their line breaks never move.
     var lyricsScale: CGFloat
-    var paneOpacity: CGFloat
+    /// The playing position with its times, and the five buttons.
+    var controls: NowPlayingStageRowPlace
+    /// AirPlay, karaoke, translate and the sleep timer.
+    var smallButtons: NowPlayingStageRowPlace
+    /// How far the picture's lower part softens for controls that sit on it.
+    var coverShade: CGFloat = 0
+    /// Sideways, the middle of the line that makes the cover larger and smaller.
+    var divider: CGFloat? = nil
 
     /// Which way the cover goes between its big and its small place, if it does.
     func coverChange(to other: Self) -> NowPlayingStageCoverChange {
@@ -81,20 +176,20 @@ struct NowPlayingStagePlacement: Equatable, Sendable {
             case .grows: t * t
             case .stays: t
             }
-        // Buttons on a cover that is shrinking away are gone before it is too small to press them.
-        let controls =
-            coverControls > other.coverControls
-            ? max(0, coverControls * (1 - t * 2.5)) : mix(coverControls, other.coverControls)
         return Self(
             cover: cover.mixed(with: other.cover, by: c),
             coverRadius: coverRadius + (other.coverRadius - coverRadius) * c,
-            coverControls: controls, name: name.mixed(with: other.name, by: t),
+            name: name.mixed(with: other.name, by: t),
             // Farther from home, the shrinking cover's lower edge and the lyrics close in on the name between them.
             nameBelow: nameBelow.mixed(with: other.nameBelow, by: t, moved: t, near: 0.25),
             // This one follows the cover's trailing edge.
             nameBeside: nameBeside.mixed(with: other.nameBeside, by: t, moved: c, near: 0.7),
             pane: pane.mixed(with: other.pane, by: t),
-            lyricsScale: mix(lyricsScale, other.lyricsScale), paneOpacity: mix(paneOpacity, other.paneOpacity)
+            lyricsScale: mix(lyricsScale, other.lyricsScale),
+            controls: controls.mixed(with: other.controls, by: t, from: pane, to: other.pane),
+            smallButtons: smallButtons.mixed(with: other.smallButtons, by: t, from: pane, to: other.pane),
+            coverShade: mix(coverShade, other.coverShade),
+            divider: divider.flatMap { from in other.divider.map { from + ($0 - from) * t } }
         )
     }
 }
@@ -108,7 +203,17 @@ struct NowPlayingStageGeometry: Equatable, Sendable {
     let isSideways: Bool
     /// The name and artist's height at their large size.
     let nameHeight: CGFloat
+    /// The playing position, its times and the five buttons, one row over the other.
+    var controlsHeight: CGFloat = 104
+    /// How many of the small buttons there are; without any, their row takes no room.
+    var smallButtonCount = 4
+    /// Room over Up next for a line that says why it shows.
+    var noteHeight: CGFloat = 0
+    /// Used while the phone lies sideways.
+    var sidewaysLayout = NowPlayingSidewaysLayout()
 
+    /// The words' size in the lyrics' own layout, against the usual one.
+    static let lyricsTextScale: CGFloat = 1.09
     /// The side the cover is drawn at; every other size is this one scaled.
     static let coverSide: CGFloat = 360
     /// The lyrics' own left edge inside their pane.
@@ -118,14 +223,20 @@ struct NowPlayingStageGeometry: Equatable, Sendable {
     static let queueMargin: CGFloat = 20
     /// The width taken by the star and the menu.
     static let actionsWidth: CGFloat = 92
-    /// The lower edge of the pane, over which the lyrics or the rows fade out.
-    static let paneFade: CGFloat = 64
+    static let smallButtonsHeight: CGFloat = 44
+    static let oneLineHeight: CGFloat = 54
+    /// Six buttons' worth beside a position bar still long enough to aim at.
+    static let oneLineWidth: CGFloat = 480
 
     private static let margin: CGFloat = 24
     private static let sidewaysMargin: CGFloat = 12
-    private static let uprightLyricsScale: CGFloat = 0.78
-    /// Sideways, longer lines than this are hard to follow across the screen.
-    private static let widestSidewaysColumn: CGFloat = 590
+    private static let uprightLyricsScale: CGFloat = 0.8
+    /// Sideways, words set in longer lines than this are hard to follow across the screen. In the lyrics' own layout,
+    /// which keeps one text size both ways round, so turning the phone only changes where the lines break.
+    private static let widestSidewaysColumn: CGFloat = 484
+    private static let sidewaysLyricsScale: CGFloat = 1.36
+    /// A smaller cover than this goes away.
+    static let smallestSidewaysCover: CGFloat = 130
     private static let smallNameScale: CGFloat = 0.8
     private static let bigRadius: CGFloat = 16
     private static let smallRadius: CGFloat = 9
@@ -133,96 +244,105 @@ struct NowPlayingStageGeometry: Equatable, Sendable {
     /// Room for the buttons, clear of the Home indicator.
     private var usableHeight: CGFloat { max(1, size.height - bottomInset) }
 
-    /// The lyrics' size in their own layout, which stays the same at every size of the pane. Sideways, the smaller
-    /// words of the half pane show more lines than the full one has room for, so the taller of the two counts.
+    /// The height of the lyrics' lower edge, over which they or the rows fade out.
+    static func paneFade(_ height: CGFloat) -> CGFloat { min(56, height * 0.2) }
+
+    /// The lyrics' size in their own layout, which stays the same at every size of the pane. The smaller words of the
+    /// half pane can show more lines than the full one has room for, so the taller of the two counts.
     var lyricsLayout: CGSize {
-        let full = placement(.full).pane
+        let full = placement(.full)
         let half = placement(.half)
-        let column = isSideways ? min(Self.widestSidewaysColumn, full.width) : full.width
         return CGSize(
-            width: column + Self.lyricsLeading + Self.lyricsTrailing,
-            height: max(full.height, half.pane.height / max(0.01, half.lyricsScale)))
+            width: lyricsColumn(full.pane.width) + Self.lyricsLeading + Self.lyricsTrailing,
+            height: max(
+                full.pane.height / max(0.01, full.lyricsScale), half.pane.height / max(0.01, half.lyricsScale)))
+    }
+
+    /// The width the words are set in. Larger words get a narrower column, so they still fit the pane once scaled.
+    private func lyricsColumn(_ fullWidth: CGFloat) -> CGFloat {
+        guard isSideways else { return fullWidth }
+        return (min(Self.widestSidewaysColumn, fullWidth) / max(0.5, sidewaysLayout.lyricsSize)).rounded()
     }
 
     /// The part of the lyrics' own layout that a pane of this size hides below its bottom edge.
-    func hiddenLyricsHeight(_ size: NowPlayingStageSize, barHeight: CGFloat? = nil) -> CGFloat {
-        let placement = placement(size == .cover ? .half : size, barHeight: barHeight)
+    func hiddenLyricsHeight(_ size: NowPlayingStageSize) -> CGFloat {
+        let placement = placement(size)
         return max(0, lyricsLayout.height - placement.pane.height / max(0.01, placement.lyricsScale))
     }
 
     /// Up next is a list of ordinary rows, so it is laid out again at each size rather than scaled. The rows bring
     /// their own margins, which hang outside the pane so the rows line up with the name.
-    func queueLayout(_ size: NowPlayingStageSize, barHeight: CGFloat? = nil) -> CGSize {
-        let pane = placement(size == .cover ? .half : size, barHeight: barHeight).pane
+    func queueLayout(_ size: NowPlayingStageSize) -> CGSize {
+        let pane = placement(size).pane
         return CGSize(width: pane.width + Self.queueMargin * 2, height: pane.height)
     }
 
-    /// The controls at the bottom of the full size.
-    func barFrame(height: CGFloat) -> CGRect {
-        let width = isSideways ? min(362, size.width) : size.width - Self.margin * 2
-        let bottom = size.height - max(12, bottomInset - 8)
-        return CGRect(x: (size.width - width) / 2, y: bottom - height, width: width, height: height)
-    }
-
-    /// `barHeight` is the height of the controls showing at the bottom of the full size; nil without them.
-    func placement(_ stageSize: NowPlayingStageSize, barHeight: CGFloat?) -> NowPlayingStagePlacement {
-        var placement = placement(stageSize)
-        if stageSize == .full, let barHeight {
-            // The lyrics end above the buttons rather than running on behind them.
-            placement.pane.size.height = max(1, barFrame(height: barHeight).minY - placement.pane.minY)
-        }
-        return placement
-    }
-
     /// How far the finger travels between two sizes.
-    var travel: CGFloat { isSideways ? 330 : 260 }
+    func travel(isUpright: Bool) -> CGFloat {
+        isSideways ? (isUpright ? 170 : 330) : isUpright ? 280 : 260
+    }
+
+    /// The same page with a cover this wide.
+    func withCover(_ side: CGFloat) -> Self {
+        var geometry = self
+        let share = min(1, max(Self.smallestSidewaysCover, side) / widestSidewaysCover)
+        geometry.sidewaysLayout.coverShare = (share * 1000).rounded() / 1000
+        return geometry
+    }
 
     func placement(_ stageSize: NowPlayingStageSize) -> NowPlayingStagePlacement {
         isSideways ? sideways(stageSize) : upright(stageSize)
     }
 
+    // MARK: Upright
+
+    /// The controls keep this place at both sizes, so a second tap finds the same button.
+    private var uprightDock: (controls: NowPlayingStageRowPlace, smallButtons: NowPlayingStageRowPlace) {
+        let width = max(1, size.width - Self.margin * 2)
+        let bottom = usableHeight - (bottomInset > 0 ? 0 : 8)
+        let small = CGRect(
+            x: Self.margin, y: bottom - Self.smallButtonsHeight, width: width, height: Self.smallButtonsHeight)
+        let controlsBottom = smallButtonCount > 0 ? small.minY - 2 : bottom
+        return (
+            NowPlayingStageRowPlace(
+                frame: CGRect(x: Self.margin, y: controlsBottom - controlsHeight, width: width, height: controlsHeight),
+                opacity: 1),
+            NowPlayingStageRowPlace(frame: small, opacity: smallButtonCount > 0 ? 1 : 0)
+        )
+    }
+
     private func upright(_ stageSize: NowPlayingStageSize) -> NowPlayingStagePlacement {
         let margin = Self.margin
         let width = max(1, size.width - margin * 2)
+        let dock = uprightDock
+        let paneBottom = dock.controls.frame.minY - 6
         switch stageSize {
         case .full:
-            let cover = CGRect(x: margin, y: 24, width: 60, height: 60)
+            let cover = CGRect(x: margin, y: 20, width: 60, height: 60)
             let name = CGRect(
                 x: cover.maxX + 14, y: cover.midY - nameHeight * Self.smallNameScale / 2,
                 width: max(1, size.width - margin - cover.maxX - 14), height: nameHeight * Self.smallNameScale)
-            let top = max(cover.maxY, name.maxY) + 14
+            let top = max(cover.maxY, name.maxY) + 12 + noteHeight
             return NowPlayingStagePlacement(
-                cover: cover, coverRadius: Self.smallRadius, coverControls: 0, name: name,
+                cover: cover, coverRadius: Self.smallRadius, name: name,
                 // Above the lyrics all the way here from under the big cover.
                 nameBelow: NowPlayingStageNamePlace(
-                    frame: CGRect(x: margin, y: top - 10 - nameHeight, width: width, height: nameHeight), opacity: 0),
+                    frame: CGRect(x: margin, y: top - noteHeight - 8 - nameHeight, width: width, height: nameHeight),
+                    opacity: 0),
                 nameBeside: NowPlayingStageNamePlace(frame: name, scale: Self.smallNameScale, opacity: 1),
-                pane: CGRect(x: margin, y: top, width: width, height: max(1, size.height - top)), lyricsScale: 1,
-                paneOpacity: 1)
+                pane: CGRect(x: margin, y: top, width: width, height: max(1, paneBottom - top)), lyricsScale: 1,
+                controls: dock.controls, smallButtons: dock.smallButtons)
         case .half:
             // On a short phone the cover gives way first, so the lyrics keep a few lines.
-            let side = min(width, usableHeight * 0.46)
-            let cover = CGRect(x: (size.width - side) / 2, y: 26, width: side, height: side)
-            let name = CGRect(x: margin, y: cover.maxY + 20, width: width, height: nameHeight)
-            let top = name.maxY + 10
+            let side = min(width, max(120, paneBottom - 16 - 18 - nameHeight - 8 - 150))
+            let cover = CGRect(x: (size.width - side) / 2, y: 16, width: side, height: side)
+            let name = CGRect(x: margin, y: cover.maxY + 18, width: width, height: nameHeight)
+            let top = name.maxY + 8 + noteHeight
             return NowPlayingStagePlacement(
-                cover: cover, coverRadius: Self.bigRadius, coverControls: 1, name: name,
+                cover: cover, coverRadius: Self.bigRadius, name: name,
                 nameBelow: NowPlayingStageNamePlace(frame: name, opacity: 1), nameBeside: hiddenNameBeside(cover),
-                pane: CGRect(x: margin, y: top, width: width, height: max(1, usableHeight - top)),
-                lyricsScale: Self.uprightLyricsScale, paneOpacity: 1)
-        case .cover:
-            let side = min(size.width - 32, max(1, usableHeight - nameHeight - 120))
-            let free = max(0, usableHeight - side - 30 - nameHeight)
-            // A little above the middle, where a picture looks centered.
-            let cover = CGRect(x: (size.width - side) / 2, y: max(26, free * 0.4), width: side, height: side)
-            let half = upright(.half)
-            let name = CGRect(x: margin, y: cover.maxY + 30, width: width, height: nameHeight)
-            // The lyrics come in from the side, below the name all the way.
-            return NowPlayingStagePlacement(
-                cover: cover, coverRadius: Self.bigRadius, coverControls: 1, name: name,
-                nameBelow: NowPlayingStageNamePlace(frame: name, opacity: 1), nameBeside: hiddenNameBeside(cover),
-                pane: half.pane.offsetBy(dx: size.width * 0.5, dy: name.maxY + 10 - half.pane.minY),
-                lyricsScale: half.lyricsScale, paneOpacity: 0)
+                pane: CGRect(x: margin, y: top, width: width, height: max(1, paneBottom - top)),
+                lyricsScale: Self.uprightLyricsScale, controls: dock.controls, smallButtons: dock.smallButtons)
         }
     }
 
@@ -234,7 +354,9 @@ struct NowPlayingStageGeometry: Equatable, Sendable {
         return place
     }
 
-    /// Sideways, the name is always beside the cover. The other one is where turning the phone leaves it.
+    // MARK: Sideways
+
+    /// Sideways, one name is always in its own place. The other one is where turning the phone leaves it.
     private func hiddenNameBelow(_ cover: CGRect) -> NowPlayingStageNamePlace {
         NowPlayingStageNamePlace(
             frame: CGRect(
@@ -242,40 +364,168 @@ struct NowPlayingStageGeometry: Equatable, Sendable {
             ), opacity: 0)
     }
 
+    /// The tallest cover the page has room for.
+    var widestSidewaysCover: CGFloat { max(1, sidewaysBottom - Self.sidewaysTop) }
+    private static let sidewaysTop: CGFloat = 24
+    private var sidewaysBottom: CGFloat { usableHeight - (bottomInset > 0 ? 2 : 12) }
+
     private func sideways(_ stageSize: NowPlayingStageSize) -> NowPlayingStagePlacement {
-        let margin = Self.sidewaysMargin
-        let width = max(1, size.width - margin * 2)
-        if stageSize == .full {
-            let cover = CGRect(x: margin, y: 20, width: 52, height: 52)
-            let name = CGRect(
-                x: cover.maxX + 16, y: max(14, cover.midY - nameHeight / 2),
-                width: max(1, size.width - margin - cover.maxX - 16), height: nameHeight)
-            let top = max(cover.maxY, name.maxY) + 10
-            return NowPlayingStagePlacement(
-                cover: cover, coverRadius: Self.smallRadius, coverControls: 0, name: name,
-                nameBelow: hiddenNameBelow(cover), nameBeside: NowPlayingStageNamePlace(frame: name, opacity: 1),
-                pane: CGRect(x: margin, y: top, width: width, height: max(1, size.height - top)), lyricsScale: 1,
-                paneOpacity: 1)
+        typealias Place = NowPlayingSidewaysLayout.Place
+        let layout = sidewaysLayout
+        let left = Self.sidewaysMargin
+        let right = size.width - Self.sidewaysMargin
+        let top = Self.sidewaysTop
+        let bottom = sidewaysBottom
+        let coverIsGone = stageSize == .full
+        let smallWidth = CGFloat(smallButtonCount) * 46
+        var name = layout.name
+        var controls = layout.controls
+        var small = smallButtonCount > 0 ? layout.smallButtons : .hidden
+        let wanted = max(Self.smallestSidewaysCover, min(1, layout.coverShare) * widestSidewaysCover)
+        if coverIsGone {
+            // What was with the cover joins the lyrics.
+            func moved(_ place: Place, to other: Place) -> Place {
+                place == .underCover || place == .onCover ? other : place
+            }
+            name = moved(name, to: .aboveLyrics)
+            controls = moved(controls, to: .belowLyrics)
+            small = moved(small, to: .belowLyrics)
+        } else if controls == .onCover, wanted < 230 {
+            controls = .underCover
         }
-        let side = min(max(1, usableHeight - 24 - 14), size.width * 0.47)
-        let cover = CGRect(x: margin, y: 24, width: side, height: side)
-        let x = cover.maxX + 36
-        let column = max(1, size.width - margin - x)
-        let fullColumn = min(Self.widestSidewaysColumn, width)
-        let top = 24 + nameHeight + 10
-        let pane = CGRect(x: x, y: top, width: column, height: max(1, usableHeight - top))
-        let isHalf = stageSize == .half
-        let name = CGRect(x: x, y: isHalf ? 24 : cover.midY - nameHeight / 2, width: column, height: nameHeight)
+
+        // The cover's column, with what sits under the cover.
+        var under: [(piece: Int, height: CGFloat, width: CGFloat)] = []
+        if name == .underCover { under.append((0, nameHeight, 280)) }
+        if controls == .underCover { under.append((1, controlsHeight, 256)) }
+        if small == .underCover { under.append((2, Self.smallButtonsHeight, smallWidth)) }
+        let underHeight = under.reduce(0) { $0 + $1.height + 10 }
+        let side = coverIsGone ? 0 : max(80, min(wanted, bottom - top - underHeight))
+        let column = coverIsGone ? 0 : max(side, under.map(\.width).max() ?? 0)
+        let columnX = layout.coverIsLeading ? left : right - column
+        let textX = coverIsGone || !layout.coverIsLeading ? left : left + column + 40
+        let textWidth = max(1, coverIsGone ? right - left : right - left - column - 40)
+        let coverY = top + max(0, (bottom - top - side - underHeight) / 2)
+
+        var frames: [CGRect?] = [nil, nil, nil]
+        var y = coverY + side + 10
+        for item in under {
+            frames[item.piece] = CGRect(x: columnX, y: y, width: column, height: item.height)
+            y += item.height + 10
+        }
+
+        // The lyrics' column, from the outside in.
+        var paneTop = top
+        var paneBottom = bottom
+        for (piece, place, height) in [
+            (0, name, nameHeight), (1, controls, controlsHeight), (2, small, Self.smallButtonsHeight),
+        ] where place == .aboveLyrics {
+            frames[piece] = CGRect(x: textX, y: paneTop, width: textWidth, height: height)
+            paneTop += height + 8
+        }
+        var isOneLine = false
+        var smallBeside = small == .belowLyrics ? smallWidth + 14 : 0
+        if controls == .belowLyrics, textWidth >= Self.oneLineWidth {
+            isOneLine = true
+            let height = Self.oneLineHeight
+            let isBeside = textWidth - smallBeside >= Self.oneLineWidth
+            if !isBeside { smallBeside = 0 }
+            frames[1] = CGRect(x: textX, y: bottom - height, width: textWidth - smallBeside, height: height)
+            if small == .belowLyrics, !isBeside {
+                paneBottom = bottom - height
+                frames[2] = CGRect(
+                    x: textX, y: paneBottom - Self.smallButtonsHeight, width: textWidth, height: Self.smallButtonsHeight
+                )
+            } else if small == .belowLyrics {
+                frames[2] = CGRect(
+                    x: textX + textWidth - smallWidth, y: bottom - (height + Self.smallButtonsHeight) / 2,
+                    width: smallWidth, height: Self.smallButtonsHeight)
+            }
+            paneBottom = (isBeside ? bottom - height : paneBottom - Self.smallButtonsHeight) - 8
+        } else {
+            for (piece, place, height) in [
+                (2, small, Self.smallButtonsHeight), (1, controls, controlsHeight),
+            ] where place == .belowLyrics {
+                paneBottom -= height
+                frames[piece] = CGRect(x: textX, y: paneBottom, width: textWidth, height: height)
+                paneBottom -= piece == 1 ? 8 : 4
+            }
+        }
+        if name == .belowLyrics {
+            paneBottom -= nameHeight
+            frames[0] = CGRect(x: textX, y: paneBottom, width: textWidth, height: nameHeight)
+            paneBottom -= 8
+        }
+
+        var cover = CGRect(x: columnX + (column - side) / 2, y: coverY, width: side, height: side)
+        if coverIsGone {
+            if name == .aboveLyrics, var row = frames[0] {
+                // The small cover sits beside the name, as it does upright, at the end the big one shrinks to: at the
+                // other end it would cross the lyrics on its way.
+                cover = CGRect(
+                    x: layout.coverIsLeading ? textX : right - 48, y: row.midY - 24, width: 48, height: 48)
+                if layout.coverIsLeading { row.origin.x += 62 }
+                row.size.width -= 62
+                frames[0] = row
+            } else {
+                cover = CGRect(x: layout.coverIsLeading ? -260 : size.width + 140, y: 130, width: 120, height: 120)
+            }
+        }
+        if controls == .onCover {
+            frames[1] = CGRect(
+                x: cover.minX + 18, y: cover.maxY - 8 - controlsHeight, width: cover.width - 36,
+                height: controlsHeight)
+        }
+
+        paneTop += noteHeight
+        // Nothing over or under the lyrics: they run on to the screen's edge.
+        if paneBottom == bottom { paneBottom = size.height }
+        let pane = CGRect(x: textX, y: paneTop, width: textWidth, height: max(1, paneBottom - paneTop))
+        let nameRow = frames[0] ?? CGRect(x: right - 50, y: top, width: 50, height: nameHeight)
+        func row(_ frame: CGRect?, height: CGFloat, isOneLine: Bool = false) -> NowPlayingStageRowPlace {
+            let hidden = CGRect(x: textX, y: size.height + 20, width: textWidth, height: height)
+            return NowPlayingStageRowPlace(frame: frame ?? hidden, opacity: frame == nil ? 0 : 1, isOneLine: isOneLine)
+        }
+        let divider =
+            coverIsGone
+            ? (layout.coverIsLeading ? textX - 11 : right + 11)
+            : layout.coverIsLeading ? columnX + column + 20 : columnX - 20
+        // A narrow pane keeps its words a little larger than its width alone would make them.
+        let natural = pane.width / lyricsColumn(right - left)
         return NowPlayingStagePlacement(
-            cover: cover, coverRadius: Self.bigRadius, coverControls: 1, name: name,
-            nameBelow: hiddenNameBelow(cover), nameBeside: NowPlayingStageNamePlace(frame: name, opacity: 1),
-            pane: isHalf ? pane : pane.offsetBy(dx: column * 0.6, dy: name.maxY + 10 - pane.minY),
-            lyricsScale: min(1, column / fullColumn), paneOpacity: isHalf ? 1 : 0)
+            cover: cover, coverRadius: coverIsGone ? Self.smallRadius : Self.bigRadius, name: nameRow,
+            nameBelow: hiddenNameBelow(cover),
+            nameBeside: NowPlayingStageNamePlace(frame: nameRow, opacity: name == .hidden ? 0 : 1),
+            pane: pane, lyricsScale: min(Self.sidewaysLyricsScale * layout.lyricsSize, natural),
+            controls: row(frames[1], height: controlsHeight, isOneLine: isOneLine),
+            smallButtons: row(frames[2], height: Self.smallButtonsHeight), coverShade: controls == .onCover ? 1 : 0,
+            divider: divider)
     }
 }
 
-/// What a sideways drag on the player asks for when the finger lifts.
+/// What a drag on the player asks for when the finger lifts.
 enum NowPlayingStageDrag {
+    /// How fast the pieces already head for their rest, as a share of the way still to go in a second. A finger that
+    /// was going the other way counts against it.
+    static func approach(
+        after translation: CGFloat, velocity: CGFloat, travel: CGFloat, changesSize: Bool
+    ) -> CGFloat {
+        let direction: CGFloat = translation < 0 ? -1 : 1
+        let left = changesSize ? travel - abs(translation) : abs(translation)
+        let speed = (changesSize ? direction : -direction) * velocity
+        // Much faster than this and a spring without a bounce shoots past its end.
+        return min(12, max(-12, speed / max(24, left)))
+    }
+
+    /// The angle the cover comes to rest at: showing `isTurned`'s side, the nearest one, or the next one the way it
+    /// was dragged.
+    static func restAngle(isTurned: Bool, from angle: Double, heading: Double?) -> Double {
+        let side = isTurned ? 180.0 : 0
+        let turns = (angle - side) / 360
+        guard let heading else { return side + 360 * turns.rounded() }
+        return side + 360 * (heading > 0 ? (turns + 0.01).rounded(.up) : (turns - 0.01).rounded(.down))
+    }
+
     private static let pullDistance: CGFloat = 80
     private static let turnDistance: CGFloat = 90
     private static let flickDistance: CGFloat = 24
@@ -287,7 +537,7 @@ enum NowPlayingStageDrag {
             || (abs(distance) > flickDistance && velocity * distance > 0 && abs(velocity) > flickSpeed)
     }
 
-    /// The size a pull heads for: left makes the lyrics larger, right makes them smaller.
+    /// The size a pull heads for: up or to the left makes the lyrics larger, down or to the right smaller.
     static func heading(from size: NowPlayingStageSize, translation: CGFloat) -> NowPlayingStageSize {
         translation < 0 ? size.larger : translation > 0 ? size.smaller : size
     }
@@ -310,5 +560,11 @@ enum NowPlayingStageDrag {
     static func begins(velocity: CGPoint, startX: CGFloat, edgeWidth: CGFloat = 22) -> Bool {
         guard abs(velocity.x) > abs(velocity.y) else { return false }
         return startX > edgeWidth || velocity.x < 0
+    }
+
+    /// A drag that begins upright, where one that way changes the size. Down from the big cover closes the player.
+    static func beginsUpright(velocity: CGPoint, size: NowPlayingStageSize) -> Bool {
+        guard abs(velocity.y) > abs(velocity.x) else { return false }
+        return velocity.y < 0 ? size == .half : size == .full
     }
 }

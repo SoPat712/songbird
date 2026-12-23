@@ -912,6 +912,18 @@ private struct NowPlayingScrubberBarLayers: UIViewRepresentable {
     }
 }
 
+private struct NowPlayingTimeStyle: ViewModifier {
+    let isTabletLayout: Bool
+    let color: Color
+
+    func body(content: Content) -> some View {
+        content
+            .font(isTabletLayout ? .caption : .caption2)
+            .monospacedDigit()
+            .foregroundStyle(color.dimmed(0.68))
+    }
+}
+
 struct NowPlayingScrubber: View {
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOverIsOn
     /// Nil follows the player. Only the scrubber reads the playing position, which changes ten times a second.
@@ -928,6 +940,8 @@ struct NowPlayingScrubber: View {
     var onPanelSwipe: (@MainActor (CGSize) -> Void)? = nil
     /// The source pill's state, kept by the panel across this scrubber's per-song rebuilds.
     var sourcePill: SongPlaybackPillState? = nil
+    /// The times at the bar's two ends instead of under it, for a row with the width but not the height.
+    var isInline = false
     @GestureState private var isTouching = false
     @State private var touch: NowPlayingScrubberTouch?
     @State private var needsNewTouch = true
@@ -972,41 +986,38 @@ struct NowPlayingScrubber: View {
 
     var body: some View {
         let _ = DebugBodyCount.tick("NowPlayingScrubber")
-        VStack(spacing: isTabletLayout ? 6 : 5) {
-            NowPlayingScrubberBar(
-                swell: holdProgress, fraction: CGFloat(total > 0 ? elapsed / total : 0), loaded: loadedFractions,
-                color: color
-            )
-            .frame(height: 6)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel("Playback position")
-            // The spoken position is formatted only for VoiceOver; it was rebuilt ten times a second for no one.
-            .accessibilityValue(voiceOverIsOn ? accessibilityPosition : "")
-            .accessibilityAdjustableAction { direction in
-                guard total > 0 else { return }
-                switch direction {
-                case .increment: onSeek(min(total, elapsed + 10))
-                case .decrement: onSeek(max(0, elapsed - 10))
-                @unknown default: break
+        Group {
+            if isInline {
+                HStack(spacing: 12) {
+                    elapsedLabel
+                    bar
+                        .overlay(alignment: .top) {
+                            timeMiddle(isStacked: true)
+                                .lineLimit(1)
+                                .fixedSize(horizontal: false, vertical: true)
+                                .offset(y: 13 + 5 * holdProgress)
+                        }
+                    remainingLabel
                 }
+                .modifier(NowPlayingTimeStyle(isTabletLayout: isTabletLayout, color: color))
+                .frame(minHeight: 44)
+            } else {
+                VStack(spacing: isTabletLayout ? 6 : 5) {
+                    bar
+                    timeLabels
+                        // The bar's bottom grows by 5 pt; the entire row follows the same curve.
+                        .offset(y: 5 * holdProgress)
+                }
+                .padding(.bottom, 5)
+                .frame(minHeight: 44, alignment: .top)
             }
-            timeLabels
-                // The bar's bottom grows by 5 pt; the entire row follows the same curve.
-                .offset(y: 5 * holdProgress)
         }
-        .padding(.bottom, 5)
-        .frame(minHeight: 44, alignment: .top)
         // One gesture owns both scrubbing and clean source-label taps.
         .padding(.top, NowPlayingScrubberTouch.touchSlop)
         .contentShape(.rect)
         .coordinateSpace(name: touchSpace)
         .gesture(seekGesture)
         .padding(.top, -NowPlayingScrubberTouch.touchSlop)
-        .onGeometryChange(for: CGFloat.self) {
-            $0.size.width
-        } action: {
-            width = max(1, $0)
-        }
         .onChange(of: isTouching) {
             reportsControlHold(isTouching)
             if !isTouching { endTouch() }
@@ -1018,6 +1029,31 @@ struct NowPlayingScrubber: View {
         #if DEBUG
         .task { await debugScrubPress() }
         #endif
+    }
+
+    private var bar: some View {
+        NowPlayingScrubberBar(
+            swell: holdProgress, fraction: CGFloat(total > 0 ? elapsed / total : 0), loaded: loadedFractions,
+            color: color
+        )
+        .frame(height: 6)
+        .onGeometryChange(for: CGFloat.self) {
+            $0.size.width
+        } action: {
+            width = max(1, $0)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Playback position")
+        // The spoken position is formatted only for VoiceOver; it was rebuilt ten times a second for no one.
+        .accessibilityValue(voiceOverIsOn ? accessibilityPosition : "")
+        .accessibilityAdjustableAction { direction in
+            guard total > 0 else { return }
+            switch direction {
+            case .increment: onSeek(min(total, elapsed + 10))
+            case .decrement: onSeek(max(0, elapsed - 10))
+            @unknown default: break
+            }
+        }
     }
 
     #if DEBUG
@@ -1128,9 +1164,7 @@ struct NowPlayingScrubber: View {
                 }
             }
         }
-        .font(isTabletLayout ? .caption : .caption2)
-        .monospacedDigit()
-        .foregroundStyle(color.dimmed(0.68))
+        .modifier(NowPlayingTimeStyle(isTabletLayout: isTabletLayout, color: color))
         .fixedSize(horizontal: false, vertical: true)
     }
 

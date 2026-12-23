@@ -1,29 +1,31 @@
 import CoreGraphics
+import Foundation
 import Testing
 
 extension NowPlayingStageGeometry {
     /// As narrow as a small phone with Display Zoom, where every piece gets a little less room.
     fileprivate var isNarrow: Bool { min(size.width, size.height) <= 320 }
+
+    fileprivate func arranged(_ layout: NowPlayingSidewaysLayout) -> Self {
+        var geometry = self
+        geometry.sidewaysLayout = layout
+        return geometry
+    }
 }
 
 struct NowPlayingStageGeometryTests {
+    typealias Size = NowPlayingStageSize
     /// Stages as the phones give them: from the top safe area to the bottom of the screen, inside the side safe areas.
-    static let stages = [
+    static let upright = [
         NowPlayingStageGeometry(
             size: CGSize(width: 402, height: 812), bottomInset: 34, isSideways: false, nameHeight: 53),
         NowPlayingStageGeometry(
             size: CGSize(width: 375, height: 647), bottomInset: 0, isSideways: false, nameHeight: 53),
         NowPlayingStageGeometry(
             size: CGSize(width: 440, height: 894), bottomInset: 34, isSideways: false, nameHeight: 70),
-        NowPlayingStageGeometry(
-            size: CGSize(width: 750, height: 402), bottomInset: 21, isSideways: true, nameHeight: 53),
-        NowPlayingStageGeometry(
-            size: CGSize(width: 667, height: 375), bottomInset: 0, isSideways: true, nameHeight: 53),
         // The smallest phone with Display Zoom.
         NowPlayingStageGeometry(
             size: CGSize(width: 320, height: 548), bottomInset: 0, isSideways: false, nameHeight: 53),
-        NowPlayingStageGeometry(
-            size: CGSize(width: 568, height: 320), bottomInset: 0, isSideways: true, nameHeight: 53),
         // iPad windows too narrow for the columns.
         NowPlayingStageGeometry(
             size: CGSize(width: 320, height: 1_000), bottomInset: 20, isSideways: false, nameHeight: 53),
@@ -32,41 +34,85 @@ struct NowPlayingStageGeometryTests {
         NowPlayingStageGeometry(
             size: CGSize(width: 678, height: 1_000), bottomInset: 20, isSideways: false, nameHeight: 53),
     ]
+    static let onItsSide = [
+        NowPlayingStageGeometry(
+            size: CGSize(width: 750, height: 402), bottomInset: 21, isSideways: true, nameHeight: 53),
+        NowPlayingStageGeometry(
+            size: CGSize(width: 667, height: 375), bottomInset: 0, isSideways: true, nameHeight: 53),
+        NowPlayingStageGeometry(
+            size: CGSize(width: 568, height: 320), bottomInset: 0, isSideways: true, nameHeight: 53),
+    ]
+    static let layouts: [NowPlayingSidewaysLayout] = {
+        let ready: [NowPlayingSidewaysLayout] = [.balanced, .bigLyrics, .cleanCover, .sidePanel]
+        return ready
+            + ready.map { layout in
+                var other = layout
+                other.coverIsLeading = false
+                return other
+            }
+    }()
+    static let stages = upright + onItsSide.flatMap { stage in layouts.map { stage.arranged($0) } }
 
     @Test(arguments: stages)
     func everythingAtRestStaysOnTheScreenAndApart(stage: NowPlayingStageGeometry) {
         let bounds = CGRect(origin: .zero, size: stage.size)
-        for size in NowPlayingStageSize.allCases {
+        for size in Size.allCases {
             let placement = stage.placement(size)
             #expect(bounds.contains(placement.cover), "\(size)")
             #expect(placement.cover.width == placement.cover.height)
             #expect(bounds.contains(placement.name), "\(size)")
             #expect(!placement.cover.intersects(placement.name), "\(size)")
-            #expect(placement.name.width > NowPlayingStageGeometry.actionsWidth + (stage.isNarrow ? 100 : 120))
-            guard size != .cover else { continue }
+            #expect(placement.name.width > NowPlayingStageGeometry.actionsWidth + (stage.isNarrow ? 80 : 100))
             #expect(bounds.contains(placement.pane), "\(size)")
             #expect(!placement.pane.intersects(placement.cover), "\(size)")
             #expect(!placement.pane.intersects(placement.name), "\(size)")
+            let rows = [placement.controls, placement.smallButtons].filter { $0.opacity > 0 }
+            for row in rows {
+                #expect(bounds.contains(row.frame), "\(size)")
+                #expect(row.frame.maxY <= stage.size.height - stage.bottomInset, "\(size)")
+                #expect(!row.frame.intersects(placement.pane), "\(size)")
+                #expect(!row.frame.intersects(placement.name), "\(size)")
+                #expect(placement.coverShade > 0 || !row.frame.intersects(placement.cover), "\(size)")
+            }
+            #expect(!placement.controls.frame.intersects(placement.smallButtons.frame), "\(size)")
         }
     }
 
-    @Test(arguments: stages)
+    /// A second and third quick tap has to find the same button, whatever the first one started.
+    @Test(arguments: upright)
+    func uprightTheButtonsStayPutWhenTheLyricsGrow(stage: NowPlayingStageGeometry) {
+        let half = stage.placement(.half)
+        let full = stage.placement(.full)
+        #expect(half.controls == full.controls)
+        #expect(half.smallButtons == full.smallButtons)
+        for step in 0...10 {
+            let moving = half.mixed(with: full, by: CGFloat(step) / 10)
+            #expect(moving.controls == half.controls)
+            #expect(moving.smallButtons == half.smallButtons)
+        }
+    }
+
+    @Test(arguments: upright)
     func theHalfPaneKeepsRoomToRead(stage: NowPlayingStageGeometry) {
         let half = stage.placement(.half)
-        #expect(half.pane.height >= (stage.isNarrow ? 180 : 190))
-        #expect(half.cover.width >= (stage.isNarrow ? 250 : 280))
-        // The scaled lyrics fit the pane's width, and what lies below it is counted as hidden.
-        let shownWidth = (stage.lyricsLayout.width - 46) * half.lyricsScale
-        #expect(shownWidth <= half.pane.width + 0.5)
-        for size in [NowPlayingStageSize.half, .full] {
+        #expect(half.pane.height >= (stage.isNarrow ? 120 : 145))
+        #expect(half.cover.width >= (stage.isNarrow ? 120 : 200))
+    }
+
+    @Test(arguments: stages)
+    func theScaledLyricsFitTheirPane(stage: NowPlayingStageGeometry) {
+        for size in Size.allCases {
             let placement = stage.placement(size)
+            let margins = NowPlayingStageGeometry.lyricsLeading + NowPlayingStageGeometry.lyricsTrailing
+            #expect((stage.lyricsLayout.width - margins) * placement.lyricsScale <= placement.pane.width + 1, "\(size)")
+            // What lies below the pane is counted as hidden.
             let shown = stage.lyricsLayout.height - stage.hiddenLyricsHeight(size)
             #expect(abs(shown - placement.pane.height / placement.lyricsScale) < 0.5, "\(size)")
         }
     }
 
     @Test func aPullMovesEveryPieceBetweenTheTwoRests() {
-        let stage = Self.stages[0]
+        let stage = Self.upright[0]
         let half = stage.placement(.half)
         let full = stage.placement(.full)
         #expect(half.mixed(with: full, by: 0) == half)
@@ -77,15 +123,11 @@ struct NowPlayingStageGeometryTests {
         // The cover makes room ahead of the lyrics, and waits for them on the way back.
         #expect(middle.cover.width < (half.cover.width + full.cover.width) / 2)
         #expect(full.mixed(with: half, by: 0.5).cover.width < (half.cover.width + full.cover.width) / 2)
-        // The cover's buttons are gone before it is half way.
-        #expect(middle.coverControls == 0)
-        #expect(half.mixed(with: full, by: 0.1).coverControls > 0.5)
-        #expect(full.mixed(with: half, by: 0.5).coverControls == 0.5)
     }
 
     @Test(arguments: stages)
     func atRestOneNameShowsInItsRow(stage: NowPlayingStageGeometry) {
-        for size in NowPlayingStageSize.allCases {
+        for size in Size.allCases {
             let placement = stage.placement(size)
             let shown = [placement.nameBelow, placement.nameBeside].filter { $0.opacity > 0 }
             #expect(shown.map(\.opacity) == [1], "\(size)")
@@ -94,21 +136,24 @@ struct NowPlayingStageGeometryTests {
     }
 
     @Test(arguments: stages)
-    func theNameTheCoverAndTheLyricsNeverCross(stage: NowPlayingStageGeometry) {
-        for (from, to) in [
-            (NowPlayingStageSize.half, NowPlayingStageSize.full), (.full, .half), (.cover, .half), (.half, .cover),
-        ] {
+    func nothingCrossesOnTheWay(stage: NowPlayingStageGeometry) {
+        for (from, to) in [(Size.half, Size.full), (.full, .half)] {
             for step in 0...40 {
                 let amount = CGFloat(step) / 40
                 let placement = stage.placement(from).mixed(with: stage.placement(to), by: amount)
-                for name in [placement.nameBelow, placement.nameBeside] where name.opacity > 0.01 {
-                    #expect(!name.frame.intersects(placement.cover), "cover, \(from) to \(to) at \(amount)")
-                    if placement.paneOpacity > 0.01 {
-                        #expect(!name.frame.intersects(placement.pane), "lyrics, \(from) to \(to) at \(amount)")
+                let place = "\(from) to \(to) at \(amount)"
+                // The words fade out towards the pane's lower edge, and a hair's breadth in motion doesn't show.
+                var words = placement.pane.insetBy(dx: 4, dy: 4)
+                #expect(!words.intersects(placement.cover), "lyrics and cover, \(place)")
+                words.size.height -= NowPlayingStageGeometry.paneFade(placement.pane.height) / 2
+                if !stage.isSideways {
+                    for name in [placement.nameBelow, placement.nameBeside] where name.opacity > 0.01 {
+                        #expect(!name.frame.intersects(placement.cover), "name and cover, \(place)")
+                        #expect(!name.frame.intersects(placement.pane), "name and lyrics, \(place)")
                     }
                 }
-                if placement.paneOpacity > 0.01 {
-                    #expect(!placement.pane.intersects(placement.cover), "words, \(from) to \(to) at \(amount)")
+                for row in [placement.controls, placement.smallButtons] where row.opacity > 0.12 {
+                    #expect(!row.frame.intersects(words), "buttons and lyrics, \(place)")
                 }
             }
         }
@@ -116,19 +161,37 @@ struct NowPlayingStageGeometryTests {
 
     @Test(arguments: stages)
     func upNextsRowsLineUpWithTheName(stage: NowPlayingStageGeometry) {
-        for size in [NowPlayingStageSize.half, .full] {
+        for size in Size.allCases {
             let rows = stage.queueLayout(size).width - NowPlayingStageGeometry.queueMargin * 2
             #expect(rows == stage.placement(size).pane.width, "\(size)")
         }
     }
 
-    @Test func aPullLeftGrowsTheLyricsAndRightShrinksThem() {
-        #expect(NowPlayingStageDrag.size(after: -90, velocity: 0, from: .cover) == .half)
+    @Test(arguments: onItsSide)
+    func withNoCoverTheControlsTakeOneLine(stage: NowPlayingStageGeometry) {
+        let full = stage.placement(.full)
+        let half = stage.placement(.half)
+        #expect(full.controls.isOneLine)
+        #expect(!half.controls.isOneLine)
+        #expect(full.pane.width * full.pane.height > 1.4 * half.pane.width * half.pane.height)
+        #expect(full.cover.width == 48)
+    }
+
+    @Test(arguments: onItsSide)
+    func theLineSetsTheCoversSize(stage: NowPlayingStageGeometry) {
+        #expect(stage.withCover(260).placement(.half).cover.width.rounded() == min(260, stage.widestSidewaysCover))
+        #expect(stage.withCover(2_000).sidewaysLayout.coverShare == 1)
+        // The words fill the wider column, in larger letters, without a line breaking anywhere else.
+        let small = stage.withCover(160).arranged(.init(coverShare: 0.45, controls: .belowLyrics))
+        #expect(small.placement(.half).lyricsScale > stage.placement(.half).lyricsScale)
+        #expect(small.lyricsLayout.width == stage.lyricsLayout.width)
+    }
+
+    @Test func aPullLeftOrUpGrowsTheLyricsAndRightOrDownShrinksThem() {
         #expect(NowPlayingStageDrag.size(after: -90, velocity: 0, from: .half) == .full)
         #expect(NowPlayingStageDrag.size(after: -90, velocity: 0, from: .full) == .full)
         #expect(NowPlayingStageDrag.size(after: 90, velocity: 0, from: .full) == .half)
-        #expect(NowPlayingStageDrag.size(after: 90, velocity: 0, from: .half) == .cover)
-        #expect(NowPlayingStageDrag.size(after: 90, velocity: 0, from: .cover) == .cover)
+        #expect(NowPlayingStageDrag.size(after: 90, velocity: 0, from: .half) == .half)
     }
 
     @Test func aShortDragOnlyCountsAsAFlick() {
@@ -147,5 +210,43 @@ struct NowPlayingStageGeometryTests {
         #expect(NowPlayingStageDrag.begins(velocity: CGPoint(x: -300, y: 20), startX: 8))
         #expect(NowPlayingStageDrag.begins(velocity: CGPoint(x: 300, y: 20), startX: 120))
         #expect(!NowPlayingStageDrag.begins(velocity: CGPoint(x: 100, y: 300), startX: 120))
+    }
+
+    @Test func downFromTheBigCoverIsLeftToTheSwipeThatClosesThePlayer() {
+        #expect(NowPlayingStageDrag.beginsUpright(velocity: CGPoint(x: 10, y: -300), size: .half))
+        #expect(!NowPlayingStageDrag.beginsUpright(velocity: CGPoint(x: 10, y: 300), size: .half))
+        #expect(NowPlayingStageDrag.beginsUpright(velocity: CGPoint(x: 10, y: 300), size: .full))
+        #expect(!NowPlayingStageDrag.beginsUpright(velocity: CGPoint(x: 10, y: -300), size: .full))
+        #expect(!NowPlayingStageDrag.beginsUpright(velocity: CGPoint(x: 300, y: 10), size: .full))
+    }
+
+    /// Let go on the way there, a pull keeps its speed; thrown back, it doesn't start off the wrong way.
+    @Test func aPullKeepsItsSpeedWhenItIsLetGo() {
+        #expect(NowPlayingStageDrag.approach(after: -140, velocity: -700, travel: 280, changesSize: true) == 5)
+        #expect(NowPlayingStageDrag.approach(after: -140, velocity: 700, travel: 280, changesSize: true) == -5)
+        #expect(NowPlayingStageDrag.approach(after: -70, velocity: 350, travel: 280, changesSize: false) == 5)
+        #expect(NowPlayingStageDrag.approach(after: 70, velocity: 350, travel: 280, changesSize: false) == -5)
+        #expect(NowPlayingStageDrag.approach(after: -279, velocity: -9_000, travel: 280, changesSize: true) == 12)
+    }
+
+    @Test func theCoverComesToRestTheShortWayFromAnyAngle() {
+        // Let go short of a turn: back to the side it came from.
+        #expect(NowPlayingStageDrag.restAngle(isTurned: false, from: 60, heading: nil) == 0)
+        #expect(NowPlayingStageDrag.restAngle(isTurned: true, from: 100, heading: nil) == 180)
+        #expect(NowPlayingStageDrag.restAngle(isTurned: true, from: -170, heading: nil) == -180)
+        // Turned on: the other side, the way the finger went.
+        #expect(NowPlayingStageDrag.restAngle(isTurned: true, from: 70, heading: 1) == 180)
+        #expect(NowPlayingStageDrag.restAngle(isTurned: true, from: -70, heading: -1) == -180)
+        #expect(NowPlayingStageDrag.restAngle(isTurned: false, from: 250, heading: 1) == 360)
+        #expect(NowPlayingStageDrag.restAngle(isTurned: false, from: 110, heading: -1) == 0)
+    }
+
+    @Test func anArrangementSurvivesBeingSaved() throws {
+        var settings = NowPlayingSidewaysSettings()
+        settings.layout = .sidePanel
+        settings.layout.coverIsLeading = false
+        settings.hiddenButtons = [.karaoke, .sleepTimer]
+        let data = try JSONEncoder().encode(settings)
+        #expect(try JSONDecoder().decode(NowPlayingSidewaysSettings.self, from: data) == settings)
     }
 }

@@ -5,7 +5,7 @@ import ServerKit
 import SongbirdModels
 import SwiftUI
 
-/// The playing position and the five buttons, on the cover and at the bottom of full-screen lyrics.
+/// The playing position and the five buttons: one row over the other, or all on one line where the page is wide.
 struct NowPlayingStageControls: View, Equatable {
     let playbackID: UUID?
     /// A fixed position for fixtures; nil follows the player, read only by the scrubber.
@@ -17,29 +17,29 @@ struct NowPlayingStageControls: View, Equatable {
     let showsLyrics: Bool
     let showsQueue: Bool
     let supportsLyrics: Bool
+    /// The playing song has lyrics, or they are still being looked up.
+    var hasLyrics = true
     let track: PlayableTrack?
     let color: Color
-    /// Set on the cover, whose sideways drags turn it over: a drag on the bar has to stay a scrub.
-    var look: NowPlayingStageLook? = nil
-    /// The cover and the bar both have these buttons; only the ones on screen answer the keyboard.
-    var takesKeys = true
+    let look: NowPlayingStageLook
     let onSeek: @MainActor (TimeInterval) -> Void
     let onPrevious: @MainActor () -> Void
     let onTogglePlayPause: @MainActor () -> Void
     let onNext: @MainActor () -> Void
-    let onToggleLyrics: @MainActor () -> Void
-    let onToggleQueue: @MainActor () -> Void
+    let onLyrics: @MainActor () -> Void
+    let onQueue: @MainActor () -> Void
     var onWrongLyrics: (@MainActor () -> Void)? = nil
     var onAdjustTiming: (@MainActor () -> Void)? = nil
+    /// The height of the two rows, which the page makes room for.
+    var onHeightChange: @MainActor (CGFloat) -> Void = { _ in }
 
     /// On what it shows: its actions reach the player and Now Playing's own state, which stay the same.
     nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
         lhs.playbackID == rhs.playbackID && lhs.position == rhs.position && lhs.duration == rhs.duration
             && lhs.quality == rhs.quality && lhs.isPlaying == rhs.isPlaying && lhs.canGoNext == rhs.canGoNext
             && lhs.showsLyrics == rhs.showsLyrics && lhs.showsQueue == rhs.showsQueue
-            && lhs.supportsLyrics == rhs.supportsLyrics && lhs.track == rhs.track && lhs.color == rhs.color
-            && lhs.takesKeys == rhs.takesKeys
-            && (lhs.onWrongLyrics == nil) == (rhs.onWrongLyrics == nil)
+            && lhs.supportsLyrics == rhs.supportsLyrics && lhs.hasLyrics == rhs.hasLyrics && lhs.track == rhs.track
+            && lhs.color == rhs.color && (lhs.onWrongLyrics == nil) == (rhs.onWrongLyrics == nil)
             && (lhs.onAdjustTiming == nil) == (rhs.onAdjustTiming == nil)
     }
 
@@ -57,69 +57,101 @@ struct NowPlayingStageControls: View, Equatable {
 
     var body: some View {
         let _ = DebugBodyCount.tick("NowPlayingStageControls")
-        VStack(spacing: 2) {
-            NowPlayingScrubber(
-                position: position, duration: duration, quality: quality, color: color, onSeek: onSeek, track: track,
-                namesRemoteDevice: true, sourcePill: sourcePill
-            )
-            .id(playbackID)
-            .onGeometryChange(for: CGRect.self) {
-                $0.frame(in: .named(NowPlayingStageLook.coverSpace))
-            } action: {
-                look?.scrubberFrame = $0
+        Group {
+            if look.controlsAreOneLine {
+                HStack(spacing: 6) {
+                    transport(isOneLine: true)
+                    scrubber(isInline: true)
+                        .padding(.horizontal, 12)
+                    lyricsButton
+                    queueButton
+                }
+                .frame(maxHeight: .infinity)
+            } else {
+                VStack(spacing: 2) {
+                    scrubber(isInline: false)
+                    HStack(spacing: 0) {
+                        lyricsButton
+                        Spacer(minLength: 0)
+                        transport(isOneLine: false)
+                        Spacer(minLength: 0)
+                        queueButton
+                    }
+                }
+                .fixedSize(horizontal: false, vertical: true)
+                .onGeometryChange(for: CGFloat.self) {
+                    $0.size.height
+                } action: {
+                    onHeightChange($0)
+                }
+                .frame(maxHeight: .infinity, alignment: .top)
             }
-            buttons
         }
+        .coordinateSpace(.named(NowPlayingStageLook.controlsSpace))
         .foregroundStyle(color)
     }
 
-    private func key(_ key: KeyEquivalent, _ modifiers: EventModifiers = .command) -> KeyboardShortcut? {
-        takesKeys ? KeyboardShortcut(key, modifiers: modifiers) : nil
+    private func scrubber(isInline: Bool) -> some View {
+        NowPlayingScrubber(
+            position: position, duration: duration, quality: quality, color: color, onSeek: onSeek, track: track,
+            namesRemoteDevice: true, sourcePill: sourcePill, isInline: isInline
+        )
+        .id(playbackID)
+        .onGeometryChange(for: CGRect.self) {
+            $0.frame(in: .named(NowPlayingStageLook.controlsSpace))
+        } action: {
+            look.scrubberFrame = $0
+        }
     }
 
-    private var buttons: some View {
-        HStack(spacing: 0) {
-            if supportsLyrics {
-                modeButton(
-                    systemImage: "quote.bubble", size: 21, selected: showsLyrics,
-                    label: showsLyrics
-                        ? String(localized: "Lyrics on, show artwork") : String(localized: "Show Lyrics"),
-                    action: onToggleLyrics
-                )
-                .modifier(NowPlayingLyricsButtonActions(onWrongLyrics: onWrongLyrics, onAdjustTiming: onAdjustTiming))
-                .keyboardShortcut(key("l"))
-            } else {
-                // The lyrics button's empty slot, so Play stays in the middle opposite the queue button.
-                Color.clear.frame(width: 44, height: 44).accessibilityHidden(true)
-            }
-            Spacer(minLength: 0)
-            TransportSkipButton(direction: .previous, size: 28, width: 56, height: 56, action: onPrevious)
-                .frame(width: 44)
-                .keyboardShortcut(key(.leftArrow))
-            Spacer(minLength: 0)
-            Button(action: onTogglePlayPause) {
-                PlayPauseGlyph(isPlaying: isPlaying, size: 38)
-                    .waitingRing(isWaitingForAudio)
-                    .frame(width: 64, height: 56)
-                    .contentShape(.rect)
-                    .accessibilityHidden(true)
-            }
-            .buttonStyle(TransportButtonStyle(pressedScale: 0.9))
-            .accessibilityLabel(isPlaying ? String(localized: "Pause") : String(localized: "Play"))
+    @ViewBuilder
+    private func transport(isOneLine: Bool) -> some View {
+        TransportSkipButton(direction: .previous, size: isOneLine ? 24 : 28, width: 56, height: 56, action: onPrevious)
             .frame(width: 44)
-            .keyboardShortcut(key(.space, []))
-            Spacer(minLength: 0)
-            TransportSkipButton(direction: .next, size: 28, width: 56, height: 56, action: onNext)
-                .frame(width: 44)
-                .keyboardShortcut(key(.rightArrow))
-                .disabled(!canGoNext)
-                .opacity(canGoNext ? 1 : 0.4)
-            Spacer(minLength: 0)
-            modeButton(
-                systemImage: "text.line.last.and.arrowtriangle.forward", size: 19, selected: showsQueue,
-                label: showsQueue ? String(localized: "Queue, showing. Close queue") : String(localized: "Show queue"),
-                action: onToggleQueue)
+            .keyboardShortcut(.leftArrow, modifiers: .command)
+        if !isOneLine { Spacer(minLength: 0) }
+        Button(action: onTogglePlayPause) {
+            PlayPauseGlyph(isPlaying: isPlaying, size: isOneLine ? 32 : 38)
+                .waitingRing(isWaitingForAudio)
+                .frame(width: 64, height: 56)
+                .contentShape(.rect)
+                .accessibilityHidden(true)
         }
+        .buttonStyle(TransportButtonStyle(pressedScale: 0.9))
+        .accessibilityLabel(isPlaying ? String(localized: "Pause") : String(localized: "Play"))
+        .frame(width: 44)
+        .keyboardShortcut(.space, modifiers: [])
+        if !isOneLine { Spacer(minLength: 0) }
+        TransportSkipButton(direction: .next, size: isOneLine ? 24 : 28, width: 56, height: 56, action: onNext)
+            .frame(width: 44)
+            .keyboardShortcut(.rightArrow, modifiers: .command)
+            .disabled(!canGoNext)
+            .opacity(canGoNext ? 1 : 0.4)
+    }
+
+    @ViewBuilder private var lyricsButton: some View {
+        if supportsLyrics {
+            modeButton(
+                systemImage: "quote.bubble", size: 21, selected: showsLyrics,
+                label: showsLyrics
+                    ? String(localized: "Lyrics on, change their size") : String(localized: "Show Lyrics"),
+                action: onLyrics
+            )
+            .modifier(NowPlayingLyricsButtonActions(onWrongLyrics: onWrongLyrics, onAdjustTiming: onAdjustTiming))
+            .keyboardShortcut("l", modifiers: .command)
+            .disabled(!hasLyrics)
+        } else {
+            // The lyrics button's empty slot, so Play stays in the middle opposite the queue button.
+            Color.clear.frame(width: 44, height: 44).accessibilityHidden(true)
+        }
+    }
+
+    private var queueButton: some View {
+        modeButton(
+            systemImage: "text.line.last.and.arrowtriangle.forward", size: 19, selected: showsQueue,
+            label: showsQueue
+                ? String(localized: "Up Next, showing. Change its size") : String(localized: "Show Up Next"),
+            action: onQueue)
     }
 
     /// Sizes differ per symbol so the tall bubble and the wide queue glyph carry the same weight.
@@ -132,34 +164,157 @@ struct NowPlayingStageControls: View, Equatable {
                 .frame(width: 44, height: 44)
                 .accessibilityHidden(true)
         }
-        // The cover's buttons shrink with it: on a small phone 44 points are drawn as 36.
-        .buttonStyle(NowPlayingGlyphButtonStyle(isSelected: selected, touchOutset: 8))
+        .buttonStyle(NowPlayingGlyphButtonStyle(isSelected: selected, touchOutset: 6))
         .accessibilityLabel(label)
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }
 
-/// The controls where they sit on the cover: white over the picture's darkened lower part, whatever its colors.
-struct NowPlayingStageCoverControls: View {
-    let controls: NowPlayingStageControls
-    let look: NowPlayingStageLook
-    let onTap: @MainActor () -> Void
+/// AirPlay, karaoke, translate and the sleep timer. Each keeps its place whatever the song, so a tap never finds
+/// another one there.
+struct NowPlayingStageSmallButtons: View {
+    let shown: [NowPlayingSmallButton]
+    let track: PlayableTrack?
+    let palette: ArtworkPalette
+    let sleepTimer: SleepTimer?
+    /// The translations belong to the lyrics, so they can be turned on only where those show.
+    let showsLyrics: Bool
+    let slot: LyricsPaneButtonsSlot
+    let onSleepTimer: @MainActor () -> Void
+    @Environment(\.lyricsKaraokeControls) private var karaokeControls: KaraokeControlsState?
+
+    private var color: Color { palette.primaryText }
 
     var body: some View {
-        controls
-            .equatable()
-            .padding(.horizontal, 18)
-            .padding(.bottom, 8)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
-            .coordinateSpace(.named(NowPlayingStageLook.coverSpace))
-            .contentShape(.rect)
-            .onTapGesture { onTap() }
-            .environment(\.colorScheme, .dark)
-            .modifier(NowPlayingStageCoverFace(look: look, front: true))
+        let _ = DebugBodyCount.tick("NowPlayingStageSmallButtons")
+        HStack(spacing: 0) {
+            ForEach(shown, id: \.self) { button in
+                view(of: button)
+                    .frame(maxWidth: .infinity, minHeight: 44)
+            }
+        }
+        .font(.body)
+        .foregroundStyle(color)
+    }
+
+    @ViewBuilder
+    private func view(of button: NowPlayingSmallButton) -> some View {
+        switch button {
+        case .playOn: PlayOnButton(color: color, track: track, palette: palette, showsDeviceName: false)
+        case .karaoke:
+            if let karaokeControls { KaraokeMicrophoneButton(controls: karaokeControls, foreground: color) }
+        case .translate: NowPlayingTranslateButton(slot: slot, isAvailable: showsLyrics, color: color)
+        case .sleepTimer: NowPlayingSleepTimerButton(timer: sleepTimer, color: color, action: onSleepTimer)
+        }
     }
 }
 
-/// One side of the cover as it turns over. The picture and the buttons on it are hosted apart, so both turn alike.
+/// Turns the translations of the lyrics on and off. Dimmed for lyrics that are in the listener's language already.
+private struct NowPlayingTranslateButton: View {
+    let slot: LyricsPaneButtonsSlot
+    let isAvailable: Bool
+    let color: Color
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var showsProgress = false
+
+    var body: some View {
+        let buttons = slot.buttons
+        let canTranslate = isAvailable && buttons?.showsTranslationButton == true
+        let isOn = canTranslate && buttons?.isOn == true
+        let isTranslating = canTranslate && buttons?.phase == .translating
+        Button {
+            slot.onToggle()
+        } label: {
+            ZStack {
+                if showsProgress && isTranslating {
+                    ProgressView().controlSize(.small).tint(color)
+                } else {
+                    Image(systemName: "translate")
+                }
+            }
+            .symbolEffect(.bounce, options: .nonRepeating, value: buttons?.toggleFeedback ?? 0)
+            .symbolEffect(.wiggle, options: .nonRepeating, value: buttons?.failureFeedback ?? 0)
+            .symbolEffectsRemoved(reduceMotion)
+            .frame(width: 44, height: 44)
+            .background(color.opacity(isOn ? 0.18 : 0), in: .circle)
+            .contentShape(.rect)
+            .accessibilityHidden(true)
+        }
+        .buttonStyle(.plain)
+        .opacity(canTranslate ? 1 : 0.35)
+        .disabled(!canTranslate)
+        .animation(reduceMotion ? nil : SongbirdMotion.quick, value: isOn)
+        .animation(reduceMotion ? nil : SongbirdMotion.quick, value: canTranslate)
+        .accessibilityLabel(
+            isTranslating
+                ? String(localized: "Translating lyrics")
+                : isOn ? String(localized: "Hide translations") : String(localized: "Show translations")
+        )
+        .accessibilityAddTraits(isOn ? .isSelected : [])
+        .task(id: isTranslating) {
+            showsProgress = false
+            // Translations that were kept come at once; only a longer wait needs a spinner.
+            guard isTranslating, (try? await Task.sleep(for: .milliseconds(150))) != nil else { return }
+            showsProgress = true
+        }
+    }
+}
+
+private struct NowPlayingSleepTimerButton: View {
+    let timer: SleepTimer?
+    let color: Color
+    let action: @MainActor () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            if let timer {
+                TimelineView(.periodic(from: .now, by: 1)) { timeline in
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 4) {
+                            Image(systemName: "moon.fill")
+                            Text(label(timer, at: timeline.date))
+                                .font(.caption2.weight(.semibold))
+                                .monospacedDigit()
+                                .lineLimit(1)
+                        }
+                        Image(systemName: "moon.fill")
+                    }
+                    .frame(minWidth: 44, minHeight: 44)
+                    .contentShape(.rect)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(spoken(timer, at: timeline.date))
+                }
+            } else {
+                Image(systemName: "moon")
+                    .frame(width: 44, height: 44)
+                    .contentShape(.rect)
+                    .accessibilityHidden(true)
+            }
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(color)
+        .accessibilityLabel(timer.map { spoken($0, at: .now) } ?? String(localized: "Sleep timer"))
+    }
+
+    private func label(_ timer: SleepTimer, at date: Date) -> String {
+        switch timer.end {
+        // Rounded up, as the sleep timer's own sheet counts.
+        case .date: NowPlayingTime.string((timer.remaining(at: date) ?? 0).rounded(.up))
+        case .endOfTrack: String(localized: "End of song")
+        case .endOfAlbum: String(localized: "End of album")
+        }
+    }
+
+    private func spoken(_ timer: SleepTimer, at date: Date) -> String {
+        switch timer.end {
+        case .date: String(localized: "Sleep timer, \(label(timer, at: date)) remaining")
+        case .endOfTrack: String(localized: "Sleep timer, music stops at the end of this song")
+        case .endOfAlbum: String(localized: "Sleep timer, music stops at the end of this album")
+        }
+    }
+}
+
+/// One side of the cover as it turns over.
 private struct NowPlayingStageCoverFace: ViewModifier {
     let look: NowPlayingStageLook
     let front: Bool
@@ -168,73 +323,32 @@ private struct NowPlayingStageCoverFace: ViewModifier {
     func body(content: Content) -> some View {
         // A shallow turn: a deeper one swings the near edge over the name below.
         content.modifier(
-            SongArtworkFace(angle: look.turn, front: front, crossfade: reduceMotion, perspective: 0.28))
+            SongArtworkFace(
+                angle: look.turn, front: front, crossfade: reduceMotion, probe: front ? look.turnProbe : nil,
+                perspective: 0.28))
     }
 }
 
-/// Back to the current line and Translate, over the lower edge of the lyrics and clear of its fade.
-struct NowPlayingStagePaneButtons: View {
-    static let width: CGFloat = 60
-    /// Both buttons, one on the other.
-    static let height: CGFloat = 100
+/// Back to the current line, over the lower edge of the lyrics and clear of its fade.
+struct NowPlayingStageFollowButton: View {
+    static let side: CGFloat = 60
 
     let slot: LyricsPaneButtonsSlot
-    let look: NowPlayingStageLook
     let color: Color
 
     var body: some View {
         LyricsFollowTranslationPill(
             showsFollowButton: slot.buttons?.showsFollowButton ?? false,
             currentLineSymbol: slot.buttons?.currentLineSymbol ?? "arrow.down.to.line",
-            showsTranslationButton: slot.buttons?.showsTranslationButton ?? false, isOn: slot.buttons?.isOn ?? false,
-            phase: slot.buttons?.phase ?? .idle, toggleFeedback: slot.buttons?.toggleFeedback ?? 0,
-            failureFeedback: slot.buttons?.failureFeedback ?? 0, foreground: color, onFollow: { slot.onFollow() },
-            onToggle: { slot.onToggle() }
+            showsTranslationButton: false, isOn: false, phase: .idle, toggleFeedback: 0, failureFeedback: 0,
+            foreground: color, onFollow: { slot.onFollow() }, onToggle: {}
         )
-        .onGeometryChange(for: CGFloat.self) {
-            $0.size.height
-        } action: {
-            look.paneButtonsHeight = $0
-        }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
     }
 }
 
-/// The controls at the bottom of the full size, with the page's own color behind them.
-struct NowPlayingStageBar: View {
-    let controls: NowPlayingStageControls
-    let background: Color
-    let onHeightChange: @MainActor (CGFloat) -> Void
-
-    var body: some View {
-        controls
-            .equatable()
-            .fixedSize(horizontal: false, vertical: true)
-            .onGeometryChange(for: CGFloat.self) {
-                $0.size.height
-            } action: {
-                onHeightChange($0)
-            }
-            .frame(maxHeight: .infinity, alignment: .top)
-            .background {
-                LinearGradient(
-                    stops: [
-                        .init(color: background.opacity(0), location: 0),
-                        .init(color: background.opacity(0.75), location: 0.3),
-                        .init(color: background.opacity(0.85), location: 1),
-                    ], startPoint: .top, endPoint: .bottom
-                )
-                // Past the row's own edges, to the sides and the bottom of the screen.
-                .padding(.horizontal, -400)
-                .padding(.top, -56)
-                .padding(.bottom, -60)
-                .allowsHitTesting(false)
-            }
-    }
-}
-
 /// The cover, with the song's liner notes on its back.
-struct NowPlayingStageCover: View {
+struct NowPlayingStageCover: View, Equatable {
     let track: PlayableTrack
     let detail: SongDetail?
     let lyrics: Lyrics?
@@ -248,6 +362,12 @@ struct NowPlayingStageCover: View {
     /// Fills the page with the lyrics or Up next, where that is the next size: a pull has no other equivalent.
     var onFullScreen: (@MainActor () -> Void)? = nil
 
+    nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.track == rhs.track && lhs.detail == rhs.detail && lhs.lyrics == rhs.lyrics
+            && lhs.isLoading == rhs.isLoading && lhs.palette == rhs.palette && lhs.showsNotes == rhs.showsNotes
+            && lhs.isSmall == rhs.isSmall && (lhs.onFullScreen == nil) == (rhs.onFullScreen == nil)
+    }
+
     var body: some View {
         let _ = DebugBodyCount.tick("NowPlayingStageCover")
         let side = NowPlayingStageGeometry.coverSide
@@ -255,7 +375,7 @@ struct NowPlayingStageCover: View {
             NowPlayingSongArtwork(
                 track: track, side: side, cornerRadius: look.coverRadius, isEnabled: !showsNotes,
                 followsSwipe: !showsNotes,
-                scrim: NowPlayingCoverScrim(color: palette.background.mix(with: .black, by: 0.72), opacity: look.scrim)
+                scrim: look.shade > 0 ? NowPlayingCoverScrim(color: palette.background, opacity: look.shade) : nil
             )
             .modifier(NowPlayingStageCoverFace(look: look, front: true))
             .accessibilityHidden(showsNotes)
@@ -264,10 +384,7 @@ struct NowPlayingStageCover: View {
                 background: palette.background, includesFlipHint: true
             )
             .frame(width: side, height: side)
-            .background(
-                palette.background.shadow(.inner(color: .black.opacity(0.2), radius: 30)),
-                in: .rect(cornerRadius: look.coverRadius, style: .continuous)
-            )
+            .background(palette.background, in: .rect(cornerRadius: look.coverRadius, style: .continuous))
             .overlay {
                 RoundedRectangle(cornerRadius: look.coverRadius, style: .continuous)
                     .strokeBorder(palette.primaryText.opacity(0.12), lineWidth: 1)
@@ -293,7 +410,7 @@ struct NowPlayingStageCover: View {
             isSmall || showsNotes ? String(localized: "Shows the cover") : String(localized: "Shows liner notes")
         )
         .accessibilityAddTraits(.isButton)
-        // By touch the buttons on the cover come and go with a tap; by voice the notes behind it are what matters.
+        // By touch a drag turns the cover over; by voice an activation does.
         .accessibilityAction { isSmall ? onTap() : onTurn() }
         .modifier(NowPlayingFullScreenAction(action: onFullScreen))
         .sensoryFeedback(.impact(weight: .light), trigger: showsNotes)
@@ -311,7 +428,7 @@ private struct NowPlayingFullScreenAction: ViewModifier {
 }
 
 /// The song's name and artist. Laid out at its large size and scaled with the page.
-struct NowPlayingStageName: View {
+struct NowPlayingStageName: View, Equatable {
     let track: PlayableTrack
     let entryID: UUID?
     let presentation: QueuePresentation
@@ -320,6 +437,12 @@ struct NowPlayingStageName: View {
     let artistMenu: NowPlayingArtistMenu
     var onFullScreen: (@MainActor () -> Void)? = nil
     let onHeightChange: @MainActor (CGFloat) -> Void
+
+    nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.track == rhs.track && lhs.entryID == rhs.entryID && lhs.detail == rhs.detail && lhs.color == rhs.color
+            && lhs.artistMenu.key == rhs.artistMenu.key && (lhs.onFullScreen == nil) == (rhs.onFullScreen == nil)
+    }
+
     @Environment(ItemFactsStore.self) private var factsStore: ItemFactsStore?
     @ScaledMetric(relativeTo: .title2) private var titleSize: CGFloat = 24
     @ScaledMetric(relativeTo: .title3) private var artistSize: CGFloat = 18
