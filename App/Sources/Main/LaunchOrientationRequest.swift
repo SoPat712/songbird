@@ -16,14 +16,22 @@ final class LaunchOrientationView: UIView {
         super.didMoveToWindow()
         let arguments = ProcessInfo.processInfo.arguments
         guard let index = arguments.firstIndex(of: "-SongbirdForceOrientation"),
-            arguments.indices.contains(index + 1), ["landscape", "turning"].contains(arguments[index + 1]),
+            arguments.indices.contains(index + 1), ["landscape", "turning", "once"].contains(arguments[index + 1]),
             let scene = window?.windowScene,
             requestedSceneID != scene.session.persistentIdentifier
         else { return }
         requestedSceneID = scene.session.persistentIdentifier
         window?.rootViewController?.setNeedsUpdateOfSupportedInterfaceOrientations()
-        guard arguments[index + 1] == "turning" else {
+        guard arguments[index + 1] != "landscape" else {
             scene.requestGeometryUpdate(.iOS(interfaceOrientations: .landscapeRight))
+            return
+        }
+        // Once, to close a screen the other way round than it was opened.
+        guard arguments[index + 1] != "once" else {
+            Task { [weak scene] in
+                try? await Task.sleep(for: .seconds(9))
+                scene?.requestGeometryUpdate(.iOS(interfaceOrientations: .landscapeRight))
+            }
             return
         }
         // Back and forth, to film a screen while the phone is turned.
