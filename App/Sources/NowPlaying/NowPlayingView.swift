@@ -284,8 +284,8 @@ struct NowPlayingView: View {
             richLyrics: accounts.currentCapabilities?.supports(.lyricsRich) == true
         )
         let lyricsRequest = fallbackLyricsRequest
-        // Split in two so the modifier chain type-checks in reasonable time.
-        observedScreen
+        // Split in two so the modifier chain type-checks in reasonable time, and behind a type of its own (`Screen`).
+        Screen(page: { self })
             .onChange(of: songMenuRouter.path) {
                 if let artist = songMenuRouter.path.last?.base as? ArtistSummary {
                     songMenuDestination = .artist(artist)
@@ -443,14 +443,14 @@ struct NowPlayingView: View {
                     )
                 }
                 if usesTabletLayout, geometry.size.width >= 700, !dynamicTypeSize.isAccessibilitySize {
-                    tabletScreen
+                    TabletScreen(page: { self })
                         .ignoresSafeArea(.container)
                 } else if usesStage {
-                    stageScreen(size: geometry.size, safeArea: geometry.safeAreaInsets)
+                    StageScreen(page: { self }, size: geometry.size, safeArea: geometry.safeAreaInsets)
                 } else if isPhoneLandscape, !showsQueue {
-                    accessibleLandscapeScreen(size: geometry.size)
+                    AccessibleLandscapeScreen(page: { self }, size: geometry.size)
                 } else {
-                    accessibleScreen(size: geometry.size)
+                    AccessibleScreen(page: { self }, size: geometry.size)
                 }
             }
             .overlay(alignment: .bottom) {
@@ -3516,6 +3516,55 @@ private struct NowPlayingPrefetchedPalette {
     let url: URL
     let cover: URL?
     let palette: ArtworkPalette
+}
+
+/// Parts of the page behind types of their own. Without them the whole player is one type, some sixty layers deep, and
+/// Swift works out each layer from the full name of everything inside it, on the main thread, as the player first
+/// opens after a launch. The layouts for an iPad and for the largest text sizes would be part of that type as well;
+/// here they cost nothing until they show.
+///
+/// A part asks for the page instead of holding it: two values of the page count as equal (`Equatable`, below), and
+/// SwiftUI would never draw a part again that held one.
+extension NowPlayingView {
+    private struct Screen: View {
+        let page: @MainActor () -> NowPlayingView
+
+        var body: some View {
+            let _ = DebugBodyCount.tick("NowPlayingView.Screen")
+            page().observedScreen
+        }
+    }
+
+    private struct TabletScreen: View {
+        let page: @MainActor () -> NowPlayingView
+
+        var body: some View { page().tabletScreen }
+    }
+
+    private struct StageScreen: View {
+        let page: @MainActor () -> NowPlayingView
+        let size: CGSize
+        let safeArea: EdgeInsets
+
+        var body: some View {
+            let _ = DebugBodyCount.tick("NowPlayingView.StageScreen")
+            page().stageScreen(size: size, safeArea: safeArea)
+        }
+    }
+
+    private struct AccessibleScreen: View {
+        let page: @MainActor () -> NowPlayingView
+        let size: CGSize
+
+        var body: some View { page().accessibleScreen(size: size) }
+    }
+
+    private struct AccessibleLandscapeScreen: View {
+        let page: @MainActor () -> NowPlayingView
+        let size: CGSize
+
+        var body: some View { page().accessibleLandscapeScreen(size: size) }
+    }
 }
 
 /// Only the opening mode can differ between two values of the player; its search action always does the same thing.
