@@ -567,8 +567,11 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
         for (row, place) in [(controls, target.controls), (smallButtons, target.smallButtons)] {
             settle(
                 row, to: place,
-                waits: NowPlayingStageRowPlace.enteringBegins(
-                    place.frame, from: placement?.pane ?? target.pane, to: target.pane) > 0.5)
+                // While the page turns the lyrics are out of sight, and in nothing's way.
+                waits: paneTurnID == nil
+                    && NowPlayingStageRowPlace.enteringBegins(
+                        place.frame, from: placement?.pane ?? target.pane, to: target.pane) > 0.5
+            )
         }
         let change = placement?.coverChange(to: target) ?? .stays
         placement = target
