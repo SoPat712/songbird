@@ -20,6 +20,9 @@ struct ShimmerSkeleton: View {
     var fillOpacity: Double = 1
     /// The slot of the first shape, for skeletons that follow other placeholder rows.
     var firstSlot = 0
+    /// How a grid's covers are laid out, and the width they share; without one it has the fewest columns.
+    var covers = CoverLayout.large
+    var width: CGFloat = 0
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @ScaledMetric(relativeTo: .body) private var titleHeight: CGFloat = 16
     @ScaledMetric(relativeTo: .footnote) private var subtitleHeight: CGFloat = 12
@@ -35,10 +38,9 @@ struct ShimmerSkeleton: View {
             }
             if layout == .grid {
                 LazyVGrid(
-                    columns: Array(
-                        repeating: GridItem(.flexible(), spacing: AlbumGrid.columnSpacing),
-                        count: dynamicTypeSize.isAccessibilitySize ? 1 : 2),
-                    alignment: .leading, spacing: AlbumGrid.rowSpacing
+                    columns: covers.columns(
+                        width: width, isAccessibilitySize: dynamicTypeSize.isAccessibilitySize),
+                    alignment: .leading, spacing: covers.rowSpacing
                 ) {
                     ForEach(0..<count, id: \.self) { index in
                         VStack(alignment: .leading, spacing: 5) {
@@ -70,6 +72,16 @@ struct ShimmerSkeleton: View {
 
     private func bar(width: CGFloat, height: CGFloat) -> some View {
         ShimmerSkeletonBar(width: width, height: height, tint: tint)
+    }
+}
+
+extension ShimmerSkeleton {
+    /// A page of covers in the listener's own layout, rows included.
+    init(covers: CoverLayout, width: CGFloat, isAccessibilitySize: Bool) {
+        self.init(
+            layout: covers == .list ? .rows : .grid,
+            count: covers.placeholderCount(width: width, isAccessibilitySize: isAccessibilitySize), showsTitle: false,
+            artworkSize: 48, rowVerticalPadding: 6, covers: covers, width: width)
     }
 }
 

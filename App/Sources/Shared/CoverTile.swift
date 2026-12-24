@@ -1,0 +1,167 @@
+import DesignSystem
+import SongbirdModels
+import SwiftUI
+
+/// One thing on a page of covers: its picture with the words under it, or beside it as the app's other rows
+/// (`OpeningRowLabel`). It is one view for all layouts, so a change of layout moves the picture to its new place and
+/// keeps it on screen, where a second view would load it anew.
+struct CoverTile<Picture: View>: View {
+    let title: String
+    let subtitle: String
+    /// What stays of the second line where all of it doesn't fit, such as an album's artist without the year.
+    let shortSubtitle: String
+    var isRound = false
+    let layout: CoverLayout
+    /// The picture for a corner size.
+    @ViewBuilder let picture: (CGFloat) -> Picture
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.usesTabletLayout) private var usesTabletLayout
+    @ScaledMetric(relativeTo: .body) private var rowTitleSize: CGFloat = 16
+    @ScaledMetric(relativeTo: .subheadline) private var largeTitleSize: CGFloat = 15
+
+    private var isRow: Bool { layout == .list }
+    private var arrangement: AnyLayout {
+        if isRow { return AnyLayout(HStackLayout(spacing: 12)) }
+        return AnyLayout(VStackLayout(alignment: .leading, spacing: 6))
+    }
+
+    var body: some View {
+        arrangement {
+            picture(isRound ? 0 : isRow ? SongbirdRadius.coverRow : SongbirdRadius.cover)
+                .aspectRatio(1, contentMode: .fit)
+                .clipShape(isRound ? AnyShape(.circle) : AnyShape(.rect))
+                .frame(width: isRow ? 48 : nil, height: isRow ? 48 : nil)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(title)
+                    .font(titleFont)
+                    .foregroundStyle(.primary)
+                    .lineLimit(wraps ? nil : 1)
+                secondLine
+                    .font(isRow || layout == .large ? .footnote : layout == .medium ? .caption : .caption2)
+                    .foregroundStyle(.secondary)
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            if isRow { RowChevron() }
+        }
+        .padding(.vertical, isRow ? 6 : 0)
+        .frame(maxWidth: .infinity, minHeight: isRow ? 60 : nil, alignment: isRow ? .leading : .topLeading)
+        .contentShape(.rect)
+        .overlay(alignment: .bottom) {
+            if isRow {
+                Rectangle()
+                    .fill(Color(.separator))
+                    .frame(height: 0.5)
+                    .padding(.leading, 60)
+                    .accessibilityHidden(true)
+            }
+        }
+    }
+
+    /// Three and four across have room for one line each, unless the text is so large that fewer covers share a row.
+    private var wraps: Bool { isRow || layout == .large || dynamicTypeSize.isAccessibilitySize }
+
+    private var titleFont: Font {
+        switch layout {
+        case .list: return .system(size: rowTitleSize, weight: .medium)
+        case .large:
+            if usesTabletLayout { return .subheadline.weight(.semibold) }
+            return .system(size: largeTitleSize, weight: .semibold)
+        case .medium: return .footnote.weight(.semibold)
+        case .small: return .caption.weight(.semibold)
+        }
+    }
+
+    @ViewBuilder private var secondLine: some View {
+        if wraps {
+            Text(subtitle.breakingAfterDots)
+        } else if layout == .small {
+            Text(shortSubtitle).lineLimit(1)
+        } else {
+            ViewThatFits(in: .horizontal) {
+                Text(subtitle).lineLimit(1)
+                Text(shortSubtitle).lineLimit(1)
+            }
+        }
+    }
+}
+
+/// The one button of a page of covers: its symbol is the page's layout, its menu holds the four layouts side by side
+/// and under them how the page is sorted or what it shows.
+struct CoverLayoutMenu<Choices: View>: View {
+    let title: LocalizedStringKey
+    @Binding var layout: CoverLayout
+    /// The sorting or the filter in use, for VoiceOver.
+    let currentChoice: String?
+    let choices: Choices
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    init(
+        _ title: LocalizedStringKey, layout: Binding<CoverLayout>, currentChoice: String? = nil,
+        @ViewBuilder choices: () -> Choices = { EmptyView() }
+    ) {
+        self.title = title
+        _layout = layout
+        self.currentChoice = currentChoice
+        self.choices = choices()
+    }
+
+    var body: some View {
+        let isAccessibilitySize = dynamicTypeSize.isAccessibilitySize
+        let drawn = layout.drawn(isAccessibilitySize: isAccessibilitySize)
+        Menu {
+            Picker("View", selection: Binding(get: { drawn }, set: { layout = $0 })) {
+                ForEach(CoverLayout.choices(isAccessibilitySize: isAccessibilitySize), id: \.self) { choice in
+                    Label(choice.title, systemImage: choice.symbol).tag(choice)
+                }
+            }
+            .pickerStyle(.palette)
+            choices
+        } label: {
+            Image(systemName: drawn.symbol)
+                .contentTransition(.symbolEffect(.replace))
+                .accessibilityHidden(true)
+        }
+        .accessibilityLabel(Text(title))
+        .accessibilityValue([drawn.title, currentChoice].compactMap(\.self).joined(separator: ", "))
+    }
+}
+
+/// The choices under the layouts, with their heading: "Sort by" or "Show".
+struct CoverMenuChoices<Choice: Hashable, Options: View>: View {
+    let title: LocalizedStringKey
+    @Binding var selection: Choice
+    @ViewBuilder let options: Options
+
+    var body: some View {
+        // The heading is the section's; a picker's own title isn't drawn the same way in every menu.
+        Section(title) {
+            Picker(title, selection: $selection) { options }
+                .pickerStyle(.inline)
+                .labelsHidden()
+        }
+    }
+}
+
+/// Which covers are on screen. A plain object, so that noting them while the page scrolls draws nothing again.
+@MainActor
+final class CoverPlace {
+    var visible: Set<String> = []
+}
+
+extension View {
+    /// Keeps the first cover on screen where it is when the layout changes: the same distance down the page is
+    /// another part of the list once twice as many covers share a row. The covers' stack is a `scrollTargetLayout`.
+    func keepsCoverPlace(
+        _ place: CoverPlace, layout: CoverLayout, ids: @escaping @MainActor () -> [String], scroll: ScrollViewProxy
+    ) -> some View {
+        onScrollTargetVisibilityChange(idType: String.self) { place.visible = Set($0) }
+            .onChange(of: layout) {
+                let ids = ids()
+                // With the page's first covers on screen it is at its top and stays there.
+                guard let first = ids.firstIndex(where: place.visible.contains), first >= 4 else { return }
+                scroll.scrollTo(ids[first], anchor: .top)
+            }
+    }
+}

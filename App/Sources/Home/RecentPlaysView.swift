@@ -27,7 +27,8 @@ struct RecentPlaysView: View {
         TimelineView(.everyMinute) { context in
             RecentPlaysContent(
                 days: model.days, now: context.date, hasError: model.hasError, hasMore: model.next != nil && !isOffline,
-                moreFailed: model.moreFailed, answers: model.answers, play: { player.play([$0.track]) }, retry: { await load() },
+                moreFailed: model.moreFailed, answers: model.answers, play: { player.play([$0.track]) },
+                retry: { await load() },
                 loadMore: { await model.loadMore(calendar: calendar, read) })
         }
         .environment(

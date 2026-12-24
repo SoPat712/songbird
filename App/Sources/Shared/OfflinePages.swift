@@ -156,17 +156,18 @@ struct SavedPagePlaceholder: View {
     var count = 6
     var artworkSize: CGFloat = 44
     var artworkCornerRadius: CGFloat = SongbirdRadius.coverRow
+    /// How a grid's covers are laid out, and the width they share; without one it has the fewest columns.
+    var covers = CoverLayout.large
+    var width: CGFloat = 0
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
         Group {
             if layout == .grid {
                 LazyVGrid(
-                    columns: Array(
-                        repeating: GridItem(.flexible(), spacing: AlbumGrid.columnSpacing, alignment: .top),
-                        count: dynamicTypeSize.isAccessibilitySize ? 1 : 2
-                    ),
-                    alignment: .leading, spacing: AlbumGrid.rowSpacing
+                    columns: covers.columns(
+                        width: width, isAccessibilitySize: dynamicTypeSize.isAccessibilitySize),
+                    alignment: .leading, spacing: covers.rowSpacing
                 ) {
                     ForEach(0..<count, id: \.self) { _ in
                         VStack(alignment: .leading, spacing: 6) {
@@ -193,5 +194,15 @@ struct SavedPagePlaceholder: View {
         .allowsHitTesting(false)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Nothing saved to show offline")
+    }
+}
+
+extension SavedPagePlaceholder {
+    /// A page of covers in the listener's own layout, rows included.
+    init(covers: CoverLayout, width: CGFloat, isAccessibilitySize: Bool) {
+        self.init(
+            layout: covers == .list ? .rows : .grid,
+            count: covers.placeholderCount(width: width, isAccessibilitySize: isAccessibilitySize), artworkSize: 48,
+            covers: covers, width: width)
     }
 }

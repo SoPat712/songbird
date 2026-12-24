@@ -68,8 +68,24 @@ FIXTURE_ROUTES = (
     "fixture-translate",
     "fixture-loading",
     "fixture-driving",
+<<<<<<< HEAD
     "fixture-recently-played",
+||||||| merged common ancestors
+<<<<<<<<< Temporary merge branch 1
+    "fixture-recently-played",
+||||||||| affc835b
+=========
+=======
+>>>>>>> view-button
     "fixture-short-song:7",
+<<<<<<< HEAD
+||||||| merged common ancestors
+>>>>>>>>> Temporary merge branch 2
+=======
+    "fixture-recently-played",
+    "fixture-covers:albums",
+    "fixture-covers:jump",
+>>>>>>> view-button
     "fixture-lyrics-loading",
     "fixture-library-choice",
     "fixture-equalizer",
