@@ -26,8 +26,6 @@ public enum LyricsControlsPolicy {
         case followResumed
         /// A tap in the lyrics.
         case tap(TapTarget)
-        /// An upward swipe that started in the bottom reveal strip.
-        case bottomEdgeSwipe(upwardTravel: Double)
         /// Time since the current uninterrupted idle interval began.
         case idleElapsed(Duration)
     }
@@ -43,15 +41,13 @@ public enum LyricsControlsPolicy {
         guard canHide else { return false }
         switch event {
         // No tap brings the controls back or puts them away, so a stray touch can't pop them up; the ⌃ button
-        // and a swipe up from the bottom edge show them, and they tuck away when idle.
+        // shows them, and they tuck away when idle.
         // Scrolling down through the lyrics puts them away to show more lines, like Apple Music; only the ⌃ brings
         // them back.
         case .scroll(.forward):
             return true
         case .scroll(.back), .followResumed, .tap:
             return currentlyHidden
-        case .bottomEdgeSwipe(let upwardTravel):
-            return upwardTravel >= 30 ? false : currentlyHidden
         case .idleElapsed(let elapsed):
             return currentlyHidden || (elapsed >= .seconds(3) && !touching && !browsing)
         }
