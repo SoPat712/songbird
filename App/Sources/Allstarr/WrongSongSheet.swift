@@ -225,7 +225,7 @@ private struct WrongSongContent: View {
                     } else {
                         sectionTitle(String(localized: "CURRENT VERSION"))
                             .padding(.top, 14)
-                        candidateRow(review?.current, selected: false)
+                        candidateRow(review?.current, selected: false, isCurrent: true)
                             .padding(10)
                             .allstarrGlassCard(cornerRadius: SongbirdRadius.card)
                             .padding(.horizontal, 16)
@@ -330,14 +330,17 @@ private struct WrongSongContent: View {
             .accessibilityAddTraits(.isHeader)
     }
 
-    private func candidateRow(_ candidate: AllstarrMatchCandidate?, selected: Bool) -> some View {
+    private func candidateRow(
+        _ candidate: AllstarrMatchCandidate?, selected: Bool, isCurrent: Bool = false
+    ) -> some View {
         let layout =
             dynamicTypeSize.isAccessibilitySize
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
             : AnyLayout(HStackLayout(spacing: 12))
         return layout {
             ArtworkImage(
-                url: candidate == nil || candidate?.album == track.album ? track.artworkURL : nil,
+                // The song's own cover: for the version that plays now, and for one from the same album.
+                url: isCurrent || candidate?.album == track.album ? track.artworkURL : nil,
                 cornerRadius: SongbirdRadius.coverRow
             )
             .frame(width: 48, height: 48)
