@@ -72,6 +72,8 @@ final class PlayerStreamSession {
     var method: MusicPlaybackMethod?
     var format: PlayerStreamFormat?
     var source: StreamSource?
+    /// What the copy on this iPhone was found to hold.
+    var sound: AudioQuality?
     var connection: MusicAccountConnection?
     var isResolving = false
     /// The song cache entry this play reads or fills.
@@ -276,6 +278,7 @@ final class PlayerStreamResolver: StreamResolving, AlbumGainResolving, LocalCopy
                 try Task.checkCancellation()
                 source = resolved.source
                 session.source = source
+                session.sound = resolved.sound
                 session.connection = resolved.connection
                 session.cacheKey = resolved.cacheKey
             }
@@ -284,7 +287,7 @@ final class PlayerStreamResolver: StreamResolving, AlbumGainResolving, LocalCopy
             case .transcode: session.method = .transcode
             case .file: session.method = .directPlay
             }
-            session.format = PlayerStreamFormat(source: source, track: track)
+            session.format = PlayerStreamFormat(source: source, track: track, sound: session.sound)
             onResolved?(session)
             // Downloads and cached songs need no network from here on.
             if source.isLocalFile { songFinishedLoading(session) }
@@ -418,11 +421,20 @@ final class PlayerStreamResolver: StreamResolving, AlbumGainResolving, LocalCopy
         return try await library?.albumGain(for: track, cachedOnly: cachedOnly)
     }
 
-    /// Whether a copy on this iPhone plays as the whole song, read off the main actor.
-    private static func holdsWholeSong(_ source: StreamSource, duration: TimeInterval?) async -> Bool {
-        guard case .file(let url, _, let container) = source, url.isFileURL else { return true }
+    private struct LocalCopy {
+        /// It plays as the whole song.
+        let isWhole: Bool
+        var sound: AudioQuality? = nil
+    }
+
+    /// What a copy on this iPhone holds, read off the main actor.
+    private static func inspect(_ source: StreamSource, duration: TimeInterval?) async -> LocalCopy {
+        guard case .file(let url, _, let container) = source, url.isFileURL else { return LocalCopy(isWhole: true) }
         return await Task.detached(priority: .userInitiated) {
-            AudioFileCheck.holdsWholeSong(url, container: container, duration: duration)
+            guard AudioFileCheck.holdsWholeSong(url, container: container, duration: duration) else {
+                return LocalCopy(isWhole: false)
+            }
+            return LocalCopy(isWhole: true, sound: AudioFileCheck.quality(ofFileAt: url, container: container))
         }.value
     }
 
@@ -430,6 +442,7 @@ final class PlayerStreamResolver: StreamResolving, AlbumGainResolving, LocalCopy
         let source: StreamSource
         let connection: MusicAccountConnection?
         var cacheKey: SongCacheKey? = nil
+        var sound: AudioQuality? = nil
     }
 
     private func resolve(_ track: PlayableTrack, sessionId: String) async throws -> Resolution {
@@ -441,9 +454,10 @@ final class PlayerStreamResolver: StreamResolving, AlbumGainResolving, LocalCopy
         let streams = streamsOnly.remove(track.id) != nil
         if let downloads, let accountId = await downloads.resolverAccountId(musicConnection: connection) {
             if !streams, let source = await downloads.localSource(accountId: accountId, itemId: track.id) {
-                if await Self.holdsWholeSong(source, duration: track.duration) {
+                let copy = await Self.inspect(source, duration: track.duration)
+                if copy.isWhole {
                     try Task.checkCancellation()
-                    return Resolution(source: source, connection: connection)
+                    return Resolution(source: source, connection: connection, sound: copy.sound)
                 }
                 // An empty or cut-off download downloads again, and the song streams meanwhile.
                 await downloads.discardBrokenDownload(accountId: accountId, itemId: track.id)
@@ -451,9 +465,11 @@ final class PlayerStreamResolver: StreamResolving, AlbumGainResolving, LocalCopy
             if let reason = await downloads.offlineReason(for: accountId) {
                 // With no way to the server, any cached quality of the song will do.
                 if !streams, let cached = await songCache?.anySource(accountId: accountId, itemId: track.id) {
-                    if await Self.holdsWholeSong(cached.source, duration: track.duration) {
+                    let copy = await Self.inspect(cached.source, duration: track.duration)
+                    if copy.isWhole {
                         try Task.checkCancellation()
-                        return Resolution(source: cached.source, connection: connection, cacheKey: cached.key)
+                        return Resolution(
+                            source: cached.source, connection: connection, cacheKey: cached.key, sound: copy.sound)
                     }
                     await songCache?.discard(cached.key)
                 }
@@ -476,9 +492,10 @@ final class PlayerStreamResolver: StreamResolving, AlbumGainResolving, LocalCopy
         )
         let key = SongCacheKey(accountId: cacheAccount, itemId: track.id, variant: variant)
         if !streams, let cached = await songCache.source(for: key) {
-            if await Self.holdsWholeSong(cached, duration: track.duration) {
+            let copy = await Self.inspect(cached, duration: track.duration)
+            if copy.isWhole {
                 try Task.checkCancellation()
-                return Resolution(source: cached, connection: connection, cacheKey: key)
+                return Resolution(source: cached, connection: connection, cacheKey: key, sound: copy.sound)
             }
             // An empty or cut-off file leaves the cache, and the song streams and fills it again.
             await songCache.discard(key)
