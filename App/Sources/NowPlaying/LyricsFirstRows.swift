@@ -30,6 +30,19 @@ enum LyricsFirstRows {
         return lower..<max(lower, min(count, center + 6))
     }
 
+    /// How far below the current line a pane this tall can show rows, if each of them is a single line. Rows beyond
+    /// it, and those above the first screen, are for scrolling: they wait until the page has come to rest.
+    static func reach(ofPane height: CGFloat) -> Int { max(0, Int((height / leastRowHeight).rounded(.up))) }
+    private static let leastRowHeight: CGFloat = 52
+
+    /// The rows still to build: those the pane can show, then the others, each nearest `center` first.
+    static func rest(of count: Int, without built: Set<Int>, around center: Int, reach: Int) -> [Int] {
+        (0..<count).filter { !built.contains($0) }.sorted {
+            let (first, second) = (center...center + reach ~= $0, center...center + reach ~= $1)
+            return first == second ? abs($0 - center) < abs($1 - center) : first
+        }
+    }
+
     /// The rows of `range`, nearest `center` first; of two as near, the earlier.
     static func order(of range: Range<Int>, around center: Int) -> [Int] {
         range.sorted { (abs($0 - center), $0) < (abs($1 - center), $1) }

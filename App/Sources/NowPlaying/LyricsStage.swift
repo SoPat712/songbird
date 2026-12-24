@@ -510,34 +510,35 @@ struct LyricsStage: View {
         guard await LyricsReveal.waitForLayout(), !Task.isCancelled, self.scene === scene else { return }
         firstSymbolsAreReady = true
         // The first screen reaches the display before preparing distant text on a long song, nearest rows first and a
-        // few per frame: batches of 20 cost 22–32 ms each on the phone and hitched the first line (up to 227 ms).
-        // Six every 34 ms: each batch's hosted rows are laid out together when the frame commits, and in the simulator
-        // that is a late frame of 60–120 ms per batch, eight in a row after every skip. Two every 16 ms
-        // halved each late frame (median 55 against 103 ms) and left their sum where it was (7.3 against 6.8 s over
-        // ten skips), so the cost is each row's own and the batches stay as they were until the phone says otherwise
-        // (`LyricsRowBatches`).
+        // few per frame (`LyricsRowBatches`): batches of 20 cost 22–32 ms each on the phone and hitched the first line
+        // (up to 227 ms). The cost is each row's own, so small batches only make each late frame shorter.
         let mounted = Set(symbolIndices)
-        let remaining = scene.entries.indices.filter { !mounted.contains($0) }.sorted {
-            abs($0 - center) < abs($1 - center)
-        }
-        let size = LyricsRowBatches.size
-        for first in stride(from: 0, to: remaining.count, by: size) {
-            guard !Task.isCancelled, self.scene === scene, await waitForStillness(of: scene) else { return }
-            let batch = remaining[first..<min(remaining.count, first + size)]
+        let reach = LyricsFirstRows.reach(ofPane: viewportSize.height)
+        var remaining = ArraySlice(
+            LyricsFirstRows.rest(of: scene.entries.count, without: mounted, around: center, reach: reach))
+        while let next = remaining.first {
+            // Lyrics that were already here when the song changed (always so on the way back to the last song) had
+            // all their rows built under the cover's turn: ten late frames in a row, 20 to 70 ms each.
+            let canBeSeen = (center...center + reach).contains(next)
+            guard !Task.isCancelled, self.scene === scene, await waitForStillness(of: scene, canBeSeen: canBeSeen)
+            else { return }
+            // A listener who scrolls gets to the rows sooner than one by one.
+            let size = following.isBrowsing ? LyricsRowBatches.browsingSize : LyricsRowBatches.size
+            let batch = remaining.prefix(size)
+            remaining = remaining.dropFirst(size)
             symbolIndices.append(contentsOf: batch)
             for index in batch { scene.mount(index..<index + 1) }
-            do { try await Task.sleep(for: .milliseconds(LyricsRowBatches.pause)) } catch { return }
+            do { try await Task.sleep(for: .milliseconds(LyricsRowBatches.pause(after: size))) } catch { return }
         }
         wake()
     }
 
-    /// Out of sight, rows are built only while Now Playing is left alone (`NowPlayingStillness`): a batch costs the
-    /// phone 14–42 ms, and under a switch between the cover and Up next that is a visible stutter for rows nobody
-    /// can see (pressing Up next again and again lagged for about two seconds). Coming into sight
-    /// ends the wait at once. False when the rows are no longer wanted.
-    private func waitForStillness(of scene: LyricsStageScene) async -> Bool {
+    /// Rows nobody can see yet are built only while Now Playing is left alone (`NowPlayingStillness`): under a switch
+    /// between the cover and Up next, or a cover on its way round, they are a visible stutter. Coming into sight ends
+    /// the wait of rows that `canBeSeen`, and scrolling that of all. False when the rows are no longer wanted.
+    private func waitForStillness(of scene: LyricsStageScene, canBeSeen: Bool = true) async -> Bool {
         guard let stillness else { return true }
-        while scene.isOutOfSight, !stillness.isStill() {
+        while scene.isOutOfSight || (!canBeSeen && !following.isBrowsing), !stillness.isStill() {
             guard (try? await Task.sleep(for: .milliseconds(80))) != nil else { return false }
         }
         return !Task.isCancelled && self.scene === scene
@@ -1601,18 +1602,20 @@ private struct LyricsStageFollowIndicator<Content: View>: View {
 }
 
 /// Frame-rate experiments, measured on the phone before either becomes the default.
-/// How the rows beyond the first screen are built: `size` rows, then `pause` milliseconds for a frame to pass.
-/// `-SongbirdDebugRowBatch 2` (debug builds) builds two every 16 ms instead, to compare on the phone.
+/// How the rows beyond the first screen are built: `size` rows, then `pause` milliseconds for a frame to pass. A row
+/// costs the phone 4 to 10 ms, so one at a time is all a frame has room for.
+/// `-SongbirdDebugRowBatch 6` (debug builds) builds six every 34 ms instead, to compare on the phone.
 enum LyricsRowBatches {
     static let size: Int = {
         #if DEBUG
         let asked = UserDefaults.standard.integer(forKey: "SongbirdDebugRowBatch")
         if asked > 0 { return asked }
         #endif
-        return 6
+        return 1
     }()
+    static let browsingSize = 6
 
-    static var pause: Int { size > 2 ? 34 : 16 }
+    static func pause(after size: Int) -> Int { size > 2 ? 34 : 16 }
 }
 
 enum LyricsStageDebug {
