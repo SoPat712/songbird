@@ -2459,10 +2459,26 @@ struct NowPlayingView: View {
                 try await NowPlayingStageController.debugCurrent?.debugPlay(step)
             }
         }
+        func menu(_ way: String) async throws {
+            for round in 1...3 {
+                DebugHitchProbe.mark("\(way): menu opens #\(round)")
+                let opened = NowPlayingStageController.debugCurrent?.debugOpenMenu() == true
+                try await pause(1200)
+                DebugHitchProbe.mark(opened ? "\(way): menu closes #\(round)" : "\(way): no menu button found")
+                NowPlayingStageController.debugCurrent?.debugCloseMenu()
+                try await pause(900)
+            }
+        }
         try await pause(2500)
         selectMode(.lyrics)
         resizeStage(.half)
         try await pause(2500)
+        try await menu("upright")
+        // With `-SongbirdDebugPlayerMenus`: only that.
+        if ProcessInfo.processInfo.arguments.contains("-SongbirdDebugPlayerMenus") {
+            DebugHitchProbe.mark("player audit done")
+            return
+        }
         try await taps("upright")
         resizeStage(.half)
         try await pause(1200)
@@ -2476,6 +2492,17 @@ struct NowPlayingView: View {
         try await taps("sideways")
         resizeStage(.half)
         try await pause(1200)
+        for round in 1...2 {
+            stageLook.coverIsClear = false
+            try await pause(700)
+            DebugHitchProbe.mark("sideways: controls leave the cover #\(round)")
+            stageLook.coverIsClear = true
+            try await pause(1000)
+            DebugHitchProbe.mark("sideways: controls come back #\(round)")
+            stageLook.coverIsClear = false
+            try await pause(700)
+        }
+        try await menu("sideways")
         try await drags("sideways", [.turn, .turnBack, .lineIn, .lineOut, .lineAway, .lineBack, .pullUp, .pullDown])
         DebugHitchProbe.mark("arrange opens")
         let kept = sideways

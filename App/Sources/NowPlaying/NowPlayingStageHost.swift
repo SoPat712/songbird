@@ -1433,6 +1433,23 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
         case barCaught = "bar swiped away, caught and let go"
     }
 
+    /// The "…" button beside the song's name, opened and closed as by a tap.
+    private var debugMenuButton: UIButton? {
+        var views: [UIView] = [buttons.view]
+        while let view = views.popLast() {
+            if let button = view as? UIButton, button.showsMenuAsPrimaryAction { return button }
+            views += view.subviews
+        }
+        return nil
+    }
+
+    func debugOpenMenu() -> Bool {
+        debugMenuButton?.performPrimaryAction()
+        return debugMenuButton != nil
+    }
+
+    func debugCloseMenu() { debugMenuButton?.contextMenuInteraction?.dismissMenu() }
+
     func debugPlay(_ step: DebugDrag) async throws {
         func drag(
             _ zone: Zone, to end: CGFloat, frames: Int = 34, velocity: CGFloat = 0, rests: Bool = true
