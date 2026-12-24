@@ -82,6 +82,11 @@ final class ProgressiveStream: NSObject, @unchecked Sendable, StreamNetworkChang
             return max(startFrame, origin + encodedFrames - AVAudioFramePosition(primingFrames))
         }
 
+        /// The song frame where the audio ends, without the encoder's padding at the end of the song.
+        var playableEnd: AVAudioFramePosition? {
+            endFrame.map { reachedEnd ? $0 - AVAudioFramePosition(remainderFrames) : $0 }
+        }
+
         var hasAudio: Bool {
             inputFormat != nil && encodedFrames - AVAudioFramePosition(primingFrames) > startFrame - origin
         }
@@ -96,6 +101,15 @@ final class ProgressiveStream: NSObject, @unchecked Sendable, StreamNetworkChang
     private struct Stretch {
         let store: ProgressivePacketStore
         var pieces: [Piece]
+    }
+
+    /// A place in the song where converters give errors, until audio comes out again.
+    private struct FailedConversion {
+        /// Where the audio before it ends.
+        let frame: AVAudioFramePosition
+        /// How much of the song after it the next converter leaves out.
+        var skipped: AVAudioFramePosition = 0
+        var attempts = 0
     }
 
     private enum RequestKind {
@@ -253,8 +267,13 @@ final class ProgressiveStream: NSObject, @unchecked Sendable, StreamNetworkChang
     private var conversionDeadline: DispatchTime?
     /// What the running conversion gets on top if it can't be left behind at its deadline.
     private var conversionExtension: TimeInterval = 0
+    private var failedConversion: FailedConversion?
+    /// A stretch too long for silence that decoding has stopped at, until a seek.
+    private var unreadable: UnreadableAudio?
     private var decodePiece = 0
     private var decodeRun = 0
+    /// The packet of its first run a converter starts with.
+    private var decodePacket = 0
     private var decodeFrom: AVAudioFramePosition?
     private var framesToSkip: AVAudioFramePosition = 0
     private var remainderFrames = 0
@@ -496,7 +515,8 @@ final class ProgressiveStream: NSObject, @unchecked Sendable, StreamNetworkChang
                 throw failure
             }
             decodeAvailable()
-            let available = converterEnded || failure != nil ? bufferedFrames : max(0, bufferedFrames - remainderFrames)
+            let isFinal = converterEnded || failure != nil || unreadable != nil
+            let available = isFinal ? bufferedFrames : max(0, bufferedFrames - remainderFrames)
             if available > 0 {
                 let copied = min(available, Int(maxFrames) - count)
                 drain(into: output, offset: count, count: copied)
@@ -506,6 +526,9 @@ final class ProgressiveStream: NSObject, @unchecked Sendable, StreamNetworkChang
             } else if let failure {
                 if count > 0 { break }
                 throw failure
+            } else if let unreadable {
+                if count > 0 { break }
+                throw unreadable
             } else if songEnded {
                 break
             } else {
@@ -589,6 +612,8 @@ final class ProgressiveStream: NSObject, @unchecked Sendable, StreamNetworkChang
         converter = nil
         converterInputs = nil
         converterEnded = false
+        failedConversion = nil
+        unreadable = nil
         framesToSkip = 0
         if failure != .cancelled { failure = nil }
         openingDeadline = clock.now() + timeout
@@ -790,6 +815,8 @@ final class ProgressiveStream: NSObject, @unchecked Sendable, StreamNetworkChang
         converter = nil
         converterInputs = nil
         converterEnded = false
+        failedConversion = nil
+        unreadable = nil
         framesToSkip = 0
         remainderFrames = 0
     }
@@ -839,7 +866,7 @@ final class ProgressiveStream: NSObject, @unchecked Sendable, StreamNetworkChang
             guard openingGeneration == generation else { throw Failure.cancelled }
             try checkLease(lease)
             // Buffered audio remains ready while a failed response is being reopened.
-            if outputFormat != nil, positionReady || songEnded { return }
+            if outputFormat != nil, positionReady || songEnded || unreadable != nil { return }
             if let failure { throw failure }
             let now = clock.now()
             if now >= openingDeadline {
@@ -974,6 +1001,62 @@ final class ProgressiveStream: NSObject, @unchecked Sendable, StreamNetworkChang
         decodeFrom = frame
     }
 
+    /// A converter gave an error. The packets it read are still on the device, so another one reads them again. Core
+    /// Audio gives the same error for a damaged packet each time, and another download of a damaged file would hold it
+    /// too, so the converters after that start further on, up to a second for a song that is still downloading. One bad
+    /// packet then costs a moment of the song, and a loaded song needs no server. The song is requested again only if
+    /// that doesn't help either. An error in the last second ends the song.
+    private func conversionFailed(_ error: Failure) {
+        guard let outputFormat, decodedPieces.indices.contains(decodePiece) else { return decodeFailed(error) }
+        var failed = failedConversion ?? FailedConversion(frame: convertedTo)
+        failed.attempts += 1
+        if failed.attempts == 1 { log(event: "converter-error", reason: "decode") }
+        let piece = decodedPieces[decodePiece]
+        let end = piece.ended ? piece.playableEnd : nil
+        let packetFrames = AVAudioFramePosition(piece.inputFormat?.streamDescription.pointee.mFramesPerPacket ?? 0)
+        let longest = AVAudioFramePosition(UnreadableAudio.longestSilence * outputFormat.sampleRate)
+        // Small steps lose little of the audio around a bad packet; past a second they would only take long.
+        if failed.attempts > 1 { failed.skipped += failed.skipped < longest ? max(4096, packetFrames) : longest }
+        failedConversion = failed
+        let target = failed.frame + failed.skipped
+        let isStored = decodedStore?.file != nil
+        if isStored, end.map({ target < $0 }) ?? true {
+            if failed.skipped <= longest || decodedPieces.last?.reachedEnd == true {
+                return startConverterOver(from: target)
+            }
+        } else if let end, piece.reachedEnd ? end - failed.frame <= longest : isStored {
+            return pieceDecoded()
+        }
+        decodeFailed(error)
+    }
+
+    /// Passes over what no converter could read, up to where the audio goes on: with silence, which keeps the song's
+    /// timeline, or past a second by throwing it to the reader, for the player to seek past as in a damaged file.
+    private func passUnreadable(upTo end: AVAudioFramePosition) {
+        guard let failed = failedConversion, let rate = outputFormat?.sampleRate else { return }
+        failedConversion = nil
+        let end = min(end, leadInJoin ?? end)
+        if Double(end - failed.frame) > UnreadableAudio.longestSilence * rate {
+            unreadable = UnreadableAudio(start: Double(failed.frame) / rate, end: Double(end) / rate)
+            condition.broadcast()
+        } else {
+            appendSilence(end - failed.frame)
+        }
+    }
+
+    private func appendSilence(_ frames: AVAudioFramePosition) {
+        guard frames > 0, let outputFormat,
+            let silence = AVAudioPCMBuffer(pcmFormat: outputFormat, frameCapacity: AVAudioFrameCount(frames)),
+            let channels = silence.floatChannelData
+        else { return }
+        silence.frameLength = AVAudioFrameCount(frames)
+        for channel in 0..<Int(outputFormat.channelCount) {
+            channels[channel].update(repeating: 0, count: Int(frames))
+        }
+        chunks.append(PCMChunk(buffer: silence, offset: 0))
+        bufferedFrames += Int(frames)
+    }
+
     /// Ends the running response's download at once, so no connection is left behind.
     private func cancelTask() {
         watchdog?.cancel()
@@ -1011,8 +1094,8 @@ final class ProgressiveStream: NSObject, @unchecked Sendable, StreamNetworkChang
         terminalFailure(error, reason: failureReason(error))
     }
 
-    /// A converter failure. A retryable one fetches the song again from the decoded end, keeping the
-    /// audio before it; the stored packets after it are dropped.
+    /// A failure the stored packets can't help with. A retryable one fetches the song again from the decoded end,
+    /// keeping the audio before it; the stored packets after it are dropped.
     private func decodeFailed(_ error: Failure) {
         guard failure == nil else { return }
         endDownload()
@@ -1102,6 +1185,7 @@ final class ProgressiveStream: NSObject, @unchecked Sendable, StreamNetworkChang
         converter = nil
         converterInputs = nil
         converterEnded = false
+        failedConversion = nil
         framesToSkip = 0
         remainderFrames = 0
         return true
@@ -1587,7 +1671,8 @@ final class ProgressiveStream: NSObject, @unchecked Sendable, StreamNetworkChang
     }
 
     private func decodeAvailable() {
-        guard !decodingScheduled, failure == nil, outputFormat != nil, bufferedFrames < bufferLimit else { return }
+        guard !decodingScheduled, failure == nil, unreadable == nil, outputFormat != nil, bufferedFrames < bufferLimit
+        else { return }
         decodingScheduled = true
         let run = decodingRun
         decodingQueue.async { [weak self] in self?.decodeStored(run: run) }
@@ -1606,7 +1691,7 @@ final class ProgressiveStream: NSObject, @unchecked Sendable, StreamNetworkChang
         }
         guard run == decodingRun, failure == nil, let outputFormat else { return }
         var emptyFlushes = 0
-        while failure == nil, bufferedFrames < bufferLimit, let store = decodedStore {
+        while failure == nil, unreadable == nil, bufferedFrames < bufferLimit, let store = decodedStore {
             if continuePastLeadIn() {
                 emptyFlushes = 0
                 continue
@@ -1664,9 +1749,10 @@ final class ProgressiveStream: NSObject, @unchecked Sendable, StreamNetworkChang
                         return nil
                     }
                     do {
-                        let buffer = try store.packets(at: self.decodeRun, format: format)
+                        let buffer = try store.packets(at: self.decodeRun, from: self.decodePacket, format: format)
                         retain(buffer)
                         self.decodeRun += 1
+                        self.decodePacket = 0
                         suppliedInput = true
                         inputStatus.pointee = .haveData
                         return buffer
@@ -1697,12 +1783,17 @@ final class ProgressiveStream: NSObject, @unchecked Sendable, StreamNetworkChang
                 return
             }
             guard status != .error else {
-                decodeFailed(.decode(result.error?.localizedDescription ?? "Audio conversion failed"))
-                return
+                conversionFailed(.decode(result.error?.localizedDescription ?? "Audio conversion failed"))
+                emptyFlushes = 0
+                continue
             }
             let skipped = Int(min(framesToSkip, AVAudioFramePosition(output.frameLength)))
             framesToSkip -= AVAudioFramePosition(skipped)
             var kept = Int(output.frameLength) - skipped
+            if kept > 0, failedConversion != nil {
+                passUnreadable(upTo: convertedTo)
+                guard unreadable == nil else { return }
+            }
             if let join = leadInJoin {
                 let remaining = max(0, join - nextFrame - AVAudioFramePosition(bufferedFrames))
                 kept = Int(min(AVAudioFramePosition(kept), remaining))
@@ -1732,13 +1823,13 @@ final class ProgressiveStream: NSObject, @unchecked Sendable, StreamNetworkChang
                 // Flush until the converter ends, or fail rather than wait indefinitely.
                 emptyFlushes = output.frameLength == 0 && !suppliedInput ? emptyFlushes + 1 : 0
                 if emptyFlushes >= 4 {
-                    decodeFailed(.decode("Audio conversion did not finish at the end of the stream"))
-                    return
+                    conversionFailed(.decode("Audio conversion did not finish at the end of the stream"))
+                    emptyFlushes = 0
                 }
             case .haveData:
                 if output.frameLength == 0, !suppliedInput {
-                    decodeFailed(.decode("Audio conversion made no progress"))
-                    return
+                    conversionFailed(.decode("Audio conversion made no progress"))
+                    emptyFlushes = 0
                 }
             case .error:
                 return
@@ -1773,7 +1864,13 @@ final class ProgressiveStream: NSObject, @unchecked Sendable, StreamNetworkChang
         converter.magicCookie = piece.magicCookie
         converterCookie = piece.magicCookie
         decodeRun = store.run(containing: start, in: piece.firstRun..<piece.endRun)
-        framesToSkip = max(0, encoded - store.runs[decodeRun].encodedStart)
+        var first = (index: 0, start: store.runs[decodeRun].encodedStart)
+        if let failedConversion, target > failedConversion.frame {
+            // The run as a whole would bring the packet back that no converter can read.
+            first = store.packet(containing: start, inRun: decodeRun, packetFrames: packetFrames)
+        }
+        decodePacket = first.index
+        framesToSkip = max(0, encoded - first.start)
         remainderFrames = piece.remainderFrames
         decodeFrom = nil
         convertedTo = target
@@ -1786,6 +1883,15 @@ final class ProgressiveStream: NSObject, @unchecked Sendable, StreamNetworkChang
         converter = nil
         converterInputs = nil
         converterEnded = true
+        if let failed = failedConversion, let end = decodedPieces[decodePiece].playableEnd {
+            if decodedPieces[decodePiece].reachedEnd {
+                failedConversion = nil
+                // Only the padding that was decoded can be trimmed from the audio.
+                remainderFrames = min(remainderFrames, Int(max(0, failed.frame - end)))
+            } else {
+                passUnreadable(upTo: end)
+            }
+        }
         if decodedPieces[decodePiece].reachedEnd { trimRemainder() }
         hasAudio = hasAudio || bufferedFrames > 0
         positionReady = positionReady || bufferedFrames > 0

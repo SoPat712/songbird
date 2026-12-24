@@ -7,6 +7,9 @@ import Synchronization
 public struct UnreadableAudio: Error, Equatable, Sendable {
     public let start: TimeInterval
     public let end: TimeInterval
+
+    /// The longest such stretch that plays as silence, in seconds, instead of being thrown.
+    static let longestSilence = 1.0
 }
 
 /// Decodes a cached file, jumping directly to FLAC or MP3 frames on a first-play seek.
@@ -49,8 +52,6 @@ public final class SeekableFileSource: PCMSource, @unchecked Sendable {
     private var needsResuming = false
     /// Frames of silence still to come in place of a short unreadable stretch.
     private var silence: Int64 = 0
-    /// The longest unreadable stretch that plays as silence, in seconds.
-    private static let longestSilence = 1.0
 
     /// Opens the original decoder and reads the seek metadata for a confirmed FLAC or MP3.
     public init(cache: StreamCache, container: String?) throws {
@@ -137,7 +138,7 @@ public final class SeekableFileSource: PCMSource, @unchecked Sendable {
             guard Double(lengthInFrames - position) > 2 * rate else { return false }
             throw failure ?? StreamDecoder.Failure.read(kAudioFileInvalidFileError)
         }
-        guard Double(next - position) <= Self.longestSilence * rate else {
+        guard Double(next - position) <= UnreadableAudio.longestSilence * rate else {
             // Until a seek, the next audio still isn't this position's.
             needsResuming = true
             throw UnreadableAudio(start: Double(position) / rate, end: Double(next) / rate)
