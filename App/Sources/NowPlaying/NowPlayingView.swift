@@ -2533,11 +2533,17 @@ struct NowPlayingQueueHeader<MenuItems: View>: View {
 
     private var matchingDetail: SongDetail? { detail?.song.track.id == track.id ? detail : nil }
 
+    /// At accessibility sizes the name stands under the cover. The buttons take the empty room beside the cover then:
+    /// in a row of their own they cost the lyrics a line.
+    private var buttonsStandBesideCover: Bool { dynamicTypeSize.isAccessibilitySize && includesArtwork }
+
     var body: some View {
         let layout =
-            dynamicTypeSize.isAccessibilitySize
-            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
-            : AnyLayout(HStackLayout(spacing: tablet ? 10 : 12))
+            buttonsStandBesideCover
+            ? AnyLayout(ZStackLayout(alignment: .topTrailing))
+            : dynamicTypeSize.isAccessibilitySize
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
+                : AnyLayout(HStackLayout(spacing: tablet ? 10 : 12))
         layout {
             ZStack(alignment: .leading) {
                 trackContent
@@ -2568,6 +2574,7 @@ struct NowPlayingQueueHeader<MenuItems: View>: View {
                 .buttonStyle(NowPlayingGlyphButtonStyle())
                 .accessibilityLabel("More actions for \(MediaTitleFormatting.song(track.title))")
             }
+            .frame(height: buttonsStandBesideCover ? NowPlayingHeaderCover.side : nil)
         }
         .foregroundStyle(palette.primaryText)
     }
