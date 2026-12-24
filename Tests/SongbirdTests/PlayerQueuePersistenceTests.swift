@@ -317,9 +317,12 @@ struct PlayerQueuePersistenceTests {
         let structureWrites = try #require(try database.setting(Int.self, forKey: "test.queueStructureWrites"))
         let checkpoints = try #require(try database.setting(Int.self, forKey: "test.queueCheckpointWrites"))
         #expect(structureWrites == 1)
-        _ = try fixture.audio.render(frames: 44_100)
-        try await playerEventually {
-            ((try? database.setting(Int.self, forKey: "test.queueCheckpointWrites")) ?? 0) >= checkpoints + 2
+        // Twice, half a second further each time: the same position again isn't written.
+        for write in 1...2 {
+            _ = try fixture.audio.render(frames: 22_050)
+            try await playerEventually {
+                ((try? database.setting(Int.self, forKey: "test.queueCheckpointWrites")) ?? 0) >= checkpoints + write
+            }
         }
         fixture.controller.pause()
         await fixture.controller.flushPersistence()
