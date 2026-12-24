@@ -926,9 +926,11 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
             guard pinched == nil else { return false }
             let translation = pan.translation(in: page)
             let location = pan.location(in: page)
+            let velocity = pan.velocity(in: page)
+            // A swipe that arrives in one step, as after a busy moment, has no speed yet: only its way tells.
             return zone(
                 at: CGPoint(x: location.x - translation.x, y: location.y - translation.y),
-                velocity: pan.velocity(in: page)) != nil
+                velocity: velocity == .zero ? translation : velocity) != nil
         default: return true
         }
     }
