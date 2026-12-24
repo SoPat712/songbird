@@ -451,6 +451,29 @@ struct NowPlayingStageGeometryTests {
         #expect(!NowPlayingSmallButton.allCases.contains(where: settings.hides))
     }
 
+    /// Without a quality to say, the small buttons bunched up at the edges with two holes between them.
+    @Test(arguments: [280, 313, 342, 380] as [CGFloat])
+    func theBarsSmallButtonsStandUnderItsLargeOnes(width: CGFloat) {
+        // The large row: five buttons 44 wide, the outer two at the edges and the rest evenly between.
+        let large = (0..<5).map { 22 + CGFloat($0) * (width - 44) / 4 }
+        for labelWidth in [0, 20, 40] as [CGFloat] {
+            let small = NowPlayingSmallButtonColumns.centers(width: width, labelWidth: labelWidth)
+            #expect(zip(small, large).allSatisfy { abs($0 - $1) < 0.01 })
+        }
+    }
+
+    @Test(arguments: [280, 313, 342, 380] as [CGFloat])
+    func aWideSoundLabelMovesItsNeighborsAndNeverTouchesThem(width: CGFloat) {
+        let room = NowPlayingSmallButtonColumns.labelRoom(width: width)
+        for labelWidth in stride(from: 0, through: room, by: 4) {
+            let centers = NowPlayingSmallButtonColumns.centers(width: width, labelWidth: labelWidth)
+            #expect(centers[2] == width / 2)
+            #expect(centers[1] + 22 <= centers[2] - labelWidth / 2 - 5.99)
+            #expect(centers[1] - 22 >= centers[0] + 21.99)
+            #expect(abs((centers[2] - centers[1]) - (centers[3] - centers[2])) < 0.01)
+        }
+    }
+
     @Test func theLyricsSizeStopsAtItsEnds() {
         var settings = NowPlayingSidewaysSettings()
         for _ in 0..<20 { settings.resizeLyrics(by: 0.1) }

@@ -217,12 +217,16 @@ struct NowPlayingStageSmallButtons: View, Equatable {
                     }
                 }
             } else {
-                // The label is in the middle whatever the number of buttons on its two sides.
-                HStack(spacing: 6) {
-                    side([.playOn, .karaoke], alignment: .leading)
+                NowPlayingSmallButtonRow {
+                    ForEach(shown.filter { $0.column < NowPlayingSmallButtonColumns.label }, id: \.self) {
+                        inColumn($0)
+                    }
                     NowPlayingStageSoundLabel(track: track, quality: quality, color: color, pill: sourcePill)
-                        .layoutPriority(-1)
-                    side([.translate, .sleepTimer], alignment: .trailing)
+                        .layoutValue(
+                            key: NowPlayingSmallButtonRow.Column.self, value: NowPlayingSmallButtonColumns.label)
+                    ForEach(shown.filter { $0.column > NowPlayingSmallButtonColumns.label }, id: \.self) {
+                        inColumn($0)
+                    }
                 }
             }
         }
@@ -230,14 +234,10 @@ struct NowPlayingStageSmallButtons: View, Equatable {
         .foregroundStyle(color)
     }
 
-    private func side(_ buttons: [NowPlayingSmallButton], alignment: Alignment) -> some View {
-        HStack(spacing: 4) {
-            ForEach(shown.filter(buttons.contains), id: \.self) { button in
-                view(of: button)
-                    .frame(minWidth: 44, minHeight: 44)
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: alignment)
+    private func inColumn(_ button: NowPlayingSmallButton) -> some View {
+        view(of: button)
+            .frame(minWidth: 44, minHeight: 44)
+            .layoutValue(key: NowPlayingSmallButtonRow.Column.self, value: button.column)
     }
 
     @ViewBuilder
@@ -248,6 +248,46 @@ struct NowPlayingStageSmallButtons: View, Equatable {
             if let karaokeControls { KaraokeMicrophoneButton(controls: karaokeControls, foreground: color) }
         case .translate: NowPlayingTranslateButton(slot: slot, isAvailable: showsLyrics, color: color)
         case .sleepTimer: NowPlayingSleepTimerButton(timer: sleepTimer, color: color, action: onSleepTimer)
+        }
+    }
+}
+
+extension NowPlayingSmallButton {
+    /// Its place in the upright bar's row, around the label in the middle.
+    fileprivate var column: Int {
+        switch self {
+        case .playOn: 0
+        case .karaoke: 1
+        case .translate: 3
+        case .sleepTimer: 4
+        }
+    }
+}
+
+/// The upright bar's small buttons, each under a large one. The label gets the width it needs first: between two
+/// stacks that share the row it was left with none, and only the service's mark showed.
+private struct NowPlayingSmallButtonRow: Layout {
+    struct Column: LayoutValueKey {
+        static let defaultValue = 0
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        CGSize(
+            width: proposal.width ?? 5 * NowPlayingSmallButtonColumns.button,
+            height: subviews.map { $0.sizeThatFits(.unspecified).height }.max() ?? 0)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let label = NowPlayingSmallButtonColumns.label
+        let room = ProposedViewSize(
+            width: NowPlayingSmallButtonColumns.labelRoom(width: bounds.width), height: bounds.height)
+        let labelWidth = subviews.first { $0[Column.self] == label }?.sizeThatFits(room).width ?? 0
+        let centers = NowPlayingSmallButtonColumns.centers(width: bounds.width, labelWidth: labelWidth)
+        for view in subviews {
+            let column = view[Column.self]
+            view.place(
+                at: CGPoint(x: bounds.minX + centers[column], y: bounds.midY), anchor: .center,
+                proposal: column == label ? room : .unspecified)
         }
     }
 }

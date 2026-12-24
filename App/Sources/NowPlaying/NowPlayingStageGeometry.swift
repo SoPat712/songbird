@@ -172,6 +172,28 @@ enum NowPlayingSmallButton: String, CaseIterable, Codable, Sendable {
     case playOn, karaoke, translate, sleepTimer
 }
 
+/// Where the upright bar's small buttons stand: each under one of the five large buttons above it, with the song's
+/// sound under Play. A label too wide for its place moves the buttons beside it outwards.
+enum NowPlayingSmallButtonColumns {
+    static let button: CGFloat = 44
+    static let gap: CGFloat = 6
+    /// The column of the label.
+    static let label = 2
+
+    /// The middles of the five columns, from the row's leading edge.
+    static func centers(width: CGFloat, labelWidth: CGFloat) -> [CGFloat] {
+        let step = spacing(width)
+        let beside = min(max(step, labelWidth / 2 + gap + button / 2), 2 * step - button)
+        return [-2 * step, -beside, 0, beside, 2 * step].map { width / 2 + $0 }
+    }
+
+    /// The most the label can take with a button on each side of it.
+    static func labelRoom(width: CGFloat) -> CGFloat { max(0, 2 * (2 * spacing(width) - 1.5 * button - gap)) }
+
+    /// How far apart the large buttons are: the outer two reach the row's edges.
+    private static func spacing(_ width: CGFloat) -> CGFloat { max(button, (width - button) / 4) }
+}
+
 /// One of the name's two homes. It fades from one to the other: moving there, it would cross the cover.
 struct NowPlayingStageNamePlace: Equatable, Sendable {
     /// The width includes the buttons at the row's end.
