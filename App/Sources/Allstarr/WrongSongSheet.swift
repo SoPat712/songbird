@@ -340,7 +340,7 @@ private struct WrongSongContent: View {
         return layout {
             ArtworkImage(
                 // The song's own cover: for the version that plays now, and for one from the same album.
-                url: isCurrent || candidate?.album == track.album ? track.artworkURL : nil,
+                url: isCurrent || (candidate?.album != nil && candidate?.album == track.album) ? track.artworkURL : nil,
                 cornerRadius: SongbirdRadius.coverRow
             )
             .frame(width: 48, height: 48)
@@ -383,7 +383,7 @@ private struct WrongSongContent: View {
     private func candidateMetadata(_ candidate: AllstarrMatchCandidate?) -> String {
         [
             MediaTitleFormatting.artist(candidate?.artist ?? track.artist),
-            MediaTitleFormatting.album(candidate?.album ?? track.album),
+            MediaTitleFormatting.knownAlbum(candidate?.album ?? track.album),
             (candidate?.duration ?? track.duration).map(AllstarrPresentation.duration),
         ]
         .compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")

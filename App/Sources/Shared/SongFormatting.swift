@@ -65,8 +65,9 @@ enum SongFormatting {
         return retention
     }
 
+    /// Nothing for 0: a server says so where it compared nothing, and "0% match" reads as a wrong song.
     static func confidence(_ value: Double?) -> String? {
-        guard let value, value.isFinite, (0...1).contains(value) else { return nil }
+        guard let value, value.isFinite, value > 0, value <= 1 else { return nil }
         let percentage = Int((value * 100).rounded())
         return (Double(percentage) / 100).formatted(.percent.precision(.fractionLength(0)))
     }
