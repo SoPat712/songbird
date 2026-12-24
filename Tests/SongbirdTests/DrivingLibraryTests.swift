@@ -61,6 +61,20 @@ struct DrivingLibraryTests {
         try await ResponseCache.shared.removeSnapshots(accountID: accountID)
     }
 
+    @Test func theServersOwnMixesReplaceTheMadeOnes() async throws {
+        let accountID = UUID()
+        await ScreenResponseCache.save([song("a")], accountID: accountID, key: "driving.favorites")
+        await ScreenResponseCache.save([mix("made", songs: ["a"])], accountID: accountID, key: "home.mixes")
+        let library = DrivingLibrary()
+        await library.load(request(accountID), connection: nil, service: nil)
+        #expect(library.mixes.items.map(\.id) == ["made"])
+
+        await library.load(request(accountID, readsMixes: true), connection: nil, service: nil)
+        #expect(library.mixes.items.isEmpty)
+        #expect(library.favorites.items.map(\.id) == ["a"])
+        try await ResponseCache.shared.removeSnapshots(accountID: accountID)
+    }
+
     @Test func aSlowServerLeavesTheKeptSongsToPlay() async {
         struct Failure: Error {}
         let quick = await DrivingLibrary.first(of: { "new" }, orAfter: .seconds(30), "kept")

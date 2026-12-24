@@ -81,6 +81,9 @@ final class DrivingLibrary {
         if self.request?.source.library != request.source.library {
             favorites = Shelf()
             mixes = Shelf()
+        } else if self.request?.readsMixes != request.readsMixes {
+            // The server's own mixes are other ones than those made from the listener's plays.
+            mixes = Shelf()
         }
         self.request = request
         async let songs: Void = loadFavorites(connection)
