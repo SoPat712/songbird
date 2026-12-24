@@ -45,9 +45,11 @@ analytics and no tracking.
 
 **Now Playing**
 - A background made from the cover's colors that moves with the music
-- Pull the lyrics to fill the screen or tuck them away, and turn the cover over for liner notes
-- On its side, drag a line to size the cover, pinch the lyrics, and arrange the page the way you like it
-- An Apple-style queue (Playing Next, Continue Playing, Autoplay), and swipe gestures you can change
+- Pull the lyrics up to fill the screen, and swipe the controls away when you want more room. Drag the big cover
+  sideways for liner notes
+- With the phone on its side, drag a line to size the cover, pinch the lyrics, and arrange the page the way you like it
+- An Apple-style queue with a page of its own (Playing Next, Continue Playing, Autoplay), and swipe gestures you can
+  change
 
 **Library and offline**
 - Home, Library, Search and playlists, with favorites, recently played and recently added
@@ -58,7 +60,7 @@ analytics and no tracking.
 
 **Everywhere else**
 - CarPlay, an Apple Watch app with lyrics and controls, Home Screen and Lock Screen widgets, Control Center, Siri and
-  Shortcuts, Driving mode, and an iPad layout
+  Shortcuts, Driving Mode, and an iPad layout
 - Scrobbling to ListenBrainz
 
 **With allstarr**
