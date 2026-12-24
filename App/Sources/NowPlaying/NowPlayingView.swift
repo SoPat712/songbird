@@ -237,9 +237,10 @@ struct NowPlayingView: View {
             && !wideLayoutIsActive
     }
     /// Sideways the controls keep their places and turn faint while nobody needs them, unless the listener has asked
-    /// for more contrast. Those on the cover leave it altogether, so the whole picture shows.
+    /// for more contrast. Those on the cover leave it altogether, so the whole picture shows. Under Up next without
+    /// the cover they stay: there is no picture to uncover, and the list is there to work with.
     private var canDimControls: Bool {
-        controlsCanRest && usesStage && isPhoneLandscape && !showsQueue && !isArranging
+        controlsCanRest && usesStage && isPhoneLandscape && !(showsQueue && stageSize == .full) && !isArranging
             && colorSchemeContrast != .increased
     }
     private struct ControlRules: Equatable {
