@@ -26,6 +26,11 @@ final class NowPlayingStageLook {
     /// The way the phone lies now. An action can run from a copy of the player's view made before the phone turned,
     /// whose environment still says the other way.
     @ObservationIgnored var isSideways = false
+    /// The buttons beside the lyrics are faint. No view reads it: waking them must cost a touch nothing.
+    @ObservationIgnored var controlsAreDim = false {
+        didSet { if oldValue != controlsAreDim { onDim?(controlsAreDim) } }
+    }
+    @ObservationIgnored fileprivate var onDim: ((Bool) -> Void)?
     /// The angle the cover shows, also in the middle of a turn.
     @ObservationIgnored let turnProbe = CoverTurnProbe()
     /// The playing position's bar and times, in `controlsSpace`: a drag there scrubs.
@@ -311,6 +316,7 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
         }
         divider.addGestureRecognizer(dividerTap)
         divider.onAccessibilityAdjust = { [weak self] grows in self?.adjustCover(grows: grows) }
+        look.onDim = { [weak self] in self?.dimControls($0) }
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
@@ -688,6 +694,17 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
         row.followedOpacity = opacity
         UIView.animate(withDuration: 0.12, delay: 0, options: [.allowUserInteraction, .beginFromCurrentState]) {
             row.surface.alpha = opacity
+        }
+    }
+
+    /// After a few quiet seconds the buttons are as faint as the line beside the cover. They still work: only how
+    /// they show changes, on their own views, so a row can fade to another place meanwhile.
+    private func dimControls(_ isDim: Bool) {
+        let options: UIView.AnimationOptions = [.allowUserInteraction, .beginFromCurrentState]
+        UIView.animate(withDuration: isDim ? 0.9 : 0.15, delay: 0, options: options) {
+            for host in [self.controls.host, self.smallButtons.host, self.buttons] {
+                host.view.alpha = isDim ? NowPlayingStageDividerView.quiet : 1
+            }
         }
     }
 
@@ -1508,7 +1525,8 @@ private final class NowPlayingStageDividerView: UIView {
             }
         }
     }
-    private static let quiet: CGFloat = 0.34
+    /// How faint the line is until a finger holds it.
+    fileprivate static let quiet: CGFloat = 0.34
 
     init() {
         super.init(frame: CGRect(x: 0, y: 0, width: 40, height: Self.height))

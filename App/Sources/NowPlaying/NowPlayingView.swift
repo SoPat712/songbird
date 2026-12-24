@@ -24,6 +24,7 @@ struct NowPlayingView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOverIsRunning
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.colorSchemeContrast) private var colorSchemeContrast
     @Environment(\.isPadDevice) private var isPadDevice
     @Environment(\.verticalSizeClass) private var verticalSizeClass
     @Environment(\.usesTabletLayout) private var usesTabletLayout
@@ -231,11 +232,20 @@ struct NowPlayingView: View {
     /// controls up, where the listener is watching for it to start.
     /// On the phone's own page they leave lyrics that fill it. Beside the big cover they stay until they are put away.
     private var canHideControls: Bool {
-        isVisible && mode == .lyrics && (!usesStage || (barCanGo && showsLyrics && stageSize == .full))
-            && player.isPlaying && player.status == .playing && !player.isWaitingForConnection
-            && scenePhase == .active
+        controlsCanRest && mode == .lyrics && (!usesStage || (barCanGo && showsLyrics && stageSize == .full))
             && lyrics?.lines.isEmpty == false
             && !wideLayoutIsActive
+    }
+    /// Sideways the controls keep their places and turn faint while nobody needs them, unless the listener has asked
+    /// for more contrast.
+    private var canDimControls: Bool {
+        controlsCanRest && usesStage && isPhoneLandscape && !showsQueue && !isArranging
+            && colorSchemeContrast != .increased
+    }
+    /// A song plays, and nothing on the page or over it is being worked with.
+    private var controlsCanRest: Bool {
+        isVisible && player.isPlaying && player.status == .playing && !player.isWaitingForConnection
+            && scenePhase == .active
             && !dynamicTypeSize.isAccessibilitySize && !voiceOverIsRunning && !switchControlIsRunning
             && !showsSleepTimer && !showsPlayOn && songMenuPresentation == nil && songMenuDestination == nil
     }
@@ -538,6 +548,9 @@ struct NowPlayingView: View {
         )
         .onChange(of: canHideControls) {
             if canHideControls { restartIdleTimer() } else if !barWasPutAway { showControls() }
+        }
+        .onChange(of: canDimControls) {
+            if canDimControls { restartIdleTimer() } else { stageLook.controlsAreDim = false }
         }
         .modifier(KaraokeIdleTimerReset(controls: karaokeControls) { restartIdleTimer() })
         // What the pages under Now Playing say in their pill, said here too, since this cover hides it: an add to
@@ -1921,14 +1934,19 @@ struct NowPlayingView: View {
         let wasTouching = isTouching
         change()
         guard isTouching != wasTouching else { return }
-        if isTouching { idleTask?.cancel() } else { restartIdleTimer() }
+        if isTouching {
+            idleTask?.cancel()
+            stageLook.controlsAreDim = false
+        } else {
+            restartIdleTimer()
+        }
     }
 
     private func restartIdleTimer() {
         idleTask?.cancel()
         // Keep the panel available while timing or karaoke controls are in use.
-        guard canHideControls, !controlsAreHidden, !isTouching, !lyricsAreBrowsing, !showsTimingPill,
-            karaokeControls?.showsSliders != true, karaokeControls?.isLoading != true
+        guard canDimControls || (canHideControls && !controlsAreHidden), !isTouching, !lyricsAreBrowsing,
+            !showsTimingPill, karaokeControls?.showsSliders != true, karaokeControls?.isLoading != true
         else { return }
         let idleStartedAt = ContinuousClock.now
         idleTask = Task { @MainActor in
@@ -1938,7 +1956,11 @@ struct NowPlayingView: View {
                 return
             }
             guard !Task.isCancelled else { return }
-            handleLyricsControlsEvent(.idleElapsed(idleStartedAt.duration(to: .now)))
+            if canDimControls {
+                stageLook.controlsAreDim = true
+            } else {
+                handleLyricsControlsEvent(.idleElapsed(idleStartedAt.duration(to: .now)))
+            }
         }
     }
 
