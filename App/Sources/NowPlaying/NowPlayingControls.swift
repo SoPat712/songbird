@@ -924,6 +924,60 @@ private struct NowPlayingTimeStyle: ViewModifier {
     }
 }
 
+/// What the player says about the playing song's sound: where it comes from, or its quality.
+@MainActor
+struct NowPlayingSound {
+    let track: PlayableTrack?
+    /// The file's own, as the library knows it.
+    let quality: AudioQuality?
+    let factsStore: ItemFactsStore?
+    let player: PlayerController?
+
+    /// Also true for a streamed song with a known service and no serving route yet, which the source line names
+    /// as a stand-in (`SongPlaybackSourceLine`), so its place isn't left empty.
+    var showsSource: Bool {
+        guard let track, let factsStore else { return false }
+        let source = factsStore.source(
+            for: factsStore.facts(for: track.id), playback: factsStore.playback(for: track.id), itemId: track.id
+        )
+        return source.showsPlaybackSource || (source.isExternal && source.provider != nil)
+    }
+
+    /// What plays, which a converted song has another quality for than its file.
+    var played: AudioQuality? {
+        guard let player, track == nil || player.currentTrack?.id == track?.id else { return quality }
+        return player.streamFormat?.quality(original: quality)
+    }
+
+    var text: String? { text(spoken: false) }
+
+    /// The label as VoiceOver says it: "FLAC, 16-bit, 44.1 kilohertz" rather than "16 slash 44.1".
+    var spokenText: String? { text(spoken: true) }
+
+    private func text(spoken: Bool) -> String? {
+        // An allstarr song's container says little about its sound (a lossy source can arrive as FLAC), so until
+        // allstarr's own details arrive the label stays empty instead of guessing.
+        guard track?.id.hasPrefix("ext-") != true else { return nil }
+        guard let quality = played, let codec = quality.codec else { return nil }
+        if player?.streamFormat?.isTranscoded == true, let bitrate = quality.bitrate {
+            let kilobits = (bitrate / 1_000).formatted(.number.grouping(.never))
+            return spoken
+                ? String(localized: "\(codec.uppercased()), \(kilobits) kilobits per second")
+                : String(localized: "\(codec.uppercased()) \(kilobits) kbps")
+        }
+        if let bits = quality.bitDepth, let rate = quality.sampleRate {
+            let rate = (Double(rate) / 1_000).formatted(.number.precision(.fractionLength(0...1)).grouping(.never))
+            let depth = bits.formatted(.number.grouping(.never))
+            return spoken
+                ? String(localized: "\(codec.uppercased()), \(depth)-bit, \(rate) kilohertz")
+                : String(
+                    localized: "\(codec.uppercased()) \(depth)/\(rate)",
+                    comment: "Audio codec, bit depth and sample rate in kilohertz.")
+        }
+        return codec.uppercased()
+    }
+}
+
 struct NowPlayingScrubber: View {
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOverIsOn
     /// Nil follows the player. Only the scrubber reads the playing position, which changes ten times a second.
@@ -1222,9 +1276,9 @@ struct NowPlayingScrubber: View {
             // A pill still dimmed from the previous song keeps its place until this song's label is known.
         } else if !showsQuality {
             Spacer(minLength: 0)
-        } else if showsSource || sourcePill?.shown != nil, let track {
+        } else if sound.showsSource || sourcePill?.shown != nil, let track {
             SongPlaybackSourceLine(
-                track: track, showsDetails: $showsSourceDetails, quality: playbackQuality, color: color,
+                track: track, showsDetails: $showsSourceDetails, quality: sound.played, color: color,
                 state: sourcePill
             )
             .frame(maxWidth: .infinity)
@@ -1235,8 +1289,8 @@ struct NowPlayingScrubber: View {
                 sourceBounds = $0
             }
             .onDisappear { sourceBounds = .zero }
-        } else if let qualityText {
-            Text(qualityText)
+        } else if let quality = sound.text {
+            Text(quality)
                 .fontWeight(.semibold)
                 .foregroundStyle(color.opacity(0.85))
                 .frame(maxWidth: .infinity)
@@ -1300,47 +1354,9 @@ struct NowPlayingScrubber: View {
         }
     }
 
-    /// Also true for a streamed song with a known service and no serving route yet, which the source line names
-    /// as a stand-in (`SongPlaybackSourceLine`), so the center isn't left empty.
-    private var showsSource: Bool {
-        guard let track, let factsStore else { return false }
-        let source = factsStore.source(
-            for: factsStore.facts(for: track.id), playback: factsStore.playback(for: track.id), itemId: track.id
-        )
-        return source.showsPlaybackSource || (source.isExternal && source.provider != nil)
-    }
-
-    private var qualityText: String? { quality(spoken: false) }
-
-    /// The label as VoiceOver says it: "FLAC, 16-bit, 44.1 kilohertz" rather than "16 slash 44.1".
-    private var spokenQualityText: String? { quality(spoken: true) }
-
-    private func quality(spoken: Bool) -> String? {
-        // An allstarr song's container says little about its sound (a lossy source can arrive as FLAC), so until
-        // allstarr's own details arrive the label stays empty instead of guessing.
-        guard track?.id.hasPrefix("ext-") != true else { return nil }
-        guard let quality = playbackQuality, let codec = quality.codec else { return nil }
-        if player?.streamFormat?.isTranscoded == true, let bitrate = quality.bitrate {
-            let kilobits = (bitrate / 1_000).formatted(.number.grouping(.never))
-            return spoken
-                ? String(localized: "\(codec.uppercased()), \(kilobits) kilobits per second")
-                : String(localized: "\(codec.uppercased()) \(kilobits) kbps")
-        }
-        if let bits = quality.bitDepth, let rate = quality.sampleRate {
-            let rate = (Double(rate) / 1_000).formatted(.number.precision(.fractionLength(0...1)).grouping(.never))
-            let depth = bits.formatted(.number.grouping(.never))
-            return spoken
-                ? String(localized: "\(codec.uppercased()), \(depth)-bit, \(rate) kilohertz")
-                : String(
-                    localized: "\(codec.uppercased()) \(depth)/\(rate)",
-                    comment: "Audio codec, bit depth and sample rate in kilohertz.")
-        }
-        return codec.uppercased()
-    }
-
-    private var playbackQuality: AudioQuality? {
-        guard let player, track == nil || player.currentTrack?.id == track?.id else { return quality }
-        return player.streamFormat?.quality(original: quality)
+    /// What is known of the song's sound.
+    private var sound: NowPlayingSound {
+        NowPlayingSound(track: track, quality: quality, factsStore: factsStore, player: player)
     }
 
     private var accessibilityPosition: String {
@@ -1348,7 +1364,7 @@ struct NowPlayingScrubber: View {
             total > 0
             ? String(localized: "\(NowPlayingTime.string(elapsed)) of \(NowPlayingTime.string(total))")
             : String(localized: "\(NowPlayingTime.string(elapsed)), duration unknown")
-        return spokenQualityText.map { "\(time), \($0)" } ?? time
+        return sound.spokenText.map { "\(time), \($0)" } ?? time
     }
 
     private func target(for translation: CGFloat) -> TimeInterval {
