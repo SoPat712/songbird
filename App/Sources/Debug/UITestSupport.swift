@@ -681,7 +681,8 @@ enum UITestSupport {
             found.finish()
         }
         defer { search.cancel() }
-        return await songs.first { _ in true }
+        for await song in songs { return song }
+        return nil
     }
 
     @MainActor
