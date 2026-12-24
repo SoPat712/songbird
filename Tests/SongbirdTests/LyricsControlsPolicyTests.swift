@@ -57,26 +57,9 @@ struct LyricsControlsPolicyTests {
     }
 
     @Test(arguments: [
-        LyricsControlsPolicy.Event.bottomEdgeSwipe(upwardTravel: 30)
-    ])
-    func revealedControlsGetAFullIdleInterval(event: LyricsControlsPolicy.Event) {
-        let afterReveal = hidden(after: event, initially: true)
-
-        #expect(!afterReveal)
-        #expect(!hidden(after: .idleElapsed(.milliseconds(2_999)), initially: afterReveal))
-        #expect(hidden(after: .idleElapsed(.seconds(3)), initially: afterReveal))
-    }
-
-    @Test func bottomEdgeSwipeRequiresThirtyPointsUpward() {
-        #expect(hidden(after: .bottomEdgeSwipe(upwardTravel: 29), initially: true))
-        #expect(hidden(after: .bottomEdgeSwipe(upwardTravel: -30), initially: true))
-        #expect(!hidden(after: .bottomEdgeSwipe(upwardTravel: 30), initially: true))
-    }
-
-    @Test(arguments: [
         LyricsControlsPolicy.Event.scroll(.forward), .scroll(.back), .followResumed,
         .tap(.emptySpace), .tap(.lyricLine), .tap(.button),
-        .bottomEdgeSwipe(upwardTravel: 30), .idleElapsed(.seconds(30)),
+        .idleElapsed(.seconds(30)),
     ])
     func unavailableHidingAlwaysKeepsControlsVisible(event: LyricsControlsPolicy.Event) {
         #expect(!hidden(after: event, initially: true, canHide: false))

@@ -590,13 +590,6 @@ struct NowPlayingView: View {
             )
         )
         .gesture(NowPlayingEdgeDismiss { dismiss() })
-        .simultaneousGesture(
-            DragGesture(minimumDistance: 30, coordinateSpace: .global).onEnded { value in
-                guard controlsAreHidden, touch.revealStripBounds.contains(value.startLocation) else { return }
-                handleLyricsControlsEvent(.bottomEdgeSwipe(upwardTravel: -value.translation.height))
-            },
-            including: controlsAreHidden ? .all : .subviews
-        )
         .onDisappear {
             isVisible = false
             modeTask?.cancel()
@@ -3462,7 +3455,6 @@ private final class NowPlayingTouchState {
     /// A panel control is being held for scrubbing or volume adjustment.
     var controlIsHeld = false
     var controlsBounds = CGRect.zero
-    var revealStripBounds = CGRect.zero
 }
 
 private struct NowPlayingPanelTouchHandling: ViewModifier {
