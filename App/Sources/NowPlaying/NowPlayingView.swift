@@ -237,7 +237,7 @@ struct NowPlayingView: View {
             && !wideLayoutIsActive
     }
     /// Sideways the controls keep their places and turn faint while nobody needs them, unless the listener has asked
-    /// for more contrast.
+    /// for more contrast. Those on the cover leave it altogether, so the whole picture shows.
     private var canDimControls: Bool {
         controlsCanRest && usesStage && isPhoneLandscape && !showsQueue && !isArranging
             && colorSchemeContrast != .increased
@@ -1067,6 +1067,8 @@ struct NowPlayingView: View {
             resizeStage(.half)
         } else if showsNotes {
             showsNotes = false
+        } else if stageLook.isSideways {
+            stageLook.coverIsClear.toggle()
         }
     }
 
@@ -1075,6 +1077,7 @@ struct NowPlayingView: View {
         if size == .full { showsNotes = false }
         guard !stageLook.isSideways else {
             sideways.hidesCover = size == .full
+            stageLook.coverIsClear = false
             return
         }
         let showedQueue = stagePageNow.showsQueue
@@ -1940,7 +1943,10 @@ struct NowPlayingView: View {
 
     private func followControlRules(after old: ControlRules) {
         let rules = controlRules
-        if !rules.canDim { stageLook.controlsAreDim = false }
+        if !rules.canDim {
+            stageLook.controlsAreDim = false
+            stageLook.coverIsClear = false
+        }
         // The page for the largest text has no way back for a bar that was put away on the other one.
         if rules.isStage != old.isStage || (old.canHide && !rules.canHide && !barWasPutAway) {
             showControls()
@@ -1967,6 +1973,7 @@ struct NowPlayingView: View {
             guard !Task.isCancelled else { return }
             if canDimControls {
                 stageLook.controlsAreDim = true
+                stageLook.coverIsClear = true
             } else {
                 handleLyricsControlsEvent(.idleElapsed(idleStartedAt.duration(to: .now)))
             }
