@@ -28,100 +28,120 @@ struct RecentPlaysEntry: Identifiable, Equatable {
 final class RecentPlaysModel {
     typealias Reader = @MainActor (RecentPlaysCursor?) async throws -> RecentPlaysPage
 
-    /// Nil until something is known.
-    private(set) var days: [RecentPlaysDay]?
+    /// Newest first, each play once; nil until something is known. Only the page puts them under days, each time it
+    /// draws: after a flight a day starts at another moment.
+    private(set) var plays: [RecentPlay]?
     private(set) var hasError = false
     private(set) var moreFailed = false
-    private(set) var isLoadingMore = false
     private(set) var next: RecentPlaysCursor?
-    /// Rises with every answer. The end of the list asks for more again when it does.
+    /// Rises whenever the end of the list has to ask for more again: with every answer, and when its request was
+    /// stopped.
     private(set) var answers = 0
-    @ObservationIgnored private var hasRead = false
-    @ObservationIgnored private var plays: [RecentPlay] = []
+    /// Which list the plays are from; nil until the server has answered.
+    @ObservationIgnored private var kind: RecentPlaysPage.Kind?
     @ObservationIgnored private var loadID = UUID()
+    /// The request for older plays whose answer is still wanted.
+    @ObservationIgnored private var moreID: UUID?
 
-    var songIDs: [String] { plays.map(\.id) }
+    var isLoadingMore: Bool { moreID != nil }
+    var songIDs: [String] { plays?.map(\.id) ?? [] }
     /// The first page's plays, to show at once the next time.
     @ObservationIgnored private(set) var firstPage: [RecentPlay] = []
 
     /// Shows kept plays until the server's arrive.
-    func show(kept: [RecentPlay], calendar: Calendar) {
-        guard days == nil else { return }
-        set(kept, calendar: calendar)
+    func show(kept: [RecentPlay]) {
+        guard plays == nil else { return }
+        set(kept)
     }
 
     /// Reads the newest plays again. Pages read before stay when the new ones reach back to them, so a list that
     /// catches up behind the listener keeps its place.
-    func load(calendar: Calendar, _ read: Reader) async {
+    func load(_ read: Reader) async {
         let request = UUID()
         loadID = request
         hasError = false
-        moreFailed = false
-        isLoadingMore = false
         do {
             let page = try await read(nil)
             guard loadID == request, !Task.isCancelled else { return }
-            answers += 1
-            firstPage = page.plays
-            let older = hasRead ? olderPlays(than: page) : []
-            hasRead = true
-            guard !older.isEmpty else {
-                next = page.next
-                return set(page.plays, calendar: calendar)
-            }
-            set(page.plays + older, calendar: calendar)
-            // A list that is counted rather than marked has moved by the songs that came on top.
-            if case .songs? = next { next = .songs(plays.count) }
+            start(with: page)
         } catch {
             guard loadID == request, !Task.isCancelled else { return }
-            answers += 1
-            hasError = days == nil
+            hasError = plays == nil
         }
     }
 
-    /// What was read before and lies past a new first page; empty when the page doesn't reach it.
+    /// Puts a first page on top of what was read before, or in its place.
+    private func start(with page: RecentPlaysPage) {
+        // Older plays asked for until now would follow the list as it was. Only an answer ends that request: a
+        // refresh that fails or is stopped leaves it to arrive.
+        moreID = nil
+        moreFailed = false
+        answers += 1
+        firstPage = page.plays
+        let older = olderPlays(than: page)
+        kind = page.kind
+        guard !older.isEmpty else {
+            next = page.next
+            return set(page.plays)
+        }
+        set(page.plays + older)
+        // A list that is counted rather than marked has moved by the songs that came on top.
+        if case .songs? = next { next = .songs(songIDs.count) }
+    }
+
+    /// What was read before and lies past a new first page; empty when the page doesn't reach it, or is from the
+    /// other kind of list.
     private func olderPlays(than page: RecentPlaysPage) -> [RecentPlay] {
-        guard let oldest = page.plays.last?.playedAt, page.next != nil,
+        guard page.kind == kind, let plays, let oldest = page.plays.last?.playedAt, page.next != nil,
             plays.contains(where: { $0.playedAt >= oldest })
         else { return [] }
         let older = plays.filter { $0.playedAt < oldest }
         // Without a history each song is listed once, by its last play.
-        guard case .songs? = page.next else { return older }
+        guard page.kind == .songs else { return older }
         let songs = Set(page.plays.map(\.id))
         return older.filter { !songs.contains($0.id) }
     }
 
-    func loadMore(calendar: Calendar, _ read: Reader) async {
+    func loadMore(_ read: Reader) async {
         guard let cursor = next, !isLoadingMore else { return }
-        let request = loadID
-        isLoadingMore = true
+        let request = UUID()
+        moreID = request
         moreFailed = false
         do {
             let page = try await read(cursor)
-            guard loadID == request else { return }
-            isLoadingMore = false
-            guard !Task.isCancelled else { return }
+            guard moreID == request else { return }
+            // The server turned out to keep a history, or no longer does: this is that list's first page.
+            guard page.kind == kind else { return start(with: page) }
+            moreID = nil
             answers += 1
             next = page.next == cursor ? nil : page.next
-            set(plays + page.plays, calendar: calendar)
+            set((plays ?? []) + page.plays)
         } catch {
-            guard loadID == request else { return }
-            isLoadingMore = false
-            moreFailed = !Task.isCancelled
+            guard moreID == request else { return }
+            moreID = nil
+            // Stopped because the end left the screen. If it is back already, it was turned away while this ran.
+            if Task.isCancelled { answers += 1 } else { moreFailed = true }
         }
     }
 
-    private func set(_ new: [RecentPlay], calendar: Calendar) {
-        let grouped = Self.days(new, calendar: calendar)
-        plays = grouped.flatMap { $0.plays.map(\.play) }
-        if days != grouped { days = grouped }
+    /// Each play once: a page can start with what the last one ended with.
+    private func set(_ new: [RecentPlay]) {
+        var seen: Set<RecentPlaysEntry.ID> = []
+        let unique = new.filter { seen.insert(RecentPlaysEntry(play: $0).id).inserted }
+        if plays != unique { plays = unique }
     }
 
-    /// Plays by the day they were on, newest first, each play once: a page can start with what the last one ended with.
+    /// Plays by the day they were on, newest first.
     static func days(_ plays: [RecentPlay], calendar: Calendar) -> [RecentPlaysDay] {
-        var seen: Set<RecentPlaysEntry.ID> = []
         var days: [RecentPlaysDay] = []
-        for entry in plays.map(RecentPlaysEntry.init) where seen.insert(entry.id).inserted {
+        for entry in plays.map(RecentPlaysEntry.init) {
+            // Most plays are on the day of the one before. Asking the calendar about each took 7 ms for 2,000.
+            if let day = days.indices.last, let before = days[day].plays.last?.play.playedAt,
+                (days[day].date...before).contains(entry.play.playedAt)
+            {
+                days[day].plays.append(entry)
+                continue
+            }
             let date = calendar.startOfDay(for: entry.play.playedAt)
             if days.last?.date == date {
                 days[days.count - 1].plays.append(entry)
@@ -141,10 +161,9 @@ final class RecentPlaysModel {
 }
 
 enum RecentPlaysFormatting {
-    /// "Today", "Yesterday", "Monday, December 21", with the year for another year's.
-    static func title(_ day: Date, now: Date, locale: Locale, calendar: Calendar, timeZone: TimeZone) -> String {
-        var calendar = calendar
-        calendar.timeZone = timeZone
+    /// "Today", "Yesterday", "Monday, December 21", with the year for another year's. `calendar` is the one the days
+    /// were made with.
+    static func title(_ day: Date, now: Date, locale: Locale, calendar: Calendar) -> String {
         if calendar.isDate(day, inSameDayAs: now) { return String(localized: "Today") }
         if let yesterday = calendar.date(byAdding: .day, value: -1, to: now),
             calendar.isDate(day, inSameDayAs: yesterday)
@@ -154,11 +173,12 @@ enum RecentPlaysFormatting {
         let isThisYear = calendar.isDate(day, equalTo: now, toGranularity: .year)
         return CachedFormatting.string(
             from: day, template: isThisYear ? "EEEEMMMMd" : "EEEEMMMMdyyyy", locale: locale, calendar: calendar,
-            timeZone: timeZone)
+            timeZone: calendar.timeZone)
     }
 
     /// "12:41 PM", or as the listener's region writes it.
-    static func time(_ date: Date, locale: Locale, calendar: Calendar, timeZone: TimeZone) -> String {
-        CachedFormatting.string(from: date, template: "jmm", locale: locale, calendar: calendar, timeZone: timeZone)
+    static func time(_ date: Date, locale: Locale, calendar: Calendar) -> String {
+        CachedFormatting.string(
+            from: date, template: "jmm", locale: locale, calendar: calendar, timeZone: calendar.timeZone)
     }
 }
