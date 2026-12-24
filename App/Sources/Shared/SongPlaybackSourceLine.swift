@@ -4,6 +4,7 @@ import Foundation
 #if os(iOS)
 import SongbirdModels
 import DesignSystem
+import Player
 import ServerKit
 import SwiftUI
 
@@ -14,6 +15,7 @@ struct SongPlaybackSourceLine: View {
     var quality: AudioQuality? = nil
     var color: Color = .primary
     @Environment(ItemFactsStore.self) private var factsStore: ItemFactsStore?
+    @Environment(PlayerController.self) private var player: PlayerController?
     @Environment(\.lyricsArtworkPalette) private var palette
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// The pill as drawn, kept by the panel: the scrubber is rebuilt for every song, which threw the pill away before
@@ -27,22 +29,29 @@ struct SongPlaybackSourceLine: View {
     private var facts: ItemFacts? { factsStore?.facts(for: track.id) }
     private var playback: PlaybackFacts? { factsStore?.playback(for: track.id) }
     private var source: ItemFactsSource? { factsStore?.source(for: facts, playback: playback, itemId: track.id) }
+    /// What the copy on this iPhone holds, when the song plays from one. The server knows nothing of such a play.
+    private var sound: AudioQuality? {
+        player?.currentTrack?.id == track.id ? player?.streamFormat?.sound : nil
+    }
 
     /// The current song's pill once its quality is known. A streamed song whose serving route the server hasn't
-    /// reported names its catalog service as a stand-in: the route can take seconds, or never come for a song the
-    /// stream cache had already fetched, and the label sat empty for the whole song.
+    /// reported names its catalog service as a stand-in: the route can take seconds, and the label sat empty for as
+    /// long.
     private var current: Pill? {
         guard let source else { return nil }
-        if source.showsPlaybackSource, playback?.delivered != nil || quality != nil {
-            return Pill(trackID: track.id, source: source, text: metadata(source), isFinal: playback?.delivered != nil)
+        let isKnown = playback?.delivered != nil || sound != nil
+        if source.showsPlaybackSource, isKnown || quality != nil {
+            return Pill(trackID: track.id, source: source, text: metadata(source), isFinal: isKnown)
         }
         guard source.isExternal, playback == nil, let provider = source.provider else { return nil }
-        return Pill(trackID: track.id, source: source, text: provider.name, isFinal: false)
+        return Pill(
+            trackID: track.id, source: source, text: sound == nil ? provider.name : metadata(source), isFinal: isKnown)
     }
 
     var body: some View {
         ZStack {
-            if let shown = pillState.shown {
+            // A player that has just opened shows what is known from its first frame on.
+            if let shown = pillState.shown ?? current {
                 pill(shown)
                     .opacity(pillState.isStale ? 0.35 : 1)
                     .id(shown)
@@ -90,9 +99,15 @@ struct SongPlaybackSourceLine: View {
     /// The pill stays in place. On a song change it dims at once, so it never claims the previous
     /// song's quality, and cross-fades once to the new song's delivered quality. What is known before the server
     /// reports that (a bare "FLAC", or only the service's name) is a stand-in: it shows only if the real answer
-    /// takes longer than two seconds, so a skip never flickers through it.
+    /// takes longer than two seconds, so a skip never flickers through it. With no pill in its place yet, as when the
+    /// player opens, there is nothing to flicker from, and it shows at once.
     private func present(_ next: Pill?) async {
         let state = pillState
+        guard state.shown != nil else {
+            state.shown = next
+            state.isStale = false
+            return
+        }
         if let next, next.isFinal {
             guard state.shown != next || state.isStale else { return }
             withAnimation(reduceMotion ? nil : SongbirdMotion.quick) {
@@ -128,6 +143,7 @@ struct SongPlaybackSourceLine: View {
 
     private var compactQuality: String {
         let audio = playback?.delivered
+        let quality = sound ?? quality
         let format = audio?.format ?? audio?.codec ?? quality?.codec ?? track.container
         let depth = audio == nil ? quality?.bitDepth : audio?.bitDepth
         let rate = audio == nil ? quality?.sampleRate : audio?.sampleRate

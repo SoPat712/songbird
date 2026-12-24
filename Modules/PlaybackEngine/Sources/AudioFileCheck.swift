@@ -1,5 +1,6 @@
 import AudioToolbox
 import Foundation
+import SongbirdModels
 
 /// Checks, cheaply, that an audio file on this iPhone holds a whole song before it's kept or played:
 /// its header and the last of its data are read, never the audio in between.
@@ -32,6 +33,16 @@ public enum AudioFileCheck {
             return declared * Double(fileLength) / Double(audioEnd)
         }
         return declared
+    }
+
+    /// The sound the file really holds, whatever the library or its name says, or nil when it doesn't read as audio.
+    public static func quality(ofFileAt url: URL, container: String?) -> AudioQuality? {
+        guard let bytes = try? LocalFileBytes(url: url) else { return nil }
+        let hint = StreamDecoder.typeHint(forContainer: container)
+        let decoder =
+            (try? StreamDecoder(source: bytes, typeHint: hint))
+            ?? (hint == 0 ? nil : try? StreamDecoder(source: bytes, typeHint: 0))
+        return decoder?.fileQuality
     }
 
     /// Whether the file plays as the whole song: it reads as audio and, when the library knows the
