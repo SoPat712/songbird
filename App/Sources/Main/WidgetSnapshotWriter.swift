@@ -41,6 +41,9 @@ final class WidgetSnapshotWriter {
     private var revision = 0
     private var dirty = false
     private var isRestoring = false
+    /// "5 songs" for each number asked for so far. Finding a number's word form takes the system several
+    /// milliseconds, and six playlists asked for it at every play, pause and skip, on the main thread.
+    private var songCounts: [Int: String] = [:]
 
     init(accounts: AccountManager, player: PlayerController, pins: PinnedPlaylists) {
         self.accounts = accounts
@@ -63,6 +66,7 @@ final class WidgetSnapshotWriter {
                     do { try await Task.sleep(for: .seconds(1) - remaining) } catch { return }
                 }
                 self.dirty = false
+                await self.prepareSongCounts(self.shownPlaylists.prefix(6).map(\.songCount))
                 guard !self.isRestoring else { break }
                 self.updatePlaybackAnchor()
                 self.recordPlayback()
@@ -294,9 +298,7 @@ final class WidgetSnapshotWriter {
             prepend(
                 WidgetSnapshot.Item(
                     id: id, title: title,
-                    subtitle: playlist.map {
-                        String(AttributedString(localized: "^[\($0.songCount) song](inflect: true)").characters)
-                    } ?? String(localized: "Playlist"),
+                    subtitle: playlist.map { songCount($0.songCount) } ?? String(localized: "Playlist"),
                     kind: .playlist, artworkFile: imageFile(playlist?.artworkURL ?? track.artworkURL)))
         }
         lastTrackID = track.id
@@ -321,6 +323,10 @@ final class WidgetSnapshotWriter {
             } else {
                 sections = try await connection.musicLibrary.widgetRecentSections()
             }
+            await prepareSongCounts(
+                sections.jumpBackIn.compactMap {
+                    if case .playlist(let playlist, _) = $0 { playlist.songCount } else { nil }
+                })
             guard revision == version, !Task.isCancelled else { return }
             var items: [WidgetSnapshot.Item] = []
             for item in sections.jumpBackIn {
@@ -334,8 +340,7 @@ final class WidgetSnapshotWriter {
                     items.append(
                         .init(
                             id: playlist.id, title: playlist.name,
-                            subtitle: String(
-                                AttributedString(localized: "^[\(playlist.songCount) song](inflect: true)").characters),
+                            subtitle: songCount(playlist.songCount),
                             kind: .playlist, artworkFile: imageFile(playlist.artworkURL)))
                 case .artist: break
                 }
@@ -354,6 +359,27 @@ final class WidgetSnapshotWriter {
         } catch {
             // Keep the account's last successful collections when its server is offline.
         }
+    }
+
+    private func songCount(_ count: Int) -> String {
+        if let known = songCounts[count] { return known }
+        let text = Self.songCountText(count)
+        songCounts[count] = text
+        return text
+    }
+
+    /// Works out the numbers `songCount` doesn't know yet, off the main thread.
+    private func prepareSongCounts(_ counts: [Int]) async {
+        let missing = Set(counts).subtracting(songCounts.keys)
+        guard !missing.isEmpty else { return }
+        let made = await Task.detached(priority: .utility) {
+            Dictionary(uniqueKeysWithValues: missing.map { ($0, Self.songCountText($0)) })
+        }.value
+        songCounts.merge(made) { $1 }
+    }
+
+    private nonisolated static func songCountText(_ count: Int) -> String {
+        String(AttributedString(localized: "^[\(count) song](inflect: true)").characters)
     }
 
     private func imageFile(_ url: URL?) -> String? {
@@ -376,8 +402,7 @@ final class WidgetSnapshotWriter {
         var playlists = shownPlaylists.prefix(6).map { playlist in
             WidgetSnapshot.Item(
                 id: playlist.id, title: playlist.name,
-                subtitle: String(
-                    AttributedString(localized: "^[\(playlist.songCount) song](inflect: true)").characters),
+                subtitle: songCount(playlist.songCount),
                 kind: .playlist, artworkFile: imageFile(playlist.artworkURL),
                 artworkFiles: (playlistArtwork[playlist.id] ?? []).compactMap { imageFile($0) })
         }
