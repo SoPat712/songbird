@@ -114,6 +114,7 @@ struct NowPlayingStageControls: View, Equatable {
     @ViewBuilder
     private func transport(isOneLine: Bool) -> some View {
         TransportSkipButton(direction: .previous, size: isOneLine ? 24 : 28, width: 56, height: 56, action: onPrevious)
+            .modifier(SmallCoverSymbol(isActive: !isOneLine))
             .frame(width: 44)
             .keyboardShortcut(.leftArrow, modifiers: .command)
         if !isOneLine { Spacer(minLength: 0) }
@@ -126,10 +127,12 @@ struct NowPlayingStageControls: View, Equatable {
         }
         .buttonStyle(TransportButtonStyle(pressedScale: 0.9))
         .accessibilityLabel(isPlaying ? String(localized: "Pause") : String(localized: "Play"))
+        .modifier(SmallCoverSymbol(isActive: !isOneLine))
         .frame(width: 44)
         .keyboardShortcut(.space, modifiers: [])
         if !isOneLine { Spacer(minLength: 0) }
         TransportSkipButton(direction: .next, size: isOneLine ? 24 : 28, width: 56, height: 56, action: onNext)
+            .modifier(SmallCoverSymbol(isActive: !isOneLine))
             .frame(width: 44)
             .keyboardShortcut(.rightArrow, modifiers: .command)
             .disabled(!canGoNext)
@@ -176,6 +179,20 @@ struct NowPlayingStageControls: View, Equatable {
         .buttonStyle(NowPlayingGlyphButtonStyle(isSelected: selected, touchOutset: 6))
         .accessibilityLabel(label)
         .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+}
+
+/// Previous, Play and Next get smaller with a row that has no room to spread them, as under the smallest cover, where
+/// they touched the buttons beside them. It is drawn from the row's width alone, so dragging the line builds nothing.
+private struct SmallCoverSymbol: ViewModifier {
+    let isActive: Bool
+
+    func body(content: Content) -> some View {
+        let space = NowPlayingStageLook.controlsSpace
+        content.visualEffect { [isActive] symbol, geometry in
+            let width = isActive ? geometry.bounds(of: .named(space))?.width : nil
+            return symbol.scaleEffect(width.map { min(1, max(0.76, $0 / 290)) } ?? 1)
+        }
     }
 }
 
