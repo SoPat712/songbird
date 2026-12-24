@@ -892,8 +892,9 @@ struct NowPlayingView: View {
                 favoriteIsUpdating: menu.favoriteIsUpdating, keep: menu.keep, palette: palette,
                 onFavorite: toggleFavorite
             ) {
-                stageMenuItems
+                // The song's own menu first, in the order it has on every row; the page's rows follow.
                 songMenuItems(menu)
+                stageMenuItems
             }
         }
     }
