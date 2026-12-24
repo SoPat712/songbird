@@ -83,6 +83,30 @@ struct ProgressiveConversionTests {
         #expect(ChunkedServer.requests(path).count == 1)
     }
 
+    /// A song that has downloaded to its end isn't over when a conversion fails in its middle: the rest is fetched again.
+    @Test func aFailedConversionInALoadedSongDoesNotEndIt() async throws {
+        let reference = try Self.samples(of: Self.open(conversion: .live, timeout: 20))
+        let calls = Mutex(0)
+        let conversion = ProgressiveConversion { converter, output, input in
+            let call = calls.withLock {
+                $0 += 1
+                return $0
+            }
+            guard call == 4 else { return ProgressiveConversion.live.convert(converter, output, input) }
+            return ProgressiveConversion.Result(status: .error, error: NSError(domain: "Test", code: 1))
+        }
+        let path = "/Audio/\(UUID().uuidString)/stream.mp3"
+        let decoder = try Self.open(path: path, conversion: conversion, timeout: 5, keepsDownload: true)
+        let loaded = await waitForReconnectEvent { decoder.loadedAudio?.isComplete == true }
+        try #require(loaded)
+        let audio = try await Task.detached { try Self.samples(of: decoder) }.value
+
+        #expect(audio.count >= reference.count)
+        // The first request after the song's own asks for the rest from where the audio ends.
+        let requests = ChunkedServer.requests(path)
+        #expect(requests.dropFirst().first?.url?.query()?.contains("startTimeTicks") == true)
+    }
+
     @Test func aSeekDuringAStuckConversionPlaysFromWhereItWent() async throws {
         let gate = ConversionGate { $0 == 2 }
         defer { gate.resume() }

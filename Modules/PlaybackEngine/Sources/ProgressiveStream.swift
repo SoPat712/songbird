@@ -993,6 +993,8 @@ final class ProgressiveStream: NSObject, @unchecked Sendable, StreamNetworkChang
             return
         }
         if decodePiece + 1 < pieces.count { pieces.removeSubrange((decodePiece + 1)...) }
+        // What was downloaded past here is given up. With its end still in place the song would seem to be over.
+        if pieces.indices.contains(decodePiece) { pieces[decodePiece].reachedEnd = false }
         converter = nil
         converterInputs = nil
         converterEnded = true
