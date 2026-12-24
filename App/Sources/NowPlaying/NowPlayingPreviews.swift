@@ -231,13 +231,11 @@ private struct NowPlayingPreview: View {
                 } else if verticalSizeClass == .compact, !isPadDevice {
                     landscapeStage(size: geometry.size)
                 } else if dynamicTypeSize.isAccessibilitySize {
-                    ScrollView {
-                        VStack(spacing: 0) {
-                            NowPlayingGrabber(color: palette.primaryText, dismiss: { dismiss() })
-                            stage(side: min(320, geometry.size.width - 56))
-                                .frame(minHeight: 400)
-                            controls.padding(.horizontal, 16)
-                        }
+                    NowPlayingLargeTextPage(controlsStay: true) {
+                        NowPlayingGrabber(color: palette.primaryText, dismiss: { dismiss() })
+                        stage(side: min(320, geometry.size.width - 56))
+                    } controls: {
+                        controls.padding(.horizontal, 16).padding(.top, 12)
                     }
                 } else {
                     VStack(spacing: 0) {
@@ -499,7 +497,7 @@ private struct NowPlayingPreview: View {
                         Color.clear
                     }
                 }
-                .frame(minHeight: dynamicTypeSize.isAccessibilitySize ? 350 : nil, maxHeight: .infinity)
+                .frame(minHeight: dynamicTypeSize.isAccessibilitySize ? 260 : nil, maxHeight: .infinity)
             }
             .padding(.horizontal, 24)
             .padding(.top, -3)

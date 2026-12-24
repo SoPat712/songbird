@@ -1281,35 +1281,33 @@ struct NowPlayingView: View {
     }
 
     private func accessibleScreen(size: CGSize) -> some View {
-        ScrollView {
-            VStack(spacing: 0) {
-                NowPlayingGrabber(color: foreground, dismiss: { dismiss() })
-                if let track = player.currentTrack {
-                    ZStack(alignment: .top) {
-                        if reduceMotion ? mode.isCompact : headerIsCompact {
-                            VStack(spacing: showsQueue ? 14 : 30) {
-                                header(track, compact: true)
-                                    .padding(.horizontal, showsQueue ? 20 : 24)
-                                paneContent
-                                    .frame(
-                                        height: showsQueue ? max(400, size.height * 0.65) : max(350, size.height * 0.5))
-                            }
-                            .transition(.opacity)
-                        } else {
-                            artworkContent(track, side: min(320, max(0, size.width - 56)))
-                                .transition(.opacity)
+        NowPlayingLargeTextPage(controlsStay: !isPhoneLandscape) {
+            NowPlayingGrabber(color: foreground, dismiss: { dismiss() })
+            if let track = player.currentTrack {
+                ZStack(alignment: .top) {
+                    if reduceMotion ? mode.isCompact : headerIsCompact {
+                        VStack(spacing: showsQueue ? 14 : 30) {
+                            header(track, compact: true)
+                                .padding(.horizontal, showsQueue ? 20 : 24)
+                            // On its side the page has no room of its own for the lyrics or the queue.
+                            paneContent
+                                .frame(minHeight: isPhoneLandscape ? 400 : 260, maxHeight: .infinity)
                         }
-                    }
-                    if isPadDevice || !controlsAreHidden {
-                        controls
-                            .padding(.horizontal, 16)
-                            .padding(.top, 12)
-                            .transition(reduceMotion ? .opacity : .opacity.combined(with: .move(edge: .bottom)))
+                        .transition(.opacity)
+                    } else {
+                        artworkContent(track, side: min(320, max(0, size.width - 56)))
+                            .transition(.opacity)
                     }
                 }
             }
+        } controls: {
+            if player.currentTrack != nil, isPadDevice || !controlsAreHidden {
+                controls
+                    .padding(.horizontal, 16)
+                    .padding(.top, 12)
+                    .transition(reduceMotion ? .opacity : .opacity.combined(with: .move(edge: .bottom)))
+            }
         }
-        .scrollIndicators(.hidden)
     }
 
     private func accessibleLandscapeScreen(size: CGSize) -> some View {

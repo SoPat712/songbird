@@ -564,3 +564,33 @@ struct NowPlayingStageButtons<MenuItems: View>: View {
         .foregroundStyle(palette.primaryText)
     }
 }
+
+/// The upright player at accessibility text sizes. The page scrolls, since the song's name alone can fill half of it, but
+/// the controls stay at the bottom: at the page's end, Pause was a scroll away.
+struct NowPlayingLargeTextPage<Content: View, Controls: View>: View {
+    /// A phone on its side has no height for controls that stay; there they end the page.
+    let controlsStay: Bool
+    @ViewBuilder let content: Content
+    @ViewBuilder let controls: Controls
+    @State private var visibleHeight: CGFloat = 0
+
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 0) {
+                content
+                if !controlsStay { controls }
+            }
+            // The room above the controls at least, so that lyrics and Up Next take what the name leaves.
+            .frame(minHeight: visibleHeight, alignment: .top)
+        }
+        .scrollIndicators(.hidden)
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if controlsStay { controls }
+        }
+        .onScrollGeometryChange(for: CGFloat.self) { geometry in
+            max(0, geometry.containerSize.height - geometry.contentInsets.top - geometry.contentInsets.bottom)
+        } action: { _, height in
+            visibleHeight = height
+        }
+    }
+}
