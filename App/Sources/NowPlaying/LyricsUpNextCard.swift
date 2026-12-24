@@ -285,6 +285,8 @@ private struct UpNextCardCover: View {
     @State private var showsFront = true
     @State private var angle: Double = 0
     @State private var turnID: UUID?
+    /// What the last half turn added to the angle, to undo it.
+    @State private var lastTurn = 0.0
     @State private var probe = CoverTurnProbe()
 
     private struct Subject: Equatable {
@@ -304,29 +306,43 @@ private struct UpNextCardCover: View {
                 back = track
                 return
             }
+            let isComingRoundInView = probe.shows(restAngle: showsFront ? 0 : 180)
+            // Back to the song whose cover is still in view undoes the turn.
+            if old.entryID != new.entryID, turnID != nil, !isComingRoundInView,
+                (showsFront ? back : front)?.id == new.track.id
+            {
+                showsFront.toggle()
+                turn(by: -lastTurn)
+                return
+            }
             // The same song with newer details, or a second skip while the face coming round is out of view: only
             // that face changes. Swapping the face in view made the picture jump; once it shows, a skip turns again.
-            guard old.entryID != new.entryID, turnID == nil || probe.shows(restAngle: showsFront ? 0 : 180) else {
+            guard old.entryID != new.entryID, turnID == nil || isComingRoundInView else {
                 if showsFront { front = track } else { back = track }
                 return
             }
             showsFront.toggle()
             if showsFront { front = track } else { back = track }
-            let id = UUID()
-            turnID = id
             // Turn the way the big cover turns: after a skip back the song this card showed is still waiting in
             // the queue; after a skip forward it is playing.
             let queue = player.queue
             let isPrevious = (queue.playingNext + queue.continuePlaying + queue.autoplay).contains {
                 $0.id == old.entryID
             }
-            withAnimation(
-                reduceMotion ? SongbirdMotion.quick : .spring(SongArtworkFace.turn), completionCriteria: .removed
-            ) {
-                angle += isPrevious ? -180 : 180
-            } completion: {
-                if turnID == id { turnID = nil }
-            }
+            turn(by: isPrevious ? SongArtworkFace.back : SongArtworkFace.forward)
+        }
+    }
+
+    private func turn(by change: Double) {
+        let id = UUID()
+        turnID = id
+        lastTurn = change
+        withAnimation(
+            reduceMotion ? SongbirdMotion.quick : .spring(SongArtworkFace.turn), completionCriteria: .removed
+        ) {
+            angle += change
+        } completion: {
+            if turnID == id { turnID = nil }
         }
     }
 

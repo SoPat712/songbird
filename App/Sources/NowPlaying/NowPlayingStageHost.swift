@@ -394,7 +394,9 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
             placePage(new, spring: nil)
         }
         let turnIsHeld = if case .turn? = drag { true } else { false }
-        if old.isTurned != new.isTurned, !turnIsHeld { turnCover(new, heading: new.isTurned ? 1 : -1) }
+        if old.isTurned != new.isTurned, !turnIsHeld {
+            turnCover(new, heading: new.isTurned ? SongArtworkFace.forward : SongArtworkFace.back)
+        }
         // The finger has the pieces; letting go settles them where the new state wants them.
         guard drag == nil, pinched == nil else {
             hasMissedUpdate = true

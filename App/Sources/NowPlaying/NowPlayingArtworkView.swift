@@ -77,7 +77,7 @@ private struct NowPlayingArtworkCover: View {
     @State private var flipAngle: Double?
 
     var body: some View {
-        let angle = flipAngle ?? (showsNotes ? 180.0 : 0)
+        let angle = flipAngle ?? (showsNotes ? SongArtworkFace.forward : 0)
         ZStack(alignment: .top) {
             NowPlayingSongArtwork(
                 track: track, side: side,
@@ -125,9 +125,11 @@ private struct NowPlayingArtworkCover: View {
         .hoverEffect(.highlight)
         // Latched once it is on screen: left following `showsNotes`, the very first flip was drawn at its end before
         // the animation below could start.
-        .onAppear { if flipAngle == nil { flipAngle = showsNotes ? 180 : 0 } }
+        .onAppear { if flipAngle == nil { flipAngle = showsNotes ? SongArtworkFace.forward : 0 } }
         .onChange(of: showsNotes) { _, shows in
-            withAnimation(reduceMotion ? NowPlayingTransition.fade : flipAnimation) { flipAngle = shows ? 180 : 0 }
+            withAnimation(reduceMotion ? NowPlayingTransition.fade : flipAnimation) {
+                flipAngle = shows ? SongArtworkFace.forward : 0
+            }
         }
         .sensoryFeedback(.impact(weight: .light), trigger: showsNotes)
     }
@@ -177,6 +179,8 @@ struct NowPlayingSongArtwork: View {
     @State private var showsFront = true
     @State private var angle = 0.0
     @State private var transitionID: UUID?
+    /// What the last half turn added to the angle, to undo it.
+    @State private var lastTurn = 0.0
     @State private var probe = CoverTurnProbe()
     /// The neighbours `hold` was last given, as the queue named them.
     @State private var heldTracks: [PlayableTrack] = []
@@ -266,7 +270,13 @@ struct NowPlayingSongArtwork: View {
         // During a turn, a newer song takes the face coming round while that face is still out of view; once it
         // shows, the newer song needs another half turn.
         let isComingRoundInView = probe.shows(restAngle: showsFront ? 0 : 180)
-        if oldTrack.id != newTrack.id, transitionID == nil || isComingRoundInView {
+        if oldTrack.id != newTrack.id, transitionID != nil, !isComingRoundInView,
+            (showsFront ? backTrack : frontTrack)?.id == newTrack.id
+        {
+            // Back to the song whose cover is still in view: the turn is undone, rather than ending on that cover twice.
+            showsFront.toggle()
+            turn(by: -lastTurn)
+        } else if oldTrack.id != newTrack.id, transitionID == nil || isComingRoundInView {
             showsFront.toggle()
             // The queue and the song's own details can name one cover by two addresses (the music server's and
             // the server in front of it): the face turns in with the address that was held, and the song's own
@@ -279,23 +289,13 @@ struct NowPlayingSongArtwork: View {
                 "face \(face?.absoluteString.suffix(70) ?? "none"), held \(heldTracks.map(\.title)), "
                     + "next \(heldCovers.map(\.title))")
             #endif
-            let id = UUID()
-            transitionID = id
             let isPrevious =
                 player?.queue.history.last?.track.id != oldTrack.id
                 && player?.queue.peekNext()?.id == oldTrack.id
             #if DEBUG
             ArtworkCoverDebug.note("turn \(isPrevious ? "backwards" : "forwards") to \(newTrack.title)")
             #endif
-            withAnimation(
-                reduceMotion ? SongbirdMotion.quick : .spring(SongArtworkFace.turn),
-                completionCriteria: .removed
-            ) {
-                angle += isPrevious ? -180 : 180
-            } completion: {
-                guard transitionID == id else { return }
-                transitionID = nil
-            }
+            turn(by: isPrevious ? SongArtworkFace.back : SongArtworkFace.forward)
         } else {
             // Newer details for the same song, or a skip while the face coming round is out of view: only that
             // face changes.
@@ -305,6 +305,20 @@ struct NowPlayingSongArtwork: View {
 
     private func setIncoming(_ track: PlayableTrack) {
         if showsFront { frontTrack = track } else { backTrack = track }
+    }
+
+    private func turn(by change: Double) {
+        let id = UUID()
+        transitionID = id
+        lastTurn = change
+        withAnimation(
+            reduceMotion ? SongbirdMotion.quick : .spring(SongArtworkFace.turn), completionCriteria: .removed
+        ) {
+            angle += change
+        } completion: {
+            guard transitionID == id else { return }
+            transitionID = nil
+        }
     }
 
     private func reset() {
@@ -323,6 +337,10 @@ struct NowPlayingSongArtwork: View {
 extension SongArtworkFace {
     /// The half turn a cover makes for each song change.
     static let turn = Spring(duration: 0.55, bounce: 0.1)
+    /// Onwards, to the next song or to the notes on the back, the right edge comes over to the left like a page of a
+    /// book. The way back is the same turn undone.
+    static let forward = -180.0
+    static let back = 180.0
 }
 
 /// The angle a turning cover is drawn at, as its face last drew it: what is on screen, which a clock can't tell
