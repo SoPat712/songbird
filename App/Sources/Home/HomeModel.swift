@@ -848,7 +848,7 @@ final class HomeModel {
         }
     }
 
-    private nonisolated static func loadMixes(service: AllstarrService?, enabled: Bool) async -> [HomeStoredMix]? {
+    nonisolated static func loadMixes(service: AllstarrService?, enabled: Bool) async -> [HomeStoredMix]? {
         guard enabled, let service else { return nil }
         guard let all = try? await service.mixes(timeZoneId: TimeZone.current.identifier) else { return nil }
         // allstarr lists every playlist of a connected service so it can be added; Home shows only the ones the

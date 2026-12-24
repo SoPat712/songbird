@@ -19,6 +19,7 @@ struct DrivingModeView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
     @State private var shortcut: DrivingShortcut?
+    @State private var library = DrivingLibrary()
     @State private var previousIdleTimerSetting: Bool?
     @State private var playbackFailure: PlayerController.PlaybackFailure?
 
@@ -26,7 +27,7 @@ struct DrivingModeView: View {
         // Keep the idle timer's lifecycle shared with the shortcut pages.
         ZStack {
             if let shortcut {
-                DrivingShortcutView(shortcut: shortcut, back: { self.shortcut = nil })
+                DrivingShortcutView(shortcut: shortcut, library: library, back: { self.shortcut = nil })
             } else {
                 DrivingModeContent(
                     track: player.currentTrack,
@@ -46,6 +47,10 @@ struct DrivingModeView: View {
             }
         }
         .preferredColorScheme(.dark)
+        .task(id: libraryRequest) {
+            await library.load(
+                libraryRequest, connection: accounts.currentMusicConnection, service: accounts.drivingService)
+        }
         .onAppear {
             Self.isShowing = true
             if previousIdleTimerSetting == nil {
@@ -84,11 +89,25 @@ struct DrivingModeView: View {
         }
     }
 
+    private var libraryRequest: DrivingLibrary.Request {
+        DrivingLibrary.Request(
+            source: accounts.currentLibrarySource, isOffline: OfflinePages.isOffline(accounts: accounts),
+            readsMixes: accounts.drivingService?.readsMixes == true && accounts.musicFeatures.music.mixes)
+    }
+
     private func restoreIdleTimer() {
         if let previousIdleTimerSetting {
             UIApplication.shared.isIdleTimerDisabled = previousIdleTimerSetting
             self.previousIdleTimerSetting = nil
         }
+    }
+}
+
+extension AccountManager {
+    /// The server's own mixes come from here, where it has any.
+    var drivingService: AllstarrService? {
+        guard let connection = currentConnection, connection.isAllstarr else { return nil }
+        return AllstarrService(connection: connection, capabilities: currentCapabilities)
     }
 }
 

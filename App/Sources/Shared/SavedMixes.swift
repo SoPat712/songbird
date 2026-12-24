@@ -12,7 +12,7 @@ enum SavedMixes {
 
     /// The songs that came for a mix. None for one that is listed with songs means they didn't load; the page said
     /// "No songs yet" then, as for a mix that is still waiting for its first plays.
-    static func songs(_ answer: [PlayableTrack], of summary: AllstarrMix) throws -> [PlayableTrack] {
+    nonisolated static func songs(_ answer: [PlayableTrack], of summary: AllstarrMix) throws -> [PlayableTrack] {
         guard !answer.isEmpty || summary.itemCount == 0 else { throw SongsMissing() }
         return answer
     }
