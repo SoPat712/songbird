@@ -28,7 +28,8 @@ public final class AmbientPlace {
 
     /// The card for the coming song, while one is on screen. Only a different card or cover tells observers: the
     /// card reports its frame on every frame it moves, and each of those used to redraw the whole field behind Now
-    /// Playing. Readers that need where the card is right now ask `cardFrameNow`.
+    /// Playing. Readers that need where the card is right now ask `cardFrameNow`. They are told in a turn of its own:
+    /// a skip changes the card while the page is being updated for the new song, and that made it update twice.
     public var card: Card? {
         get {
             _ = cardIdentity
@@ -36,9 +37,17 @@ public final class AmbientPlace {
         }
         set {
             storedCard = newValue
-            let identity = newValue.map { CardIdentity(id: $0.id, artworkURL: $0.artworkURL) }
-            if identity != cardIdentity { cardIdentity = identity }
+            guard storedIdentity != cardIdentity, !isTelling else { return }
+            isTelling = true
+            Task { @MainActor in
+                isTelling = false
+                if storedIdentity != cardIdentity { cardIdentity = storedIdentity }
+            }
         }
+    }
+    @ObservationIgnored private var isTelling = false
+    private var storedIdentity: CardIdentity? {
+        storedCard.map { CardIdentity(id: $0.id, artworkURL: $0.artworkURL) }
     }
     @ObservationIgnored private var storedCard: Card?
     private var cardIdentity: CardIdentity?

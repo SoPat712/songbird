@@ -36,6 +36,15 @@ struct PlayerStreamFormatTests {
         #expect(directFormat.quality(original: original) == original)
     }
 
+    @Test func aCopysOwnSoundStandsBeforeWhatTheLibrarySays() {
+        let song = PlayableTrack(id: "song", title: "Song", artist: "Artist", container: "m4a", bitrate: 256_000)
+        let source = StreamSource.file(url: URL(filePath: "/kept/song.flac"), headers: [:], container: "flac")
+        let sound = AudioQuality(codec: "flac", isLossless: true, bitDepth: 16, sampleRate: 44_100)
+        let format = PlayerStreamFormat(source: source, track: song, sound: sound)
+        #expect(format.quality(original: AudioQuality(codec: "aac", isLossless: false, bitrate: 256_000)) == sound)
+        #expect(format.quality(original: nil) == sound)
+    }
+
     @Test func downloadedLossyCopiesDoNotInheritTheOriginalLosslessResolution() throws {
         let song = PlayableTrack(id: "song", title: "Song", artist: "Artist", container: "flac", bitrate: 2_304_000)
         let source = StreamSource.file(url: URL(filePath: "/downloaded/song.mp3"), headers: [:], container: "mp3")

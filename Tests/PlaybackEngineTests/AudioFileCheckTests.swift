@@ -42,6 +42,26 @@ struct AudioFileCheckTests {
         #expect(AudioFileCheck.holdsWholeSong(file, container: "mp3", duration: 6))
     }
 
+    @Test func theFileItselfSaysWhatItHolds() throws {
+        for codec in StreamDecoderTests.Codec.allCases {
+            // What it was saved as doesn't matter.
+            let file = try write(try StreamDecoderTests.encodedTone(codec), as: "audio")
+            defer { try? FileManager.default.removeItem(at: file) }
+            let quality = try #require(AudioFileCheck.quality(ofFileAt: file, container: "mp3"))
+            #expect(quality.codec == codec.rawValue)
+            #expect(quality.isLossless == codec.isLossless)
+            #expect(quality.sampleRate == Int(StreamDecoderTests.sampleRate))
+            // Apple's FLAC encoder writes 24 bits, whatever depth it is asked for.
+            #expect(quality.bitDepth == [.flac: 24, .alac: 16][codec])
+        }
+        let ripped = try write(try StreamDecoderTests.referenceFLAC(), as: "flac")
+        defer { try? FileManager.default.removeItem(at: ripped) }
+        #expect(AudioFileCheck.quality(ofFileAt: ripped, container: "flac")?.bitDepth == 16)
+        let lossy = try write(try ProgressiveDecoderTests.fixture(), as: "mp3")
+        defer { try? FileManager.default.removeItem(at: lossy) }
+        #expect(AudioFileCheck.quality(ofFileAt: lossy, container: "mp3")?.codec == "mp3")
+    }
+
     @Test func emptyAndUnreadableFilesAreNotSongs() throws {
         for data in [Data(), Data(repeating: 1, count: 100), Data(repeating: 0, count: 64 * 1024)] {
             let file = try write(data, as: "flac")

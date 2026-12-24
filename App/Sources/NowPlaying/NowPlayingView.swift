@@ -237,7 +237,7 @@ struct NowPlayingView: View {
             && !wideLayoutIsActive
     }
     /// Sideways the controls keep their places and turn faint while nobody needs them, unless the listener has asked
-    /// for more contrast.
+    /// for more contrast. Those on the cover leave it altogether, so the whole picture shows.
     private var canDimControls: Bool {
         controlsCanRest && usesStage && isPhoneLandscape && !showsQueue && !isArranging
             && colorSchemeContrast != .increased
@@ -851,7 +851,7 @@ struct NowPlayingView: View {
             showsLyrics: showsLyrics, showsQueue: showsQueue, supportsLyrics: supportsLyrics,
             hasLyrics: !songLacksLyrics, track: player.currentTrack, color: foreground, look: stageLook,
             showsTimes: !stageLiesSideways || sideways.showsTimes,
-            showsQuality: stageLiesSideways && sideways.showsQuality, queueHasSizes: stageLiesSideways,
+            showsQuality: stageLiesSideways && sideways.showsQuality, liesSideways: stageLiesSideways,
             onSeek: player.seek, onPrevious: player.previous,
             onTogglePlayPause: {
                 player.togglePlayPause()
@@ -1067,6 +1067,8 @@ struct NowPlayingView: View {
             resizeStage(.half)
         } else if showsNotes {
             showsNotes = false
+        } else if stageLook.isSideways {
+            stageLook.coverIsClear.toggle()
         }
     }
 
@@ -1075,6 +1077,7 @@ struct NowPlayingView: View {
         if size == .full { showsNotes = false }
         guard !stageLook.isSideways else {
             sideways.hidesCover = size == .full
+            stageLook.coverIsClear = false
             return
         }
         let showedQueue = stagePageNow.showsQueue
@@ -1940,7 +1943,10 @@ struct NowPlayingView: View {
 
     private func followControlRules(after old: ControlRules) {
         let rules = controlRules
-        if !rules.canDim { stageLook.controlsAreDim = false }
+        if !rules.canDim {
+            stageLook.controlsAreDim = false
+            stageLook.coverIsClear = false
+        }
         // The page for the largest text has no way back for a bar that was put away on the other one.
         if rules.isStage != old.isStage || (old.canHide && !rules.canHide && !barWasPutAway) {
             showControls()
@@ -1967,6 +1973,7 @@ struct NowPlayingView: View {
             guard !Task.isCancelled else { return }
             if canDimControls {
                 stageLook.controlsAreDim = true
+                stageLook.coverIsClear = true
             } else {
                 handleLyricsControlsEvent(.idleElapsed(idleStartedAt.duration(to: .now)))
             }
@@ -2452,10 +2459,26 @@ struct NowPlayingView: View {
                 try await NowPlayingStageController.debugCurrent?.debugPlay(step)
             }
         }
+        func menu(_ way: String) async throws {
+            for round in 1...3 {
+                DebugHitchProbe.mark("\(way): menu opens #\(round)")
+                let opened = NowPlayingStageController.debugCurrent?.debugOpenMenu() == true
+                try await pause(1200)
+                DebugHitchProbe.mark(opened ? "\(way): menu closes #\(round)" : "\(way): no menu button found")
+                NowPlayingStageController.debugCurrent?.debugCloseMenu()
+                try await pause(900)
+            }
+        }
         try await pause(2500)
         selectMode(.lyrics)
         resizeStage(.half)
         try await pause(2500)
+        try await menu("upright")
+        // With `-SongbirdDebugPlayerMenus`: only that.
+        if ProcessInfo.processInfo.arguments.contains("-SongbirdDebugPlayerMenus") {
+            DebugHitchProbe.mark("player audit done")
+            return
+        }
         try await taps("upright")
         resizeStage(.half)
         try await pause(1200)
@@ -2469,6 +2492,17 @@ struct NowPlayingView: View {
         try await taps("sideways")
         resizeStage(.half)
         try await pause(1200)
+        for round in 1...2 {
+            stageLook.coverIsClear = false
+            try await pause(700)
+            DebugHitchProbe.mark("sideways: controls leave the cover #\(round)")
+            stageLook.coverIsClear = true
+            try await pause(1000)
+            DebugHitchProbe.mark("sideways: controls come back #\(round)")
+            stageLook.coverIsClear = false
+            try await pause(700)
+        }
+        try await menu("sideways")
         try await drags("sideways", [.turn, .turnBack, .lineIn, .lineOut, .lineAway, .lineBack, .pullUp, .pullDown])
         DebugHitchProbe.mark("arrange opens")
         let kept = sideways

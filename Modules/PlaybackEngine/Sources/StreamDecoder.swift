@@ -1,6 +1,7 @@
 import AVFAudio
 import AudioToolbox
 import Foundation
+import SongbirdModels
 import Synchronization
 
 /// Decodes a stream from a `StreamCache` into float PCM with Core Audio (FLAC, ALAC, AAC, MP3).
@@ -21,6 +22,8 @@ public final class StreamDecoder: @unchecked Sendable {
     /// Playable length after encoder delay and padding are removed.
     public let lengthInFrames: AVAudioFramePosition
     public private(set) var position: AVAudioFramePosition = 0
+    /// The encoded sound as the file itself describes it.
+    let fileQuality: AudioQuality?
 
     private let source: Source
     private var audioFile: AudioFileID?
@@ -75,6 +78,7 @@ public final class StreamDecoder: @unchecked Sendable {
         var size = UInt32(MemoryLayout<AudioStreamBasicDescription>.size)
         status = ExtAudioFileGetProperty(ext, kExtAudioFileProperty_FileDataFormat, &size, &fileFormat)
         guard status == noErr else { throw Failure.property(status) }
+        fileQuality = Self.quality(of: fileFormat, in: fileID)
 
         guard
             let format = AVAudioFormat(
@@ -104,6 +108,38 @@ public final class StreamDecoder: @unchecked Sendable {
     deinit {
         if let extFile { ExtAudioFileDispose(extFile) }
         if let audioFile { AudioFileClose(audioFile) }
+    }
+
+    private static func quality(of format: AudioStreamBasicDescription, in file: AudioFileID) -> AudioQuality? {
+        let rate = format.mSampleRate.isFinite && format.mSampleRate > 0 ? Int(format.mSampleRate) : nil
+        // Apple Lossless and FLAC keep the depth of the recording in their flags.
+        let depth: Int? =
+            switch format.mFormatFlags {
+            case kAppleLosslessFormatFlag_16BitSourceData: 16
+            case kAppleLosslessFormatFlag_20BitSourceData: 20
+            case kAppleLosslessFormatFlag_24BitSourceData: 24
+            case kAppleLosslessFormatFlag_32BitSourceData: 32
+            default: nil
+            }
+        let codec: String
+        switch format.mFormatID {
+        case kAudioFormatFLAC: return AudioQuality(codec: "flac", isLossless: true, bitDepth: depth, sampleRate: rate)
+        case kAudioFormatAppleLossless:
+            return AudioQuality(codec: "alac", isLossless: true, bitDepth: depth, sampleRate: rate)
+        case kAudioFormatLinearPCM:
+            return AudioQuality(
+                codec: "pcm", isLossless: true, bitDepth: Int(format.mBitsPerChannel), sampleRate: rate)
+        case kAudioFormatMPEGLayer3: codec = "mp3"
+        case kAudioFormatMPEG4AAC, kAudioFormatMPEG4AAC_HE, kAudioFormatMPEG4AAC_HE_V2: codec = "aac"
+        case kAudioFormatOpus: codec = "opus"
+        default: return nil
+        }
+        var bitrate: UInt32 = 0
+        var size = UInt32(MemoryLayout<UInt32>.size)
+        let status = AudioFileGetProperty(file, kAudioFilePropertyBitRate, &size, &bitrate)
+        return AudioQuality(
+            codec: codec, isLossless: false, sampleRate: rate,
+            bitrate: status == noErr && bitrate > 0 ? Int(bitrate) : nil)
     }
 
     /// Whether decoding read to the end of the file. Core Audio also stops, with no error, at damage it can't get

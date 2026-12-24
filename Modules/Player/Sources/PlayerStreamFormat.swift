@@ -10,9 +10,12 @@ public struct PlayerStreamFormat: Equatable, Sendable {
     public let codec: String?
     /// The requested transcode bitrate, or the original file's bitrate, in bits per second.
     public let bitrate: Int?
+    /// The sound as the copy on this iPhone holds it; nil for a stream.
+    public let sound: AudioQuality?
     private let usesOriginalMetadata: Bool
 
-    init(source: StreamSource, track: PlayableTrack) {
+    init(source: StreamSource, track: PlayableTrack, sound: AudioQuality? = nil) {
+        self.sound = sound
         switch source {
         case .transcode(let url, _, let container):
             let query = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
@@ -33,6 +36,7 @@ public struct PlayerStreamFormat: Equatable, Sendable {
 
     /// Combines a direct file with its library resolution; transcodes always discard original resolution.
     public func quality(original: AudioQuality?) -> AudioQuality {
+        if let sound { return sound }
         if usesOriginalMetadata, var original {
             original.codec = original.codec ?? codec
             original.bitrate = original.bitrate ?? bitrate

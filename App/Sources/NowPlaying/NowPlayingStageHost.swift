@@ -31,6 +31,11 @@ final class NowPlayingStageLook {
         didSet { if oldValue != controlsAreDim { onDim?(controlsAreDim) } }
     }
     @ObservationIgnored fileprivate var onDim: ((Bool) -> Void)?
+    /// Buttons that sit on the cover have left it, and all of the picture shows. A tap on the cover changes it.
+    @ObservationIgnored var coverIsClear = false {
+        didSet { if oldValue != coverIsClear { onClear?() } }
+    }
+    @ObservationIgnored fileprivate var onClear: (() -> Void)?
     /// The angle the cover shows, also in the middle of a turn.
     @ObservationIgnored let turnProbe = CoverTurnProbe()
     /// The playing position's bar and times, in `controlsSpace`: a drag there scrubs.
@@ -317,6 +322,7 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
         divider.addGestureRecognizer(dividerTap)
         divider.onAccessibilityAdjust = { [weak self] grows in self?.adjustCover(grows: grows) }
         look.onDim = { [weak self] in self?.dimControls($0) }
+        look.onClear = { [weak self] in self?.showOrClearPicture() }
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
@@ -394,7 +400,9 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
             placePage(new, spring: nil)
         }
         let turnIsHeld = if case .turn? = drag { true } else { false }
-        if old.isTurned != new.isTurned, !turnIsHeld { turnCover(new, heading: new.isTurned ? 1 : -1) }
+        if old.isTurned != new.isTurned, !turnIsHeld {
+            turnCover(new, heading: new.isTurned ? SongArtworkFace.forward : SongArtworkFace.back)
+        }
         // The finger has the pieces; letting go settles them where the new state wants them.
         guard drag == nil, pinched == nil else {
             hasMissedUpdate = true
@@ -466,13 +474,15 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
         let size = size ?? state.size
         // On the way back to the big cover the bar comes back as well.
         var placement = state.geometry.placement(size, barIsAway: state.barIsAway && size >= state.size)
-        hideControlsOnNotes(&placement, state)
+        clearPicture(&placement, state)
         return placement
     }
 
-    /// Controls that sit on the picture have no place on the notes behind it.
-    private func hideControlsOnNotes(_ placement: inout NowPlayingStagePlacement, _ state: NowPlayingStageState) {
-        if state.isTurned, placement.coverShade > 0 { placement.controls.opacity = 0 }
+    /// Controls that sit on the picture have no place on the notes behind it, and leave it while nobody needs them.
+    private func clearPicture(_ placement: inout NowPlayingStagePlacement, _ state: NowPlayingStageState) {
+        guard placement.coverShade > 0, state.isTurned || look.coverIsClear else { return }
+        placement.controls.opacity = 0
+        if look.coverIsClear { placement.coverShade = 0 }
     }
 
     /// Gives each hosted piece its size for the state. A pane that gets smaller keeps its old size until the motion
@@ -706,6 +716,25 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
                 host.view.alpha = isDim ? NowPlayingStageDividerView.quiet : 1
             }
         }
+    }
+
+    /// Buttons that sit on the cover come or go, and the picture's lower part goes or comes with them.
+    private func showOrClearPicture() {
+        guard let state else { return }
+        // Letting go settles the page as it should be by then.
+        guard drag == nil, pinched == nil else {
+            hasMissedUpdate = true
+            return
+        }
+        guard !look.isMoving else {
+            settle()
+            return
+        }
+        let target = rest(state)
+        placement = target
+        settle(controls, to: target.controls)
+        withAnimation(.easeInOut(duration: look.coverIsClear ? 0.5 : 0.22)) { look.shade = target.coverShade }
+        refreshInteraction()
     }
 
     private func lay(_ row: NowPlayingStageRow, for place: NowPlayingStageRowPlace) {
@@ -1074,6 +1103,8 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
             place(caught, cornerSpring: nil)
             fadeNames(caught)
         case .divide:
+            // Dragging the line moves the buttons too: they are there to be seen.
+            look.coverIsClear = false
             let wasMoving = look.isMoving
             let caught = catchPieces()
             drag = .divide(
@@ -1183,7 +1214,7 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
         _ state: NowPlayingStageState, cover: CGFloat, caught: NowPlayingStagePlacement?, translation: CGFloat
     ) -> NowPlayingStagePlacement {
         var target = state.geometry.divided(cover: cover, from: rest(state))
-        hideControlsOnNotes(&target, state)
+        clearPicture(&target, state)
         guard let caught else { return target }
         // Pieces caught on their way join the finger within its first bit of travel. The rows of buttons follow it by
         // themselves.
@@ -1401,6 +1432,23 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
         case barAway = "bar swiped away"
         case barCaught = "bar swiped away, caught and let go"
     }
+
+    /// The "…" button beside the song's name, opened and closed as by a tap.
+    private var debugMenuButton: UIButton? {
+        var views: [UIView] = [buttons.view]
+        while let view = views.popLast() {
+            if let button = view as? UIButton, button.showsMenuAsPrimaryAction { return button }
+            views += view.subviews
+        }
+        return nil
+    }
+
+    func debugOpenMenu() -> Bool {
+        debugMenuButton?.performPrimaryAction()
+        return debugMenuButton != nil
+    }
+
+    func debugCloseMenu() { debugMenuButton?.contextMenuInteraction?.dismissMenu() }
 
     func debugPlay(_ step: DebugDrag) async throws {
         func drag(
