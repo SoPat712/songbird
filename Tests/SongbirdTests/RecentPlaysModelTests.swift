@@ -4,6 +4,7 @@ import SongbirdModels
 import Testing
 
 @MainActor
+@Suite(.patientLimit)
 struct RecentPlaysModelTests {
     private let calendar: Calendar = {
         var calendar = Calendar(identifier: .gregorian)
@@ -134,6 +135,68 @@ struct RecentPlaysModelTests {
         #expect(model.answers == before + 1)
     }
 
+    /// The other order: older plays asked for while a refresh was loading, and the refresh answered first. Its answer
+    /// makes the page stop that request and ask again, which has to be heard while the stopped one is still ending.
+    @Test func aRefreshThatAnswersFirstLetsTheEndAskAgain() async {
+        let model = RecentPlaysModel()
+        let refresh = HeldReader()
+        let older = HeldReader()
+        await model.load(calendar: calendar) { [self] _ in
+            .init(plays: [play("a", hoursAgo: 1)], next: .history("one"))
+        }
+        let refreshing = Task { await model.load(calendar: calendar, refresh.read) }
+        await refresh.isAsked()
+        let stopped = Task { await model.loadMore(calendar: calendar, older.read) }
+        await older.isAsked()
+
+        let before = model.answers
+        refresh.answer(.init(plays: [play("new", hoursAgo: 0)], next: .history("newer")))
+        await refreshing.value
+        #expect(model.answers == before + 1)
+        stopped.cancel()
+        await model.loadMore(calendar: calendar) { [self] cursor in
+            #expect(cursor == .history("newer"))
+            return .init(plays: [play("a", hoursAgo: 1)], next: nil)
+        }
+        #expect(ids(model) == [["new", "a"]] && !model.isLoadingMore && model.next == nil)
+
+        // What the stopped request brings belongs to the list as it was.
+        older.answer(.init(plays: [play("late", hoursAgo: 9)], next: .history("two")))
+        await stopped.value
+        #expect(ids(model) == [["new", "a"]] && model.next == nil)
+    }
+
+    /// A refresh that brings nothing leaves the older plays being loaded alone.
+    @Test func aRefreshThatFailsLetsOlderPlaysArrive() async {
+        let model = RecentPlaysModel()
+        let older = HeldReader()
+        await model.load(calendar: calendar) { [self] _ in
+            .init(plays: [play("a", hoursAgo: 1)], next: .history("one"))
+        }
+        let loading = Task { await model.loadMore(calendar: calendar, older.read) }
+        await older.isAsked()
+        await model.load(calendar: calendar) { _ in throw URLError(.timedOut) }
+        older.answer(.init(plays: [play("b", hoursAgo: 2)], next: nil))
+        await loading.value
+        #expect(ids(model) == [["a", "b"]] && model.next == nil)
+    }
+
+    /// The end of the list left the screen, which stops its request, and was back before that had ended.
+    @Test func aStoppedRequestLetsTheEndAskAgain() async {
+        let model = RecentPlaysModel()
+        let older = HeldReader()
+        await model.load(calendar: calendar) { [self] _ in
+            .init(plays: [play("a", hoursAgo: 1)], next: .history("one"))
+        }
+        let stopped = Task { await model.loadMore(calendar: calendar, older.read) }
+        await older.isAsked()
+        let before = model.answers
+        stopped.cancel()
+        older.fail(CancellationError())
+        await stopped.value
+        #expect(model.answers == before + 1 && !model.moreFailed && !model.isLoadingMore)
+    }
+
     @Test func aRefreshThatDoesNotReachThemStartsOver() async {
         let model = RecentPlaysModel()
         await model.load(calendar: calendar) { [self] _ in
@@ -172,5 +235,29 @@ struct RecentPlaysModelTests {
         // What was kept never replaces the server's answer.
         model.show(kept: [play("kept", hoursAgo: 5)], calendar: calendar)
         #expect(ids(model) == [["a"]])
+    }
+}
+
+/// A server that answers when the test says so.
+@MainActor
+private final class HeldReader {
+    private var waiting: CheckedContinuation<RecentPlaysPage, any Error>?
+
+    func read(_ cursor: RecentPlaysCursor?) async throws -> RecentPlaysPage {
+        try await withCheckedThrowingContinuation { waiting = $0 }
+    }
+
+    func isAsked() async {
+        while waiting == nil { await Task.yield() }
+    }
+
+    func answer(_ page: RecentPlaysPage) {
+        waiting?.resume(returning: page)
+        waiting = nil
+    }
+
+    func fail(_ error: any Error) {
+        waiting?.resume(throwing: error)
+        waiting = nil
     }
 }

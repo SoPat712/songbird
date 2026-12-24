@@ -32,14 +32,17 @@ final class RecentPlaysModel {
     private(set) var days: [RecentPlaysDay]?
     private(set) var hasError = false
     private(set) var moreFailed = false
-    private(set) var isLoadingMore = false
     private(set) var next: RecentPlaysCursor?
-    /// Rises with every answer. The end of the list asks for more again when it does.
+    /// Rises whenever the end of the list has to ask for more again: with every answer, and when its request was
+    /// stopped.
     private(set) var answers = 0
     @ObservationIgnored private var hasRead = false
     @ObservationIgnored private var plays: [RecentPlay] = []
     @ObservationIgnored private var loadID = UUID()
+    /// The request for older plays whose answer is still wanted.
+    @ObservationIgnored private var moreID: UUID?
 
+    var isLoadingMore: Bool { moreID != nil }
     var songIDs: [String] { plays.map(\.id) }
     /// The first page's plays, to show at once the next time.
     @ObservationIgnored private(set) var firstPage: [RecentPlay] = []
@@ -56,11 +59,13 @@ final class RecentPlaysModel {
         let request = UUID()
         loadID = request
         hasError = false
-        moreFailed = false
-        isLoadingMore = false
         do {
             let page = try await read(nil)
             guard loadID == request, !Task.isCancelled else { return }
+            // Older plays asked for until now would follow the list as it was. Only an answer ends that request: a
+            // refresh that fails or is stopped leaves it to arrive.
+            moreID = nil
+            moreFailed = false
             answers += 1
             firstPage = page.plays
             let older = hasRead ? olderPlays(than: page) : []
@@ -74,7 +79,6 @@ final class RecentPlaysModel {
             if case .songs? = next { next = .songs(plays.count) }
         } catch {
             guard loadID == request, !Task.isCancelled else { return }
-            answers += 1
             hasError = days == nil
         }
     }
@@ -93,21 +97,21 @@ final class RecentPlaysModel {
 
     func loadMore(calendar: Calendar, _ read: Reader) async {
         guard let cursor = next, !isLoadingMore else { return }
-        let request = loadID
-        isLoadingMore = true
+        let request = UUID()
+        moreID = request
         moreFailed = false
         do {
             let page = try await read(cursor)
-            guard loadID == request else { return }
-            isLoadingMore = false
-            guard !Task.isCancelled else { return }
+            guard moreID == request else { return }
+            moreID = nil
             answers += 1
             next = page.next == cursor ? nil : page.next
             set(plays + page.plays, calendar: calendar)
         } catch {
-            guard loadID == request else { return }
-            isLoadingMore = false
-            moreFailed = !Task.isCancelled
+            guard moreID == request else { return }
+            moreID = nil
+            // Stopped because the end left the screen. If it is back already, it was turned away while this ran.
+            if Task.isCancelled { answers += 1 } else { moreFailed = true }
         }
     }
 
