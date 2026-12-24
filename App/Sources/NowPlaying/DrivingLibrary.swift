@@ -73,6 +73,8 @@ final class DrivingLibrary {
     private(set) var favorites = Shelf<LibraryTrack>()
     private(set) var mixes = Shelf<DrivingMix>()
     private var request: Request?
+    private var favoritesRefresh: Task<Void, Never>?
+    private var mixesRefresh: Task<Void, Never>?
 
     /// Whether what it holds belongs to this account and these libraries.
     func holds(_ source: LibrarySourceID) -> Bool { request?.source.library == source.library }
@@ -86,9 +88,37 @@ final class DrivingLibrary {
             mixes = Shelf()
         }
         self.request = request
+        favoritesRefresh?.cancel()
+        favoritesRefresh = nil
+        mixesRefresh?.cancel()
+        mixesRefresh = nil
         async let songs: Void = loadFavorites(connection)
         async let mixes: Void = loadMixes(connection, service)
         _ = await (songs, mixes)
+    }
+
+    /// Reads the list again for its page. The read belongs to the library: one that ended with the page, closed before
+    /// the answer, left loading dots with nothing behind them.
+    @discardableResult
+    func refreshFavorites(_ connection: MusicAccountConnection?) -> Task<Void, Never> {
+        if let favoritesRefresh { return favoritesRefresh }
+        let refresh = Task {
+            await loadFavorites(connection)
+            if !Task.isCancelled { favoritesRefresh = nil }
+        }
+        favoritesRefresh = refresh
+        return refresh
+    }
+
+    @discardableResult
+    func refreshMixes(_ connection: MusicAccountConnection?, _ service: AllstarrService?) -> Task<Void, Never> {
+        if let mixesRefresh { return mixesRefresh }
+        let refresh = Task {
+            await loadMixes(connection, service)
+            if !Task.isCancelled { mixesRefresh = nil }
+        }
+        mixesRefresh = refresh
+        return refresh
     }
 
     /// Where the whole list is kept on this device.
@@ -96,7 +126,7 @@ final class DrivingLibrary {
         SavedPages.key("driving.favorites", libraries: source.musicLibraryIDs)
     }
 
-    func loadFavorites(_ connection: MusicAccountConnection?) async {
+    private func loadFavorites(_ connection: MusicAccountConnection?) async {
         guard let request else { return }
         let source = request.source
         if request.isOffline {
@@ -139,7 +169,7 @@ final class DrivingLibrary {
     }
 
     /// The same list as Home's, from the same place on this device.
-    func loadMixes(_ connection: MusicAccountConnection?, _ service: AllstarrService?) async {
+    private func loadMixes(_ connection: MusicAccountConnection?, _ service: AllstarrService?) async {
         guard let request else { return }
         let source = request.source
         if request.isOffline {

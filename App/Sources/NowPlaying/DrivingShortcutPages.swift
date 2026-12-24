@@ -57,7 +57,7 @@ private struct DrivingSavedPage: View {
                 case .loading: DrivingLoadingDots(label: String(localized: "Loading favorites"))
                 case .failed:
                     DrivingShortcutError(title: String(localized: "Couldn't load favorites")) {
-                        Task { await library.loadFavorites(accounts.currentMusicConnection) }
+                        library.refreshFavorites(accounts.currentMusicConnection)
                     }
                 case .ready:
                     ContentUnavailableView(
@@ -67,8 +67,8 @@ private struct DrivingSavedPage: View {
                 }
             }
         }
-        .task {
-            if library.favorites.isOld { await library.loadFavorites(accounts.currentMusicConnection) }
+        .onAppear {
+            if library.favorites.isOld { library.refreshFavorites(accounts.currentMusicConnection) }
         }
     }
 
@@ -129,7 +129,7 @@ private struct DrivingMixesPage: View {
                 case .loading: DrivingLoadingDots(label: String(localized: "Loading mixes"))
                 case .failed:
                     DrivingShortcutError(title: String(localized: "Couldn't load mixes")) {
-                        Task { await library.loadMixes(accounts.currentMusicConnection, accounts.drivingService) }
+                        library.refreshMixes(accounts.currentMusicConnection, accounts.drivingService)
                     }
                 case .ready:
                     ContentUnavailableView(
@@ -140,9 +140,9 @@ private struct DrivingMixesPage: View {
                 }
             }
         }
-        .task {
+        .onAppear {
             guard library.mixes.isOld else { return }
-            await library.loadMixes(accounts.currentMusicConnection, accounts.drivingService)
+            library.refreshMixes(accounts.currentMusicConnection, accounts.drivingService)
         }
         .onDisappear { loadTask?.cancel() }
     }

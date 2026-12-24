@@ -46,6 +46,24 @@ struct DrivingLibraryTests {
         #expect(library.mixes.phase == .failed)
     }
 
+    /// The page that asked is closed before the answer.
+    @Test func aReadOutlivesItsPage() async {
+        let library = DrivingLibrary()
+        await library.load(request(UUID()), connection: nil, service: nil)
+        let reads = await Task {
+            withUnsafeCurrentTask { $0?.cancel() }
+            return [library.refreshFavorites(nil), library.refreshMixes(nil, nil)]
+        }.value
+        for read in reads { await read.value }
+        // Not loading dots for good: it says so, and the next opening asks again.
+        #expect(library.favorites.phase == .failed)
+        #expect(library.favorites.isOld)
+        #expect(library.mixes.phase == .failed)
+        #expect(library.mixes.isOld)
+        // A read that is over makes room for the next one.
+        #expect(library.refreshFavorites(nil) != reads[0])
+    }
+
     @Test func anotherAccountStartsEmpty() async throws {
         let accountID = UUID()
         await ScreenResponseCache.save([song("a")], accountID: accountID, key: "driving.favorites")
