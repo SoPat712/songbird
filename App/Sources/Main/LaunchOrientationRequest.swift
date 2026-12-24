@@ -30,7 +30,12 @@ final class LaunchOrientationView: UIView {
         guard arguments[index + 1] != "once" else {
             Task { [weak scene] in
                 try? await Task.sleep(for: .seconds(9))
-                scene?.requestGeometryUpdate(.iOS(interfaceOrientations: .landscapeRight))
+                // After a slow launch the page that may lie sideways isn't open yet, and the request is refused.
+                for _ in 0..<20 {
+                    guard let scene, scene.effectiveGeometry.interfaceOrientation.isPortrait else { return }
+                    scene.requestGeometryUpdate(.iOS(interfaceOrientations: .landscapeRight))
+                    try? await Task.sleep(for: .seconds(2))
+                }
             }
             return
         }
