@@ -80,6 +80,9 @@ struct SongbirdApp: App {
             }
             .tint(.accentColor)
             .environment(\.isPadDevice, UIDevice.current.userInterfaceIdiom == .pad)
+            // Left to itself, iOS turns a menu that opens upward upside down: the player's, under the big cover, and
+            // every row's in the lower half of a list read from bottom to top.
+            .menuOrder(.fixed)
             #if DEBUG
             .background { LaunchOrientationRequest().frame(width: 0, height: 0) }
             #endif
