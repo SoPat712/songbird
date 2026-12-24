@@ -36,7 +36,8 @@ final class RecentPlaysModel {
     /// Rises whenever the end of the list has to ask for more again: with every answer, and when its request was
     /// stopped.
     private(set) var answers = 0
-    @ObservationIgnored private var hasRead = false
+    /// Which list the plays are from; nil until the server has answered.
+    @ObservationIgnored private var kind: RecentPlaysPage.Kind?
     @ObservationIgnored private var plays: [RecentPlay] = []
     @ObservationIgnored private var loadID = UUID()
     /// The request for older plays whose answer is still wanted.
@@ -62,35 +63,41 @@ final class RecentPlaysModel {
         do {
             let page = try await read(nil)
             guard loadID == request, !Task.isCancelled else { return }
-            // Older plays asked for until now would follow the list as it was. Only an answer ends that request: a
-            // refresh that fails or is stopped leaves it to arrive.
-            moreID = nil
-            moreFailed = false
-            answers += 1
-            firstPage = page.plays
-            let older = hasRead ? olderPlays(than: page) : []
-            hasRead = true
-            guard !older.isEmpty else {
-                next = page.next
-                return set(page.plays, calendar: calendar)
-            }
-            set(page.plays + older, calendar: calendar)
-            // A list that is counted rather than marked has moved by the songs that came on top.
-            if case .songs? = next { next = .songs(plays.count) }
+            start(with: page, calendar: calendar)
         } catch {
             guard loadID == request, !Task.isCancelled else { return }
             hasError = days == nil
         }
     }
 
-    /// What was read before and lies past a new first page; empty when the page doesn't reach it.
+    /// Puts a first page on top of what was read before, or in its place.
+    private func start(with page: RecentPlaysPage, calendar: Calendar) {
+        // Older plays asked for until now would follow the list as it was. Only an answer ends that request: a
+        // refresh that fails or is stopped leaves it to arrive.
+        moreID = nil
+        moreFailed = false
+        answers += 1
+        firstPage = page.plays
+        let older = olderPlays(than: page)
+        kind = page.kind
+        guard !older.isEmpty else {
+            next = page.next
+            return set(page.plays, calendar: calendar)
+        }
+        set(page.plays + older, calendar: calendar)
+        // A list that is counted rather than marked has moved by the songs that came on top.
+        if case .songs? = next { next = .songs(plays.count) }
+    }
+
+    /// What was read before and lies past a new first page; empty when the page doesn't reach it, or is from the
+    /// other kind of list.
     private func olderPlays(than page: RecentPlaysPage) -> [RecentPlay] {
-        guard let oldest = page.plays.last?.playedAt, page.next != nil,
+        guard page.kind == kind, let oldest = page.plays.last?.playedAt, page.next != nil,
             plays.contains(where: { $0.playedAt >= oldest })
         else { return [] }
         let older = plays.filter { $0.playedAt < oldest }
         // Without a history each song is listed once, by its last play.
-        guard case .songs? = page.next else { return older }
+        guard page.kind == .songs else { return older }
         let songs = Set(page.plays.map(\.id))
         return older.filter { !songs.contains($0.id) }
     }
@@ -103,6 +110,8 @@ final class RecentPlaysModel {
         do {
             let page = try await read(cursor)
             guard moreID == request else { return }
+            // The server turned out to keep a history, or no longer does: this is that list's first page.
+            guard page.kind == kind else { return start(with: page, calendar: calendar) }
             moreID = nil
             answers += 1
             next = page.next == cursor ? nil : page.next

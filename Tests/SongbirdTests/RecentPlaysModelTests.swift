@@ -208,6 +208,34 @@ struct RecentPlaysModelTests {
         #expect(ids(model) == [["new"]] && model.next == .history("newer"))
     }
 
+    /// The page can open before the server is known to keep a history. The songs listed until then have other times
+    /// for the same plays, also when all of them had been read and no mark was left.
+    @Test(arguments: [.songs(2), nil] as [RecentPlaysCursor?])
+    func aHistoryReplacesTheSongsListedBeforeIt(next: RecentPlaysCursor?) async {
+        let model = RecentPlaysModel()
+        await model.load(calendar: calendar) { [self] _ in
+            .init(plays: [play("a", hoursAgo: 1), play("b", hoursAgo: 3)], next: next, kind: .songs)
+        }
+        await model.load(calendar: calendar) { [self] _ in
+            .init(plays: [play("a", hoursAgo: 0.9), play("a", hoursAgo: 2)], next: .history("one"), kind: .history)
+        }
+        #expect(ids(model) == [["a", "a"]] && model.next == .history("one"))
+    }
+
+    /// Older plays asked for just as the history became known: its answer is the history's first page.
+    @Test func olderPlaysOfTheOtherKindStartTheListOver() async {
+        let model = RecentPlaysModel()
+        await model.load(calendar: calendar) { [self] _ in
+            .init(plays: [play("a", hoursAgo: 1), play("b", hoursAgo: 3)], next: .songs(2), kind: .songs)
+        }
+        let before = model.answers
+        await model.loadMore(calendar: calendar) { [self] _ in
+            .init(plays: [play("a", hoursAgo: 0.9), play("a", hoursAgo: 2)], next: .history("one"), kind: .history)
+        }
+        #expect(ids(model) == [["a", "a"]] && model.next == .history("one"))
+        #expect(model.answers == before + 1 && !model.isLoadingMore)
+    }
+
     @Test func aFailureIsSaidOnlyWhenNothingShows() async {
         let model = RecentPlaysModel()
         await model.load(calendar: calendar) { _ in throw URLError(.timedOut) }
@@ -235,6 +263,17 @@ struct RecentPlaysModelTests {
         // What was kept never replaces the server's answer.
         model.show(kept: [play("kept", hoursAgo: 5)], calendar: calendar)
         #expect(ids(model) == [["a"]])
+    }
+}
+
+extension RecentPlaysPage {
+    /// A page of the list its mark belongs to; one without a mark is a history's last.
+    fileprivate init(plays: [RecentPlay], next: RecentPlaysCursor?) {
+        if case .songs? = next {
+            self.init(plays: plays, next: next, kind: .songs)
+        } else {
+            self.init(plays: plays, next: next, kind: .history)
+        }
     }
 }
 
