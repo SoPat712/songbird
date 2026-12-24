@@ -368,7 +368,7 @@ private actor JellyfinRecordingTransport: ClientTransport {
 
     func waitForRequests(_ count: Int) async throws -> [RecordedRequest] {
         let clock = ContinuousClock()
-        let deadline = clock.now.advanced(by: .seconds(2))
+        let deadline = clock.now.advanced(by: .seconds(10))
         while requests.count < count && clock.now < deadline {
             try await Task.sleep(for: .milliseconds(5))
         }

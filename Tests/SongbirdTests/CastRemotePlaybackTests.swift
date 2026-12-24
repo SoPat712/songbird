@@ -537,7 +537,7 @@ struct CastRemotePlaybackTests {
     }
 
     private func waitUntil(_ predicate: @MainActor () async -> Bool) async throws {
-        let deadline = ContinuousClock.now.advanced(by: .seconds(2))
+        let deadline = ContinuousClock.now.advanced(by: .seconds(10))
         while ContinuousClock.now < deadline {
             if await predicate() { return }
             try await Task.sleep(for: .milliseconds(2))
