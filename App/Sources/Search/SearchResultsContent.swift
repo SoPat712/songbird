@@ -367,7 +367,7 @@ private struct RankedSearchRows: View {
                             ShelfStack(spacing: 12) {
                                 ForEach(section.hits) { hit in
                                     SearchCoverTile(hit: hit, origin: provider(hit)) { open(hit) }
-                                        .frame(width: 120)
+                                        .frame(width: ShelfCover.regular.side(at: dynamicTypeSize))
                                 }
                             }
                             .padding(.horizontal, 16)
