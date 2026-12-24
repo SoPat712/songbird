@@ -457,6 +457,21 @@ private struct DrivingShortcutPreview: View {
 }
 
 /// `fixture-loading`: the Favorites page while its songs load, for inspecting the loading cue without a server.
+struct DebugDrivingListScreen: View {
+    let cover: URL?
+
+    var body: some View {
+        DrivingShortcutPage(title: String(localized: "Favorites"), back: {}) {
+            DrivingShuffleButton {}
+            LazyVStack(spacing: 0) {
+                ForEach(["Northern Lights", "Ember Season", "Paper Moons", "Cartographer"], id: \.self) { title in
+                    DrivingShortcutRow(title: title, subtitle: "Juno Reyes", artworkURL: cover) {}
+                }
+            }
+        }
+    }
+}
+
 struct DebugDrivingLoadingScreen: View {
     var body: some View {
         DrivingShortcutPage(title: String(localized: "Favorites"), back: {}) {

@@ -386,6 +386,45 @@ private struct DrivingProgress: View {
     }
 }
 
+#if DEBUG
+/// Driving Mode without a server: `fixture-driving:<options>`, joined by dashes. `pale` has a light cover, `none` no
+/// cover, `long` a title of two lines, `list` shows a list's page.
+struct DebugDrivingScreen: View {
+    let options: Set<String>
+    @State private var cover: URL?
+    @State private var colors = DrivingColors.plain
+    @State private var isPlaying = true
+
+    init(query: String) { options = Set(query.split(separator: "-").map(String.init)) }
+
+    var body: some View {
+        Group {
+            if options.contains("list") {
+                DebugDrivingListScreen(cover: cover)
+            } else {
+                DrivingModeContent(
+                    track: PlayableTrack(
+                        id: "sample",
+                        title: options.contains("long")
+                            ? "Two Moons Over Ohio and Every Road Between Them" : "Two Moons Over Ohio",
+                        artist: "Juno Reyes & Ada Mirren", duration: 252, artworkURL: cover),
+                    time: { DrivingTime(position: 96, duration: 252) }, isPlaying: isPlaying, canGoNext: true,
+                    done: {}, previous: {}, togglePlayback: { isPlaying.toggle() }, next: {}, openShortcut: { _ in })
+            }
+        }
+        .environment(\.drivingColors, colors)
+        .preferredColorScheme(.dark)
+        .task {
+            guard !options.contains("none"),
+                let url = DebugArtworkFile.landscape(pale: options.contains("pale"))
+            else { return }
+            cover = url
+            if let palette = await ArtworkPalette.load(from: url) { colors = DrivingColors(palette) }
+        }
+    }
+}
+#endif
+
 #Preview {
     DrivingModeContent(
         track: PlayableTrack(id: "preview", title: "Two Moons Over Ohio", artist: "Juno Reyes", duration: 252),

@@ -884,7 +884,7 @@ private struct DebugQueueSkipsScreen: View {
     }
 }
 
-private enum DebugArtworkFile {
+enum DebugArtworkFile {
     /// Puts a picture where the artwork disk cache looks for the one at `url`.
     static func write(_ image: CGImage, for url: URL, in directory: URL) throws -> Bool {
         let data = NSMutableData()
@@ -1324,6 +1324,7 @@ struct DebugFixtureScreen: View {
             case "fixture-queue-card": DebugQueueSkipsScreen(followsCover: true)
             case "fixture-open": DebugOpeningNowPlayingScreen(position: position)
             case "fixture-loading": DebugDrivingLoadingScreen()
+            case "fixture-driving": DebugDrivingScreen(query: route.query)
             case "fixture-lyrics-loading": NowPlayingPreview(mode: .lyrics, position: position, loadsLyricsFor: 2.5)
             case "fixture-held": NowPlayingPreview(mode: .lyrics, position: position)
             case "fixture-translate": NowPlayingPreview(mode: .lyrics, position: position)
