@@ -266,6 +266,10 @@ struct NowPlayingStagePlacement: Equatable, Sendable {
     var coverShade: CGFloat = 0
     /// Sideways, the middle of the line that makes the cover larger and smaller.
     var divider: CGFloat? = nil
+    /// Upright, the glass both rows of buttons lie on. Sideways they lie on the page itself.
+    var bar: CGRect? = nil
+    /// How far the bar and its rows are pushed down from their places, on their way off the page.
+    var barDrop: CGFloat = 0
 
     /// Which way the cover goes between its big and its small place, if it does.
     func coverChange(to other: Self) -> NowPlayingStageCoverChange {
@@ -297,7 +301,8 @@ struct NowPlayingStagePlacement: Equatable, Sendable {
             controls: controls.mixed(with: other.controls, by: t, from: pane, to: other.pane),
             smallButtons: smallButtons.mixed(with: other.smallButtons, by: t, from: pane, to: other.pane),
             coverShade: mix(coverShade, other.coverShade),
-            divider: divider.flatMap { from in other.divider.map { from + ($0 - from) * t } }
+            divider: divider.flatMap { from in other.divider.map { from + ($0 - from) * t } },
+            bar: other.bar, barDrop: mix(barDrop, other.barDrop)
         )
     }
 }
@@ -337,6 +342,11 @@ struct NowPlayingStageGeometry: Equatable, Sendable {
     static let oneLineWidth: CGFloat = 480
 
     private static let margin: CGFloat = 24
+    private static let barMargin: CGFloat = 14
+    /// From the bar's edges to the rows on it; over them there is room for its handle.
+    private static let barInset: CGFloat = 16
+    private static let barTop: CGFloat = 20
+    private static let barBottom: CGFloat = 6
     private static let sidewaysMargin: CGFloat = 12
     private static let uprightLyricsScale: CGFloat = 0.8
     /// Sideways, words set in longer lines than this are hard to follow across the screen. In the lyrics' own layout,
@@ -356,10 +366,11 @@ struct NowPlayingStageGeometry: Equatable, Sendable {
     static func paneFade(_ height: CGFloat) -> CGFloat { min(56, height * 0.2) }
 
     /// The lyrics' size in their own layout, which stays the same at every size of the pane. The smaller words of the
-    /// half pane can show more lines than the full one has room for, so the taller of the two counts.
+    /// half pane can show more lines than the full one has room for, so the taller of the two counts. Both are counted
+    /// with the bar away: its leaving then only uncovers lines that are there already.
     var lyricsLayout: CGSize {
-        let full = placement(.full)
-        let half = placement(.half)
+        let full = placement(.full, barIsAway: true)
+        let half = placement(.half, barIsAway: true)
         return CGSize(
             width: lyricsColumn(full.pane.width) + Self.lyricsLeading + Self.lyricsTrailing,
             height: max(
@@ -387,7 +398,8 @@ struct NowPlayingStageGeometry: Equatable, Sendable {
         return middle - lyricsLayout.width / 2
     }
 
-    /// The part of the lyrics' own layout that a pane of this size hides below its bottom edge.
+    /// The part of the lyrics' own layout that a pane of this size hides below its bottom edge. The bar's part counts
+    /// with the bar away as well, so the line being sung stays where it is when the bar leaves and comes back.
     func hiddenLyricsHeight(_ size: NowPlayingStageSize) -> CGFloat {
         let placement = placement(size)
         return max(0, lyricsLayout.height - placement.pane.height / max(0.01, placement.lyricsScale))
@@ -414,32 +426,41 @@ struct NowPlayingStageGeometry: Equatable, Sendable {
         return geometry
     }
 
-    func placement(_ stageSize: NowPlayingStageSize) -> NowPlayingStagePlacement {
-        isSideways ? sideways(stageSize) : upright(stageSize)
+    func placement(_ stageSize: NowPlayingStageSize, barIsAway: Bool = false) -> NowPlayingStagePlacement {
+        isSideways ? sideways(stageSize) : upright(stageSize, barIsAway: barIsAway)
     }
 
     // MARK: Upright
 
-    /// The controls keep this place at both sizes, so a second tap finds the same button.
-    private var uprightDock: (controls: NowPlayingStageRowPlace, smallButtons: NowPlayingStageRowPlace) {
-        let width = max(1, size.width - Self.margin * 2)
-        let bottom = usableHeight - (bottomInset > 0 ? 0 : 8)
-        let small = CGRect(
-            x: Self.margin, y: bottom - Self.smallButtonsHeight, width: width, height: Self.smallButtonsHeight)
-        let controlsBottom = smallButtonCount > 0 ? small.minY - 2 : bottom
-        return (
-            NowPlayingStageRowPlace(
-                frame: CGRect(x: Self.margin, y: controlsBottom - controlsHeight, width: width, height: controlsHeight),
-                opacity: 1),
-            NowPlayingStageRowPlace(frame: small, opacity: smallButtonCount > 0 ? 1 : 0)
-        )
+    /// The glass under both rows of buttons. It keeps this place at both sizes, so a second tap finds the same button.
+    private var uprightBar: CGRect {
+        let smallRow = smallButtonCount > 0 ? Self.smallButtonsHeight + 2 : 0
+        let height = Self.barTop + controlsHeight + smallRow + Self.barBottom
+        return CGRect(
+            x: Self.barMargin, y: size.height - max(bottomInset - Self.barBottom, 8) - height,
+            width: max(1, size.width - Self.barMargin * 2), height: height)
     }
 
-    private func upright(_ stageSize: NowPlayingStageSize) -> NowPlayingStagePlacement {
+    /// How far the bar goes down to be off the page.
+    var barTravel: CGFloat { size.height - uprightBar.minY + 12 }
+
+    private func upright(_ stageSize: NowPlayingStageSize, barIsAway: Bool = false) -> NowPlayingStagePlacement {
         let margin = Self.margin
         let width = max(1, size.width - margin * 2)
-        let dock = uprightDock
-        let paneBottom = dock.controls.frame.minY - 6
+        let bar = uprightBar
+        let row = bar.insetBy(dx: Self.barInset, dy: 0)
+        let controls = NowPlayingStageRowPlace(
+            frame: CGRect(x: row.minX, y: bar.minY + Self.barTop, width: max(1, row.width), height: controlsHeight),
+            opacity: 1)
+        let smallButtons = NowPlayingStageRowPlace(
+            frame: CGRect(
+                x: row.minX, y: bar.maxY - Self.barBottom - Self.smallButtonsHeight, width: max(1, row.width),
+                height: Self.smallButtonsHeight),
+            opacity: smallButtonCount > 0 ? 1 : 0)
+        let barDrop = barIsAway ? barTravel : 0
+        // With the bar away the lyrics run down to the Home indicator. The cover keeps its size either way.
+        let coverRoom = bar.minY - 8
+        let paneBottom = barIsAway ? size.height - max(bottomInset, 10) : coverRoom
         switch stageSize {
         case .full:
             let cover = CGRect(x: margin, y: 20, width: 60, height: 60)
@@ -455,10 +476,10 @@ struct NowPlayingStageGeometry: Equatable, Sendable {
                     opacity: 0),
                 nameBeside: NowPlayingStageNamePlace(frame: name, scale: Self.smallNameScale, opacity: 1),
                 pane: CGRect(x: margin, y: top, width: width, height: max(1, paneBottom - top)), lyricsScale: 1,
-                controls: dock.controls, smallButtons: dock.smallButtons)
+                controls: controls, smallButtons: smallButtons, bar: bar, barDrop: barDrop)
         case .half:
             // On a short phone the cover gives way first, so the lyrics keep a few lines.
-            let side = min(width, max(120, paneBottom - 16 - 18 - nameHeight - 8 - 150))
+            let side = min(width, max(120, coverRoom - 16 - 18 - nameHeight - 8 - 150))
             let cover = CGRect(x: (size.width - side) / 2, y: 16, width: side, height: side)
             let name = CGRect(x: margin, y: cover.maxY + 18, width: width, height: nameHeight)
             let top = name.maxY + 8 + noteHeight
@@ -466,7 +487,8 @@ struct NowPlayingStageGeometry: Equatable, Sendable {
                 cover: cover, coverRadius: Self.bigRadius, name: name,
                 nameBelow: NowPlayingStageNamePlace(frame: name, opacity: 1), nameBeside: hiddenNameBeside(cover),
                 pane: CGRect(x: margin, y: top, width: width, height: max(1, paneBottom - top)),
-                lyricsScale: Self.uprightLyricsScale, controls: dock.controls, smallButtons: dock.smallButtons)
+                lyricsScale: Self.uprightLyricsScale, controls: controls, smallButtons: smallButtons, bar: bar,
+                barDrop: barDrop)
         }
     }
 
@@ -672,6 +694,7 @@ enum NowPlayingStageDrag {
 
     private static let pullDistance: CGFloat = 80
     private static let turnDistance: CGFloat = 90
+    private static let barDistance: CGFloat = 44
     private static let flickDistance: CGFloat = 24
     private static let flickSpeed: CGFloat = 500
 
@@ -704,6 +727,17 @@ enum NowPlayingStageDrag {
     static func begins(velocity: CGPoint, startX: CGFloat, edgeWidth: CGFloat = 22) -> Bool {
         guard abs(velocity.x) > abs(velocity.y) else { return false }
         return startX > edgeWidth || velocity.x < 0
+    }
+
+    /// A finger going down on the bar takes hold of it. On the playing position it has to go almost straight down:
+    /// anything else there scrubs.
+    static func takesBar(velocity: CGPoint, isOnPosition: Bool) -> Bool {
+        velocity.y > abs(velocity.x) * (isOnPosition ? 2 : 1)
+    }
+
+    /// Whether the bar goes once it is let go this far below its place.
+    static func putsBarAway(after drop: CGFloat, velocity: CGFloat) -> Bool {
+        drop > barDistance ? velocity > -flickSpeed : drop > barDistance / 3 && velocity > flickSpeed
     }
 
     /// A drag that begins upright, where one that way changes the size. Down from the big cover closes the player.

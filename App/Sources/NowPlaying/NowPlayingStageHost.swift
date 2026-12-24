@@ -53,7 +53,9 @@ struct NowPlayingStageState: Equatable {
     var reduceMotion: Bool
     /// The listener is arranging the page: it is smaller, and only the line and the words' size answer to a finger.
     var isArranging = false
-    /// The color of the frame around the smaller page.
+    /// Upright, the bar with the buttons was put away.
+    var barIsAway = false
+    /// The color of the frame around the smaller page, and of the bar's tint and handle.
     var frameColor = Color.white
 }
 
@@ -71,6 +73,8 @@ struct NowPlayingStageActions {
     /// A pinch asks for words this size.
     var onLyricsSize: (CGFloat) -> Void = { _ in }
     var onHold: () -> Void = {}
+    /// A swipe down put the bar away.
+    var onBarAway: () -> Void = {}
     /// Where the buttons are, in the window.
     var onControlsFrame: (CGRect) -> Void = { _ in }
 }
@@ -200,6 +204,8 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
         case turn(Double)
         /// The line beside the cover, from the cover's width and, where it caught the pieces on their way, from there.
         case divide(CGFloat, caught: NowPlayingStagePlacement?)
+        /// The bar, from where it was caught.
+        case bar(NowPlayingStagePlacement)
     }
 
     let cover = NowPlayingStageController.host()
@@ -244,6 +250,7 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
     private let queueSurface = UIView()
     private let followSurface = NowPlayingPassthroughView()
     private let divider = NowPlayingStageDividerView()
+    private let bar = NowPlayingStageBarView()
     private lazy var pan = UIPanGestureRecognizer(target: self, action: #selector(pan(_:)))
     private lazy var pinch = UIPinchGestureRecognizer(target: self, action: #selector(pinch(_:)))
     private lazy var hold = UILongPressGestureRecognizer(target: self, action: #selector(hold(_:)))
@@ -278,8 +285,8 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
         paneWindow.mask = paneMask
         page.addSubview(paneWindow)
         for surface in [
-            nameBelowSurface, nameBesideSurface, buttonsSurface, coverSurface, smallButtons.surface, controls.surface,
-            followSurface, divider,
+            nameBelowSurface, nameBesideSurface, buttonsSurface, coverSurface, bar, smallButtons.surface,
+            controls.surface, followSurface, divider,
         ] {
             page.addSubview(surface)
         }
@@ -354,6 +361,7 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
             fadeNames(rest(new))
             applyPane(new)
             colorPageFrame(new)
+            bar.show(rest(new).bar != nil, animated: false)
             placePage(new, spring: nil)
             refreshInteraction()
             return
@@ -386,12 +394,13 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
         }
         let rearranges = old.geometry.sidewaysLayout != new.geometry.sidewaysLayout && new.geometry.isSideways
         let moves = old.size != new.size || rotates || rearranges
+        let movesBar = old.barIsAway != new.barIsAway && !new.geometry.isSideways
         if moves { setMoving(true) }
         if rotates, !new.reduceMotion { turnPane() }
         // The pane that comes into sight is there at its right size before it does.
         if old.showsQueue != new.showsQueue { layOutPane(new, isQueue: new.showsQueue, keepsHeight: false) }
         layOut(new, growingOnly: moves && !rotates, isMoving: moves)
-        if moves {
+        if moves || movesBar {
             settle()
         } else if old.geometry != new.geometry {
             // A turned page is measured in more than one pass, and the later ones only correct where it is going.
@@ -446,7 +455,9 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
     private func rest(
         _ state: NowPlayingStageState, size: NowPlayingStageSize? = nil
     ) -> NowPlayingStagePlacement {
-        var placement = state.geometry.placement(size ?? state.size)
+        let size = size ?? state.size
+        // On the way back to the big cover the bar comes back as well.
+        var placement = state.geometry.placement(size, barIsAway: state.barIsAway && size >= state.size)
         // Controls that sit on the picture have no place on the notes behind it.
         if state.isTurned, placement.coverShade > 0 { placement.controls.opacity = 0 }
         return placement
@@ -473,6 +484,7 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
                         height: state.geometry.nameHeight))
             }
             size(buttonsSurface, buttons, Self.buttonsSize)
+            if let glass = placement.bar { bar.bounds = CGRect(origin: .zero, size: glass.size) }
             let side = NowPlayingStageFollowButton.side
             size(followSurface, followButton, CGSize(width: side, height: side))
         }
@@ -598,6 +610,7 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
         let color = UIColor(state.frameColor)
         pageFrame.backgroundColor = color.withAlphaComponent(0.07)
         pageFrame.layer.borderColor = color.withAlphaComponent(0.35).cgColor
+        bar.color = color
     }
 
     private func placeRest(_ placement: NowPlayingStagePlacement) {
@@ -630,6 +643,19 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
             divider.center = CGPoint(x: x, y: state.geometry.size.height / 2)
         }
         divider.alpha = placement.divider == nil ? 0 : 1
+        placeBar(placement)
+    }
+
+    /// The bar goes off the page and comes back as one with the rows on it. A row that is fading out of another place
+    /// stays there.
+    private func placeBar(_ placement: NowPlayingStagePlacement) {
+        for row in [controls, smallButtons] where row.heading == nil {
+            guard let shown = row.shown else { continue }
+            move(row.surface, to: CGPoint(x: shown.frame.minX, y: shown.frame.minY + placement.barDrop))
+        }
+        guard let glass = placement.bar else { return }
+        bar.isHidden = false
+        move(bar, to: CGPoint(x: glass.minX, y: glass.minY + placement.barDrop))
     }
 
     /// Puts a row where it belongs right away, as under a finger.
@@ -645,7 +671,7 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
         row.shown = place
         UIView.performWithoutAnimation {
             size(row.surface, row.host, place.frame.size)
-            move(row.surface, to: place.frame.origin)
+            move(row.surface, to: CGPoint(x: place.frame.minX, y: place.frame.minY + (placement?.barDrop ?? 0)))
         }
         if row === controls, look.controlsAreOneLine != place.isOneLine { look.controlsAreOneLine = place.isOneLine }
     }
@@ -717,8 +743,13 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
             }
             setMoving(false)
             layOut(state, growingOnly: false)
+            // Off the page it would still blur what moves behind it for every frame.
+            bar.isHidden = target.bar == nil || target.barDrop > 0
             reportControls()
         }
+        // The page has just turned upright: the bar comes up where it belongs, rather than traveling there.
+        if target.bar != nil, !bar.isShown { UIView.performWithoutAnimation { placeBar(target) } }
+        bar.show(target.bar != nil, animated: true)
         guard !state.reduceMotion else {
             UIView.transition(with: view, duration: 0.2, options: [.transitionCrossDissolve, .allowUserInteraction]) {
                 UIView.performWithoutAnimation {
@@ -774,8 +805,8 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
         for (host, isActive) in [
             (lyrics, !state.showsQueue), (queue, state.showsQueue), (followButton, !state.showsQueue),
             (nameBelow, rest.nameBelow.opacity > 0), (nameBeside, rest.nameBeside.opacity > 0),
-            (controls.host, rest.controls.opacity > 0), (smallButtons.host, rest.smallButtons.opacity > 0),
-            (cover, true), (buttons, true),
+            (controls.host, rest.controls.opacity > 0 && rest.barDrop == 0),
+            (smallButtons.host, rest.smallButtons.opacity > 0 && rest.barDrop == 0), (cover, true), (buttons, true),
         ] {
             host.view.isUserInteractionEnabled = isActive && !state.isArranging
             host.view.accessibilityElementsHidden = !isActive
@@ -794,7 +825,7 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
     private func reportControls() {
         guard let state, view.window != nil else { return }
         let rest = rest(state)
-        let rows = [rest.controls, rest.smallButtons].filter { $0.opacity > 0 }.map(\.frame)
+        let rows = [rest.controls, rest.smallButtons].filter { $0.opacity > 0 && rest.barDrop == 0 }.map(\.frame)
         let frame = rows.reduce(CGRect.null) { $0.union($1) }
         actions.onControlsFrame(frame.isNull ? .zero : page.convert(frame, to: nil))
     }
@@ -893,7 +924,7 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
 
     private enum Zone: Equatable {
         case pull(isUpright: Bool)
-        case turn, divide
+        case turn, divide, bar
     }
 
     /// What a finger that starts here and moves this way takes hold of.
@@ -903,10 +934,16 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
         let isUpright = abs(velocity.y) > abs(velocity.x)
         if !isUpright, isOnLine(point, placement, state, reach: state.isArranging ? 34 : 22) { return .divide }
         guard !state.isArranging else { return nil }
-        if placement.controls.opacity > 0 {
-            let inControls = page.convert(point, to: controls.host.view)
-            if look.scrubberFrame.insetBy(dx: -8, dy: -10).contains(inControls) { return nil }
+        let isOnPosition =
+            placement.controls.opacity > 0
+            && look.scrubberFrame.insetBy(dx: -8, dy: -10).contains(page.convert(point, to: controls.host.view))
+        // Up next is a page of its own, whose bar stays: down goes back to the cover there.
+        if !state.barIsAway, !state.showsQueue, placement.bar?.contains(point) == true,
+            NowPlayingStageDrag.takesBar(velocity: velocity, isOnPosition: isOnPosition)
+        {
+            return .bar
         }
+        if isOnPosition { return nil }
         if isUpright {
             // The lyrics, Up next and the notes scroll.
             let scrolls = placement.pane.insetBy(dx: -20, dy: 0).contains(point)
@@ -945,7 +982,9 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
     @objc private func pan(_ recognizer: UIPanGestureRecognizer) {
         let translation = recognizer.translation(in: page)
         let velocity = recognizer.velocity(in: page)
-        func along(_ point: CGPoint) -> CGFloat { takenZone == .pull(isUpright: true) ? point.y : point.x }
+        func along(_ point: CGPoint) -> CGFloat {
+            takenZone == .pull(isUpright: true) || takenZone == .bar ? point.y : point.x
+        }
         switch recognizer.state {
         case .began:
             let location = recognizer.location(in: page)
@@ -998,6 +1037,11 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
             setMoving(true)
             place(caught, cornerSpring: nil)
             fadeNames(caught)
+        case .bar:
+            let caught = catchPieces()
+            drag = .bar(caught)
+            place(caught, cornerSpring: nil)
+            fadeNames(caught)
         }
     }
 
@@ -1023,7 +1067,7 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
         motionID = UUID()
         for surface in [
             coverSurface, nameBelowSurface, nameBesideSurface, buttonsSurface, paneWindow, lyricsSurface, queueSurface,
-            followSurface, controls.surface, smallButtons.surface, divider,
+            followSurface, controls.surface, smallButtons.surface, divider, bar,
         ] { surface.layer.removeAllAnimations() }
         paneMask.stop()
         return caught
@@ -1057,7 +1101,26 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
                 by: abs(translation) / state.geometry.travel(isUpright: isUpright))
             place(pulled, cornerSpring: nil)
             fadeNames(pulled)
+        case .bar(let caught):
+            let pushed = pushed(state, from: caught, by: translation)
+            place(pushed, cornerSpring: nil)
+            fadeNames(pushed)
         }
+    }
+
+    /// The page with the bar this far under where it was caught, and the lyrics' lower edge following it.
+    private func pushed(
+        _ state: NowPlayingStageState, from caught: NowPlayingStagePlacement, by translation: CGFloat
+    ) -> NowPlayingStagePlacement {
+        if translation >= 0 {
+            let away = state.geometry.placement(state.size, barIsAway: true)
+            return caught.mixed(with: away, by: translation / max(1, away.barDrop - caught.barDrop))
+        }
+        if caught.barDrop > 1 { return caught.mixed(with: rest(state), by: -translation / caught.barDrop) }
+        // Nothing further up: it gives a little and comes back.
+        var held = caught
+        held.barDrop = translation * 0.12
+        return held
     }
 
     /// The cover's width once the line beside it was dragged this far.
@@ -1125,9 +1188,25 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
             refreshInteraction()
             if !goes { actions.onCoverShare(new.geometry.sidewaysLayout.coverShare) }
             if changesSize { actions.onSize(new.size) }
+        case .bar(let caught):
+            let drop = caught.barDrop + translation
+            let goes = NowPlayingStageDrag.putsBarAway(after: drop, velocity: velocity)
+            new.barIsAway = goes
+            state = new
+            if catchesUp { layOut(new, growingOnly: false) }
+            settle(
+                velocity: NowPlayingStageDrag.approach(
+                    after: drop, velocity: velocity, travel: new.geometry.barTravel, changesSize: goes))
+            if catchesUp {
+                turnCover(new, heading: nil)
+                applyPane(new)
+            }
+            refreshInteraction()
+            if goes { actions.onBarAway() }
         case .pull(_, let isUpright):
             let size = NowPlayingStageDrag.size(after: translation, velocity: velocity, from: new.size)
             let changed = size != new.size
+            if size < new.size { new.barIsAway = false }
             new.size = size
             state = new
             layOut(new, growingOnly: !catchesUp, isMoving: !catchesUp)
@@ -1251,6 +1330,9 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
         shown.controls = caught(controls, shown.controls)
         shown.smallButtons = caught(smallButtons, shown.smallButtons)
         if shown.divider != nil { shown.divider = divider.layer.presentation()?.position.x }
+        if let glass = shown.bar, let position = bar.layer.presentation()?.position {
+            shown.barDrop = position.y - glass.minY
+        }
         return shown
     }
 
@@ -1271,6 +1353,8 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
         case lineOut = "line dragged out"
         case lineAway = "line dragged until the cover is gone"
         case lineBack = "line brings the cover back"
+        case barAway = "bar swiped away"
+        case barCaught = "bar swiped away, caught and let go"
     }
 
     func debugPlay(_ step: DebugDrag) async throws {
@@ -1302,6 +1386,10 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
         case .lineOut: try await drag(.divide, to: 120)
         case .lineAway: try await drag(.divide, to: -330)
         case .lineBack: try await drag(.divide, to: 330)
+        case .barAway: try await drag(.bar, to: 90, frames: 12, velocity: 700)
+        case .barCaught:
+            try await drag(.bar, to: 30, frames: 12, rests: false)
+            try await drag(.bar, to: 90, frames: 12, velocity: 700)
         }
     }
 
@@ -1311,12 +1399,72 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
             guard (try? await Task.sleep(for: .milliseconds(1500))) != nil else { return }
             for step in DebugDrag.allCases {
                 let isLine = [.lineIn, .lineOut, .lineAway, .lineBack].contains(step)
-                guard let state, !isLine || state.geometry.isSideways else { continue }
+                let isBar = [.barAway, .barCaught].contains(step)
+                guard let state, !isLine || state.geometry.isSideways, !isBar || !state.geometry.isSideways else {
+                    continue
+                }
                 guard (try? await debugPlay(step)) != nil else { return }
             }
         }
     }
     #endif
+}
+
+/// The glass under the buttons of the upright page, with a handle on top. The rows lie over it as pieces of their own,
+/// so nothing of them is blurred.
+@MainActor
+private final class NowPlayingStageBarView: UIView {
+    private let glass = UIVisualEffectView(effect: nil)
+    private let handle = UIView()
+    private(set) var isShown = false
+    var color = UIColor.white {
+        didSet {
+            guard color != oldValue else { return }
+            handle.backgroundColor = color.withAlphaComponent(0.42)
+            if isShown { glass.effect = effect }
+        }
+    }
+
+    private var effect: UIGlassEffect {
+        let effect = UIGlassEffect(style: .regular)
+        effect.tintColor = color.withAlphaComponent(0.06)
+        return effect
+    }
+
+    init() {
+        super.init(frame: .zero)
+        layer.anchorPoint = .zero
+        // A finger on it is the page's.
+        isUserInteractionEnabled = false
+        glass.cornerConfiguration = .corners(radius: .fixed(SongbirdRadius.panel))
+        addSubview(glass)
+        handle.backgroundColor = color.withAlphaComponent(0.42)
+        handle.layer.cornerRadius = 2
+        handle.alpha = 0
+        addSubview(handle)
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        glass.frame = bounds
+        handle.frame = CGRect(x: bounds.midX - 18, y: 7, width: 36, height: 4)
+    }
+
+    /// Glass can't fade: at half strength it stops showing what lies behind it. It takes its material on and off.
+    func show(_ shows: Bool, animated: Bool) {
+        guard shows != isShown else { return }
+        isShown = shows
+        let change = {
+            self.glass.effect = shows ? self.effect : nil
+            self.handle.alpha = shows ? 1 : 0
+        }
+        guard animated else { return UIView.performWithoutAnimation(change) }
+        UIView.animate(
+            withDuration: shows ? 0.24 : 0.1, delay: shows ? 0.16 : 0,
+            options: [.allowUserInteraction, .beginFromCurrentState], animations: change)
+    }
 }
 
 /// The line between the cover and the lyrics of a phone on its side: a short bar in a wider place for the finger.

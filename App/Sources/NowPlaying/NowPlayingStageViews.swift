@@ -180,7 +180,7 @@ struct NowPlayingStageControls: View, Equatable {
 }
 
 /// AirPlay, karaoke, translate and the sleep timer. Each keeps its place whatever the song, so a tap never finds
-/// another one there.
+/// another one there. Upright, the song's source or quality stands in their middle.
 struct NowPlayingStageSmallButtons: View, Equatable {
     let shown: [NowPlayingSmallButton]
     let track: PlayableTrack?
@@ -191,28 +191,53 @@ struct NowPlayingStageSmallButtons: View, Equatable {
     /// The sheet Play On opens is another height on a phone on its side.
     let liesSideways: Bool
     let slot: LyricsPaneButtonsSlot
+    /// The file's quality, for the label between the buttons.
+    var quality: AudioQuality? = nil
     let onSleepTimer: @MainActor () -> Void
 
     nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
         lhs.shown == rhs.shown && lhs.track == rhs.track && lhs.palette == rhs.palette
             && lhs.sleepTimer == rhs.sleepTimer && lhs.showsLyrics == rhs.showsLyrics
-            && lhs.liesSideways == rhs.liesSideways
+            && lhs.liesSideways == rhs.liesSideways && lhs.quality == rhs.quality
     }
 
+    @State private var sourcePill = SongPlaybackPillState()
     @Environment(\.lyricsKaraokeControls) private var karaokeControls: KaraokeControlsState?
 
     private var color: Color { palette.primaryText }
 
     var body: some View {
         let _ = DebugBodyCount.tick("NowPlayingStageSmallButtons")
-        HStack(spacing: 0) {
-            ForEach(shown, id: \.self) { button in
-                view(of: button)
-                    .frame(maxWidth: .infinity, minHeight: 44)
+        Group {
+            if liesSideways {
+                HStack(spacing: 0) {
+                    ForEach(shown, id: \.self) { button in
+                        view(of: button)
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                    }
+                }
+            } else {
+                // The label is in the middle whatever the number of buttons on its two sides.
+                HStack(spacing: 6) {
+                    side([.playOn, .karaoke], alignment: .leading)
+                    NowPlayingStageSoundLabel(track: track, quality: quality, color: color, pill: sourcePill)
+                        .layoutPriority(-1)
+                    side([.translate, .sleepTimer], alignment: .trailing)
+                }
             }
         }
         .font(.body)
         .foregroundStyle(color)
+    }
+
+    private func side(_ buttons: [NowPlayingSmallButton], alignment: Alignment) -> some View {
+        HStack(spacing: 4) {
+            ForEach(shown.filter(buttons.contains), id: \.self) { button in
+                view(of: button)
+                    .frame(minWidth: 44, minHeight: 44)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: alignment)
     }
 
     @ViewBuilder
@@ -224,6 +249,41 @@ struct NowPlayingStageSmallButtons: View, Equatable {
         case .translate: NowPlayingTranslateButton(slot: slot, isAvailable: showsLyrics, color: color)
         case .sleepTimer: NowPlayingSleepTimerButton(timer: sleepTimer, color: color, action: onSleepTimer)
         }
+    }
+}
+
+/// Where the playing song's sound comes from, or its quality. A tap opens the song's details.
+private struct NowPlayingStageSoundLabel: View {
+    let track: PlayableTrack?
+    let quality: AudioQuality?
+    let color: Color
+    /// Kept by the row, so the label can change from one song to the next.
+    let pill: SongPlaybackPillState
+    @State private var showsDetails = false
+    @Environment(ItemFactsStore.self) private var factsStore: ItemFactsStore?
+    @Environment(PlayerController.self) private var player: PlayerController?
+
+    var body: some View {
+        let sound = NowPlayingSound(track: track, quality: quality, factsStore: factsStore, player: player)
+        Group {
+            if sound.showsSource || pill.shown != nil, let track {
+                SongPlaybackSourceLine(
+                    track: track, showsDetails: $showsDetails, quality: sound.played, color: color, state: pill
+                )
+                .onTapGesture { showsDetails = true }
+            } else if let text = sound.text {
+                // The playing position says it to VoiceOver.
+                Text(text)
+                    .fontWeight(.semibold)
+                    .foregroundStyle(color.opacity(0.85))
+                    .accessibilityHidden(true)
+            }
+        }
+        .font(.caption2)
+        .monospacedDigit()
+        .multilineTextAlignment(.center)
+        .lineLimit(2)
+        .minimumScaleFactor(0.8)
     }
 }
 

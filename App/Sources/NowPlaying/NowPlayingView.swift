@@ -76,6 +76,8 @@ struct NowPlayingView: View {
     /// The timing bar's measured height; it grows past its usual height only at accessibility text sizes.
     @State private var timingBarHeight = LyricsTimingBar.totalHeight
     @State private var controlsAreHidden = false
+    /// Put away by hand the phone's bar stays away, until it is asked for or the page changes.
+    @State private var barWasPutAway = false
     @State private var coverWasManuallyHidden = false
     @State private var lyricsViewport = LyricsViewportSnapshot()
     @State private var scrubPreview = NowPlayingScrubPreview()
@@ -227,16 +229,19 @@ struct NowPlayingView: View {
     /// (offline, the controls hid over "Lyrics failed").
     /// Only while audio is really playing: a song still loading, buffering or waiting for its connection keeps the
     /// controls up, where the listener is watching for it to start.
-    /// The phone's own page has a place for them and keeps them.
+    /// On the phone's own page they leave lyrics that fill it. Beside the big cover they stay until they are put away.
     private var canHideControls: Bool {
-        isVisible && mode == .lyrics && !usesStage
+        isVisible && mode == .lyrics && (!usesStage || (barCanGo && showsLyrics && stageSize == .full))
             && player.isPlaying && player.status == .playing && !player.isWaitingForConnection
             && scenePhase == .active
             && lyrics?.lines.isEmpty == false
             && !wideLayoutIsActive
             && !dynamicTypeSize.isAccessibilitySize && !voiceOverIsRunning && !switchControlIsRunning
-            && !showsSleepTimer && songMenuPresentation == nil && songMenuDestination == nil
+            && !showsSleepTimer && !showsPlayOn && songMenuPresentation == nil && songMenuDestination == nil
     }
+    /// Up next is worked with the controls in reach, and sideways they have places of their own.
+    private var barCanGo: Bool { usesStage && !showsQueue && !stageLiesSideways }
+    private var barIsAway: Bool { controlsAreHidden && barCanGo }
     private var canManuallyHideControls: Bool {
         isVisible && showsLyrics && !wideLayoutIsActive && scenePhase == .active && !usesStage
             && !showsSleepTimer && songMenuPresentation == nil && songMenuDestination == nil
@@ -464,11 +469,11 @@ struct NowPlayingView: View {
                 }
             }
             .overlay(alignment: .bottom) {
-                if showsLyrics, !wideLayoutIsActive, !usesStage {
+                if usesStage || (showsLyrics && !wideLayoutIsActive) {
                     // Clear of the Home indicator's swipe zone: the old hint sat inside it and swipes went Home. It
                     // stays in the tree and moves on the bar's own curve, so the two never cross.
                     NowPlayingControlsHandle(
-                        isShown: controlsAreHidden, travel: 36,
+                        isShown: usesStage ? barIsAway : controlsAreHidden, travel: 36,
                         bottomInset: geometry.safeAreaInsets.bottom, color: foreground, onShowControls: showControls
                     )
                 }
@@ -522,7 +527,7 @@ struct NowPlayingView: View {
         .onChange(of: player.currentTrack?.id) {
             stillness.moved()
             songSwipe.songChanged(to: player.currentTrack?.id)
-            showControls()
+            if !barWasPutAway { showControls() }
             if player.currentTrack == nil { dismiss() }
         }
         .modifier(
@@ -532,7 +537,7 @@ struct NowPlayingView: View {
             )
         )
         .onChange(of: canHideControls) {
-            if canHideControls { restartIdleTimer() } else { showControls() }
+            if canHideControls { restartIdleTimer() } else if !barWasPutAway { showControls() }
         }
         .modifier(KaraokeIdleTimerReset(controls: karaokeControls) { restartIdleTimer() })
         // What the pages under Now Playing say in their pill, said here too, since this cover hides it: an add to
@@ -771,13 +776,14 @@ struct NowPlayingView: View {
         return NowPlayingStageHost(
             state: NowPlayingStageState(
                 geometry: geometry, size: stageSize, showsQueue: showsQueue, isTurned: showsNotes,
-                reduceMotion: reduceMotion, isArranging: isArranging, frameColor: palette.primaryText
+                reduceMotion: reduceMotion, isArranging: isArranging, barIsAway: barIsAway,
+                frameColor: palette.primaryText
             ),
             look: stageLook,
             actions: NowPlayingStageActions(
                 onSize: resizeStage, onTurn: { showsNotes = $0 },
                 onCoverShare: { sideways.layout.coverShare = $0 }, onLyricsSize: { sideways.layout.lyricsSize = $0 },
-                onHold: { arrange(true) },
+                onHold: { arrange(true) }, onBarAway: putBarAway,
                 onControlsFrame: { touch.controlsBounds = $0 }
             ),
             cover: NowPlayingStagePiece(key: StagePieceKey(piece: cover, size: stageSize)) {
@@ -795,16 +801,16 @@ struct NowPlayingView: View {
             },
             controls: NowPlayingStagePiece(key: StagePieceKey(piece: controls, size: stageSize)) {
                 controls.equatable()
-                    // A thumb that sinks while it scrubs doesn't close the player.
+                    // A thumb that sinks while it scrubs doesn't close the player. Upright the bar goes down instead.
                     .simultaneousGesture(
                         headerDismiss(in: .local) { [stageLook, stageSize] in
-                            stageSize == .half && !stageLook.scrubberFrame.contains($0)
+                            stageLook.isSideways && stageSize == .half && !stageLook.scrubberFrame.contains($0)
                         })
             },
             smallButtons: NowPlayingStageSmallButtons(
                 shown: stageSmallButtons(isSideways: geometry.isSideways), track: player.currentTrack, palette: palette,
                 sleepTimer: player.sleepTimer, showsLyrics: showsLyrics, liesSideways: geometry.isSideways,
-                slot: stagePaneButtons, onSleepTimer: { showsSleepTimer = true }
+                slot: stagePaneButtons, quality: detail?.quality, onSleepTimer: { showsSleepTimer = true }
             )
         )
         // In an iPad's narrow window the pieces look and behave as they do on a phone.
@@ -836,7 +842,7 @@ struct NowPlayingView: View {
             showsLyrics: showsLyrics, showsQueue: showsQueue, supportsLyrics: supportsLyrics,
             hasLyrics: !songLacksLyrics, track: player.currentTrack, color: foreground, look: stageLook,
             showsTimes: !stageLiesSideways || sideways.showsTimes,
-            showsQuality: !stageLiesSideways || sideways.showsQuality, queueHasSizes: stageLiesSideways,
+            showsQuality: stageLiesSideways && sideways.showsQuality, queueHasSizes: stageLiesSideways,
             onSeek: player.seek, onPrevious: player.previous,
             onTogglePlayPause: {
                 player.togglePlayPause()
@@ -1067,6 +1073,8 @@ struct NowPlayingView: View {
         // Upright, the big cover has the lyrics with it, never Up next.
         if size == .half, showedQueue { selectMode(.cover) }
         if size == .full, mode == .cover { selectMode(supportsLyrics ? .lyrics : .queue) }
+        // The big cover comes with its controls.
+        if size == .half { showControls() }
     }
 
     private func pressStageButton(_ pane: NowPlayingMode) {
@@ -1887,8 +1895,11 @@ struct NowPlayingView: View {
 
     private func settlePhoneRotation() {
         guard !isPadDevice else { return }
-        // The stage carries its pieces over to the other layout itself.
-        guard !usesStage else { return }
+        // The stage carries its pieces over to the other layout itself, and back upright has its bar.
+        guard !usesStage else {
+            if controlsAreHidden { showControls() }
+            return
+        }
         modeTask?.cancel()
         // Rotation changes placement while preserving the mounted pane and its browsing state. These ride the
         // rotation's own animation rather than starting a second one.
@@ -1932,6 +1943,8 @@ struct NowPlayingView: View {
     }
 
     private func handleLyricsControlsEvent(_ event: LyricsControlsPolicy.Event) {
+        // Put away by hand they wait for the arrow, and beside the big cover they don't leave by themselves.
+        guard !barWasPutAway, !usesStage || canHideControls else { return }
         let hidden = LyricsControlsPolicy.controlsAreHidden(
             after: event, currentlyHidden: controlsAreHidden,
             touching: isTouching, browsing: lyricsAreBrowsing, canHide: canHideControls
@@ -1950,7 +1963,19 @@ struct NowPlayingView: View {
         }
     }
 
+    /// A swipe down put the phone's bar away.
+    private func putBarAway() {
+        idleTask?.cancel()
+        karaokeControls?.hideSliders()
+        barWasPutAway = true
+        withAnimation(reduceMotion ? NowPlayingTransition.fade : NowPlayingTransition.panel) {
+            showsTimingPill = false
+            controlsAreHidden = true
+        }
+    }
+
     private func showControls() {
+        barWasPutAway = false
         withAnimation(reduceMotion ? NowPlayingTransition.fade : NowPlayingTransition.panel) {
             controlsAreHidden = false
             coverWasManuallyHidden = false

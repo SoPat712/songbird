@@ -126,6 +126,50 @@ struct NowPlayingStageGeometryTests {
     }
 
     @Test(arguments: upright)
+    func bothRowsLieOnTheBar(stage: NowPlayingStageGeometry) throws {
+        for size in Size.allCases {
+            let placement = stage.placement(size)
+            let bar = try #require(placement.bar)
+            #expect(CGRect(origin: .zero, size: stage.size).contains(bar), "\(size)")
+            #expect(bar.contains(placement.controls.frame), "\(size)")
+            #expect(bar.contains(placement.smallButtons.frame), "\(size)")
+            #expect(!bar.intersects(placement.pane), "\(size)")
+            #expect(placement.barDrop == 0)
+        }
+    }
+
+    /// Nothing but the bar and the lyrics' lower edge moves, so the lyrics aren't laid out again for it and the line
+    /// being sung stays where it is.
+    @Test(arguments: upright)
+    func theBarLeavesOnlyRoomForLyricsBehind(stage: NowPlayingStageGeometry) throws {
+        for size in Size.allCases {
+            let shown = stage.placement(size)
+            let away = stage.placement(size, barIsAway: true)
+            let bar = try #require(away.bar)
+            #expect(bar.minY + away.barDrop > stage.size.height, "\(size)")
+            #expect(away.pane.maxY <= stage.size.height - stage.bottomInset, "\(size)")
+            #expect(away.pane.height > shown.pane.height + 150, "\(size)")
+            #expect(stage.lyricsLayout.height >= away.pane.height / away.lyricsScale - 0.5, "\(size)")
+            var back = away
+            back.pane = shown.pane
+            back.barDrop = 0
+            #expect(back == shown, "\(size)")
+            for step in 0...10 {
+                let moving = shown.mixed(with: away, by: CGFloat(step) / 10)
+                #expect(moving.pane.maxY < bar.minY + moving.barDrop, "\(size) at \(step)")
+            }
+        }
+    }
+
+    @Test(arguments: onItsSide)
+    func sidewaysThereIsNoBar(stage: NowPlayingStageGeometry) {
+        for size in Size.allCases {
+            #expect(stage.placement(size).bar == nil)
+            #expect(stage.placement(size, barIsAway: true) == stage.placement(size))
+        }
+    }
+
+    @Test(arguments: upright)
     func theHalfPaneKeepsRoomToRead(stage: NowPlayingStageGeometry) {
         let half = stage.placement(.half)
         #expect(half.pane.height >= (stage.isNarrow ? 120 : 145))
@@ -306,6 +350,19 @@ struct NowPlayingStageGeometryTests {
         #expect(NowPlayingStageDrag.turnsCover(after: 100, velocity: 0))
         #expect(!NowPlayingStageDrag.turnsCover(after: 70, velocity: 0))
         #expect(NowPlayingStageDrag.turnsCover(after: -40, velocity: -900))
+    }
+
+    @Test func aSwipeDownPutsTheBarAway() {
+        typealias Drag = NowPlayingStageDrag
+        #expect(Drag.putsBarAway(after: 60, velocity: 0))
+        #expect(Drag.putsBarAway(after: 20, velocity: 900))
+        #expect(!Drag.putsBarAway(after: 30, velocity: 100))
+        #expect(!Drag.putsBarAway(after: 8, velocity: 900))
+        // Thrown back up, it stays.
+        #expect(!Drag.putsBarAway(after: 90, velocity: -900))
+        #expect(Drag.takesBar(velocity: CGPoint(x: 80, y: 100), isOnPosition: false))
+        #expect(!Drag.takesBar(velocity: CGPoint(x: 80, y: 100), isOnPosition: true))
+        #expect(!Drag.takesBar(velocity: CGPoint(x: 0, y: -100), isOnPosition: false))
     }
 
     @Test func aDragFromTheLeadingEdgeStaysTheSwipeThatClosesThePlayer() {
