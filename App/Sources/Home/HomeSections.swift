@@ -31,7 +31,6 @@ struct HomeSections: View {
     @Environment(\.calendar) private var calendar
     @Environment(\.timeZone) private var timeZone
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var showsAllRecentPlays = false
     @State private var availableWidth: CGFloat = 390
 
     private var usesGrid: Bool { usesWideContent }
@@ -99,6 +98,14 @@ struct HomeSections: View {
                     items: feed.jumpBackIn
                 ))
             UITestRouteSession.shared.loaded("home-jump-back-in")
+        }
+        // `home-recently-played` opens Recently played's own page the same way.
+        .task(id: feed.recentlyPlayed.count) {
+            guard UITestSupport.route?.name == "home-recently-played", !UITestRouteSession.shared.isFinished,
+                !feed.recentlyPlayed.isEmpty, accounts != nil, router != nil
+            else { return }
+            openRecentPlays()
+            UITestRouteSession.shared.loaded("home-recently-played")
         }
         #endif
     }
@@ -391,28 +398,13 @@ struct HomeSections: View {
 
     private var recentlyPlayed: some View {
         VStack(alignment: .leading, spacing: 6) {
-            ViewThatFits(in: .horizontal) {
-                HStack {
-                    sectionTitle(String(localized: "Recently played"))
-                    Spacer(minLength: 12)
-                    seeAll
-                }
-                VStack(alignment: .leading, spacing: 0) {
-                    sectionTitle(String(localized: "Recently played"))
-                    seeAll
-                }
-            }
-            .padding(.horizontal, SongbirdSpacing.page)
-            .revealSlot(Self.firstSlot(.recentlyPlayed))
-
+            SectionHeading(title: String(localized: "Recently played"), opens: openRecentPlays)
+                .padding(.horizontal, SongbirdSpacing.page)
+                .revealSlot(Self.firstSlot(.recentlyPlayed))
             LazyVStack(spacing: 0) {
-                let visible =
-                    showsAllRecentPlays ? feed.recentlyPlayed : Array(feed.recentlyPlayed.prefix(Self.recentPlaysShown))
-                ForEach(Array(visible.enumerated()), id: \.element.id) { index, recent in
+                ForEach(Array(feed.recentlyPlayed.prefix(4).enumerated()), id: \.element.id) { index, recent in
                     recentRow(recent)
                         .revealSlot(Self.firstSlot(.recentlyPlayed) + 1 + index)
-                        // See all lets the rest rise in one by one below the first four.
-                        .transition(seeAllTransition(index))
                 }
             }
             .padding(.leading, SongbirdSpacing.page)
@@ -421,34 +413,19 @@ struct HomeSections: View {
         .frame(maxWidth: .infinity, alignment: .center)
     }
 
-    private func seeAllTransition(_ index: Int) -> AnyTransition {
-        let timing = PlaceholderRevealTiming.standard
-        guard !reduceMotion else { return .opacity }
-        return AnyTransition.opacity.combined(with: .offset(y: timing.rise))
-            .animation(
-                .smooth(duration: timing.rowDuration).delay(
-                    timing.delay(slot: index - Self.recentPlaysShown, reduceMotion: false)))
+    private func openRecentPlays() {
+        guard let accounts, let router else { return }
+        router.show(
+            RecentPlaysDestination(
+                source: HomeSourceID(
+                    accountID: accounts.currentAccountId, musicConnection: accounts.currentMusicConnection,
+                    capabilities: accounts.currentCapabilities, musicCapabilities: accounts.currentMusicCapabilities),
+                plays: feed.recentlyPlayed))
     }
 
     private var jumpColumnCount: Int {
         if dynamicTypeSize.isAccessibilitySize { return 1 }
         return usesGrid ? max(1, min(3, Int((max(0, availableWidth - 2 * SongbirdSpacing.page) + 10) / 230))) : 2
-    }
-
-    private var hasMoreRecentPlays: Bool {
-        !showsAllRecentPlays && feed.recentlyPlayed.count > Self.recentPlaysShown
-    }
-
-    private static let recentPlaysShown = 4
-
-    private var seeAll: some View {
-        SectionHeadingAction(title: String(localized: "See all")) {
-            withAnimation(reduceMotion ? nil : .smooth(duration: 0.35)) { showsAllRecentPlays = true }
-        }
-        .opacity(hasMoreRecentPlays ? 1 : 0)
-        .disabled(!hasMoreRecentPlays)
-        .accessibilityHidden(!hasMoreRecentPlays)
-        .accessibilityLabel("See all recently played songs")
     }
 
     private func recentRow(_ recent: RecentPlay) -> some View {
