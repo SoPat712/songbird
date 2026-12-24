@@ -795,8 +795,8 @@ struct NowPlayingView: View {
             },
             smallButtons: NowPlayingStageSmallButtons(
                 shown: stageSmallButtons(isSideways: geometry.isSideways), track: player.currentTrack, palette: palette,
-                sleepTimer: player.sleepTimer, showsLyrics: showsLyrics, slot: stagePaneButtons,
-                onSleepTimer: { showsSleepTimer = true }
+                sleepTimer: player.sleepTimer, showsLyrics: showsLyrics, liesSideways: geometry.isSideways,
+                slot: stagePaneButtons, onSleepTimer: { showsSleepTimer = true }
             )
         )
         // In an iPad's narrow window the pieces look and behave as they do on a phone.
@@ -951,9 +951,10 @@ struct NowPlayingView: View {
         }
     }
 
+    /// The time it ends rather than what is left of it: a menu's rows don't count down.
     private func sleepTimerSummary(_ timer: SleepTimer) -> String {
         switch timer.end {
-        case .date: NowPlayingTime.string((timer.remaining(at: .now) ?? 0).rounded(.up))
+        case .date(let end): String(localized: "Ends at \(end.formatted(date: .omitted, time: .shortened))")
         case .endOfTrack: String(localized: "End of song")
         case .endOfAlbum: String(localized: "End of album")
         }

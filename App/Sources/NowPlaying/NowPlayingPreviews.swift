@@ -1248,7 +1248,7 @@ private struct DebugStageScreen: View {
             smallButtons: NowPlayingStageSmallButtons(
                 shown: geometry.isSideways ? smallButtons.filter { !sideways.hides($0) } : smallButtons,
                 track: song.track, palette: palette, sleepTimer: nil, showsLyrics: !showsQueue,
-                slot: paneButtons, onSleepTimer: {})
+                liesSideways: geometry.isSideways, slot: paneButtons, onSleepTimer: {})
         )
     }
 

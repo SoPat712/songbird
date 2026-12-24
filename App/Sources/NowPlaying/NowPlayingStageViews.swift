@@ -183,12 +183,15 @@ struct NowPlayingStageSmallButtons: View, Equatable {
     let sleepTimer: SleepTimer?
     /// The translations belong to the lyrics, so they can be turned on only where those show.
     let showsLyrics: Bool
+    /// The sheet Play On opens is another height on a phone on its side.
+    let liesSideways: Bool
     let slot: LyricsPaneButtonsSlot
     let onSleepTimer: @MainActor () -> Void
 
     nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
         lhs.shown == rhs.shown && lhs.track == rhs.track && lhs.palette == rhs.palette
             && lhs.sleepTimer == rhs.sleepTimer && lhs.showsLyrics == rhs.showsLyrics
+            && lhs.liesSideways == rhs.liesSideways
     }
 
     @Environment(\.lyricsKaraokeControls) private var karaokeControls: KaraokeControlsState?
