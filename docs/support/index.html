@@ -23,7 +23,7 @@
 </div>
 
 <h2>What you need</h2>
-<p>A music server you can reach: <a href="https://jellyfin.org">Jellyfin</a>, or a server that speaks OpenSubsonic, such as <a href="https://www.navidrome.org">Navidrome</a>. Songbird doesn't include any music.</p>
+<p>An iPhone or iPad on iOS 26 or later, and a music server you can reach: <a href="https://jellyfin.org">Jellyfin</a>, or a server that speaks OpenSubsonic, such as <a href="https://www.navidrome.org">Navidrome</a>. Songbird doesn't include any music.</p>
 
 <h2>Common questions</h2>
 
@@ -31,7 +31,15 @@
 <p><strong>Songbird can't reach my server.</strong> Check that the address opens in Safari on the same device. If the server is at home, also check that Songbird may use your network: in iOS Settings, open Privacy &amp; Security, then Local Network. If your server has a home network address and one that works anywhere, add both: tap your picture at the top of the screen, then your account, then Add Address. Songbird uses whichever answers first.</p>
 <p><strong>Can I sign in without typing my password?</strong> On Jellyfin, yes: choose Quick Connect when you sign in, then approve the code from Jellyfin on another device where you're already signed in.</p>
 <p><strong>My server uses a certificate I made myself.</strong> Songbird shows the certificate when you sign in and asks whether to trust it.</p>
+<p><strong>Does my server need HTTPS?</strong> Not on your home network. Anywhere else, yes: Songbird connects only with HTTPS there, so nobody on the way can read your password.</p>
+<p><strong>My server is behind a sign-in page, such as Cloudflare Access.</strong> For a Jellyfin server, open Advanced where you type its address and add the headers it asks for. This doesn't work for Navidrome and other OpenSubsonic servers.</p>
 <p><strong>Can I use more than one server?</strong> Yes. Tap your picture at the top of the screen, then your account, to add accounts and switch between them. Downloads and recent searches stay with the account they belong to.</p>
+
+<h3>Now Playing</h3>
+<p><strong>The controls are gone.</strong> A swipe down puts them away, and while the lyrics fill the screen they leave by themselves. Tap the small arrow at the bottom to bring them back. With your iPhone on its side they only fade; touch the screen to see them again.</p>
+<p><strong>How do I make the lyrics or the cover bigger?</strong> Hold your iPhone upright and pull up on the cover to fill the screen with lyrics; tap the small cover to go back. With your iPhone on its side, drag the line beside the cover, or pinch the lyrics. Touch and hold the cover there for more layouts.</p>
+<p><strong>Where are the liner notes?</strong> On the back of the cover. Drag the big cover sideways, or tap •••, then Liner Notes. On iPad, tap the cover.</p>
+<p><strong>Where is Driving Mode?</strong> Tap ••• in Now Playing, then Driving Mode. On iPad, tap the car.</p>
 
 <h3>Playing music</h3>
 <p><strong>A song says "Waiting for connection".</strong> Your iPhone lost its connection while the song was loading. Songbird keeps trying and goes on when the connection is back. After half a minute it plays the next song in the queue that is already on your iPhone, if there is one.</p>
@@ -40,12 +48,17 @@
 <p><strong>My Cast speaker isn't in the list.</strong> It needs to be on the same network as your iPhone, and Songbird needs to be allowed to look for it: in iOS Settings, open Privacy &amp; Security, then Local Network, and turn on Songbird.</p>
 <p><strong>Where are the equalizer, crossfade and volume leveling?</strong> In Settings, which opens from your picture at the top of the screen. Volume leveling is called Loudness there.</p>
 <p><strong>My car shows the wrong cover, or none.</strong> Many Bluetooth car stereos read the cover only when a song changes. Songbird sends it with the song's name, but some stereos still show it late or not at all.</p>
+<p><strong>How do I use Siri?</strong> Turn on Siri in Songbird's Settings. Then say, for example, "Shuffle my favorites in Songbird", or ask for a playlist by its name.</p>
+<p><strong>Can Songbird scrobble?</strong> Yes, to ListenBrainz: open Settings, then Scrobbling. With allstarr, your server does it. Songbird also tells your server what you play, so scrobbling you set up there keeps working.</p>
 
 <h3>Lyrics</h3>
 <p><strong>Why do some songs have no lyrics, or no word-by-word timing?</strong> Lyrics come from your server. Songs show word-by-word timing when the lyrics have it, and line by line otherwise. With allstarr, Songbird can look in more places.</p>
 <p><strong>What is karaoke mode?</strong> It removes the singer's voice on your iPhone, so you can sing along over the music. Nothing is uploaded. It needs a server with allstarr that offers the karaoke model: download the model in Settings, under Karaoke, and open Songbird again. Then tap the microphone in Now Playing.</p>
+<p><strong>Can I see lyrics on the Lock Screen?</strong> Yes. Turn on Lyrics on the Lock Screen in Settings. They show in the Dynamic Island too.</p>
+<p><strong>Can lyrics be translated?</strong> Yes. While they show, tap the translate button in Now Playing. Your iPhone translates them itself, and iOS may ask to download a language first.</p>
 
 <h3>Downloads and offline</h3>
+<p><strong>How do I download music?</strong> Touch and hold a song and choose Download. Albums and playlists have it in their menus too. In Settings, under Downloads, Songbird can also download every favorite, or your whole library.</p>
 <p><strong>Songs I downloaded won't play offline.</strong> Downloads belong to the account they were made with. Check that account is the one selected.</p>
 <p><strong>How do I save space or mobile data?</strong> Settings has streaming quality for Wi-Fi and for cellular, a download quality, a low-data mode, and a storage page that shows what your downloads use.</p>
 
@@ -54,6 +67,9 @@
 
 <h3>allstarr</h3>
 <p><strong>What is allstarr?</strong> An optional add-on for a Jellyfin server. With it, Songbird adds a For You tab with mixes made for you, new releases from artists you follow, listening stats, search across streaming services, karaoke, and ways to fix a wrong song or wrong lyrics. Without it, every screen still works.</p>
+
+<h3>Tips</h3>
+<p><strong>Does a tip unlock anything?</strong> No. Songbird is free, with every feature for everyone.</p>
 
 <h3>Privacy</h3>
 <p><strong>Does Songbird collect anything about me?</strong> No. It talks only to the servers you add, plus scrobbling, casting or song links if you use them. There's no analytics or tracking. The <a href="../privacy/">privacy policy</a> has the details.</p>
