@@ -25,7 +25,7 @@ enum ShelfCover {
             switch self {
             case .regular: (120, 160, 220)
             case .featured: (150, 180, 260)
-            case .artist: (96, 140, 200)
+            case .artist: (96, 160, 220)
             }
         return size >= .accessibility4 ? sides.largest : size.isAccessibilitySize ? sides.large : sides.usual
     }
