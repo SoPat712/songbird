@@ -131,6 +131,7 @@ final class StallRecorder {
             }
         }
         StallStacks.startIfRequested()
+        DrawWaits.startIfRequested()
     }
 
     func clear() {
