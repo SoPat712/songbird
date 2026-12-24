@@ -69,9 +69,12 @@ struct SongPlaybackSourceLine: View {
                     .background(color.opacity(0.14), in: .rect(cornerRadius: SongbirdRadius.mark))
                     .accessibilityHidden(true)
             }
-            Text(pill.text)
-                .font(.caption2.weight(.semibold))
-                .fixedSize(horizontal: false, vertical: true)
+            // An empty text would still take the gap before it and push the mark out of the middle.
+            if !pill.text.isEmpty {
+                Text(pill.text)
+                    .font(.caption2.weight(.semibold))
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
         .foregroundStyle(color.opacity(0.85))
         .padding(.vertical, 15)

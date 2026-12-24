@@ -320,6 +320,46 @@ struct NowPlayingStageGeometryTests {
         }
     }
 
+    /// The buttons get narrower and wider with the cover, a little at a time, and are where they belong when the line
+    /// is let go. Only a row that changes places may fade.
+    @Test(arguments: onItsSide)
+    func theButtonsFollowTheCoversWidth(stage: NowPlayingStageGeometry) {
+        let step: CGFloat = 4
+        for ready in NowPlayingReadyLayout.allCases {
+            for coverIsLeading in [true, false] {
+                var layout = ready.layout
+                layout.coverIsLeading = coverIsLeading
+                let page = stage.arranged(layout)
+                let start = page.placement(.half)
+                var last: NowPlayingStagePlacement?
+                var widest: CGFloat = 0
+                var narrowest = CGFloat.infinity
+                for cover in stride(from: page.widestSidewaysCover, through: page.smallestSidewaysCover, by: -step) {
+                    let place = "\(ready), cover first \(coverIsLeading), \(cover)"
+                    let held = page.divided(cover: cover, from: start)
+                    let released = page.withCover(cover).placement(.half)
+                    #expect(held.controls.matches(released.controls), "let go, \(place)")
+                    #expect(held.smallButtons.matches(released.smallButtons), "let go, \(place)")
+                    if layout.controls == .underCover {
+                        #expect(held.controls.isSamePlace(as: start.controls), "\(place)")
+                        widest = max(widest, held.controls.frame.width)
+                        narrowest = min(narrowest, held.controls.frame.width)
+                    }
+                    if let last {
+                        for (old, new) in [(last.controls, held.controls), (last.smallButtons, held.smallButtons)]
+                        where old.opacity > 0 && new.isSamePlace(as: old) {
+                            #expect(abs(old.frame.minX - new.frame.minX) < step * 1.6, "\(place)")
+                            #expect(abs(old.frame.maxX - new.frame.maxX) < step * 1.6, "\(place)")
+                            #expect(abs(old.frame.minY - new.frame.minY) < step * 2.5, "\(place)")
+                        }
+                    }
+                    last = held
+                }
+                if layout.controls == .underCover { #expect(widest > narrowest + 40, "\(ready)") }
+            }
+        }
+    }
+
     /// Taking hold of the line moves nothing yet.
     @Test(arguments: onItsSide)
     func holdingTheLineLeavesThePageAsItIs(stage: NowPlayingStageGeometry) {
@@ -449,6 +489,52 @@ struct NowPlayingStageGeometryTests {
         // Going back to a layout that has them brings them all.
         settings.use(.balanced)
         #expect(!NowPlayingSmallButton.allCases.contains(where: settings.hides))
+    }
+
+    /// Without a quality to say, the small buttons bunched up at the edges with two holes between them.
+    @Test(arguments: [280, 313, 342, 380] as [CGFloat])
+    func theBarsSmallButtonsStandUnderItsLargeOnes(width: CGFloat) {
+        // The large row: five buttons 44 wide, the outer two at the edges and the rest evenly between.
+        let large = (0..<5).map { 22 + CGFloat($0) * (width - 44) / 4 }
+        for labelWidth in [0, 20, 40] as [CGFloat] {
+            let small = NowPlayingSmallButtonColumns.centers(width: width, labelWidth: labelWidth)
+            #expect(zip(small, large).allSatisfy { abs($0 - $1) < 0.01 })
+        }
+    }
+
+    @Test(arguments: [280, 313, 342, 380] as [CGFloat])
+    func aWideSoundLabelMovesItsNeighborsAndNeverTouchesThem(width: CGFloat) {
+        let room = NowPlayingSmallButtonColumns.labelRoom(width: width)
+        for labelWidth in stride(from: 0, through: room, by: 4) {
+            let centers = NowPlayingSmallButtonColumns.centers(width: width, labelWidth: labelWidth)
+            #expect(centers[2] == width / 2)
+            #expect(centers[1] + 22 <= centers[2] - labelWidth / 2 - 5.99)
+            #expect(centers[1] - 22 >= centers[0] + 21.99)
+            #expect(abs((centers[2] - centers[1]) - (centers[3] - centers[2])) < 0.01)
+        }
+    }
+
+    @Test func onlyAShortSongsBarRunsByItself() {
+        // On a phone the bar is 342 points at three pixels a point.
+        #expect(NowPlayingBarRun.isNeeded(total: 7, width: 342, scale: 3))
+        #expect(NowPlayingBarRun.isNeeded(total: 90, width: 342, scale: 3))
+        #expect(!NowPlayingBarRun.isNeeded(total: 210, width: 342, scale: 3))
+        for total in [0, -1, .infinity, .nan] as [TimeInterval] {
+            #expect(!NowPlayingBarRun.isNeeded(total: total, width: 342, scale: 3))
+        }
+    }
+
+    @Test func aRunningBarKeepsGoingThroughLateReportsAndStopsForASeek() {
+        let run = NowPlayingBarRun(total: 7, start: 2 / 7, startedAt: 100)
+        #expect(run.duration == 5)
+        #expect(abs(run.fraction(at: 101) - 3 / 7) < 1e-9)
+        #expect(run.fraction(at: 200) == 1)
+        #expect(run.agrees(with: 3 / 7, total: 7, at: 101))
+        // A report a tenth of a second old, as after a busy moment.
+        #expect(run.agrees(with: 2.9 / 7, total: 7, at: 101))
+        #expect(!run.agrees(with: 5 / 7, total: 7, at: 101))
+        #expect(!run.agrees(with: 0, total: 7, at: 101))
+        #expect(!run.agrees(with: 3 / 7, total: 8, at: 101))
     }
 
     @Test func theLyricsSizeStopsAtItsEnds() {

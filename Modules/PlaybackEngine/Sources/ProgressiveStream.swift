@@ -172,7 +172,8 @@ final class ProgressiveStream: NSObject, @unchecked Sendable, StreamNetworkChang
     private let directory: URL
     private let condition = NSCondition()
     private let reconnectQueue = DispatchQueue(label: "Playback progressive reconnect", qos: .utility)
-    private let decodingQueue = DispatchQueue(label: "Playback progressive decode", qos: .userInitiated)
+    /// Replaced when a conversion on it never returns.
+    private var decodingQueue = ProgressiveStream.makeDecodingQueue()
     private let conversion: ProgressiveConversion
     private let clock: StreamClock
     private let networkChanges: StreamNetworkChangeRegistry
@@ -243,6 +244,11 @@ final class ProgressiveStream: NSObject, @unchecked Sendable, StreamNetworkChang
     private var converterCookie: Data?
     private var converterInputs: ProgressiveConverterInputs?
     private var decodingScheduled = false
+    /// Which run of `decodeStored` may act: one whose converter got stuck finds a later one in its place.
+    private var decodingRun: UInt64 = 0
+    private var stuckConversions = 0
+    /// Where in the song the converter's audio ends.
+    private var convertedTo: AVAudioFramePosition = 0
     private var conversionID: UInt64 = 0
     private var conversionDeadline: DispatchTime?
     private var decodePiece = 0
@@ -870,10 +876,22 @@ final class ProgressiveStream: NSObject, @unchecked Sendable, StreamNetworkChang
         return now < deadline + 1 ? .expired : .held
     }
 
-    /// Gives the running conversion its full time, from now on.
+    private static func makeDecodingQueue() -> DispatchQueue {
+        DispatchQueue(label: "Playback progressive decode", qos: .userInitiated)
+    }
+
+    /// A conversion takes milliseconds. After this long it is taken for stuck, soon enough that the audio decoded
+    /// before it usually lasts until another converter has taken over.
+    private static let stuckAfter: TimeInterval = 2
+    /// How many stuck converters a song may leave behind: each keeps a thread busy until the app ends.
+    private static let stuckLimit = 2
+
+    /// Gives the running conversion its time, from now on.
     private func startConversionDeadline() {
         let id = conversionID
-        let deadline = DispatchTime.now() + timeout
+        // Without a file each packet is handed over only once, and there is nothing to start over from.
+        let canStartOver = stuckConversions < Self.stuckLimit && decodedStore?.file != nil
+        let deadline = DispatchTime.now() + (canStartOver ? min(timeout, Self.stuckAfter) : timeout)
         conversionDeadline = deadline
         reconnectQueue.asyncAfter(deadline: deadline) { [weak self] in
             guard let self else { return }
@@ -890,6 +908,7 @@ final class ProgressiveStream: NSObject, @unchecked Sendable, StreamNetworkChang
         case .held: return startConversionDeadline()
         case .expired: break
         }
+        if stuckConversions < Self.stuckLimit, decodedStore?.file != nil { return leaveStuckConverter() }
         let error = Failure.decode("Audio conversion timed out")
         terminalFailure(error, reason: "decode")
         // A converter cannot be interrupted. Its queue keeps its inputs alive, but readers and
@@ -897,6 +916,28 @@ final class ProgressiveStream: NSObject, @unchecked Sendable, StreamNetworkChang
         failure = error
         converter = nil
         converterInputs = nil
+        condition.broadcast()
+    }
+
+    /// Core Audio's converter now and then never returns: its thread spins inside `AudioConverterFillComplexBuffer`.
+    /// It can't be interrupted, so it is left behind, and a new converter on a thread of its own goes on from where
+    /// the audio ends, out of the stored packets.
+    private func leaveStuckConverter() {
+        log(event: "converter-stuck", reason: "decode")
+        stuckConversions += 1
+        decodingRun &+= 1
+        conversionID &+= 1
+        conversionDeadline = nil
+        decodingQueue = Self.makeDecodingQueue()
+        decodingScheduled = false
+        // Without a converter, a seek during the wait has already said where to go on.
+        if converter != nil {
+            converter = nil
+            converterInputs = nil
+            framesToSkip = 0
+            decodeFrom = convertedTo
+        }
+        decodeAvailable()
         condition.broadcast()
     }
 
@@ -952,6 +993,8 @@ final class ProgressiveStream: NSObject, @unchecked Sendable, StreamNetworkChang
             return
         }
         if decodePiece + 1 < pieces.count { pieces.removeSubrange((decodePiece + 1)...) }
+        // What was downloaded past here is given up. With its end still in place the song would seem to be over.
+        if pieces.indices.contains(decodePiece) { pieces[decodePiece].reachedEnd = false }
         converter = nil
         converterInputs = nil
         converterEnded = true
@@ -1513,19 +1556,22 @@ final class ProgressiveStream: NSObject, @unchecked Sendable, StreamNetworkChang
     private func decodeAvailable() {
         guard !decodingScheduled, failure == nil, outputFormat != nil, bufferedFrames < bufferLimit else { return }
         decodingScheduled = true
-        decodingQueue.async { [weak self] in self?.decodeStored() }
+        let run = decodingRun
+        decodingQueue.async { [weak self] in self?.decodeStored(run: run) }
     }
 
     // Runs on `decodingQueue`; conversion itself runs without holding `condition`.
-    private func decodeStored() {
+    private func decodeStored(run: UInt64) {
         condition.lock()
         defer {
-            decodingScheduled = false
-            surfaceDownloadFailure()
-            condition.broadcast()
+            if run == decodingRun {
+                decodingScheduled = false
+                surfaceDownloadFailure()
+                condition.broadcast()
+            }
             condition.unlock()
         }
-        guard failure == nil, let outputFormat else { return }
+        guard run == decodingRun, failure == nil, let outputFormat else { return }
         var emptyFlushes = 0
         while failure == nil, bufferedFrames < bufferLimit, let store = decodedStore {
             if continuePastLeadIn() {
@@ -1599,6 +1645,8 @@ final class ProgressiveStream: NSObject, @unchecked Sendable, StreamNetworkChang
                 }
             }
             condition.lock()
+            // Given up on while it ran: another converter has already gone on from the audio's end.
+            guard run == decodingRun else { return }
             conversionDeadline = nil
             guard failure == nil else { return }
             // A seek can replace the converter while the old call finishes. Its output belongs
@@ -1627,6 +1675,7 @@ final class ProgressiveStream: NSObject, @unchecked Sendable, StreamNetworkChang
                 output.frameLength = AVAudioFrameCount(skipped + kept)
                 chunks.append(PCMChunk(buffer: output, offset: skipped))
                 bufferedFrames += kept
+                convertedTo += AVAudioFramePosition(kept)
                 hasAudio = hasAudio || bufferedFrames > remainderFrames
                 positionReady = positionReady || bufferedFrames > remainderFrames
                 condition.broadcast()
@@ -1691,6 +1740,7 @@ final class ProgressiveStream: NSObject, @unchecked Sendable, StreamNetworkChang
         framesToSkip = max(0, encoded - store.runs[decodeRun].encodedStart)
         remainderFrames = piece.remainderFrames
         decodeFrom = nil
+        convertedTo = target
         self.converter = converter
         converterInputs = ProgressiveConverterInputs()
         return converter

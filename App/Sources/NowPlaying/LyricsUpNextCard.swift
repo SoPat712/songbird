@@ -9,7 +9,8 @@ import SwiftUI
 /// 15 seconds before the end, stays through the switch (the new song's colors spread out of it, as they do from the
 /// queue's next-song card), then names the new next song for 6 seconds and leaves. A tap opens the queue; a swipe
 /// to the right sends it away until the switch, and two swipes in a row keep it away for the rest of the session.
-/// Skip takes the song out of the queue and the card flips to the one after.
+/// Skip takes the song out of the queue and the card flips to the one after. Held, it can be turned off for good,
+/// which is the same switch as in Settings.
 ///
 /// It reads the queue and the clock itself, so its timing never redraws the player's page.
 struct LyricsUpNextCard: View {
@@ -170,6 +171,11 @@ struct LyricsUpNextCard: View {
         .glassEffect(.regular.tint((colors?.background ?? .black).opacity(0.45)), in: .rect(cornerRadius: 20))
         .contentShape(.rect(cornerRadius: 20))
         .onTapGesture { onOpenQueue() }
+        .contentShape(.contextMenuPreview, .rect(cornerRadius: 20))
+        .contextMenu {
+            Button("Open Up Next", systemImage: "list.bullet") { onOpenQueue() }
+            Button("Turn Off This Card", systemImage: "eye.slash") { turnOff() }
+        }
         .gesture(
             DragGesture(minimumDistance: 12)
                 .onChanged { value in dragOffset = max(0, value.translation.width) }
@@ -216,6 +222,11 @@ struct LyricsUpNextCard: View {
         .accessibilityAction { onOpenQueue() }
         .accessibilityAction(named: "Remove from Queue") { skip(entry) }
         .accessibilityAction(named: "Open Queue") { onOpenQueue() }
+        .accessibilityAction(named: "Turn Off This Card") { turnOff() }
+    }
+
+    private func turnOff() {
+        withAnimation(reduceMotion ? .easeInOut(duration: 0.2) : NowPlayingTransition.panel) { isOn = false }
     }
 
     /// Takes the song out of the queue (one from Autoplay also tells Autoplay, as removing it in the queue does);

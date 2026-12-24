@@ -517,10 +517,10 @@ private struct SettingsContent: View {
                     )
                 SettingsDivider()
                 settingsToggle(
-                    String(localized: "Up next over lyrics"), symbol: "text.line.last.and.arrowtriangle.forward",
+                    String(localized: "Up next card with Skip"), symbol: "text.line.last.and.arrowtriangle.forward",
                     isOn: $showsUpNextOverLyrics
                 )
-                .accessibilityHint("Shows the next song near the end of this one.")
+                .accessibilityHint("Shows the next song over the lyrics near the end of this one.")
                 SettingsDivider()
             }
             settingsToggle(

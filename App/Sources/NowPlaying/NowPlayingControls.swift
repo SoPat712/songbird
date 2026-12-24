@@ -775,6 +775,8 @@ private struct NowPlayingScrubberBar: View, Animatable, Sendable {
     /// The stretches already on this iPhone, as fractions of the song; a seek there starts at once.
     var loaded: [ClosedRange<CGFloat>] = []
     let color: Color
+    /// The song's length while it plays; nil keeps the bar at `fraction`.
+    var runs: TimeInterval?
 
     nonisolated var animatableData: CGFloat {
         get { swell }
@@ -784,20 +786,22 @@ private struct NowPlayingScrubberBar: View, Animatable, Sendable {
     var body: some View {
         GeometryReader { geometry in
             let trackWidth = geometry.size.width + 2 * Self.reach * swell
-            NowPlayingScrubberBarLayers(fraction: fraction, loaded: Self.joined(loaded), color: color, swell: swell)
-                .allowsHitTesting(false)
-                .frame(width: trackWidth, height: 6 + 10 * swell)
-                .overlay {
-                    Capsule()
-                        .strokeBorder(
-                            LinearGradient(
-                                colors: [.white.opacity(0.6), .white.opacity(0.08), .clear], startPoint: .top,
-                                endPoint: .bottom),
-                            lineWidth: 0.75
-                        )
-                        .opacity(Double(swell))
-                }
-                .offset(x: -Self.reach * swell, y: -5 * swell)
+            NowPlayingScrubberBarLayers(
+                fraction: fraction, loaded: Self.joined(loaded), color: color, swell: swell, runs: runs
+            )
+            .allowsHitTesting(false)
+            .frame(width: trackWidth, height: 6 + 10 * swell)
+            .overlay {
+                Capsule()
+                    .strokeBorder(
+                        LinearGradient(
+                            colors: [.white.opacity(0.6), .white.opacity(0.08), .clear], startPoint: .top,
+                            endPoint: .bottom),
+                        lineWidth: 0.75
+                    )
+                    .opacity(Double(swell))
+            }
+            .offset(x: -Self.reach * swell, y: -5 * swell)
         }
     }
 
@@ -827,17 +831,23 @@ private struct NowPlayingScrubberBar: View, Animatable, Sendable {
 /// moves, and up to 70 ms each while Up next opens and closes. Pressing the Up next button again and again spent
 /// 82% of the main thread's waiting on this bar (`-SongbirdDebugLayerDraws`). A layer that
 /// only changes its width is never drawn again at all.
-private struct NowPlayingScrubberBarLayers: UIViewRepresentable {
+struct NowPlayingScrubberBarLayers: UIViewRepresentable {
     let fraction: CGFloat
     /// Already joined, in order.
-    let loaded: [ClosedRange<CGFloat>]
+    var loaded: [ClosedRange<CGFloat>] = []
     let color: Color
-    let swell: CGFloat
+    var swell: CGFloat = 0
+    /// The song's length while it plays; nil keeps the bar at `fraction`.
+    var runs: TimeInterval?
+    /// The part not played yet; nil is a faint `color`.
+    var trackColor: Color?
 
     func makeUIView(context: Context) -> BarView { BarView() }
 
     func updateUIView(_ view: BarView, context: Context) {
-        view.show(fraction: fraction, loaded: loaded, color: UIColor(color), swell: swell)
+        view.show(
+            fraction: fraction, loaded: loaded, color: UIColor(color), swell: swell, runs: runs,
+            trackColor: trackColor.map { UIColor($0) })
     }
 
     final class BarView: UIView {
@@ -846,6 +856,9 @@ private struct NowPlayingScrubberBarLayers: UIViewRepresentable {
         private var loadedLayers: [CALayer] = []
         private var fraction: CGFloat = 0
         private var loaded: [ClosedRange<CGFloat>] = []
+        private var runs: TimeInterval?
+        private var run: NowPlayingBarRun?
+        private var runSize = CGSize.zero
 
         override init(frame: CGRect) {
             super.init(frame: frame)
@@ -853,6 +866,8 @@ private struct NowPlayingScrubberBarLayers: UIViewRepresentable {
             track.masksToBounds = true
             layer.addSublayer(track)
             track.addSublayer(played)
+            // Its width alone changes, from the leading end.
+            played.anchorPoint = CGPoint(x: 0, y: 0.5)
             layer.shadowColor = UIColor.black.cgColor
             layer.shadowRadius = 5
             layer.shadowOffset = CGSize(width: 0, height: 3)
@@ -862,15 +877,20 @@ private struct NowPlayingScrubberBarLayers: UIViewRepresentable {
         @available(*, unavailable)
         required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
-        func show(fraction: CGFloat, loaded: [ClosedRange<CGFloat>], color: UIColor, swell: CGFloat) {
+        func show(
+            fraction: CGFloat, loaded: [ClosedRange<CGFloat>], color: UIColor, swell: CGFloat, runs: TimeInterval?,
+            trackColor: UIColor?
+        ) {
             self.fraction = fraction
             self.loaded = loaded
+            self.runs = runs
             CATransaction.begin()
             CATransaction.setDisableActions(true)
             let alpha = color.cgColor.alpha
             // What isn't on this iPhone yet is fainter, so the loaded part stands out while a song downloads.
             track.backgroundColor =
-                color.withAlphaComponent(alpha * ((loaded.isEmpty ? 0.25 : 0.14) + 0.09 * swell)).cgColor
+                (trackColor ?? color.withAlphaComponent(alpha * ((loaded.isEmpty ? 0.25 : 0.14) + 0.09 * swell)))
+                .cgColor
             played.backgroundColor = color.cgColor
             while loadedLayers.count < loaded.count {
                 let stretch = CALayer()
@@ -902,12 +922,43 @@ private struct NowPlayingScrubberBarLayers: UIViewRepresentable {
                 let x = size.width * range.lowerBound
                 stretch.frame = CGRect(x: x, y: 0, width: size.width * range.upperBound - x, height: size.height)
             }
-            // Never narrower than the bar is tall, so the start is a round dot rather than a sliver.
-            played.frame = CGRect(
-                x: 0, y: 0, width: max(size.height, size.width * min(1, max(0, fraction))), height: size.height)
+            played.frame = CGRect(x: 0, y: 0, width: playedWidth(fraction), height: size.height)
             played.cornerRadius = radius
+            followSong()
             layer.shadowPath =
                 layer.shadowOpacity > 0 ? UIBezierPath(roundedRect: bounds, cornerRadius: radius).cgPath : nil
+        }
+
+        /// Never narrower than the bar is tall, so the start is a round dot rather than a sliver.
+        private func playedWidth(_ fraction: CGFloat) -> CGFloat {
+            max(bounds.height, bounds.width * min(1, max(0, fraction)))
+        }
+
+        /// Lets the bar run by itself while a short song plays (`NowPlayingBarRun`).
+        private func followSong() {
+            let key = "playing"
+            guard let runs, fraction < 1,
+                NowPlayingBarRun.isNeeded(total: runs, width: bounds.width, scale: traitCollection.displayScale)
+            else {
+                if run != nil { played.removeAnimation(forKey: key) }
+                run = nil
+                return
+            }
+            let now = CACurrentMediaTime()
+            let agrees = run?.agrees(with: fraction, total: runs, at: now) == true
+            // Leaving the screen takes the animation away.
+            if agrees, runSize == bounds.size, played.animation(forKey: key) != nil { return }
+            // A bar that swells under the finger goes on from where it is.
+            let start = agrees ? run?.fraction(at: now) ?? fraction : fraction
+            let next = NowPlayingBarRun(total: runs, start: start, startedAt: now)
+            let animation = CABasicAnimation(keyPath: "bounds.size.width")
+            animation.fromValue = playedWidth(start)
+            animation.toValue = playedWidth(1)
+            animation.duration = next.duration
+            animation.timingFunction = CAMediaTimingFunction(name: .linear)
+            played.add(animation, forKey: key)
+            run = next
+            runSize = bounds.size
         }
     }
 }
@@ -1028,6 +1079,11 @@ struct NowPlayingScrubber: View {
             CGFloat(min(1, max(0, range.lowerBound / total)))...CGFloat(min(1, max(0, range.upperBound / total)))
         }
     }
+    /// The song moves on and nothing else holds the bar.
+    private var runsWithSong: Bool {
+        guard draggedPosition == nil, position == nil, let player, player.timingAnchor.rate > 0 else { return false }
+        return track == nil || player.currentTrack?.id == track?.id
+    }
     private var elapsed: TimeInterval {
         let value = draggedPosition ?? position ?? player?.position ?? 0
         guard value.isFinite else { return 0 }
@@ -1107,7 +1163,7 @@ struct NowPlayingScrubber: View {
     private var bar: some View {
         NowPlayingScrubberBar(
             swell: holdProgress, fraction: CGFloat(total > 0 ? elapsed / total : 0), loaded: loadedFractions,
-            color: color
+            color: color, runs: runsWithSong ? total : nil
         )
         .frame(height: 6)
         .onGeometryChange(for: CGFloat.self) {

@@ -28,7 +28,11 @@ struct DrivingModeView: View {
             } else {
                 DrivingModeContent(
                     track: player.currentTrack,
-                    time: { DrivingTime(position: player.position, duration: player.duration) },
+                    time: {
+                        DrivingTime(
+                            position: player.position, duration: player.duration,
+                            isMoving: player.timingAnchor.rate > 0)
+                    },
                     isPlaying: player.isPlaying,
                     canGoNext: player.queue.peekNext() != nil || player.queue.repeatMode == .all,
                     done: { dismiss() },
@@ -127,6 +131,7 @@ extension AccountManager {
 struct DrivingTime {
     var position: TimeInterval
     var duration: TimeInterval?
+    var isMoving = false
 }
 
 private struct DrivingModeContent: View {
@@ -355,16 +360,11 @@ private struct DrivingProgress: View {
         let elapsed = total > 0 ? min(position, total) : position
 
         VStack(spacing: 6) {
-            Capsule()
-                .fill(.white.opacity(0.17))
-                .overlay {
-                    GeometryReader { geometry in
-                        colors.bright
-                            .frame(width: total > 0 ? geometry.size.width * elapsed / total : 0)
-                    }
-                }
-                .clipShape(.capsule)
-                .frame(height: 10)
+            NowPlayingScrubberBarLayers(
+                fraction: total > 0 ? elapsed / total : 0, color: colors.bright,
+                runs: time.isMoving && total > 0 ? total : nil, trackColor: .white.opacity(0.17)
+            )
+            .frame(height: 10)
             HStack(spacing: 8) {
                 Text(NowPlayingTime.string(elapsed))
                 Spacer(minLength: 0)

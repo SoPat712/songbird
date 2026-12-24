@@ -11,6 +11,8 @@ import UIKit
 /// With `-SongbirdDebugFramesByTime` the frames are named by milliseconds since recording began instead, for
 /// following one moment across a song change (positions start again at zero with each song).
 ///
+/// `-SongbirdDebugFramesWhole` saves the whole screen, for following the controls under the lyrics.
+///
 /// With `-SongbirdDebugFrameStep <ms>` on a playing fixture (`-SongbirdDebugFixturePlays`), the lyrics' clock stands
 /// still and moves on by that much after each saved frame, so every moment of the song is caught however slowly the
 /// simulator runs. The sweep, the lit words and which line is current follow the clock exactly; line changes and
@@ -30,6 +32,8 @@ final class DebugFrameRecorder: NSObject {
     private var link: CADisplayLink?
     private var lastPosition = -1
     private let byTime = ProcessInfo.processInfo.arguments.contains("-SongbirdDebugFramesByTime")
+    /// The lyrics sit in the upper part; the control panel below them is seldom needed.
+    private let share = ProcessInfo.processInfo.arguments.contains("-SongbirdDebugFramesWhole") ? 1 : 0.64
     private let began = ProcessInfo.processInfo.systemUptime
     private var phase = 0
 
@@ -95,8 +99,7 @@ final class DebugFrameRecorder: NSObject {
         let format = UIGraphicsImageRendererFormat()
         format.scale = 2
         format.opaque = true
-        // The lyrics sit in the upper part; the control panel below them isn't needed.
-        let size = CGSize(width: window.bounds.width, height: (window.bounds.height * 0.64).rounded())
+        let size = CGSize(width: window.bounds.width, height: (window.bounds.height * share).rounded())
         let image = UIGraphicsImageRenderer(size: size, format: format).image { _ in
             window.drawHierarchy(in: window.bounds, afterScreenUpdates: afterScreenUpdates)
         }

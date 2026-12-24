@@ -26,6 +26,11 @@ final class NowPlayingStageLook {
     /// The way the phone lies now. An action can run from a copy of the player's view made before the phone turned,
     /// whose environment still says the other way.
     @ObservationIgnored var isSideways = false
+    /// The buttons beside the lyrics are faint. No view reads it: waking them must cost a touch nothing.
+    @ObservationIgnored var controlsAreDim = false {
+        didSet { if oldValue != controlsAreDim { onDim?(controlsAreDim) } }
+    }
+    @ObservationIgnored fileprivate var onDim: ((Bool) -> Void)?
     /// The angle the cover shows, also in the middle of a turn.
     @ObservationIgnored let turnProbe = CoverTurnProbe()
     /// The playing position's bar and times, in `controlsSpace`: a drag there scrubs.
@@ -193,6 +198,8 @@ final class NowPlayingStageRow {
     fileprivate var heading: NowPlayingStageRowPlace?
     /// The latest change of place; an earlier one that is still under way ends there.
     fileprivate var changeID = UUID()
+    /// How visible it is, or is about to be, while it follows the line beside the cover.
+    fileprivate var followedOpacity: CGFloat?
 }
 
 @MainActor
@@ -309,6 +316,7 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
         }
         divider.addGestureRecognizer(dividerTap)
         divider.onAccessibilityAdjust = { [weak self] grows in self?.adjustCover(grows: grows) }
+        look.onDim = { [weak self] in self?.dimControls($0) }
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
@@ -458,9 +466,13 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
         let size = size ?? state.size
         // On the way back to the big cover the bar comes back as well.
         var placement = state.geometry.placement(size, barIsAway: state.barIsAway && size >= state.size)
-        // Controls that sit on the picture have no place on the notes behind it.
-        if state.isTurned, placement.coverShade > 0 { placement.controls.opacity = 0 }
+        hideControlsOnNotes(&placement, state)
         return placement
+    }
+
+    /// Controls that sit on the picture have no place on the notes behind it.
+    private func hideControlsOnNotes(_ placement: inout NowPlayingStagePlacement, _ state: NowPlayingStageState) {
+        if state.isTurned, placement.coverShade > 0 { placement.controls.opacity = 0 }
     }
 
     /// Gives each hosted piece its size for the state. A pane that gets smaller keeps its old size until the motion
@@ -546,12 +558,17 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
     private func place(
         _ placement: NowPlayingStagePlacement, cornerSpring: TimeInterval?, keepsFades: Bool = false
     ) {
-        self.placement = placement
-        placeCover(placement, cornerSpring: cornerSpring)
-        placeRest(placement)
+        placePieces(placement, cornerSpring: cornerSpring)
         for (row, place) in [(controls, placement.controls), (smallButtons, placement.smallButtons)] {
             if keepsFades, row.heading != nil { row.heading = place } else { set(row, place) }
         }
+    }
+
+    /// Everything but the two rows of buttons.
+    private func placePieces(_ placement: NowPlayingStagePlacement, cornerSpring: TimeInterval?) {
+        self.placement = placement
+        placeCover(placement, cornerSpring: cornerSpring)
+        placeRest(placement)
     }
 
     /// The cover and the name that follows its edge.
@@ -662,8 +679,33 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
     private func set(_ row: NowPlayingStageRow, _ place: NowPlayingStageRowPlace) {
         row.changeID = UUID()
         row.heading = nil
+        row.followedOpacity = nil
         lay(row, for: place)
         row.surface.alpha = place.opacity
+    }
+
+    /// Under the line's drag a row takes its new width at every step while its place stays the same one. A row that
+    /// would go elsewhere fades out, and waits for the finger to choose.
+    private func follow(_ row: NowPlayingStageRow, _ place: NowPlayingStageRowPlace, isInReach: Bool) {
+        let stays = isInReach && row.shown?.isSamePlace(as: place) != false
+        if stays { lay(row, for: place) }
+        let opacity = stays ? place.opacity : 0
+        guard row.followedOpacity != opacity else { return }
+        row.followedOpacity = opacity
+        UIView.animate(withDuration: 0.12, delay: 0, options: [.allowUserInteraction, .beginFromCurrentState]) {
+            row.surface.alpha = opacity
+        }
+    }
+
+    /// After a few quiet seconds the buttons are as faint as the line beside the cover. They still work: only how
+    /// they show changes, on their own views, so a row can fade to another place meanwhile.
+    private func dimControls(_ isDim: Bool) {
+        let options: UIView.AnimationOptions = [.allowUserInteraction, .beginFromCurrentState]
+        UIView.animate(withDuration: isDim ? 0.9 : 0.15, delay: 0, options: options) {
+            for host in [self.controls.host, self.smallButtons.host, self.buttons] {
+                host.view.alpha = isDim ? NowPlayingStageDividerView.quiet : 1
+            }
+        }
     }
 
     private func lay(_ row: NowPlayingStageRow, for place: NowPlayingStageRowPlace) {
@@ -681,6 +723,7 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
         let id = UUID()
         row.changeID = id
         row.heading = nil
+        row.followedOpacity = nil
         let options: UIView.AnimationOptions = [.allowUserInteraction, .beginFromCurrentState]
         func enter(_ place: NowPlayingStageRowPlace, delay: TimeInterval) {
             lay(row, for: place)
@@ -1081,7 +1124,12 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
         case .turn(let caught):
             look.turn = caught + NowPlayingStageDrag.turn(translation)
         case .divide(let start, let caught):
-            place(divided(state, start: start, caught: caught, translation: translation), cornerSpring: nil)
+            let cover = dividedCover(state.geometry, start: start, translation: translation)
+            let divided = divided(state, cover: cover, caught: caught, translation: translation)
+            placePieces(divided, cornerSpring: nil)
+            let isInReach = cover >= state.geometry.smallestSidewaysCover
+            follow(controls, divided.controls, isInReach: isInReach)
+            follow(smallButtons, divided.smallButtons, isInReach: isInReach)
         case .pull(let caught, let isUpright):
             let heading = NowPlayingStageDrag.heading(from: state.size, translation: translation)
             guard heading != state.size else {
@@ -1130,21 +1178,16 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
     }
 
     private func divided(
-        _ state: NowPlayingStageState, start: CGFloat, caught: NowPlayingStagePlacement?, translation: CGFloat
+        _ state: NowPlayingStageState, cover: CGFloat, caught: NowPlayingStagePlacement?, translation: CGFloat
     ) -> NowPlayingStagePlacement {
-        let cover = dividedCover(state.geometry, start: start, translation: translation)
-        var placement = state.geometry.divided(cover: cover, from: rest(state))
-        // Pieces caught on their way join the finger within its first bit of travel.
-        if let caught { placement = caught.mixed(with: placement, by: abs(translation) / 60) }
-        // A row that would change its shape fades out, and waits for the finger to choose one.
-        let faded = max(0, 1 - abs(translation) / 50)
-        for (row, path) in [
-            (controls, \NowPlayingStagePlacement.controls), (smallButtons, \NowPlayingStagePlacement.smallButtons),
-        ] {
-            guard let shown = row.shown, !shown.matches(placement[keyPath: path]) else { continue }
-            placement[keyPath: path] = shown
-            placement[keyPath: path].opacity = shown.opacity * faded
-        }
+        var target = state.geometry.divided(cover: cover, from: rest(state))
+        hideControlsOnNotes(&target, state)
+        guard let caught else { return target }
+        // Pieces caught on their way join the finger within its first bit of travel. The rows of buttons follow it by
+        // themselves.
+        var placement = caught.mixed(with: target, by: abs(translation) / 60)
+        placement.controls = target.controls
+        placement.smallButtons = target.smallButtons
         return placement
     }
 
@@ -1482,7 +1525,8 @@ private final class NowPlayingStageDividerView: UIView {
             }
         }
     }
-    private static let quiet: CGFloat = 0.34
+    /// How faint the line is until a finger holds it.
+    fileprivate static let quiet: CGFloat = 0.34
 
     init() {
         super.init(frame: CGRect(x: 0, y: 0, width: 40, height: Self.height))
