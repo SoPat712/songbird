@@ -1619,10 +1619,15 @@ enum LyricsStageDebug {
     static let rendersAsynchronously = ProcessInfo.processInfo.arguments.contains("-SongbirdDebugStageAsync")
     /// `-SongbirdDebugStage120`: holds the display at 120 Hz while the lyrics move.
     static let holds120Hz = ProcessInfo.processInfo.arguments.contains("-SongbirdDebugStage120")
+    /// Each line's own surface draws on the main thread, which then waits when the graphics chip is behind.
+    /// `-SongbirdDebugLinesAsync` draws them in the background, to compare the two.
+    static let drawsLinesAsynchronously = ProcessInfo.processInfo.arguments.contains("-SongbirdDebugLinesAsync")
+
     /// Rows are hosted views moved as layers; `-SongbirdLyricsCanvas` draws them on one canvas instead (60 Hz on the phone).
     static let usesLayers = !ProcessInfo.processInfo.arguments.contains("-SongbirdLyricsCanvas")
     #else
     static let rendersAsynchronously = false
+    static let drawsLinesAsynchronously = false
     static let holds120Hz = false
     static let usesLayers = true
     #endif

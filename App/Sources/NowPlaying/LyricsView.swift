@@ -2687,7 +2687,7 @@ private struct LyricsSweepLayer: View, @preconcurrency Animatable {
 
     var body: some View {
         let padding = LyricsWordRenderer.drawingRoom
-        Canvas { context, _ in
+        Canvas(rendersAsynchronously: LyricsStageDebug.drawsLinesAsynchronously) { context, _ in
             context.translateBy(x: origin.x + padding.leading, y: origin.y + padding.top)
             renderer.draw(layout: layout, in: &context)
         }
