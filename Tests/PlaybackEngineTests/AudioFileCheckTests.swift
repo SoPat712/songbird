@@ -51,8 +51,12 @@ struct AudioFileCheckTests {
             #expect(quality.codec == codec.rawValue)
             #expect(quality.isLossless == codec.isLossless)
             #expect(quality.sampleRate == Int(StreamDecoderTests.sampleRate))
-            #expect(quality.bitDepth == (codec.isLossless ? 16 : nil))
+            // Apple's FLAC encoder writes 24 bits, whatever depth it is asked for.
+            #expect(quality.bitDepth == [.flac: 24, .alac: 16][codec])
         }
+        let ripped = try write(try StreamDecoderTests.referenceFLAC(), as: "flac")
+        defer { try? FileManager.default.removeItem(at: ripped) }
+        #expect(AudioFileCheck.quality(ofFileAt: ripped, container: "flac")?.bitDepth == 16)
         let lossy = try write(try ProgressiveDecoderTests.fixture(), as: "mp3")
         defer { try? FileManager.default.removeItem(at: lossy) }
         #expect(AudioFileCheck.quality(ofFileAt: lossy, container: "mp3")?.codec == "mp3")
