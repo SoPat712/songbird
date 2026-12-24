@@ -360,6 +360,14 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
         }
         guard old != new else { return }
         state = new
+        // A song's colors come when its picture has loaded, which can be in the middle of a motion or a drag. They
+        // move nothing, so neither is touched.
+        var recolored = old
+        recolored.frameColor = new.frameColor
+        if recolored == new {
+            colorPageFrame(new)
+            return
+        }
         let rotates = old.geometry.isSideways != new.geometry.isSideways
         // The page under the finger is gone, and with it what the finger was dragging.
         if rotates { letGo() }
