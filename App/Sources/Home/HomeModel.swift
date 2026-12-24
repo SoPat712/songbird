@@ -816,6 +816,15 @@ final class HomeModel {
         guard source == requestSource, mixRequestID == request, !Task.isCancelled else { return nil }
         if let cached, !forPlaying { return cached }
         guard let service else { return cached }
+        // Right after launch it isn't known yet what the server offers. The page opens in its shape then and asks for
+        // the songs once it is.
+        guard service.readsMixes else {
+            if let cached { return cached }
+            guard !forPlaying else { throw SavedMixes.SongsMissing() }
+            return Mix(
+                id: mix.id, title: mix.summary.name, reason: mix.summary.description, tracks: [],
+                coverURLs: mix.coverURLs)
+        }
         loadingMixID = mix.id
         let task = Task {
             let tracks = try SavedMixes.songs(await service.mixItems(mixId: mix.id), of: mix.summary)

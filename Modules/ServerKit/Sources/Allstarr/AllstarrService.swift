@@ -93,7 +93,7 @@ public actor AllstarrService {
 
     /// Mixes come from the current API as a whole (the list, a mix's songs, its cover) or not at all: the list's ids
     /// are allstarr's own, and the songs must be the light rows, so the server has to announce both.
-    nonisolated var readsMixes: Bool { supports(.mixes) && supports(.mixRows) }
+    public nonisolated var readsMixes: Bool { supports(.mixes) && supports(.mixRows) }
 
     /// Reads model metadata without downloading the archive; unsupported or disabled servers return nil.
     public func karaokeModel(session: URLSession = .api) async throws -> KaraokeModelManifest? {

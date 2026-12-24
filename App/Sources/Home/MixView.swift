@@ -64,7 +64,7 @@ struct MixView: View {
         .environment(\.onPhoneIndex, isOffline ? OnPhoneLibrary.shared.index(accountID: source.accountID) : nil)
         .songSelectionHost(selection, songs: displayedMix.tracks.map { songs[$0.id] ?? LibraryTrack(track: $0) })
         // A mix opened while the server was away fills up once it answers again.
-        .task(id: MixLoad(source: source, isOffline: isOffline)) {
+        .task(id: MixLoad(source: source, isOffline: isOffline, knowsServer: accounts.currentCapabilitiesKnown)) {
             await AccountResponseCache.shared.use(accounts)
             guard !Task.isCancelled else { return }
             if let openedSource, openedSource.accountID != source.accountID {
@@ -122,7 +122,9 @@ struct MixView: View {
         guard let connection, metadataRequest == request, currentSource == source, !Task.isCancelled else { return }
         let library = connection.musicLibrary
         async let recent = try? library.homeRecentPlays()
-        if let jellyfin = connection.jellyfin, jellyfin.isAllstarr,
+        if connection.jellyfin?.isAllstarr == true, !accounts.currentCapabilitiesKnown {
+            songsAnswer = .waiting
+        } else if let jellyfin = connection.jellyfin, jellyfin.isAllstarr,
             accounts.currentCapabilities?.supports(.mixes) == true
         {
             let service = AllstarrService(connection: jellyfin, capabilities: accounts.currentCapabilities)
@@ -175,6 +177,8 @@ struct MixView: View {
 private struct MixLoad: Hashable {
     let source: LibrarySourceID
     let isOffline: Bool
+    /// Right after launch it isn't known yet what the server offers. Once it is, the page asks for its songs.
+    let knowsServer: Bool
 }
 
 /// Whether the server has said which songs the mix holds. Only then may a page without any say it has none.
