@@ -320,6 +320,46 @@ struct NowPlayingStageGeometryTests {
         }
     }
 
+    /// The buttons get narrower and wider with the cover, a little at a time, and are where they belong when the line
+    /// is let go. Only a row that changes places may fade.
+    @Test(arguments: onItsSide)
+    func theButtonsFollowTheCoversWidth(stage: NowPlayingStageGeometry) {
+        let step: CGFloat = 4
+        for ready in NowPlayingReadyLayout.allCases {
+            for coverIsLeading in [true, false] {
+                var layout = ready.layout
+                layout.coverIsLeading = coverIsLeading
+                let page = stage.arranged(layout)
+                let start = page.placement(.half)
+                var last: NowPlayingStagePlacement?
+                var widest: CGFloat = 0
+                var narrowest = CGFloat.infinity
+                for cover in stride(from: page.widestSidewaysCover, through: page.smallestSidewaysCover, by: -step) {
+                    let place = "\(ready), cover first \(coverIsLeading), \(cover)"
+                    let held = page.divided(cover: cover, from: start)
+                    let released = page.withCover(cover).placement(.half)
+                    #expect(held.controls.matches(released.controls), "let go, \(place)")
+                    #expect(held.smallButtons.matches(released.smallButtons), "let go, \(place)")
+                    if layout.controls == .underCover {
+                        #expect(held.controls.isSamePlace(as: start.controls), "\(place)")
+                        widest = max(widest, held.controls.frame.width)
+                        narrowest = min(narrowest, held.controls.frame.width)
+                    }
+                    if let last {
+                        for (old, new) in [(last.controls, held.controls), (last.smallButtons, held.smallButtons)]
+                        where old.opacity > 0 && new.isSamePlace(as: old) {
+                            #expect(abs(old.frame.minX - new.frame.minX) < step * 1.6, "\(place)")
+                            #expect(abs(old.frame.maxX - new.frame.maxX) < step * 1.6, "\(place)")
+                            #expect(abs(old.frame.minY - new.frame.minY) < step * 2.5, "\(place)")
+                        }
+                    }
+                    last = held
+                }
+                if layout.controls == .underCover { #expect(widest > narrowest + 40, "\(ready)") }
+            }
+        }
+    }
+
     /// Taking hold of the line moves nothing yet.
     @Test(arguments: onItsSide)
     func holdingTheLineLeavesThePageAsItIs(stage: NowPlayingStageGeometry) {

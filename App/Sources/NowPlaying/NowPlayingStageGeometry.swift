@@ -219,9 +219,19 @@ struct NowPlayingStageRowPlace: Equatable, Sendable {
     var opacity: CGFloat
     /// Everything on one line, where there is width for it: more height for the lyrics.
     var isOneLine = false
+    /// Sideways, which of the page's places this is.
+    var spot: NowPlayingSidewaysLayout.Place?
 
-    /// The buttons in one place are the ones in the other: only how they show can differ.
-    func matches(_ other: Self) -> Bool { frame == other.frame && isOneLine == other.isOneLine }
+    /// The buttons in one place are the ones in the other: only how they show can differ. A cover's width that went
+    /// through its share of the page comes back a hair off.
+    func matches(_ other: Self) -> Bool {
+        isOneLine == other.isOneLine && abs(frame.minX - other.frame.minX) < 0.05
+            && abs(frame.minY - other.frame.minY) < 0.05 && abs(frame.width - other.frame.width) < 0.05
+            && abs(frame.height - other.frame.height) < 0.05
+    }
+
+    /// Only the width and the position differ, as while the cover beside the lyrics changes its size.
+    func isSamePlace(as other: Self) -> Bool { spot == other.spot && isOneLine == other.isOneLine }
 
     /// A row the lyrics are coming to leaves ahead of them, and one they are leaving waits until they have.
     func mixed(with other: Self, by t: CGFloat, from pane: CGRect, to otherPane: CGRect) -> Self {
@@ -546,9 +556,8 @@ struct NowPlayingStageGeometry: Equatable, Sendable {
     private static let sidewaysTop: CGFloat = 24
     private var sidewaysBottom: CGFloat { usableHeight - (bottomInset > 0 ? 2 : 12) }
 
-    /// The page while the line is dragged and the cover is this wide. The controls change places only once it is let
-    /// go, so nothing but the cover, the line and the lyrics' edge moves under the finger; under its smallest size the
-    /// cover makes way. `start` is the page the drag began on.
+    /// The page while the line is dragged and the cover is this wide. The lyrics keep their lower edge until it is let
+    /// go, when the controls can change places; under its smallest size the cover makes way. `start` is the page the drag began on.
     func divided(cover: CGFloat, from start: NowPlayingStagePlacement) -> NowPlayingStagePlacement {
         var placement = withCover(cover).placement(.half)
         placement.pane.size.height = max(1, start.pane.maxY - placement.pane.minY)
@@ -670,9 +679,10 @@ struct NowPlayingStageGeometry: Equatable, Sendable {
         if paneBottom == bottom { paneBottom = size.height }
         let pane = CGRect(x: textX, y: paneTop, width: textWidth, height: max(1, paneBottom - paneTop))
         let nameRow = frames[0] ?? CGRect(x: right - 50, y: top, width: 50, height: nameHeight)
-        func row(_ frame: CGRect?, height: CGFloat, isOneLine: Bool = false) -> NowPlayingStageRowPlace {
+        func row(_ frame: CGRect?, height: CGFloat, spot: Place, isOneLine: Bool = false) -> NowPlayingStageRowPlace {
             let hidden = CGRect(x: textX, y: size.height + 20, width: textWidth, height: height)
-            return NowPlayingStageRowPlace(frame: frame ?? hidden, opacity: frame == nil ? 0 : 1, isOneLine: isOneLine)
+            return NowPlayingStageRowPlace(
+                frame: frame ?? hidden, opacity: frame == nil ? 0 : 1, isOneLine: isOneLine, spot: spot)
         }
         let divider =
             coverIsGone
@@ -685,8 +695,11 @@ struct NowPlayingStageGeometry: Equatable, Sendable {
             nameBelow: hiddenNameBelow(cover),
             nameBeside: NowPlayingStageNamePlace(frame: nameRow, opacity: name == .hidden ? 0 : 1),
             pane: pane, lyricsScale: min(Self.sidewaysLyricsScale * layout.lyricsSize, natural),
-            controls: row(frames[1], height: controlsHeight, isOneLine: isOneLine),
-            smallButtons: row(frames[2], height: Self.smallButtonsHeight), coverShade: controls == .onCover ? 1 : 0,
+            controls: row(frames[1], height: controlsHeight, spot: controls, isOneLine: isOneLine),
+            // Under controls that fold onto one line they move up or down with them, all at once.
+            smallButtons: row(
+                frames[2], height: Self.smallButtonsHeight, spot: small, isOneLine: isOneLine && small == controls),
+            coverShade: controls == .onCover ? 1 : 0,
             divider: divider)
     }
 }
