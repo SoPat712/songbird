@@ -293,6 +293,7 @@ struct StallContextWatcher: View {
                 StallContext.note(isOpen ? "player opened" : "player closed")
             }
             .onChange(of: player.currentTrack?.id) { StallContext.note("song changed") }
+            .onChange(of: DownloadManager.shared.networkChanges) { StallContext.note("network changed") }
             .task {
                 StallRecorder.shared.start()
                 MetricPayloadKeeper.shared.start()

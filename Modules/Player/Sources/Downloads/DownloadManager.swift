@@ -35,7 +35,7 @@ public final class DownloadManager {
     /// Counts the phone's network changes (Wi-Fi, cellular, none), so the app can look among the account's addresses
     /// again: home and remote addresses answer on different networks.
     public private(set) var networkChanges = 0
-    @ObservationIgnored private var hasNetworkReport = false
+    @ObservationIgnored private var networkRoute: NetworkRoute?
     /// Why queued songs aren't downloading right now, with the server in reach.
     public private(set) var hold: DownloadHold?
     /// A short explanation of the most recent download failure.
@@ -111,9 +111,8 @@ public final class DownloadManager {
         let monitor = NWPathMonitor()
         self.monitor = monitor
         monitor.pathUpdateHandler = { [weak self] path in
-            let connected = path.status == .satisfied
-            let cellular = path.usesInterfaceType(.cellular) || path.isExpensive
-            Task { await self?.networkChanged(connected: connected, cellular: cellular) }
+            let route = NetworkRoute(path)
+            Task { await self?.networkReported(route) }
         }
         monitor.start(queue: DispatchQueue(label: "me.joshpatra.songbird.download-network"))
         refreshTask = Task { [weak self] in
@@ -615,14 +614,15 @@ public final class DownloadManager {
         if isOffline != offline { isOffline = offline }
     }
 
-    private func networkChanged(connected: Bool, cellular: Bool) async {
+    func networkReported(_ route: NetworkRoute) async {
+        guard route != networkRoute else { return }
         // The monitor's first report is the network the app started on, not a change: the launch's own checks
         // already look for the server, and treating it as a change sent another check and a full account refresh.
-        let isFirstReport = !hasNetworkReport
-        hasNetworkReport = true
+        let isFirstReport = networkRoute == nil
+        networkRoute = route
         if !isFirstReport { networkChanges &+= 1 }
-        await engine.networkChanged(connected: connected, cellular: cellular)
-        await reports.setOnline(connected && !isOffline)
+        await engine.networkChanged(connected: route.isConnected, cellular: route.isCellular)
+        await reports.setOnline(route.isConnected && !isOffline)
         if !isFirstReport { await refresh() }
     }
 

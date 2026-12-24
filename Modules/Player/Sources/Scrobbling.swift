@@ -128,6 +128,7 @@ actor ScrobblingDelivery {
     private var retryTask: Task<Void, Never>?
     private var retrySeconds: Double = 30
     private var monitor: NWPathMonitor?
+    private var networkRoute: NetworkRoute?
     private var operations: [UUID: [ScrobblingService: UUID]] = [:]
     private var signInAnswered: (@Sendable (ScrobblingService, UUID, Bool) async -> Void)?
 
@@ -187,13 +188,14 @@ actor ScrobblingDelivery {
             retryTask = nil
             monitor?.cancel()
             monitor = nil
+            networkRoute = nil
             return
         }
         if monitor == nil {
             let monitor = NWPathMonitor()
             monitor.pathUpdateHandler = { [weak self] path in
-                guard path.status == .satisfied else { return }
-                Task { await self?.retry() }
+                let route = NetworkRoute(path)
+                Task { await self?.networkReported(route) }
             }
             monitor.start(queue: DispatchQueue(label: "me.joshpatra.songbird.scrobbling"))
             self.monitor = monitor
@@ -242,6 +244,12 @@ actor ScrobblingDelivery {
             throw error
         }
         Task { await flush() }
+    }
+
+    private func networkReported(_ route: NetworkRoute) async {
+        guard route != networkRoute else { return }
+        networkRoute = route
+        if route.isConnected { await retry() }
     }
 
     private func retry() async {

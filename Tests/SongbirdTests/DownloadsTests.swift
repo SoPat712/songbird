@@ -167,6 +167,32 @@ struct DownloadsTests {
         await fixture.engine.removeAll(accountId: fixture.accountId)
     }
 
+    /// iOS reports the same connection again when only its quality moved; each report looked for the server again.
+    @MainActor
+    @Test func onlyAnotherNetworkCountsAsAChange() async throws {
+        let fixture = try DownloadFixture()
+        defer { fixture.cleanUp() }
+        let manager = DownloadManager(
+            directory: fixture.directory, database: { fixture.database }, transport: fixture.transport,
+            observesNetwork: false
+        )
+        let home = NetworkRoute(
+            isConnected: true, isCellular: false, interfaces: ["en0"], gateways: [.hostPort(host: "192.0.2.1", port: 0)]
+        )
+        await manager.networkReported(home)
+        await manager.networkReported(home)
+        #expect(manager.networkChanges == 0)
+        await manager.networkReported(NetworkRoute(isConnected: true, isCellular: true, interfaces: ["pdp_ip0"]))
+        #expect(manager.networkChanges == 1)
+        await manager.networkReported(home)
+        await manager.networkReported(home)
+        #expect(manager.networkChanges == 2)
+        var otherWiFi = home
+        otherWiFi.gateways = [.hostPort(host: "198.51.100.1", port: 0)]
+        await manager.networkReported(otherWiFi)
+        #expect(manager.networkChanges == 3)
+    }
+
     @MainActor
     @Test func downloadedSongsAreNotRedrawnWhenMembershipStaysTheSame() async throws {
         let fixture = try DownloadFixture()
