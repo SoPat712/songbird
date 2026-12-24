@@ -198,9 +198,12 @@ struct AlbumTile: View {
     @Environment(\.usesTabletLayout) private var usesTabletLayout
 
     var body: some View {
+        let artist = MediaTitleFormatting.artist(album.artist)
+        // Three across has room for the year beside a short name only, and half the covers with one looked uneven.
         CoverTile(
-            title: MediaTitleFormatting.album(album.title), subtitle: AlbumFormatting.artistAndYear(album),
-            shortSubtitle: MediaTitleFormatting.artist(album.artist), layout: layout
+            title: MediaTitleFormatting.album(album.title),
+            subtitle: layout == .medium ? artist : AlbumFormatting.artistAndYear(album), shortSubtitle: artist,
+            layout: layout
         ) { corner in
             ArtworkImage(url: album.artworkURL, item: album.id, cornerRadius: corner, placeholder: .album)
         }
