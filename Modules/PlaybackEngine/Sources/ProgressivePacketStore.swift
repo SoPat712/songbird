@@ -15,6 +15,23 @@ final class ProgressivePacketStore {
         /// The first packet's frame in its piece, counting the encoder's priming.
         let encodedStart: AVAudioFramePosition
         var buffer: AVAudioCompressedBuffer?
+
+        /// The run without its first packets.
+        func dropping(_ packets: Int) -> Run {
+            guard packets > 0, packets < packetCount else { return self }
+            let start =
+                descriptions.isEmpty
+                ? Int64(packets * (byteCount / packetCount)) : descriptions[packets].mStartOffset
+            let rest = descriptions.dropFirst(packets).map { packet in
+                var packet = packet
+                packet.mStartOffset -= start
+                return packet
+            }
+            return Run(
+                offset: offset + start, byteCount: byteCount - Int(start), packetCount: packetCount - packets,
+                descriptions: rest, maximumPacketSize: maximumPacketSize, encodedStart: encodedStart, buffer: nil
+            )
+        }
     }
 
     let file: URL?
@@ -80,8 +97,24 @@ final class ProgressivePacketStore {
         return low
     }
 
-    /// A run's packets for the converter. Without a file, each run is handed over only once.
-    func packets(at index: Int, format: AVAudioFormat) throws -> AVAudioCompressedBuffer {
+    /// The packet of a run that holds an encoded frame, or its last one, with the frame that packet starts at.
+    func packet(
+        containing frame: AVAudioFramePosition, inRun index: Int, packetFrames: AVAudioFramePosition
+    ) -> (index: Int, start: AVAudioFramePosition) {
+        let run = runs[index]
+        var start = run.encodedStart
+        for packet in 0..<run.packetCount - 1 {
+            let frames = run.descriptions.isEmpty ? 0 : run.descriptions[packet].mVariableFramesInPacket
+            let end = start + (frames > 0 ? AVAudioFramePosition(frames) : packetFrames)
+            if frame < end { return (packet, start) }
+            start = end
+        }
+        return (run.packetCount - 1, start)
+    }
+
+    /// A run's packets for the converter, from its `first` one on. Without a file, each run is handed over only once,
+    /// and whole.
+    func packets(at index: Int, from first: Int = 0, format: AVAudioFormat) throws -> AVAudioCompressedBuffer {
         guard runs.indices.contains(index) else {
             throw ProgressiveDecoder.Failure.decode("The stored audio has no packets at this position")
         }
@@ -93,7 +126,7 @@ final class ProgressivePacketStore {
             if handle == nil { runs[index].buffer = nil }
             return buffer
         }
-        let run = runs[index]
+        let run = runs[index].dropping(first)
         guard let handle else { throw ProgressiveDecoder.Failure.decode("The audio was already decoded") }
         try Self.validate(
             byteCount: run.byteCount, packetCount: run.packetCount, maximumPacketSize: run.maximumPacketSize,
