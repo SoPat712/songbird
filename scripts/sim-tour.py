@@ -68,6 +68,7 @@ FIXTURE_ROUTES = (
     "fixture-translate",
     "fixture-loading",
     "fixture-driving",
+    "fixture-short-song:7",
     "fixture-lyrics-loading",
     "fixture-library-choice",
     "fixture-equalizer",
