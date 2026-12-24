@@ -16,7 +16,6 @@ struct RecentPlaysView: View {
     @Environment(AccountManager.self) private var accounts
     @Environment(PlayerController.self) private var player
     @Environment(ItemFactsStore.self) private var itemFacts: ItemFactsStore?
-    @Environment(\.calendar) private var calendar
     @State private var model = RecentPlaysModel()
     @State private var downloads = DownloadManager.shared
 
@@ -25,11 +24,15 @@ struct RecentPlaysView: View {
     var body: some View {
         let isOffline = OfflinePages.isOffline(accounts: accounts, downloads: downloads)
         TimelineView(.everyMinute) { context in
+            // Read again with every minute, so an open page follows the listener into another time zone. The calendar in
+            // the environment always equals itself, and nothing here would learn that its zone has changed.
+            let calendar = Calendar.current
             RecentPlaysContent(
-                days: model.days, now: context.date, hasError: model.hasError, hasMore: model.next != nil && !isOffline,
+                days: model.plays.map { RecentPlaysModel.days($0, calendar: calendar) }, calendar: calendar,
+                now: context.date, hasError: model.hasError, hasMore: model.next != nil && !isOffline,
                 moreFailed: model.moreFailed, answers: model.answers, play: { player.play([$0.track]) },
                 retry: { await load() },
-                loadMore: { await model.loadMore(calendar: calendar, read) })
+                loadMore: { await model.loadMore(read) })
         }
         .environment(
             \.onPhoneIndex, isOffline ? OnPhoneLibrary.shared.index(accountID: accounts.currentAccountId) : nil
@@ -39,7 +42,7 @@ struct RecentPlaysView: View {
             if isOffline { await OfflinePages.lookForServer(accounts: accounts, downloads: downloads) }
             await load()
         }
-        .onChange(of: model.days) { itemFacts?.prefetch(model.songIDs) }
+        .onChange(of: model.plays) { itemFacts?.prefetch(model.songIDs) }
     }
 
     private var currentSource: HomeSourceID {
@@ -52,18 +55,18 @@ struct RecentPlaysView: View {
     private func load() async {
         let accountID = accounts.currentAccountId
         guard accountID == destination.source.accountID else { return }
-        if model.days == nil,
+        if model.plays == nil,
             let kept = await ScreenResponseCache.load([RecentPlay].self, accountID: accountID, key: Self.cacheKey)
         {
-            model.show(kept: kept, calendar: calendar)
+            model.show(kept: kept)
         }
         guard accountID == accounts.currentAccountId, !Task.isCancelled else { return }
         // Offline the page is what was kept, or what Home handed it; the server is asked nothing.
         guard !OfflinePages.isOffline(accounts: accounts, downloads: downloads) else {
-            model.show(kept: destination.plays, calendar: calendar)
+            model.show(kept: destination.plays)
             return
         }
-        await model.load(calendar: calendar, read)
+        await model.load(read)
         guard accountID == accounts.currentAccountId, !model.firstPage.isEmpty else { return }
         await ScreenResponseCache.save(model.firstPage, accountID: accountID, key: Self.cacheKey)
     }
@@ -85,6 +88,8 @@ private struct RecentPlaysLoad: Hashable {
 
 private struct RecentPlaysContent: View {
     let days: [RecentPlaysDay]?
+    /// The one `days` were made with.
+    var calendar = Calendar.current
     let now: Date
     var hasError = false
     var hasMore = false
@@ -95,8 +100,6 @@ private struct RecentPlaysContent: View {
     var retry: @MainActor () async -> Void = {}
     var loadMore: @MainActor () async -> Void = {}
     @Environment(\.locale) private var locale
-    @Environment(\.calendar) private var calendar
-    @Environment(\.timeZone) private var timeZone
     @Environment(\.usesTabletLayout) private var usesTabletLayout
 
     var body: some View {
@@ -151,14 +154,14 @@ private struct RecentPlaysContent: View {
                             recent: entry.play, now: now, play: { play(entry.play.song) },
                             showsSongContextMenus: showsSongContextMenus,
                             timeOfDay: RecentPlaysFormatting.time(
-                                entry.play.playedAt, locale: locale, calendar: calendar, timeZone: timeZone)
+                                entry.play.playedAt, locale: locale, calendar: calendar)
                         )
                         .revealSlot(slots[entry.id] ?? slots.count)
                     }
                 } header: {
                     SectionHeading(
                         title: RecentPlaysFormatting.title(
-                            day.date, now: now, locale: locale, calendar: calendar, timeZone: timeZone),
+                            day.date, now: now, locale: locale, calendar: calendar),
                         size: .detail
                     )
                     .padding(.top, day.id == days.first?.id ? 14 : 26)
