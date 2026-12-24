@@ -474,6 +474,29 @@ struct NowPlayingStageGeometryTests {
         }
     }
 
+    @Test func onlyAShortSongsBarRunsByItself() {
+        // On a phone the bar is 342 points at three pixels a point.
+        #expect(NowPlayingBarRun.isNeeded(total: 7, width: 342, scale: 3))
+        #expect(NowPlayingBarRun.isNeeded(total: 90, width: 342, scale: 3))
+        #expect(!NowPlayingBarRun.isNeeded(total: 210, width: 342, scale: 3))
+        for total in [0, -1, .infinity, .nan] as [TimeInterval] {
+            #expect(!NowPlayingBarRun.isNeeded(total: total, width: 342, scale: 3))
+        }
+    }
+
+    @Test func aRunningBarKeepsGoingThroughLateReportsAndStopsForASeek() {
+        let run = NowPlayingBarRun(total: 7, start: 2 / 7, startedAt: 100)
+        #expect(run.duration == 5)
+        #expect(abs(run.fraction(at: 101) - 3 / 7) < 1e-9)
+        #expect(run.fraction(at: 200) == 1)
+        #expect(run.agrees(with: 3 / 7, total: 7, at: 101))
+        // A report a tenth of a second old, as after a busy moment.
+        #expect(run.agrees(with: 2.9 / 7, total: 7, at: 101))
+        #expect(!run.agrees(with: 5 / 7, total: 7, at: 101))
+        #expect(!run.agrees(with: 0, total: 7, at: 101))
+        #expect(!run.agrees(with: 3 / 7, total: 8, at: 101))
+    }
+
     @Test func theLyricsSizeStopsAtItsEnds() {
         var settings = NowPlayingSidewaysSettings()
         for _ in 0..<20 { settings.resizeLyrics(by: 0.1) }
