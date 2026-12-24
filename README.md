@@ -41,17 +41,18 @@ analytics and no tracking.
 
 **Lyrics**
 - Word-by-word synced lyrics with duets, singer labels and background vocals. Tap a line to jump to it
-- Karaoke mode: the singer's voice gets removed right on your phone, so you can sing over the song
 - On-device lyrics translation, and the current line on the Lock Screen and in the Dynamic Island if you want it
 
 **Now Playing**
 - A background made from the cover's colors that moves with the music
-- Pull the lyrics to fill the screen or tuck them away, and turn the cover over for liner notes
-- On its side, drag a line to size the cover, pinch the lyrics, and arrange the page the way you like it
-- An Apple-style queue (Playing Next, Continue Playing, Autoplay), and swipe gestures you can change
+- Pull the lyrics up to fill the screen, and swipe the controls away when you want more room. Drag the big cover
+  sideways for liner notes
+- With the phone on its side, drag a line to size the cover, pinch the lyrics, and arrange the page the way you like it
+- An Apple-style queue with a page of its own (Playing Next, Continue Playing, Autoplay), and swipe gestures you can
+  change
 
 **Library and offline**
-- Home, Library, Search and playlists, with favorites, recently played and new releases
+- Home, Library, Search and playlists, with favorites, recently played and recently added
 - Download songs, albums and playlists, have your favorites download themselves, plus an offline mode and a storage
   manager
 - Multiple accounts and servers, each with as many addresses as you want (Songbird uses whichever one answers), and
@@ -59,15 +60,17 @@ analytics and no tracking.
 
 **Everywhere else**
 - CarPlay, an Apple Watch app with lyrics and controls, Home Screen and Lock Screen widgets, Control Center, Siri and
-  Shortcuts, Driving mode, and an iPad layout
-- Scrobbling to ListenBrainz, and song links you can share
+  Shortcuts, Driving Mode, and an iPad layout
+- Scrobbling to ListenBrainz
 
 **With allstarr**
 
 If your Jellyfin server runs [allstarr](https://github.com/SoPat712/allstarr) (my other project!), Songbird gets a For
-You tab: mixes made for you, new releases from artists you follow, listening stats, where each song is actually
-playing from, and a way to fix a wrong song or wrong lyrics. Without allstarr none of that shows up, and every screen
-still looks complete. Plain Jellyfin and Navidrome always come first.
+You tab with mixes made for you, new releases from artists you follow and listening stats. It also shows where each
+song is actually playing from, lets you fix a wrong song or wrong lyrics, and makes a link when you share a song. If
+your server offers the karaoke model, Songbird removes the singer's voice right on your phone, so you can sing over the
+song. Without allstarr none of that shows up, and every screen still looks complete. Plain Jellyfin and Navidrome always
+come first.
 
 ## Requirements
 
@@ -94,7 +97,7 @@ fits together.
 
 ## Privacy
 
-Songbird connects to the servers you add, and nothing else unless you turn it on (scrobbling, casting, song links).
+Songbird connects to the servers you add, and nothing else unless you use it (scrobbling, casting, song links).
 No analytics, crash reporting or ad SDKs, and your passwords and tokens stay in the Keychain. Your music is your
 business!
 

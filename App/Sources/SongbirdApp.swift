@@ -216,6 +216,7 @@ private final class AppSession {
         accounts.prepareForSignOut = { [weak writer] accountID in
             guard let writer else { throw PlaybackIntentError.unavailable }
             try await writer.prepareForSignOut(accountID)
+            try await ScrobblingManager.shared.signOut(accountID: accountID)
         }
         SongbirdIntentRuntime.shared.configure(accounts: accounts, player: player, pins: pins, writer: writer)
         watch = WatchBridge(accounts: accounts, player: player, pins: pins)
