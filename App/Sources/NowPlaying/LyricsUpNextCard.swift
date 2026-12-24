@@ -182,11 +182,17 @@ struct LyricsUpNextCard: View {
                 }
         )
         .animation(reduceMotion ? .easeInOut(duration: 0.2) : .spring(duration: 0.45, bounce: 0.1), value: entry.id)
+        // Its own height, not the one it has on screen: while the page shrinks to be arranged that one changes at
+        // every step, and the lyrics were rebuilt each time to make room for it.
+        .onGeometryChange(for: CGFloat.self) {
+            $0.size.height
+        } action: {
+            cardHeight = $0
+        }
         .onGeometryChange(for: CGRect.self) {
             $0.frame(in: .global)
         } action: { frame in
             self.frame = frame
-            if cardHeight != frame.height { cardHeight = frame.height }
             claimPlace(for: entry, frame: frame)
         }
         .onChange(of: entry.id) {
