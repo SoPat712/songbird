@@ -251,6 +251,8 @@ final class ProgressiveStream: NSObject, @unchecked Sendable, StreamNetworkChang
     private var convertedTo: AVAudioFramePosition = 0
     private var conversionID: UInt64 = 0
     private var conversionDeadline: DispatchTime?
+    /// What the running conversion gets on top if it can't be left behind at its deadline.
+    private var conversionExtension: TimeInterval = 0
     private var decodePiece = 0
     private var decodeRun = 0
     private var decodeFrom: AVAudioFramePosition?
@@ -883,15 +885,24 @@ final class ProgressiveStream: NSObject, @unchecked Sendable, StreamNetworkChang
     /// A conversion takes milliseconds. After this long it is taken for stuck, soon enough that the audio decoded
     /// before it usually lasts until another converter has taken over.
     private static let stuckAfter: TimeInterval = 2
-    /// How many stuck converters a song may leave behind: each keeps a thread busy until the app ends.
+    /// How many stuck converters a song may leave behind. Without it, conversions that are only slow and come back too
+    /// late each time would start it over for good. `StuckConverters` has the limit for the whole app.
     private static let stuckLimit = 2
+
+    /// Whether another converter can take over from a stuck one. Without a file each packet is handed over only once,
+    /// and there is nothing to start over from.
+    private var canStartOver: Bool { stuckConversions < Self.stuckLimit && decodedStore?.file != nil }
 
     /// Gives the running conversion its time, from now on.
     private func startConversionDeadline() {
+        let time = canStartOver && conversion.stuck.hasRoom ? min(timeout, Self.stuckAfter) : timeout
+        conversionExtension = timeout - time
+        setConversionDeadline(after: time)
+    }
+
+    private func setConversionDeadline(after time: TimeInterval) {
         let id = conversionID
-        // Without a file each packet is handed over only once, and there is nothing to start over from.
-        let canStartOver = stuckConversions < Self.stuckLimit && decodedStore?.file != nil
-        let deadline = DispatchTime.now() + (canStartOver ? min(timeout, Self.stuckAfter) : timeout)
+        let deadline = DispatchTime.now() + time
         conversionDeadline = deadline
         reconnectQueue.asyncAfter(deadline: deadline) { [weak self] in
             guard let self else { return }
@@ -902,13 +913,27 @@ final class ProgressiveStream: NSObject, @unchecked Sendable, StreamNetworkChang
     }
 
     private func checkConversionDeadline() {
-        guard let deadline = conversionDeadline, failure == nil else { return }
+        guard let deadline = conversionDeadline else { return }
         switch Self.conversionCheck(deadline: deadline, now: .now()) {
         case .running: return
         case .held: return startConversionDeadline()
         case .expired: break
         }
-        if stuckConversions < Self.stuckLimit, decodedStore?.file != nil { return leaveStuckConverter() }
+        guard failure == nil else {
+            // The song has failed or was closed, but its converter still runs.
+            conversion.stuck.add()
+            abandonConversion()
+            return
+        }
+        if canStartOver, conversion.stuck.addIfRoom() { return leaveStuckConverter() }
+        if conversionExtension > 0 {
+            // Another song has left the last converter behind that the app may since this conversion began.
+            let time = conversionExtension
+            conversionExtension = 0
+            return setConversionDeadline(after: time)
+        }
+        conversion.stuck.add()
+        abandonConversion()
         let error = Failure.decode("Audio conversion timed out")
         terminalFailure(error, reason: "decode")
         // A converter cannot be interrupted. Its queue keeps its inputs alive, but readers and
@@ -919,26 +944,34 @@ final class ProgressiveStream: NSObject, @unchecked Sendable, StreamNetworkChang
         condition.broadcast()
     }
 
+    /// Leaves the running conversion to itself. Decoding, if there is more, continues on a thread of its own.
+    private func abandonConversion() {
+        decodingRun &+= 1
+        conversionID &+= 1
+        conversionDeadline = nil
+        decodingQueue = Self.makeDecodingQueue()
+        decodingScheduled = false
+    }
+
     /// Core Audio's converter now and then never returns: its thread spins inside `AudioConverterFillComplexBuffer`.
     /// It can't be interrupted, so it is left behind, and a new converter on a thread of its own goes on from where
     /// the audio ends, out of the stored packets.
     private func leaveStuckConverter() {
         log(event: "converter-stuck", reason: "decode")
         stuckConversions += 1
-        decodingRun &+= 1
-        conversionID &+= 1
-        conversionDeadline = nil
-        decodingQueue = Self.makeDecodingQueue()
-        decodingScheduled = false
+        abandonConversion()
         // Without a converter, a seek during the wait has already said where to go on.
-        if converter != nil {
-            converter = nil
-            converterInputs = nil
-            framesToSkip = 0
-            decodeFrom = convertedTo
-        }
+        if converter != nil { startConverterOver(from: convertedTo) }
         decodeAvailable()
         condition.broadcast()
+    }
+
+    /// Has the next converter go on from a frame of the piece being decoded, out of the stored packets.
+    private func startConverterOver(from frame: AVAudioFramePosition) {
+        converter = nil
+        converterInputs = nil
+        framesToSkip = 0
+        decodeFrom = frame
     }
 
     /// Ends the running response's download at once, so no connection is left behind.
@@ -1646,7 +1679,10 @@ final class ProgressiveStream: NSObject, @unchecked Sendable, StreamNetworkChang
             }
             condition.lock()
             // Given up on while it ran: another converter has already gone on from the audio's end.
-            guard run == decodingRun else { return }
+            guard run == decodingRun else {
+                conversion.stuck.returned()
+                return
+            }
             conversionDeadline = nil
             guard failure == nil else { return }
             // A seek can replace the converter while the old call finishes. Its output belongs

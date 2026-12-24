@@ -83,6 +83,71 @@ struct ProgressiveConversionTests {
         #expect(ChunkedServer.requests(path).count == 1)
     }
 
+    /// The limit is the whole app's: a second song can't leave more converters behind than the first left room for.
+    @Test func stuckConvertersAreLimitedOverAllSongs() async throws {
+        let reference = try Self.samples(of: Self.open(conversion: .live, timeout: 20))
+        let stuck = StuckConverters()
+        let first = ConversionGate(stuck: stuck) { [2, 3].contains($0) }
+        let second = ConversionGate(stuck: stuck) { $0 >= 2 }
+        defer {
+            first.resume()
+            second.resume()
+        }
+        #expect(try await Self.play(first.conversion).count == reference.count)
+        #expect(stuck.running == 2)
+
+        // The second song fails after its conversion's time, and starts no other converter.
+        await #expect(throws: ProgressiveDecoder.Failure.decode("Audio conversion timed out")) {
+            try await Self.play(second.conversion)
+        }
+        #expect(second.blockedCalls == 1)
+        #expect(stuck.running == 3)
+
+        // Songs whose converter works play as ever.
+        let working = ProgressiveConversion(stuck: stuck, convert: ProgressiveConversion.live.convert)
+        #expect(try await Self.play(working).count == reference.count)
+
+        // Converters that come back make room again.
+        first.resume()
+        second.resume()
+        #expect(await waitForReconnectEvent { stuck.running == 0 })
+        let third = ConversionGate(stuck: stuck) { $0 == 2 }
+        defer { third.resume() }
+        #expect(try await Self.play(third.conversion).count == reference.count)
+        #expect(stuck.running == 1)
+        #expect(stuck.total == 4)
+    }
+
+    @Test func aConverterStuckInAClosedSongCountsUntilItReturns() async throws {
+        let gate = ConversionGate { $0 == 2 }
+        defer { gate.resume() }
+        try await Task.detached {
+            let decoder = try Self.open(
+                conversion: gate.conversion, timeout: 0.25, clock: ReconnectTestClock.frozen, keepsDownload: true)
+            while !gate.isBlocked { try await Task.sleep(for: .milliseconds(1)) }
+            withExtendedLifetime(decoder) {}
+        }.value
+        #expect(await waitForReconnectEvent { gate.stuck.running == 1 })
+        gate.resume()
+        #expect(await waitForReconnectEvent { gate.stuck.running == 0 })
+        #expect(gate.stuck.total == 1)
+    }
+
+    /// Another song can take the last room while a conversion runs that began with the short deadline.
+    @Test func aConversionThatCannotBeLeftBehindGetsItsWholeTime() async throws {
+        let reference = try Self.samples(of: Self.open(conversion: .live, timeout: 20))
+        let gate = ConversionGate { $0 == 2 }
+        defer { gate.resume() }
+        let playing = Task.detached { try await Self.play(gate.conversion, timeout: 20) }
+        let blocked = await waitForReconnectEvent { gate.isBlocked }
+        try #require(blocked)
+        for _ in 0..<StuckConverters.limit { gate.stuck.add() }
+        try await Task.sleep(for: .seconds(2.3))
+        gate.resume()
+        #expect(try await playing.value.count == reference.count)
+        #expect(gate.stuck.total == StuckConverters.limit)
+    }
+
     /// A song that has downloaded to its end isn't over when a conversion fails in its middle: the rest is fetched again.
     @Test func aFailedConversionInALoadedSongDoesNotEndIt() async throws {
         let reference = try Self.samples(of: Self.open(conversion: .live, timeout: 20))
@@ -274,6 +339,14 @@ struct ProgressiveConversionTests {
         return samples
     }
 
+    /// Plays a kept download to its end.
+    @concurrent private static func play(
+        _ conversion: ProgressiveConversion, timeout: TimeInterval = 0.25
+    ) async throws -> [Float] {
+        try samples(
+            of: open(conversion: conversion, timeout: timeout, clock: ReconnectTestClock.frozen, keepsDownload: true))
+    }
+
     private static func open(
         path: String = "/Audio/\(UUID().uuidString)/stream.mp3", conversion: ProgressiveConversion,
         timeout: TimeInterval, clock: StreamClock = .live, keepsDownload: Bool = false
@@ -298,15 +371,19 @@ private final class ConversionGate: Sendable {
     private let state = Mutex(State())
     private let release = DispatchSemaphore(value: 0)
     private let blocks: @Sendable (Int) -> Bool
+    let stuck: StuckConverters
 
     /// `blocks` says which calls, counted from 1, don't return until `resume`.
-    init(blocks: @escaping @Sendable (Int) -> Bool) { self.blocks = blocks }
+    init(stuck: StuckConverters = StuckConverters(), blocks: @escaping @Sendable (Int) -> Bool) {
+        self.stuck = stuck
+        self.blocks = blocks
+    }
 
     var blockedCalls: Int { state.withLock { $0.blocked } }
     var isBlocked: Bool { blockedCalls > 0 }
 
     var conversion: ProgressiveConversion {
-        ProgressiveConversion { [self] converter, output, input in
+        ProgressiveConversion(stuck: stuck) { [self] converter, output, input in
             let shouldBlock = state.withLock {
                 $0.calls += 1
                 guard !$0.isOpen, blocks($0.calls) else { return false }
