@@ -17,8 +17,9 @@ extension QueueContext {
 
 extension View {
     /// Keeps the navigation title for accessibility and back menus while the content shows it.
-    func hiddenNavigationTitle() -> some View {
-        navigationBarTitleDisplayMode(.inline)
+    /// - Parameter isLarge: Shows the system's own large title until the page scrolls.
+    func hiddenNavigationTitle(isLarge: Bool = false) -> some View {
+        navigationBarTitleDisplayMode(isLarge ? .large : .inline)
             .toolbarBackground(.hidden, for: .navigationBar)
             .scrollEdgeEffectStyle(.soft, for: .top)
             .toolbar {

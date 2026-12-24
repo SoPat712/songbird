@@ -29,6 +29,7 @@ private struct SearchAccountView: View {
     let source: LibrarySourceID
     let connection: MusicAccountConnection?
     let capabilities: AllstarrCapabilities?
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(AccountManager.self) private var accounts
     @Environment(PlayerController.self) private var player
     @Environment(BrowseRouter.self) private var router
@@ -91,6 +92,10 @@ private struct SearchAccountView: View {
     private var currentSource: LibrarySourceID {
         accounts.currentLibrarySource
     }
+
+    /// At accessibility sizes a root page's title is a row of its own at the top of the page, which here came below the
+    /// search field.
+    private var showsLargeTitle: Bool { dynamicTypeSize.isAccessibilitySize && query.isEmpty }
 
     var body: some View {
         Group {
@@ -164,7 +169,7 @@ private struct SearchAccountView: View {
         }
         .background(Color(.systemBackground))
         .navigationTitle(query.isEmpty ? String(localized: "Search") : "")
-        .hiddenNavigationTitle()
+        .hiddenNavigationTitle(isLarge: showsLargeTitle)
         .toolbar(.visible, for: .navigationBar)
         // Always shown: left to hide as the results scroll, the field was gone when it was looked for, and pulling
         // the results down to bring it back left them stuck part of the way.
