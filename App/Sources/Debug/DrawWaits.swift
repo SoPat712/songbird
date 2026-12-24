@@ -1,4 +1,5 @@
 #if DEBUG
+import MachO
 import ObjectiveC
 import QuartzCore
 import UIKit
@@ -24,20 +25,33 @@ enum DrawWaits {
         RunLoop.main.add(timer, forMode: .common)
     }
 
-    /// Every layer class of the system's that draws itself.
+    /// Every layer class of the system's that draws itself. Looked up by name in the libraries that draw: among all
+    /// classes there are some that Swift can't even hold.
     private static func drawingLayers() -> [AnyClass] {
-        var count: UInt32 = 0
-        guard let classes = objc_copyClassList(&count) else { return [] }
-        defer { free(UnsafeMutableRawPointer(classes)) }
-        return (0..<Int(count)).map { classes[$0] }.filter { kind in
-            let name = NSStringFromClass(kind)
-            guard name.hasPrefix("RB") || name.contains("DrawingLayer") || name.contains("MetalLayer") else {
-                return false
+        var kinds: [AnyClass] = []
+        for image in 0..<_dyld_image_count() {
+            guard let path = _dyld_get_image_name(image),
+                ["RenderBox", "SwiftUI", "SwiftUICore", "QuartzCore"].contains(
+                    (String(cString: path) as NSString).lastPathComponent)
+            else { continue }
+            var count: UInt32 = 0
+            guard let names = objc_copyClassNamesForImage(path, &count) else { continue }
+            defer { free(names) }
+            for index in 0..<Int(count) {
+                let name = String(cString: names[index])
+                guard name.contains("Layer"), let kind = objc_lookUpClass(names[index]), isLayer(kind),
+                    ownDisplay(kind) != nil
+                else { continue }
+                kinds.append(kind)
             }
-            var parent: AnyClass? = kind
-            while let step = parent, step != CALayer.self { parent = class_getSuperclass(step) }
-            return parent != nil && kind != CALayer.self && ownDisplay(kind) != nil
         }
+        return kinds
+    }
+
+    private static func isLayer(_ kind: AnyClass) -> Bool {
+        var parent: AnyClass? = class_getSuperclass(kind)
+        while let step = parent, step != CALayer.self { parent = class_getSuperclass(step) }
+        return parent != nil
     }
 
     private static func ownDisplay(_ kind: AnyClass) -> Method? {
