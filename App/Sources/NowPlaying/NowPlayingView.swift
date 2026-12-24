@@ -194,9 +194,18 @@ struct NowPlayingView: View {
     /// The phone's player, whose pieces move between a big cover with some lyrics and a page full of them. An iPad uses
     /// it in a narrow window. The largest text sizes keep a page that scrolls, and a wide window has its own layout.
     private var usesStage: Bool { !wideLayoutIsActive && !dynamicTypeSize.isAccessibilitySize }
-    /// Each way of holding the phone keeps its own.
-    private var stageSize: NowPlayingStageSize {
-        (stageLiesSideways ? sideways.hidesCover : paneIsFull) ? .full : .half
+    private var stageSize: NowPlayingStageSize { stagePage(isSideways: stageLiesSideways).size }
+    /// Each way of holding the phone keeps its own size.
+    private func stagePage(isSideways: Bool) -> NowPlayingStagePage {
+        let request: NowPlayingStagePage.Request =
+            switch mode {
+            case .lyrics: .lyrics
+            case .cover: .cover
+            default: .queue
+            }
+        return NowPlayingStagePage(
+            request, isSideways: isSideways, isFull: isSideways ? sideways.hidesCover : paneIsFull,
+            hasLyrics: supportsLyrics && !songLacksLyrics)
     }
     private var stageLiesSideways: Bool { isPadDevice ? padStageIsWide : isPhoneLandscape }
     private var landscapeCoverIsHidden: Bool { isPhoneLandscape && showsLyrics && coverWasManuallyHidden }
@@ -735,7 +744,7 @@ struct NowPlayingView: View {
     }
 
     /// The lyrics were asked for and there are none, so Up next shows in their place and says why.
-    private var stageSaysNoLyrics: Bool { mode == .lyrics && supportsLyrics && songLacksLyrics }
+    private var stageSaysNoLyrics: Bool { showsQueue && mode == .lyrics && supportsLyrics && songLacksLyrics }
 
     private enum StageLyricsResolution { case loading, none, some }
 
@@ -828,14 +837,14 @@ struct NowPlayingView: View {
             showsLyrics: showsLyrics, showsQueue: showsQueue, supportsLyrics: supportsLyrics,
             hasLyrics: !songLacksLyrics, track: player.currentTrack, color: foreground, look: stageLook,
             showsTimes: !stageLiesSideways || sideways.showsTimes,
-            showsQuality: !stageLiesSideways || sideways.showsQuality,
+            showsQuality: !stageLiesSideways || sideways.showsQuality, queueHasSizes: stageLiesSideways,
             onSeek: player.seek, onPrevious: player.previous,
             onTogglePlayPause: {
                 player.togglePlayPause()
                 playPauseFeedback.toggle()
             },
             onNext: player.next,
-            // Either button, once lit, makes what it shows larger and smaller.
+            // Once lit, either button makes what it shows larger and smaller; upright, Up next goes away again.
             onLyrics: { pressStageButton(.lyrics) },
             onQueue: { pressStageButton(.queue) },
             onWrongLyrics: canChooseLyrics ? presentWrongLyrics : nil,
@@ -975,13 +984,16 @@ struct NowPlayingView: View {
 
     private func stageLyrics(_ geometry: NowPlayingStageGeometry) -> some View & Equatable {
         let isMounted = supportsLyrics && lyricsPane.isMounted && !NowPlayingDebugSkip.skips("lyrics")
-        let placement = geometry.placement(stageSize)
-        let overlayHeight = geometry.hiddenLyricsHeight(stageSize)
+        // Out of sight behind Up next they keep the size they come back in, rather than following the list's.
+        let size: NowPlayingStageSize =
+            showsQueue && !geometry.isSideways ? (paneIsFull ? .full : .half) : stageSize
+        let placement = geometry.placement(size)
+        let overlayHeight = geometry.hiddenLyricsHeight(size)
         let topInset = upNextLyricsInset / placement.lyricsScale
         let style = LyricsPaneStyle(
             textScale: NowPlayingStageGeometry.lyricsTextScale,
             fadeHeight: NowPlayingStageGeometry.paneFade(placement.pane.height) / placement.lyricsScale,
-            centerShift: geometry.lyricsCenterShift(stageSize), mayBeSmall: geometry.isSideways)
+            centerShift: geometry.lyricsCenterShift(size), mayBeSmall: geometry.isSideways)
         return NowPlayingStagePiece(
             key: StageLyricsKey(
                 isMounted: isMounted, words: lyricsWords(overlayHeight: overlayHeight, topInset: topInset),
@@ -1033,12 +1045,10 @@ struct NowPlayingView: View {
     }
 
     /// For actions, which can run from a copy of this view made before the phone turned.
-    private var stageSizeNow: NowPlayingStageSize {
-        (stageLook.isSideways ? sideways.hidesCover : paneIsFull) ? .full : .half
-    }
+    private var stagePageNow: NowPlayingStagePage { stagePage(isSideways: stageLook.isSideways) }
 
     private func tapStageCover() {
-        if stageSizeNow == .full {
+        if stagePageNow.size == .full {
             resizeStage(.half)
         } else if showsNotes {
             showsNotes = false
@@ -1047,15 +1057,28 @@ struct NowPlayingView: View {
 
     /// A pull, the lit button or a tap on the small cover changed how much of the page the lyrics or Up next take.
     private func resizeStage(_ size: NowPlayingStageSize) {
-        if stageLook.isSideways { sideways.hidesCover = size == .full } else { paneIsFull = size == .full }
         if size == .full { showsNotes = false }
+        guard !stageLook.isSideways else {
+            sideways.hidesCover = size == .full
+            return
+        }
+        let showedQueue = stagePageNow.showsQueue
+        paneIsFull = size == .full
+        // Upright, the big cover has the lyrics with it, never Up next.
+        if size == .half, showedQueue { selectMode(.cover) }
+        if size == .full, mode == .cover { selectMode(supportsLyrics ? .lyrics : .queue) }
     }
 
     private func pressStageButton(_ pane: NowPlayingMode) {
-        if presentedPane == pane { toggleStageSize() } else { selectMode(pane) }
+        let page = stagePageNow
+        guard page.showsQueue == (pane == .queue) else { return selectMode(pane) }
+        if page.showsQueue, !stageLook.isSideways, supportsLyrics, !songLacksLyrics {
+            // Upright, Up next has only one size: the lit button goes back to the lyrics, in the size they had.
+            selectMode(.lyrics)
+        } else {
+            resizeStage(page.size == .full ? .half : .full)
+        }
     }
-
-    private func toggleStageSize() { resizeStage(stageSizeNow == .full ? .half : .full) }
 
     private func fillStage() { resizeStage(.full) }
 
@@ -1065,7 +1088,7 @@ struct NowPlayingView: View {
             showsNotes = true
         } else {
             mode = destination
-            tabletContentMode = destination
+            tabletContentMode = destination == .lyrics ? .lyrics : .queue
         }
         lyricsReveal = .immediate
         lyricsPane.isMounted = true
@@ -1543,19 +1566,21 @@ struct NowPlayingView: View {
 
     private var presentedPane: NowPlayingMode? {
         if wideLayoutIsActive { return mode == .cover ? .queue : mode }
-        if usesStage { return mode == .lyrics && supportsLyrics && !songLacksLyrics ? .lyrics : .queue }
+        if usesStage { return stagePage(isSideways: stageLiesSideways).showsQueue ? .queue : .lyrics }
         return mode.isCompact ? mode : nil
     }
 
     /// What a request for a page comes to: no lyrics from a server without them, and on the phone always something
-    /// beside the cover.
-    private func shownMode(_ requested: NowPlayingMode) -> NowPlayingMode {
+    /// with the cover, if there is anything.
+    private func shownMode(_ requested: NowPlayingMode, isSideways: Bool) -> NowPlayingMode {
         let mode = requested == .lyrics && !supportsLyrics ? .cover : requested
-        return usesStage && mode == .cover ? .queue : mode
+        guard usesStage, mode == .cover else { return mode }
+        if isSideways { return .queue }
+        return supportsLyrics ? .lyrics : .cover
     }
 
     private func selectMode(_ requestedMode: NowPlayingMode) {
-        let destination = shownMode(requestedMode)
+        let destination = shownMode(requestedMode, isSideways: stageLook.isSideways)
         guard destination != mode else { return }
         if destination == .lyrics { lyricsReturnMode = mode == .queue ? .queue : .cover }
         #if DEBUG
@@ -1764,13 +1789,15 @@ struct NowPlayingView: View {
     }
 
     private func setInitialMode(_ requestedMode: NowPlayingMode) {
-        let destination = shownMode(requestedMode)
+        let destination = shownMode(requestedMode, isSideways: stageLiesSideways)
         modeTask?.cancel()
         var transaction = Transaction()
         transaction.disablesAnimations = true
         withTransaction(transaction) {
             // The notes are the cover's back, with the page beside it as it was.
             mode = usesStage && destination == .details ? tabletContentMode : destination
+            // Opening without the lyrics means opening on the big cover.
+            if usesStage, requestedMode == .cover, !stageLiesSideways { paneIsFull = false }
             if destination.isCompact {
                 tabletContentMode = destination
             } else if destination != .details {

@@ -14,6 +14,33 @@ enum NowPlayingStageSize: Int, CaseIterable, Comparable, Sendable {
     var smaller: Self { .half }
 }
 
+/// What the phone's player shows with its cover, and how large, from what was asked for.
+///
+/// Upright, Up next always has the page: beside the big cover there was room for two songs. So the big cover has the
+/// lyrics under it, or for a song without any the words that say so.
+struct NowPlayingStagePage: Equatable, Sendable {
+    enum Request: CaseIterable, Sendable {
+        case lyrics, queue
+        /// The big cover, from a server that has no lyrics.
+        case cover
+    }
+
+    let showsQueue: Bool
+    let size: NowPlayingStageSize
+
+    /// `isFull` is what the listener chose last, for the way the phone is held.
+    init(_ request: Request, isSideways: Bool, isFull: Bool, hasLyrics: Bool) {
+        let showsLyrics = request == .lyrics && hasLyrics
+        if isSideways {
+            showsQueue = !showsLyrics
+            size = isFull ? .full : .half
+        } else {
+            showsQueue = request == .queue || (request == .lyrics && !hasLyrics && isFull)
+            size = showsQueue || (showsLyrics && isFull) ? .full : .half
+        }
+    }
+}
+
 /// Where the pieces sit when the phone lies sideways.
 struct NowPlayingSidewaysLayout: Equatable, Codable, Sendable {
     enum Place: String, Codable, Sendable {
@@ -367,9 +394,10 @@ struct NowPlayingStageGeometry: Equatable, Sendable {
     }
 
     /// Up next is a list of ordinary rows, so it is laid out again at each size rather than scaled. The rows bring
-    /// their own margins, which hang outside the pane so the rows line up with the name.
+    /// their own margins, which hang outside the pane so the rows line up with the name. Upright it only ever shows
+    /// with the page to itself, so out of sight it already has that size and a tap on its button finds it ready.
     func queueLayout(_ size: NowPlayingStageSize) -> CGSize {
-        let pane = placement(size).pane
+        let pane = placement(isSideways ? size : .full).pane
         return CGSize(width: pane.width + Self.queueMargin * 2, height: pane.height)
     }
 

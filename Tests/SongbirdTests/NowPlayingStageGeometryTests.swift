@@ -78,6 +78,39 @@ struct NowPlayingStageGeometryTests {
         }
     }
 
+    /// Beside the big cover there is room for two songs of a list, so upright it never shows there.
+    @Test func upNextHasThePageUpright() {
+        for request in NowPlayingStagePage.Request.allCases {
+            for (isFull, hasLyrics) in [(false, false), (false, true), (true, false), (true, true)] {
+                let page = NowPlayingStagePage(request, isSideways: false, isFull: isFull, hasLyrics: hasLyrics)
+                #expect(!page.showsQueue || page.size == .full, "\(request) \(isFull) \(hasLyrics)")
+            }
+        }
+        func page(_ request: NowPlayingStagePage.Request, isFull: Bool, hasLyrics: Bool = true) -> NowPlayingStagePage {
+            NowPlayingStagePage(request, isSideways: false, isFull: isFull, hasLyrics: hasLyrics)
+        }
+        #expect(page(.queue, isFull: false).showsQueue)
+        #expect(page(.lyrics, isFull: false).size == .half)
+        #expect(page(.lyrics, isFull: true).size == .full)
+        #expect(!page(.lyrics, isFull: true).showsQueue)
+        // A song without lyrics keeps the big cover if that is what shows, and has Up next where lyrics had the page.
+        #expect(!page(.lyrics, isFull: false, hasLyrics: false).showsQueue)
+        #expect(page(.lyrics, isFull: true, hasLyrics: false).showsQueue)
+        #expect(page(.cover, isFull: true, hasLyrics: false).size == .half)
+    }
+
+    @Test func sidewaysUpNextStandsBesideTheCover() {
+        for isFull in [false, true] {
+            let size: Size = isFull ? .full : .half
+            let queue = NowPlayingStagePage(.queue, isSideways: true, isFull: isFull, hasLyrics: true)
+            #expect(queue.showsQueue && queue.size == size)
+            let lyrics = NowPlayingStagePage(.lyrics, isSideways: true, isFull: isFull, hasLyrics: true)
+            #expect(!lyrics.showsQueue && lyrics.size == size)
+            #expect(NowPlayingStagePage(.lyrics, isSideways: true, isFull: isFull, hasLyrics: false).showsQueue)
+            #expect(NowPlayingStagePage(.cover, isSideways: true, isFull: isFull, hasLyrics: false).showsQueue)
+        }
+    }
+
     /// A second and third quick tap has to find the same button, whatever the first one started.
     @Test(arguments: upright)
     func uprightTheButtonsStayPutWhenTheLyricsGrow(stage: NowPlayingStageGeometry) {

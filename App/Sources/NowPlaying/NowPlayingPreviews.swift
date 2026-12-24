@@ -1179,6 +1179,8 @@ private struct DebugStageScreen: View {
 
     private func stage(_ geometry: NowPlayingStageGeometry) -> some View {
         let placement = geometry.placement(size)
+        let page = NowPlayingStagePage(
+            showsQueue ? .queue : .lyrics, isSideways: geometry.isSideways, isFull: size == .full, hasLyrics: true)
         let words = NowPlayingLyricsContent(
             lyrics: lyrics, position: 96, isLoading: false, color: palette.primaryText,
             onSeek: { _ in }, onEmptySpaceTap: {}, controlsOverlayHeight: geometry.hiddenLyricsHeight(size))
@@ -1188,20 +1190,17 @@ private struct DebugStageScreen: View {
             centerShift: geometry.lyricsCenterShift(size), mayBeSmall: geometry.isSideways)
         return NowPlayingStageHost(
             state: NowPlayingStageState(
-                geometry: geometry, size: size, showsQueue: showsQueue, isTurned: showsNotes,
+                geometry: geometry, size: page.size, showsQueue: showsQueue, isTurned: showsNotes,
                 reduceMotion: reduceMotion, isArranging: isArranging, frameColor: palette.primaryText),
             look: look,
             actions: NowPlayingStageActions(
-                onSize: {
-                    size = $0
-                    if geometry.isSideways { sideways.hidesCover = $0 == .full }
-                }, onTurn: { showsNotes = $0 }, onCoverShare: { sideways.layout.coverShare = $0 },
+                onSize: resize, onTurn: { showsNotes = $0 }, onCoverShare: { sideways.layout.coverShare = $0 },
                 onLyricsSize: { sideways.layout.lyricsSize = $0 },
                 onHold: { withAnimation(.smooth(duration: 0.4)) { isArranging = true } }),
             cover: NowPlayingStageCover(
                 track: song.track, detail: NowPlayingPreviewData.detail, lyrics: NowPlayingPreviewData.lyrics,
-                isLoading: false, palette: palette, showsNotes: showsNotes, isSmall: size == .full, look: look,
-                onTap: { if size == .full { size = .half } else if showsNotes { showsNotes = false } },
+                isLoading: false, palette: palette, showsNotes: showsNotes, isSmall: page.size == .full, look: look,
+                onTap: { if page.size == .full { resize(.half) } else if showsNotes { showsNotes = false } },
                 onTurn: { showsNotes.toggle() }
             ),
             name: NowPlayingStageName(
@@ -1253,7 +1252,18 @@ private struct DebugStageScreen: View {
     }
 
     private func select(queue: Bool) {
-        if showsQueue == queue { size = size == .full ? .half : .full } else { showsQueue = queue }
+        if showsQueue != queue {
+            showsQueue = queue
+        } else if queue, !isSideways {
+            showsQueue = false
+        } else {
+            resize(size == .full ? .half : .full)
+        }
+    }
+
+    private func resize(_ new: NowPlayingStageSize) {
+        size = new
+        if isSideways { sideways.hidesCover = new == .full } else if new == .half { showsQueue = false }
     }
 }
 

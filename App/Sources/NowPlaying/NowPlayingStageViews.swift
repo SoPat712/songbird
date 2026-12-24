@@ -24,6 +24,8 @@ struct NowPlayingStageControls: View, Equatable {
     let look: NowPlayingStageLook
     var showsTimes = true
     var showsQuality = true
+    /// Whether the lit Up next button changes its size, rather than putting it away.
+    var queueHasSizes = true
     let onSeek: @MainActor (TimeInterval) -> Void
     let onPrevious: @MainActor () -> Void
     let onTogglePlayPause: @MainActor () -> Void
@@ -42,6 +44,7 @@ struct NowPlayingStageControls: View, Equatable {
             && lhs.showsLyrics == rhs.showsLyrics && lhs.showsQueue == rhs.showsQueue
             && lhs.supportsLyrics == rhs.supportsLyrics && lhs.hasLyrics == rhs.hasLyrics && lhs.track == rhs.track
             && lhs.showsTimes == rhs.showsTimes && lhs.showsQuality == rhs.showsQuality
+            && lhs.queueHasSizes == rhs.queueHasSizes
             && lhs.color == rhs.color && (lhs.onWrongLyrics == nil) == (rhs.onWrongLyrics == nil)
             && (lhs.onAdjustTiming == nil) == (rhs.onAdjustTiming == nil)
     }
@@ -153,8 +156,10 @@ struct NowPlayingStageControls: View, Equatable {
     private var queueButton: some View {
         modeButton(
             systemImage: "text.line.last.and.arrowtriangle.forward", size: 19, selected: showsQueue,
-            label: showsQueue
-                ? String(localized: "Up Next, showing. Change its size") : String(localized: "Show Up Next"),
+            label: !showsQueue
+                ? String(localized: "Show Up Next")
+                : queueHasSizes
+                    ? String(localized: "Up Next, showing. Change its size") : String(localized: "Hide Up Next"),
             action: onQueue)
     }
 
