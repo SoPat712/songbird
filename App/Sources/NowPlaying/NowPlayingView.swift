@@ -3024,9 +3024,10 @@ struct NowPlayingLyricsContent: View, Equatable {
                         .onTapGesture { onEmptySpaceTap() }
                 }
             }
-            .overlayPreferenceValue(LyricsFirstRowPreference.self) { anchor in
-                loadingOverlay(anchor)
-            }
+            .overlayPreferenceValue(LyricsFirstRowPreference.self) { firstRowMeasure($0) }
+            // Drawn with the page itself. Inside the measuring layer the dots could miss the end of the swap while the
+            // page was being arranged, and stayed over the lyrics until something else on the page changed.
+            .overlay { loadingCue }
             .modifier(KaraokeLyricsControls())
             .task(id: LoadingRequest(resolution: resolution, reduceMotion: reduceMotion)) {
                 do { try await updateLoadingPresentation() } catch { return }
@@ -3076,28 +3077,32 @@ struct NowPlayingLyricsContent: View, Equatable {
         }
     }
 
-    private func loadingOverlay(_ anchor: LyricsFirstRowAnchor?) -> some View {
+    @ViewBuilder
+    private var loadingCue: some View {
+        if let loadingStartedAt {
+            LyricsLoadingIndicator(
+                startedAt: loadingStartedAt, position: position ?? 0, motion: loadingDotMotion,
+                firstRow: firstRow, frozenAt: frozenAt, handoff: loadingReveal?.handoff,
+                merge: merge, stretch: stretch, dissolve: dissolve,
+                cueScale: cueScale, isLoading: usableLyrics == nil && isLoading,
+                stageIsVisible: reveal.isShown && cueOpacity > 0.001
+            )
+            .opacity(cueOpacity)
+            .opacity(reveal.isShown ? 1 : 0)
+            .animation(placeholderAnimation, value: reveal)
+        }
+    }
+
+    private func firstRowMeasure(_ anchor: LyricsFirstRowAnchor?) -> some View {
         GeometryReader { geometry in
             let frame = anchor.map { LyricsFirstRowFrame(bounds: geometry[$0.bounds], interlude: $0.interlude) }
-            Group {
-                if let loadingStartedAt {
-                    LyricsLoadingIndicator(
-                        startedAt: loadingStartedAt, position: position ?? 0, motion: loadingDotMotion,
-                        firstRow: firstRow, frozenAt: frozenAt, handoff: loadingReveal?.handoff,
-                        merge: merge, stretch: stretch, dissolve: dissolve,
-                        cueScale: cueScale, isLoading: usableLyrics == nil && isLoading,
-                        stageIsVisible: reveal.isShown && cueOpacity > 0.001
-                    )
-                    .opacity(cueOpacity)
-                    .opacity(reveal.isShown ? 1 : 0)
-                    .animation(placeholderAnimation, value: reveal)
+            Color.clear
+                // Only the loading cue uses the first row; following it otherwise wrote state on every scroll frame.
+                .onChange(of: frame, initial: true) { _, frame in
+                    if loadingStartedAt != nil { firstRow = frame }
                 }
-            }
-            // Only the loading cue uses the first row; following it otherwise wrote state on every scroll frame.
-            .onChange(of: frame, initial: true) { _, frame in
-                if loadingStartedAt != nil { firstRow = frame }
-            }
         }
+        .allowsHitTesting(false)
     }
 
     private var usableLyrics: Lyrics? {
