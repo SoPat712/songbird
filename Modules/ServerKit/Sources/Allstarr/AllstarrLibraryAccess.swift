@@ -7,6 +7,7 @@ protocol AllstarrLibraryAccess: Sendable {
     func homeJumpBackIn(history: [AllstarrPlay]?, mixes: [AllstarrMix]) async throws -> [JumpBackInItem]
     func homeRecentPlays(history: [AllstarrPlay]?) async throws -> [RecentPlay]
     func homeListeningHistory(_ history: AllstarrHistory, service: AllstarrService?) async -> HomeSectionResults
+    func recentPlaysPage(history: AllstarrHistory?, after cursor: RecentPlaysCursor?) async throws -> RecentPlaysPage
 }
 
 extension JellyfinLibrary: AllstarrLibraryAccess {}
@@ -35,6 +36,16 @@ extension MusicLibraryHome {
     public func homeRecentPlays(history: [AllstarrPlay]?) async throws -> [RecentPlay] {
         guard let library = self as? any AllstarrLibraryAccess else { return try await homeRecentPlays() }
         return try await library.homeRecentPlays(history: history)
+    }
+
+    /// Everything the listener has played, a page at a time, newest first.
+    public func recentPlaysPage(
+        history: AllstarrHistory?, after cursor: RecentPlaysCursor? = nil
+    ) async throws -> RecentPlaysPage {
+        if let library = self as? any AllstarrLibraryAccess {
+            return try await library.recentPlaysPage(history: history, after: cursor)
+        }
+        return RecentPlaysPage(plays: cursor == nil ? try await homeRecentPlays() : [], next: nil)
     }
 
     /// Uses the existing Allstarr history adapter, falling back to native shelves for other backends.

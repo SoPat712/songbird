@@ -21,6 +21,8 @@ struct SongRowLabel: View {
     let subtitle: String
     /// The song is the one playing, in a list that says so.
     var isCurrent = false
+    /// Off where the second line says something else in the length's place, such as when the song was played.
+    var showsLength = true
     /// One line each for the title and the second line at ordinary text sizes (playlists, which are long).
     var keepsToOneLine = false
     /// Greys the cover of a song that can't be played with no server.
@@ -48,7 +50,7 @@ struct SongRowLabel: View {
                         .lineLimit(oneLine ? 1 : nil)
                     SongTitleExplicitMark(itemId: song.id, isExplicit: song.isExplicit)
                 }
-                Text(SongRowFormatting.subtitle(subtitle, duration: song.track.duration))
+                Text(SongRowFormatting.subtitle(subtitle, duration: showsLength ? song.track.duration : nil))
                     .font(.footnote)
                     .foregroundStyle(.secondary)
                     .lineLimit(oneLine ? 1 : nil)

@@ -1325,6 +1325,7 @@ struct DebugFixtureScreen: View {
             case "fixture-open": DebugOpeningNowPlayingScreen(position: position)
             case "fixture-loading": DebugDrivingLoadingScreen()
             case "fixture-driving": DebugDrivingScreen(query: route.query)
+            case "fixture-recently-played": NavigationStack { DebugRecentPlaysScreen() }
             case "fixture-lyrics-loading": NowPlayingPreview(mode: .lyrics, position: position, loadsLyricsFor: 2.5)
             case "fixture-held": NowPlayingPreview(mode: .lyrics, position: position)
             case "fixture-translate": NowPlayingPreview(mode: .lyrics, position: position)

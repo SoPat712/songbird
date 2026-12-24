@@ -181,6 +181,14 @@ private struct BrowseDestination: View {
                     "Account changed", systemImage: "person.crop.circle",
                     description: Text("Return to Home to see this account's recent listening."))
             }
+        case let destination as RecentPlaysDestination:
+            if isCurrent(destination.source.accountID) {
+                RecentPlaysView(destination: destination)
+            } else {
+                ContentUnavailableView(
+                    "Account changed", systemImage: "person.crop.circle",
+                    description: Text("Return to Home to see this account's recent listening."))
+            }
         case let destination as AllstarrReleasesDestination:
             if isCurrent(destination.source.accountID),
                 AllstarrPresentation.supports(

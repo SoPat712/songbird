@@ -188,6 +188,8 @@ struct HomeRecentSongRow: View {
     let now: Date
     let play: @MainActor () -> Void
     var showsSongContextMenus = true
+    /// The time of day, under a heading that says the day; nil says how long ago it was.
+    var timeOfDay: String?
     @Environment(\.usesTabletLayout) private var usesTabletLayout
     @Environment(\.locale) private var locale
     @Environment(\.calendar) private var calendar
@@ -222,15 +224,17 @@ struct HomeRecentSongRow: View {
     private var playButton: some View {
         Button(action: play) {
             SongRowLabel(
-                song: recent.song, subtitle: MediaTitleFormatting.artist(recent.song.track.artist),
-                dimsWhenUnavailable: true
+                song: recent.song,
+                subtitle:
+                    "\(MediaTitleFormatting.artist(recent.song.track.artist)) · \(timeOfDay ?? relativeTime(compact: true))",
+                showsLength: false, dimsWhenUnavailable: true
             )
         }
         .buttonStyle(.plain)
         .hoverEffect(.highlight, isEnabled: usesTabletLayout)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(
-            "\(MediaTitleFormatting.song(recent.song.track.title)), \(recent.song.isExplicit == true ? String(localized: "Explicit, ", comment: "Explicit-content prefix before the artist in an accessibility description.") : "")\(SongRowFormatting.subtitle(MediaTitleFormatting.artist(recent.song.track.artist), duration: recent.song.track.duration)), \(relativeTime)"
+            "\(MediaTitleFormatting.song(recent.song.track.title)), \(recent.song.isExplicit == true ? String(localized: "Explicit, ", comment: "Explicit-content prefix before the artist in an accessibility description.") : "")\(SongRowFormatting.subtitle(MediaTitleFormatting.artist(recent.song.track.artist), duration: recent.song.track.duration)), \(timeOfDay ?? relativeTime(compact: false))"
         )
         .accessibilityHint("Play song. Touch and hold for song actions.")
     }
@@ -245,7 +249,8 @@ struct HomeRecentSongRow: View {
             .accessibilityHidden(true)
     }
 
-    private var relativeTime: String {
-        HomeFormatting.relativeTime(recent.playedAt, now: now, locale: locale, calendar: calendar, timeZone: timeZone)
+    private func relativeTime(compact: Bool) -> String {
+        HomeFormatting.relativeTime(
+            recent.playedAt, now: now, compact: compact, locale: locale, calendar: calendar, timeZone: timeZone)
     }
 }
