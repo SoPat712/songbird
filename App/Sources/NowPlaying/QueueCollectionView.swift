@@ -170,6 +170,10 @@ struct QueueCollectionView: UIViewRepresentable {
         /// The list has been put at its start once.
         private var hasAnchored = false
         private var isApplying = false
+        /// Until the list is first shown its rows are made one at a time, out of sight. All at once they held the
+        /// player still for a tenth of a second, just after it had opened.
+        private var buildsAhead = false
+        private var filling: Task<Void, Never>?
         /// When the listener last picked a song here: the change that follows shows what comes after it.
         private var pickedAt: Date?
         /// Every row the queue shows once History has caught up.
@@ -227,7 +231,7 @@ struct QueueCollectionView: UIViewRepresentable {
                         withReuseIdentifier: QueueFixedHeightCell.reuseID, for: indexPath
                     ) as? QueueFixedHeightCell
                 else { return nil }
-                self.configure(cell, row: row)
+                if self.buildsAhead { self.leaveEmpty(cell, row: row) } else { self.configure(cell, row: row) }
                 return cell
             }
             dataSource.reorderingHandlers.canReorderItem = { [weak self] id in
@@ -241,7 +245,52 @@ struct QueueCollectionView: UIViewRepresentable {
                 Task { @MainActor [weak self] in self?.didReorder(ids) }
             }
             self.dataSource = dataSource
+            buildsAhead = !parent.isPresented
             return collectionView
+        }
+
+        private func leaveEmpty(_ cell: QueueFixedHeightCell, row: Row) {
+            cell.awaitedRow = row.id
+            cell.fixedHeight = height(of: row)
+            cell.backgroundConfiguration = .clear()
+            cell.accessories = []
+            cell.contentConfiguration = nil
+            guard filling == nil else { return }
+            filling = Task { @MainActor [weak self] in
+                while (try? await Task.sleep(for: .milliseconds(24))) != nil, let self, self.fillNextRow() {}
+            }
+        }
+
+        /// Makes one of the rows left empty, unless the page is being used. Returns whether there may be more.
+        private func fillNextRow() -> Bool {
+            if parent.stillness?.isStill() == false { return true }
+            for case let cell as QueueFixedHeightCell in collectionView?.visibleCells ?? [] where fill(cell) {
+                return true
+            }
+            filling = nil
+            return false
+        }
+
+        @discardableResult
+        private func fill(_ cell: QueueFixedHeightCell) -> Bool {
+            guard let id = cell.awaitedRow, let row = rowsByID[id] else { return false }
+            configure(cell, row: row)
+            return true
+        }
+
+        private func finishBuilding() {
+            guard buildsAhead else { return }
+            buildsAhead = false
+            filling?.cancel()
+            filling = nil
+            for case let cell as QueueFixedHeightCell in collectionView?.visibleCells ?? [] { fill(cell) }
+        }
+
+        func collectionView(
+            _ collectionView: UICollectionView, willDisplay cell: UICollectionViewCell, forItemAt indexPath: IndexPath
+        ) {
+            // One made ahead, below the edge, and never filled.
+            if !buildsAhead, let cell = cell as? QueueFixedHeightCell { fill(cell) }
         }
 
         /// A list nobody can see (its pane isn't the one showing; the cover's page and the lyrics show none of it)
@@ -284,6 +333,7 @@ struct QueueCollectionView: UIViewRepresentable {
         private func take(_ next: QueueCollectionView) {
             let previous = parent
             parent = next
+            if next.isPresented { finishBuilding() }
             let nextContent = Content(next)
             let contentChanged = content != nextContent
             let appeared = !previous.isPresented && next.isPresented
@@ -341,6 +391,7 @@ struct QueueCollectionView: UIViewRepresentable {
         }
 
         private func configure(_ cell: QueueFixedHeightCell, row: Row) {
+            cell.awaitedRow = nil
             cell.fixedHeight = height(of: row)
             cell.backgroundConfiguration = .clear()
             cell.backgroundColor = .clear
@@ -1190,6 +1241,8 @@ final class QueueNativeCollectionView: UICollectionView {
 private final class QueueFixedHeightCell: UICollectionViewListCell {
     static let reuseID = "QueueSong"
     var fixedHeight: CGFloat = 54
+    /// The row this cell stands for while it is still empty.
+    var awaitedRow: QueueListOrder.ID?
 
     override func preferredLayoutAttributesFitting(
         _ layoutAttributes: UICollectionViewLayoutAttributes
