@@ -34,10 +34,13 @@ extension AppDatabase {
     public func setSetting<T: Encodable>(_ value: T?, forKey key: String) throws {
         let json = try value.map { String(decoding: try JSONEncoder().encode($0), as: UTF8.self) }
         try writer.write { db in
+            // The same text again changes nothing, so it costs the disk nothing.
             if let json {
                 try db.execute(
-                    sql:
-                        "INSERT INTO setting (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                    sql: """
+                        INSERT INTO setting (key, value) VALUES (?, ?)
+                        ON CONFLICT(key) DO UPDATE SET value = excluded.value WHERE value IS NOT excluded.value
+                        """,
                     arguments: [key, json]
                 )
             } else {

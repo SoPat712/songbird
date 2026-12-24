@@ -1,4 +1,5 @@
 import Foundation
+import GRDB
 import Persistence
 import SongbirdModels
 import Testing
@@ -48,6 +49,21 @@ struct AppDatabaseTests {
         #expect(try database.currentAccountId == saved.id)
         try database.setCurrentAccountId(nil)
         #expect(try database.currentAccountId == nil)
+    }
+
+    @Test func savingASettingAgainWritesOnlyWhatChanged() throws {
+        let queue = try DatabaseQueue()
+        let database = try AppDatabase(queue)
+        func rowsWritten() throws -> Int {
+            try queue.read { try Int.fetchOne($0, sql: "SELECT total_changes()") ?? 0 }
+        }
+        try database.setSetting("first", forKey: "example")
+        let written = try rowsWritten()
+        try database.setSetting("first", forKey: "example")
+        #expect(try rowsWritten() == written)
+        try database.setSetting("second", forKey: "example")
+        #expect(try rowsWritten() == written + 1)
+        #expect(try database.setting(String.self, forKey: "example") == "second")
     }
 
     @Test func deleteRemovesAccount() throws {
