@@ -582,11 +582,9 @@ enum UITestSupport {
                 } else if route.name == "wrong-song", !query.isEmpty {
                     // `wrong-song:<words>` plays the first streamed song that search finds: a song of the library has
                     // no match to correct, so the sheet never opens for it.
-                    let streamed = try await library.search(query).merged.lazy.compactMap { hit -> LibraryTrack? in
-                        guard case .song(let song) = hit, !hit.searchIsLibrary else { return nil }
-                        return song
-                    }.first
-                    guard let streamed else { throw RouteError.empty }
+                    guard let streamed = await streamedSong(for: query, accounts: accounts) else {
+                        throw RouteError.empty
+                    }
                     guard !session.isFinished else { return }
                     player.play([streamed.track], startingAt: 0, context: nil)
                 } else {
@@ -667,6 +665,23 @@ enum UITestSupport {
         } catch {
             session.finish(status: "failed \(error)")
         }
+    }
+
+    /// The first streamed song that the services' search finds.
+    @MainActor
+    private static func streamedSong(for words: String, accounts: AccountManager) async -> LibraryTrack? {
+        guard let connection = accounts.currentConnection else { return nil }
+        let capabilities = accounts.currentCapabilities
+        let (songs, found) = AsyncStream<LibraryTrack>.makeStream()
+        let search = Task {
+            await AllstarrSearchStream(connection: connection).search(words, capabilities: capabilities) { update in
+                guard case .snapshot(let snapshot) = update else { return }
+                for case .song(let song) in snapshot.items where song.id.hasPrefix("ext-") { found.yield(song) }
+            }
+            found.finish()
+        }
+        defer { search.cancel() }
+        return await songs.first { _ in true }
     }
 
     @MainActor
