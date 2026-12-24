@@ -579,6 +579,16 @@ enum UITestSupport {
                     guard !session.isFinished else { return }
                     DebugHitchProbe.startIfRequested()
                     player.play([track], startingAt: 0, context: nil)
+                } else if route.name == "wrong-song", !query.isEmpty {
+                    // `wrong-song:<words>` plays the first streamed song that search finds: a song of the library has
+                    // no match to correct, so the sheet never opens for it.
+                    let streamed = try await library.search(query).merged.lazy.compactMap { hit -> LibraryTrack? in
+                        guard case .song(let song) = hit, !hit.searchIsLibrary else { return nil }
+                        return song
+                    }.first
+                    guard let streamed else { throw RouteError.empty }
+                    guard !session.isFinished else { return }
+                    player.play([streamed.track], startingAt: 0, context: nil)
                 } else {
                     guard let first = try await library.albums(startIndex: 0, limit: 1).albums.first else {
                         throw RouteError.empty
@@ -739,7 +749,7 @@ final class UITestRouteSession {
         deadlineTask = Task {
             // A song by id may be a streaming one, which allstarr fetches before the first byte (about 7 s).
             let searchesSong =
-                ["now-playing-lyrics", "now-playing-artwork", "play-first-album"].contains(requested.name)
+                ["now-playing-lyrics", "now-playing-artwork", "play-first-album", "wrong-song"].contains(requested.name)
                 && !requested.query.isEmpty
             // Lyric search also waits for the lyrics services, which take one to three seconds after a pause.
             let asksServices = requested.name == "search-lyrics"

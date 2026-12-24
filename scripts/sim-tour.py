@@ -501,12 +501,13 @@ def parse_arguments():
         routes = set(arguments.routes.split(","))
         # `now-playing-lyrics:<song id>` and `play-first-album:<song id>` play one song by its id, to look at real
         # lyrics in Now Playing or in the mini player; any id is accepted. `search-lyrics:<line>` and
-        # `search-results:<text>` search anything. `artist-first:<artist id>` opens that artist's page.
+        # `search-results:<text>` search anything. `artist-first:<artist id>` opens that artist's page, and
+        # `wrong-song:<text>` the correction sheet for the first streamed song that search finds.
         unknown = {
             route for route in routes - set(ROUTES) - set(PROBE_ROUTES)
             if not route.startswith((
                 "now-playing-lyrics:", "now-playing-artwork:", "play-first-album:", "search-lyrics:", "search-results:",
-                "artist-first:", "album-first:", "download-album:", "download-playlist:",
+                "artist-first:", "album-first:", "download-album:", "download-playlist:", "wrong-song:",
             ))
         }
         if unknown:
