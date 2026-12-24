@@ -78,6 +78,11 @@ public final class ScrobblingManager {
         refusedSignIns[accountID]?.remove(service)
     }
 
+    /// Takes every service's sign-in, and the listens not sent yet, with an account that signs out.
+    public func signOut(accountID: UUID) async throws {
+        for service in ScrobblingService.allCases { try await disconnect(service, accountID: accountID) }
+    }
+
     private func begin(_ service: ScrobblingService, accountID: UUID) -> UUID {
         let operation = UUID()
         revisions[accountID] = operation
@@ -121,6 +126,7 @@ private enum ScrobblingError: LocalizedError {
 actor ScrobblingDelivery {
     private let http = ScrobblingHTTP()
     private let queueURL: URL
+    private let store: @Sendable (ScrobblingService) -> any TokenStore
     private var pending: [PendingScrobble] = []
     private var queueIsLoaded = false
     private var activeAccountID: UUID?
@@ -132,10 +138,16 @@ actor ScrobblingDelivery {
     private var operations: [UUID: [ScrobblingService: UUID]] = [:]
     private var signInAnswered: (@Sendable (ScrobblingService, UUID, Bool) async -> Void)?
 
-    init() {
-        queueURL = URL.applicationSupportDirectory
+    init(
+        queueURL: URL = URL.applicationSupportDirectory
             .appending(path: "Songbird/Scrobbling", directoryHint: .isDirectory)
-            .appending(path: "pending.json")
+            .appending(path: "pending.json"),
+        store: @escaping @Sendable (ScrobblingService) -> any TokenStore = {
+            KeychainTokenStore(service: "me.joshpatra.songbird.scrobbling.\($0.rawValue)")
+        }
+    ) {
+        self.queueURL = queueURL
+        self.store = store
     }
 
     deinit {
@@ -342,14 +354,13 @@ actor ScrobblingDelivery {
         try store(service).setToken(String(decoding: data, as: UTF8.self), for: accountID)
     }
 
-    private func store(_ service: ScrobblingService) -> KeychainTokenStore {
-        KeychainTokenStore(service: "me.joshpatra.songbird.scrobbling.\(service.rawValue)")
-    }
-
     private func loadQueue() throws {
         guard !queueIsLoaded else { return }
         if FileManager.default.fileExists(atPath: queueURL.path) {
-            pending = try JSONDecoder().decode([PendingScrobble].self, from: Data(contentsOf: queueURL))
+            let saved = try Data(contentsOf: queueURL)
+            // Nothing can be sent from a file that doesn't read, such as one with a service the app no longer has. Kept,
+            // it would hold up every later listen, and signing out.
+            pending = (try? JSONDecoder().decode([PendingScrobble].self, from: saved)) ?? []
         }
         queueIsLoaded = true
     }
