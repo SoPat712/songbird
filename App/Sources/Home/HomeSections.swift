@@ -212,7 +212,7 @@ struct HomeSections: View {
                 .padding(.horizontal, SongbirdSpacing.page)
             } else {
                 ScrollView(.horizontal) {
-                    LazyHStack(alignment: .top, spacing: 14) {
+                    ShelfStack(spacing: 14) {
                         ForEach(Array(mixes.enumerated()), id: \.element.id) { index, mix in
                             HomeStoredMixCard(
                                 mix: mix,
@@ -369,7 +369,7 @@ struct HomeSections: View {
                     .padding(.horizontal, SongbirdSpacing.page)
                     .revealSlot(Self.firstSlot(.albums) + slot)
                 ScrollView(.horizontal) {
-                    LazyHStack(alignment: .top, spacing: 12) {
+                    ShelfStack(spacing: 12) {
                         ForEach(Array(albums.enumerated()), id: \.element.id) { index, album in
                             HomeAlbumTile(album: album)
                                 .offlineDimmed(

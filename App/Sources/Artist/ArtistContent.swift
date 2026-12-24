@@ -489,7 +489,7 @@ struct ArtistContent: View {
                 .padding(.horizontal, SongbirdSpacing.page)
             } else {
                 ScrollView(.horizontal) {
-                    LazyHStack(alignment: .top, spacing: 12) {
+                    ShelfStack(spacing: 12) {
                         ForEach(Self.shownAlbums(detail, page: page)) { album in
                             NavigationLink(value: AnyHashable(album)) {
                                 // Title and year under the cover, as on a tablet and on every other shelf.

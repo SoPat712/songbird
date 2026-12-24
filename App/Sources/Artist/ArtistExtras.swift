@@ -78,7 +78,7 @@ struct ArtistPageShelves: View {
                     SectionHeading(title: String(localized: "Similar artists"), size: .detail)
                         .padding(.horizontal, SongbirdSpacing.page)
                     ScrollView(.horizontal) {
-                        LazyHStack(alignment: .top, spacing: 14) {
+                        ShelfStack(spacing: 14) {
                             ForEach(page.similar) { artist in
                                 NavigationLink(value: AnyHashable(artist)) {
                                     VStack(spacing: 6) {
@@ -155,7 +155,7 @@ struct ArtistPageShelves: View {
             SectionHeading(title: title, size: .detail)
                 .padding(.horizontal, SongbirdSpacing.page)
             ScrollView(.horizontal) {
-                LazyHStack(alignment: .top, spacing: 12) {
+                ShelfStack(spacing: 12) {
                     ForEach(albums) { album in
                         NavigationLink(value: AnyHashable(album)) {
                             AlbumShelfTile(title: MediaTitleFormatting.album(album.title), caption: caption(album)) {

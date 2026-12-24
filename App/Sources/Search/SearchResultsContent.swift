@@ -364,7 +364,7 @@ private struct RankedSearchRows: View {
                         songRows(section.hits, firstSlot: slot + 1)
                     } else {
                         ScrollView(.horizontal) {
-                            LazyHStack(alignment: .top, spacing: 12) {
+                            ShelfStack(spacing: 12) {
                                 ForEach(section.hits) { hit in
                                     SearchCoverTile(hit: hit, origin: provider(hit)) { open(hit) }
                                         .frame(width: 120)

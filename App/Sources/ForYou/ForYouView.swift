@@ -357,7 +357,7 @@ struct ForYouContent: View {
                 PlaceholderReveal(isPlaceholder: daily.isEmpty && (isLoadingMixes ?? isLoading), alignment: .leading) {
                     if !daily.isEmpty {
                         ScrollView(.horizontal) {
-                            LazyHStack(alignment: .top, spacing: 12) {
+                            ShelfStack(spacing: 12) {
                                 ForEach(Array(daily.enumerated()), id: \.element.id) { index, mix in
                                     ForYouDailyMixCard(mix: mix, isLoading: openingMixID == mix.id) { openMix(mix) }
                                         .offlineDimmed(isUnavailable(mix)) { openMix(mix) }
@@ -443,7 +443,7 @@ struct ForYouContent: View {
                 PlaceholderReveal(isPlaceholder: feeds.isEmpty && (isLoadingMixes ?? isLoading), alignment: .leading) {
                     if !feeds.isEmpty {
                         ScrollView(.horizontal) {
-                            LazyHStack(alignment: .top, spacing: 12) {
+                            ShelfStack(spacing: 12) {
                                 ForEach(Array(feeds.enumerated()), id: \.element.id) { index, mix in
                                     ForYouMixTile(mix: mix, isLoading: openingMixID == mix.id) { openMix(mix) }
                                         .offlineDimmed(isUnavailable(mix)) { openMix(mix) }

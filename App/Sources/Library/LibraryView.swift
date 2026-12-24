@@ -280,7 +280,7 @@ struct LibraryLandingContent: View {
     /// Recently added scrolls sideways, edge to edge, with the page's 16 pt inset at either end.
     private func albumRow<Content: View>(@ViewBuilder content: () -> Content) -> some View {
         ScrollView(.horizontal) {
-            LazyHStack(alignment: .top, spacing: AlbumGrid.columnSpacing) {
+            ShelfStack(spacing: AlbumGrid.columnSpacing) {
                 content()
             }
             .padding(.horizontal, 16)

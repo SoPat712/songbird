@@ -31,6 +31,23 @@ enum ShelfCover {
     }
 }
 
+/// The tiles of a shelf that scrolls sideways. A lazy row is as tall as the tiles it has built, and at accessibility
+/// sizes names take as many lines as they need: a longer one further along ran into the heading below. There every
+/// tile is laid out at once.
+struct ShelfStack<Content: View>: View {
+    let spacing: CGFloat
+    @ViewBuilder let content: Content
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    var body: some View {
+        if dynamicTypeSize.isAccessibilitySize {
+            HStack(alignment: .top, spacing: spacing) { content }
+        } else {
+            LazyHStack(alignment: .top, spacing: spacing) { content }
+        }
+    }
+}
+
 extension View {
     /// Keeps a shelf as tall as its tiles. A view that scrolls sideways takes any height it is offered, so two of
     /// them on a page could share its height evenly: one got a gap under it and the other cut its covers off.
