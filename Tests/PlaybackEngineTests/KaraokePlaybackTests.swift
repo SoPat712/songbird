@@ -1013,6 +1013,9 @@ struct KaraokePlaybackTests {
     }
 
     private func samples(_ graph: AudioGraph, frames: Int) throws -> [[Float]] {
+        // The player nodes take in what was scheduled a moment later, on a thread of their own. Playback schedules well
+        // ahead of the sound; rendered at once and faster than real time, a node's pieces can be missed for good.
+        Thread.sleep(forTimeInterval: 0.05)
         var result: [[Float]] = [[], []]
         while result[0].count < frames {
             let buffer = try graph.render(frames: AVAudioFrameCount(min(4_096, frames - result[0].count)))
