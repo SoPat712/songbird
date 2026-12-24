@@ -61,6 +61,7 @@ struct MainView: View {
         let _ = NowPlayingDebugChanges.isOn ? Self._printChanges() : ()
         #endif
         tabsWithPlayer
+            .modifier(KeptTabsUnderPlayer(pages: pagesUnderPlayer))
             .widgetDeepLinks(
                 home: homeRouter, library: libraryRouter, search: searchRouter,
                 selectedTab: selectedTab, showsNowPlaying: $showsNowPlaying, showsYou: $showsYou

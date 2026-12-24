@@ -89,6 +89,51 @@ extension View {
     }
 }
 
+/// Keeps the tab view's own size as well while the player hides it: its tab bar, the navigation bars of its pages and
+/// the mini player were laid out for every turn too. Beyond the safe area, since the tab view fills the window and
+/// what the safe area leaves of it changes with each turn.
+struct KeptTabsUnderPlayer: ViewModifier {
+    @MainActor
+    private final class Room {
+        var size = CGSize.zero
+    }
+
+    let pages: PagesUnderPlayer
+    @Environment(\.isPadDevice) private var isPadDevice
+    @State private var room = Room()
+    @State private var kept: CGSize?
+
+    func body(content: Content) -> some View {
+        // An iPad's player never hides its pages (`MainView.nowPlayingCover`), so there is nothing to keep.
+        if isPadDevice {
+            content
+        } else {
+            keeping(content)
+        }
+    }
+
+    private func keeping(_ content: Content) -> some View {
+        let kept = pages.areHidden ? kept : nil
+        return
+            content
+            .frame(width: kept?.width, height: kept?.height)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            .onGeometryChange(for: CGSize.self) {
+                $0.size
+            } action: {
+                room.size = $0
+            }
+            // Not the keyboard's: the pages make room for it as before.
+            .ignoresSafeArea(.container)
+            .onChange(of: pages.areHidden) {
+                // `-SongbirdDebugSkip tabHold` lets the bars follow every turn, for comparing.
+                self.kept =
+                    pages.areHidden && room.size.width > 0 && room.size.height > 0
+                        && !NowPlayingDebugSkip.skips("tabHold") ? room.size : nil
+            }
+    }
+}
+
 private struct KeptLayoutUnderPlayer: ViewModifier {
     private struct PageLayout {
         let size: CGSize
