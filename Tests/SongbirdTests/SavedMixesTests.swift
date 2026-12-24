@@ -34,6 +34,20 @@ struct SavedMixesTests {
         try await ResponseCache.shared.removeSnapshots(accountID: accountID)
     }
 
+    /// Only a mix that is listed without songs may be empty.
+    @Test func aMixListedWithSongsThatComesWithoutAnyDidNotLoad() throws {
+        func summary(songs: Int) -> AllstarrMix {
+            AllstarrMix(
+                id: "daily", kind: "daily", name: "Daily Mix", description: "Made for you", state: .ready,
+                itemCount: songs, duration: 0, updatedAt: nil, coverURL: nil, inApps: true, playlistId: nil
+            )
+        }
+        let song = PlayableTrack(id: "song", title: "Song", artist: "The Tidelines")
+        #expect(throws: SavedMixes.SongsMissing.self) { try SavedMixes.songs([], of: summary(songs: 25)) }
+        #expect(try SavedMixes.songs([], of: summary(songs: 0)).isEmpty)
+        #expect(try SavedMixes.songs([song], of: summary(songs: 25)) == [song])
+    }
+
     @Test func offlineAMixNeverSavedOpensInItsShape() async throws {
         let (store, accountID, forget) = try mixStore()
         defer { forget() }

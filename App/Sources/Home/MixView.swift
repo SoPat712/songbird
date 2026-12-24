@@ -130,7 +130,8 @@ struct MixView: View {
             let answer = try? await service.mixItems(mixId: mix.id)
             guard metadataRequest == request, currentSource == source, !Task.isCancelled else { return }
             songsAnswer = answer == nil ? .failed : .come
-            if let tracks = answer {
+            // An answer without songs doesn't take away the ones on the page.
+            if let tracks = answer, !tracks.isEmpty || displayedMix.tracks.isEmpty {
                 let updated = Mix(
                     id: mix.id, title: mix.title, reason: mix.reason, tracks: tracks,
                     coverURLs: tracks.compactMap(\.artworkURL))

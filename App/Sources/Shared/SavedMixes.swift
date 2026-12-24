@@ -5,7 +5,17 @@ import SongbirdModels
 /// A mix's songs, kept where iOS doesn't purge them, so its page opens when the server can't be asked.
 @MainActor
 enum SavedMixes {
+    /// A mix that is listed with songs came back without any.
+    struct SongsMissing: Error {}
+
     static func key(_ id: String) -> String { "mix:\(id)" }
+
+    /// The songs that came for a mix. None for one that is listed with songs means they didn't load; the page said
+    /// "No songs yet" then, as for a mix that is still waiting for its first plays.
+    static func songs(_ answer: [PlayableTrack], of summary: AllstarrMix) throws -> [PlayableTrack] {
+        guard !answer.isEmpty || summary.itemCount == 0 else { throw SongsMissing() }
+        return answer
+    }
 
     /// A mix's songs as they were last read: the cache's copy, which the mix's own page keeps fresh, or the one
     /// saved for offline.

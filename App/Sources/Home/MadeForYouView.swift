@@ -77,7 +77,7 @@ struct MadeForYouView: View {
                 if result == nil {
                     guard let connection = accounts.currentConnection else { throw URLError(.notConnectedToInternet) }
                     let service = AllstarrService(connection: connection, capabilities: accounts.currentCapabilities)
-                    let tracks = try await service.mixItems(mixId: mix.id)
+                    let tracks = try SavedMixes.songs(await service.mixItems(mixId: mix.id), of: mix.summary)
                     try Task.checkCancellation()
                     let loaded = Mix(
                         id: mix.id, title: mix.summary.name, reason: mix.summary.description,

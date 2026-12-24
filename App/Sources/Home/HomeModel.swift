@@ -818,7 +818,7 @@ final class HomeModel {
         guard let service else { return cached }
         loadingMixID = mix.id
         let task = Task {
-            let tracks = try await service.mixItems(mixId: mix.id)
+            let tracks = try SavedMixes.songs(await service.mixItems(mixId: mix.id), of: mix.summary)
             try Task.checkCancellation()
             return Mix(
                 id: mix.id, title: mix.summary.name, reason: mix.summary.description,
