@@ -765,8 +765,10 @@ final class UITestRouteSession {
         deadlineTask = Task {
             // A song by id may be a streaming one, which allstarr fetches before the first byte (about 7 s).
             let searchesSong =
-                ["now-playing-lyrics", "now-playing-artwork", "play-first-album", "wrong-song"].contains(requested.name)
+                ["now-playing-lyrics", "now-playing-artwork", "play-first-album"].contains(requested.name)
                 && !requested.query.isEmpty
+            // The services are searched, the song found is streamed, and then its matches load.
+            let searchesMatch = requested.name == "wrong-song" && !requested.query.isEmpty
             // Lyric search also waits for the lyrics services, which take one to three seconds after a pause.
             let asksServices = requested.name == "search-lyrics"
             let probes = requested.name == "follow-probe"
@@ -778,7 +780,8 @@ final class UITestRouteSession {
                         downloads
                             ? 400
                             : requested.name == "wrong-lyrics"
-                                ? 15 : searchesSong ? 30 : asksServices || probes ? 20 : 8))
+                                ? 15
+                                : searchesMatch ? 50 : searchesSong ? 30 : asksServices || probes ? 20 : 8))
             } catch { return }
             finish(status: "timeout")
         }
