@@ -93,15 +93,28 @@ public struct PlayPauseGlyph: View {
     private func glyph(progress: CGFloat) -> some View {
         let height = 0.72 * size
         let rounding = 0.10 * height
-        let shape = PlayPauseShape(progress: progress)
-        // A round-joined stroke over the fill softens every corner; the shape is inset by half the
-        // stroke so the rounded glyph keeps the same outer size.
-        return ZStack {
-            shape.fill(.foreground)
-            shape.stroke(.foreground, style: StrokeStyle(lineWidth: rounding, lineJoin: .round))
-        }
-        .padding(rounding / 2)
-        .frame(width: 0.86 * height, height: height)
+        // The shape is inset by half the stroke so the rounded glyph keeps the same outer size.
+        return RoundedPlayPauseShape(progress: progress, rounding: rounding)
+            .fill(.foreground)
+            .padding(rounding / 2)
+            .frame(width: 0.86 * height, height: height)
+    }
+}
+
+/// The shape and a round-joined stroke around it, which softens every corner, as one outline. Drawn one over the
+/// other they showed as an inner frame wherever the glyph was faint.
+private struct RoundedPlayPauseShape: Shape {
+    var progress: CGFloat
+    let rounding: CGFloat
+
+    var animatableData: CGFloat {
+        get { progress }
+        set { progress = newValue }
+    }
+
+    func path(in rect: CGRect) -> Path {
+        let path = PlayPauseShape(progress: progress).path(in: rect)
+        return path.union(path.strokedPath(StrokeStyle(lineWidth: rounding, lineJoin: .round)))
     }
 }
 
