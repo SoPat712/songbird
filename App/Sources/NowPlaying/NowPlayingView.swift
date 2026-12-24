@@ -2566,8 +2566,9 @@ struct NowPlayingQueueHeader<MenuItems: View>: View {
                 Menu {
                     menuItems()
                 } label: {
+                    // The star's size: growing with the text, it was wider than its button and ran over the page's edge.
                     Image(systemName: "ellipsis")
-                        .font(.title2.weight(.semibold))
+                        .font(.system(size: 22, weight: .semibold))
                         .accessibilityHidden(true)
                 }
                 .menuStyle(.button)
