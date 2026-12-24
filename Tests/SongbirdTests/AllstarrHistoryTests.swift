@@ -112,6 +112,45 @@ struct AllstarrHistoryTests {
         #expect(recent.first?.song.track.duration == 180)
     }
 
+    /// Recently played's own page lists every play, where Home lists each song once.
+    @Test func aPageOfPlaysKeepsRepeatsAndSaysWhereTheNextStarts() async throws {
+        let asked = Mutex<[String?]>([])
+        let server = ServerTestSession { request in
+            let url = try #require(request.url)
+            let query = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems
+            asked.withLock { $0.append(query?.first { $0.name == "before" }?.value) }
+            return try historyResponse(request, body: Self.historyJSON)
+        }
+        defer { withExtendedLifetime(server) {} }
+        let connection = historyConnection(baseURL: server.address)
+        let history = try #require(
+            AllstarrHistory(connection: connection, capabilities: historyCapabilities, session: server.session))
+        let library = JellyfinLibrary(connection: connection)
+
+        let page = try await library.recentPlaysPage(history: history, after: nil)
+        // The play whose song can't be found any more has nothing to play.
+        #expect(page.plays.map(\.id) == ["library-song", "ext-deezer-song-2"])
+        #expect(page.next == .history("next cursor") && page.kind == .history)
+        _ = try await library.recentPlaysPage(history: history, after: page.next)
+        // The mark of a list from before the history was known: the history starts at its top.
+        _ = try await library.recentPlaysPage(history: history, after: .songs(100))
+        #expect(asked.withLock { $0 } == [nil, "next cursor", nil])
+    }
+
+    /// A server that keeps no history knows when each song was last played.
+    @Test func withoutAHistoryThePageListsSongsByTheirLastPlay() async throws {
+        let transport = HistoryDiscoverTransport()
+        let library = JellyfinLibrary(connection: historyConnection(isAllstarr: false), transport: transport)
+
+        let page = try await library.recentPlaysPage(history: nil, after: .songs(100))
+        #expect(page.plays.map(\.id) == ["jellyfin-song"] && page.next == nil && page.kind == .songs)
+        let path = try #require(await transport.requests.first?.path)
+        let query = URLComponents(string: "https://music.example" + path)?.queryItems
+        #expect(query?.first { $0.name == "startIndex" }?.value == "100")
+        #expect(query?.first { $0.name == "limit" }?.value == "100")
+        #expect(query?.first { $0.name == "sortBy" }?.value == "DatePlayed")
+    }
+
     /// "The Line" showed the placeholder on Home while its own page had the right cover. A
     /// play's address is found by name, for songs from a service; a library song's cover comes from the library.
     @Test func aLibrarySongsCoverComesFromTheLibraryAndAStreamedSongsFromItsPlay() async throws {

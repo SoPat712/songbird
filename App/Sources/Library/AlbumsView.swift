@@ -65,80 +65,99 @@ struct AlbumsContent: View {
     let refresh: @MainActor @Sendable () async -> Void
     let retry: @MainActor @Sendable () async -> Void
     let loadMore: @MainActor @Sendable (String) async -> Void
+    @AppStorage(CoverLayout.albumsKey) private var chosenLayout = CoverLayout.large
+    @State private var place = CoverPlace()
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-    @Environment(\.usesTabletLayout) private var usesTabletLayout
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.onPhoneIndex) private var onPhone
 
+    private var layout: CoverLayout {
+        chosenLayout.drawn(isAccessibilitySize: dynamicTypeSize.isAccessibilitySize)
+    }
+
     var body: some View {
         GeometryReader { geometry in
-            ScrollView {
-                VStack(spacing: 0) {
-                    LibraryPageHeader(
-                        title: String(localized: "Albums"), count: total,
-                        spokenCount: total.map(AlbumFormatting.albumCount))
-
-                    PlaceholderReveal(isPlaceholder: albums.isEmpty && isLoading, spacing: 8) {
-                        if albums.isEmpty {
-                            firstPageState
-                                .frame(
-                                    maxWidth: .infinity, minHeight: max(0, geometry.size.height - 60), alignment: .top
-                                )
-                                .revealSlot(0)
-                        } else {
-                            let slots = PlaceholderRevealTiming.standard.slots(for: albums.prefix(12).map(\.id))
-                            // The same grid as Library's Recently added: 16 pt apart, 20 pt between rows.
-                            LazyVGrid(
-                                columns: columns(width: geometry.size.width), alignment: .leading,
-                                spacing: AlbumGrid.rowSpacing
-                            ) {
-                                ForEach(albums) { album in
-                                    NavigationLink(value: AnyHashable(album)) {
-                                        AlbumTile(album: album)
-                                    }
-                                    .buttonStyle(.plain)
-                                    .albumContextMenu(album)
-                                    .accessibilityLabel(
-                                        "\(MediaTitleFormatting.album(album.title)), \(AlbumFormatting.artistAndYear(album))"
-                                    )
-                                    .offlineDimmed(
-                                        onPhone.map { !$0.holds(album: album) } ?? false, opening: AnyHashable(album)
-                                    )
-                                    .revealSlot(slots[album.id])
-                                    .onAppear {
-                                        Task { await loadMore(album.id) }
-                                    }
-                                }
-                            }
-                            .padding(.horizontal, 16)
-
-                            if isLoading {
-                                MoreRowsLoading(spokenLabel: String(localized: "Loading more albums"))
-                            } else if hasError {
-                                pageError
-                                    .padding(.vertical, 12)
-                                    .transition(.opacity)
-                            }
-                        }
-                    } placeholder: {
-                        ShimmerSkeleton(layout: .grid, count: 6, showsTitle: false)
-                            .padding(.horizontal, 16)
-                            .accessibilityLabel("Loading albums")
-                    }
-                }
-                .padding(.bottom, 20)
+            ScrollViewReader { scroll in
+                page(size: geometry.size)
+                    .keepsCoverPlace(place, layout: layout, ids: { albums.map(\.id) }, scroll: scroll)
             }
-            .refreshesItself(automatically: albums.count <= QuietRefreshRule.longestListReloaded) { await refresh() }
         }
     }
 
+    private func page(size: CGSize) -> some View {
+        let width = size.width - 2 * SongbirdSpacing.page
+        return ScrollView {
+            VStack(spacing: 0) {
+                LibraryPageHeader(
+                    title: String(localized: "Albums"), count: total,
+                    spokenCount: total.map(AlbumFormatting.albumCount))
+
+                PlaceholderReveal(isPlaceholder: albums.isEmpty && isLoading, spacing: 8) {
+                    if albums.isEmpty {
+                        firstPageState(width: width)
+                            .frame(
+                                maxWidth: .infinity, minHeight: max(0, size.height - 60), alignment: .top
+                            )
+                            .revealSlot(0)
+                    } else {
+                        let slots = PlaceholderRevealTiming.standard.slots(for: albums.prefix(12).map(\.id))
+                        LazyVGrid(
+                            columns: layout.columns(
+                                width: width, isAccessibilitySize: dynamicTypeSize.isAccessibilitySize),
+                            alignment: .leading, spacing: layout.rowSpacing
+                        ) {
+                            ForEach(albums) { album in
+                                NavigationLink(value: AnyHashable(album)) {
+                                    AlbumTile(album: album, layout: layout)
+                                }
+                                .buttonStyle(.plain)
+                                .albumContextMenu(album)
+                                .accessibilityLabel(
+                                    "\(MediaTitleFormatting.album(album.title)), \(AlbumFormatting.artistAndYear(album))"
+                                )
+                                .offlineDimmed(
+                                    onPhone.map { !$0.holds(album: album) } ?? false, opening: AnyHashable(album)
+                                )
+                                .revealSlot(slots[album.id])
+                                .onAppear {
+                                    Task { await loadMore(album.id) }
+                                }
+                            }
+                        }
+                        .scrollTargetLayout()
+                        .animation(reduceMotion ? nil : SongbirdMotion.large, value: layout)
+                        .padding(.horizontal, SongbirdSpacing.page)
+
+                        if isLoading {
+                            MoreRowsLoading(spokenLabel: String(localized: "Loading more albums"))
+                        } else if hasError {
+                            pageError
+                                .padding(.vertical, 12)
+                                .transition(.opacity)
+                        }
+                    }
+                } placeholder: {
+                    ShimmerSkeleton(
+                        covers: layout, width: width, isAccessibilitySize: dynamicTypeSize.isAccessibilitySize
+                    )
+                    .padding(.horizontal, SongbirdSpacing.page)
+                    .accessibilityLabel("Loading albums")
+                }
+            }
+            .padding(.bottom, 20)
+        }
+        .refreshesItself(automatically: albums.count <= QuietRefreshRule.longestListReloaded) { await refresh() }
+    }
+
     @ViewBuilder
-    private var firstPageState: some View {
+    private func firstPageState(width: CGFloat) -> some View {
         if isLoading {
             // The placeholder stands in while the first page loads.
         } else if hasNothingSaved {
-            SavedPagePlaceholder(layout: .grid)
-                .padding(.horizontal, 16)
+            SavedPagePlaceholder(
+                covers: layout, width: width, isAccessibilitySize: dynamicTypeSize.isAccessibilitySize
+            )
+            .padding(.horizontal, SongbirdSpacing.page)
         } else if hasError {
             PageLoadError(
                 title: String(localized: "Couldn't load albums"),
@@ -155,51 +174,36 @@ struct AlbumsContent: View {
             spokenRetryLabel: String(localized: "Try loading albums again"), retry: retry
         )
     }
+}
 
-    private func columns(width: CGFloat) -> [GridItem] {
-        if usesTabletLayout {
-            return [
-                GridItem(
-                    .adaptive(
-                        minimum: dynamicTypeSize.isAccessibilitySize ? 280 : 168,
-                        maximum: dynamicTypeSize.isAccessibilitySize ? 400 : 200), spacing: AlbumGrid.columnSpacing,
-                    alignment: .topLeading)
-            ]
+/// Albums' button: how the covers are laid out and in what order.
+struct AlbumsLayoutMenu: View {
+    @Binding var sort: AlbumSort
+    @AppStorage(CoverLayout.albumsKey) private var layout = CoverLayout.large
+
+    var body: some View {
+        CoverLayoutMenu("View and sort albums", layout: $layout, currentChoice: sort.libraryTitle) {
+            CoverMenuChoices(title: "Sort by", selection: $sort) {
+                ForEach(AlbumSort.allCases, id: \.self) { option in
+                    Text(option.libraryTitle).tag(option)
+                }
+            }
         }
-        let minimumWidth: CGFloat = dynamicTypeSize.isAccessibilitySize ? 280 : 168
-        let minimumCount = dynamicTypeSize.isAccessibilitySize ? 1 : 2
-        let count = max(
-            minimumCount, Int((max(0, width - 32) + AlbumGrid.columnSpacing) / (minimumWidth + AlbumGrid.columnSpacing))
-        )
-        return Array(
-            repeating: GridItem(.flexible(), spacing: AlbumGrid.columnSpacing, alignment: .topLeading), count: count)
     }
 }
 
 struct AlbumTile: View {
     let album: AlbumSummary
+    var layout = CoverLayout.large
     @Environment(\.usesTabletLayout) private var usesTabletLayout
-    @ScaledMetric(relativeTo: .subheadline) private var titleSize = 15
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            ArtworkImage(url: album.artworkURL, item: album.id, cornerRadius: SongbirdRadius.cover, placeholder: .album)
-                .aspectRatio(1, contentMode: .fit)
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 1) {
-                Text(MediaTitleFormatting.album(album.title))
-                    .font(
-                        usesTabletLayout ? .subheadline.weight(.semibold) : .system(size: titleSize, weight: .semibold)
-                    )
-                    .foregroundStyle(.primary)
-                Text(AlbumFormatting.artistAndYear(album).breakingAfterDots)
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-            }
-            .fixedSize(horizontal: false, vertical: true)
+        CoverTile(
+            title: MediaTitleFormatting.album(album.title), subtitle: AlbumFormatting.artistAndYear(album),
+            shortSubtitle: MediaTitleFormatting.artist(album.artist), layout: layout
+        ) { corner in
+            ArtworkImage(url: album.artworkURL, item: album.id, cornerRadius: corner, placeholder: .album)
         }
-        .frame(maxWidth: .infinity, alignment: .topLeading)
-        .contentShape(.rect)
         .hoverEffect(.lift, isEnabled: usesTabletLayout)
         .accessibilityElement(children: .combine)
     }

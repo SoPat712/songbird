@@ -112,31 +112,59 @@ extension JellyfinLibrary {
     public func homeRecentPlays(history: [AllstarrPlay]? = nil) async throws -> [RecentPlay] {
         if let history {
             var seen: Set<String> = []
-            return history.sorted { $0.playedAt > $1.playedAt }.compactMap { play -> RecentPlay? in
-                guard let id = play.itemId, !id.isEmpty, seen.insert(id).inserted else { return nil }
-                // A library song's cover is asked from the library itself. The address a play carries is found by
-                // the song's name, which is meant for a song from a service: for a library song it found another
-                // picture ("Black Hole") or nothing at all, and an address that loads nothing shows the placeholder
-                // ("The Line"). Song Details and the player ask the library the same way.
-                let ownCover = try? connection.url(
-                    path: ["Items", play.albumId ?? id, "Images", "Primary"],
-                    query: [
-                        URLQueryItem(name: "fillWidth", value: "600"), URLQueryItem(name: "quality", value: "90"),
-                    ]
-                )
-                let isStreamed = play.isExternal || id.hasPrefix("ext-")
-                let track = PlayableTrack(
-                    id: id, title: play.title, artist: play.artist, artistId: play.artistId,
-                    album: play.album, albumId: play.albumId, duration: play.duration,
-                    artworkURL: isStreamed ? play.artworkURL ?? ownCover : ownCover ?? play.artworkURL
-                )
-                return RecentPlay(song: LibraryTrack(track: track), playedAt: play.playedAt)
-            }.prefix(10).map { $0 }
+            return history.sorted { $0.playedAt > $1.playedAt }.compactMap(recentPlay)
+                .filter { seen.insert($0.id).inserted }.prefix(10).map { $0 }
         }
         let items = try await discoverPlayedItems(sort: .datePlayed, limit: 10)
         return try discoverDatedPlays(items).prefix(10).map {
             RecentPlay(song: try discoverLibraryTrack(from: $0.item), playedAt: $0.playedAt)
         }
+    }
+
+    /// One of allstarr's plays as a song of the app's; nil for a song that can't be found any more.
+    private func recentPlay(_ play: AllstarrPlay) -> RecentPlay? {
+        guard let id = play.itemId, !id.isEmpty else { return nil }
+        // A library song's cover is asked from the library itself. The address a play carries is found by
+        // the song's name, which is meant for a song from a service: for a library song it found another
+        // picture ("Black Hole") or nothing at all, and an address that loads nothing shows the placeholder
+        // ("The Line"). Song Details and the player ask the library the same way.
+        let ownCover = try? connection.url(
+            path: ["Items", play.albumId ?? id, "Images", "Primary"],
+            query: [
+                URLQueryItem(name: "fillWidth", value: "600"), URLQueryItem(name: "quality", value: "90"),
+            ]
+        )
+        let isStreamed = play.isExternal || id.hasPrefix("ext-")
+        let track = PlayableTrack(
+            id: id, title: play.title, artist: play.artist, artistId: play.artistId,
+            album: play.album, albumId: play.albumId, duration: play.duration,
+            artworkURL: isStreamed ? play.artworkURL ?? ownCover : ownCover ?? play.artworkURL
+        )
+        return RecentPlay(song: LibraryTrack(track: track), playedAt: play.playedAt)
+    }
+
+    private static let playsPerPage = 100
+
+    /// Everything the listener has played, a page at a time: allstarr's history, or the library's songs by the time
+    /// each was last played.
+    func recentPlaysPage(history: AllstarrHistory?, after cursor: RecentPlaysCursor?) async throws -> RecentPlaysPage {
+        if let history {
+            var before: String?
+            if case .history(let mark)? = cursor { before = mark }
+            let answer = try await history.recentPlays(limit: Self.playsPerPage, before: before)
+            return RecentPlaysPage(
+                plays: answer.plays.compactMap(recentPlay),
+                next: answer.plays.isEmpty ? nil : answer.next.map { .history($0) }, kind: .history)
+        }
+        var start = 0
+        if case .songs(let count)? = cursor { start = count }
+        let items = try await discoverPlayedItems(
+            sort: .datePlayed, limit: Int32(Self.playsPerPage), startIndex: Int32(start))
+        let plays = try discoverDatedPlays(items).map {
+            RecentPlay(song: try discoverLibraryTrack(from: $0.item), playedAt: $0.playedAt)
+        }
+        return RecentPlaysPage(
+            plays: plays, next: items.count < Self.playsPerPage ? nil : .songs(start + items.count), kind: .songs)
     }
 
     /// Songs, albums, artists and playlists matching `term`, merged by relevance.
@@ -400,7 +428,7 @@ extension JellyfinLibrary {
     }
 
     fileprivate func discoverPlayedItems(
-        sort: Components.Schemas.ItemSortBy, limit: Int32?
+        sort: Components.Schemas.ItemSortBy, limit: Int32?, startIndex: Int32? = nil
     ) async throws -> [Components.Schemas.BaseItemDto] {
         var query = discoverQuery()
         query.includeItemTypes = [.audio]
@@ -408,6 +436,7 @@ extension JellyfinLibrary {
         query.sortOrder = [.descending]
         query.filters = [.isPlayed]
         query.limit = limit
+        query.startIndex = startIndex
         return try await musicLibraryItems(query).items ?? []
     }
 

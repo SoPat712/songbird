@@ -83,6 +83,41 @@ private enum LibraryPreviewData {
     ]
 }
 
+#if DEBUG
+/// `fixture-covers:albums`: Albums with its button and made-up albums, enough of them to scroll, without a server.
+struct DebugAlbumsScreen: View {
+    @State private var sort = AlbumSort.recentlyAdded
+
+    private static let albums: [AlbumSummary] = (0..<120).map { index in
+        let album = LibraryPreviewData.albums[index % LibraryPreviewData.albums.count]
+        return AlbumSummary(
+            id: "\(album.id)-\(index)", title: "\(album.title) \(index + 1)", artist: album.artist,
+            year: 2026 - index % 30)
+    }
+
+    var body: some View {
+        NavigationStack {
+            LibraryContent(selection: .constant(.albums)) {
+                AlbumsContent(
+                    albums: sort == .title ? Self.albums.sorted { $0.title < $1.title } : Self.albums,
+                    total: Self.albums.count, isLoading: false, hasError: false, refresh: {}, retry: {},
+                    loadMore: { _ in })
+            }
+            .toolbar {
+                ToolbarItemGroup(placement: .topBarTrailing) {
+                    AlbumsLayoutMenu(sort: $sort)
+                    Button {
+                    } label: {
+                        Image(systemName: "shuffle").accessibilityHidden(true)
+                    }
+                    .accessibilityLabel("Shuffle all albums")
+                }
+            }
+        }
+    }
+}
+#endif
+
 #Preview("Library · Albums") {
     NavigationStack {
         LibraryContent(selection: .constant(.albums)) {

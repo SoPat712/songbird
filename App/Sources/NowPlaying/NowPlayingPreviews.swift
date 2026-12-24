@@ -1321,11 +1321,14 @@ struct DebugFixtureScreen: View {
             case "fixture-queue": NowPlayingPreview(mode: .queue, position: position)
             case "fixture-stage": DebugStageScreen(query: route.query)
             case "fixture-short-song": DebugShortSongScreen(length: max(1, TimeInterval(route.query) ?? 7))
+            case "fixture-covers":
+                if route.query == "jump" { DebugJumpBackInScreen() } else { DebugAlbumsScreen() }
             case "fixture-queue-skips": DebugQueueSkipsScreen()
             case "fixture-queue-card": DebugQueueSkipsScreen(followsCover: true)
             case "fixture-open": DebugOpeningNowPlayingScreen(position: position)
             case "fixture-loading": DebugDrivingLoadingScreen()
             case "fixture-driving": DebugDrivingScreen(query: route.query)
+            case "fixture-recently-played": NavigationStack { DebugRecentPlaysScreen() }
             case "fixture-lyrics-loading": NowPlayingPreview(mode: .lyrics, position: position, loadsLyricsFor: 2.5)
             case "fixture-held": NowPlayingPreview(mode: .lyrics, position: position)
             case "fixture-translate": NowPlayingPreview(mode: .lyrics, position: position)

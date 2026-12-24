@@ -202,7 +202,8 @@ enum UITestSupport {
         guard let route = session.begin() else { return }
         do {
             switch route.name {
-            case "home", "home-scrolled", "home-made-for-you", "home-jump-back-in", "support", "play-on":
+            case "home", "home-scrolled", "home-made-for-you", "home-jump-back-in",
+                "home-recently-played", "support", "play-on":
                 selectTab(.home)
             case "library":
                 if usesTabletLayout {

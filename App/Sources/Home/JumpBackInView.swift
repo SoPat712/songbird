@@ -100,23 +100,71 @@ private struct JumpBackInContent: View {
     let now: Date
     var hasError = false
     var retry: @MainActor () async -> Void = {}
+    @AppStorage(CoverLayout.jumpBackInKey) private var chosenLayout = CoverLayout.medium
+    /// What the page shows on this visit; nil is everything. It isn't remembered, or the page would look as if things
+    /// were missing the next time.
+    @State private var shownKind: JumpBackInKind?
+    @State private var place = CoverPlace()
     @Environment(\.onPhoneIndex) private var onPhone
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-    @Environment(\.usesTabletLayout) private var usesTabletLayout
-    @Environment(\.usesWideContent) private var usesWideContent
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private var layout: CoverLayout {
+        chosenLayout.drawn(isAccessibilitySize: dynamicTypeSize.isAccessibilitySize)
+    }
+    private var kinds: [JumpBackInKind] { JumpBackInKind.kinds(in: items ?? []) }
+    /// A kind whose last item left the page while it was chosen gives way to everything.
+    private var kind: JumpBackInKind? { shownKind.flatMap { kinds.contains($0) ? $0 : nil } }
+    private var shownItems: [JumpBackInItem]? {
+        guard let kind else { return items }
+        return items?.filter { $0.kind == kind }
+    }
 
     var body: some View {
+        GeometryReader { geometry in
+            ScrollViewReader { scroll in
+                page(width: geometry.size.width - 2 * SongbirdSpacing.page)
+                    .keepsCoverPlace(place, layout: layout, ids: { (shownItems ?? []).map(\.id) }, scroll: scroll)
+            }
+        }
+        .phoneLandscapeReadingWidth()
+        .background(Color(.systemBackground))
+        .toolbar {
+            if items?.isEmpty == false {
+                ToolbarItem(placement: .topBarTrailing) { layoutMenu }
+            }
+        }
+        .navigationTitle("Jump back in")
+        .hiddenNavigationTitle()
+        .toolbar(.visible, for: .navigationBar)
+        .tint(SongbirdColor.accent)
+    }
+
+    private var layoutMenu: some View {
+        CoverLayoutMenu(
+            "View and what to show", layout: $chosenLayout, currentChoice: kind?.title ?? JumpBackInKind.everythingTitle
+        ) {
+            if kinds.count > 1 {
+                CoverMenuChoices(title: "Show", selection: Binding(get: { kind }, set: { shownKind = $0 })) {
+                    Text(JumpBackInKind.everythingTitle).tag(JumpBackInKind?.none)
+                    ForEach(kinds, id: \.self) { kind in Text(kind.title).tag(Optional(kind)) }
+                }
+            }
+        }
+    }
+
+    private func page(width: CGFloat) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 BrowseContentTitle(title: String(localized: "Jump back in"))
                     .padding(.horizontal, SongbirdSpacing.page)
                 PlaceholderReveal(isPlaceholder: items == nil && !hasError, alignment: .leading) {
-                    if let items {
-                        if items.isEmpty {
+                    if let shownItems {
+                        if shownItems.isEmpty {
                             ContentUnavailableView("Play something and it'll show up here", systemImage: "music.note")
                                 .revealSlot(0)
                         } else {
-                            grid(items)
+                            grid(shownItems, width: width)
                         }
                     } else if hasError {
                         PageLoadError(
@@ -126,47 +174,80 @@ private struct JumpBackInContent: View {
                         .revealSlot(0)
                     }
                 } placeholder: {
-                    grid(Self.placeholderItems)
-                        .redacted(reason: .placeholder)
-                        .shimmering()
-                        .allowsHitTesting(false)
-                        .accessibilityElement(children: .ignore)
-                        .accessibilityLabel("Loading Jump back in")
+                    grid(
+                        Self.placeholderItems(
+                            layout.placeholderCount(
+                                width: width, isAccessibilitySize: dynamicTypeSize.isAccessibilitySize)),
+                        width: width
+                    )
+                    .redacted(reason: .placeholder)
+                    .shimmering()
+                    .allowsHitTesting(false)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel("Loading Jump back in")
                 }
             }
         }
-        .phoneLandscapeReadingWidth()
-        .background(Color(.systemBackground))
-        .navigationTitle("Jump back in")
-        .hiddenNavigationTitle()
-        .toolbar(.visible, for: .navigationBar)
-        .tint(SongbirdColor.accent)
     }
 
-    private func grid(_ items: [JumpBackInItem]) -> some View {
+    private func grid(_ items: [JumpBackInItem], width: CGFloat) -> some View {
         let slots = PlaceholderRevealTiming.standard.slots(for: items.prefix(12).map(\.id))
-        return LazyVGrid(columns: columns, alignment: .leading, spacing: 18) {
+        return LazyVGrid(
+            columns: layout.columns(width: width, isAccessibilitySize: dynamicTypeSize.isAccessibilitySize),
+            alignment: .leading, spacing: layout.rowSpacing
+        ) {
             ForEach(items) { item in
-                HomeJumpBackInTile(item: item, now: now, showsLargeCover: true)
+                HomeJumpBackInTile(item: item, now: now, layout: layout)
                     .offlineDimmed(onPhone.map { !$0.holds(item) } ?? false, opening: item.page)
                     .revealSlot(slots[item.id])
             }
         }
+        .scrollTargetLayout()
+        .animation(reduceMotion ? nil : SongbirdMotion.large, value: layout)
+        .animation(reduceMotion ? nil : SongbirdMotion.list, value: kind)
         .padding(.horizontal, SongbirdSpacing.page)
         .padding(.vertical, 20)
     }
 
-    /// Three covers across a phone, two at the largest text sizes, and as many as fit a wide screen.
-    private var columns: [GridItem] {
-        let minimum: CGFloat =
-            dynamicTypeSize.isAccessibilitySize ? 150 : usesWideContent || usesTabletLayout ? 140 : 104
-        return [GridItem(.adaptive(minimum: minimum), spacing: 12, alignment: .top)]
+    private static func placeholderItems(_ count: Int) -> [JumpBackInItem] {
+        (0..<count).map { index in
+            .album(
+                AlbumSummary(id: "loading-album-\(index)", title: "Album title", artist: "Artist name"),
+                playedAt: .distantPast)
+        }
+    }
+}
+
+/// What Jump back in can be narrowed to.
+enum JumpBackInKind: CaseIterable, Hashable {
+    case album, playlist, artist
+
+    /// The kinds on the page, in the menu's order.
+    static func kinds(in items: [JumpBackInItem]) -> [JumpBackInKind] {
+        let present = Set(items.map(\.kind))
+        return allCases.filter(present.contains)
     }
 
-    private static let placeholderItems: [JumpBackInItem] = (0..<6).map { index in
-        .album(
-            AlbumSummary(id: "loading-album-\(index)", title: "Album title", artist: "Artist name"),
-            playedAt: .distantPast)
+    static var everythingTitle: String {
+        String(localized: "Everything", comment: "Jump back in shows albums, playlists and artists.")
+    }
+
+    var title: String {
+        switch self {
+        case .album: String(localized: "Albums", comment: "Browse or filter label.")
+        case .playlist: String(localized: "Playlists", comment: "Browse or filter label.")
+        case .artist: String(localized: "Artists", comment: "Browse or filter label.")
+        }
+    }
+}
+
+extension JumpBackInItem {
+    fileprivate var kind: JumpBackInKind {
+        switch self {
+        case .album: .album
+        case .playlist: .playlist
+        case .artist: .artist
+        }
     }
 }
 
@@ -188,6 +269,18 @@ private enum JumpBackInPreviewData {
                 playedAt: now.addingTimeInterval(-Double(index + 1) * 86_400))
         }
 }
+
+#if DEBUG
+/// `fixture-covers:jump`: Jump back in with its button and made-up items, without a server.
+struct DebugJumpBackInScreen: View {
+    var body: some View {
+        NavigationStack {
+            JumpBackInContent(items: JumpBackInPreviewData.items, now: JumpBackInPreviewData.now)
+        }
+        .environment(\.locale, Locale(identifier: "en_US"))
+    }
+}
+#endif
 
 #Preview("Jump back in") {
     NavigationStack {

@@ -32,62 +32,63 @@ struct ArtistAlbumsView: View {
 struct ArtistAlbumsContent: View {
     let artist: ArtistSummary
     let albums: [AlbumSummary]
+    /// The same choice as on Albums: these are its covers, for one artist.
+    @AppStorage(CoverLayout.albumsKey) private var chosenLayout = CoverLayout.large
+    @State private var place = CoverPlace()
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-    @Environment(\.usesTabletLayout) private var usesTabletLayout
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.onPhoneIndex) private var onPhone
+
+    private var layout: CoverLayout {
+        chosenLayout.drawn(isAccessibilitySize: dynamicTypeSize.isAccessibilitySize)
+    }
 
     var body: some View {
         GeometryReader { geometry in
-            ScrollView {
-                VStack(alignment: .leading, spacing: 0) {
-                    LibraryPageHeader(
-                        title: String(localized: "\(MediaTitleFormatting.artist(artist.name)) · Albums"),
-                        count: albums.count, spokenCount: AlbumFormatting.albumCount(albums.count))
-                    LazyVGrid(
-                        columns: columns(width: geometry.size.width), alignment: .leading, spacing: AlbumGrid.rowSpacing
-                    ) {
-                        ForEach(albums) { album in
-                            NavigationLink(value: AnyHashable(album)) {
-                                AlbumTile(album: album)
-                            }
-                            .buttonStyle(.plain)
-                            .albumContextMenu(album)
-                            .accessibilityLabel(
-                                "\(MediaTitleFormatting.album(album.title)), \(AlbumFormatting.artistAndYear(album))"
-                            )
-                            .prefetchExternalAlbum(id: album.id)
-                            .offlineDimmed(
-                                onPhone.map { !$0.holds(album: album) } ?? false, opening: AnyHashable(album))
-                        }
-                    }
-                    .padding(.horizontal, SongbirdSpacing.page)
-                }
-                .padding(.bottom, 20)
+            ScrollViewReader { scroll in
+                page(width: geometry.size.width - 2 * SongbirdSpacing.page)
+                    .keepsCoverPlace(place, layout: layout, ids: { albums.map(\.id) }, scroll: scroll)
             }
         }
         .background(Color(.systemBackground))
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) { CoverLayoutMenu("View", layout: $chosenLayout) }
+        }
         .navigationTitle("\(MediaTitleFormatting.artist(artist.name)) · Albums")
         .hiddenNavigationTitle()
+        .tint(SongbirdColor.accent)
     }
 
-    private func columns(width: CGFloat) -> [GridItem] {
-        if usesTabletLayout {
-            return [
-                GridItem(
-                    .adaptive(
-                        minimum: dynamicTypeSize.isAccessibilitySize ? 280 : 168,
-                        maximum: dynamicTypeSize.isAccessibilitySize ? 400 : 200), spacing: AlbumGrid.columnSpacing,
-                    alignment: .topLeading)
-            ]
+    private func page(width: CGFloat) -> some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                LibraryPageHeader(
+                    title: String(localized: "\(MediaTitleFormatting.artist(artist.name)) · Albums"),
+                    count: albums.count, spokenCount: AlbumFormatting.albumCount(albums.count))
+                LazyVGrid(
+                    columns: layout.columns(
+                        width: width, isAccessibilitySize: dynamicTypeSize.isAccessibilitySize),
+                    alignment: .leading, spacing: layout.rowSpacing
+                ) {
+                    ForEach(albums) { album in
+                        NavigationLink(value: AnyHashable(album)) {
+                            AlbumTile(album: album, layout: layout)
+                        }
+                        .buttonStyle(.plain)
+                        .albumContextMenu(album)
+                        .accessibilityLabel(
+                            "\(MediaTitleFormatting.album(album.title)), \(AlbumFormatting.artistAndYear(album))"
+                        )
+                        .prefetchExternalAlbum(id: album.id)
+                        .offlineDimmed(
+                            onPhone.map { !$0.holds(album: album) } ?? false, opening: AnyHashable(album))
+                    }
+                }
+                .scrollTargetLayout()
+                .animation(reduceMotion ? nil : SongbirdMotion.large, value: layout)
+                .padding(.horizontal, SongbirdSpacing.page)
+            }
+            .padding(.bottom, 20)
         }
-        let minimumWidth: CGFloat = dynamicTypeSize.isAccessibilitySize ? 280 : 168
-        let minimumCount = dynamicTypeSize.isAccessibilitySize ? 1 : 2
-        let count = max(
-            minimumCount,
-            Int(
-                (max(0, width - 2 * SongbirdSpacing.page) + AlbumGrid.columnSpacing)
-                    / (minimumWidth + AlbumGrid.columnSpacing)))
-        return Array(
-            repeating: GridItem(.flexible(), spacing: AlbumGrid.columnSpacing, alignment: .topLeading), count: count)
     }
 }
