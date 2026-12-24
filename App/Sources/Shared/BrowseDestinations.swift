@@ -17,9 +17,8 @@ extension QueueContext {
 
 extension View {
     /// Keeps the navigation title for accessibility and back menus while the content shows it.
-    /// - Parameter isLarge: Shows the system's own large title until the page scrolls.
-    func hiddenNavigationTitle(isLarge: Bool = false) -> some View {
-        navigationBarTitleDisplayMode(isLarge ? .large : .inline)
+    func hiddenNavigationTitle() -> some View {
+        navigationBarTitleDisplayMode(.inline)
             .toolbarBackground(.hidden, for: .navigationBar)
             .scrollEdgeEffectStyle(.soft, for: .top)
             .toolbar {
@@ -62,14 +61,19 @@ struct BrowseContentTitle: View {
 /// A root tab's fading title, with a separate wrapping row at accessibility text sizes.
 struct RootTabTitle: ViewModifier {
     let title: LocalizedStringKey
+    /// The title stays in the bar at every text size: for a page with a search field under its bar, where the row came
+    /// below the field, and no buttons that need the title's room.
+    var staysInBar = false
     @Environment(\.isPhoneLandscape) private var isPhoneLandscape
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var scroll = RootTabTitleScroll()
 
+    private var hasOwnRow: Bool { dynamicTypeSize.isAccessibilitySize && !staysInBar }
+
     func body(content: Content) -> some View {
         content
             .safeAreaInset(edge: .top, spacing: 0) {
-                if dynamicTypeSize.isAccessibilitySize {
+                if hasOwnRow {
                     RootTabTitleText(title: title, isPhoneLandscape: isPhoneLandscape, scroll: scroll)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(.horizontal, SongbirdSpacing.page)
@@ -82,9 +86,11 @@ struct RootTabTitle: ViewModifier {
                 scroll.offset = offset
             }
             .toolbar {
-                if !dynamicTypeSize.isAccessibilitySize {
+                if !hasOwnRow {
                     ToolbarItem(placement: .topBarLeading) {
                         RootTabTitleText(title: title, isPhoneLandscape: isPhoneLandscape, scroll: scroll)
+                            // The bar doesn't grow with the text.
+                            .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
                     }
                     .sharedBackgroundVisibility(.hidden)
                 }

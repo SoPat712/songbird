@@ -389,14 +389,8 @@ struct SearchStartContent: View {
 
 private struct SearchStartTitle: ViewModifier {
     let isVisible: Bool
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
-    /// Search shows the system's title at accessibility sizes, above its field.
     @ViewBuilder func body(content: Content) -> some View {
-        if isVisible, !dynamicTypeSize.isAccessibilitySize {
-            content.modifier(RootTabTitle(title: "Search"))
-        } else {
-            content
-        }
+        if isVisible { content.modifier(RootTabTitle(title: "Search", staysInBar: true)) } else { content }
     }
 }
