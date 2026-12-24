@@ -12,6 +12,7 @@ struct AccountsView: View {
     let close: @MainActor () -> Void
     @Environment(AccountManager.self) private var accounts
     @Environment(SignOutPresentation.self) private var signOut
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     private let downloads = DownloadManager.shared
     @State private var addingAccount = false
     @State private var addingAddress = false
@@ -198,6 +199,12 @@ struct AccountsView: View {
         .task(id: account.id) { await accounts.loadUserImage(for: account.id) }
     }
 
+    private var inUseLabel: some View {
+        Text("In use")
+            .font(.footnote.weight(.semibold))
+            .foregroundStyle(SongbirdColor.accent)
+    }
+
     /// Every address the current account's server answers at; Songbird uses whichever answers first.
     private func addresses(of account: Account) -> some View {
         SettingsSection(
@@ -214,13 +221,11 @@ struct AccountsView: View {
                         Text(address.isPrivateNetworkAddress ? "Home network" : "Anywhere")
                             .font(.footnote)
                             .foregroundStyle(Color.white.dimmed(0.6))
+                        // Beside the address, large text left it so little room that its numbers broke apart.
+                        if isInUse, dynamicTypeSize.isAccessibilitySize { inUseLabel }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    if isInUse {
-                        Text("In use")
-                            .font(.footnote.weight(.semibold))
-                            .foregroundStyle(SongbirdColor.accent)
-                    }
+                    if isInUse, !dynamicTypeSize.isAccessibilitySize { inUseLabel }
                 }
                 .padding(.horizontal, 14)
                 .padding(.vertical, 6)
