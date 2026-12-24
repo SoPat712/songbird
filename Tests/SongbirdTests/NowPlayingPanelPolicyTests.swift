@@ -37,6 +37,34 @@ struct NowPlayingPanelPolicyTests {
         #expect(trail.under == nil)
     }
 
+    /// Pressed in turn, the two buttons always come back to the cover.
+    @Test func lyricsOpenedFromUpNextReturnThereOnceAndThenBothLeadToTheCover() {
+        enum Page { case lyrics, queue }
+        var trail = NowPlayingPageTrail<Page>()
+
+        // Cover, Up next, lyrics: turned off, the lyrics return to Up next, and nothing is under that one.
+        trail.move(from: nil, to: .queue, overlay: .queue)
+        trail.move(from: .queue, to: .lyrics, overlay: .queue)
+        #expect(trail.back == .queue)
+        trail.move(from: .lyrics, to: .queue, overlay: .queue, closes: true)
+        #expect(trail.under == nil)
+        #expect(trail.back == nil)
+
+        // Lyrics, Up next, back to the lyrics by either button: the next one off is the cover.
+        trail = NowPlayingPageTrail<Page>()
+        trail.move(from: nil, to: .lyrics, overlay: .queue)
+        #expect(trail.back == nil)
+        trail.move(from: .lyrics, to: .queue, overlay: .queue)
+        #expect(trail.under == .lyrics)
+        trail.move(from: .queue, to: .lyrics, overlay: .queue)
+        #expect(trail.back == nil)
+
+        // The cover from Up next leaves nothing to return to.
+        trail.move(from: .lyrics, to: .queue, overlay: .queue)
+        trail.move(from: .queue, to: nil, overlay: .queue)
+        #expect(trail.back == nil)
+    }
+
     @Test func titleSwipeNeedsSidewaysIntent() {
         #expect(NowPlayingTitleSwipe.step(translation: CGSize(width: -80, height: 10), predicted: .zero) == 1)
         #expect(NowPlayingTitleSwipe.step(translation: CGSize(width: 80, height: -12), predicted: .zero) == -1)

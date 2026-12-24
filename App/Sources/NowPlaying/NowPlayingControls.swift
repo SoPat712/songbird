@@ -1512,14 +1512,20 @@ private struct NowPlayingPanelSwipeShape: Shape {
 struct NowPlayingPageTrail<Page: Equatable & Sendable>: Equatable, Sendable {
     /// The page the overlay was opened over; nil when that was the cover, or the overlay isn't open.
     private(set) var under: Page?
+    /// The overlay, when the page on screen was opened from it, so that turning that page off returns there. Not when
+    /// the overlay had been opened over the same page: the two then led back to each other and never to the cover.
+    private(set) var back: Page?
 
-    /// Records a move between pages, nil being the cover. `overlay` is the page that opens over the others.
-    mutating func move(from source: Page?, to destination: Page?, overlay: Page) {
+    /// Records a move between pages, nil being the cover. `overlay` is the page that opens over the others, `closes`
+    /// says that the page left was turned off, so nothing is under the one it returns to.
+    mutating func move(from source: Page?, to destination: Page?, overlay: Page, closes: Bool = false) {
         guard destination == overlay else {
+            back = source == overlay && destination != nil && under != destination ? overlay : nil
             under = nil
             return
         }
-        if source != overlay { under = source }
+        back = nil
+        if closes { under = nil } else if source != overlay { under = source }
     }
 }
 

@@ -31,7 +31,6 @@ struct NowPlayingView: View {
     @Environment(\.lyricsKaraokeControls) private var karaokeControls
     @State private var mode = NowPlayingMode.lyrics
     /// Where turning lyrics off goes: back to the queue when they were opened from it, otherwise the cover.
-    @State private var lyricsReturnMode = NowPlayingMode.cover
     /// The up-next card over the lyrics is on screen, so the coming song's colors grow out of it.
     @State private var upNextCardShows = false
     @State private var upNextLyricsInset: CGFloat = 0
@@ -1530,8 +1529,11 @@ struct NowPlayingView: View {
                 playPauseFeedback.toggle()
             },
             onNext: player.next,
-            // The lyrics trade places with the cover; Up next closes back to what it was opened over.
-            onToggleLyrics: { selectMode(showsLyrics ? lyricsReturnMode : .lyrics) },
+            // The lyrics trade places with the cover, or with the Up next they were opened from; Up next closes back to
+            // what it was opened over.
+            onToggleLyrics: {
+                if showsLyrics { selectMode(pageTrail.back ?? .cover, closes: true) } else { selectMode(.lyrics) }
+            },
             onToggleQueue: { selectMode(showsQueue ? pageTrail.under ?? .cover : .queue) },
             onSleepTimer: { showsSleepTimer = true },
             onHideControls: { hideControls(manually: true, hidesCover: true) },
@@ -1578,16 +1580,17 @@ struct NowPlayingView: View {
         return supportsLyrics ? .lyrics : .cover
     }
 
-    private func selectMode(_ requestedMode: NowPlayingMode) {
+    /// - Parameter closes: The page on screen was turned off, rather than another one opened.
+    private func selectMode(_ requestedMode: NowPlayingMode, closes: Bool = false) {
         let destination = shownMode(requestedMode, isSideways: stageLook.isSideways)
         guard destination != mode else { return }
-        if destination == .lyrics { lyricsReturnMode = mode == .queue ? .queue : .cover }
         #if DEBUG
         StallContext.note("\(mode) to \(destination)")
         #endif
         stillness.moved()
         pageTrail.move(
-            from: mode.isCompact ? mode : nil, to: destination.isCompact ? destination : nil, overlay: .queue
+            from: mode.isCompact ? mode : nil, to: destination.isCompact ? destination : nil, overlay: .queue,
+            closes: closes
         )
         lyricsOpeningTask?.cancel()
         lyricsWaitForOpening = false
