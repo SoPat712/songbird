@@ -851,7 +851,7 @@ struct NowPlayingView: View {
             showsLyrics: showsLyrics, showsQueue: showsQueue, supportsLyrics: supportsLyrics,
             hasLyrics: !songLacksLyrics, track: player.currentTrack, color: foreground, look: stageLook,
             showsTimes: !stageLiesSideways || sideways.showsTimes,
-            showsQuality: stageLiesSideways && sideways.showsQuality, queueHasSizes: stageLiesSideways,
+            showsQuality: stageLiesSideways && sideways.showsQuality, liesSideways: stageLiesSideways,
             onSeek: player.seek, onPrevious: player.previous,
             onTogglePlayPause: {
                 player.togglePlayPause()

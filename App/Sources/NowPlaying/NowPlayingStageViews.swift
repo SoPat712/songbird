@@ -24,8 +24,8 @@ struct NowPlayingStageControls: View, Equatable {
     let look: NowPlayingStageLook
     var showsTimes = true
     var showsQuality = true
-    /// Whether the lit Up next button changes its size, rather than putting it away.
-    var queueHasSizes = true
+    /// Sideways the lit Up next button changes the size of the list, rather than putting it away.
+    var liesSideways = true
     let onSeek: @MainActor (TimeInterval) -> Void
     let onPrevious: @MainActor () -> Void
     let onTogglePlayPause: @MainActor () -> Void
@@ -36,6 +36,7 @@ struct NowPlayingStageControls: View, Equatable {
     var onAdjustTiming: (@MainActor () -> Void)? = nil
     /// The height of the two rows, which the page makes room for.
     var onHeightChange: @MainActor (CGFloat) -> Void = { _ in }
+    private static let uprightDrop: CGFloat = 8
 
     /// On what it shows: its actions reach the player and Now Playing's own state, which stay the same.
     nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
@@ -44,7 +45,7 @@ struct NowPlayingStageControls: View, Equatable {
             && lhs.showsLyrics == rhs.showsLyrics && lhs.showsQueue == rhs.showsQueue
             && lhs.supportsLyrics == rhs.supportsLyrics && lhs.hasLyrics == rhs.hasLyrics && lhs.track == rhs.track
             && lhs.showsTimes == rhs.showsTimes && lhs.showsQuality == rhs.showsQuality
-            && lhs.queueHasSizes == rhs.queueHasSizes
+            && lhs.liesSideways == rhs.liesSideways
             && lhs.color == rhs.color && (lhs.onWrongLyrics == nil) == (rhs.onWrongLyrics == nil)
             && (lhs.onAdjustTiming == nil) == (rhs.onAdjustTiming == nil)
     }
@@ -74,8 +75,11 @@ struct NowPlayingStageControls: View, Equatable {
                 }
                 .frame(maxHeight: .infinity)
             } else {
-                VStack(spacing: 2) {
+                // Upright the song's source is at the foot of the bar, not between the times. The position moves down
+                // into the room that left, away from the bar's handle.
+                VStack(spacing: liesSideways ? 2 : 2 - Self.uprightDrop) {
                     scrubber(isInline: false)
+                        .padding(.top, liesSideways ? 0 : Self.uprightDrop)
                     HStack(spacing: 0) {
                         lyricsButton
                         Spacer(minLength: 0)
@@ -161,7 +165,7 @@ struct NowPlayingStageControls: View, Equatable {
             systemImage: "text.line.last.and.arrowtriangle.forward", size: 19, selected: showsQueue,
             label: !showsQueue
                 ? String(localized: "Show Up Next")
-                : queueHasSizes
+                : liesSideways
                     ? String(localized: "Up Next, showing. Change its size") : String(localized: "Hide Up Next"),
             action: onQueue)
     }
