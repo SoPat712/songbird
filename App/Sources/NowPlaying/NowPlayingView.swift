@@ -242,6 +242,14 @@ struct NowPlayingView: View {
         controlsCanRest && usesStage && isPhoneLandscape && !showsQueue && !isArranging
             && colorSchemeContrast != .increased
     }
+    private struct ControlRules: Equatable {
+        let canHide: Bool
+        let canDim: Bool
+        let isStage: Bool
+    }
+    private var controlRules: ControlRules {
+        ControlRules(canHide: canHideControls, canDim: canDimControls, isStage: usesStage)
+    }
     /// A song plays, and nothing on the page or over it is being worked with.
     private var controlsCanRest: Bool {
         isVisible && player.isPlaying && player.status == .playing && !player.isWaitingForConnection
@@ -546,12 +554,7 @@ struct NowPlayingView: View {
                 isPresented: queueIsOnScreen, reduceMotion: reduceMotion
             )
         )
-        .onChange(of: canHideControls) {
-            if canHideControls { restartIdleTimer() } else if !barWasPutAway { showControls() }
-        }
-        .onChange(of: canDimControls) {
-            if canDimControls { restartIdleTimer() } else { stageLook.controlsAreDim = false }
-        }
+        .onChange(of: controlRules) { old, _ in followControlRules(after: old) }
         .modifier(KaraokeIdleTimerReset(controls: karaokeControls) { restartIdleTimer() })
         // What the pages under Now Playing say in their pill, said here too, since this cover hides it: an add to
         // the library ("Adding …", added, couldn't add) and what the player did by itself (a song it couldn't
@@ -1931,6 +1934,19 @@ struct NowPlayingView: View {
             idleTask?.cancel()
             stageLook.controlsAreDim = false
         } else {
+            restartIdleTimer()
+        }
+    }
+
+    private func followControlRules(after old: ControlRules) {
+        let rules = controlRules
+        if !rules.canDim { stageLook.controlsAreDim = false }
+        // The page for the largest text has no way back for a bar that was put away on the other one.
+        if rules.isStage != old.isStage || (old.canHide && !rules.canHide && !barWasPutAway) {
+            showControls()
+        } else {
+            // Also when they may neither leave nor turn faint: a timer already running knows the page as it was, and
+            // turned the upright controls faint after a turn.
             restartIdleTimer()
         }
     }
