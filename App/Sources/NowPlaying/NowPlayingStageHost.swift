@@ -805,9 +805,20 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
         if !look.notesAreWanted { look.notesAreWanted = true }
     }
 
+    /// The part of the big cover that can only be turned over: a tap on the buttons that sit on it wants no notes.
+    private func landsOnPicture(_ point: CGPoint) -> Bool {
+        guard let placement, state?.size == .half, placement.cover.contains(point) else { return false }
+        return ![placement.controls, placement.smallButtons].contains { $0.opacity > 0 && $0.frame.contains(point) }
+    }
+
     /// Turns the cover to the side the state wants from the angle it shows, whichever turn or finger it was in.
     private func turnCover(_ state: NowPlayingStageState, heading: Double?) {
-        if heading != nil { wantNotes() }
+        if heading != nil, !look.notesAreWanted {
+            // Turned from the menu or by VoiceOver, without a finger on it first: the notes are finished before the
+            // turn begins, so none of its frames waits for them.
+            wantNotes()
+            coverSurface.layoutIfNeeded()
+        }
         let id = UUID()
         turnID = id
         let rest = state.isTurned ? 180.0 : 0
@@ -867,7 +878,7 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
     /// A ruler that scrolls sideways, as the one for the lyrics' timing, keeps its drags.
     func gestureRecognizer(_ recognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
         guard recognizer === pan else { return true }
-        if let placement, state?.size == .half, placement.cover.contains(touch.location(in: page)) { wantNotes() }
+        if landsOnPicture(touch.location(in: page)) { wantNotes() }
         var touched = touch.view
         while let current = touched, current !== page {
             if let scroll = current as? UIScrollView, scroll.isScrollEnabled,
