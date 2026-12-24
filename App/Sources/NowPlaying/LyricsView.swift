@@ -402,7 +402,9 @@ struct LyricsView: View {
         let readingFraction: CGFloat = startsLyricsAtTop ? 0.30 : 0.33
         return UnitPoint(x: padding > 0 ? leadingPadding / padding : 0.5, y: readingFraction * min(1, visibleFraction))
     }
-    private var lyricScale: CGFloat { paneStyle?.textScale ?? (isPhoneLandscape ? 0.78 : 1) }
+    private var lyricScale: CGFloat {
+        paneStyle?.textScale ?? (isPhoneLandscape ? 0.78 : dynamicTypeSize.uprightLyricScale)
+    }
     /// About 0.8 em between lines, as Apple Music-style lyrics space them; the iPad already used it.
     private var groupSpacing: CGFloat { isTabletLayout ? 26 : 26 * lyricScale }
     private var lineAnimation: Animation { reduceMotion ? LyricsLineTransition.fade : LyricsLineTransition.animation }

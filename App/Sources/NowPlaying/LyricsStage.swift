@@ -91,7 +91,9 @@ struct LyricsStage: View {
     private var isTabletLayout: Bool { usesTabletLayout && !dynamicTypeSize.isAccessibilitySize }
     private var isPhoneLandscape: Bool { verticalSizeClass == .compact && !isPadDevice }
     private var startsLyricsAtTop: Bool { !isPadDevice && !isTabletLayout && !dynamicTypeSize.isAccessibilitySize }
-    private var lyricScale: CGFloat { paneStyle?.textScale ?? (isPhoneLandscape ? 0.78 : 1) }
+    private var lyricScale: CGFloat {
+        paneStyle?.textScale ?? (isPhoneLandscape ? 0.78 : dynamicTypeSize.uprightLyricScale)
+    }
     private var leadingPadding: CGFloat { isTabletLayout ? 0 : 24 }
     private var trailingPadding: CGFloat { (isTabletLayout ? 0 : 22) + trailingInset }
     private var groupSpacing: CGFloat { isTabletLayout ? 26 : 26 * lyricScale }
@@ -1905,5 +1907,19 @@ private struct LyricsStageWordOriginLayout: Layout {
         subviews.last?.place(
             at: CGPoint(x: bounds.minX + x, y: bounds.minY + y), anchor: .topLeading,
             proposal: .init(width: width, height: nil))
+    }
+}
+
+extension DynamicTypeSize {
+    /// How much of their scaled size upright lyrics keep. They start out large, so at the accessibility sizes a long
+    /// word ("understanding") was wider than a phone's line and broke in the middle: they stop growing at 45 points.
+    var uprightLyricScale: CGFloat {
+        switch self {
+        case .accessibility2: 0.96
+        case .accessibility3: 0.89
+        case .accessibility4: 0.83
+        case .accessibility5: 0.77
+        default: 1
+        }
     }
 }
