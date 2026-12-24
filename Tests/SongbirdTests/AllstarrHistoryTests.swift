@@ -130,9 +130,11 @@ struct AllstarrHistoryTests {
         let page = try await library.recentPlaysPage(history: history, after: nil)
         // The play whose song can't be found any more has nothing to play.
         #expect(page.plays.map(\.id) == ["library-song", "ext-deezer-song-2"])
-        #expect(page.next == .history("next cursor"))
+        #expect(page.next == .history("next cursor") && page.kind == .history)
         _ = try await library.recentPlaysPage(history: history, after: page.next)
-        #expect(asked.withLock { $0 } == [nil, "next cursor"])
+        // The mark of a list from before the history was known: the history starts at its top.
+        _ = try await library.recentPlaysPage(history: history, after: .songs(100))
+        #expect(asked.withLock { $0 } == [nil, "next cursor", nil])
     }
 
     /// A server that keeps no history knows when each song was last played.
@@ -141,7 +143,7 @@ struct AllstarrHistoryTests {
         let library = JellyfinLibrary(connection: historyConnection(isAllstarr: false), transport: transport)
 
         let page = try await library.recentPlaysPage(history: nil, after: .songs(100))
-        #expect(page.plays.map(\.id) == ["jellyfin-song"] && page.next == nil)
+        #expect(page.plays.map(\.id) == ["jellyfin-song"] && page.next == nil && page.kind == .songs)
         let path = try #require(await transport.requests.first?.path)
         let query = URLComponents(string: "https://music.example" + path)?.queryItems
         #expect(query?.first { $0.name == "startIndex" }?.value == "100")

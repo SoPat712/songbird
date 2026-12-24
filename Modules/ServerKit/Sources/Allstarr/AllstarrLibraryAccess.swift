@@ -45,7 +45,7 @@ extension MusicLibraryHome {
         if let library = self as? any AllstarrLibraryAccess {
             return try await library.recentPlaysPage(history: history, after: cursor)
         }
-        return RecentPlaysPage(plays: cursor == nil ? try await homeRecentPlays() : [], next: nil)
+        return RecentPlaysPage(plays: cursor == nil ? try await homeRecentPlays() : [], next: nil, kind: .songs)
     }
 
     /// Uses the existing Allstarr history adapter, falling back to native shelves for other backends.

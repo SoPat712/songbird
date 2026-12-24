@@ -154,7 +154,7 @@ extension JellyfinLibrary {
             let answer = try await history.recentPlays(limit: Self.playsPerPage, before: before)
             return RecentPlaysPage(
                 plays: answer.plays.compactMap(recentPlay),
-                next: answer.plays.isEmpty ? nil : answer.next.map { .history($0) })
+                next: answer.plays.isEmpty ? nil : answer.next.map { .history($0) }, kind: .history)
         }
         var start = 0
         if case .songs(let count)? = cursor { start = count }
@@ -164,7 +164,7 @@ extension JellyfinLibrary {
             RecentPlay(song: try discoverLibraryTrack(from: $0.item), playedAt: $0.playedAt)
         }
         return RecentPlaysPage(
-            plays: plays, next: items.count < Self.playsPerPage ? nil : .songs(start + items.count))
+            plays: plays, next: items.count < Self.playsPerPage ? nil : .songs(start + items.count), kind: .songs)
     }
 
     /// Songs, albums, artists and playlists matching `term`, merged by relevance.
