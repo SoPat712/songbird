@@ -1,7 +1,9 @@
 import Foundation
+import Observation
 import Persistence
 import ServerKit
 import SongbirdModels
+import Synchronization
 import Testing
 
 struct AllstarrDetectorTests {
@@ -218,6 +220,30 @@ struct AccountRefreshTests {
         #expect(await manager.refresh(account, quietly: true))
         #expect(manager.connection(for: account.id) != nil)
         #expect(manager.currentReachability == .reachable)
+    }
+
+    /// Nearly every page reads the server's features, so a check that found the same ones redrew the whole app.
+    @Test func aCheckThatFindsNothingNewTellsNoOne() async throws {
+        let replies = AccountRefreshReplies()
+        let server = ServerTestSession { try await replies.response(to: $0) }
+        defer { withExtendedLifetime(server) {} }
+        let database = try AppDatabase.makeInMemory()
+        let account = try database.save(accountRefreshAccount(at: server.address))
+        let manager = accountRefreshManager(database: database, server: server)
+        await manager.load()
+        #expect(await manager.refresh(account))
+        let told = Mutex(false)
+        withObservationTracking {
+            _ = manager.musicCapabilities(for: account.id)
+            _ = manager.capabilities[account.id]
+            _ = manager.musicConnection(for: account.id)
+            _ = manager.reachability[account.id]
+            _ = manager.issues[account.id]
+        } onChange: {
+            told.withLock { $0 = true }
+        }
+        #expect(await manager.refresh(account, quietly: true))
+        #expect(!told.withLock { $0 })
     }
 
     @Test func supersededRefreshCannotReplaceNewerDetection() async throws {

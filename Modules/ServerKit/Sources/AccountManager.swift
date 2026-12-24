@@ -571,7 +571,7 @@ public final class AccountManager {
         if let verifiedSubsonic {
             persistMusicCapabilities(verifiedSubsonic.capabilities, for: saved.id)
         } else if detected.kind != .subsonic {
-            savedMusicCapabilities[saved.id] = MusicCapabilitySnapshot.jellyfin
+            setMusicCapabilities(MusicCapabilitySnapshot.jellyfin, for: saved.id)
         }
         subsonicConnections[saved.id] = nil
         if let verifiedSubsonic, saved.musicLibraries.isEmpty, hiddenPlaylists.ids(for: saved.id).isEmpty {
@@ -1394,6 +1394,10 @@ public final class AccountManager {
         if capabilities[id] != found { capabilities[id] = found }
     }
 
+    private func setMusicCapabilities(_ found: MusicServerCapabilities, for id: UUID) {
+        if savedMusicCapabilities[id] != found { savedMusicCapabilities[id] = found }
+    }
+
     private func markCapabilitiesKnown(_ id: UUID) {
         if !knownCapabilities.contains(id) { knownCapabilities.insert(id) }
     }
@@ -1563,7 +1567,7 @@ public final class AccountManager {
         else { return }
         let featureSave = persistMusicCapabilities(connection.capabilities, for: account.id)
         setCapabilities(nil, for: account.id)
-        launchCapabilities[account.id] = nil
+        if launchCapabilities[account.id] != nil { launchCapabilities[account.id] = nil }
         markCapabilitiesKnown(account.id)
         let metadata = serverMetadata[account.id]
         let detected = DetectedMusicServer(
@@ -1576,7 +1580,9 @@ public final class AccountManager {
             supportsAPIKey: SubsonicConnection.supports("apiKeyAuthentication", in: native)
         )
         let value = MusicServerMetadata(detected)
-        if (try? database.setSetting(value, forKey: Self.serverMetadataKey(for: account.id))) != nil {
+        if value != metadata,
+            (try? database.setSetting(value, forKey: Self.serverMetadataKey(for: account.id))) != nil
+        {
             serverMetadata[account.id] = value
         }
         await featureSave.value
@@ -1682,7 +1688,7 @@ public final class AccountManager {
 
     @discardableResult
     private func persistMusicCapabilities(_ value: MusicServerCapabilities, for accountId: UUID) -> Task<Void, Never> {
-        savedMusicCapabilities[accountId] = value
+        setMusicCapabilities(value, for: accountId)
         let previous = capabilitySaveTask
         let snapshot = MusicCapabilitySnapshot(value)
         let task = Task<Void, Never>.detached { [database] in

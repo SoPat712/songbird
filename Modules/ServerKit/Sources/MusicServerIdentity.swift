@@ -45,7 +45,7 @@ public struct DetectedMusicServer: Hashable, Sendable {
 }
 
 // Only public product metadata is persisted beside the account. Credentials belong to TokenStore.
-struct MusicServerMetadata: Codable, Sendable {
+struct MusicServerMetadata: Codable, Equatable, Sendable {
     let kind: MusicServerKind
     let productName: String
     let version: String?
