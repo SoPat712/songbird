@@ -218,13 +218,34 @@ private struct DecadeContent: View {
     var loadMore: @MainActor @Sendable (String) async -> Void = { _ in }
     /// Plays the decade, shuffled when the argument is true.
     let play: @MainActor (Bool) -> Void
+    /// The same choice as on Albums.
+    @AppStorage(CoverLayout.albumsKey) private var chosenLayout = CoverLayout.large
+    @State private var place = CoverPlace()
     @Environment(\.dismiss) private var dismiss
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-    @Environment(\.usesTabletLayout) private var usesTabletLayout
-    @Environment(\.usesWideContent) private var usesWideContent
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
+    private var layout: CoverLayout {
+        chosenLayout.drawn(isAccessibilitySize: dynamicTypeSize.isAccessibilitySize)
+    }
+
     var body: some View {
+        GeometryReader { geometry in
+            ScrollViewReader { scroll in
+                page(width: geometry.size.width - 2 * SongbirdSpacing.page)
+                    .keepsCoverPlace(place, layout: layout, ids: { albums.map(\.id) }, scroll: scroll)
+            }
+        }
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) { layoutMenu }
+        }
+        .background(Color(.systemBackground))
+        .navigationTitle(decade.title)
+        .hiddenNavigationTitle()
+        .tint(SongbirdColor.accent)
+    }
+
+    private func page(width: CGFloat) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 BrowseContentTitle(title: decade.title)
@@ -246,9 +267,13 @@ private struct DecadeContent: View {
 
                 PlaceholderReveal(isPlaceholder: isLoading && albums.isEmpty, alignment: .leading, spacing: 14) {
                     let slots = PlaceholderRevealTiming.standard.slots(for: albums.prefix(12).map(\.id))
-                    LazyVGrid(columns: columns, alignment: .leading, spacing: AlbumGrid.rowSpacing) {
+                    LazyVGrid(
+                        columns: layout.columns(
+                            width: width, isAccessibilitySize: dynamicTypeSize.isAccessibilitySize),
+                        alignment: .leading, spacing: layout.rowSpacing
+                    ) {
                         ForEach(albums) { album in
-                            NavigationLink(value: AnyHashable(album)) { AlbumTile(album: album) }
+                            NavigationLink(value: AnyHashable(album)) { AlbumTile(album: album, layout: layout) }
                                 .buttonStyle(.plain)
                                 .albumContextMenu(album)
                                 .accessibilityLabel(
@@ -258,23 +283,20 @@ private struct DecadeContent: View {
                                 .onAppear { Task { await loadMore(album.id) } }
                         }
                     }
+                    .scrollTargetLayout()
+                    .animation(reduceMotion ? nil : SongbirdMotion.large, value: layout)
                     trailingState
                 } placeholder: {
-                    ShimmerSkeleton(layout: .grid, count: 6, showsTitle: false)
-                        .accessibilityLabel("Loading albums")
+                    ShimmerSkeleton(
+                        covers: layout, width: width, isAccessibilitySize: dynamicTypeSize.isAccessibilitySize
+                    )
+                    .accessibilityLabel("Loading albums")
                 }
             }
             .padding(.horizontal, SongbirdSpacing.page)
             .padding(.bottom, 20)
         }
         .refreshesItself(automatically: albums.count <= QuietRefreshRule.longestListReloaded) { await refresh() }
-        .toolbar {
-            ToolbarItem(placement: .topBarTrailing) { sortMenu }
-        }
-        .background(Color(.systemBackground))
-        .navigationTitle(decade.title)
-        .hiddenNavigationTitle()
-        .tint(SongbirdColor.accent)
     }
 
     @ViewBuilder
@@ -298,21 +320,6 @@ private struct DecadeContent: View {
         }
     }
 
-    private var columns: [GridItem] {
-        if usesWideContent {
-            return [
-                GridItem(
-                    .adaptive(
-                        minimum: dynamicTypeSize.isAccessibilitySize ? 280 : 168,
-                        maximum: dynamicTypeSize.isAccessibilitySize ? 400 : 200), spacing: AlbumGrid.columnSpacing,
-                    alignment: .top)
-            ]
-        }
-        return Array(
-            repeating: GridItem(.flexible(), spacing: AlbumGrid.columnSpacing, alignment: .top),
-            count: dynamicTypeSize.isAccessibilitySize ? 1 : 2)
-    }
-
     private var count: some View {
         // A blank line until the total arrives keeps the grid from moving down when it does.
         Text(total.map(AlbumFormatting.albumCount) ?? " ")
@@ -323,9 +330,9 @@ private struct DecadeContent: View {
             .accessibilityHidden(total == nil)
     }
 
-    private var sortMenu: some View {
-        LibrarySortMenu("Sort albums", currentChoice: sort.title) {
-            Picker("Sort albums", selection: $sort) {
+    private var layoutMenu: some View {
+        CoverLayoutMenu("View and sort albums", layout: $chosenLayout, currentChoice: sort.title) {
+            CoverMenuChoices(title: "Sort by", selection: $sort) {
                 ForEach(DecadeSort.allCases, id: \.self) { option in Text(option.title).tag(option) }
             }
         }
