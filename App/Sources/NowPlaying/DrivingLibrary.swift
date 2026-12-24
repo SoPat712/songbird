@@ -236,7 +236,9 @@ final class DrivingLibrary {
     ) async -> [PlayableTrack] {
         await withTaskGroup(of: (Int, [PlayableTrack])?.self) { group in
             for (index, mix) in mixes.enumerated() {
-                group.addTask { (index, (try? await songs(of: mix, accountID: accountID, service: service))?.tracks ?? []) }
+                group.addTask {
+                    (index, (try? await songs(of: mix, accountID: accountID, service: service))?.tracks ?? [])
+                }
             }
             group.addTask {
                 try? await Task.sleep(for: patience)

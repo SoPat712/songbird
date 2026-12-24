@@ -204,7 +204,7 @@ private struct DrivingQueuePage: View {
     var body: some View {
         let entries = player.queue.playingNext + player.queue.continuePlaying + player.queue.autoplay
 
-        DrivingShortcutPage(title: String(localized: "Up next"), back: back) {
+        DrivingShortcutPage(title: String(localized: "Up Next"), back: back) {
             if entries.isEmpty {
                 ContentUnavailableView("Nothing up next", systemImage: "list.bullet")
             } else {
@@ -234,6 +234,7 @@ private struct DrivingShortcutPage<Content: View>: View {
     let back: @MainActor () -> Void
     @ViewBuilder var content: Content
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.drivingColors) private var colors
     @ScaledMetric(relativeTo: .title) private var titleSize: CGFloat = 30
 
     var body: some View {
@@ -250,9 +251,9 @@ private struct DrivingShortcutPage<Content: View>: View {
         .padding(.horizontal, 20)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .phoneLandscapeReadingWidth()
-        .background(Color.drivingBackground.ignoresSafeArea())
+        .background { DrivingBackdrop() }
         .foregroundStyle(.white)
-        .tint(SongbirdColor.accent)
+        .tint(colors.bright)
         .preferredColorScheme(.dark)
     }
 
@@ -267,17 +268,9 @@ private struct DrivingShortcutPage<Content: View>: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityAddTraits(.isHeader)
             if !dynamicTypeSize.isAccessibilitySize { Spacer(minLength: 0) }
-            Button(action: back) {
-                Text("Back")
-                    .font(.body.weight(.semibold))
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.horizontal, 22)
-                    .padding(.vertical, 12)
-                    .frame(minWidth: 44, minHeight: 48)
-                    .background(Color(.tertiarySystemBackground), in: .capsule)
-            }
-            .buttonStyle(DrivingButtonStyle())
-            .accessibilityLabel("Back to Driving Mode")
+            Button(action: back) { DrivingPillLabel(title: "Back") }
+                .buttonStyle(DrivingButtonStyle())
+                .accessibilityLabel("Back to Driving Mode")
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -287,6 +280,7 @@ private struct DrivingShuffleButton: View {
     var isLoading = false
     let action: @MainActor () -> Void
     @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.drivingColors) private var colors
 
     var body: some View {
         Button(action: action) {
@@ -294,7 +288,7 @@ private struct DrivingShuffleButton: View {
                 Image(systemName: "shuffle")
                     .font(.system(size: 22, weight: .semibold))
                     .opacity(isLoading ? 0 : 1)
-                    .overlay { if isLoading { ProgressView().tint(SongbirdColor.onAccent) } }
+                    .overlay { if isLoading { ProgressView().tint(colors.onBright) } }
                     .accessibilityHidden(true)
                 Text("Shuffle All")
                     .fixedSize(horizontal: false, vertical: true)
@@ -303,8 +297,8 @@ private struct DrivingShuffleButton: View {
             .padding(.horizontal, 20)
             .padding(.vertical, 14)
             .frame(maxWidth: .infinity, minHeight: 60)
-            .foregroundStyle(isEnabled ? SongbirdColor.onAccent : SongbirdColor.accent.opacity(0.6))
-            .background(isEnabled ? SongbirdColor.accent : SongbirdColor.accent.opacity(0.16), in: .capsule)
+            .foregroundStyle(isEnabled ? colors.onBright : colors.bright.opacity(0.6))
+            .background(isEnabled ? colors.bright : colors.bright.opacity(0.16), in: .capsule)
         }
         .buttonStyle(DrivingButtonStyle())
         .accessibilityLabel("Shuffle All")
@@ -457,7 +451,7 @@ private struct DrivingShortcutPreview: View {
         switch shortcut {
         case .saved: String(localized: "Favorites")
         case .mixes: String(localized: "Mixes")
-        case .queue: String(localized: "Up next")
+        case .queue: String(localized: "Up Next")
         }
     }
 }

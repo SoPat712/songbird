@@ -88,6 +88,40 @@ extension ArtworkPalette {
         return (result.red, result.green, result.blue)
     }
 
+    /// The cover's color, light enough for large symbols on `nowPlaying` and for dark ones on top of it. Close to white
+    /// for a cover without a color of its own.
+    public var bright: Color {
+        let source = background.resolve(in: EnvironmentValues())
+        let color = Self.brightColor(
+            red: Double(source.red), green: Double(source.green), blue: Double(source.blue))
+        return Color(.sRGB, red: color.red, green: color.green, blue: color.blue)
+    }
+
+    /// Keeps the hue of sRGB components and brings their luminance to 0.6.
+    public static func brightColor(
+        red: Double, green: Double, blue: Double
+    ) -> (red: Double, green: Double, blue: Double) {
+        func channel(_ value: Double) -> Double { value.isFinite ? min(1, max(0, value)) : 0 }
+        let source = ArtworkColorMath.RGB(red: channel(red), green: channel(green), blue: channel(blue))
+        let maximum = max(source.red, source.green, source.blue)
+        let minimum = min(source.red, source.green, source.blue)
+        let chroma = maximum - minimum
+        let saturation = min(1, chroma / max(0.0001, 1 - abs(maximum + minimum - 1)))
+        // The hue of a nearly grey or black cover is chance.
+        guard chroma > 0.06, saturation >= 0.12 else { return neutralBright }
+        var lower = 0.0
+        var upper = 1.0
+        for _ in 0..<24 {
+            let middle = (lower + upper) / 2
+            let candidate = nowPlayingColor(source, saturation: min(0.9, max(0.55, saturation)), lightness: middle)
+            if ArtworkColorMath.relativeLuminance(candidate) > 0.6 { upper = middle } else { lower = middle }
+        }
+        let result = nowPlayingColor(source, saturation: min(0.9, max(0.55, saturation)), lightness: lower)
+        return (result.red, result.green, result.blue)
+    }
+
+    private static let neutralBright = (red: 0.9, green: 0.91, blue: 0.92)
+
     /// The background for a light cover that has no color of its own.
     public static let neutralBackdrop = (red: 0.18, green: 0.19, blue: 0.20)
 

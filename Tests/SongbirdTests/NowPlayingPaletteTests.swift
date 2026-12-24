@@ -6,6 +6,29 @@ import Foundation
 import SwiftUI
 
 struct NowPlayingPaletteTests {
+    /// Dark symbols lie on it and it lies on the deep color, whatever the cover.
+    @Test func theBrightColorReadsOnTheDeepOneAndUnderDarkSymbols() {
+        for (red, green, blue) in [
+            (0.06, 0.4, 0.44), (0.9, 0.1, 0.1), (0.1, 0.1, 0.8), (1, 0.85, 0.2), (0, 0, 0), (1, 1, 1), (0.5, 0.5, 0.5),
+            (0.02, 0.05, 0.12),
+        ] {
+            let cover = ArtworkPalette(
+                background: Color(.sRGB, red: red, green: green, blue: blue), primaryText: .white,
+                secondaryText: .white, isDark: true)
+            let bright = Metrics(cover.bright).luminance
+            let deep = Metrics(cover.nowPlaying.background).luminance
+            #expect((bright + 0.05) / (deep + 0.05) >= 4)
+            #expect((bright + 0.05) / 0.055 >= 10)
+        }
+    }
+
+    @Test func theBrightColorKeepsTheCoversHue() {
+        let teal = ArtworkPalette.brightColor(red: 0.06, green: 0.4, blue: 0.44)
+        #expect(teal.blue > teal.green && teal.green > teal.red + 0.1)
+        let grey = ArtworkPalette.brightColor(red: 0.5, green: 0.52, blue: 0.5)
+        #expect(abs(grey.red - grey.blue) < 0.05)
+    }
+
     @Test func autoplayPlaceholderHasSubtleCalculatedContrast() {
         for background in [
             Color.black, Color(red: 0.5, green: 0.1, blue: 0.08), Color(red: 0.07, green: 0.08, blue: 0.1),
