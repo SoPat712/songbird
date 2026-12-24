@@ -25,9 +25,8 @@ struct HomeAlbumTile: View {
 struct HomeJumpBackInTile: View {
     let item: JumpBackInItem
     let now: Date
-    /// Jump back in's own page has the room to show the cover large, with the words under it.
-    /// Home keeps the small rows.
-    var showsLargeCover = false
+    /// How Jump back in's own page is laid out; nil is Home's small rows.
+    var layout: CoverLayout?
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.usesTabletLayout) private var usesTabletLayout
     @Environment(\.locale) private var locale
@@ -54,7 +53,7 @@ struct HomeJumpBackInTile: View {
     }
 
     @ViewBuilder private var label: some View {
-        if showsLargeCover { coverTile } else { tile }
+        if let layout { coverTile(layout) } else { tile }
     }
 
     /// What a missing cover shows: a disc for an album, a person for an artist, a note for a playlist.
@@ -66,33 +65,15 @@ struct HomeJumpBackInTile: View {
         }
     }
 
-    private var coverTile: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Group {
-                if case .artist = item {
-                    ArtworkImage(url: artworkURL, cornerRadius: 0, placeholder: .person)
-                        .aspectRatio(1, contentMode: .fit)
-                        .clipShape(.circle)
-                } else {
-                    ArtworkImage(url: artworkURL, cornerRadius: SongbirdRadius.cover, placeholder: coverPlaceholder)
-                        .aspectRatio(1, contentMode: .fit)
-                }
-            }
-            .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 1) {
-                Text(title)
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(.primary)
-                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
-                subtitleLine
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-            .fixedSize(horizontal: false, vertical: true)
+    private func coverTile(_ layout: CoverLayout) -> some View {
+        CoverTile(
+            title: title, subtitle: subtitle, shortSubtitle: detail ?? subtitle, isRound: isArtist, layout: layout
+        ) { corner in
+            ArtworkImage(url: artworkURL, cornerRadius: corner, placeholder: coverPlaceholder)
         }
-        .frame(maxWidth: .infinity, alignment: .topLeading)
-        .contentShape(.rect)
     }
+
+    private var isArtist: Bool { if case .artist = item { true } else { false } }
 
     private var tile: some View {
         HStack(spacing: 10) {

@@ -70,6 +70,8 @@ FIXTURE_ROUTES = (
     "fixture-driving",
     "fixture-short-song:7",
     "fixture-recently-played",
+    "fixture-covers:albums",
+    "fixture-covers:jump",
     "fixture-lyrics-loading",
     "fixture-library-choice",
     "fixture-equalizer",

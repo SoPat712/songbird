@@ -68,22 +68,14 @@ struct LibraryChipPageView: View {
             .toolbar {
                 if selection == .albums {
                     ToolbarItemGroup(placement: .topBarTrailing) {
-                        // Here rather than in the albums grid, so sort and Shuffle share one pill in this order.
-                        LibrarySortMenu("Sort albums", currentChoice: albumSort.libraryTitle) {
-                            Picker(
-                                "Sort albums",
-                                selection: Binding(
-                                    get: { albumSort },
-                                    set: {
-                                        page.visitAlbumSort = nil
-                                        albumSortValue = $0.rawValue
-                                    })
-                            ) {
-                                ForEach(AlbumSort.allCases, id: \.self) { option in
-                                    Text(option.libraryTitle).tag(option)
-                                }
-                            }
-                        }
+                        // Here rather than in the albums grid, so the view and Shuffle share one pill in this order.
+                        AlbumsLayoutMenu(
+                            sort: Binding(
+                                get: { albumSort },
+                                set: {
+                                    page.visitAlbumSort = nil
+                                    albumSortValue = $0.rawValue
+                                }))
                         Button(action: shuffleAlbums) {
                             Image(systemName: "shuffle")
                                 .accessibilityHidden(true)
