@@ -265,7 +265,9 @@ final class LyricsLayerSurfaceView: UIView {
         late.sort { (distances[$0] ?? 0, $0.row) < (distances[$1] ?? 0, $1.row) }
         guard lateTask == nil else { return }
         lateTask = Task { @MainActor [weak self] in
-            while (try? await Task.sleep(for: .milliseconds(LyricsRowBatches.pause))) != nil {
+            while (try? await Task.sleep(for: .milliseconds(LyricsRowBatches.pause(after: LyricsRowBatches.size))))
+                != nil
+            {
                 guard let self, !late.isEmpty, !rowsWereLetGo, let scene = self.scene, let makePart = self.makePart
                 else { break }
                 // Not under the turn itself: its motion takes half a second, and nobody scrolls a screen in that.
