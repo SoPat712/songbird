@@ -31,7 +31,9 @@ enum DrawWaits {
         defer { free(UnsafeMutableRawPointer(classes)) }
         return (0..<Int(count)).map { classes[$0] }.filter { kind in
             let name = NSStringFromClass(kind)
-            guard name.hasPrefix("RB") || name.contains("DrawingLayer") || name.contains("MetalLayer") else { return false }
+            guard name.hasPrefix("RB") || name.contains("DrawingLayer") || name.contains("MetalLayer") else {
+                return false
+            }
             var parent: AnyClass? = kind
             while let step = parent, step != CALayer.self { parent = class_getSuperclass(step) }
             return parent != nil && kind != CALayer.self && ownDisplay(kind) != nil
@@ -85,14 +87,16 @@ enum DrawWaits {
             }
             above = step.superlayer
         }
-        return "\(type(of: layer)) \(Int(layer.bounds.width))x\(Int(layer.bounds.height)) in \(views.joined(separator: " < "))"
+        let size = "\(Int(layer.bounds.width))x\(Int(layer.bounds.height))"
+        return "\(type(of: layer)) \(size) in \(views.joined(separator: " < "))"
     }
 
     private static func report() {
         guard !drawn.isEmpty else { return }
         for (owner, entry) in drawn.sorted(by: { $0.value.total > $1.value.total }).prefix(5) {
             print(
-                "DRAWN \(entry.count) times, \(Int(entry.total * 1000)) ms, longest \(Int(entry.longest * 1000)) ms: \(owner)")
+                "DRAWN \(entry.count) times, \(Int(entry.total * 1000)) ms, longest \(Int(entry.longest * 1000)) ms: \(owner)"
+            )
         }
         drawn = [:]
     }
