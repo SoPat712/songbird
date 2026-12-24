@@ -13,32 +13,32 @@
 
 <h1>Privacy policy</h1>
 <p class="lede">Songbird collects no data. Nothing you do in the app reaches its developer.</p>
-<p class="updated">Effective December 21, 2026</p>
+<p class="updated">Effective December 24, 2026</p>
 
 <div class="card">
 <h2>In short</h2>
 <ul>
   <li>No account with us, no analytics, no advertising, no tracking.</li>
   <li>No third-party SDKs.</li>
-  <li>The app talks to the music server you sign in to, and to other services only when you turn them on.</li>
+  <li>The app talks to the music server you sign in to, and to other services only when you use them.</li>
 </ul>
 </div>
 
 <h2>What stays on your device</h2>
-<p>Your server addresses, settings, downloads, cached covers and lyrics, and your play queue are kept on your iPhone, iPad or Apple Watch. Passwords and sign-in tokens are kept in the iOS Keychain. Deleting the app deletes everything except the passwords and tokens, which iOS can keep in the Keychain. To remove those too, sign out of each account before you delete the app.</p>
+<p>Your server addresses, settings, downloads, cached covers and lyrics, and your play queue are kept on your iPhone, iPad or Apple Watch. Passwords, sign-in tokens and any custom headers are kept in the iOS Keychain. Deleting the app deletes everything except what is in the Keychain, which iOS can keep. To remove that too, disconnect ListenBrainz if you use it, then sign out of each account, before you delete the app.</p>
 
 <h2>Your music server</h2>
-<p>Songbird signs in to the Jellyfin or OpenSubsonic server you choose, which you or someone you trust runs. It sends that server what a music player needs to: your sign-in, what you browse and search for, what you play (so the server can keep your play history), favorites, playlists and downloads. What the server does with this is up to whoever runs it. Songbird's developer never sees it.</p>
+<p>Songbird signs in to the Jellyfin or OpenSubsonic server you choose, which you or someone you trust runs. It sends that server what a music player needs to: your sign-in, the kind of device you use, what you browse and search for, what you play (so the server can keep your play history), favorites, playlists and downloads. What the server does with this is up to whoever runs it. Songbird's developer never sees it. If your server is at home, iOS asks whether Songbird may use your local network.</p>
 
-<h2>Services you can turn on</h2>
+<h2>Services you can choose to use</h2>
 <ul>
   <li><strong>Scrobbling.</strong> If you connect ListenBrainz, the songs you play are sent to it under your own account. Disconnect it in Settings to stop.</li>
-  <li><strong>Casting and AirPlay.</strong> To find speakers, Songbird looks for them on your local network, which iOS asks you to allow. Music goes to the speaker you choose.</li>
-  <li><strong>Sharing.</strong> When you share a song, the link is made on your device. Nothing is sent until you send it yourself.</li>
+  <li><strong>Casting and AirPlay.</strong> To find Cast speakers, Songbird looks for them on your local network, which iOS asks you to allow. With AirPlay, your device sends the music to the speaker you choose. A Google Cast speaker gets the song's name and a link to the song on your server, and plays it from there. That link carries your sign-in, because the server wouldn't answer the speaker without it.</li>
+  <li><strong>Sharing.</strong> When you share a song, Songbird shares its name or, with allstarr, a link to its page on song.link. The link is made on your device. iOS may open that page to show a preview while you choose where to send it.</li>
 </ul>
 
 <h2>Apple services</h2>
-<p>Some features use Apple's own services, under Apple's privacy policy: Siri, CarPlay, lyric translation (on device, with Apple's Translation framework), and the crash and performance reports you can choose to share with developers in iOS Settings.</p>
+<p>Some features use Apple's own services, under Apple's privacy policy: Siri, CarPlay, lyric translation (on device, with Apple's Translation framework), device backups, and the crash and performance reports you can choose to share with developers in iOS Settings. So that you can ask for them by name, Songbird tells Siri the names of your playlists and how many songs your library has.</p>
 
 <h2>Purchases</h2>
 <p>Tips are handled by the App Store. Songbird doesn't see or keep your payment details.</p>
