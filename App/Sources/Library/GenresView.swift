@@ -95,6 +95,7 @@ struct GenresView: View {
 /// One genre in the list: its name, a chevron, and a divider that starts at the name, as in Library's list.
 private struct GenreRow: View {
     let title: String
+    @Environment(\.pageMargin) private var pageMargin
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -107,10 +108,10 @@ private struct GenreRow: View {
                 RowChevron()
             }
             .padding(.vertical, 13)
-            .padding(.trailing, SongbirdSpacing.page)
+            .padding(.trailing, pageMargin)
             Divider()
         }
-        .padding(.leading, SongbirdSpacing.page)
+        .padding(.leading, pageMargin)
         .contentShape(.rect)
     }
 }

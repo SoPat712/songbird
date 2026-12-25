@@ -129,7 +129,8 @@ struct SongRowLength: View {
             .font(.footnote.monospacedDigit())
             .foregroundStyle(.secondary)
             .fixedSize()
-            .frame(minWidth: width, alignment: .trailing)
+            // A song of more than an hour reaches into the gap before it, so the column in front stays in line.
+            .frame(width: width, alignment: .trailing)
     }
 }
 

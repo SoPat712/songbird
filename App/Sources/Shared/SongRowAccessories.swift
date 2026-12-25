@@ -24,6 +24,7 @@ struct SongRowAccessories: View {
     var marksOwnSongs = false
     @Environment(ItemFactsStore.self) private var factsStore: ItemFactsStore?
     @Environment(\.redactionReasons) private var redactionReasons
+    @Environment(\.wideSongRow) private var wideSongRow
     @State private var showsDetails = false
 
     private var facts: ItemFacts? { factsStore?.facts(for: itemId) }
@@ -43,13 +44,19 @@ struct SongRowAccessories: View {
         let ownMark =
             marksOwnSongs && !isStreamed
             ? factsStore?.source(for: facts, itemId: itemId).provider : nil
+        let isKeeping = facts?.isExternal == true && facts?.keep.state == .inProgress
+        // A wide row has a column for one mark. Beside it the progress would push the length out of line.
+        let showsProgressAlone = isKeeping && wideSongRow != nil
         HStack(spacing: 6) {
             // The copy's progress comes first, so the source marks run down the list in one straight line.
-            if let facts, facts.isExternal, facts.keep.state == .inProgress {
+            if let facts, isKeeping {
                 SongKeepGlyph(keep: facts.keep)
+                    .frame(width: showsProgressAlone ? 26 : nil)
                     .modifier(SongAccessoryAppearance())
             }
-            if showsProvider, isStreamed, factsStore?.isEnabled == true, facts?.keep.state == .kept {
+            if showsProgressAlone {
+                EmptyView()
+            } else if showsProvider, isStreamed, factsStore?.isEnabled == true, facts?.keep.state == .kept {
                 // allstarr holds its own copy and plays that, so allstarr is the song's source.
                 opensDetails(
                     SongProviderIcon(

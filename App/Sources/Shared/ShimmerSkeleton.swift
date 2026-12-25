@@ -23,6 +23,11 @@ struct ShimmerSkeleton: View {
     /// How a grid's covers are laid out, and the width they share; without one it has the fewest columns.
     var covers = CoverLayout.large
     var width: CGFloat = 0
+    /// How many rows stand in on a wide page, which shows more of them; none for the usual `count`.
+    var wideCount: Int?
+    /// The rows will be ones that open a page, which stand side by side on a wide page (`OpeningRows`).
+    var opensPages = false
+    @Environment(\.widePage) private var widePage
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @ScaledMetric(relativeTo: .body) private var titleHeight: CGFloat = 16
     @ScaledMetric(relativeTo: .footnote) private var subtitleHeight: CGFloat = 12
@@ -53,14 +58,10 @@ struct ShimmerSkeleton: View {
                         .revealSlot(firstRowSlot + index)
                     }
                 }
+            } else if opensPages, widePage != nil {
+                OpeningRows { rows }
             } else {
-                ForEach(0..<count, id: \.self) { index in
-                    ShimmerSkeletonRow(
-                        layout: layout, index: index, artworkSize: artworkSize,
-                        artworkCornerRadius: artworkCornerRadius, verticalPadding: rowVerticalPadding, tint: tint
-                    )
-                    .revealSlot(firstRowSlot + index)
-                }
+                rows
             }
         }
         .frame(maxWidth: .infinity, alignment: .topLeading)
@@ -68,6 +69,16 @@ struct ShimmerSkeleton: View {
         .allowsHitTesting(false)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Loading")
+    }
+
+    private var rows: some View {
+        ForEach(0..<(widePage == nil ? count : wideCount ?? count), id: \.self) { index in
+            ShimmerSkeletonRow(
+                layout: layout, index: index, artworkSize: artworkSize,
+                artworkCornerRadius: artworkCornerRadius, verticalPadding: rowVerticalPadding, tint: tint
+            )
+            .revealSlot(firstRowSlot + index)
+        }
     }
 
     private func bar(width: CGFloat, height: CGFloat) -> some View {

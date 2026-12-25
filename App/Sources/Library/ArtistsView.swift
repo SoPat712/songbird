@@ -87,12 +87,15 @@ struct ArtistsContent: View {
             ScrollViewReader { proxy in
                 ScrollView {
                     VStack(spacing: 0) {
-                        LibraryPageHeader(title: String(localized: "Artists"), count: total, spokenCount: spokenCount)
-                            .onGeometryChange(for: CGFloat.self) { header in
-                                max(52, header.frame(in: .global).maxY - geometry.frame(in: .global).minY)
-                            } action: {
-                                indexInset.top = $0
-                            }
+                        LibraryPageHeader(
+                            title: String(localized: "Artists"), count: total, spokenCount: spokenCount,
+                            isBesideLetters: sort == .name
+                        )
+                        .onGeometryChange(for: CGFloat.self) { header in
+                            max(52, header.frame(in: .global).maxY - geometry.frame(in: .global).minY)
+                        } action: {
+                            indexInset.top = $0
+                        }
 
                         PlaceholderReveal(isPlaceholder: artists.isEmpty && isLoading, spacing: 8) {
                             if artists.isEmpty {
@@ -125,7 +128,9 @@ struct ArtistsContent: View {
                                         .padding(.bottom, 4)
                                         .hidden()
                                 }
-                                ShimmerSkeleton(layout: .artists, showsTitle: false, firstSlot: sort == .name ? 1 : 0)
+                                ShimmerSkeleton(
+                                    layout: .artists, showsTitle: false, firstSlot: sort == .name ? 1 : 0,
+                                    wideCount: 24, opensPages: true)
                             }
                             .padding(.horizontal, pageMargin)
                             .accessibilityLabel("Loading artists")
