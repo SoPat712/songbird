@@ -295,6 +295,11 @@ private struct PlaylistsContent: View {
     private var unpinned: [PlaylistSummary] { allPlaylists.filter { !pins.isPinned($0.id) } }
 
     var body: some View {
+        GeometryReader { page(height: $0.size.height) }
+            .background(Color(.systemBackground))
+    }
+
+    private func page(height: CGFloat) -> some View {
         ScrollView {
             VStack(spacing: 0) {
                 LibraryPageHeader(
@@ -342,7 +347,9 @@ private struct PlaylistsContent: View {
                             .revealSlot(0)
                             .transition(.opacity)
                     } else if allPlaylists.isEmpty, !isLoading {
+                        // In the middle of the page, as on Songs, Artists and Albums.
                         emptyState
+                            .frame(maxWidth: .infinity, minHeight: max(0, height - 60))
                             .revealSlot(0)
                             .transition(.opacity)
                     }
@@ -359,7 +366,6 @@ private struct PlaylistsContent: View {
             .phoneLandscapeReadingWidth()
             .frame(maxWidth: .infinity)
         }
-        .background(Color(.systemBackground))
     }
 
     private func section(_ title: String, _ playlists: [PlaylistSummary]) -> some View {

@@ -33,17 +33,7 @@ struct SourceLicensesView: View {
                             title: package.name, value: package.license,
                             page: LicenseTextPage(
                                 title: package.name, documents: package.documents, repository: package.repository))
-                        SettingsDivider()
-                    }
-                    // The app icon is Phosphor's "bird" (fill), until the app's own icon replaces it. Its license
-                    // text isn't in this repository, so the row leads to the project instead of a page.
-                    if let url = URL(string: "https://github.com/phosphor-icons/core") {
-                        Link(destination: url) {
-                            SettingsValueRow(title: "Phosphor Icons", value: "MIT", showsDisclosure: true)
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel("Phosphor Icons, MIT license")
-                        .accessibilityHint("Opens its page on GitHub.")
+                        if package != OpenSourcePackage.all.last { SettingsDivider() }
                     }
                 }
             }

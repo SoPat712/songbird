@@ -7,6 +7,8 @@ import SwiftUI
 
 struct AlbumsView: View {
     let sort: AlbumSort
+    /// True once the server has answered with an empty list: there is nothing to shuffle then.
+    @Binding var hasNoAlbums: Bool
     @Environment(AccountManager.self) private var accounts
     @State private var model = AlbumsModel()
     @State private var downloads = DownloadManager.shared
@@ -42,6 +44,9 @@ struct AlbumsView: View {
             retry: { await model.retry() },
             loadMore: { await model.loadMore(near: $0) }
         )
+        .onChange(
+            of: isCurrent && !isOffline && !model.isLoading && !model.hasError && model.albums.isEmpty, initial: true
+        ) { hasNoAlbums = $1 }
         .environment(\.onPhoneIndex, isOffline ? OnPhoneLibrary.shared.index(accountID: request.source.accountID) : nil)
         .task(id: request) {
             await AccountResponseCache.shared.use(accounts)

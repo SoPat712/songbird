@@ -149,7 +149,8 @@ private struct OnDeviceContent<Row: View>: View {
                             systemImage: "arrow.down.circle.fill",
                             description: Text("Download an album or playlist from its ••• menu to listen offline.")
                         )
-                        .padding(.vertical, 20)
+                        // In the middle of the page, as on Songs, Artists and Albums.
+                        .frame(maxWidth: .infinity, minHeight: max(0, geometry.size.height - 60))
                         .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
                         .listRowSeparator(.hidden)
                         .listRowBackground(Color.clear)
