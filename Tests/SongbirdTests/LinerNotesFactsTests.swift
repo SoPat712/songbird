@@ -180,6 +180,16 @@ struct LinerNotesFactsTests {
         #expect(facts.items.first { $0.id == .lastPlayed }?.value == "Not yet")
     }
 
+    @Test func aPlayedSongWithoutADateSaysNothingAboutItsLastPlay() throws {
+        var detail = makeDetail()
+        detail.song.playCount = 31
+
+        let facts = try makeFacts(detail)
+
+        #expect(facts.items.map(\.id) == [.yourPlays])
+        #expect(facts.items.map(\.value) == ["31"])
+    }
+
     @Test func lastPlayedOmitsTheCurrentYear() throws {
         var detail = makeDetail()
         detail.lastPlayed = try date(2026, 11, 6)

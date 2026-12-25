@@ -73,7 +73,7 @@ struct LinerNotesFacts: Sendable {
                 id: .yourPlays, label: String(localized: "Your plays", locale: locale),
                 value: awaitsPlays ? "—" : detail.song.playCount.formatted(.number.locale(locale))
             ))
-        let lastPlayed: String
+        let lastPlayed: String?
         if awaitsPlays {
             lastPlayed = "—"
         } else if let date = detail.lastPlayed {
@@ -82,9 +82,13 @@ struct LinerNotesFacts: Sendable {
             lastPlayed = date.formatted(
                 calendar.isDate(date, equalTo: now, toGranularity: .year) ? style : style.year())
         } else {
-            lastPlayed = String(localized: "Not yet", locale: locale)
+            // Some Subsonic servers count plays without saying when the last one was.
+            lastPlayed = detail.song.playCount > 0 ? nil : String(localized: "Not yet", locale: locale)
         }
-        items.append(Item(id: .lastPlayed, label: String(localized: "Last played", locale: locale), value: lastPlayed))
+        if let lastPlayed {
+            items.append(
+                Item(id: .lastPlayed, label: String(localized: "Last played", locale: locale), value: lastPlayed))
+        }
         if let added = detail.dateAdded {
             items.append(
                 Item(id: .added, label: String(localized: "Added", locale: locale), value: added.formatted(dateStyle)))
