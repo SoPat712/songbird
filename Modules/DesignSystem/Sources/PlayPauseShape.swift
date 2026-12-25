@@ -178,7 +178,9 @@ private struct WaitingRing: ViewModifier {
                     withAnimation(.easeOut(duration: 0.2)) { isShown = false }
                     return
                 }
-                do { try await Task.sleep(for: .milliseconds(500)) } catch { return }
+                // A wait that ends in the same moment cancels this too late for the sleep to throw, and the ring then
+                // came after it had been taken away, for the rest of the song.
+                guard (try? await Task.sleep(for: .milliseconds(500))) != nil, !Task.isCancelled else { return }
                 withAnimation(.easeInOut(duration: 0.25)) { isShown = true }
             }
     }

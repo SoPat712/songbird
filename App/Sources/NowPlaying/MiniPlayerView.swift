@@ -194,15 +194,23 @@ private struct MiniPlayerContent: View {
             .accessibilityAction(named: Text("Previous")) { onPrevious() }
             .hoverEffect(.highlight)
 
-            playPauseButton
+            HStack(spacing: 4) {
+                playPauseButton
+                if usesTabletLayout {
+                    TransportSkipButton(direction: .next, size: 22, width: 44, height: 44, action: onNext)
+                        .hoverEffect(.highlight)
+                        .disabled(!canGoNext)
+                        .opacity(canGoNext ? 1 : 0.4)
+                }
+            }
         }
         .buttonStyle(.plain)
         .foregroundStyle(.primary)
         .padding(.leading, 14)
         .padding(.trailing, usesTabletLayout ? 10 : 8)
-        .padding(.vertical, isInline ? 0 : (usesTabletLayout ? 9 : 1.5))
+        .padding(.vertical, isInline ? 0 : (usesTabletLayout ? 8 : 1.5))
         .frame(minHeight: isInline ? 44 : (usesTabletLayout ? 64 : 47))
-        .frame(maxWidth: usesTabletLayout ? 580 : .infinity)
+        .frame(maxWidth: usesTabletLayout ? 420 : .infinity)
         .background {
             Button(action: onOpen) {
                 Color.clear.contentShape(.rect)
@@ -318,7 +326,7 @@ private struct MiniPlayerContent: View {
         .accessibilityHidden(true)
     }
 
-    private var artworkSide: CGFloat { isInline ? 26 : 30 }
+    private var artworkSide: CGFloat { isInline ? 26 : usesTabletLayout ? 46 : 30 }
     private var artworkCornerRadius: CGFloat { artworkSide / 5 }
     private var sourceBadgeSize: CGFloat { isInline ? 11 : 13 }
 
@@ -883,7 +891,7 @@ private struct MiniPlayerInterludeDots: View {
     )
     .environment(\.usesTabletLayout, true)
     .glassEffect(in: .capsule)
-    .frame(width: 580)
+    .frame(width: 420)
     .padding(24)
 }
 

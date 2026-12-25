@@ -46,7 +46,7 @@ struct NowPlayingArranging: ViewModifier {
             (try? await Task.sleep(for: .milliseconds(600))) != nil
         else { return }
         let scale = NowPlayingArrangementPicture.width / geometry.size.width * displayScale
-        for width in Set(NowPlayingReadyLayout.allCases.map { geometry.placement($0, settings, buttons).cover.width }) {
+        for width in Set(geometry.readyLayouts.map { geometry.placement($0, settings, buttons).cover.width }) {
             ArtworkPipeline.shared.warm(url, pixelSize: Int((width * scale).rounded(.up)))
         }
     }
@@ -121,10 +121,10 @@ private struct NowPlayingArrangeChoices: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 8) {
                 Text("Layouts").modifier(NowPlayingArrangeHeading(palette: palette))
-                pairs(NowPlayingReadyLayout.allCases) { ready in
-                    let isOn = settings.uses(ready)
+                pairs(geometry.readyLayouts) { ready in
+                    let isOn = settings.uses(ready, on: geometry)
                     Button {
-                        settings.use(ready)
+                        settings.use(ready, on: geometry)
                     } label: {
                         VStack(spacing: 5) {
                             NowPlayingArrangementPicture(
@@ -224,12 +224,17 @@ extension NowPlayingStageGeometry {
             height: small.height)
     }
 
+    /// An iPad held upright has one arrangement, with the big cover or without it.
+    fileprivate var readyLayouts: [NowPlayingReadyLayout] {
+        isStacked ? [.balanced, .bigLyrics] : NowPlayingReadyLayout.allCases
+    }
+
     /// Where a ready-made layout really puts everything on this phone.
     fileprivate func placement(
         _ ready: NowPlayingReadyLayout, _ settings: NowPlayingSidewaysSettings, _ buttons: [NowPlayingSmallButton]
     ) -> NowPlayingStagePlacement {
         var used = settings
-        used.use(ready)
+        used.use(ready, on: self)
         var geometry = self
         geometry.sidewaysLayout = used.layout
         geometry.smallButtonCount = buttons.count { !used.hides($0) }

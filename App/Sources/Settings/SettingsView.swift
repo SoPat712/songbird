@@ -328,7 +328,7 @@ private struct SettingsContent: View {
                     SettingsDivider()
                     webRow(
                         String(localized: "Support"), symbol: "questionmark.circle",
-                        address: "https://sopat712.github.io/songbird/support/")
+                        address: "https://projects.joshpatra.me/songbird/support/")
                     SettingsDivider()
                     webRow(
                         String(localized: "Report a Bug"), value: String(localized: "GitHub Issues"),
@@ -336,7 +336,7 @@ private struct SettingsContent: View {
                     SettingsDivider()
                     webRow(
                         String(localized: "Privacy policy"), symbol: "hand.raised",
-                        address: "https://sopat712.github.io/songbird/privacy/")
+                        address: "https://projects.joshpatra.me/songbird/privacy/")
                     SettingsDivider()
                     SettingsValueRow(title: String(localized: "Version"), value: Self.version, symbol: "info.circle")
                         .accessibilityElement(children: .combine)

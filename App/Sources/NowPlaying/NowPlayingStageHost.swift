@@ -428,7 +428,8 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
             colorPageFrame(new)
             return
         }
-        let rotates = old.geometry.isSideways != new.geometry.isSideways
+        let rotates =
+            old.geometry.isSideways != new.geometry.isSideways || old.geometry.isStacked != new.geometry.isStacked
         // The page under the finger is gone, and with it what the finger was dragging.
         if rotates { letGo() }
         if old.frameColor != new.frameColor { colorPageFrame(new) }
@@ -530,7 +531,7 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
         UIView.performWithoutAnimation {
             size(
                 coverSurface, cover,
-                CGSize(width: NowPlayingStageGeometry.coverSide, height: NowPlayingStageGeometry.coverSide))
+                CGSize(width: state.geometry.coverSide, height: state.geometry.coverSide))
             for (host, surface, place) in [
                 (nameBelow, nameBelowSurface, placement.nameBelow),
                 (nameBeside, nameBesideSurface, placement.nameBeside),
@@ -621,7 +622,7 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
 
     /// The cover and the name that follows its edge.
     private func placeCover(_ placement: NowPlayingStagePlacement, cornerSpring: TimeInterval?) {
-        let coverScale = placement.cover.width / NowPlayingStageGeometry.coverSide
+        let coverScale = placement.cover.width / (state?.geometry.coverSide ?? 360)
         move(coverSurface, to: placement.cover.origin, scale: coverScale)
         place(nameBesideSurface, placement.nameBeside)
 
@@ -1444,7 +1445,7 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
             let buttonsLayer = buttonsSurface.layer.presentation(),
             let maskFrame = paneMask.frameOnScreen
         else { return placement }
-        let side = NowPlayingStageGeometry.coverSide * coverLayer.transform.m11
+        let side = (state?.geometry.coverSide ?? 360) * coverLayer.transform.m11
         shown.cover = CGRect(origin: coverLayer.position, size: CGSize(width: side, height: side))
         if let state { shown.coverRadius = state.geometry.coverRadius(at: side) }
         func caught(_ place: NowPlayingStageNamePlace, _ layer: CALayer) -> NowPlayingStageNamePlace {

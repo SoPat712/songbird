@@ -292,7 +292,7 @@ struct NowPlayingStageGeometryTests {
         let step: CGFloat = 4
         for ready in NowPlayingReadyLayout.allCases {
             for coverIsLeading in [true, false] {
-                var layout = ready.layout
+                var layout = ready.layout(isTablet: false)
                 layout.coverIsLeading = coverIsLeading
                 let page = stage.arranged(layout)
                 for size in Size.allCases {
@@ -327,7 +327,7 @@ struct NowPlayingStageGeometryTests {
         let step: CGFloat = 4
         for ready in NowPlayingReadyLayout.allCases {
             for coverIsLeading in [true, false] {
-                var layout = ready.layout
+                var layout = ready.layout(isTablet: false)
                 layout.coverIsLeading = coverIsLeading
                 let page = stage.arranged(layout)
                 let start = page.placement(.half)
@@ -364,7 +364,7 @@ struct NowPlayingStageGeometryTests {
     @Test(arguments: onItsSide)
     func holdingTheLineLeavesThePageAsItIs(stage: NowPlayingStageGeometry) {
         for ready in NowPlayingReadyLayout.allCases {
-            let page = stage.arranged(ready.layout)
+            let page = stage.arranged(ready.layout(isTablet: false))
             let half = page.placement(.half)
             let held = page.divided(cover: page.sidewaysCover, from: half)
             #expect(abs(held.cover.width - half.cover.width) < 1, "\(ready)")
@@ -460,35 +460,109 @@ struct NowPlayingStageGeometryTests {
     }
 
     @Test func aReadyLayoutKeepsTheCoversSide() {
+        let page = NowPlayingStageGeometry(
+            size: CGSize(width: 750, height: 402), bottomInset: 20, isSideways: true, nameHeight: 51)
         var settings = NowPlayingSidewaysSettings()
-        #expect(settings.uses(.balanced))
+        #expect(settings.uses(.balanced, on: page))
         settings.layout.coverIsLeading = false
-        #expect(settings.uses(.balanced))
-        settings.use(.bigLyrics)
+        #expect(settings.uses(.balanced, on: page))
+        settings.use(.bigLyrics, on: page)
         #expect(settings.hidesCover)
         #expect(!settings.layout.coverIsLeading)
-        #expect(settings.uses(.bigLyrics))
-        #expect(!settings.uses(.balanced))
-        settings.use(.sidePanel)
+        #expect(settings.uses(.bigLyrics, on: page))
+        #expect(!settings.uses(.balanced, on: page))
+        settings.use(.sidePanel, on: page)
         #expect(!settings.hidesCover)
         // Once anything is moved the page is the listener's own.
         settings.layout.coverShare = 0.7
-        #expect(NowPlayingReadyLayout.allCases.allSatisfy { !settings.uses($0) })
+        #expect(NowPlayingReadyLayout.allCases.allSatisfy { !settings.uses($0, on: page) })
     }
 
     @Test func aButtonAskedForInALayoutWithoutAnyComesAlone() {
+        let page = NowPlayingStageGeometry(
+            size: CGSize(width: 750, height: 402), bottomInset: 20, isSideways: true, nameHeight: 51)
         var settings = NowPlayingSidewaysSettings()
         settings.toggle(.karaoke)
         #expect(NowPlayingSmallButton.allCases.filter(settings.hides) == [.karaoke])
         settings.toggle(.karaoke)
         #expect(!settings.hides(.karaoke))
-        settings.use(.cleanCover)
+        settings.use(.cleanCover, on: page)
         #expect(NowPlayingSmallButton.allCases.allSatisfy(settings.hides))
         settings.toggle(.translate)
         #expect(NowPlayingSmallButton.allCases.filter { !settings.hides($0) } == [.translate])
         // Going back to a layout that has them brings them all.
-        settings.use(.balanced)
+        settings.use(.balanced, on: page)
         #expect(!NowPlayingSmallButton.allCases.contains(where: settings.hides))
+    }
+
+    // MARK: iPad
+
+    /// 9th generation, 11 and 13 inches, both ways round, inside their safe areas.
+    private static let tablets = [
+        CGSize(width: 1080, height: 786), CGSize(width: 810, height: 1056), CGSize(width: 1194, height: 810),
+        CGSize(width: 834, height: 1170), CGSize(width: 1366, height: 1000), CGSize(width: 1024, height: 1342),
+        CGSize(width: 700, height: 1000),
+    ]
+
+    private func tablet(
+        _ size: CGSize, layout: NowPlayingSidewaysLayout = .tablet, smallButtons: Int = 4
+    ) -> NowPlayingStageGeometry {
+        NowPlayingStageGeometry(
+            size: size, bottomInset: 20, isSideways: true, nameHeight: 51, smallButtonCount: smallButtons,
+            sidewaysLayout: layout, isTablet: true)
+    }
+
+    @Test(arguments: tablets, [true, false])
+    func nothingOverlapsOnAnIPad(_ size: CGSize, coverIsLeading: Bool) {
+        var layout = NowPlayingSidewaysLayout.tablet
+        layout.coverIsLeading = coverIsLeading
+        let page = CGRect(origin: .zero, size: size)
+        for stageSize in [NowPlayingStageSize.half, .full] {
+            let placement = tablet(size, layout: layout).placement(stageSize)
+            let pieces = [
+                placement.cover, placement.name, placement.pane, placement.controls.frame,
+                placement.smallButtons.frame,
+            ]
+            for (index, piece) in pieces.enumerated() {
+                #expect(page.insetBy(dx: -0.5, dy: -0.5).contains(piece), "\(stageSize) \(index)")
+                for other in pieces[(index + 1)...] {
+                    let shared = piece.intersection(other)
+                    #expect(shared.isNull || shared.width < 1 || shared.height < 1, "\(stageSize) \(index)")
+                }
+            }
+            #expect(placement.bar == nil)
+            // The title keeps a readable width beside the star and the menu.
+            #expect(placement.name.width - NowPlayingStageGeometry.actionsWidth > 100)
+            #expect(placement.controls.frame.width >= 300)
+        }
+    }
+
+    /// The controls never run along the whole lower edge of an iPad.
+    @Test(arguments: tablets)
+    func theControlsShareTheirRowOnAnIPad(_ size: CGSize) {
+        for stageSize in [NowPlayingStageSize.half, .full] {
+            #expect(tablet(size).placement(stageSize).controls.frame.width < size.width * 0.62)
+        }
+    }
+
+    @Test func anIPadsLyricsAreUnderTheCoverOrBesideIt() {
+        let upright = tablet(CGSize(width: 810, height: 1056)).placement(.half)
+        #expect(upright.pane.minY > upright.cover.maxY)
+        #expect(upright.divider == nil)
+        let sideways = tablet(CGSize(width: 1080, height: 786)).placement(.half)
+        #expect(sideways.pane.minX > sideways.cover.maxX)
+        #expect(sideways.divider != nil)
+        #expect(sideways.cover.width > 450)
+    }
+
+    @Test func aReadyLayoutLeavesAnUprightIPadsArrangementAlone() {
+        let upright = tablet(CGSize(width: 810, height: 1056))
+        var settings = NowPlayingSidewaysSettings(layout: .tabletSidePanel)
+        settings.use(.bigLyrics, on: upright)
+        #expect(settings.hidesCover)
+        #expect(settings.layout == .tabletSidePanel)
+        settings.use(.balanced, on: tablet(CGSize(width: 1080, height: 786)))
+        #expect(settings.layout == .tablet)
     }
 
     /// Without a quality to say, the small buttons bunched up at the edges with two holes between them.
