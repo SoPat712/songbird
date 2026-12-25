@@ -177,6 +177,7 @@ final class QueuePresentation {
                 // For the song's name, which moves without the list. The list itself changes in place.
                 let direction = queue.map { QueueTransitionDecision(from: $0, to: next) } ?? .crossfade
                 if queue?.current?.id != next.current?.id { decision = direction }
+                headerArrivedBySwipe = swiped
                 reducesMotion = reduceMotion
                 animatesList = false
                 queue = next
