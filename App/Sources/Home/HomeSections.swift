@@ -88,6 +88,22 @@ struct HomeSections: View {
 
     var body: some View {
         let _ = DebugBodyCount.tick("HomeSections")
+        VStack(alignment: .leading, spacing: 0) {
+            // The width the page offers. The sections' own can't be asked: their cards are sized by this number, so
+            // one guess too wide would make them wider than the page and then confirm itself.
+            Color.clear
+                .frame(height: 0)
+                .onGeometryChange(for: CGFloat.self) { geometry in
+                    geometry.size.width
+                } action: { width in
+                    measuredWidth = width
+                }
+            sections
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var sections: some View {
         VStack(alignment: .leading, spacing: usesGrid ? 22 : 24) {
             let pairs = rowsOfPair == nil && pairedRows != nil
             ForEach([HomeLoadingSection.mixes, .recentlyPlayed, .releases, .jumpBackIn, .albums], id: \.self) {
@@ -112,11 +128,6 @@ struct HomeSections: View {
         .scrollTargetLayout()
         .frame(maxWidth: .infinity, alignment: .leading)
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.3), value: loadingSections)
-        .onGeometryChange(for: CGFloat.self) { geometry in
-            geometry.size.width
-        } action: { width in
-            measuredWidth = width
-        }
         #if DEBUG
         // The `home-made-for-you` route opens the Made for you list once the mixes are in, for a screenshot. On an
         // allstarr account that keeps mixes (or hasn't said yet) it waits for the server's list: before the
