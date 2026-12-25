@@ -255,9 +255,10 @@ struct NowPlayingView: View {
     private var controlRules: ControlRules {
         ControlRules(canHide: canHideControls, canDim: canDimControls, isStage: usesStage)
     }
-    /// A song plays, and nothing on the page or over it is being worked with.
+    /// A song plays, and nothing on the page or over it is being worked with. Never on an iPad: its controls have room
+    /// of their own and cover nothing, so making them faint or taking them away gained nothing.
     private var controlsCanRest: Bool {
-        isVisible && player.isPlaying && player.status == .playing && !player.isWaitingForConnection
+        !isPadDevice && isVisible && player.isPlaying && player.status == .playing && !player.isWaitingForConnection
             && scenePhase == .active
             && !dynamicTypeSize.isAccessibilitySize && !voiceOverIsRunning && !switchControlIsRunning
             && !showsSleepTimer && !showsPlayOn && songMenuPresentation == nil && songMenuDestination == nil
