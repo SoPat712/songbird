@@ -183,11 +183,8 @@ struct AlbumsLayoutMenu: View {
 
     var body: some View {
         CoverLayoutMenu("View and sort albums", layout: $layout, currentChoice: sort.libraryTitle) {
-            CoverMenuChoices(title: "Sort by", selection: $sort) {
-                ForEach(AlbumSort.allCases, id: \.self) { option in
-                    Text(option.libraryTitle).tag(option)
-                }
-            }
+            CoverMenuChoices(
+                title: "Sort by", selection: $sort, choices: Array(AlbumSort.allCases), name: \.libraryTitle)
         }
     }
 }
