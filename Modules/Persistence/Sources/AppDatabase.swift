@@ -96,6 +96,11 @@ public final class AppDatabase: Sendable {
                 table.add(column: "hasAskedForMusicLibrary", .boolean).notNull().defaults(to: false)
             }
         }
+        migrator.registerMigration("v5-item-facts-recording") { db in
+            try db.alter(table: "itemFacts") { table in table.add(column: "canonicalRecordingId", .text) }
+            // Rows saved before don't say whether a song is known on several services; the server is asked again.
+            try db.execute(sql: "DELETE FROM itemFacts")
+        }
         return migrator
     }
 }
