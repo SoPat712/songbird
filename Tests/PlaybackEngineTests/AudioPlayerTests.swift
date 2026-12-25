@@ -88,6 +88,29 @@ struct AudioPlayerTests {
         #expect(AudioPlayer.reserve(afterPlaying: 200) == 20)
     }
 
+    /// Opened in the middle of a song, Now Playing's colors follow the audio that was queued before it opened too.
+    @Test func levelsAreMeasuredAheadForAudioQueuedBeforeMeasuringBegan() async throws {
+        let second = Self.framesPerSecond
+        let player = player([
+            "song": .init(frames: AVAudioFramePosition(30 * second), signal: .sine(frequency: 80, amplitude: 0.5))
+        ])
+        defer { player.stop() }
+        player.load(track("song", frames: 30 * second), next: nil)
+        try await player.prepareForRendering()
+        _ = try render(player, frames: 2 * second)
+        func isKnown(_ lead: TimeInterval) -> Bool {
+            player.levelsAhead(at: player.timingAnchor.hostTime, lead: lead) != nil
+        }
+        #expect(!isKnown(0.5))
+
+        player.measuresLevelsAhead = true
+        _ = try render(player, frames: second / 2)
+        #expect(isKnown(0.5))
+        #expect(isKnown(5))
+        #expect((player.levelsAhead(at: player.timingAnchor.hostTime, lead: 5)?.loudness ?? 0) > 0.1)
+        #expect(!isKnown(25))
+    }
+
     @Test func gaplessPlaybackPreservesEveryFrameAndFinishesOnce() async throws {
         let firstFrames = 50_000
         let secondFrames = 70_000
