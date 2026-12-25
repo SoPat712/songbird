@@ -47,7 +47,7 @@ extension EnvironmentValues {
     @Entry fileprivate var fittedSheetHeight: FittedSheetHeight?
 }
 
-private struct FittedPadSheet: ViewModifier {
+private struct FittedHeight: ViewModifier {
     let estimate: CGFloat
     @State private var measured = FittedSheetHeight()
 
@@ -55,6 +55,15 @@ private struct FittedPadSheet: ViewModifier {
         content
             .environment(\.fittedSheetHeight, measured)
             .frame(idealHeight: measured.height ?? estimate)
+    }
+}
+
+private struct FittedPadSheet: ViewModifier {
+    let estimate: CGFloat
+
+    func body(content: Content) -> some View {
+        content
+            .modifier(FittedHeight(estimate: estimate))
             .presentationSizing(FormPresentationSizing.form.fitted(horizontal: false, vertical: true))
     }
 }
@@ -89,6 +98,18 @@ private struct ReportsSheetHeight: ViewModifier {
     }
 }
 
+private struct SheetCorners: ViewModifier {
+    let radius: CGFloat?
+
+    func body(content: Content) -> some View {
+        if let radius {
+            content.presentationCornerRadius(radius)
+        } else {
+            content
+        }
+    }
+}
+
 private struct ReportsSheetHeightWhenFitted: ViewModifier {
     @Environment(\.fittedSheetHeight) private var sheet
 
@@ -103,15 +124,20 @@ private struct ReportsSheetHeightWhenFitted: ViewModifier {
 
 extension View {
     /// A sheet's shape: `phone` are the heights it rests at on a phone, with a grabber, and `pad` its shape on an
-    /// iPad. It goes on the outermost view of the sheet.
+    /// iPad. It goes on the outermost view of the sheet. An iPad's sheets keep the system's corners, except where
+    /// `padCornerRadius` says that the sheet draws a background with corners of its own.
     @ViewBuilder
-    func sheetShape(phone: Set<PresentationDetent>, cornerRadius: CGFloat? = nil, pad: PadSheetShape) -> some View {
+    func sheetShape(
+        phone: Set<PresentationDetent>, cornerRadius: CGFloat? = nil, pad: PadSheetShape,
+        padCornerRadius: CGFloat? = nil
+    ) -> some View {
         if ThisDevice.isPad {
             padSheetShape(pad)
+                .modifier(SheetCorners(radius: padCornerRadius))
         } else {
             presentationDetents(phone)
                 .presentationDragIndicator(.visible)
-                .presentationCornerRadius(cornerRadius)
+                .modifier(SheetCorners(radius: cornerRadius))
         }
     }
 
@@ -127,6 +153,15 @@ extension View {
         } else {
             self
         }
+    }
+
+    /// The shape of a popover from the button that opened it: `width` wide and as tall as what it holds, which
+    /// reports its height as in a fitted sheet.
+    func fittedPopover(width: CGFloat, about estimate: CGFloat) -> some View {
+        frame(width: width)
+            .modifier(FittedHeight(estimate: estimate))
+            .presentationSizing(.fitted)
+            .presentationCompactAdaptation(.popover)
     }
 
     /// Goes on a button that fills a phone's width, so it doesn't fill an iPad's.

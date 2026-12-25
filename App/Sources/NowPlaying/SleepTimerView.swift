@@ -22,11 +22,11 @@ struct SleepTimerView: View {
                 .presentationBackground(Color(.systemBackground))
         } else {
             content
-                .presentationDetents(
-                    dynamicTypeSize.isAccessibilitySize || isPhoneLandscape ? [.large] : [.height(510), .large]
+                .sheetShape(
+                    phone: dynamicTypeSize.isAccessibilitySize || isPhoneLandscape
+                        ? [.large] : [.height(510), .large],
+                    cornerRadius: 36, pad: .fitted(about: 400), padCornerRadius: 36
                 )
-                .presentationDragIndicator(.visible)
-                .presentationCornerRadius(36)
                 .presentationBackground {
                     let background = palette?.background ?? Color(.systemBackground)
                     Color.clear
@@ -102,6 +102,8 @@ struct SleepTimerContent: View {
             ScrollView { content.phoneLandscapeReadingWidth() }
                 .foregroundStyle(color)
                 .scrollIndicators(.hidden)
+                .scrollBounceBehavior(ThisDevice.isPad ? .basedOnSize : .automatic)
+                .reportsSheetHeight()
         }
     }
 

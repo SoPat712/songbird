@@ -197,6 +197,7 @@ private struct ReportProblemContent: View {
                             .id(Self.detailsEnd)
                     }
                 }
+                .reportsSheetHeight()
                 // The keyboard left one line of the box in sight, under everything typed so far.
                 .onScrollGeometryChange(for: CGFloat.self) {
                     $0.contentInsets.bottom

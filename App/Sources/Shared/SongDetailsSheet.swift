@@ -73,9 +73,7 @@ struct SongDetailsSheet: View {
             supportsLyrics: accounts.musicFeatures.showsLyrics
         )
         .additionNoticeInSheet()
-        .presentationDetents([.large])
-        .presentationDragIndicator(.visible)
-        .presentationCornerRadius(36)
+        .sheetShape(phone: [.large], cornerRadius: 36, pad: .form)
         .modifier(SongDetailsTheme(style: style))
         .task(id: request) {
             await load(connection: connection)
