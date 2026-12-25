@@ -88,7 +88,8 @@ private struct NowPlayingArrangeChoices: View {
                     width: NowPlayingStageGeometry.arrangePanelWidth,
                     height: geometry.size.height - geometry.bottomInset
                 )
-                .offset(x: geometry.size.width - NowPlayingStageGeometry.arrangePanelWidth)
+                .offset(
+                    x: geometry.size.width - geometry.arrangePanelMargin - NowPlayingStageGeometry.arrangePanelWidth)
         }
     }
 
@@ -211,11 +212,13 @@ extension NowPlayingStageGeometry {
     static let arrangingSpring: TimeInterval = 0.4
     fileprivate static let arrangePanelWidth: CGFloat = 232
     fileprivate static let arrangeTrayHeight: CGFloat = 44
+    /// A phone's page ends short of the screen's edge, at the camera; an iPad's doesn't.
+    fileprivate var arrangePanelMargin: CGFloat { isTablet ? 20 : 0 }
 
     /// Where the page is while it is arranged: as large as the room beside the choices allows, in the middle of it.
     var arrangedPage: CGRect {
         let room = CGSize(
-            width: size.width - Self.arrangePanelWidth - 28,
+            width: size.width - Self.arrangePanelWidth - arrangePanelMargin - 28,
             height: size.height - bottomInset - Self.arrangeTrayHeight - 32)
         let scale = min(room.width / max(1, size.width), room.height / max(1, size.height))
         let small = CGSize(width: size.width * scale, height: size.height * scale)
