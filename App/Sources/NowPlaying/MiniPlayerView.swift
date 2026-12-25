@@ -1,4 +1,3 @@
-import Ambience
 import DesignSystem
 import LyricsKit
 import PlaybackEngine
@@ -82,20 +81,13 @@ struct MiniPlayerCorner: ViewModifier {
         content
             .environment(\.colorScheme, .dark)
             .background {
-                ZStack {
-                    colors.background
-                    AmbientCard(artworkURL: artworkURL, palette: colors)
-                        .id(artworkURL)
-                        .transition(.opacity)
-                    // A black cover's card stays lighter than a black page.
-                    Color.white.opacity(0.07)
-                }
-                .animation(SongbirdMotion.quick, value: artworkURL)
-                .clipShape(.capsule)
-                .overlay { Capsule().strokeBorder(.white.opacity(0.18), lineWidth: 0.5) }
-                // Under a plain shape of its own: the picture's shadow would be worked out again as the page scrolls.
-                .background { Capsule().fill(.black).shadow(color: .black.opacity(0.28), radius: 14, y: 5) }
-                .accessibilityHidden(true)
+                SongTintedCard(artworkURL: artworkURL, palette: colors)
+                    .animation(SongbirdMotion.quick, value: artworkURL)
+                    .clipShape(.capsule)
+                    .overlay { Capsule().strokeBorder(.white.opacity(0.18), lineWidth: 0.5) }
+                    // Under a plain shape of its own: the picture's shadow would be worked out again as the page scrolls.
+                    .background { Capsule().fill(.black).shadow(color: .black.opacity(0.28), radius: 14, y: 5) }
+                    .accessibilityHidden(true)
             }
             .task(id: artworkURL) { palette = await ArtworkPalette.load(from: artworkURL) }
             .padding(.trailing, 24)

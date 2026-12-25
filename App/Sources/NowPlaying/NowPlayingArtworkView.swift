@@ -136,11 +136,9 @@ private struct NowPlayingArtworkCover: View {
 
     private func notes(side: CGFloat) -> some View {
         notesContent(side: side)
-            .background(
-                (palette?.background ?? ArtworkPalette.nowPlayingFallback.background).shadow(
-                    .inner(color: .black.opacity(0.2), radius: 30)),
-                in: .rect(cornerRadius: isTabletLayout ? SongbirdRadius.coverHeroLarge : SongbirdRadius.coverHero)
-            )
+            .background {
+                SongTintedCard(artworkURL: track.artworkURL, palette: palette ?? .nowPlayingFallback)
+            }
             .overlay {
                 RoundedRectangle(
                     cornerRadius: isTabletLayout ? SongbirdRadius.coverHeroLarge : SongbirdRadius.coverHero

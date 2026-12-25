@@ -68,7 +68,8 @@ struct SongTintedTheme: ViewModifier {
     }
 }
 
-private struct SongTintedBackground: View {
+/// The colors of a song's cover, moving, behind a whole sheet.
+struct SongTintedBackground: View {
     let artworkURL: URL?
     let palette: ArtworkPalette
     let isPlaying: Bool
@@ -86,6 +87,28 @@ private struct SongTintedBackground: View {
             }
         }
         .ignoresSafeArea()
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
+/// The colors of a song's cover, standing still, behind a card that lies on a page: a little lighter than the page,
+/// which may show the same cover's colors or be black.
+struct SongTintedCard: View {
+    let artworkURL: URL?
+    let palette: ArtworkPalette
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+
+    var body: some View {
+        ZStack {
+            palette.background
+            if !reduceTransparency {
+                AmbientCard(artworkURL: artworkURL, palette: palette)
+                    .id(artworkURL)
+                    .transition(.opacity)
+            }
+            Color.white.opacity(0.07)
+        }
         .allowsHitTesting(false)
         .accessibilityHidden(true)
     }
