@@ -459,6 +459,27 @@ struct NowPlayingStageGeometryTests {
         #expect(copy == settings)
     }
 
+    @Test func aCoverThatWasOnlySwipedAwayComesBack() throws {
+        var settings = NowPlayingSidewaysSettings(layout: .tablet)
+        settings.putCoverAway(true)
+        #expect(settings.hidesCover)
+        settings.bringCoverBack()
+        #expect(!settings.hidesCover)
+
+        // Chosen on the arrange page it stays away, also once the player has been closed.
+        settings.use(.bigLyrics, on: tablet(CGSize(width: 1080, height: 786)))
+        settings = try JSONDecoder().decode(
+            NowPlayingSidewaysSettings.self, from: JSONEncoder().encode(settings))
+        settings.bringCoverBack()
+        #expect(settings.hidesCover)
+
+        // Shown by a tap and swiped away again, it was no longer chosen.
+        settings.putCoverAway(false)
+        settings.putCoverAway(true)
+        settings.bringCoverBack()
+        #expect(!settings.hidesCover)
+    }
+
     @Test func aReadyLayoutKeepsTheCoversSide() {
         let page = NowPlayingStageGeometry(
             size: CGSize(width: 750, height: 402), bottomInset: 20, isSideways: true, nameHeight: 51)

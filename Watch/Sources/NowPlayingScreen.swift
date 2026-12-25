@@ -151,7 +151,7 @@ struct NowPlayingToolbar: ToolbarContent {
                 model.setSaved(!saved)
             }
             .tint(nil)
-            .foregroundStyle(WatchCoverColors.symbols)
+            .foregroundStyle(.white)
             .disabled(now.isSaved == nil || !model.isReachable)
             // The crown turns the iPhone's own volume: casting, the sound comes from the Cast device and the
             // crown changed nothing it could hear, and with the iPhone out of reach it moved nothing at all.
@@ -161,7 +161,7 @@ struct NowPlayingToolbar: ToolbarContent {
             }
             Button("Up Next", systemImage: "list.bullet") { model.path.append(.upNext) }
                 .tint(nil)
-                .foregroundStyle(WatchCoverColors.symbols)
+                .foregroundStyle(.white)
         }
     }
 }

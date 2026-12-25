@@ -8,6 +8,7 @@ private struct ItemFactsRecord: Codable, FetchableRecord, PersistableRecord {
     var accountId: UUID
     var id: String
     var isExternal: Bool
+    var canonicalRecordingId: String?
     var providerId: String?
     var providerName: String?
     var providerIconURL: String?
@@ -19,6 +20,7 @@ private struct ItemFactsRecord: Codable, FetchableRecord, PersistableRecord {
         self.accountId = accountId
         id = facts.id
         isExternal = facts.isExternal
+        canonicalRecordingId = facts.canonicalRecordingId
         providerId = facts.provider?.id
         providerName = facts.provider?.name
         providerIconURL = facts.provider?.iconURL?.absoluteString
@@ -39,7 +41,7 @@ private struct ItemFactsRecord: Codable, FetchableRecord, PersistableRecord {
             provider = nil
         }
         return ItemFacts(
-            id: id, isExternal: isExternal, canonicalRecordingId: nil, isrc: nil,
+            id: id, isExternal: isExternal, canonicalRecordingId: canonicalRecordingId, isrc: nil,
             provider: provider, audio: nil, explicit: explicit, saved: false,
             keep: .init(state: .none, progress: nil), match: nil,
             lyrics: .init(available: false, format: nil, source: nil)
@@ -49,7 +51,7 @@ private struct ItemFactsRecord: Codable, FetchableRecord, PersistableRecord {
 
 extension AppDatabase {
     /// Restores an account's row display facts, from oldest to most recently saved.
-    /// Fields beyond source, provider, and explicit metadata have safe empty defaults.
+    /// Fields beyond source, recording, provider, and explicit metadata have safe empty defaults.
     public func itemFacts(accountId: UUID) async throws -> [ItemFacts] {
         try await writer.read { db in
             try ItemFactsRecord
@@ -61,7 +63,8 @@ extension AppDatabase {
     }
 
     /// Saves row display facts and removes specified ids atomically, keeping the latest 2,048.
-    /// A deleted account is ignored; only source, provider, and explicit metadata are retained.
+    /// A deleted account is ignored; only source, recording, provider, and explicit metadata
+    /// are retained.
     public func saveItemFacts(_ facts: [ItemFacts], accountId: UUID, removing ids: [String] = []) async throws {
         guard !facts.isEmpty || !ids.isEmpty else { return }
         try await writer.write { db in

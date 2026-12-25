@@ -680,6 +680,7 @@ struct NowPlayingView: View {
             if showsQueue, !queuePane.isMounted { queuePane = .visible }
         }
         .onChange(of: stageLiesWide(size), initial: true) { padStageIsWide = $1 }
+        .onChange(of: size.height > size.width) { if isPadDevice { sideways.bringCoverBack() } }
         .ignoresSafeArea(.container, edges: .bottom)
         .sheet(isPresented: $showsPlayOn) { PlayOnSheet(track: player.currentTrack, palette: palette) }
         .fullScreenCover(isPresented: $showsDrivingMode) { DrivingModeView() }
@@ -1030,7 +1031,7 @@ struct NowPlayingView: View {
     private func resizeStage(_ size: NowPlayingStageSize) {
         if size == .full { showsNotes = false }
         guard !stageLook.isSideways else {
-            sideways.hidesCover = size == .full
+            sideways.putCoverAway(size == .full)
             stageLook.coverIsClear = false
             return
         }

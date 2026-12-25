@@ -63,7 +63,15 @@ struct SongRowAccessories: View {
                         provider: DetailServicesRow.serviceProvider(id: "allstarr", name: "allstarr"), size: 26),
                     label: "Song details, saved on your server")
             } else if showsProvider, isStreamed, factsStore?.isEnabled == true {
-                opensDetails(SongStreamedMark(size: 26), label: "Song details, streamed")
+                if let service = facts?.unmatchedService {
+                    opensDetails(
+                        SongProviderIcon(provider: service, size: 26),
+                        label: "Song details, streamed, found on \(service.name)")
+                } else {
+                    opensDetails(SongStreamedMark(size: 26), label: "Song details, streamed")
+                        // Which of the two marks it is only the facts know: until then the place stays empty.
+                        .opacity(facts == nil ? 0 : 1)
+                }
             } else if showsProvider, let ownMark {
                 opensDetails(SongProviderIcon(provider: ownMark, size: 26), label: "Song details, in your library")
             }
@@ -102,8 +110,14 @@ struct SongRowAccessories: View {
     }
 }
 
-/// The mark of a streamed song: radio waves in the quiet glass square the service icons sit in elsewhere, naming no
-/// service.
+extension ItemFacts {
+    /// The service a streamed song was found on, while the server hasn't matched it to a recording. A matched song can
+    /// play from any service it is linked to, so a row that named one was wrong as often as not.
+    var unmatchedService: AllstarrProvider? { isExternal && canonicalRecordingId == nil ? provider : nil }
+}
+
+/// The mark of a streamed song the server has matched to a recording: radio waves in the quiet glass square the
+/// service icons sit in elsewhere, naming no service.
 struct SongStreamedMark: View {
     var size: CGFloat = 24
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
@@ -140,7 +154,9 @@ struct SongRowFactsAccessibility: ViewModifier {
         let facts = factsStore?.facts(for: song.id)
         var parts: [String] = []
         if facts?.isExternal == true {
-            parts.append(String(localized: "Streamed"))
+            parts.append(
+                facts?.unmatchedService.map { String(localized: "Streamed, found on \($0.name)") }
+                    ?? String(localized: "Streamed"))
             if facts?.keep.state == .kept { parts.append(String(localized: "Copy kept on your server")) }
             if facts?.keep.state == .inProgress { parts.append(String(localized: "Keeping a copy on your server")) }
         }

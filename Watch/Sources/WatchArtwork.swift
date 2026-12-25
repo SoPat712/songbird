@@ -109,23 +109,13 @@ struct CoverView: View {
 }
 
 /// The playing cover's own colors behind Now Playing and the lyrics, dark enough for white words. The cover is drawn
-/// once at a few points' size and stretched, which costs nothing per frame; a blur would run on every one.
+/// once at a few points' size and stretched, which costs nothing per frame; a blur would run on every one. The symbols
+/// over it are white: the accent color is hard to read on an orange or a red cover.
 struct WatchCoverColors: View {
     let url: String?
     @Environment(WatchModel.self) private var model
     @Environment(\.isLuminanceReduced) private var isLuminanceReduced
     @State private var colors: CGImage?
-
-    /// The accent color is hard to read on an orange or a red cover.
-    static var symbols: Color { isShown ? .white : .songbirdAccent }
-
-    static var isShown: Bool {
-        #if DEBUG
-        ProcessInfo.processInfo.arguments.contains("-SongbirdDebugCoverColors")
-        #else
-        false
-        #endif
-    }
 
     var body: some View {
         ZStack {

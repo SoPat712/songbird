@@ -21,7 +21,7 @@ struct ItemFactsPersistenceTests {
         #expect(restoredExternal.isExternal)
         #expect(restoredExternal.provider == provider)
         #expect(restoredExternal.explicit == true)
-        #expect(restoredExternal.canonicalRecordingId == nil)
+        #expect(restoredExternal.canonicalRecordingId == "recording")
         #expect(restoredExternal.isrc == nil)
         #expect(restoredExternal.audio == nil)
         #expect(!restoredExternal.saved)
