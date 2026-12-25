@@ -7,6 +7,7 @@ struct SearchArtworkCard<Content: View>: View {
     let artworkURL: URL?
     var previewPalette: ArtworkPalette? = nil
     @ViewBuilder let content: (Color) -> Content
+    @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @State private var loadedURL: URL?
@@ -18,6 +19,9 @@ struct SearchArtworkCard<Content: View>: View {
 
     var body: some View {
         content(palette?.primaryText ?? .primary)
+            // White words on the cover's deep colors: the service marks beside them take the dark look as well, or
+            // they are black on it.
+            .environment(\.colorScheme, palette == nil ? colorScheme : .dark)
             .padding(14)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background {
