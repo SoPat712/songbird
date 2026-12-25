@@ -118,11 +118,11 @@ struct MiniPlayerCorner: ViewModifier {
             SongTintedCard(artworkURL: artworkURL, palette: colors)
         } else {
             ZStack {
-                Rectangle().fill(.regularMaterial)
+                Rectangle().fill(.thickMaterial)
                 SongTintedCard(artworkURL: artworkURL, palette: colors)
                     .saturation(1.6)
-                    .overlay { Color.white.opacity(0.78) }
-                    .opacity(0.75)
+                    .overlay { Color.white.opacity(0.82) }
+                    .opacity(0.92)
             }
         }
     }
@@ -181,9 +181,15 @@ private struct MiniPlayerContent: View {
 
     @Environment(\.usesTabletLayout) private var usesTabletLayout
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.colorScheme) private var colorScheme
     @State private var playPauseFeedback = false
     @State private var swipeOffset: CGFloat = 0
     @State private var skipFeedback = false
+
+    /// The system's gray was hard to read on a wide window's light card, which has a hint of the cover's colors.
+    private var secondaryStyle: AnyShapeStyle {
+        usesTabletLayout && colorScheme == .light ? AnyShapeStyle(Color.black.opacity(0.65)) : AnyShapeStyle(.secondary)
+    }
 
     private var waitingLabel: String {
         isWaitingForServer
@@ -306,7 +312,7 @@ private struct MiniPlayerContent: View {
             }
         }
         .buttonStyle(.plain)
-        .foregroundStyle(.primary)
+        .foregroundStyle(.primary, secondaryStyle)
         .padding(.leading, 14)
         .padding(.trailing, usesTabletLayout ? 10 : 8)
         .padding(.vertical, isInline ? 0 : (usesTabletLayout ? 2 : 1.5))

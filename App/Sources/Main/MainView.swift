@@ -690,12 +690,14 @@ struct MainView: View {
             // The bar only softens the rows that pass under it, and a pin's name showed through beside the account's.
             // They fade into the sidebar's own gray instead.
             .background {
-                LinearGradient(
-                    stops: [
-                        .init(color: Color(.systemGray5).opacity(0), location: 0),
-                        .init(color: Color(.systemGray5), location: 0.2),
-                    ], startPoint: .top, endPoint: .bottom
-                )
+                VStack(spacing: 0) {
+                    LinearGradient(
+                        colors: [Color(.systemGray5).opacity(0), Color(.systemGray5)],
+                        startPoint: .top, endPoint: .bottom
+                    )
+                    .frame(height: 10)
+                    Color(.systemGray5)
+                }
                 .ignoresSafeArea()
             }
         }
@@ -1085,6 +1087,7 @@ private struct SidebarSearchRow: View {
         Button(action: action) {
             HStack(spacing: SidebarEdge.iconSpacing) {
                 Image(systemName: "magnifyingglass")
+                    .imageScale(.large)
                     .foregroundStyle(SongbirdColor.accent)
                     .frame(minWidth: SidebarEdge.iconWidth)
                 Text("Search")
