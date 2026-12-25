@@ -558,6 +558,9 @@ struct MainView: View {
             selectedDestination = .tab(.search)
         }
         .equatable()
+        // The page for the largest text sizes is a phone's: on an iPad its controls covered Up next. An iPad's own
+        // page has room for large words, and its lyrics are larger than those sizes make them.
+        .dynamicTypeSize(...(isPadDevice ? .xxxLarge : .accessibility5))
         .environment(lyricsLoader)
         // The cover hangs outside the root's own `.environment` lines. Without this one the player on a Subsonic
         // account never heard of its lyrics: three dots for as long as the song played (seen on Navidrome's demo
