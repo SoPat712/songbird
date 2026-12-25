@@ -13,6 +13,10 @@ final class NowPlayingStillness {
     private var movedAt: ContinuousClock.Instant?
     /// The pieces are travelling, for as long as that takes.
     private(set) var isMoving = false
+    #if canImport(UIKit)
+    /// Where the lyrics leave the last song's rows, so they don't go in the skip's own turn.
+    weak var retiredRows: LyricsRetiredRows?
+    #endif
 
     func setMoving(_ moves: Bool, at instant: ContinuousClock.Instant = .now) {
         guard moves != isMoving else { return }
