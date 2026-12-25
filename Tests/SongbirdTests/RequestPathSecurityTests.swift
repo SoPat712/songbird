@@ -45,6 +45,17 @@ struct RequestPathSecurityTests {
         }
     }
 
+    @Test(arguments: RequestSecurityScenario.allCases)
+    func approvingAnotherDeviceUsesTheAccountPolicy(scenario: RequestSecurityScenario) async throws {
+        let server = RequestSecuritySession(scenario: scenario) { _ in .json("true") }
+        defer { server.close() }
+        let approval = QuickConnectApproval(connection: server.connection, session: server.session)
+        try await check(scenario, server: server) { try await approval.approve("123456") }
+        let asked = server.requestCount
+        try await check(scenario, server: server) { _ = try await approval.isEnabled() }
+        #expect(server.requestCount == (scenario.isAllowed ? asked + 1 : 0))
+    }
+
     @Test(arguments: RequestSecurityScenario.allCases, GeneratedRequest.allCases)
     func generatedClientsUseTheGuardedSession(scenario: RequestSecurityScenario, route: GeneratedRequest) async throws {
         let server = RequestSecuritySession(scenario: scenario) { request in
