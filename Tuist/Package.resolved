@@ -1,5 +1,5 @@
 {
-  "originHash" : "77f4f68ab569ba4391d5a4a81f7bb1d182aa4b79a844a8411f90801e52ad9dda",
+  "originHash" : "bae314110d07eb91b6120b6d9cc03f7b1913b65a33bcc6c30ccb46a138c5ffd0",
   "pins" : [
     {
       "identity" : "grdb.swift",
@@ -24,8 +24,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/apple/swift-http-types",
       "state" : {
-        "revision" : "bff4b6903cdc99dda49649dd52f46c11cfd3ed50",
-        "version" : "1.8.0"
+        "revision" : "622ede3abceeb0e842ff67f711a945042e6b911f",
+        "version" : "1.9.0"
       }
     },
     {
