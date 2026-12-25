@@ -540,6 +540,8 @@ public final class PlayerController {
     }
 
     private func updateLevelMetering() {
+        // Nobody reads the levels: queued songs needn't be measured either, least of all with the screen locked.
+        if levelMeteringRequests == 0 { audio.measuresLevelsAhead = false }
         audio.setLevelMetering(levelMeteringRequests > 0 && remoteTarget == nil)
     }
 
