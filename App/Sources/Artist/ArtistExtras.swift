@@ -55,6 +55,8 @@ struct ArtistPageShelves: View {
     @State private var bioHeight: CGFloat = 0
     @State private var wholeBioHeight: CGFloat = 0
     @Environment(\.onPhoneIndex) private var onPhone
+    @Environment(\.widePage) private var widePage
+    @Environment(\.pageMargin) private var pageMargin
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
@@ -76,7 +78,7 @@ struct ArtistPageShelves: View {
                 let side = ShelfCover.artist.side(at: dynamicTypeSize)
                 VStack(alignment: .leading, spacing: 10) {
                     SectionHeading(title: String(localized: "Similar artists"), size: .detail)
-                        .padding(.horizontal, SongbirdSpacing.page)
+                        .padding(.horizontal, pageMargin)
                     ScrollView(.horizontal) {
                         ShelfStack(spacing: 14) {
                             ForEach(page.similar) { artist in
@@ -99,7 +101,7 @@ struct ArtistPageShelves: View {
                                 .accessibilityLabel(MediaTitleFormatting.artist(artist.name))
                             }
                         }
-                        .padding(.horizontal, SongbirdSpacing.page)
+                        .padding(.horizontal, pageMargin)
                     }
                     .scrollIndicators(.hidden)
                     .shelfHeight()
@@ -143,7 +145,9 @@ struct ArtistPageShelves: View {
                             showsWholeBio ? Text("Show less of the biography") : Text("Show the whole biography"))
                     }
                 }
-                .padding(.horizontal, SongbirdSpacing.page)
+                // Prose across a whole tablet makes lines too long to follow from one to the next.
+                .frame(maxWidth: widePage == nil ? nil : 760, alignment: .leading)
+                .padding(.horizontal, pageMargin)
             }
         }
     }
@@ -153,7 +157,7 @@ struct ArtistPageShelves: View {
     ) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             SectionHeading(title: title, size: .detail)
-                .padding(.horizontal, SongbirdSpacing.page)
+                .padding(.horizontal, pageMargin)
             ScrollView(.horizontal) {
                 ShelfStack(spacing: 12) {
                     ForEach(albums) { album in
@@ -173,7 +177,7 @@ struct ArtistPageShelves: View {
                         .offlineDimmed(onPhone.map { !$0.holds(album: album) } ?? false, opening: AnyHashable(album))
                     }
                 }
-                .padding(.horizontal, SongbirdSpacing.page)
+                .padding(.horizontal, pageMargin)
             }
             .scrollIndicators(.hidden)
             .shelfHeight()

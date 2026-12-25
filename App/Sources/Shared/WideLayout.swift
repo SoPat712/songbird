@@ -129,10 +129,15 @@ struct OpeningRows<Content: View>: View {
 
 /// A short list of songs on a page of other things: one column on a phone, two side by side where a wide page has the
 /// room, read down the first and then the second. It brings its own margins (`songListMargins`).
-struct SongColumns<Item: Identifiable, Row: View>: View {
+struct SongColumns<Item, ID: Hashable, Row: View>: View {
+    private typealias Numbered = (offset: Int, element: Item)
+
     let items: [Item]
+    let id: KeyPath<Item, ID>
     /// The list's width, where it isn't the whole page.
     var width: CGFloat?
+    /// Whether a phone's one column is built as it comes into view. A handful of rows can be built at once.
+    var isLazy = true
     @ViewBuilder let row: (_ index: Int, _ item: Item) -> Row
     @Environment(\.widePage) private var widePage
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -140,12 +145,13 @@ struct SongColumns<Item: Identifiable, Row: View>: View {
     var body: some View {
         let available = width ?? widePage?.contentWidth ?? 0
         let columns = WidePage.songColumns(in: available, isAccessibilitySize: dynamicTypeSize.isAccessibilitySize)
-        let items = Array(items.enumerated())
+        let items: [Numbered] = items.enumerated().map { ($0.offset, $0.element) }
+        let numberedID = (\Numbered.element).appending(path: id)
         if let widePage, columns > 1 {
             HStack(alignment: .top, spacing: widePage.margin) {
                 ForEach(WidePage.columnRanges(count: items.count, columns: columns), id: \.lowerBound) { range in
                     VStack(spacing: 0) {
-                        ForEach(items[range], id: \.element.id) { row($0.offset, $0.element) }
+                        ForEach(items[range], id: numberedID) { row($0.offset, $0.element) }
                     }
                     .frame(maxWidth: .infinity)
                 }
@@ -153,11 +159,21 @@ struct SongColumns<Item: Identifiable, Row: View>: View {
             .songRowWidth(WidePage.columnWidth(in: available, columns: columns, spacing: widePage.margin))
             .songListMargins()
         } else {
-            LazyVStack(spacing: 0) {
-                ForEach(items, id: \.element.id) { row($0.offset, $0.element) }
+            let rows = ForEach(items, id: numberedID) { row($0.offset, $0.element) }
+            Group {
+                if isLazy { LazyVStack(spacing: 0) { rows } } else { VStack(spacing: 0) { rows } }
             }
             .songRowWidth(widePage == nil ? nil : available)
             .songListMargins()
         }
+    }
+}
+
+extension SongColumns where Item: Identifiable, ID == Item.ID {
+    init(
+        items: [Item], width: CGFloat? = nil, isLazy: Bool = true,
+        @ViewBuilder row: @escaping (_ index: Int, _ item: Item) -> Row
+    ) {
+        self.init(items: items, id: \.id, width: width, isLazy: isLazy, row: row)
     }
 }

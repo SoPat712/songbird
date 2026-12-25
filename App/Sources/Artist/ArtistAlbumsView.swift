@@ -35,6 +35,7 @@ struct ArtistAlbumsContent: View {
     /// The same choice as on Albums: these are its covers, for one artist.
     @AppStorage(CoverLayout.albumsKey) private var chosenLayout = CoverLayout.large
     @State private var place = CoverPlace()
+    @Environment(\.pageMargin) private var pageMargin
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.onPhoneIndex) private var onPhone
@@ -46,7 +47,7 @@ struct ArtistAlbumsContent: View {
     var body: some View {
         GeometryReader { geometry in
             ScrollViewReader { scroll in
-                page(width: geometry.size.width - 2 * SongbirdSpacing.page)
+                page(width: geometry.size.width - 2 * pageMargin)
                     .keepsCoverPlace(place, layout: layout, ids: { albums.map(\.id) }, scroll: scroll)
             }
         }
@@ -86,7 +87,7 @@ struct ArtistAlbumsContent: View {
                 }
                 .scrollTargetLayout()
                 .animation(reduceMotion ? nil : SongbirdMotion.large, value: layout)
-                .padding(.horizontal, SongbirdSpacing.page)
+                .padding(.horizontal, pageMargin)
             }
             .padding(.bottom, 20)
         }
