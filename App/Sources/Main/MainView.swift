@@ -140,6 +140,10 @@ struct MainView: View {
                         compactLibraryRoot = selectedDestination
                         libraryRouter.path.insert(AnyHashable(LibraryChipPage(selection: section)), at: 0)
                         selectedDestination = .tab(.library)
+                    case .list(let page):
+                        compactLibraryRoot = selectedDestination
+                        libraryRouter.path.insert(AnyHashable(page), at: 0)
+                        selectedDestination = .tab(.library)
                     case .playlist(let id):
                         compactLibraryRoot = selectedDestination
                         if let playlist = pins.playlists.first(where: { $0.id == id }) {
@@ -152,6 +156,9 @@ struct MainView: View {
                     // The compact stack includes the sidebar root before its detail pages.
                     if let page = libraryRouter.path.first?.base as? LibraryChipPage {
                         compactLibraryRoot = .section(page.selection)
+                        libraryRouter.path.removeFirst()
+                    } else if let page = libraryRouter.path.first?.base as? LibraryListPage {
+                        compactLibraryRoot = .list(page)
                         libraryRouter.path.removeFirst()
                     } else if case .playlist(let id) = compactLibraryRoot,
                         let playlist = libraryRouter.path.first?.base as? PlaylistSummary, playlist.id == id
@@ -576,20 +583,11 @@ struct MainView: View {
                     forYouTab
                 }
                 TabSection("Library") {
-                    ForEach(LibrarySection.allCases, id: \.self) { section in
-                        Tab(
-                            section == .onDevice ? String(localized: "On this iPad") : section.title,
-                            systemImage: sidebarSymbol(section), value: MainDestination.section(section)
-                        ) {
-                            NavigationStack(path: $libraryRouter.path) {
-                                LibraryChipPageView(page: LibraryChipPage(selection: section))
-                                    .offlineContent(.library)
-                                    .browseDestinations()
-                            }
-                            .environment(libraryRouter)
-                        }
-                        .tabPlacement(.sidebarOnly)
-                    }
+                    // The rows of the phone's Library page, in its order.
+                    ForEach(LibrarySection.allCases.filter { $0 != .onDevice }, id: \.self) { sectionTab($0) }
+                    if showsGenres { listTab(.genres) }
+                    listTab(.favorites)
+                    sectionTab(.onDevice)
                 }
                 if !pins.sidebarPlaylists.isEmpty {
                     TabSection("Pinned") {
@@ -684,7 +682,7 @@ struct MainView: View {
             // Clear only for a sidebar tap; resizing and incoming links retain their paths.
             if destination != selectedDestination {
                 switch destination {
-                case .section, .playlist: libraryRouter.path = []
+                case .section, .list, .playlist: libraryRouter.path = []
                 case .tab: break
                 }
             }
@@ -722,6 +720,38 @@ struct MainView: View {
             }
             .environment(forYouRouter)
         }
+    }
+
+    private func sectionTab(_ section: LibrarySection) -> some TabContent<MainDestination> {
+        Tab(
+            section == .onDevice ? ThisDevice.onThis : section.title,
+            systemImage: sidebarSymbol(section), value: MainDestination.section(section)
+        ) {
+            NavigationStack(path: $libraryRouter.path) {
+                LibraryChipPageView(page: LibraryChipPage(selection: section))
+                    .offlineContent(.library)
+                    .browseDestinations()
+            }
+            .environment(libraryRouter)
+        }
+        .tabPlacement(.sidebarOnly)
+    }
+
+    private func listTab(_ page: LibraryListPage) -> some TabContent<MainDestination> {
+        Tab(page.title, systemImage: page.symbol, value: MainDestination.list(page)) {
+            NavigationStack(path: $libraryRouter.path) {
+                LibraryListPageView(page: page)
+                    .offlineContent(.library)
+                    .browseDestinations()
+            }
+            .environment(libraryRouter)
+        }
+        .tabPlacement(.sidebarOnly)
+    }
+
+    /// Genres need the server: offline the row goes, as on the phone's Library page, but not from under its own page.
+    private var showsGenres: Bool {
+        selectedDestination == .list(.genres) || !OfflinePages.isOffline(accounts: accounts)
     }
 
     private var supportsForYou: Bool {
@@ -944,12 +974,13 @@ private struct MainLyricsFactsRequest: Hashable {
 private enum MainDestination: Hashable {
     case tab(BrowseTab)
     case section(LibrarySection)
+    case list(LibraryListPage)
     case playlist(String)
 
     var browseTab: BrowseTab {
         switch self {
         case .tab(let tab): tab
-        case .section, .playlist: .library
+        case .section, .list, .playlist: .library
         }
     }
 }
@@ -961,6 +992,7 @@ extension MainDestination {
         switch self {
         case .tab(let tab): "\(tab)"
         case .section(let section): "library \(section)"
+        case .list(let page): "library \(page)"
         case .playlist: "pinned playlist"
         }
     }

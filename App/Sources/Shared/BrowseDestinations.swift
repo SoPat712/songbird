@@ -148,6 +148,37 @@ private struct RootTabTitleText: View {
     }
 }
 
+/// The Library's pages that aren't among its chips (`LibrarySection`): rows of the phone's Library page, and of the
+/// iPad's sidebar.
+enum LibraryListPage: Hashable {
+    case genres, favorites
+
+    var title: String {
+        switch self {
+        case .genres: String(localized: "Genres")
+        case .favorites: String(localized: "Favorites")
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .genres: "guitars"
+        case .favorites: "star"
+        }
+    }
+}
+
+struct LibraryListPageView: View {
+    let page: LibraryListPage
+
+    var body: some View {
+        switch page {
+        case .genres: GenresView()
+        case .favorites: SavedItemsView(songsOnly: true)
+        }
+    }
+}
+
 /// The page for one value on a browsing stack.
 private struct BrowseDestination: View {
     let value: AnyHashable
@@ -183,6 +214,7 @@ private struct BrowseDestination: View {
         case let decade as Decade: DecadeView(decade: decade)
         case let genre as MusicGenre: GenreView(genre: genre)
         case let page as LibraryChipPage: LibraryChipPageView(page: page)
+        case let page as LibraryListPage: LibraryListPageView(page: page)
         #if DEBUG
         case is DebugFavoritesPage: SavedItemsView(songsOnly: true).debugRouteLoaded("favorites")
         #endif
