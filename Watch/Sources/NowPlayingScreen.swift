@@ -10,8 +10,15 @@ struct NowPlayingScreen: View {
     var body: some View {
         if model.isStarting {
             // Also over a song that plays on until the new music comes: its buttons would act on what was just picked.
-            ProgressView("Starting")
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            VStack(spacing: 8) {
+                // At its own size: given the whole page, it stood far from its label.
+                ProgressView()
+                    .fixedSize()
+                Text("Starting")
+                    .font(.headline)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .accessibilityElement(children: .combine)
         } else if let now = model.nowPlaying {
             Group {
                 if dynamicTypeSize.isAccessibilitySize {
@@ -20,7 +27,7 @@ struct NowPlayingScreen: View {
                     content(for: now)
                 }
             }
-            .overlay(alignment: .top) { notice }
+            .scenePadding(.horizontal)
         } else {
             VStack(spacing: 8) {
                 Image(systemName: "music.note")
@@ -29,11 +36,15 @@ struct NowPlayingScreen: View {
                     .accessibilityHidden(true)
                 Text("Nothing playing")
                     .font(.headline)
+                // A play from the library that failed returns here, where it used to say nothing.
+                notice
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
                 Button("Library") { model.path = [.library] }
             }
+            .multilineTextAlignment(.center)
+            .scenePadding(.horizontal)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            // A play from the library that failed returns here, where it used to say nothing.
-            .overlay(alignment: .top) { notice }
         }
     }
 
@@ -42,9 +53,12 @@ struct NowPlayingScreen: View {
             VStack(alignment: .leading, spacing: 0) {
                 Text(now.song.title)
                     .font(.footnote.weight(.semibold))
-                Text(subtitle(for: now))
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
+                Group {
+                    // In the artist's place, not over the title.
+                    if hasNotice { notice } else { Text(subtitle(for: now)) }
+                }
+                .font(.footnote)
+                .foregroundStyle(.secondary)
             }
             .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -68,19 +82,17 @@ struct NowPlayingScreen: View {
         return String(localized: "\(now.song.artist) · \(device)")
     }
 
+    private var hasNotice: Bool { model.isOutOfReach || model.failure != nil }
+
     /// Says why taps aren't landing, in place of guessing.
     @ViewBuilder
     private var notice: some View {
-        if model.isOutOfReach || model.failure != nil {
+        if hasNotice {
             let failure = model.isOutOfReach ? .unavailable : model.failure ?? .unavailable
             // The iPhone answers with its app closed, so out of reach means the iPhone itself: too far away, off,
             // or not unlocked since it restarted.
             Label(model.isOutOfReach ? "iPhone not connected" : failure.notice, systemImage: failure.symbol)
-                .font(.caption2)
-                .padding(.horizontal, 8)
-                .padding(.vertical, 4)
-                .background(.thinMaterial, in: .capsule)
-                .transition(.opacity)
+                .labelIconToTitleSpacing(4)
         }
     }
 }
@@ -138,7 +150,7 @@ struct NowPlayingToolbar: ToolbarContent {
             Button(saved ? "Unfavorite" : "Favorite", systemImage: saved ? "star.fill" : "star") {
                 model.setSaved(!saved)
             }
-            .foregroundStyle(.primary)
+            .tint(nil)
             .disabled(now.isSaved == nil || !model.isReachable)
             // The crown turns the iPhone's own volume: casting, the sound comes from the Cast device and the
             // crown changed nothing it could hear, and with the iPhone out of reach it moved nothing at all.
@@ -147,6 +159,7 @@ struct NowPlayingToolbar: ToolbarContent {
                     .accessibilityLabel("iPhone volume")
             }
             Button("Up Next", systemImage: "list.bullet") { model.path.append(.upNext) }
+                .tint(nil)
         }
     }
 }

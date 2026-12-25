@@ -150,6 +150,42 @@ struct InterludeDots: View {
     }
 }
 
+/// The sung line as tall as it needs, and the next one under it only where a row of it fits. Sharing the room between
+/// them cut a sung line of two rows off after its first.
+private struct SungLineOverNext: Layout {
+    private static let spacing: CGFloat = 4
+
+    private func heights(_ width: CGFloat?, _ height: CGFloat?, _ subviews: Subviews) -> (sung: CGFloat, next: CGFloat?)
+    {
+        guard let sungLine = subviews.first else { return (0, nil) }
+        let sung = sungLine.sizeThatFits(ProposedViewSize(width: width, height: height)).height
+        guard subviews.count > 1 else { return (sung, nil) }
+        guard let height else {
+            return (sung, subviews[1].sizeThatFits(ProposedViewSize(width: width, height: nil)).height)
+        }
+        let room = height - sung - Self.spacing
+        let next = subviews[1].sizeThatFits(ProposedViewSize(width: width, height: max(0, room))).height
+        return (sung, next <= room ? next : nil)
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let (sung, next) = heights(proposal.width, proposal.height, subviews)
+        let widest = subviews.map { $0.sizeThatFits(ProposedViewSize(width: proposal.width, height: nil)).width }.max()
+        return CGSize(width: proposal.width ?? widest ?? 0, height: sung + (next.map { $0 + Self.spacing } ?? 0))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        guard let sungLine = subviews.first else { return }
+        let (sung, next) = heights(bounds.width, proposal.height, subviews)
+        sungLine.place(at: bounds.origin, proposal: ProposedViewSize(width: bounds.width, height: sung))
+        guard subviews.count > 1 else { return }
+        // A layout can't leave a view out, so without room it waits far below the screen.
+        subviews[1].place(
+            at: CGPoint(x: bounds.minX, y: next == nil ? bounds.minY + 10_000 : bounds.minY + sung + Self.spacing),
+            proposal: ProposedViewSize(width: bounds.width, height: next ?? 0))
+    }
+}
+
 /// Now Playing's lyric rows: the sung line, large and filling in, over the next line, dim; the interlude dots
 /// over the line to come; or, with nothing being sung, `placeholder`. A timeline wakes the rows only when the
 /// line changes, and with the wrist down (or paused) they're drawn once.
@@ -179,7 +215,7 @@ struct SungLines<Placeholder: View>: View {
         ZStack(alignment: .topLeading) {
             switch moment {
             case .line(let index):
-                VStack(alignment: .leading, spacing: 4) {
+                SungLineOverNext {
                     SweepText(line: lyrics.lines[index], anchor: now.anchor, animates: animates)
                         .font(.title3.weight(.bold))
                         .lineLimit(3)

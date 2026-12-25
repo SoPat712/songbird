@@ -167,11 +167,13 @@ private struct BrowseStatusRows: View {
                 .frame(maxWidth: .infinity)
                 .listRowBackground(Color.clear)
         } else if let failure = loader.failure {
-            VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: 8) {
                 Text(failure.listMessage)
                     .font(.footnote)
                     .foregroundStyle(.secondary)
+                // A plain button in a list looks like any other text.
                 Button("Try Again") { Task { await retry() } }
+                    .buttonStyle(.bordered)
             }
             .listRowBackground(Color.clear)
         } else if loader.isEmpty {

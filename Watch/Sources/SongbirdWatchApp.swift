@@ -57,8 +57,9 @@ struct WatchRootView: View {
                     .toolbar {
                         ToolbarItem(placement: .topBarLeading) {
                             Button("Library", systemImage: "music.note.list") { model.path.append(.library) }
+                                .tint(nil)
                         }
-                        if model.page == .nowPlaying, let now = model.nowPlaying {
+                        if model.page == .nowPlaying, !model.isStarting, let now = model.nowPlaying {
                             NowPlayingToolbar(now: now, isFocused: model.path.isEmpty, model: model)
                         }
                     }
@@ -105,6 +106,7 @@ struct UnavailableView: View {
                     .padding(.top, 4)
             }
             .multilineTextAlignment(.center)
+            .scenePadding(.horizontal)
         }
     }
 }
