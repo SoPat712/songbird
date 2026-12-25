@@ -31,6 +31,7 @@ struct QueueCollectionView: UIViewRepresentable {
     @Environment(\.nowPlayingStillness) private var stillness
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.usesTabletLayout) private var usesTabletLayout
+    @Environment(\.playerIsWide) private var playerIsWide
     // Hosted rows don't inherit the SwiftUI environment; the song menu and row marks need these.
     @Environment(AccountManager.self) private var accounts: AccountManager?
     @Environment(ItemFactsStore.self) private var factsStore: ItemFactsStore?
@@ -114,6 +115,7 @@ struct QueueCollectionView: UIViewRepresentable {
             let reducesMotion: Bool
             let dynamicTypeSize: DynamicTypeSize
             let usesTabletLayout: Bool
+            let playerIsWide: Bool
             let showsNextCard: Bool
             let isShuffled: Bool
             let repeatMode: RepeatMode
@@ -134,6 +136,7 @@ struct QueueCollectionView: UIViewRepresentable {
                 reducesMotion = parent.reducesMotion
                 dynamicTypeSize = parent.dynamicTypeSize
                 usesTabletLayout = parent.usesTabletLayout
+                playerIsWide = parent.playerIsWide
                 showsNextCard = parent.showsNextCard
                 isShuffled = queue.isShuffled
                 repeatMode = queue.repeatMode
@@ -353,6 +356,7 @@ struct QueueCollectionView: UIViewRepresentable {
                     || previousContent?.background != next.background
                     || previousContent?.reducesMotion != next.reducesMotion
                     || previousContent?.usesTabletLayout != next.usesTabletLayout
+                    || previousContent?.playerIsWide != next.playerIsWide
                     || previousContent?.showsNextCard != next.showsNextCard
                 if sizeChanged {
                     heights = Self.heights(for: next.dynamicTypeSize)
@@ -445,7 +449,8 @@ struct QueueCollectionView: UIViewRepresentable {
                     onShuffle: { [weak self] in self?.parent.onShuffle($0) },
                     onRepeat: { [weak self] in self?.parent.onRepeat($0) },
                     onAutoplay: { [weak self] in self?.parent.onAutoplay($0) },
-                    onRenewAutoplay: { [weak self] in self?.parent.onRenewAutoplay() }
+                    onRenewAutoplay: { [weak self] in self?.parent.onRenewAutoplay() },
+                    hugsWords: parent.playerIsWide
                 )
                 .padding(.vertical, 4)
                 .accessibilityElement(children: .contain)

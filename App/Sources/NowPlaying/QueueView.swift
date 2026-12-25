@@ -211,6 +211,8 @@ struct QueueButtons: View {
     let onAutoplay: @MainActor (Bool) -> Void
     var onRenewAutoplay: @MainActor () -> Void = {}
     var compact = false
+    /// No wider than their words, at the row's start: an iPad's row stretched them into bars.
+    var hugsWords = false
     @Environment(AccountManager.self) private var accounts: AccountManager?
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
@@ -223,18 +225,19 @@ struct QueueButtons: View {
             layout {
                 QueueControlButton(
                     title: String(localized: "Shuffle"), symbol: "shuffle", selected: queue.isShuffled, color: color,
-                    compact: compact
+                    compact: compact, hugsWords: hugsWords
                 ) {
                     onShuffle(!queue.isShuffled)
                 }
                 QueueControlButton(
                     title: repeatTitle, symbol: queue.repeatMode == .one ? "repeat.1" : "repeat",
-                    selected: queue.repeatMode != .off, color: color, value: repeatValue, compact: compact
+                    selected: queue.repeatMode != .off, color: color, value: repeatValue, compact: compact,
+                    hugsWords: hugsWords
                 ) { onRepeat(nextRepeatMode) }
                 if accounts?.musicFeatures.showsRadio != false {
                     QueueControlButton(
                         title: String(localized: "Autoplay"), symbol: "infinity", selected: queue.isAutoplayOn,
-                        color: color, compact: compact, holdAction: onRenewAutoplay,
+                        color: color, compact: compact, hugsWords: hugsWords, holdAction: onRenewAutoplay,
                         holdName: String(
                             localized: "New Autoplay Songs",
                             comment: "Replaces the songs Autoplay picked with new ones.")
@@ -244,6 +247,7 @@ struct QueueButtons: View {
                 }
             }
         }
+        .frame(maxWidth: hugsWords ? .infinity : nil, alignment: .leading)
     }
 
     private var repeatTitle: String {
@@ -278,6 +282,7 @@ private struct QueueControlButton: View {
     let color: Color
     var value: String? = nil
     var compact = false
+    var hugsWords = false
     /// Touch and hold: a second action (Autoplay's new list). The tap that ends the hold does nothing more.
     var holdAction: (@MainActor () -> Void)? = nil
     var holdName: String? = nil
@@ -359,14 +364,17 @@ private struct QueueControlButton: View {
                     .minimumScaleFactor(0.7)
             }
             .font(.footnote.weight(selected ? .bold : .semibold))
-            .padding(.horizontal, 4)
-            .frame(maxWidth: .infinity, minHeight: 44)
+            .padding(.horizontal, hugsWords ? 16 : 4)
+            .frame(maxWidth: hugsWords ? nil : .infinity, minHeight: hugsWords ? 36 : 44)
             .background(selected ? SongbirdColor.accent : .clear, in: .capsule)
             .glassEffect(
-                .regular.tint(selected ? SongbirdColor.accent : color.opacity(0.14)).interactive(), in: .capsule)
+                .regular.tint(selected ? SongbirdColor.accent : color.opacity(0.14)).interactive(), in: .capsule
+            )
+            .frame(minHeight: 44)
+            .contentShape(hugsWords ? AnyShape(.rect) : AnyShape(.capsule))
         }
         .buttonStyle(.plain)
-        .frame(maxWidth: .infinity)
+        .frame(maxWidth: hugsWords ? nil : .infinity)
     }
 }
 

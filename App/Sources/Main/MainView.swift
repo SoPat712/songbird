@@ -499,9 +499,7 @@ struct MainView: View {
     @ViewBuilder private var cornerPlayer: some View {
         if usesTabletLayout, player.currentTrack != nil {
             miniPlayer
-                .glassEffect(.regular.interactive(), in: .capsule)
-                .padding(.trailing, 24)
-                .padding(.bottom, 4)
+                .modifier(MiniPlayerCorner())
                 .transition(reduceMotion ? .opacity : .opacity.combined(with: .move(edge: .bottom)))
         }
     }
