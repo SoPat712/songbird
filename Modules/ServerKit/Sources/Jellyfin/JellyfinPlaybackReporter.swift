@@ -13,7 +13,6 @@ public actor JellyfinPlaybackReporter: MusicPlaybackReporting {
     private let client: JellyfinAPI.Client
     private let logger = Logger(subsystem: "me.joshpatra.songbird", category: "playback-reporting")
     private var pendingReport: Task<Void, Never>?
-    private let server: URL
     private let userId: String
 
     /// Creates a reporter using the connection's authentication and the supplied transport.
@@ -22,7 +21,6 @@ public actor JellyfinPlaybackReporter: MusicPlaybackReporting {
         transport: any ClientTransport = URLSessionTransport.api
     ) {
         client = connection.makeClient(transport: transport)
-        server = connection.baseURL
         userId = connection.userId
     }
 
@@ -42,7 +40,8 @@ public actor JellyfinPlaybackReporter: MusicPlaybackReporting {
             playMethod: .init(value1: Self.playMethod(for: method)),
             playSessionId: playSessionId
         )
-        await JellyfinPlayingFavorites.shared.started(.init(server: server, userId: userId, itemId: track.id))
+        await JellyfinPlayingFavorites.shared.reported(
+            .init(userId: userId, itemId: track.id), session: playSessionId, position: positionSeconds)
         enqueue(operationID: Operations.ReportPlaybackStart.id) { [client] in
             let response = try await client.reportPlaybackStart(body: .json(.init(value1: payload)))
             _ = try response.noContent
@@ -82,14 +81,16 @@ public actor JellyfinPlaybackReporter: MusicPlaybackReporting {
             positionTicks: Self.ticks(for: positionSeconds),
             playSessionId: playSessionId
         )
-        let favorite = JellyfinPlayingFavorites.Key(server: server, userId: userId, itemId: track.id)
+        let favorite = JellyfinPlayingFavorites.Key(userId: userId, itemId: track.id)
         enqueue(operationID: Operations.ReportPlaybackStopped.id) { [client, userId] in
             let response = try await client.reportPlaybackStopped(body: .json(.init(value1: payload)))
             _ = try response.noContent
             // Jellyfin has now saved the play, with the favorite flag it read when the song started. A heart or
             // unheart given during the song goes again, after that save and never before it.
-            guard let isFavorite = await JellyfinPlayingFavorites.shared.stopped(favorite) else { return }
-            if isFavorite {
+            guard
+                let change = await JellyfinPlayingFavorites.shared.stopped(favorite, session: playSessionId)
+            else { return }
+            if change.isFavorite {
                 _ = try await client.markFavoriteItem(
                     .init(
                         path: .init(itemId: track.id), query: .init(userId: userId)

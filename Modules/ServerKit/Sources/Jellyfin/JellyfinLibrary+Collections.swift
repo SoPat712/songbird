@@ -235,7 +235,7 @@ extension JellyfinLibrary {
         }
         // A song that is playing loses this change when it stops; its stop report sends it again.
         await JellyfinPlayingFavorites.shared.favoriteChanged(
-            isFavorite, for: .init(server: connection.baseURL, userId: connection.userId, itemId: itemId)
+            isFavorite, for: .init(userId: connection.userId, itemId: itemId)
         )
     }
 
