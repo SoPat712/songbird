@@ -53,6 +53,11 @@ struct WatchRootView: View {
                         LyricsScreen().tag(WatchPage.lyrics)
                     }
                     .tabViewStyle(.page)
+                    .background {
+                        if WatchCoverColors.isShown {
+                            WatchCoverColors(url: model.isStarting ? nil : model.nowPlaying?.song.artwork)
+                        }
+                    }
                     .navigationTitle("Songbird")
                     .toolbar {
                         ToolbarItem(placement: .topBarLeading) {
