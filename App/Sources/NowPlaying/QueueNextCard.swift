@@ -203,6 +203,11 @@ struct QueueNextCard: View {
                         .clipShape(.rect(cornerRadius: SongbirdRadius.card))
                         .transition(.opacity)
                     }
+                    // Before a song of the same album the card's field is the page's own, and nothing else would set
+                    // the card apart.
+                    RoundedRectangle(cornerRadius: SongbirdRadius.card).fill(.white.opacity(windows.isEmpty ? 0 : 0.08))
+                    RoundedRectangle(cornerRadius: SongbirdRadius.card)
+                        .strokeBorder(.white.opacity(0.18), lineWidth: 0.5)
                 }
             }
             .contentShape(.rect(cornerRadius: SongbirdRadius.card))

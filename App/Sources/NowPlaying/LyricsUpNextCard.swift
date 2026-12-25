@@ -169,6 +169,11 @@ struct LyricsUpNextCard: View {
         .frame(minHeight: 58)
         .clipped()
         .glassEffect(.regular.tint((colors?.background ?? .black).opacity(0.45)), in: .rect(cornerRadius: 20))
+        // Before a song of the same album the glass has the page's own color.
+        .overlay {
+            RoundedRectangle(cornerRadius: 20).strokeBorder(.white.opacity(0.18), lineWidth: 0.5)
+                .allowsHitTesting(false)
+        }
         .contentShape(.rect(cornerRadius: 20))
         .onTapGesture { onOpenQueue() }
         .contentShape(.contextMenuPreview, .rect(cornerRadius: 20))
