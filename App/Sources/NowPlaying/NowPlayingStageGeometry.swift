@@ -775,9 +775,9 @@ enum NowPlayingStageDrag {
         drop > barDistance ? velocity > -flickSpeed : drop > barDistance / 3 && velocity > flickSpeed
     }
 
-    /// A drag that begins upright, where one that way changes the size. Down from the big cover closes the player.
+    /// A drag that begins upright and changes the size: up, for the lyrics to take the page. Down closes the player
+    /// from every page, so it is left to the swipe that does.
     static func beginsUpright(velocity: CGPoint, size: NowPlayingStageSize) -> Bool {
-        guard abs(velocity.y) > abs(velocity.x) else { return false }
-        return velocity.y < 0 ? size == .half : size == .full
+        velocity.y < 0 && abs(velocity.y) > abs(velocity.x) && size == .half
     }
 }
