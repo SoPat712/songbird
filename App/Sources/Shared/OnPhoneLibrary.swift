@@ -57,7 +57,8 @@ final class OnPhoneLibrary {
         }
         guard let first = songs.first else { return nil }
         let summary = AlbumSummary(
-            id: id, title: first.album ?? "", artist: first.artist, artworkURL: first.artworkURL, songCount: songs.count
+            id: id, title: first.album ?? "", artist: AlbumCredit.artist(of: songs), artworkURL: first.artworkURL,
+            songCount: songs.count
         )
         return AlbumDetail(
             summary: summary, genres: [], songCount: songs.count,
@@ -69,20 +70,14 @@ final class OnPhoneLibrary {
     /// The albums with songs on this iPhone, by title: what Albums shows offline when it never saved its list, as
     /// after signing in and going offline without opening it, where it showed only empty places.
     func albums(accountID: UUID?) -> [AlbumSummary] {
-        var seen: [String: AlbumSummary] = [:]
-        for song in tracks(accountID: accountID) {
-            guard let id = song.albumId, !id.isEmpty else { continue }
-            if var album = seen[id] {
-                album.songCount = (album.songCount ?? 0) + 1
-                seen[id] = album
-            } else {
-                seen[id] = AlbumSummary(
-                    id: id, title: song.album ?? "", artist: song.artist, artworkURL: song.artworkURL,
-                    songCount: 1
-                )
-            }
+        Dictionary(grouping: tracks(accountID: accountID)) { $0.albumId ?? "" }.compactMap { id, songs in
+            guard !id.isEmpty, let first = songs.first else { return nil }
+            return AlbumSummary(
+                id: id, title: first.album ?? "", artist: AlbumCredit.artist(of: songs), artworkURL: first.artworkURL,
+                songCount: songs.count
+            )
         }
-        return seen.values.sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
+        .sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
     }
 
     /// An artist's songs on this iPhone, grouped by album, then in each album's order.
@@ -99,10 +94,12 @@ final class OnPhoneLibrary {
         let songs = songs(by: summary, accountID: accountID)
         guard !songs.isEmpty else { return nil }
         var seen: Set<String> = []
+        let everySong = tracks(accountID: accountID)
         let albums = songs.compactMap { song -> AlbumSummary? in
             guard let id = song.albumId, seen.insert(id).inserted else { return nil }
             return AlbumSummary(
-                id: id, title: song.album ?? "", artist: song.artist, artworkURL: song.artworkURL,
+                id: id, title: song.album ?? "",
+                artist: AlbumCredit.artist(of: everySong.filter { $0.albumId == id }), artworkURL: song.artworkURL,
                 songCount: songs.count(where: { $0.albumId == id })
             )
         }
