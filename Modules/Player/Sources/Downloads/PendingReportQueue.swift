@@ -9,9 +9,14 @@ protocol PendingReportTransport: Sendable {
     /// Sends plays heard earlier, each as one play dated when it was heard. Returning means the server has
     /// answered for every one of them, counted or not; only a failure to reach it throws.
     func send(_ plays: [DatedPlay], connection: JellyfinConnection) async throws
+    /// Ends the plays that were cut off with the app while their star had just changed, and sends the stars again.
+    /// `stopping` names the sessions whose own stop is still waiting to be sent.
+    func settleFavorites(accountId: UUID, connection: JellyfinConnection, stopping: Set<String>) async throws
 }
 
 extension PendingReportTransport {
+    func settleFavorites(accountId: UUID, connection: JellyfinConnection, stopping: Set<String>) async throws {}
+
     func send(_ report: PendingReportRecord, musicConnection: MusicAccountConnection) async throws {
         guard let connection = musicConnection.jellyfin else { throw URLError(.unsupportedURL) }
         try await send(report, connection: connection)
@@ -156,10 +161,26 @@ enum EarlierPlays {
 }
 
 struct URLSessionReportTransport: PendingReportTransport {
+    typealias SetFavorite = @Sendable (Bool, String, JellyfinConnection) async throws -> Void
+
+    /// Jellyfin ends a play by itself when it has heard nothing of it for this long.
+    private static let endsByItself: TimeInterval = 300
+
     private let session: URLSession
+    private let favorites: JellyfinPlayingFavorites
+    private let setFavorite: SetFavorite
     private let nativeDelivery = NativeReportDelivery()
 
-    init(session: URLSession = .shared) { self.session = session }
+    init(
+        session: URLSession = .shared, favorites: JellyfinPlayingFavorites = .shared,
+        setFavorite: @escaping SetFavorite = { isFavorite, itemId, connection in
+            try await connection.musicLibrary.setFavorite(isFavorite, itemId: itemId, kind: .song)
+        }
+    ) {
+        self.session = session
+        self.favorites = favorites
+        self.setFavorite = setFavorite
+    }
 
     func send(_ report: PendingReportRecord, musicConnection: MusicAccountConnection) async throws {
         if let connection = musicConnection.jellyfin {
@@ -211,6 +232,48 @@ struct URLSessionReportTransport: PendingReportTransport {
     }
 
     func send(_ report: PendingReportRecord, connection: JellyfinConnection) async throws {
+        // allstarr sends such stars again itself.
+        guard !connection.isAllstarr else { return try await post(report, connection: connection) }
+        let song = JellyfinPlayingFavorites.Key(userId: connection.userId, itemId: report.itemId)
+        guard report.kind == "stopped" else {
+            await favorites.reported(song, session: report.sessionId, position: report.position)
+            return try await post(report, connection: connection)
+        }
+        try await post(report, connection: connection)
+        // Jellyfin has now saved the play, with the star as it was when the song started.
+        guard let change = await favorites.stopped(song, session: report.sessionId) else { return }
+        await sendAgain(change.isFavorite, itemId: report.itemId, accountId: report.accountId, connection: connection)
+    }
+
+    func settleFavorites(accountId: UUID, connection: JellyfinConnection, stopping: Set<String>) async throws {
+        for song in await favorites.interrupted(userId: connection.userId, stopping: stopping) {
+            // Until Jellyfin has ended the play, it would undo the star once more.
+            for play in song.plays where Date.now.timeIntervalSince(play.heardAt) < Self.endsByItself {
+                let stop = PendingReportRecord(
+                    accountId: accountId, sessionId: play.session, itemId: song.itemId, kind: "stopped",
+                    position: play.position, isPaused: true, method: "DirectPlay")
+                do { try await post(stop, connection: connection) } catch is PlaybackReportRefusal {}
+            }
+            await sendAgain(song.change.isFavorite, itemId: song.itemId, accountId: accountId, connection: connection)
+            await favorites.settled(song.key)
+        }
+    }
+
+    /// A star the server can't be asked for now waits with the others made without a server.
+    private func sendAgain(
+        _ isFavorite: Bool, itemId: String, accountId: UUID, connection: JellyfinConnection
+    ) async {
+        do {
+            try await setFavorite(isFavorite, itemId, connection)
+        } catch {
+            guard case .kept = KeptLibraryWrites.outcome(of: error) else { return }
+            let kept = await KeptLibraryWrites.shared.kept(.song, itemId: itemId, accountId: accountId)
+            guard kept == nil else { return }
+            await KeptLibraryWrites.shared.keep(.song, itemId: itemId, isOn: isFavorite, accountId: accountId)
+        }
+    }
+
+    private func post(_ report: PendingReportRecord, connection: JellyfinConnection) async throws {
         let suffix: String =
             switch report.kind {
             case "started": "Sessions/Playing"
@@ -435,6 +498,8 @@ actor PendingReportQueue {
     /// Plays the server turned down, which wait while the others go out.
     private var refusals: [PlayKey: Refusals] = [:]
     private let refusalWait: TimeInterval
+    /// Accounts whose stars from before this launch are on the server.
+    private var settledFavorites: Set<UUID> = []
 
     init(
         database: @escaping @Sendable () throws -> AppDatabase,
@@ -493,8 +558,18 @@ actor PendingReportQueue {
             let database = try openDatabase()
             while online, let accountId = currentAccountId, let connection = connections[accountId] {
                 var pending = try coalescedReports(accountId: accountId, database: database)
-                guard !pending.isEmpty else { return }
                 let generation = pendingGeneration
+                if let server = connection.jellyfin, !server.isAllstarr, !settledFavorites.contains(accountId) {
+                    // Before any new play is announced, which would end the cut off one with its old star.
+                    let stopping = Set(pending.filter { $0.kind == "stopped" }.map(\.sessionId))
+                    if (try? await transport.settleFavorites(
+                        accountId: accountId, connection: server, stopping: stopping)) != nil
+                    {
+                        settledFavorites.insert(accountId)
+                    }
+                    if generation != pendingGeneration { continue }
+                }
+                guard !pending.isEmpty else { return }
                 var standsFor: [UUID: [UUID]] = [:]
                 if let server = connection.jellyfin, datesEarlierPlays(server, accountId: accountId, database: database)
                 {
