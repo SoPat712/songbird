@@ -253,7 +253,7 @@ struct RecentPlaysModelTests {
         await model.load { [self] _ in
             .init(plays: [play("a", hoursAgo: 0.9), play("a", hoursAgo: 2)], next: .history("one"), kind: .history)
         }
-        #expect(ids(model) == [["a", "a"]] && model.next == .history("one"))
+        #expect(ids(model) == [["a"]] && model.plays?.count == 2 && model.next == .history("one"))
     }
 
     /// Older plays asked for just as the history became known: its answer is the history's first page.
@@ -266,7 +266,7 @@ struct RecentPlaysModelTests {
         await model.loadMore { [self] _ in
             .init(plays: [play("a", hoursAgo: 0.9), play("a", hoursAgo: 2)], next: .history("one"), kind: .history)
         }
-        #expect(ids(model) == [["a", "a"]] && model.next == .history("one"))
+        #expect(ids(model) == [["a"]] && model.plays?.count == 2 && model.next == .history("one"))
         #expect(model.answers == before + 1 && !model.isLoadingMore)
     }
 
