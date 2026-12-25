@@ -508,6 +508,8 @@ struct NowPlayingStageCover: View, Equatable {
     let onTurn: @MainActor () -> Void
     /// Fills the page with the lyrics or Up next, where that is the next size: a pull has no other equivalent.
     var onFullScreen: (@MainActor () -> Void)? = nil
+    /// The notes on an iPad's larger cover: at the phone's text size they filled a third of it.
+    private var isLarge: Bool { side > 400 }
 
     nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
         lhs.track == rhs.track && lhs.detail == rhs.detail && lhs.lyrics == rhs.lyrics
@@ -531,8 +533,9 @@ struct NowPlayingStageCover: View, Equatable {
                 if look.notesAreWanted || showsNotes {
                     LinerNotesContent(
                         track: track, detail: detail, lyrics: lyrics, isLoading: isLoading, color: palette.primaryText,
-                        background: palette.background, includesFlipHint: true
+                        background: palette.background, includesFlipHint: true, isLarge: isLarge
                     )
+                    .transformEnvironment(\.dynamicTypeSize) { if isLarge { $0 = $0.larger(by: 3) } }
                     .transition(.identity)
                 }
             }
@@ -567,6 +570,15 @@ struct NowPlayingStageCover: View, Equatable {
         .accessibilityAction { isSmall ? onTap() : onTurn() }
         .modifier(NowPlayingFullScreenAction(action: onFullScreen))
         .sensoryFeedback(.impact(weight: .light), trigger: showsNotes)
+    }
+}
+
+extension DynamicTypeSize {
+    /// Some steps up, but not into the accessibility sizes, which have layouts of their own.
+    fileprivate func larger(by steps: Int) -> Self {
+        let sizes = Self.allCases.filter { !$0.isAccessibilitySize }
+        guard let index = sizes.firstIndex(of: self) else { return self }
+        return sizes[min(sizes.count - 1, index + steps)]
     }
 }
 
