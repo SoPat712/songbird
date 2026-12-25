@@ -768,7 +768,8 @@ struct NowPlayingView: View {
             smallButtons: NowPlayingStageSmallButtons(
                 shown: stageSmallButtons(isSideways: geometry.isSideways), track: player.currentTrack, palette: palette,
                 sleepTimer: player.sleepTimer, showsLyrics: showsLyrics, liesSideways: geometry.isSideways,
-                slot: stagePaneButtons, quality: detail?.quality, onSleepTimer: { showsSleepTimer = true }
+                isTablet: geometry.isTablet, slot: stagePaneButtons, quality: detail?.quality,
+                onSleepTimer: { showsSleepTimer = true }
             )
         )
         // In an iPad's narrow window the pieces look and behave as they do on a phone.

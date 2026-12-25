@@ -220,6 +220,8 @@ struct NowPlayingStageSmallButtons: View, Equatable {
     let showsLyrics: Bool
     /// The sheet Play On opens is another height on a phone on its side.
     let liesSideways: Bool
+    /// An iPad's stand under the large buttons, or side by side in the strip over full lyrics.
+    var isTablet = false
     let slot: LyricsPaneButtonsSlot
     /// The file's quality, for the label between the buttons.
     var quality: AudioQuality? = nil
@@ -228,7 +230,7 @@ struct NowPlayingStageSmallButtons: View, Equatable {
     nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
         lhs.shown == rhs.shown && lhs.track == rhs.track && lhs.palette == rhs.palette
             && lhs.sleepTimer == rhs.sleepTimer && lhs.showsLyrics == rhs.showsLyrics
-            && lhs.liesSideways == rhs.liesSideways && lhs.quality == rhs.quality
+            && lhs.liesSideways == rhs.liesSideways && lhs.isTablet == rhs.isTablet && lhs.quality == rhs.quality
     }
 
     @State private var sourcePill = SongPlaybackPillState()
@@ -239,7 +241,11 @@ struct NowPlayingStageSmallButtons: View, Equatable {
     var body: some View {
         let _ = DebugBodyCount.tick("NowPlayingStageSmallButtons")
         Group {
-            if liesSideways {
+            if isTablet {
+                NowPlayingTabletSmallButtonRow {
+                    ForEach(shown, id: \.self) { view(of: $0) }
+                }
+            } else if liesSideways {
                 HStack(spacing: 0) {
                     ForEach(shown, id: \.self) { button in
                         view(of: button)
@@ -318,6 +324,27 @@ private struct NowPlayingSmallButtonRow: Layout {
             view.place(
                 at: CGPoint(x: bounds.minX + centers[column], y: bounds.midY), anchor: .center,
                 proposal: column == label ? room : .unspecified)
+        }
+    }
+}
+
+/// An iPad's small buttons. Spread over the row by themselves they stood between the large ones above.
+private struct NowPlayingTabletSmallButtonRow: Layout {
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let button = NowPlayingSmallButtonColumns.button
+        return CGSize(width: proposal.width ?? CGFloat(subviews.count) * button, height: proposal.height ?? button)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let centers = NowPlayingSmallButtonColumns.tabletCenters(count: subviews.count, width: bounds.width)
+        let step = centers.count > 1 ? centers[1] - centers[0] : bounds.width
+        for (view, center) in zip(subviews, centers) {
+            // The sleep timer's countdown is wider than a button: at the row's end it reaches inwards.
+            let room = ProposedViewSize(width: min(step, 88), height: bounds.height)
+            let half = min(view.sizeThatFits(room).width, bounds.width) / 2
+            view.place(
+                at: CGPoint(x: bounds.minX + min(max(center, half), bounds.width - half), y: bounds.midY),
+                anchor: .center, proposal: room)
         }
     }
 }
