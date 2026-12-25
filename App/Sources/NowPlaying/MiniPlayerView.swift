@@ -15,7 +15,8 @@ extension EnvironmentValues {
 
 struct MiniPlayerView: View {
     var transitionNamespace: Namespace.ID? = nil
-    var onOpen: @MainActor () -> Void = {}
+    /// Opens the player, on its lyrics or Up Next when one of their buttons asked for it.
+    var onOpen: @MainActor (NowPlayingMode?) -> Void = { _ in }
     @Environment(PlayerController.self) private var player
     @Environment(AccountManager.self) private var accounts: AccountManager?
     @Environment(ItemFactsStore.self) private var factsStore: ItemFactsStore?
@@ -56,7 +57,9 @@ struct MiniPlayerView: View {
                     itemId: track.id
                 ).provider,
                 onPrevious: player.previous,
-                onOpen: onOpen
+                showsLyricsButton: accounts?.musicFeatures.showsLyrics != false,
+                onOpenPage: onOpen,
+                onOpen: { onOpen(nil) }
             )
             // With a song to show, the player can be opened; a moment later, so launch comes first.
             .task(priority: .utility) {
@@ -67,10 +70,12 @@ struct MiniPlayerView: View {
     }
 }
 
-/// Holds the small player in a wide window's lower right corner, on a card in its cover's colors. On glass it had
-/// nothing to set it apart: white on a white page, black on a black one.
+/// Holds the small player in a wide window's lower right corner, on a card with its cover's colors. On plain glass it
+/// had nothing to set it apart: white on a white page, black on a black one. The colors fill the card on a dark page;
+/// on a light one they are a hint in light glass, since the full card was the darkest thing there.
 struct MiniPlayerCorner: ViewModifier {
     @Environment(PlayerController.self) private var player
+    @Environment(\.colorScheme) private var colorScheme
     @State private var palette: ArtworkPalette?
     /// The window's own room at its lower edge: none on an iPad with a Home button.
     @State private var bottomInset: CGFloat = 20
@@ -79,14 +84,21 @@ struct MiniPlayerCorner: ViewModifier {
         let artworkURL = player.currentTrack?.artworkURL
         let colors = (ArtworkPalette.cached(for: artworkURL) ?? palette)?.nowPlaying ?? .nowPlayingFallback
         content
-            .environment(\.colorScheme, .dark)
             .background {
-                SongTintedCard(artworkURL: artworkURL, palette: colors)
+                card(artworkURL: artworkURL, colors: colors)
                     .animation(SongbirdMotion.quick, value: artworkURL)
                     .clipShape(.capsule)
-                    .overlay { Capsule().strokeBorder(.white.opacity(0.18), lineWidth: 0.5) }
-                    // Under a plain shape of its own: the picture's shadow would be worked out again as the page scrolls.
-                    .background { Capsule().fill(.black).shadow(color: .black.opacity(0.28), radius: 14, y: 5) }
+                    .overlay {
+                        Capsule().strokeBorder(isDark ? .white.opacity(0.18) : .black.opacity(0.14), lineWidth: 0.5)
+                    }
+                    // Under a plain shape of its own: the picture's shadow would be worked out again as the page
+                    // scrolls. The shape itself is cut out, or the glass would show it instead of the page.
+                    .background {
+                        Capsule().fill(.black)
+                            .shadow(color: .black.opacity(isDark ? 0.28 : 0.2), radius: 14, y: 5)
+                            .overlay { Capsule().fill(.black).blendMode(.destinationOut) }
+                            .compositingGroup()
+                    }
                     .accessibilityHidden(true)
             }
             .task(id: artworkURL) { palette = await ArtworkPalette.load(from: artworkURL) }
@@ -97,6 +109,22 @@ struct MiniPlayerCorner: ViewModifier {
                     .allowsHitTesting(false)
                     .accessibilityHidden(true)
             }
+    }
+
+    private var isDark: Bool { colorScheme == .dark }
+
+    @ViewBuilder private func card(artworkURL: URL?, colors: ArtworkPalette) -> some View {
+        if isDark {
+            SongTintedCard(artworkURL: artworkURL, palette: colors)
+        } else {
+            ZStack {
+                Rectangle().fill(.regularMaterial)
+                SongTintedCard(artworkURL: artworkURL, palette: colors)
+                    .saturation(1.6)
+                    .overlay { Color.white.opacity(0.78) }
+                    .opacity(0.75)
+            }
+        }
     }
 }
 
@@ -147,6 +175,8 @@ private struct MiniPlayerContent: View {
     let transitionNamespace: Namespace.ID?
     let sourceProvider: AllstarrProvider?
     let onPrevious: @MainActor () -> Void
+    let showsLyricsButton: Bool
+    let onOpenPage: @MainActor (NowPlayingMode?) -> Void
     let onOpen: @MainActor () -> Void
 
     @Environment(\.usesTabletLayout) private var usesTabletLayout
@@ -178,6 +208,8 @@ private struct MiniPlayerContent: View {
         transitionNamespace: Namespace.ID? = nil,
         sourceProvider: AllstarrProvider? = nil,
         onPrevious: @escaping @MainActor () -> Void = {},
+        showsLyricsButton: Bool = true,
+        onOpenPage: @escaping @MainActor (NowPlayingMode?) -> Void = { _ in },
         onOpen: @escaping @MainActor () -> Void = {}
     ) {
         self.track = track
@@ -196,6 +228,8 @@ private struct MiniPlayerContent: View {
         self.transitionNamespace = transitionNamespace
         self.sourceProvider = sourceProvider
         self.onPrevious = onPrevious
+        self.showsLyricsButton = showsLyricsButton
+        self.onOpenPage = onOpenPage
         self.onOpen = onOpen
     }
 
@@ -266,6 +300,8 @@ private struct MiniPlayerContent: View {
                         .hoverEffect(.highlight)
                         .disabled(!canGoNext)
                         .opacity(canGoNext ? 1 : 0.4)
+                    if showsLyricsButton { pageButton("Lyrics", symbol: "quote.bubble", mode: .lyrics) }
+                    pageButton("Up Next", symbol: "list.bullet", mode: .queue)
                 }
             }
         }
@@ -275,7 +311,7 @@ private struct MiniPlayerContent: View {
         .padding(.trailing, usesTabletLayout ? 10 : 8)
         .padding(.vertical, isInline ? 0 : (usesTabletLayout ? 2 : 1.5))
         .frame(minHeight: isInline ? 44 : (usesTabletLayout ? 64 : 47))
-        .frame(maxWidth: usesTabletLayout ? 420 : .infinity)
+        .frame(maxWidth: usesTabletLayout ? 460 : .infinity)
         .background {
             Button(action: onOpen) {
                 Color.clear.contentShape(.rect)
@@ -345,6 +381,20 @@ private struct MiniPlayerContent: View {
                 withAnimation(.spring(duration: 0.35, bounce: 0.12)) { swipeOffset = 0 }
             }
         }
+    }
+
+    /// A wide window's bar has the room to go straight to the player's lyrics or Up Next.
+    private func pageButton(_ title: LocalizedStringKey, symbol: String, mode: NowPlayingMode) -> some View {
+        Button {
+            onOpenPage(mode)
+        } label: {
+            Image(systemName: symbol)
+                .font(.system(size: 19, weight: .medium))
+                .frame(width: 44, height: 44)
+                .contentShape(.rect)
+        }
+        .accessibilityLabel(title)
+        .hoverEffect(.highlight)
     }
 
     private var playPauseButton: some View {
