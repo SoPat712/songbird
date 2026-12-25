@@ -65,7 +65,9 @@ struct ListeningTasteContent: View {
     @State private var layer = ListeningTasteLayer.lately
     @State private var showsAllTags = false
     @State private var showsAllArtists = false
+    @Environment(\.widePage) private var widePage
     @Environment(\.pageMargin) private var pageMargin
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
@@ -113,6 +115,9 @@ struct ListeningTasteContent: View {
 
     // MARK: Taste
 
+    /// The tags and the artists stand beside each other on a wide page: a bar as long as the page says no more.
+    private var usesColumns: Bool { widePage != nil && !dynamicTypeSize.isAccessibilitySize }
+
     @ViewBuilder
     private var tasteSections: some View {
         if let taste {
@@ -153,15 +158,28 @@ struct ListeningTasteContent: View {
                     .padding(.horizontal, pageMargin)
                     .padding(.top, 20)
                 }
-                if !shown.tags.isEmpty {
-                    tags(shown.tags, other: other.tags)
-                        .padding(.top, 20)
-                        .revealSlot(2)
-                }
-                if !shown.artists.isEmpty {
-                    artists(shown.artists, other: other.artists)
-                        .padding(.top, 28)
-                        .revealSlot(3)
+                if usesColumns, !shown.tags.isEmpty, !shown.artists.isEmpty {
+                    PairedCards(spacing: pageMargin) {
+                        tags(shown.tags, other: other.tags)
+                            .revealSlot(2)
+                        artists(shown.artists, other: other.artists)
+                            .revealSlot(3)
+                    }
+                    .padding(.horizontal, pageMargin)
+                    .padding(.top, 20)
+                } else {
+                    if !shown.tags.isEmpty {
+                        tags(shown.tags, other: other.tags)
+                            .padding(.horizontal, pageMargin)
+                            .padding(.top, 20)
+                            .revealSlot(2)
+                    }
+                    if !shown.artists.isEmpty {
+                        artists(shown.artists, other: other.artists)
+                            .padding(.horizontal, pageMargin)
+                            .padding(.top, 28)
+                            .revealSlot(3)
+                    }
                 }
                 if !taste.nudges.isEmpty {
                     nudges(taste.nudges)
@@ -247,9 +265,9 @@ struct ListeningTasteContent: View {
             }
             .animation(reduceMotion ? nil : .smooth(duration: 0.5), value: shown.map(\.name))
             .padding(14)
+            .frame(maxHeight: usesColumns ? .infinity : nil, alignment: .top)
             .listeningCard()
         }
-        .padding(.horizontal, pageMargin)
     }
 
     private func artists(_ artists: [ListeningTaste.Strength], other: [ListeningTaste.Strength]) -> some View {
@@ -283,9 +301,9 @@ struct ListeningTasteContent: View {
             }
             .animation(reduceMotion ? nil : .smooth(duration: 0.5), value: shown.map(\.name))
             .padding(14)
+            .frame(maxHeight: usesColumns ? .infinity : nil, alignment: .top)
             .listeningCard()
         }
-        .padding(.horizontal, pageMargin)
     }
 
     /// Lately marks what's new next to the long run.

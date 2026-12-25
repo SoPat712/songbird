@@ -27,8 +27,8 @@ struct HomeJumpBackInTile: View {
     let now: Date
     /// How Jump back in's own page is laid out; nil is Home's small rows.
     var layout: CoverLayout?
-    /// Lower rows, where they stand beside a list of songs and end with it.
-    var isShort = false
+    /// The height of Home's small row where it stands beside a song's; nil is its own.
+    var height: CGFloat?
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.usesTabletLayout) private var usesTabletLayout
     @Environment(\.locale) private var locale
@@ -105,7 +105,7 @@ struct HomeJumpBackInTile: View {
         .contentShape(.rect(cornerRadius: SongbirdRadius.control))
     }
 
-    private var artworkSize: CGFloat { isShort ? 52 : usesTabletLayout ? 60 : 56 }
+    private var artworkSize: CGFloat { height ?? (usesTabletLayout ? 60 : 56) }
 
     private var title: String {
         switch item {
@@ -173,6 +173,7 @@ struct HomeRecentSongRow: View {
     var showsSongContextMenus = true
     /// The time of day, under a heading that says the day; nil says how long ago it was.
     var timeOfDay: String?
+    var keepsToOneLine = false
     @Environment(\.usesTabletLayout) private var usesTabletLayout
     @Environment(\.pageMargin) private var pageMargin
     @Environment(\.locale) private var locale
@@ -210,8 +211,8 @@ struct HomeRecentSongRow: View {
             "\(MediaTitleFormatting.artist(recent.song.track.artist)) · \(timeOfDay ?? relativeTime(compact: true))"
         return Button(action: play) {
             SongRowLabel(
-                song: recent.song, subtitle: subtitle, showsLength: false, dimsWhenUnavailable: true,
-                besideAlbum: subtitle
+                song: recent.song, subtitle: subtitle, showsLength: false, keepsToOneLine: keepsToOneLine,
+                dimsWhenUnavailable: true, besideAlbum: subtitle
             )
         }
         .buttonStyle(.plain)

@@ -18,6 +18,7 @@ struct ForYouListeningSection: View {
     let card: ForYouListeningCard
     var now = Date.now
     @Environment(\.pageMargin) private var pageMargin
+    @Environment(\.widePage) private var widePage
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.calendar) private var calendar
     #if DEBUG
@@ -45,41 +46,60 @@ struct ForYouListeningSection: View {
         VStack(alignment: .leading, spacing: 12) {
             SectionHeading(title: String(localized: "Your listening"))
                 .padding(.horizontal, pageMargin)
-            VStack(spacing: 12) {
-                if card.showsStats {
-                    ListeningPageLink(page: .stats) { summary }
-                        .accessibilityHint("Opens your listening")
-                }
-                let layout =
-                    dynamicTypeSize.isAccessibilitySize
-                    ? AnyLayout(VStackLayout(spacing: 12))
-                    : AnyLayout(HStackLayout(alignment: .top, spacing: 12))
-                layout {
-                    if card.showsStats {
-                        ListeningPageLink(page: .recap(year: card.recapYear)) {
-                            ForYouListeningTile(
-                                title: String(localized: "Recap"), detail: recapDetail, symbol: "calendar"
-                            )
-                        }
-                        .accessibilityHint("Opens your Recap")
+            Group {
+                if let widePage, card.showsStats, !dynamicTypeSize.isAccessibilitySize {
+                    // The tiles take the last column of the mixes below, and end level with the numbers.
+                    HStack(spacing: 12) {
+                        ListeningPageLink(page: .stats) { summary }
+                            .accessibilityHint("Opens your listening")
+                        VStack(spacing: 12) { tiles(isRow: true) }
+                            .frame(
+                                width: WidePage.columnWidth(
+                                    in: widePage.contentWidth, columns: ForYouMixPages.columns(on: widePage),
+                                    spacing: 12))
                     }
-                    if card.showsTaste {
-                        ListeningPageLink(page: .taste) {
-                            ForYouListeningTile(
-                                title: String(localized: "Your taste"),
-                                detail: String(localized: "Lately, usually and your sound"), symbol: "waveform"
-                            )
+                    .fixedSize(horizontal: false, vertical: true)
+                } else {
+                    VStack(spacing: 12) {
+                        if card.showsStats {
+                            ListeningPageLink(page: .stats) { summary }
+                                .accessibilityHint("Opens your listening")
                         }
-                        .accessibilityHint("Opens your taste")
+                        let layout =
+                            dynamicTypeSize.isAccessibilitySize
+                            ? AnyLayout(VStackLayout(spacing: 12))
+                            : AnyLayout(HStackLayout(alignment: .top, spacing: 12))
+                        layout { tiles() }
+                            // Both tiles take the taller one's height.
+                            .fixedSize(horizontal: false, vertical: true)
                     }
                 }
-                // Both tiles take the taller one's height.
-                .fixedSize(horizontal: false, vertical: true)
             }
             .padding(.horizontal, pageMargin)
         }
         .environment(\.listeningSource, card.source)
         .environment(\.listeningContext, .browse)
+    }
+
+    @ViewBuilder
+    private func tiles(isRow: Bool = false) -> some View {
+        if card.showsStats {
+            ListeningPageLink(page: .recap(year: card.recapYear)) {
+                ForYouListeningTile(
+                    title: String(localized: "Recap"), detail: recapDetail, symbol: "calendar", isRow: isRow
+                )
+            }
+            .accessibilityHint("Opens your Recap")
+        }
+        if card.showsTaste {
+            ListeningPageLink(page: .taste) {
+                ForYouListeningTile(
+                    title: String(localized: "Your taste"),
+                    detail: String(localized: "Lately, usually and your sound"), symbol: "waveform", isRow: isRow
+                )
+            }
+            .accessibilityHint("Opens your taste")
+        }
     }
 
     private var recapDetail: String {
@@ -127,20 +147,34 @@ struct ForYouListeningSection: View {
                 }
             } placeholder: {
                 VStack(alignment: .leading, spacing: 10) {
-                    Text(verbatim: "1,234 plays · 52 hr")
-                        .font(.title2.bold())
-                        .redacted(reason: .placeholder)
-                        .revealSlot(0)
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text(verbatim: "1,234 plays · 52 hr")
+                            .font(.title2.bold())
+                        // Beside the tiles the card keeps its height as the numbers arrive.
+                        if widePage != nil { Text(verbatim: "plays").font(.caption) }
+                    }
+                    .redacted(reason: .placeholder)
+                    .revealSlot(0)
                     RoundedRectangle(cornerRadius: SongbirdRadius.chip)
                         .fill(Color(.tertiarySystemFill))
                         .frame(height: 44)
                         .revealSlot(1)
+                    if widePage != nil {
+                        Text(verbatim: "Most played: Artist name")
+                            .font(.subheadline)
+                            .redacted(reason: .placeholder)
+                            .revealSlot(2)
+                    }
                 }
                 .shimmering()
             }
         }
         .padding(16)
-        .frame(maxWidth: .infinity, alignment: .leading)
+        // As tall as the tiles where they stand beside it.
+        .frame(
+            maxWidth: .infinity, maxHeight: widePage != nil && card.showsStats ? .infinity : nil,
+            alignment: .topLeading
+        )
         .listeningCard()
         .contentShape(.rect)
         .accessibilityElement(children: .ignore)
@@ -201,12 +235,18 @@ private struct ForYouListeningTile: View {
     let title: String
     let detail: String
     let symbol: String
+    /// The symbol stands before the words instead of over them, where the tiles are stacked.
+    var isRow = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        let layout =
+            isRow
+            ? AnyLayout(HStackLayout(spacing: 12)) : AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
+        layout {
             Image(systemName: symbol)
                 .font(.title3.weight(.semibold))
                 .foregroundStyle(SongbirdColor.accent)
+                .frame(width: isRow ? 28 : nil)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
@@ -219,7 +259,7 @@ private struct ForYouListeningTile: View {
             .fixedSize(horizontal: false, vertical: true)
         }
         .padding(14)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: isRow ? .leading : .topLeading)
         .listeningCard()
         .contentShape(.rect)
         .accessibilityElement(children: .combine)

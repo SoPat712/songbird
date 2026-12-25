@@ -42,6 +42,7 @@ private struct HomeReleasesCard: View {
     let open: @MainActor () -> Void
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.widePage) private var widePage
     @Environment(\.locale) private var locale
     @ScaledMetric(relativeTo: .title3) private var titleSize: CGFloat = 19
     @State private var palette: ArtworkPalette?
@@ -58,6 +59,8 @@ private struct HomeReleasesCard: View {
                         artwork
                         infoPanel.padding(8)
                     }
+                } else if let widePage {
+                    coverStrip(on: widePage)
                 } else {
                     artwork
                         .overlay(alignment: .bottom) { infoPanel.padding(8) }
@@ -80,6 +83,36 @@ private struct HomeReleasesCard: View {
             palette = loaded
         }
     }
+
+    /// A wide page's card: the words, and the releases' covers whole beside them, as many as there is room for. One
+    /// cover as wide as the page showed a strip of its middle.
+    private func coverStrip(on page: WidePage) -> some View {
+        let side: CGFloat = 132
+        let room = page.contentWidth - 2 * 14 - Self.wordsWidth
+        let covers = releases.prefix(max(1, Int(room / (side + 12))))
+        return HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Just Dropped")
+                    .font(.system(size: titleSize, weight: .heavy))
+                Text(metadata)
+                    .font(.footnote)
+                    .opacity(0.85)
+            }
+            .foregroundStyle(palette == nil ? Color.primary : panelText)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            ForEach(Array(covers)) { release in
+                ArtworkImage(url: release.coverURL, cornerRadius: SongbirdRadius.cover, placeholder: .album)
+                    .frame(width: side, height: side)
+                    .prefetchExternalAlbum(id: release.albumId)
+            }
+            .accessibilityHidden(true)
+        }
+        .padding(14)
+    }
+
+    /// Room for "Just Dropped" and a line under it, wrapped once.
+    private static let wordsWidth: CGFloat = 170
 
     private var artwork: some View {
         ArtworkImage(url: releases.first?.coverURL, cornerRadius: 0, placeholder: .album)

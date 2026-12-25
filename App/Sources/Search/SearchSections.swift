@@ -201,7 +201,8 @@ struct SearchSection: Identifiable, Equatable, Sendable {
     var id: SearchSectionKind { kind }
 }
 
-func searchAllSections(top: SearchHit?, hits: [SearchHit]) -> [SearchSection] {
+/// The All tab's sections, with no more than `songLimit` songs: four, or as many as fill four rows of a wide page.
+func searchAllSections(top: SearchHit?, hits: [SearchHit], songLimit: Int = 4) -> [SearchSection] {
     var songs: [SearchHit] = []
     var albums: [SearchHit] = []
     var artists: [SearchHit] = []
@@ -209,7 +210,7 @@ func searchAllSections(top: SearchHit?, hits: [SearchHit]) -> [SearchSection] {
     for hit in hits where hit.id != top?.id {
         switch hit {
         case .song:
-            if songs.count < 4 { songs.append(hit) }
+            if songs.count < songLimit { songs.append(hit) }
         case .album:
             albums.append(hit)
         case .artist:

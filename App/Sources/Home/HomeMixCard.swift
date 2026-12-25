@@ -11,6 +11,7 @@ struct HomeMixCard: View {
     let play: @MainActor () -> Void
     @Environment(\.locale) private var locale
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.usesTabletLayout) private var usesTabletLayout
 
     private var coverURLs: [URL] {
         // Songs' artwork first; a mix-level cover only when no song has art.
@@ -55,9 +56,12 @@ struct HomeMixCard: View {
     private var infoPanel: some View {
         HomeMixCardPanel {
             NavigationLink(value: AnyHashable(mix)) {
-                HomeMixCardText(title: mix.title, subtitle: HomeFormatting.mixMetadata(mix, locale: locale))
-                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                    .contentShape(.rect)
+                HomeMixCardText(
+                    title: mix.title, subtitle: HomeFormatting.mixMetadata(mix, locale: locale),
+                    isNarrow: usesTabletLayout && width < HomeMixCardText.narrowCard
+                )
+                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                .contentShape(.rect)
             }
             .buttonStyle(.plain)
             .accessibilityElement(children: .ignore)
@@ -90,6 +94,7 @@ struct HomeStoredMixCard: View {
     var play: (@MainActor () -> Void)? = nil
     @Environment(\.locale) private var locale
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.usesTabletLayout) private var usesTabletLayout
 
     private var metadata: String {
         "\(HomeFormatting.songCount(mix.summary.itemCount, locale: locale)) · \(HomeFormatting.duration(mix.summary.duration, locale: locale))"
@@ -144,8 +149,11 @@ struct HomeStoredMixCard: View {
 
     private var infoPanel: some View {
         HomeMixCardPanel {
-            HomeMixCardText(title: mix.summary.name, subtitle: subtitle)
-                .frame(maxWidth: .infinity, alignment: .leading)
+            HomeMixCardText(
+                title: mix.summary.name, subtitle: subtitle,
+                isNarrow: usesTabletLayout && width < HomeMixCardText.narrowCard
+            )
+            .frame(maxWidth: .infinity, alignment: .leading)
 
             if mix.isReady {
                 if let play {
@@ -220,16 +228,23 @@ private struct HomeMixCardPanel<Content: View>: View {
 }
 
 private struct HomeMixCardText: View {
+    /// A tablet's cards share a row and can be narrower than a phone's one.
+    static let narrowCard: CGFloat = 300
+
     let title: String
     let subtitle: String
+    /// Beside the play button a narrow card has room for a dozen letters: the name is a little smaller there and goes
+    /// on in a second line, where it was cut off after its first word.
+    var isNarrow = false
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @ScaledMetric(relativeTo: .title3) private var titleSize: CGFloat = 19
+    @ScaledMetric(relativeTo: .title3) private var narrowTitleSize: CGFloat = 16
 
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
             Text(title)
-                .font(.system(size: titleSize, weight: .heavy))
-                .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
+                .font(.system(size: isNarrow ? narrowTitleSize : titleSize, weight: .heavy))
+                .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : isNarrow ? 2 : 1)
                 .truncationMode(.tail)
             Text(subtitle)
                 .font(.footnote)

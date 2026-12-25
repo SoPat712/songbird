@@ -28,6 +28,7 @@ struct SearchStartContent: View {
     @State private var clipboardHasLink = UIPasteboard.general.hasURLs
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.usesTabletLayout) private var usesTabletLayout
+    @Environment(\.widePage) private var widePage
     @Environment(\.pageMargin) private var pageMargin
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -51,15 +52,28 @@ struct SearchStartContent: View {
     private var content: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
-                if supportsLinks, clipboardHasLink {
-                    pasteLinkCard
-                        .padding(.horizontal, pageMargin)
-                        .transition(.opacity)
-                }
-                if supportsLyricsSearch, !hidesLyricsTip {
-                    lyricsCard
-                        .padding(.horizontal, pageMargin)
-                        .transition(.opacity)
+                let showsLink = supportsLinks && clipboardHasLink
+                let showsTip = supportsLyricsSearch && !hidesLyricsTip
+                if showsLink, showsTip, widePage != nil, !dynamicTypeSize.isAccessibilitySize {
+                    HStack(spacing: 12) {
+                        pasteLinkCard
+                        lyricsCard
+                    }
+                    // Both take the taller one's height.
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, pageMargin)
+                    .transition(.opacity)
+                } else {
+                    if showsLink {
+                        pasteLinkCard
+                            .padding(.horizontal, pageMargin)
+                            .transition(.opacity)
+                    }
+                    if showsTip {
+                        lyricsCard
+                            .padding(.horizontal, pageMargin)
+                            .transition(.opacity)
+                    }
                 }
 
                 if !recent.isEmpty {
@@ -122,6 +136,7 @@ struct SearchStartContent: View {
             .buttonStyle(.plain)
             .accessibilityLabel("Hide this tip")
         }
+        .frame(maxHeight: widePage == nil ? nil : .infinity)
         .background(Color(.secondarySystemBackground), in: .rect(cornerRadius: SongbirdRadius.card))
     }
 
@@ -161,6 +176,7 @@ struct SearchStartContent: View {
         .padding(.leading, 14)
         .padding(.trailing, 10)
         .padding(.vertical, 12)
+        .frame(maxHeight: widePage == nil ? nil : .infinity)
         .background(Color(.secondarySystemBackground), in: .rect(cornerRadius: SongbirdRadius.card))
     }
 

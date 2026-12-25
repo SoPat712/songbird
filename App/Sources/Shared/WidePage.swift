@@ -51,6 +51,35 @@ struct WidePage: Equatable, Sendable {
     /// One of two columns with the margin between them.
     var halfWidth: CGFloat { Self.columnWidth(in: contentWidth, columns: 2, spacing: margin) }
 
+    /// Mixes as large cards, `fitting` of them to a row. Every row is full: a second one only on a page much taller
+    /// than it is wide and with mixes enough for both, and with fewer mixes than fit the cards are wider.
+    func mixCards(count: Int, fitting: Int) -> (columns: Int, rows: Int) {
+        let columns = max(1, min(count, fitting))
+        return (columns, height > width * 1.2 && count >= 2 * columns ? 2 : 1)
+    }
+
+    /// A song's row, and with the gap under it a small card beside one.
+    static let rowHeight: CGFloat = 60
+
+    /// How many rows two sections beside each other have under one row of cards: as many as reach the player in the
+    /// window's corner, and as both can fill, so that they end on one line. `tiles` stand two to a row.
+    func pairedRows(underCards cardHeight: CGFloat, songs: Int, tiles: Int) -> Int {
+        // The bar with the page's title, two rows of section names with their gaps, and the player's own height.
+        let room = Int((height - cardHeight - 262) / Self.rowHeight)
+        return max(4, min(room, songs, tiles / 2))
+    }
+
+    // MARK: - For You
+
+    /// Covers in a row that lead a page, with words under them. They fill the row, square unless that would take more
+    /// than a third of the page's height. With more covers than fit, the row scrolls.
+    func leadingCovers(count: Int, narrowest: CGFloat, spacing: CGFloat) -> (columns: Int, height: CGFloat) {
+        let fitting = Self.cardCount(in: contentWidth, narrowest: narrowest, spacing: spacing)
+        let columns = min(fitting, max(2, count))
+        let width = Self.columnWidth(in: contentWidth, columns: columns, spacing: spacing)
+        return (columns, min(width, max(narrowest, height * 0.32)).rounded())
+    }
+
     // MARK: - Lists and rows
 
     /// One of some equal columns.
@@ -94,9 +123,12 @@ struct WidePage: Equatable, Sendable {
     /// were most of what it showed.
     static let widestButtons: CGFloat = 420
 
-    /// The room the album has between a song's title and its length, or nil where the title needs it all.
+    /// The room the album has between a song's title and its length, or nil where the title needs it all. The wider
+    /// the row, the larger its share: titles don't get longer, and most ended far before the album began.
     static func albumColumnWidth(rowWidth: CGFloat) -> CGFloat? {
-        rowWidth >= 600 ? min(340, (rowWidth * 0.28).rounded()) : nil
+        guard rowWidth >= 600 else { return nil }
+        let wide = min(1, max(0, (rowWidth - 800) / 200))
+        return min(480, (rowWidth * (0.28 + 0.08 * wide)).rounded())
     }
 
     /// The items of each column, to be read down the first and then the second. Earlier columns take the odd one.

@@ -63,7 +63,9 @@ struct SearchResultsContent: View {
     var searchEverywhere: @MainActor (String) -> Void = { _ in }
     /// The current search has run for more than 0.6 s; quicker ones show no progress line at all.
     @State private var isSlow = false
+    @Environment(\.widePage) private var widePage
     @Environment(\.pageMargin) private var pageMargin
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var isTouchingResults = false
     @State private var isScrollingResults = false
@@ -147,9 +149,21 @@ struct SearchResultsContent: View {
                         PlaceholderReveal(isPlaceholder: awaitsFirstResults, spacing: 14) {
                             resultsList
                         } placeholder: {
-                            ShimmerSkeleton(showsTitle: false)
+                            if let widePage, filter == .all, widePage.searchSongColumns(at: dynamicTypeSize) > 1 {
+                                // The songs come in two columns there.
+                                HStack(alignment: .top, spacing: widePage.margin) {
+                                    ShimmerSkeleton(showsTitle: false)
+                                    ShimmerSkeleton(showsTitle: false)
+                                }
+                                .songRowWidth(widePage.halfWidth)
                                 .padding(.horizontal, pageMargin)
+                                .accessibilityElement(children: .ignore)
                                 .accessibilityLabel("Searching")
+                            } else {
+                                ShimmerSkeleton(showsTitle: false)
+                                    .padding(.horizontal, pageMargin)
+                                    .accessibilityLabel("Searching")
+                            }
                         }
                         if showsProgressLine {
                             HStack(spacing: 8) {
@@ -451,12 +465,24 @@ private struct RankedSearchRows: View {
                     }
                 }
                 // Each section takes the placeholder's place a moment after the one above it.
-                let sections = searchAllSections(top: lead?.result, hits: listed)
+                let songColumns = widePage?.searchSongColumns(at: dynamicTypeSize) ?? 1
+                let sections = searchAllSections(top: lead?.result, hits: listed, songLimit: 4 * songColumns)
                 ForEach(Array(sections.enumerated()), id: \.element.id) { index, section in
                     let slot = 1 + index * 3
                     sectionHeader(section.kind.filter)
                         .revealSlot(slot)
-                    if section.kind == .songs {
+                    if section.kind == .songs, let widePage, songColumns > 1 {
+                        // Read across, unlike other pages' two columns of songs: a song found a moment later joins
+                        // at the end, and the ones already there keep their places.
+                        LazyVGrid(
+                            columns: Array(
+                                repeating: GridItem(.flexible(), spacing: widePage.margin, alignment: .top),
+                                count: songColumns),
+                            alignment: .leading, spacing: 0
+                        ) { songRows(section.hits, firstSlot: slot + 1, hasMargins: false) }
+                        .songRowWidth(widePage.halfWidth)
+                        .padding(.horizontal, pageMargin)
+                    } else if section.kind == .songs {
                         songRows(section.hits, firstSlot: slot + 1)
                     } else {
                         ScrollView(.horizontal) {
@@ -513,7 +539,7 @@ private struct RankedSearchRows: View {
                 } description: {
                     // Offline the search looks through the phone's own songs alone, so the spelling may be fine.
                     if isOffline {
-                        Text("You're offline, so only music on this iPhone was searched.")
+                        Text("You're offline, so only music on this \(ThisDevice.name) was searched.")
                     } else {
                         Text("Try a different spelling or fewer words.")
                     }
@@ -557,7 +583,7 @@ private struct RankedSearchRows: View {
 
     /// Song rows; where they take a placeholder's place, the first few do so one after another from `firstSlot`.
     @ViewBuilder
-    private func songRows(_ songs: [SearchHit], firstSlot: Int) -> some View {
+    private func songRows(_ songs: [SearchHit], firstSlot: Int, hasMargins: Bool = true) -> some View {
         let slots = PlaceholderRevealTiming.standard.slots(for: songs.prefix(12).map(\.id))
         ForEach(songs) { hit in
             if case .song(let song) = hit {
@@ -565,8 +591,8 @@ private struct RankedSearchRows: View {
                     .revealSlot(firstSlot + slots[hit.id])
             }
         }
-        .padding(.leading, pageMargin)
-        .padding(.trailing, rowEnd)
+        .padding(.leading, hasMargins ? pageMargin : 0)
+        .padding(.trailing, hasMargins ? rowEnd : 0)
     }
 
     private func sectionHeader(_ scope: SearchFilter) -> some View {
@@ -610,6 +636,13 @@ private struct RankedSearchRows: View {
         freezesOrder = false
         returnedToTop = false
         applyOrder()
+    }
+}
+
+extension WidePage {
+    /// The columns of the All tab's songs.
+    fileprivate func searchSongColumns(at textSize: DynamicTypeSize) -> Int {
+        Self.songColumns(in: contentWidth, isAccessibilitySize: textSize.isAccessibilitySize)
     }
 }
 
