@@ -202,6 +202,9 @@ private struct MixContent: View {
     @Environment(\.usesTabletLayout) private var usesTabletLayout
     @Environment(\.isPhoneLandscape) private var isPhoneLandscape
     @Environment(\.readingContentWidth) private var readingContentWidth
+    @Environment(\.widePage) private var widePage
+    @Environment(\.showsSideColumn) private var showsSideColumn
+    @Environment(\.pageMargin) private var pageMargin
     @Environment(\.locale) private var locale
     @Environment(AccountManager.self) private var accounts: AccountManager?
     @Environment(ItemFactsStore.self) private var factsStore: ItemFactsStore?
@@ -234,109 +237,143 @@ private struct MixContent: View {
         onPhone.map { !$0.playable(mix.tracks).isEmpty } ?? !mix.tracks.isEmpty
     }
 
+    /// The cover's colors, from the shared cache when it was sampled before, so a wide page's header opens in them.
+    private var shownPalette: ArtworkPalette? {
+        palette ?? (widePage == nil ? nil : ArtworkPalette.cached(for: coverURLs.first))
+    }
+
     private var navigationColorScheme: ColorScheme? {
-        guard !usesTabletLayout, !isPhoneLandscape, coverIsUnderStatusBar,
-            loadedArtworkRequest == artworkRequest, let palette
-        else { return nil }
+        guard !showsSideColumn, !isPhoneLandscape, coverIsUnderStatusBar else { return nil }
+        if widePage != nil { return CoverTint(shownPalette).colorScheme }
+        guard loadedArtworkRequest == artworkRequest, let palette else { return nil }
         return palette.isDark ? .dark : .light
+    }
+
+    /// Opened with nothing saved, the mix has no count to give until its songs come.
+    private var headerSubtitle: String {
+        mix.tracks.isEmpty && (isOffline || songsAnswer != .come)
+            ? mix.reason
+            : [mix.reason, HomeFormatting.mixMetadata(mix, locale: locale)]
+                .filter { !$0.isEmpty }.joined(separator: " · ")
+    }
+
+    private var wideHeader: some View {
+        PlaylistWideHeader(
+            eyebrow: String(localized: "MADE FOR YOU"), title: mix.title, subtitle: headerSubtitle,
+            coverURLs: coverURLs, palette: shownPalette, canPlay: canPlay, play: play)
     }
 
     var body: some View {
         GeometryReader { geometry in
-            ScrollView {
-                VStack(spacing: 0) {
-                    VStack(spacing: 10) {
-                        PlaylistCoverHeader(
-                            eyebrow: String(localized: "MADE FOR YOU"),
-                            title: mix.title,
-                            // Opened with nothing saved, the mix has no count to give until its songs come.
-                            subtitle: mix.tracks.isEmpty && (isOffline || songsAnswer != .come)
-                                ? mix.reason
-                                : [mix.reason, HomeFormatting.mixMetadata(mix, locale: locale)]
-                                    .filter { !$0.isEmpty }.joined(separator: " · "),
-                            coverURLs: coverURLs,
-                            width: geometry.size.width,
-                            topInset: geometry.safeAreaInsets.top,
-                            pullDown: pullDown,
-                            titleMoved: { _ in },
-                            canPlayInLandscape: canPlay,
-                            playInLandscape: play
-                        )
-                        if !isPhoneLandscape {
-                            PlaylistPlaybackButtons(title: mix.title, canPlay: canPlay, play: play)
-                                .padding(.horizontal, 16)
-                                .frame(maxWidth: usesTabletLayout ? 900 : .infinity)
-                        }
+            let headerEnd =
+                widePage.map(\.headerCoverSize)
+                ?? PlaylistCoverHeader.portraitCoverHeight(for: geometry.size.width) - geometry.safeAreaInsets.top
+            WideDetailColumns(tint: CoverTint(shownPalette).background) {
+                wideHeader
+            } content: {
+                content(width: geometry.size.width, topInset: geometry.safeAreaInsets.top)
+                    .contentMargins(.top, 0, for: .scrollContent)
+                    .ignoresSafeArea(.container, edges: usesTabletLayout || isPhoneLandscape ? [] : .top)
+                    .onScrollGeometryChange(for: Bool.self) { scrollGeometry in
+                        !isPhoneLandscape
+                            && scrollGeometry.contentOffset.y + scrollGeometry.contentInsets.top < headerEnd
+                    } action: { _, isUnderStatusBar in
+                        coverIsUnderStatusBar = isUnderStatusBar
                     }
-                    if mix.tracks.isEmpty, isOffline || songsAnswer == .waiting {
-                        SavedPagePlaceholder(count: 8)
-                            .padding(.horizontal, 16)
-                            .padding(.top, 6)
-                            .frame(maxWidth: readingContentWidth)
-                    } else if mix.tracks.isEmpty, songsAnswer == .failed {
-                        InlineLoadError(
-                            message: String(localized: "Couldn't load this mix"),
-                            spokenRetryLabel: String(localized: "Couldn't load this mix. Try again"), retry: retry
-                        )
-                        .padding(.top, 24)
-                    } else if mix.tracks.isEmpty {
-                        ContentUnavailableView(
-                            "No songs yet", systemImage: "music.note",
-                            description: Text("This mix fills up as you listen.")
-                        )
-                        .padding(.top, 24)
+                    .onScrollGeometryChange(for: CGFloat.self) { geometry in
+                        max(0, -(geometry.contentOffset.y + geometry.contentInsets.top))
+                    } action: { _, distance in
+                        // Only the phone's cover grows with a pull.
+                        if !usesTabletLayout { pullDown = distance }
                     }
-                    LazyVStack(spacing: 0) {
-                        ForEach(Array(mix.tracks.enumerated()), id: \.offset) { index, track in
-                            let metadata = songs[track.id]
-                            let subtitle =
-                                metadata?.shownPlayCount(factsStore).map {
-                                    String(
-                                        localized:
-                                            "\(MediaTitleFormatting.artist(track.artist)) · played \($0.formatted())×"
-                                    )
-                                }
-                                ?? [
-                                    MediaTitleFormatting.artist(track.artist),
-                                    MediaTitleFormatting.knownAlbum(track.album),
-                                ].compactMap { $0 }.joined(separator: " · ")
-                            LibrarySongRow(
-                                song: librarySong(track, metadata: metadata),
-                                subtitle: subtitle,
-                                play: { play(index, false) },
-                                showsContextMenu: showsSongContextMenus,
-                                isLibraryList: true
-                            )
-                        }
-                    }
-                    .padding(.horizontal, 16)
-                    .padding(.top, 6)
-                    .frame(maxWidth: readingContentWidth)
-                }
-                .padding(.bottom, 20)
             }
-            .contentMargins(.top, 0, for: .scrollContent)
-            .ignoresSafeArea(.container, edges: usesTabletLayout || isPhoneLandscape ? [] : .top)
             .navigationTitle(mix.title)
             .hiddenNavigationTitle()
             .toolbar { navigationControls }
             .toolbarColorScheme(navigationColorScheme, for: .navigationBar)
-            .onScrollGeometryChange(for: Bool.self) { scrollGeometry in
-                !usesTabletLayout && !isPhoneLandscape
-                    && scrollGeometry.contentOffset.y + scrollGeometry.contentInsets.top
-                        < PlaylistCoverHeader.portraitCoverHeight(for: geometry.size.width)
-                        - geometry.safeAreaInsets.top
-            } action: { _, isUnderStatusBar in
-                coverIsUnderStatusBar = isUnderStatusBar
-            }
-            .onScrollGeometryChange(for: CGFloat.self) { geometry in
-                max(0, -(geometry.contentOffset.y + geometry.contentInsets.top))
-            } action: { _, distance in
-                pullDown = distance
-            }
         }
         .background(Color(.systemBackground))
         .task(id: artworkRequest) { await loadHeaderArtwork(artworkRequest) }
+    }
+
+    private func phoneHeader(width: CGFloat, topInset: CGFloat) -> some View {
+        VStack(spacing: 10) {
+            PlaylistCoverHeader(
+                eyebrow: String(localized: "MADE FOR YOU"),
+                title: mix.title,
+                subtitle: headerSubtitle,
+                coverURLs: coverURLs,
+                width: width,
+                topInset: topInset,
+                pullDown: pullDown,
+                titleMoved: { _ in },
+                canPlayInLandscape: canPlay,
+                playInLandscape: play
+            )
+            if !isPhoneLandscape {
+                PlaylistPlaybackButtons(title: mix.title, canPlay: canPlay, play: play)
+                    .padding(.horizontal, 16)
+            }
+        }
+    }
+
+    private func content(width: CGFloat, topInset: CGFloat) -> some View {
+        ScrollView {
+            VStack(spacing: 0) {
+                if widePage == nil {
+                    phoneHeader(width: width, topInset: topInset)
+                } else if !showsSideColumn {
+                    wideHeader
+                }
+                if mix.tracks.isEmpty, isOffline || songsAnswer == .waiting {
+                    SavedPagePlaceholder(count: 8)
+                        .padding(.horizontal, pageMargin)
+                        .padding(.top, 6)
+                        .frame(maxWidth: readingContentWidth)
+                } else if mix.tracks.isEmpty, songsAnswer == .failed {
+                    InlineLoadError(
+                        message: String(localized: "Couldn't load this mix"),
+                        spokenRetryLabel: String(localized: "Couldn't load this mix. Try again"), retry: retry
+                    )
+                    .padding(.top, 24)
+                } else if mix.tracks.isEmpty {
+                    ContentUnavailableView(
+                        "No songs yet", systemImage: "music.note",
+                        description: Text("This mix fills up as you listen.")
+                    )
+                    .padding(.top, 24)
+                }
+                LazyVStack(spacing: 0) {
+                    ForEach(Array(mix.tracks.enumerated()), id: \.offset) { index, track in
+                        let metadata = songs[track.id]
+                        let played = metadata?.shownPlayCount(factsStore).map {
+                            String(
+                                localized:
+                                    "\(MediaTitleFormatting.artist(track.artist)) · played \($0.formatted())×"
+                            )
+                        }
+                        let subtitle =
+                            played
+                            ?? [
+                                MediaTitleFormatting.artist(track.artist),
+                                MediaTitleFormatting.knownAlbum(track.album),
+                            ].compactMap { $0 }.joined(separator: " · ")
+                        LibrarySongRow(
+                            song: librarySong(track, metadata: metadata),
+                            subtitle: subtitle,
+                            play: { play(index, false) },
+                            showsContextMenu: showsSongContextMenus,
+                            isLibraryList: true,
+                            besideAlbum: played
+                        )
+                    }
+                }
+                .padding(.horizontal, pageMargin)
+                .padding(.top, 6)
+                .frame(maxWidth: readingContentWidth)
+            }
+            .padding(.bottom, 20)
+        }
     }
 
     private func loadHeaderArtwork(_ request: MixHeaderArtworkRequest) async {
