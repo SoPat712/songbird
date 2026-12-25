@@ -171,7 +171,7 @@ struct PlayerPlaybackFailureTests {
         #expect(!fixture.controller.isPlaying)
         #expect(
             fixture.controller.playbackFailure?.message
-                == "This iPhone is out of storage. Free up some space, then press play.")
+                == "This device is out of storage. Free up some space, then press play.")
     }
 
     @Test func playingASongResetsTheFailureCountBeforeAFailedPreloadBecomesCurrent() async throws {

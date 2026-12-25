@@ -26,7 +26,8 @@ struct ForYouFollowingView: View {
                 }
         }
         .tint(SongbirdColor.accent)
-        .presentationDragIndicator(.visible)
+        .modifier(SheetGrabber())
+        .padSheetShape(.form)
     }
 }
 

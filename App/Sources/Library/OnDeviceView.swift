@@ -547,7 +547,7 @@ private struct OnDevicePreview: View {
             play: { _, _, _ in },
             rowContent: { $0 }
         )
-        .navigationTitle("On this iPhone")
+        .navigationTitle(ThisDevice.onThis)
         .hiddenNavigationTitle()
     }
 
@@ -592,7 +592,7 @@ private struct OnDeviceManyPreview: View {
             play: { _, _, _ in },
             rowContent: { $0 }
         )
-        .navigationTitle("On this iPhone")
+        .navigationTitle(ThisDevice.onThis)
         .hiddenNavigationTitle()
     }
 

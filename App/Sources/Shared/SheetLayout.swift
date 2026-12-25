@@ -98,6 +98,13 @@ private struct ReportsSheetHeight: ViewModifier {
     }
 }
 
+/// The grabber of a phone's sheet. An iPad's floats in the middle of the window, with nothing to pull it to.
+struct SheetGrabber: ViewModifier {
+    func body(content: Content) -> some View {
+        content.presentationDragIndicator(ThisDevice.isPad ? .automatic : .visible)
+    }
+}
+
 private struct SheetCorners: ViewModifier {
     let radius: CGFloat?
 
