@@ -150,6 +150,9 @@ final class CoverPlace {
 extension View {
     /// Keeps the first cover on screen where it is when the layout changes: the same distance down the page is
     /// another part of the list once twice as many covers share a row. The covers' stack is a `scrollTargetLayout`.
+    /// The cover the last change of layout kept at the top, until a finger scrolls the page. Choosing anew each time
+    /// took the row half hidden at the top, and trying the layouts one after the other crept up the page.
+    var kept: String?
     func keepsCoverPlace(
         _ place: CoverPlace, layout: CoverLayout, ids: @escaping @MainActor () -> [String], scroll: ScrollViewProxy
     ) -> some View {
@@ -159,6 +162,15 @@ extension View {
                 // With the page's first covers on screen it is at its top and stays there.
                 guard let first = ids.firstIndex(where: place.visible.contains), first >= 4 else { return }
                 scroll.scrollTo(ids[first], anchor: .top)
+            .onScrollPhaseChange { _, phase in
+                if phase == .tracking || phase == .interacting { place.kept = nil }
+            }
             }
     }
+                // Another order can have moved it off the screen, and then it says nothing about the place.
+                if let kept = place.kept, place.visible.contains(kept) {
+                    scroll.scrollTo(kept, anchor: .top)
+                    return
+                }
 }
+                place.kept = ids[first]
