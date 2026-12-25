@@ -1,0 +1,203 @@
+import Foundation
+import SongbirdModels
+
+/// Where a search result is: the listener's library, or one service. A service reached two ways (its own account and a
+/// relay) has two ids and one name, and is one place to the listener.
+struct SearchPlace: Identifiable, Sendable {
+    let id: String
+    /// As the result rows name it.
+    let name: String
+    /// What its mark is drawn from, nil where the server describes none.
+    let provider: AllstarrProvider?
+
+    private static let libraryID = "library"
+
+    static func library(_ provider: AllstarrProvider? = nil) -> SearchPlace {
+        SearchPlace(id: libraryID, name: String(localized: "Your library"), provider: provider)
+    }
+
+    static func service(named name: String, provider: AllstarrProvider? = nil) -> SearchPlace {
+        SearchPlace(id: serviceID(named: name), name: name, provider: provider)
+    }
+
+    private static func serviceID(named name: String) -> String { "service \(name.lowercased())" }
+
+    /// The id of the place a result comes from, nil for a streamed result the server names no service for.
+    static func id(isLibrary: Bool, source: SearchResultSource?) -> String? {
+        if isLibrary { return libraryID }
+        // allstarr is where services' results are joined, not one more place they come from.
+        guard let source, !source.id.isEmpty, source.id != "allstarr" else { return nil }
+        return serviceID(named: source.searchName)
+    }
+
+    /// Every place a search's results come from, each once: the library first, then the services by name, so the order
+    /// stays while more of them answer. Playlists are listed on no tab and add none.
+    static func places(
+        of hits: [SearchHit], lyrics: [LyricSearchHit] = [], sources: [String: SearchResultSource],
+        library: AllstarrProvider?
+    ) -> [SearchPlace] {
+        var found: [String: SearchPlace] = [:]
+        func add(isLibrary: Bool, source: SearchResultSource?) {
+            guard let id = id(isLibrary: isLibrary, source: source), found[id] == nil else { return }
+            if isLibrary {
+                found[id] = .library(library)
+            } else if let source {
+                found[id] = .service(named: source.searchName, provider: source.searchProvider(library: library))
+            }
+        }
+        for hit in hits where !hit.isPlaylist { add(isLibrary: hit.searchIsLibrary, source: sources[hit.id]) }
+        for hit in lyrics { add(isLibrary: !hit.isExternal, source: sources[hit.songHitID]) }
+        return found.values.sorted { first, second in
+            if (first.id == libraryID) != (second.id == libraryID) { return first.id == libraryID }
+            return first.name.localizedStandardCompare(second.name) == .orderedAscending
+        }
+    }
+}
+
+extension SearchPlace: Hashable {
+    // One place by its id alone: which of a service's two ids comes first can change as results arrive, and a chosen
+    // place has to stay chosen.
+    static func == (first: SearchPlace, second: SearchPlace) -> Bool { first.id == second.id }
+    func hash(into hasher: inout Hasher) { hasher.combine(id) }
+}
+
+/// What the listener narrows a search's results with: words and a place. It only looks through what the search has
+/// found and asks the server nothing.
+struct SearchNarrowing: Equatable, Sendable {
+    /// The row with the field shows under the tabs. Closing it takes the words and the place with it.
+    var isOpen = false
+    var words = ""
+    var place: SearchPlace?
+
+    /// What one tab lists while it is narrowed.
+    struct Listing: Equatable {
+        var hits: [SearchHit]
+        var lyrics: [LyricSearchHit]
+        /// How many of the tab's results are listed, of how many the search found for it.
+        var shown: Int
+        var found: Int
+    }
+
+    /// Whether anything typed or chosen narrows the results. Signs alone are in no name and narrow nothing.
+    var isActive: Bool { place != nil || hasWords }
+    var hasWords: Bool { !searchWords(words).isEmpty }
+
+    /// For a new search: the row stays as it is, but what was typed in it was about the results before.
+    mutating func clear() {
+        words = ""
+        place = nil
+    }
+
+    /// The results left of a tab's. `top` is the tab's top result, which has no card while the results are narrowed:
+    /// it is listed with the others, also where the server left it out of its category.
+    @MainActor
+    func listing(
+        of hits: [SearchHit], top: SearchHit? = nil, lyrics: [LyricSearchHit] = [],
+        sources: [String: SearchResultSource], names: SearchNameIndex
+    ) -> Listing {
+        let all = top.map { top in hits.contains { $0.id == top.id } ? hits : [top] + hits } ?? hits
+        let typed = searchWords(words)
+        func isLeft(_ name: SearchNameIndex.Names, isLibrary: Bool, source: SearchResultSource?) -> Bool {
+            if let place, SearchPlace.id(isLibrary: isLibrary, source: source) != place.id { return false }
+            return typed.allSatisfy(name.contains)
+        }
+        let left = all.filter {
+            isLeft(names.names(of: $0), isLibrary: $0.searchIsLibrary, source: sources[$0.id])
+        }
+        let leftLyrics = lyrics.filter {
+            isLeft(names.names(of: $0), isLibrary: !$0.isExternal, source: sources[$0.songHitID])
+        }
+        return Listing(
+            hits: left, lyrics: leftLyrics, shown: Self.count(left, lyrics: leftLyrics),
+            found: Self.count(all, lyrics: lyrics))
+    }
+
+    /// How many results a tab lists. A song found by its name and by its lyrics is one; playlists have no section.
+    private static func count(_ hits: [SearchHit], lyrics: [LyricSearchHit]) -> Int {
+        let listed = Set(hits.lazy.filter { !$0.isPlaylist }.map(\.id))
+        return listed.union(lyrics.map(\.songHitID)).count
+    }
+}
+
+/// The words in each result's title and artist, split once. Splitting a page of names takes most of a frame, and the
+/// list is gone through again with every letter typed and whenever it starts or stops scrolling.
+@MainActor
+final class SearchNameIndex {
+    struct Names: Sendable {
+        fileprivate let title: String
+        fileprivate let artist: String
+        private let words: [String]
+        /// The words run together from each one on: "AC/DC" typed as "acdc" is in no single word.
+        private let runs: [String]
+
+        fileprivate init(title: String, artist: String) {
+            self.title = title
+            self.artist = artist
+            let words = searchWords(title) + searchWords(artist)
+            self.words = words
+            runs = words.indices.map { words[$0...].joined() }
+        }
+
+        func contains(_ word: String) -> Bool {
+            words.contains { $0.contains(word) } || runs.contains { $0.hasPrefix(word) }
+        }
+    }
+
+    private var known: [String: Names] = [:]
+
+    func names(of hit: SearchHit) -> Names {
+        switch hit {
+        case .song(let song): names(id: hit.id, title: song.track.title, artist: song.track.artist)
+        case .album(let album): names(id: hit.id, title: album.title, artist: album.artist)
+        case .artist(let artist): names(id: hit.id, title: artist.name, artist: "")
+        case .playlist(let playlist): names(id: hit.id, title: playlist.name, artist: "")
+        }
+    }
+
+    func names(of hit: LyricSearchHit) -> Names {
+        names(id: hit.songHitID, title: hit.title, artist: hit.artist)
+    }
+
+    private func names(id: String, title: String, artist: String) -> Names {
+        if let names = known[id], names.title == title, names.artist == artist { return names }
+        // Many searches' worth: the ones before are over.
+        if known.count >= 2_000 { known.removeAll(keepingCapacity: true) }
+        let names = Names(title: title, artist: artist)
+        known[id] = names
+        return names
+    }
+}
+
+extension LyricSearchHit {
+    /// The id the same song has among the other results.
+    fileprivate var songHitID: String { "song-\(itemId)" }
+}
+
+extension SearchHit {
+    fileprivate var isPlaylist: Bool {
+        if case .playlist = self { true } else { false }
+    }
+
+    var searchIsLibrary: Bool {
+        switch self {
+        case .song(let song): !song.id.hasPrefix("ext-")
+        case .album(let album): !album.id.hasPrefix("ext-")
+        case .artist(let artist): !artist.id.hasPrefix("ext-")
+        case .playlist(let playlist): !playlist.id.hasPrefix("ext-")
+        }
+    }
+}
+
+extension SearchResultSource {
+    /// The name the server gave, else the one the app knows the service by.
+    var searchName: String { name ?? ForYouFormatting.serviceProvider(id)?.name ?? id }
+
+    func searchProvider(library: AllstarrProvider?) -> AllstarrProvider {
+        if let library, library.id == id { return library }
+        let icon = URL(string: "allstarr/v1/providers")?.appendingPathComponent(id).appendingPathComponent("icon")
+        return AllstarrProvider(
+            id: id, name: searchName,
+            iconURL: icon, glyphURL: icon?.appending(queryItems: [URLQueryItem(name: "variant", value: "glyph")])
+        )
+    }
+}
