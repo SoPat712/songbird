@@ -461,22 +461,27 @@ private struct BeatTimingTuning: View {
         SettingsSection(
             title: "Colors and the beat",
             footer:
-                "Test builds only. Colors on the beat: Clouds take turns swells one part of the cover more on each hit and hands the lead on every fourth; Loud parts richer deepens the colors in loud passages and softens them in quiet ones; Both does the two; Hits tint gives each hit a moment of the cover’s boldest color; Size and light only is how it was. Beat from queued audio, on: the colors read the beat from audio before it plays, so a hit can show as you hear it. Off: they hear it after it has played, about a tenth of a second late on the built-in speaker. Lead: slide right if the colors still feel late, left if they jump early. A change takes a few seconds to show."
+                "Test builds only. Colors on the beat: Clouds take turns swells one part of the cover more on each hit and hands the lead on every fourth; Loud parts richer deepens the colors in loud passages and softens them in quiet ones; Both does the two; Hits tint gives each hit a moment of the cover’s boldest color; Size and light only is how it was. Beat from queued audio, on: the colors read the beat from audio before it plays, so a hit can show as you hear it. Off: they hear it after it has played, about a tenth of a second late on the \(ThisDevice.name)’s speaker. Lead: slide right if the colors still feel late, left if they jump early. A change takes a few seconds to show."
         ) {
-            Menu {
-                Picker("Colors on the beat", selection: $colors) {
+            HStack(spacing: 12) {
+                // A menu picker outside a form hides its label, which left the choice standing without a name.
+                if ThisDevice.isPad {
+                    SettingsRowText(text: "Colors on the beat")
+                    Spacer(minLength: 0)
+                }
+                Picker(selection: $colors) {
                     ForEach(AmbientBeatColors.allCases, id: \.self) { way in
                         Text(Self.name(of: way)).tag(way.rawValue)
                     }
+                } label: {
+                    SettingsRowText(text: "Colors on the beat")
                 }
-            } label: {
-                // A menu picker outside a form hides its label, which left the choice standing without a name.
-                SettingsValueRow(
-                    title: "Colors on the beat",
-                    value: Self.name(of: AmbientBeatColors(rawValue: colors) ?? .standard), opensMenu: true)
+                .pickerStyle(.menu)
+                .accessibilityLabel("Colors on the beat")
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Colors on the beat")
+            .padding(.horizontal, 14)
+            .padding(.vertical, 6)
+            .frame(minHeight: 46)
             SettingsDivider()
             Toggle(isOn: $measuresAhead) {
                 SettingsRowText(text: "Beat from queued audio")

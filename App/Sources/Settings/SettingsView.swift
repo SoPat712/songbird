@@ -891,7 +891,7 @@ private struct AllstarrDashboardSection: View {
         }
         .sheet(item: Binding(get: { openedURL.map(OpenedDashboard.init) }, set: { openedURL = $0?.url })) { opened in
             if let browser = InAppBrowser(url: opened.url) {
-                browser.ignoresSafeArea()
+                browser.ignoresSafeArea().padSheetShape(.wide)
             }
         }
     }
