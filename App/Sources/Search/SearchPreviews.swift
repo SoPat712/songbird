@@ -156,6 +156,7 @@ private enum SearchPreviewData {
             hasError: false,
             supportsLyricsSearch: false,
             filter: .constant(.all),
+            narrowing: .constant(SearchNarrowing()),
             playingID: nil,
             open: { _ in },
             play: { _ in },
@@ -170,12 +171,13 @@ private enum SearchPreviewData {
 
 private struct SearchTabPreview: View {
     @State var filter: SearchFilter
+    @State var narrowing = SearchNarrowing()
 
     var body: some View {
         NavigationStack {
             SearchResultsContent(
                 query: "moon", results: SearchPreviewData.results, isLoading: false, hasError: false,
-                supportsLyricsSearch: true, filter: $filter, playingID: nil,
+                supportsLyricsSearch: true, filter: $filter, narrowing: $narrowing, playingID: nil,
                 open: { _ in }, play: { _ in }, retry: {},
                 lyricHits: SearchPreviewData.lyricHits, rankedSnapshot: SearchPreviewData.snapshot
             )
@@ -227,6 +229,20 @@ private struct SearchPreviewEnvironment: ViewModifier {
 #Preview("Search · Albums") { SearchTabPreview(filter: .albums) }
 #Preview("Search · Artists") { SearchTabPreview(filter: .artists) }
 #Preview("Search · Lyrics") { SearchTabPreview(filter: .lyrics) }
+#Preview("Search · All · Filter") {
+    SearchTabPreview(filter: .all, narrowing: SearchNarrowing(isOpen: true, words: "juno"))
+}
+#Preview("Search · Albums · Filter by source") {
+    SearchTabPreview(
+        filter: .albums, narrowing: SearchNarrowing(isOpen: true, place: .service(named: "Comet")))
+}
+#Preview("Search · Songs · Filter without a match") {
+    SearchTabPreview(filter: .songs, narrowing: SearchNarrowing(isOpen: true, words: "remix"))
+}
+#Preview("Search · Songs · Filter · Accessibility") {
+    SearchTabPreview(filter: .songs, narrowing: SearchNarrowing(isOpen: true, words: "moon"))
+        .dynamicTypeSize(.accessibility5)
+}
 #Preview("Search · Albums · Accessibility") {
     SearchTabPreview(filter: .albums).dynamicTypeSize(.accessibility5)
 }
@@ -275,7 +291,7 @@ private struct SearchPreviewEnvironment: ViewModifier {
     SearchResultsContent(
         query: "moon", results: SearchResults(top: SearchPreviewData.artist, merged: SearchPreviewData.hits),
         isLoading: false, hasError: false, supportsLyricsSearch: false, filter: .constant(.all),
-        playingID: nil, open: { _ in }, play: { _ in }, retry: {}
+        narrowing: .constant(SearchNarrowing()), playingID: nil, open: { _ in }, play: { _ in }, retry: {}
     )
     .modifier(SearchPreviewEnvironment())
 }
@@ -305,6 +321,7 @@ private struct SearchPreviewEnvironment: ViewModifier {
         hasError: false,
         supportsLyricsSearch: false,
         filter: .constant(.all),
+        narrowing: .constant(SearchNarrowing()),
         playingID: nil,
         open: { _ in },
         play: { _ in },
@@ -318,7 +335,8 @@ private struct SearchPreviewEnvironment: ViewModifier {
 #Preview("Search · Services arriving") {
     SearchResultsContent(
         query: "moon", results: SearchPreviewData.results, isLoading: false, hasError: false,
-        supportsLyricsSearch: false, filter: .constant(.all), playingID: nil,
+        supportsLyricsSearch: false, filter: .constant(.all),
+        narrowing: .constant(SearchNarrowing()), playingID: nil,
         open: { _ in }, play: { _ in }, retry: {}, isSearchingServices: true
     )
     .modifier(SearchPreviewEnvironment())
@@ -332,6 +350,7 @@ private struct SearchPreviewEnvironment: ViewModifier {
         hasError: false,
         supportsLyricsSearch: false,
         filter: .constant(.all),
+        narrowing: .constant(SearchNarrowing()),
         playingID: nil,
         open: { _ in },
         play: { _ in },
@@ -348,6 +367,7 @@ private struct SearchPreviewEnvironment: ViewModifier {
         hasError: true,
         supportsLyricsSearch: false,
         filter: .constant(.all),
+        narrowing: .constant(SearchNarrowing()),
         playingID: nil,
         open: { _ in },
         play: { _ in },
@@ -359,7 +379,8 @@ private struct SearchPreviewEnvironment: ViewModifier {
 #Preview("Search · Lyric matches") {
     SearchResultsContent(
         query: "burning slow", results: nil, isLoading: false, hasError: false,
-        supportsLyricsSearch: true, filter: .constant(.lyrics), playingID: nil,
+        supportsLyricsSearch: true, filter: .constant(.lyrics),
+        narrowing: .constant(SearchNarrowing()), playingID: nil,
         open: { _ in }, play: { _ in }, retry: {}, lyricHits: SearchPreviewData.lyricHits
     )
 }
@@ -367,7 +388,8 @@ private struct SearchPreviewEnvironment: ViewModifier {
 #Preview("Search · Lyric matches · Dark") {
     SearchResultsContent(
         query: "burning slow", results: nil, isLoading: false, hasError: false,
-        supportsLyricsSearch: true, filter: .constant(.lyrics), playingID: nil,
+        supportsLyricsSearch: true, filter: .constant(.lyrics),
+        narrowing: .constant(SearchNarrowing()), playingID: nil,
         open: { _ in }, play: { _ in }, retry: {}, lyricHits: SearchPreviewData.lyricHits
     )
     .preferredColorScheme(.dark)
@@ -376,7 +398,8 @@ private struct SearchPreviewEnvironment: ViewModifier {
 #Preview("Search · Lyric matches · Accessibility") {
     SearchResultsContent(
         query: "burning slow", results: nil, isLoading: false, hasError: false,
-        supportsLyricsSearch: true, filter: .constant(.lyrics), playingID: nil,
+        supportsLyricsSearch: true, filter: .constant(.lyrics),
+        narrowing: .constant(SearchNarrowing()), playingID: nil,
         open: { _ in }, play: { _ in }, retry: {}, lyricHits: SearchPreviewData.lyricHits
     )
     .dynamicTypeSize(.accessibility5)
@@ -385,7 +408,8 @@ private struct SearchPreviewEnvironment: ViewModifier {
 #Preview("Search · Untimed lyric match") {
     SearchResultsContent(
         query: "burning slow", results: nil, isLoading: false, hasError: false,
-        supportsLyricsSearch: true, filter: .constant(.lyrics), playingID: nil,
+        supportsLyricsSearch: true, filter: .constant(.lyrics),
+        narrowing: .constant(SearchNarrowing()), playingID: nil,
         open: { _ in }, play: { _ in }, retry: {}, lyricHits: [SearchPreviewData.lyricHits[2]]
     )
 }
