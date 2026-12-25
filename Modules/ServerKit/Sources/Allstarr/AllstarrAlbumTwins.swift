@@ -45,6 +45,8 @@ public struct AllstarrAlbumTwins: Hashable, Sendable {
     /// That album's songs the library doesn't have, in album order, each with its place on it. Empty when the
     /// library has the whole album or nothing is proven.
     public var missingSongs: [LibraryTrack]
+    /// The other ids the server knows each missing song by, under the id the song is played by.
+    public var missingSongAliases: [String: [String]]
     /// Service albums of the same title and artist that nothing proves, or several proven editions on one service.
     public var couldBe: [Twin]
     /// Every service the album was recognized on, in the listener's search order (`versions`), without the
@@ -55,14 +57,34 @@ public struct AllstarrAlbumTwins: Hashable, Sendable {
     public var libraryAlbum: Twin?
 
     public init(
-        serviceAlbum: Twin? = nil, missingSongs: [LibraryTrack] = [], couldBe: [Twin] = [], versions: [Twin] = [],
-        libraryAlbum: Twin? = nil
+        serviceAlbum: Twin? = nil, missingSongs: [LibraryTrack] = [], missingSongAliases: [String: [String]] = [:],
+        couldBe: [Twin] = [], versions: [Twin] = [], libraryAlbum: Twin? = nil
     ) {
         self.serviceAlbum = serviceAlbum
         self.missingSongs = missingSongs
+        self.missingSongAliases = missingSongAliases
         self.couldBe = couldBe
         self.versions = versions
         self.libraryAlbum = libraryAlbum
+    }
+
+    /// The missing songs that aren't among an album's `own`, under any id either goes by. The library's copy of a song
+    /// from its single comes by the library's id here, and by its recording's in the album's own list.
+    public func songsMissing(from own: [LibraryTrack]) -> [LibraryTrack] {
+        guard serviceAlbum != nil, !missingSongs.isEmpty else { return [] }
+        let ids = Set(own.map { Self.sharedID($0.id) })
+        return missingSongs.filter { song in
+            !([song.id] + (missingSongAliases[song.id] ?? [])).contains { ids.contains(Self.sharedID($0)) }
+        }
+    }
+
+    /// allstarr writes one recording's id in two ways: `trk_` and 32 digits, and with dashes in an id of the older kind.
+    private static func sharedID(_ id: String) -> String {
+        for prefix in ["trk_", "ext-allstarr-song-"] where id.hasPrefix(prefix) {
+            let digits = id.dropFirst(prefix.count).replacing("-", with: "").lowercased()
+            if digits.count == 32, digits.allSatisfy(\.isHexDigit) { return digits }
+        }
+        return id
     }
 
     /// The services the album opens on, one per service: the server's list, or the proven album alone. Services are
@@ -101,12 +123,15 @@ public struct AllstarrAlbumTwins: Hashable, Sendable {
             }
             return AllstarrAlbumTwins(versions: services, libraryAlbum: library)
         }
-        let missing =
-            answer.missingSongs?.compactMap(\.value).map {
-                LibraryTrack(
-                    track: $0.playable(connection: connection), playCount: $0.playCount ?? 0, isFavorite: $0.saved,
-                    isExplicit: $0.explicit)
-            } ?? []
+        let missingRows = answer.missingSongs?.compactMap(\.value) ?? []
+        let missing = missingRows.map {
+            LibraryTrack(
+                track: $0.playable(connection: connection), playCount: $0.playCount ?? 0, isFavorite: $0.saved,
+                isExplicit: $0.explicit)
+        }
+        let aliases = zip(missing, missingRows).map { song, row in
+            (song.id, [row.id, row.canonicalRecordingId].compactMap(\.self) + row.aliases)
+        }
         var serviceAlbum = answer.serviceAlbum?.value.flatMap { $0.twin(connection: connection) }
         // The missing songs name the album by an id its page opens, when the album itself doesn't.
         if serviceAlbum?.pageID == nil {
@@ -117,6 +142,7 @@ public struct AllstarrAlbumTwins: Hashable, Sendable {
             .compactMap { $0.twin(connection: connection) } ?? []
         let twins = AllstarrAlbumTwins(
             serviceAlbum: serviceAlbum, missingSongs: missing,
+            missingSongAliases: Dictionary(aliases, uniquingKeysWith: { $0 + $1 }),
             couldBe: answer.couldBe?.compactMap { $0.value?.twin(connection: connection) } ?? [],
             versions: versions
         )

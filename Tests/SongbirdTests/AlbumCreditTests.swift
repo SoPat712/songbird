@@ -4,7 +4,8 @@ import Testing
 /// Whose name an album gets when only its songs are known, as offline.
 struct AlbumCreditTests {
     private func song(_ artist: String, id: String? = nil) -> PlayableTrack {
-        PlayableTrack(id: "\(artist)-\(id ?? "")", title: "Song", artist: artist, artistId: id, album: "Album", albumId: "a")
+        PlayableTrack(
+            id: "\(artist)-\(id ?? "")", title: "Song", artist: artist, artistId: id, album: "Album", albumId: "a")
     }
 
     @Test func anArtistsAlbumCarriesTheArtistWithoutTheGuests() {
