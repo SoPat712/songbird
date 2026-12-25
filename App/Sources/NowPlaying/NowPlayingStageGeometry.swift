@@ -678,6 +678,8 @@ struct NowPlayingStageGeometry: Equatable, Sendable {
             frames[piece] = CGRect(x: textX, y: paneTop, width: textWidth, height: height)
             paneTop += height + 8
         }
+        // Up next begins with its buttons, which stood right under the artist's name.
+        if isTablet, paneTop > top { paneTop += 8 }
         var isOneLine = false
         var smallBeside = small == .belowLyrics ? smallWidth + 14 : 0
         if controls == .belowLyrics, !isTablet, textWidth >= Self.oneLineWidth {

@@ -129,9 +129,10 @@ private struct DarkHeldMenu: UIViewRepresentable {
 
         private func darkens() -> Bool {
             let windows = window?.windowScene?.windows ?? []
-            // The container stands directly in a window or in one of the views that hold a presented page.
+            // The menu's container, with the shade over the page, stands directly in a window.
             let tops = windows.flatMap(\.subviews)
-            guard let menu = (tops + tops.flatMap(\.subviews)).last(where: Self.holdsMenu) else { return false }
+            guard let menu = tops.last(where: Self.holdsMenu) ?? tops.flatMap(\.subviews).last(where: Self.holdsMenu)
+            else { return false }
             menu.overrideUserInterfaceStyle = .dark
             return true
         }
