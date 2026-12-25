@@ -50,6 +50,21 @@ struct AmbientRenderer: View {
 
     private static let turnReduction: CGFloat = 4
 
+    /// An iPad's page has more pixels than a phone's, and many iPads a slower chip: while the player opened, every
+    /// frame waited for the field. Drawn smaller and enlarged, its soft colors look the same.
+    /// `-SongbirdDebugFieldReduction 1` draws them all, for comparing.
+    @MainActor private static let pageReduction: CGFloat = {
+        #if DEBUG
+        let asked = UserDefaults.standard.double(forKey: "SongbirdDebugFieldReduction")
+        if asked >= 1 { return asked }
+        #endif
+        #if os(iOS)
+        return UIDevice.current.userInterfaceIdiom == .pad ? 3 : 1
+        #else
+        return 1
+        #endif
+    }()
+
     init(
         contributions: [AmbientContribution], spread: AmbientBlend<AmbientScene>.Spread? = nil,
         appearance: AmbientAppearance, phase: TimeInterval, look: AmbientBeatLook, grain: CGImage?,
@@ -79,6 +94,20 @@ struct AmbientRenderer: View {
     }
 
     var body: some View {
+        if turningShape != nil {
+            canvas(reduction: Self.turnReduction)
+        } else if Self.pageReduction > 1 {
+            ReducedLayout(reduction: Self.pageReduction) {
+                canvas(reduction: Self.pageReduction)
+                    .scaleEffect(Self.pageReduction, anchor: .topLeading)
+            }
+        } else {
+            canvas(reduction: 1)
+        }
+    }
+
+    /// The canvas, which stands for a page `reduction` times its size.
+    private func canvas(reduction: CGFloat) -> some View {
         // The asynchronous canvas reads immutable snapshots, never view state.
         let contributions = self.contributions
         let spread = self.spread
@@ -89,15 +118,15 @@ struct AmbientRenderer: View {
         let grain = self.grain
         let displayScale = self.displayScale
         let turningShape = self.turningShape
+        let grainScale = turningShape == nil ? reduction : 1
         // Extended range is used for its depth, not for brighter-than-white colors: the canvas keeps more than
         // 8 bits per color and the system dithers it down for the screen. In plain linear mode each fill was rounded
         // to 8 bits as it was drawn, so the field's slow gradients showed as bands, and the grain, drawn last,
         // could only sit on top of them.
-        Canvas(opaque: true, colorMode: Self.colorMode, rendersAsynchronously: turningShape == nil) {
+        return Canvas(opaque: true, colorMode: Self.colorMode, rendersAsynchronously: turningShape == nil) {
             @Sendable context, canvas in
             var size = canvas
-            if turningShape != nil {
-                let reduction = Self.turnReduction
+            if reduction > 1 {
                 context.scaleBy(x: 1 / reduction, y: 1 / reduction)
                 size = CGSize(width: canvas.width * reduction, height: canvas.height * reduction)
             }
@@ -126,10 +155,26 @@ struct AmbientRenderer: View {
                 context.fill(
                     Path(bounds),
                     with: .tiledImage(
-                        Image(decorative: grain, scale: 1), scale: 1 / max(1, displayScale)
+                        Image(decorative: grain, scale: 1), scale: grainScale / max(1, displayScale)
                     ))
             }
         }
+    }
+}
+
+/// Gives what is inside the page's room divided by `reduction`, for a view that is enlarged by as much. Rounded up to
+/// whole points: a canvas ending in half a pixel would leave a line at the page's edge.
+private struct ReducedLayout: Layout {
+    let reduction: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        proposal.replacingUnspecifiedDimensions()
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let room = ProposedViewSize(
+            width: (bounds.width / reduction).rounded(.up), height: (bounds.height / reduction).rounded(.up))
+        subviews.first?.place(at: bounds.origin, anchor: .topLeading, proposal: room)
     }
 }
 
