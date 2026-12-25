@@ -143,7 +143,7 @@ struct AlbumShelfTile<Artwork: View>: View {
                         SongProviderIcon(provider: badge, size: 16)
                     }
                     if !caption.isEmpty {
-                        Text(caption)
+                        Text(caption.breakingAfterDots)
                             .font(.caption)
                             .foregroundStyle(.secondary)
                             .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
