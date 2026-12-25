@@ -535,13 +535,12 @@ struct MainView: View {
             nowPlaying
             .environment(itemFacts)
             .background {
-                // A phone's window only changes shape by being turned. An iPad's is resized by hand, with other tabs
-                // for other widths, and its pages follow it all the time.
-                if !isPadDevice {
-                    PlayerCoverWatch(pages: pagesUnderPlayer)
-                        .frame(width: 0, height: 0)
-                        .accessibilityHidden(true)
-                }
+                // On an iPad too: turning it laid out Home and its sidebar under the player, which took most of the
+                // quarter of a second the picture stood still. A window resized by hand has its pages follow as the
+                // player begins to close.
+                PlayerCoverWatch(pages: pagesUnderPlayer)
+                    .frame(width: 0, height: 0)
+                    .accessibilityHidden(true)
             }
         if reduceMotion {
             cover

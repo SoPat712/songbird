@@ -3,7 +3,7 @@ import SwiftUI
 import UIKit
 
 /// Whether the player hides the tabs' pages completely: from the end of its opening until it begins to close. The
-/// pages stay alive under it, and turning the phone laid them all out again unseen, in the same moment the player
+/// pages stay alive under it, and turning the device laid them all out again unseen, in the same moment the player
 /// itself has the most to do. While they are hidden they keep the layout they had (`keepsLayoutUnderPlayer`).
 ///
 /// `NowPlayingPresence` can't say this: it follows the player's binding, which is set before the opening animation has
@@ -99,20 +99,10 @@ struct KeptTabsUnderPlayer: ViewModifier {
     }
 
     let pages: PagesUnderPlayer
-    @Environment(\.isPadDevice) private var isPadDevice
     @State private var room = Room()
     @State private var kept: CGSize?
 
     func body(content: Content) -> some View {
-        // An iPad's player never hides its pages (`MainView.nowPlayingCover`), so there is nothing to keep.
-        if isPadDevice {
-            content
-        } else {
-            keeping(content)
-        }
-    }
-
-    private func keeping(_ content: Content) -> some View {
         let kept = pages.areHidden ? kept : nil
         return
             content
