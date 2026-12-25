@@ -140,12 +140,23 @@ final class QueuePresentation {
     private(set) var headerArrivedBySwipe = false
 
     @ObservationIgnored private var hasBegun = false
+    @ObservationIgnored private weak var player: PlayerController?
+
+    /// Which way the playing song's name moves for a skip. Away from the list its page shows the player's own queue,
+    /// a moment ahead of this copy: until the copy follows, the two tell the way.
+    var headerDirection: QueueTransitionDecision.Direction {
+        guard let next = player?.queue, let queue, queue.current?.id != next.current?.id else {
+            return decision.direction
+        }
+        return QueueTransitionDecision(from: queue, to: next).direction
+    }
 
     /// Takes over the queue as the page is first drawn, once. Left to the first `update`, which comes as the page
     /// appears, it drew the whole player a second time before its first frame.
     func begin(with player: PlayerController, reduceMotion: Bool) {
         guard !hasBegun else { return }
         hasBegun = true
+        self.player = player
         reducesMotion = reduceMotion
         animatesList = false
         queue = player.queue
@@ -163,7 +174,9 @@ final class QueuePresentation {
             var transaction = Transaction()
             transaction.disablesAnimations = true
             withTransaction(transaction) {
-                decision = .crossfade
+                // For the song's name, which moves without the list. The list itself changes in place.
+                let direction = queue.map { QueueTransitionDecision(from: $0, to: next) } ?? .crossfade
+                if queue?.current?.id != next.current?.id { decision = direction }
                 reducesMotion = reduceMotion
                 animatesList = false
                 queue = next
@@ -362,17 +375,29 @@ struct QueueSongTransition: Transition {
     let presentation: QueuePresentation
     var entryID: UUID? = nil
     var isHeader = false
+    /// Away from the list the name moves as it does under a swipe, and as the cover's page turns.
+    var isSideways = false
 
     func body(content: Content, phase: TransitionPhase) -> some View {
         // A header whose song a swipe brought in changes in place: its lines are already where they belong.
         let swiped = isHeader && presentation.headerArrivedBySwipe
         return
             content
-            .offset(y: swiped ? 0 : offset(for: phase))
+            .offset(x: isSideways ? sidewaysOffset(for: phase) : 0, y: swiped || isSideways ? 0 : offset(for: phase))
             .opacity(phase.isIdentity ? 1 : 0)
             .transaction { if swiped { $0.animation = nil } }
             .allowsHitTesting(phase.isIdentity)
             .accessibilityHidden(!phase.isIdentity)
+    }
+
+    private func sidewaysOffset(for phase: TransitionPhase) -> CGFloat {
+        guard !phase.isIdentity, !presentation.reducesMotion else { return 0 }
+        let way: CGFloat = phase == .willAppear ? 64 : -64
+        return switch presentation.headerDirection {
+        case .forward: way
+        case .backward: -way
+        case .crossfade: 0
+        }
     }
 
     private func offset(for phase: TransitionPhase) -> CGFloat {

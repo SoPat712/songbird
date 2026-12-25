@@ -337,6 +337,8 @@ struct NowPlayingSongArtwork: View {
 extension SongArtworkFace {
     /// The half turn a cover makes for each song change.
     static let turn = Spring(duration: 0.55, bounce: 0.1)
+    /// The song's name comes in with it.
+    static let nameSlide = Animation.spring(duration: 0.45, bounce: 0.05)
     /// Onwards, to the next song or to the notes on the back, the right edge comes over to the left like a page of a
     /// book. The way back is the same turn undone.
     static let forward = -180.0
