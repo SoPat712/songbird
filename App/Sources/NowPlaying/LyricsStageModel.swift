@@ -764,7 +764,10 @@ final class LyricsStageModel {
         } else {
             // A line of several rows moves up as far as it must to end above the fade, and no higher than the top.
             let reading = max(coveredHeight, (visibleHeight - height) * readingFraction)
-            offset = top - max(0, min(reading, visibleHeight - fadeHeight - height))
+            // Below the Up Next card it may reach a third into the fade: that is the space under its last row, and
+            // the card would lie over its first one otherwise.
+            let fade = coveredHeight > 0 ? fadeHeight * 2 / 3 : fadeHeight
+            offset = top - max(0, min(reading, visibleHeight - fade - height))
         }
         return clampedOffset(offset + followOffsetAdjustment)
     }

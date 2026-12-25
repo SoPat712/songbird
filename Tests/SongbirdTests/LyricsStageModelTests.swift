@@ -232,7 +232,7 @@ struct LyricsStageModelTests {
     }
 
     /// The card that names the next song covers 74 points: enough of a small pane to hide the line being sung.
-    @Test(arguments: [(160, 40, 74), (160, 80, 50), (600, 40, 168)] as [(CGFloat, CGFloat, CGFloat)])
+    @Test(arguments: [(160, 40, 74), (160, 80, 60), (160, 130, 10), (600, 40, 168)] as [(CGFloat, CGFloat, CGFloat)])
     func theLineBeingSungStaysBelowWhatCoversTheTop(visible: CGFloat, height: CGFloat, expected: CGFloat) {
         let model = LyricsStageModel()
         model.configure(rows: (0..<6).map { _ in .init(spacingAfter: 26) })
