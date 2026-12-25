@@ -83,6 +83,7 @@ private struct SongContextMenuModifier: ViewModifier {
     @Environment(PlayerController.self) private var player: PlayerController?
     @Environment(BrowseRouter.self) private var router: BrowseRouter?
     @State private var swipeSettings = SongSwipeSettingsStore.shared
+    @Environment(\.heldMenusAreDark) private var heldMenusAreDark
     @Environment(AccountManager.self) private var accounts
     @Environment(ItemFactsStore.self) private var factsStore: ItemFactsStore?
     @State private var presentation: SongMenuPresentation?
@@ -275,7 +276,7 @@ private struct SongContextMenuModifier: ViewModifier {
                             .contextMenu {
                                 menuItems()
                             } preview: {
-                                SongMenuPreview(song: currentSong)
+                                SongMenuPreview(song: currentSong, darkensMenu: heldMenusAreDark)
                                     .onAppear { loadFavorite() }
                             }
                             .accessibilityActions {
@@ -304,7 +305,7 @@ private struct SongContextMenuModifier: ViewModifier {
                 .contextMenu {
                     menuItems()
                 } preview: {
-                    SongMenuPreview(song: currentSong)
+                    SongMenuPreview(song: currentSong, darkensMenu: heldMenusAreDark)
                         .onAppear { loadFavorite() }
                 }
                 .accessibilityActions {
