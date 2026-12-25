@@ -71,13 +71,13 @@ struct WidePage: Equatable, Sendable {
 
     // MARK: - For You
 
-    /// Covers in a row that lead a page, with words under them: each fills its column, and only on the widest pages
-    /// is it lower than it is wide. With more covers than fit, the row scrolls.
+    /// Covers in a row that lead a page, with words under them. They fill the row, square unless that would take more
+    /// than a third of the page's height. With more covers than fit, the row scrolls.
     func leadingCovers(count: Int, narrowest: CGFloat, spacing: CGFloat) -> (columns: Int, height: CGFloat) {
         let fitting = Self.cardCount(in: contentWidth, narrowest: narrowest, spacing: spacing)
         let columns = min(fitting, max(2, count))
         let width = Self.columnWidth(in: contentWidth, columns: columns, spacing: spacing)
-        return (columns, min(width, max(260, narrowest)).rounded())
+        return (columns, min(width, max(narrowest, height * 0.32)).rounded())
     }
 
     // MARK: - Lists and rows

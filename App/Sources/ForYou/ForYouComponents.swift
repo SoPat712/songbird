@@ -5,16 +5,29 @@ import SwiftUI
 struct ForYouDailyMixCard: View {
     let mix: ForYouStoredMix
     let isLoading: Bool
+    /// The picture's size where a row of them fills a wide page (`cover(on:count:textSize:)`); nil is a shelf's cover.
+    var cover: CGSize?
     let open: @MainActor () -> Void
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @ScaledMetric(relativeTo: .subheadline) private var titleSize: CGFloat = 14
 
-    private var width: CGFloat { ShelfCover.featured.side(at: dynamicTypeSize) }
+    private var width: CGFloat { cover?.width ?? ShelfCover.featured.side(at: dynamicTypeSize) }
+
+    /// The daily mixes lead the page: on a wide one so many of them stand from margin to margin.
+    static func cover(on page: WidePage, count: Int, textSize: DynamicTypeSize) -> CGSize {
+        let narrowest = max(164, ShelfCover.featured.side(at: textSize))
+        let shape = page.leadingCovers(count: count, narrowest: narrowest, spacing: 12)
+        return CGSize(
+            width: WidePage.columnWidth(in: page.contentWidth, columns: shape.columns, spacing: 12),
+            height: shape.height)
+    }
 
     var body: some View {
         Button(action: open) {
             VStack(alignment: .leading, spacing: 5) {
-                ForYouMixArtwork(mix: mix, size: width, cornerRadius: SongbirdRadius.cover, isLoading: isLoading)
+                ForYouMixArtwork(
+                    mix: mix, size: width, height: cover?.height, cornerRadius: SongbirdRadius.cover,
+                    isLoading: isLoading)
                 Text(mix.summary.name)
                     .font(.system(size: titleSize, weight: .semibold))
                     .foregroundStyle(.primary)
@@ -250,6 +263,7 @@ struct ForYouMixGridSkeleton: View {
 private struct ForYouMixArtwork: View {
     let mix: ForYouStoredMix
     let size: CGFloat
+    var height: CGFloat?
     let cornerRadius: CGFloat
     let isLoading: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -275,7 +289,7 @@ private struct ForYouMixArtwork: View {
             }
         }
         .animation(reduceMotion ? nil : SongbirdMotion.quick, value: isLoading)
-        .frame(width: size, height: size)
+        .frame(width: size, height: height ?? size)
         .accessibilityHidden(true)
     }
 
@@ -371,25 +385,46 @@ struct ForYouCarouselSkeleton: View {
     /// Offline, where nothing was saved: the same shapes, standing still, as nothing is on its way.
     var isStill = false
     @Environment(\.pageMargin) private var pageMargin
+    @Environment(\.widePage) private var widePage
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @ScaledMetric(relativeTo: .subheadline) private var featuredTitleSize: CGFloat = 14
+
+    /// The shapes' size and number: on a wide page those of the row they stand in for, which reaches across it.
+    private var shape: (size: CGSize, count: Int) {
+        let side = cover.side(at: dynamicTypeSize)
+        guard let widePage else { return (CGSize(width: side, height: side), 3) }
+        if case .featured = cover {
+            // A server makes a handful of daily mixes; four of them fill every page.
+            return (ForYouDailyMixCard.cover(on: widePage, count: 4, textSize: dynamicTypeSize), 4)
+        }
+        return (CGSize(width: side, height: side), Int((widePage.contentWidth / (side + 12)).rounded(.up)))
+    }
+
+    /// On a wide page the bars are the lines of the cards they stand in for, so nothing below moves.
+    private var nameFont: Font {
+        guard widePage != nil else { return .subheadline }
+        if case .featured = cover { return .system(size: featuredTitleSize, weight: .semibold) }
+        return .footnote.weight(.semibold)
+    }
 
     var body: some View {
-        let side = cover.side(at: dynamicTypeSize)
+        let shape = shape
         ScrollView(.horizontal) {
             let shapes = HStack(alignment: .top, spacing: 12) {
-                ForEach(0..<3, id: \.self) { index in
-                    VStack(alignment: .leading, spacing: 5) {
+                ForEach(0..<shape.count, id: \.self) { index in
+                    VStack(alignment: .leading, spacing: widePage == nil ? 5 : 2) {
                         RoundedRectangle(cornerRadius: cornerRadius)
                             .fill(Color(.tertiarySystemFill))
-                            .frame(width: side, height: side)
+                            .frame(width: shape.size.width, height: shape.size.height)
+                            .padding(.bottom, widePage == nil ? 0 : 3)
                         Text("Loading music")
-                            .font(.subheadline)
+                            .font(nameFont)
                             .redacted(reason: .placeholder)
                         Text("Made for you")
                             .font(.caption)
                             .redacted(reason: .placeholder)
                     }
-                    .frame(width: side, alignment: .leading)
+                    .frame(width: shape.size.width, alignment: .leading)
                     .revealSlot(index)
                 }
             }

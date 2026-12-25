@@ -126,9 +126,9 @@ import Testing
         #expect(covers(WidePage(width: 800, height: 810), count: 4) == [4, 179])
         #expect(covers(Self.upright, count: 6) == [4, 182])
         #expect(covers(Self.sideways, count: 4) == [4, 249])
-        #expect(covers(Self.largeSideways, count: 4) == [4, 260])
-        // One alone keeps to half the page.
-        #expect(covers(Self.upright, count: 1) == [2, 260])
+        #expect(covers(Self.largeSideways, count: 4) == [4, 317])
+        // One alone keeps to half the page, and isn't as tall as that is wide.
+        #expect(covers(Self.upright, count: 1) == [2, 346])
     }
 
     @Test func tilesComeOutEven() {
