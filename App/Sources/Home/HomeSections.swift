@@ -88,19 +88,15 @@ struct HomeSections: View {
 
     var body: some View {
         let _ = DebugBodyCount.tick("HomeSections")
-        VStack(alignment: .leading, spacing: 0) {
-            // The width the page offers. The sections' own can't be asked: their cards are sized by this number, so
-            // one guess too wide would make them wider than the page and then confirm itself.
-            Color.clear
-                .frame(height: 0)
-                .onGeometryChange(for: CGFloat.self) { geometry in
-                    geometry.size.width
-                } action: { width in
-                    measuredWidth = width
-                }
-            sections
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
+        sections
+            // The width the page offers and never more: the cards are sized by this number, so one guess too wide made
+            // the sections wider than the page, and measuring them confirmed it.
+            .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
+            .onGeometryChange(for: CGFloat.self) { geometry in
+                geometry.size.width
+            } action: { width in
+                measuredWidth = width
+            }
     }
 
     private var sections: some View {
