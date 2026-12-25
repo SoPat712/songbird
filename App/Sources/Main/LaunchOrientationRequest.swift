@@ -2,7 +2,8 @@
 import SwiftUI
 import UIKit
 
-/// Requests the screenshot tour's orientation when the launch window joins its scene.
+/// Requests the screenshot tour's orientation when the launch window joins its scene, and the size of a smaller phone
+/// for looking at its layout without another simulator (`-SongbirdDebugWindow 375x667`).
 struct LaunchOrientationRequest: UIViewRepresentable {
     func makeUIView(context: Context) -> LaunchOrientationView { LaunchOrientationView() }
 
@@ -14,6 +15,7 @@ final class LaunchOrientationView: UIView {
 
     override func didMoveToWindow() {
         super.didMoveToWindow()
+        shrinkWindow()
         let arguments = ProcessInfo.processInfo.arguments
         guard let index = arguments.firstIndex(of: "-SongbirdForceOrientation"),
             arguments.indices.contains(index + 1), ["landscape", "turning", "once"].contains(arguments[index + 1]),
@@ -46,6 +48,28 @@ final class LaunchOrientationView: UIView {
                 try? await Task.sleep(for: .seconds(3))
                 isSideways.toggle()
                 scene.requestGeometryUpdate(.iOS(interfaceOrientations: isSideways ? .landscapeRight : .portrait))
+            }
+        }
+    }
+
+    /// The whole window, so sheets, menus and the player get the small phone's room too. It lies 20 points into the
+    /// top safe area, which leaves it the height of a status bar as on a phone with a Home button, and ends above
+    /// the bottom one.
+    private func shrinkWindow() {
+        let sides = (UserDefaults.standard.string(forKey: "SongbirdDebugWindow") ?? "").split(separator: "x")
+            .compactMap { Double($0) }
+        guard sides.count == 2, let window, let scene = window.windowScene else { return }
+        let size = CGSize(width: sides[0], height: sides[1])
+        Task { [weak window] in
+            // The scene gives the window its own size again while the app starts and after a turn.
+            while let window, !Task.isCancelled {
+                let screen = scene.effectiveGeometry.coordinateSpace.bounds
+                let top = max(0, (scene.statusBarManager?.statusBarFrame.height ?? 62) - 20)
+                let frame = CGRect(
+                    x: ((screen.width - size.width) / 2).rounded(), y: min(top, max(0, screen.height - size.height)),
+                    width: size.width, height: size.height)
+                if window.frame != frame { window.frame = frame }
+                try? await Task.sleep(for: .milliseconds(200))
             }
         }
     }
