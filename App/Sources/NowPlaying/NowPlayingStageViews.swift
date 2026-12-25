@@ -5,6 +5,11 @@ import ServerKit
 import SongbirdModels
 import SwiftUI
 
+extension EnvironmentValues {
+    /// The player has an iPad's wide window. Everything else about its pieces is as on a phone.
+    @Entry var playerIsWide = false
+}
+
 /// The playing position and the five buttons: one row over the other, or all on one line where the page is wide.
 struct NowPlayingStageControls: View, Equatable {
     let playbackID: UUID?
@@ -215,6 +220,8 @@ struct NowPlayingStageSmallButtons: View, Equatable {
     let showsLyrics: Bool
     /// The sheet Play On opens is another height on a phone on its side.
     let liesSideways: Bool
+    /// An iPad's stand under the large buttons, or side by side in the strip over full lyrics.
+    var isTablet = false
     let slot: LyricsPaneButtonsSlot
     /// The file's quality, for the label between the buttons.
     var quality: AudioQuality? = nil
@@ -223,7 +230,7 @@ struct NowPlayingStageSmallButtons: View, Equatable {
     nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
         lhs.shown == rhs.shown && lhs.track == rhs.track && lhs.palette == rhs.palette
             && lhs.sleepTimer == rhs.sleepTimer && lhs.showsLyrics == rhs.showsLyrics
-            && lhs.liesSideways == rhs.liesSideways && lhs.quality == rhs.quality
+            && lhs.liesSideways == rhs.liesSideways && lhs.isTablet == rhs.isTablet && lhs.quality == rhs.quality
     }
 
     @State private var sourcePill = SongPlaybackPillState()
@@ -234,7 +241,11 @@ struct NowPlayingStageSmallButtons: View, Equatable {
     var body: some View {
         let _ = DebugBodyCount.tick("NowPlayingStageSmallButtons")
         Group {
-            if liesSideways {
+            if isTablet {
+                NowPlayingTabletSmallButtonRow {
+                    ForEach(shown, id: \.self) { view(of: $0) }
+                }
+            } else if liesSideways {
                 HStack(spacing: 0) {
                     ForEach(shown, id: \.self) { button in
                         view(of: button)
@@ -313,6 +324,27 @@ private struct NowPlayingSmallButtonRow: Layout {
             view.place(
                 at: CGPoint(x: bounds.minX + centers[column], y: bounds.midY), anchor: .center,
                 proposal: column == label ? room : .unspecified)
+        }
+    }
+}
+
+/// An iPad's small buttons. Spread over the row by themselves they stood between the large ones above.
+private struct NowPlayingTabletSmallButtonRow: Layout {
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let button = NowPlayingSmallButtonColumns.button
+        return CGSize(width: proposal.width ?? CGFloat(subviews.count) * button, height: proposal.height ?? button)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let centers = NowPlayingSmallButtonColumns.tabletCenters(count: subviews.count, width: bounds.width)
+        let step = centers.count > 1 ? centers[1] - centers[0] : bounds.width
+        for (view, center) in zip(subviews, centers) {
+            // The sleep timer's countdown is wider than a button: at the row's end it reaches inwards.
+            let room = ProposedViewSize(width: min(step, 88), height: bounds.height)
+            let half = min(view.sizeThatFits(room).width, bounds.width) / 2
+            view.place(
+                at: CGPoint(x: bounds.minX + min(max(center, half), bounds.width - half), y: bounds.midY),
+                anchor: .center, proposal: room)
         }
     }
 }
@@ -508,6 +540,8 @@ struct NowPlayingStageCover: View, Equatable {
     let onTurn: @MainActor () -> Void
     /// Fills the page with the lyrics or Up next, where that is the next size: a pull has no other equivalent.
     var onFullScreen: (@MainActor () -> Void)? = nil
+    /// The notes on an iPad's larger cover: at the phone's text size they filled a third of it.
+    private var isLarge: Bool { side > 400 }
 
     nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
         lhs.track == rhs.track && lhs.detail == rhs.detail && lhs.lyrics == rhs.lyrics
@@ -531,8 +565,9 @@ struct NowPlayingStageCover: View, Equatable {
                 if look.notesAreWanted || showsNotes {
                     LinerNotesContent(
                         track: track, detail: detail, lyrics: lyrics, isLoading: isLoading, color: palette.primaryText,
-                        background: palette.background, includesFlipHint: true
+                        background: palette.background, includesFlipHint: true, isLarge: isLarge
                     )
+                    .transformEnvironment(\.dynamicTypeSize) { if isLarge { $0 = $0.larger(by: 3) } }
                     .transition(.identity)
                 }
             }
@@ -570,6 +605,15 @@ struct NowPlayingStageCover: View, Equatable {
     }
 }
 
+extension DynamicTypeSize {
+    /// Some steps up, but not into the accessibility sizes, which have layouts of their own.
+    fileprivate func larger(by steps: Int) -> Self {
+        let sizes = Self.allCases.filter { !$0.isAccessibilitySize }
+        guard let index = sizes.firstIndex(of: self) else { return self }
+        return sizes[min(sizes.count - 1, index + steps)]
+    }
+}
+
 private struct NowPlayingFullScreenAction: ViewModifier {
     let action: (@MainActor () -> Void)?
 
@@ -588,15 +632,19 @@ struct NowPlayingStageName: View, Equatable {
     let detail: SongDetail?
     let color: Color
     let artistMenu: NowPlayingArtistMenu
+    /// Up next is open: its list moves the name along with its rows.
+    var isWithQueue = false
     var onFullScreen: (@MainActor () -> Void)? = nil
     let onHeightChange: @MainActor (CGFloat) -> Void
 
     nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
         lhs.track == rhs.track && lhs.entryID == rhs.entryID && lhs.detail == rhs.detail && lhs.color == rhs.color
-            && lhs.artistMenu.key == rhs.artistMenu.key && (lhs.onFullScreen == nil) == (rhs.onFullScreen == nil)
+            && lhs.artistMenu.key == rhs.artistMenu.key && lhs.isWithQueue == rhs.isWithQueue
+            && (lhs.onFullScreen == nil) == (rhs.onFullScreen == nil)
     }
 
     @Environment(ItemFactsStore.self) private var factsStore: ItemFactsStore?
+    @Environment(NowPlayingSongSwipe.self) private var swipe: NowPlayingSongSwipe?
     @ScaledMetric(relativeTo: .title2) private var titleSize: CGFloat = 24
     @ScaledMetric(relativeTo: .title3) private var artistSize: CGFloat = 18
 
@@ -605,8 +653,13 @@ struct NowPlayingStageName: View, Equatable {
             NowPlayingSwipeTitles { neighbour in titles(neighbour) }
                 .fixedSize(horizontal: false, vertical: true)
                 .id(entryID)
-                .transition(QueueSongTransition(presentation: presentation, isHeader: true))
+                .transition(
+                    QueueSongTransition(presentation: presentation, isHeader: true, isSideways: !isWithQueue))
         }
+        // A swipe has already brought its song's name to its place.
+        .animation(
+            isWithQueue || swipe?.arrivedTrackID == track.id ? nil : SongArtworkFace.nameSlide, value: entryID
+        )
         .frame(maxWidth: .infinity, alignment: .leading)
         .onGeometryChange(for: CGFloat.self) {
             $0.size.height

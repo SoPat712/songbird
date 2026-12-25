@@ -7,6 +7,8 @@ import SwiftUI
 /// is the whole list, from Library.
 struct GenresView: View {
     @Environment(AccountManager.self) private var accounts
+    @Environment(\.widePage) private var widePage
+    @Environment(\.pageMargin) private var pageMargin
     @State private var genres: [MusicGenre] = []
     @State private var loadedSource: LibrarySourceID?
     @State private var isLoading = true
@@ -24,12 +26,16 @@ struct GenresView: View {
                     spokenCount: String(
                         AttributedString(localized: "^[\(shown.count) genre](inflect: true)").characters)
                 )
-                ForEach(shown, id: \.self) { genre in
-                    NavigationLink(value: AnyHashable(genre)) {
-                        GenreRow(title: genre.title)
+                let margin = widePage == nil ? pageMargin : 0
+                OpeningRows {
+                    ForEach(shown, id: \.self) { genre in
+                        NavigationLink(value: AnyHashable(genre)) {
+                            GenreRow(title: genre.title, margin: margin)
+                        }
+                        .buttonStyle(.plain)
                     }
-                    .buttonStyle(.plain)
                 }
+                .padding(.horizontal, pageMargin - margin)
                 if hasError, !shown.isEmpty {
                     InlineLoadError(
                         message: String(localized: "Couldn't load genres"),
@@ -95,6 +101,8 @@ struct GenresView: View {
 /// One genre in the list: its name, a chevron, and a divider that starts at the name, as in Library's list.
 private struct GenreRow: View {
     let title: String
+    /// The page's margin, where the row reaches the page's edges; none in a wide page's columns.
+    let margin: CGFloat
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -107,10 +115,10 @@ private struct GenreRow: View {
                 RowChevron()
             }
             .padding(.vertical, 13)
-            .padding(.trailing, SongbirdSpacing.page)
+            .padding(.trailing, margin)
             Divider()
         }
-        .padding(.leading, SongbirdSpacing.page)
+        .padding(.leading, margin)
         .contentShape(.rect)
     }
 }

@@ -7,8 +7,8 @@ struct HomeSkeleton: View {
     var section: HomeLoadingSection? = nil
     /// Offline with nothing saved for the section, the same shapes stand still: nothing is on its way.
     var isStill = false
-    /// It stands in for one of two sections beside each other, and has half the page.
-    var isPaired = false
+    /// It stands in for one of two sections beside each other, and has half the page and so many rows.
+    var rowsOfPair: Int?
     @Environment(\.widePage) private var widePage
     @Environment(\.pageMargin) private var pageMargin
 
@@ -53,7 +53,7 @@ struct HomeSkeleton: View {
                         playMix: { _ in },
                         playSong: { _ in },
                         showsSongContextMenus: false,
-                        isPaired: isPaired
+                        rowsOfPair: rowsOfPair
                     )
                     .redacted(reason: .placeholder))
             }
@@ -61,9 +61,10 @@ struct HomeSkeleton: View {
     }
 
     private static let phoneFeed = standIns(mixes: 2, songs: 4, albums: 4)
-    private static let wideFeed = standIns(mixes: 4, songs: 8, albums: 8)
+    /// Enough for the largest page, which shows no more of each than it has room for.
+    private static let wideFeed = standIns(mixes: 12, songs: 10, albums: 10, jumps: 20)
 
-    private static func standIns(mixes: Int, songs: Int, albums: Int) -> HomeFeed {
+    private static func standIns(mixes: Int, songs: Int, albums: Int, jumps: Int = 6) -> HomeFeed {
         let tracks = (0..<songs).map { index in
             PlayableTrack(id: "loading-\(index)", title: "Song title", artist: "Artist name", duration: 230)
         }
@@ -73,7 +74,7 @@ struct HomeSkeleton: View {
                     id: "loading-mix-\(index)", title: index.isMultiple(of: 2) ? "Heavy Rotation" : "Long Lost",
                     reason: "Your most played, last 30 days", tracks: Array(tracks.prefix(4)), coverURLs: [])
             },
-            jumpBackIn: (0..<max(6, albums)).map { index in
+            jumpBackIn: (0..<jumps).map { index in
                 .album(
                     AlbumSummary(id: "loading-album-\(index)", title: "Album title", artist: "Artist name"),
                     playedAt: .distantPast)

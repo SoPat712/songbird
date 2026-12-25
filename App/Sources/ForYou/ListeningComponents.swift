@@ -92,6 +92,45 @@ extension View {
     }
 }
 
+/// Cards two to a row, both as tall as the taller one; one left over has the whole row.
+struct PairedCards: Layout {
+    let spacing: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let width = proposal.replacingUnspecifiedDimensions().width
+        let rows = rowHeights(width: width, subviews: subviews)
+        return CGSize(width: width, height: rows.reduce(0, +) + spacing * CGFloat(max(0, rows.count - 1)))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        var y = bounds.minY
+        for (row, height) in rowHeights(width: bounds.width, subviews: subviews).enumerated() {
+            let first = row * 2
+            for index in first..<min(first + 2, subviews.count) {
+                let width = cardWidth(index, in: bounds.width, count: subviews.count)
+                subviews[index].place(
+                    at: CGPoint(x: bounds.minX + CGFloat(index - first) * (width + spacing), y: y),
+                    proposal: ProposedViewSize(width: width, height: height))
+            }
+            y += height + spacing
+        }
+    }
+
+    private func rowHeights(width: CGFloat, subviews: Subviews) -> [CGFloat] {
+        stride(from: 0, to: subviews.count, by: 2).map { first in
+            (first..<min(first + 2, subviews.count)).map { index in
+                let width = cardWidth(index, in: width, count: subviews.count)
+                return subviews[index].sizeThatFits(ProposedViewSize(width: width, height: nil)).height
+            }.max() ?? 0
+        }
+    }
+
+    private func cardWidth(_ index: Int, in width: CGFloat, count: Int) -> CGFloat {
+        let isAlone = index == count - 1 && index.isMultiple(of: 2)
+        return isAlone ? width : max(0, (width - spacing) / 2)
+    }
+}
+
 /// A section heading on a listening page, with an optional line under it.
 struct ListeningSectionTitle: View {
     let title: String

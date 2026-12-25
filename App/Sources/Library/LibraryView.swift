@@ -150,17 +150,13 @@ struct LibraryLandingContent: View {
             category(.songs, symbol: "music.note", count: counts.songs)
             // Genres need the server, so offline the row would only lead to an error.
             if onPhone == nil {
-                NavigationLink {
-                    GenresView()
-                } label: {
+                NavigationLink(value: AnyHashable(LibraryListPage.genres)) {
                     LibraryCategoryRow(
                         title: String(localized: "Genres"), symbol: "guitars", count: nil, isLoading: false)
                 }
                 .accessibilityLabel("Genres")
             }
-            NavigationLink {
-                SavedItemsView(songsOnly: true)
-            } label: {
+            NavigationLink(value: AnyHashable(LibraryListPage.favorites)) {
                 LibraryCategoryRow(
                     title: String(localized: "Favorites"), symbol: "star",
                     count: counts.savedSongs, isLoading: isLoadingCounts

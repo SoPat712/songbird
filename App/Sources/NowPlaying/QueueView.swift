@@ -140,12 +140,23 @@ final class QueuePresentation {
     private(set) var headerArrivedBySwipe = false
 
     @ObservationIgnored private var hasBegun = false
+    @ObservationIgnored private weak var player: PlayerController?
+
+    /// Which way the playing song's name moves for a skip. Away from the list its page shows the player's own queue,
+    /// a moment ahead of this copy: until the copy follows, the two tell the way.
+    var headerDirection: QueueTransitionDecision.Direction {
+        guard let next = player?.queue, let queue, queue.current?.id != next.current?.id else {
+            return decision.direction
+        }
+        return QueueTransitionDecision(from: queue, to: next).direction
+    }
 
     /// Takes over the queue as the page is first drawn, once. Left to the first `update`, which comes as the page
     /// appears, it drew the whole player a second time before its first frame.
     func begin(with player: PlayerController, reduceMotion: Bool) {
         guard !hasBegun else { return }
         hasBegun = true
+        self.player = player
         reducesMotion = reduceMotion
         animatesList = false
         queue = player.queue
@@ -163,7 +174,9 @@ final class QueuePresentation {
             var transaction = Transaction()
             transaction.disablesAnimations = true
             withTransaction(transaction) {
-                decision = .crossfade
+                // For the song's name, which moves without the list. The list itself changes in place.
+                let direction = queue.map { QueueTransitionDecision(from: $0, to: next) } ?? .crossfade
+                if queue?.current?.id != next.current?.id { decision = direction }
                 reducesMotion = reduceMotion
                 animatesList = false
                 queue = next
@@ -198,6 +211,8 @@ struct QueueButtons: View {
     let onAutoplay: @MainActor (Bool) -> Void
     var onRenewAutoplay: @MainActor () -> Void = {}
     var compact = false
+    /// No wider than their words, at the row's start: an iPad's row stretched them into bars.
+    var hugsWords = false
     @Environment(AccountManager.self) private var accounts: AccountManager?
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
@@ -210,18 +225,19 @@ struct QueueButtons: View {
             layout {
                 QueueControlButton(
                     title: String(localized: "Shuffle"), symbol: "shuffle", selected: queue.isShuffled, color: color,
-                    compact: compact
+                    compact: compact, hugsWords: hugsWords
                 ) {
                     onShuffle(!queue.isShuffled)
                 }
                 QueueControlButton(
                     title: repeatTitle, symbol: queue.repeatMode == .one ? "repeat.1" : "repeat",
-                    selected: queue.repeatMode != .off, color: color, value: repeatValue, compact: compact
+                    selected: queue.repeatMode != .off, color: color, value: repeatValue, compact: compact,
+                    hugsWords: hugsWords
                 ) { onRepeat(nextRepeatMode) }
                 if accounts?.musicFeatures.showsRadio != false {
                     QueueControlButton(
                         title: String(localized: "Autoplay"), symbol: "infinity", selected: queue.isAutoplayOn,
-                        color: color, compact: compact, holdAction: onRenewAutoplay,
+                        color: color, compact: compact, hugsWords: hugsWords, holdAction: onRenewAutoplay,
                         holdName: String(
                             localized: "New Autoplay Songs",
                             comment: "Replaces the songs Autoplay picked with new ones.")
@@ -231,6 +247,7 @@ struct QueueButtons: View {
                 }
             }
         }
+        .frame(maxWidth: hugsWords ? .infinity : nil, alignment: .leading)
     }
 
     private var repeatTitle: String {
@@ -265,6 +282,7 @@ private struct QueueControlButton: View {
     let color: Color
     var value: String? = nil
     var compact = false
+    var hugsWords = false
     /// Touch and hold: a second action (Autoplay's new list). The tap that ends the hold does nothing more.
     var holdAction: (@MainActor () -> Void)? = nil
     var holdName: String? = nil
@@ -346,14 +364,17 @@ private struct QueueControlButton: View {
                     .minimumScaleFactor(0.7)
             }
             .font(.footnote.weight(selected ? .bold : .semibold))
-            .padding(.horizontal, 4)
-            .frame(maxWidth: .infinity, minHeight: 44)
+            .padding(.horizontal, hugsWords ? 16 : 4)
+            .frame(maxWidth: hugsWords ? nil : .infinity, minHeight: hugsWords ? 36 : 44)
             .background(selected ? SongbirdColor.accent : .clear, in: .capsule)
             .glassEffect(
-                .regular.tint(selected ? SongbirdColor.accent : color.opacity(0.14)).interactive(), in: .capsule)
+                .regular.tint(selected ? SongbirdColor.accent : color.opacity(0.14)).interactive(), in: .capsule
+            )
+            .frame(minHeight: 44)
+            .contentShape(hugsWords ? AnyShape(.rect) : AnyShape(.capsule))
         }
         .buttonStyle(.plain)
-        .frame(maxWidth: .infinity)
+        .frame(maxWidth: hugsWords ? nil : .infinity)
     }
 }
 
@@ -362,17 +383,29 @@ struct QueueSongTransition: Transition {
     let presentation: QueuePresentation
     var entryID: UUID? = nil
     var isHeader = false
+    /// Away from the list the name moves as it does under a swipe, and as the cover's page turns.
+    var isSideways = false
 
     func body(content: Content, phase: TransitionPhase) -> some View {
         // A header whose song a swipe brought in changes in place: its lines are already where they belong.
         let swiped = isHeader && presentation.headerArrivedBySwipe
         return
             content
-            .offset(y: swiped ? 0 : offset(for: phase))
+            .offset(x: isSideways ? sidewaysOffset(for: phase) : 0, y: swiped || isSideways ? 0 : offset(for: phase))
             .opacity(phase.isIdentity ? 1 : 0)
             .transaction { if swiped { $0.animation = nil } }
             .allowsHitTesting(phase.isIdentity)
             .accessibilityHidden(!phase.isIdentity)
+    }
+
+    private func sidewaysOffset(for phase: TransitionPhase) -> CGFloat {
+        guard !phase.isIdentity, !presentation.reducesMotion else { return 0 }
+        let way: CGFloat = phase == .willAppear ? 64 : -64
+        return switch presentation.headerDirection {
+        case .forward: way
+        case .backward: -way
+        case .crossfade: 0
+        }
     }
 
     private func offset(for phase: TransitionPhase) -> CGFloat {

@@ -183,7 +183,8 @@ struct ForYouReleaseInformationView: View {
             }
         }
         .tint(SongbirdColor.accent)
-        .presentationDragIndicator(.visible)
+        .modifier(SheetGrabber())
+        .padSheetShape(.form)
     }
 }
 

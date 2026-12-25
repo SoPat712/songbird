@@ -29,7 +29,9 @@ final class PinnedPlaylists {
     private static let debugPins: [PlaylistPin]? = {
         let count = UserDefaults.standard.integer(forKey: "SongbirdDebugPins")
         guard count > 0 else { return nil }
-        let names = ["Night Drives", "Sunday Morning", "Heavy Rotation", "Calm Evenings", "Gym"]
+        let names = [
+            "Night Drives", "Sunday Morning", "Songs for Long Evenings by the Lake", "Calm Evenings", "Gym",
+        ]
         let playlists = names.prefix(max(0, count - 1)).enumerated().map { index, name in
             PlaylistPin.playlist(PlaylistSummary(id: "debug-pin-\(index)", name: name, songCount: 18, duration: 4_260))
         }
@@ -41,6 +43,16 @@ final class PinnedPlaylists {
         accounts?.musicFeatures.showsPlaylistPins == false ? [] : store.playlists
     }
     var errorMessage: String? { store.errorMessage }
+    /// The rows under Pinned in the iPad's sidebar. Made-up pins are listed there alone: the Watch and the widgets
+    /// keep what they are given.
+    var sidebarPlaylists: [PlaylistSummary] {
+        #if DEBUG
+        if let debugPins = Self.debugPins {
+            return debugPins.compactMap { if case .playlist(let playlist) = $0 { playlist } else { nil } }
+        }
+        #endif
+        return playlists
+    }
     /// The pinned playlists' covers for the iPad's sidebar, which takes only a finished picture for a row's icon.
     private(set) var sidebarCovers: [String: UIImage] = [:]
     /// The list where pins are reordered and removed is on screen. Shown from the root of the app, so any pin's
@@ -310,6 +322,7 @@ struct PinnedPlaylistsEditor: View {
                 }
             }
             .environment(\.editMode, .constant(.active))
+            .reportsSheetHeight()
             .navigationTitle("Pins")
             .navigationBarTitleDisplayMode(.inline)
             .toolbarBackground(.hidden, for: .navigationBar)
@@ -335,6 +348,7 @@ struct PinnedPlaylistsEditor: View {
             }
         }
         .tint(SongbirdColor.accent)
+        .padSheetShape(.fitted(about: 460))
         .onChange(of: accounts.currentAccountId) { dismiss() }
         .onDisappear { Task { await pins.flush() } }
     }

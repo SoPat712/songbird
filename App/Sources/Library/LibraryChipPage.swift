@@ -232,7 +232,11 @@ struct LibraryPageHeader: View {
     let count: Int?
     /// The count in words for VoiceOver, such as "551 artists".
     let spokenCount: String?
+    /// The A–Z slider stands at the page's edge. Its rows end a little earlier for it on a wide page, and so does the
+    /// count over them.
+    var isBesideLetters = false
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.widePage) private var widePage
     @Environment(\.pageMargin) private var pageMargin
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -252,7 +256,12 @@ struct LibraryPageHeader: View {
                     .accessibilityLabel(spokenCount ?? count.map { $0.formatted() } ?? "")
                     .accessibilityHidden(count == nil)
             }
-            .padding(.horizontal, pageMargin)
+            .padding(.leading, pageMargin)
+            .padding(
+                .trailing,
+                isBesideLetters && widePage != nil && !dynamicTypeSize.isAccessibilitySize
+                    ? max(32, pageMargin) : pageMargin
+            )
             Spacer().frame(height: 12)
         }
         .id(Self.topID)

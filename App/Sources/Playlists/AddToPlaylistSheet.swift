@@ -108,9 +108,7 @@ struct AddToPlaylistSheet: View {
         .background(Color(.systemBackground))
         .tint(SongbirdColor.accent)
         .additionNoticeInSheet()
-        .presentationDetents([.large])
-        .presentationDragIndicator(.visible)
-        .presentationCornerRadius(22)
+        .sheetShape(phone: [.large], cornerRadius: 22, pad: .form)
         .alert("New Playlist", isPresented: $showsNewPlaylist) {
             TextField("Name", text: $name)
                 .textInputAutocapitalization(.words)

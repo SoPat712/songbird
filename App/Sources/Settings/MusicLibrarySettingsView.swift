@@ -116,6 +116,7 @@ private struct MusicLibrarySettingsContent: View {
             }
             .padding(.horizontal, 16)
             .padding(.bottom, 20)
+            .padReadingWidth()
         }
         .phoneLandscapeReadingWidth()
         .settingsTheme()
@@ -207,12 +208,13 @@ struct MusicLibraryChoiceSheet: View {
             .controlSize(.large)
             .tint(SongbirdColor.accent)
             .foregroundStyle(SongbirdColor.onAccent)
+            .padButtonWidth()
             .padding(.horizontal, 24)
-            .padding(.bottom, 8)
+            .padding(.bottom, ThisDevice.isPad ? 24 : 8)
             .phoneLandscapeReadingWidth()
         }
-        .presentationDetents([.large])
-        .presentationDragIndicator(.visible)
+        .reportsSheetHeight()
+        .sheetShape(phone: [.large], pad: .fitted(about: 460))
     }
 
     private func choice(_ library: MusicLibrary?) -> some View {

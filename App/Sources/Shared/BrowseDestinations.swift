@@ -82,9 +82,13 @@ struct RootTabTitle: ViewModifier {
     var staysInBar = false
     @Environment(\.isPhoneLandscape) private var isPhoneLandscape
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.widePage) private var widePage
     @Environment(\.pageMargin) private var pageMargin
     @State private var scroll = RootTabTitleScroll()
 
+    /// What a tablet's bar leaves between the title and the page's margin. The bar starts 10 points into the page at
+    /// every size, and the page's content further in.
+    private var barInset: CGFloat { widePage.map { max(0, $0.margin - 10) } ?? 0 }
     private var hasOwnRow: Bool { dynamicTypeSize.isAccessibilitySize && !staysInBar }
 
     func body(content: Content) -> some View {
@@ -108,6 +112,7 @@ struct RootTabTitle: ViewModifier {
                         RootTabTitleText(title: title, isPhoneLandscape: isPhoneLandscape, scroll: scroll)
                             // The bar doesn't grow with the text.
                             .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+                            .padding(.leading, barInset)
                     }
                     .sharedBackgroundVisibility(.hidden)
                 }
@@ -140,6 +145,37 @@ private struct RootTabTitleText: View {
             .opacity(1 - scrollOffset / 40)
             .offset(y: -8 * scrollOffset / 40)
             .accessibilityHidden(scrollOffset >= 40)
+    }
+}
+
+/// The Library's pages that aren't among its chips (`LibrarySection`): rows of the phone's Library page, and of the
+/// iPad's sidebar.
+enum LibraryListPage: Hashable {
+    case genres, favorites
+
+    var title: String {
+        switch self {
+        case .genres: String(localized: "Genres")
+        case .favorites: String(localized: "Favorites")
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .genres: "guitars"
+        case .favorites: "star"
+        }
+    }
+}
+
+struct LibraryListPageView: View {
+    let page: LibraryListPage
+
+    var body: some View {
+        switch page {
+        case .genres: GenresView()
+        case .favorites: SavedItemsView(songsOnly: true)
+        }
     }
 }
 
@@ -178,6 +214,7 @@ private struct BrowseDestination: View {
         case let decade as Decade: DecadeView(decade: decade)
         case let genre as MusicGenre: GenreView(genre: genre)
         case let page as LibraryChipPage: LibraryChipPageView(page: page)
+        case let page as LibraryListPage: LibraryListPageView(page: page)
         #if DEBUG
         case is DebugFavoritesPage: SavedItemsView(songsOnly: true).debugRouteLoaded("favorites")
         #endif

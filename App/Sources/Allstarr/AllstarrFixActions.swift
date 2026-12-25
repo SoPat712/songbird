@@ -287,9 +287,10 @@ struct AllstarrFixSheet: View {
                 }
             }
         }
-        .presentationDetents([.large])
-        .presentationDragIndicator(.visible)
-        .presentationCornerRadius(22)
+        // A report is one short form; the versions to choose from can be many.
+        .sheetShape(
+            phone: [.large], cornerRadius: 22, pad: destination == .report ? .fitted(about: 600) : .form
+        )
         .presentationBackground(Color(.systemGroupedBackground))
         // Dark for this sheet alone. `preferredColorScheme` reaches past the sheet to the window, so a light album
         // page behind it turned black while the sheet was up.

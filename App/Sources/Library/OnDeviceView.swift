@@ -130,7 +130,8 @@ private struct OnDeviceContent<Row: View>: View {
                     LibraryPageHeader(
                         title: isPadDevice ? String(localized: "On this iPad") : String(localized: "On this iPhone"),
                         count: isReady && presentedAccountId == accountId ? tracks.count : nil,
-                        spokenCount: HomeFormatting.songCount(tracks.count)
+                        spokenCount: HomeFormatting.songCount(tracks.count),
+                        isBesideLetters: showsIndex
                     )
                     .onGeometryChange(for: CGFloat.self) { header in
                         max(52, header.frame(in: .global).maxY - geometry.frame(in: .global).minY)
@@ -546,7 +547,7 @@ private struct OnDevicePreview: View {
             play: { _, _, _ in },
             rowContent: { $0 }
         )
-        .navigationTitle("On this iPhone")
+        .navigationTitle(ThisDevice.onThis)
         .hiddenNavigationTitle()
     }
 
@@ -591,7 +592,7 @@ private struct OnDeviceManyPreview: View {
             play: { _, _, _ in },
             rowContent: { $0 }
         )
-        .navigationTitle("On this iPhone")
+        .navigationTitle(ThisDevice.onThis)
         .hiddenNavigationTitle()
     }
 

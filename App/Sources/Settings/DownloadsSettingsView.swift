@@ -482,6 +482,7 @@ private struct DownloadsSettingsContent: View {
         .environment(\.defaultMinListRowHeight, 0)
         .scrollContentBackground(.hidden)
         .phoneLandscapeReadingWidth()
+        .padReadingWidth()
         .settingsTheme()
         .navigationTitle("Downloads")
         .hiddenNavigationTitle()
@@ -552,12 +553,12 @@ private struct DownloadsSettingsContent: View {
                 SettingsDivider()
 
                 Toggle(isOn: $allowsCellular) {
-                    SettingsRowText(text: String(localized: "Download over cellular"))
+                    SettingsRowText(text: ThisDevice.downloadsOverCellular)
                 }
                 .padding(.horizontal, 14)
                 .padding(.vertical, 6)
                 .frame(minHeight: 46)
-                .accessibilityLabel("Download over cellular")
+                .accessibilityLabel(ThisDevice.downloadsOverCellular)
             }
 
             SettingsCard {

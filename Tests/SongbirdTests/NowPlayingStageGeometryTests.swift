@@ -565,6 +565,112 @@ struct NowPlayingStageGeometryTests {
         #expect(settings.layout == .tablet)
     }
 
+    /// One layout of the words serves both sizes, so its width has to suit both: long lines beside the cover would be
+    /// tiny there, short ones would leave half of the whole page empty.
+    @Test(arguments: tablets)
+    func anIPadsWordsAreLargeAndFillTheirColumn(_ size: CGSize) {
+        let stage = tablet(size)
+        let margins = NowPlayingStageGeometry.lyricsLeading + NowPlayingStageGeometry.lyricsTrailing
+        let column = stage.lyricsLayout.width - margins
+        for stageSize in [NowPlayingStageSize.half, .full] {
+            let placement = stage.placement(stageSize)
+            #expect(column * placement.lyricsScale <= placement.pane.width + 1, "\(stageSize)")
+            #expect(column * placement.lyricsScale > placement.pane.width * 0.7, "\(stageSize)")
+            #expect(placement.lyricsScale > 1, "\(stageSize)")
+        }
+        #expect(stage.placement(.full).lyricsScale >= stage.placement(.half).lyricsScale)
+    }
+
+    @Test func turningAnIPadBreaksNoLineAnew() {
+        let sideways = tablet(CGSize(width: 1080, height: 786))
+        let upright = tablet(CGSize(width: 810, height: 1056))
+        #expect(sideways.lyricsLayout.width == upright.lyricsLayout.width)
+    }
+
+    /// Over full lyrics everything is in one strip: cover and playing position begin level, the large and the small
+    /// buttons are in one line, and the first small symbol is under the name's first letter.
+    @Test(arguments: tablets, [true, false])
+    func theStripOverFullLyricsLinesUp(_ size: CGSize, coverIsLeading: Bool) {
+        var layout = NowPlayingSidewaysLayout.tablet
+        layout.coverIsLeading = coverIsLeading
+        for count in [2, 3, 4] {
+            let strip = tablet(size, layout: layout, smallButtons: count).placement(.full)
+            let largeButtons = strip.controls.frame.maxY - 28
+            #expect(strip.smallButtons.frame.midY == largeButtons)
+            #expect(strip.smallButtons.frame.minX == strip.name.minX - 13)
+            #expect(strip.smallButtons.frame.maxX <= strip.name.maxX)
+            #expect(abs(strip.cover.midY - (strip.controls.frame.minY + largeButtons + 20) / 2) < 1)
+            if size.width >= 800 { #expect(strip.cover.minY == strip.controls.frame.minY) }
+        }
+    }
+
+    /// In the largest text the name is taller than the room over the small buttons.
+    @Test func aTallNameKeepsClearOfTheSmallButtons() {
+        var stage = tablet(CGSize(width: 1080, height: 786))
+        stage = NowPlayingStageGeometry(
+            size: stage.size, bottomInset: 0, isSideways: true, nameHeight: 74, smallButtonCount: 4,
+            sidewaysLayout: .tablet, isTablet: true)
+        let strip = stage.placement(.full)
+        #expect(strip.name.maxY <= strip.smallButtons.frame.minY)
+        #expect(strip.smallButtons.frame.maxY <= strip.pane.minY)
+    }
+
+    /// Rows across a whole iPad left the eye without a line to follow; beside the cover they line up with the name.
+    @Test(arguments: tablets)
+    func anIPadsUpNextIsNoWiderThanItsRowsShouldBe(_ size: CGSize) {
+        let stage = tablet(size)
+        for stageSize in [NowPlayingStageSize.half, .full] where !stage.isStacked || stageSize == .full {
+            let pane = stage.placement(stageSize).pane
+            let rows = stage.queueLayout(stageSize).width - NowPlayingStageGeometry.queueMargin * 2
+            #expect(rows <= 760.01)
+            #expect(abs(rows + stage.queueInset(pane) * 2 - pane.width) < 0.01)
+            if pane.width <= 760 { #expect(stage.queueInset(pane) == 0) }
+        }
+    }
+
+    /// The line beside an iPad's cover stays under the finger, and the controls stop growing with their column.
+    @Test(
+        arguments: [CGSize(width: 1080, height: 786), CGSize(width: 1366, height: 1000)], NowPlayingReadyLayout.allCases
+    )
+    func anIPadsLineMovesEverythingALittleAtATime(_ size: CGSize, ready: NowPlayingReadyLayout) throws {
+        let step: CGFloat = 4
+        for coverIsLeading in [true, false] {
+            var layout = ready.layout(isTablet: true)
+            layout.coverIsLeading = coverIsLeading
+            let page = tablet(size, layout: layout)
+            let start = page.placement(.half)
+            var last: NowPlayingStagePlacement?
+            for cover in stride(from: page.widestSidewaysCover, through: page.smallestSidewaysCover, by: -step) {
+                let placement = page.divided(cover: cover, from: start)
+                if layout.controls == .belowLyrics { #expect(placement.controls.frame.width <= 560) }
+                let line = try #require(placement.divider)
+                if let last, let lastLine = last.divider {
+                    let way = lastLine - line
+                    #expect(way * (coverIsLeading ? 1 : -1) > step * 0.8 && abs(way) < step * 1.4)
+                    #expect(abs(last.pane.width - placement.pane.width) < step * 1.6)
+                    #expect(abs(last.lyricsScale - placement.lyricsScale) < 0.03)
+                    #expect(abs(last.controls.frame.width - placement.controls.frame.width) < step * 1.6)
+                }
+                last = placement
+            }
+        }
+    }
+
+    /// The large buttons are 44 wide, the outer two at the row's edges.
+    @Test(arguments: [300, 371, 427, 560] as [CGFloat])
+    func anIPadsSmallButtonsStandUnderItsLargeOnes(width: CGFloat) {
+        let large = (0..<5).map { 22 + CGFloat($0) * (width - 44) / 4 }
+        for count in 1...4 {
+            let small = NowPlayingSmallButtonColumns.tabletCenters(count: count, width: width)
+            #expect(small.count == count)
+            #expect(small.allSatisfy { center in large.contains { abs($0 - center) < 0.01 } })
+            #expect(zip(small, small.dropFirst()).allSatisfy { $1 - $0 >= 44 })
+        }
+        // The strip's row is only as wide as its buttons.
+        #expect(NowPlayingSmallButtonColumns.tabletCenters(count: 3, width: 138) == [23, 69, 115])
+        #expect(NowPlayingSmallButtonColumns.tabletCenters(count: 0, width: width).isEmpty)
+    }
+
     /// Without a quality to say, the small buttons bunched up at the edges with two holes between them.
     @Test(arguments: [280, 313, 342, 380] as [CGFloat])
     func theBarsSmallButtonsStandUnderItsLargeOnes(width: CGFloat) {

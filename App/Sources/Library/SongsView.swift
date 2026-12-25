@@ -219,7 +219,8 @@ struct SongsContent: View {
                     VStack(spacing: 0) {
                         LibraryPageHeader(
                             title: String(localized: "Songs"), count: total,
-                            spokenCount: total.map { HomeFormatting.songCount($0) }
+                            spokenCount: total.map { HomeFormatting.songCount($0) },
+                            isBesideLetters: sort == .title
                         )
                         .onGeometryChange(for: CGFloat.self) { header in
                             max(52, header.frame(in: .global).maxY - geometry.frame(in: .global).minY)
@@ -279,7 +280,8 @@ struct SongsContent: View {
                                         .padding(.vertical, 2)
                                         .hidden()
                                 }
-                                ShimmerSkeleton(showsTitle: false, firstSlot: sort == .title ? 1 : 0)
+                                ShimmerSkeleton(
+                                    showsTitle: false, firstSlot: sort == .title ? 1 : 0, wideCount: 16)
                             }
                             .padding(.horizontal, pageMargin)
                             .accessibilityLabel("Loading songs")

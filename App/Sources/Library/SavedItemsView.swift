@@ -127,7 +127,7 @@ struct SavedItemsView: View {
                     // A song unsaved from its menu leaves the list instead of vanishing.
                     .animation(reduceMotion ? nil : SongbirdMotion.list, value: unfavorited)
                 } placeholder: {
-                    ShimmerSkeleton(showsTitle: false)
+                    ShimmerSkeleton(showsTitle: false, wideCount: 16)
                         .accessibilityLabel("Loading favorites")
                 }
                 .padding(.horizontal, pageMargin)

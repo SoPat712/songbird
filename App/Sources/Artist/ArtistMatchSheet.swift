@@ -189,8 +189,7 @@ struct ArtistMatchSheet: View {
             }
             .safeAreaInset(edge: .bottom) { answers }
         }
-        .presentationDetents([.large])
-        .presentationDragIndicator(.visible)
+        .sheetShape(phone: [.large], pad: .form)
         .onChange(of: entries) { selected.formIntersection(entries.map(\.id)) }
         .onAppear { if selected.isEmpty { selected = initialSelection } }
         .alert(

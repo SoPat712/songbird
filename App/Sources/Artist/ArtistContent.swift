@@ -86,6 +86,8 @@ struct ArtistContent: View {
                     linksRevision: linksRevision
                 )
                 .foregroundStyle(.secondary)
+                // As far under the buttons as the buttons are under the photo.
+                .padding(.top, widePage == nil ? 0 : 6)
                 .padding(.horizontal, pageMargin)
                 .frame(maxWidth: readingContentWidth, alignment: .leading)
 
@@ -102,6 +104,8 @@ struct ArtistContent: View {
                     if let detail {
                         if let release = detail.latestRelease {
                             latestRelease(release)
+                                .frame(maxWidth: latestReleaseWidth)
+                                .frame(maxWidth: .infinity, alignment: .leading)
                                 .padding(.horizontal, pageMargin)
                                 .padding(.top, 16)
                                 .frame(maxWidth: readingContentWidth)
@@ -175,7 +179,10 @@ struct ArtistContent: View {
         .onScrollGeometryChange(for: Bool.self) { geometry in
             geometry.contentOffset.y + geometry.contentInsets.top < 240
         } action: { _, isUnder in
-            photoIsUnderStatusBar = isUnder
+            // A wide page's buttons change from the photo's colors to the page's with it.
+            withAnimation(widePage == nil || reduceMotion ? nil : SongbirdMotion.quick) {
+                photoIsUnderStatusBar = isUnder
+            }
         }
         .onGeometryChange(for: CGFloat.self) {
             $0.safeAreaInsets.top
@@ -199,9 +206,7 @@ struct ArtistContent: View {
         .background(Color(.systemBackground))
         .navigationTitle(MediaTitleFormatting.artist(artist.name))
         .hiddenNavigationTitle()
-        .toolbarColorScheme(
-            isPhoneLandscape ? nil : headerPalette.map { $0.isDark ? .dark : .light }, for: .navigationBar
-        )
+        .toolbarColorScheme(navigationColorScheme, for: .navigationBar)
         .task(id: contrast == .increased ? nil : artist.artworkURL) {
             palette = nil
             guard contrast != .increased else { return }
@@ -211,6 +216,18 @@ struct ArtistContent: View {
                 palette = loaded
             }
         }
+    }
+
+    private var navigationColorScheme: ColorScheme? {
+        // Past the photo a wide page's status bar and buttons stand on the page, where white ones can't be read.
+        guard !isPhoneLandscape, widePage == nil || photoIsUnderStatusBar else { return nil }
+        return headerPalette.map { $0.isDark ? .dark : .light }
+    }
+
+    /// The header without the status bar: on a wide page that lies on its side, a smaller part of what little height
+    /// it has.
+    private var headerHeight: CGFloat {
+        widePage.map { min(300, max(220, $0.height * 0.28)) } ?? 300
     }
 
     private var header: some View {
@@ -235,7 +252,7 @@ struct ArtistContent: View {
         .padding(.horizontal, pageMargin)
         .padding(.bottom, 16)
         // The photo keeps its height below the status bar band.
-        .frame(maxWidth: .infinity, minHeight: 300 + topInset, alignment: .bottomLeading)
+        .frame(maxWidth: .infinity, minHeight: headerHeight + topInset, alignment: .bottomLeading)
         .background {
             GeometryReader { geometry in
                 Group {
@@ -336,7 +353,7 @@ struct ArtistContent: View {
         let layout =
             dynamicTypeSize.isAccessibilitySize
             ? AnyLayout(VStackLayout(spacing: 10))
-            : AnyLayout(HStackLayout(spacing: 10))
+            : AnyLayout(HStackLayout(spacing: actionsShareARow ? 12 : 10))
         // With songs to play; offline, only when one of the artist's songs is on the phone.
         let canPlay =
             !((detail?.topSongs.isEmpty ?? true) && (detail?.albums.isEmpty ?? true))
@@ -383,6 +400,14 @@ struct ArtistContent: View {
         if let followAction {
             ArtistFollowButton(action: followAction, minHeight: secondaryActionHeight)
         }
+    }
+
+    /// As wide as one of the columns the top songs under it stand in; across the whole page its arrow was far from it.
+    private var latestReleaseWidth: CGFloat {
+        guard let widePage else { return .infinity }
+        let columns = WidePage.songColumns(
+            in: widePage.contentWidth, isAccessibilitySize: dynamicTypeSize.isAccessibilitySize)
+        return columns > 1 ? widePage.halfWidth : .infinity
     }
 
     private func latestRelease(_ release: AlbumSummary) -> some View {
@@ -497,14 +522,12 @@ struct ArtistContent: View {
                 .padding(.horizontal, pageMargin)
 
             if let widePage {
-                LazyVGrid(
-                    // The columns of the page the heading opens.
-                    columns: CoverLayout.large.columns(
-                        width: widePage.contentWidth, isAccessibilitySize: dynamicTypeSize.isAccessibilitySize),
-                    alignment: .leading,
-                    spacing: AlbumGrid.rowSpacing
-                ) {
-                    ForEach(Self.shownAlbums(detail, page: page)) { album in
+                // The columns of the page the heading opens, and two rows of them: with all of an artist's albums here
+                // the shelves under them were several screens away.
+                let columns = CoverLayout.large.columns(
+                    width: widePage.contentWidth, isAccessibilitySize: dynamicTypeSize.isAccessibilitySize)
+                LazyVGrid(columns: columns, alignment: .leading, spacing: AlbumGrid.rowSpacing) {
+                    ForEach(Self.shownAlbums(detail, page: page).prefix(max(4, columns.count * 2))) { album in
                         NavigationLink(value: AnyHashable(album)) { AlbumTile(album: album) }
                             .buttonStyle(.plain)
                             .albumContextMenu(album)

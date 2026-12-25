@@ -1433,7 +1433,7 @@ public final class PlayerController {
                     self.loadCurrent(at: seconds)
                 }
             } else {
-                publishPlaybackFailure("This iPhone is out of storage. Free up some space, then press play.")
+                publishPlaybackFailure("This device is out of storage. Free up some space, then press play.")
             }
             queueDidChange()
             updateSystemControls()

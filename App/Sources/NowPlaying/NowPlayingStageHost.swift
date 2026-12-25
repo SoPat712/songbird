@@ -117,6 +117,7 @@ struct NowPlayingStageSurroundings: Equatable {
     private let scenePhase: ScenePhase
     private let accessibility: [Bool]
     private let suppressesAnnouncements: Bool
+    private let playerIsWide: Bool
     private let lyricsPalette: ArtworkPalette?
     private let objects: [ObjectIdentifier?]
 
@@ -136,6 +137,7 @@ struct NowPlayingStageSurroundings: Equatable {
             values.accessibilityDifferentiateWithoutColor, values.accessibilityShowButtonShapes,
         ]
         suppressesAnnouncements = values.lyricsAnnouncementsAreSuppressed
+        playerIsWide = values.playerIsWide
         lyricsPalette = values.lyricsArtworkPalette
         objects = [
             values[PlayerController.self].map(ObjectIdentifier.init),
@@ -154,8 +156,6 @@ struct NowPlayingStageHost<
     SmallButtons: View & Equatable
 >: UIViewControllerRepresentable {
     let state: NowPlayingStageState
-    /// The play the lyrics belong to.
-    var playbackID: UUID? = nil
     let look: NowPlayingStageLook
     let actions: NowPlayingStageActions
     let cover: Cover
@@ -175,7 +175,6 @@ struct NowPlayingStageHost<
         let environment = context.environment
         controller.actions = actions
         controller.stillness = environment.nowPlayingStillness
-        controller.holdLyrics(for: playbackID)
         let surroundings = NowPlayingStageSurroundings(environment)
         func show(_ piece: some View & Equatable, in host: UIHostingController<AnyView>) {
             controller.show(piece, in: host, environment, surroundings)
@@ -236,11 +235,7 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
     let smallButtons = NowPlayingStageRow()
     var actions = NowPlayingStageActions()
     /// Told while the pieces move, so nothing out of sight is built under them.
-    var stillness: NowPlayingStillness? {
-        didSet { stillness?.retiredRows = retiredRows }
-    }
-    /// First in the page, so it hears before the lyrics do that the page is closing.
-    private let retiredRows = LyricsRetiredRows()
+    var stillness: NowPlayingStillness?
 
     private let look: NowPlayingStageLook
     private var state: NowPlayingStageState?
@@ -295,7 +290,6 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
         super.init(nibName: nil, bundle: nil)
         view = NowPlayingPassthroughView()
         view.backgroundColor = .clear
-        view.addSubview(retiredRows)
         page.layer.anchorPoint = .zero
         view.addSubview(page)
         pageFrame.isUserInteractionEnabled = false
@@ -366,38 +360,27 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
         }
         DebugBodyCount.tick("stage piece")
         shown[id] = Shown(piece: piece, surroundings: surroundings)
+        var environment = environment
+        if host === lyrics { sharpenLyrics(&environment) }
         // Hosting controllers start a new tree; forward the inherited objects and values together.
         host.rootView = AnyView(piece.environment(\.self, environment))
     }
 
-    fileprivate func showWaitingLyrics() {
-        guard paneTurnID == nil, lyricsHold == nil, let waitingLyrics else { return }
-        self.waitingLyrics = nil
-        waitingLyrics()
+    /// An iPad shows the words up to twice as large as they are laid out, on a screen with two pixels a point: they
+    /// were soft. Drawn with a phone's three they have as many pixels as there, and none of their layout changes.
+    private func sharpenLyrics(_ environment: inout EnvironmentValues) {
+        if environment.playerIsWide {
+            environment.displayScale = 3
+            if !lyrics.traitOverrides.contains(UITraitDisplayScale.self) { lyrics.traitOverrides.displayScale = 3 }
+        } else if lyrics.traitOverrides.contains(UITraitDisplayScale.self) {
+            lyrics.traitOverrides.remove(UITraitDisplayScale.self)
+        }
     }
 
-    /// The play the lyrics on screen are for.
-    private var lyricsPlayback: UUID?
-    private var lyricsHold: Task<Void, Never>?
-
-    /// A new song's lyrics come two frames after the rest of the page. Rebuilt in the same turn as the cover, the title
-    /// and the controls, and once more when the loader had caught up, they were a third of a skip's stall on the phone.
-    /// Until then the last song's are out of sight, since they would follow the new song's clock.
-    fileprivate func holdLyrics(for playback: UUID?) {
-        guard lyricsPlayback != playback else { return }
-        let isFirst = lyricsPlayback == nil
-        lyricsPlayback = playback
-        guard !isFirst, view.window != nil, !NowPlayingDebugSkip.skips("lyricsHold") else { return }
-        lyrics.view.isHidden = true
-        lyricsHold?.cancel()
-        lyricsHold = Task { @MainActor [weak self] in
-            guard await LyricsReveal.waitForLayout(), !Task.isCancelled, let self else { return }
-            lyricsHold = nil
-            showWaitingLyrics()
-            // Drawn with the new song before it shows. Another skip in the meantime has its own hold.
-            guard await LyricsReveal.waitForLayout(frames: 1), lyricsHold == nil else { return }
-            lyrics.view.isHidden = false
-        }
+    fileprivate func showWaitingLyrics() {
+        guard paneTurnID == nil, let waitingLyrics else { return }
+        self.waitingLyrics = nil
+        waitingLyrics()
     }
 
     // MARK: State
@@ -699,7 +682,9 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
             scale: placement.lyricsScale)
         move(
             queueSurface,
-            to: CGPoint(x: placement.pane.minX - NowPlayingStageGeometry.queueMargin, y: placement.pane.minY))
+            to: CGPoint(
+                x: placement.pane.minX + state.geometry.queueInset(placement.pane)
+                    - NowPlayingStageGeometry.queueMargin, y: placement.pane.minY))
         // At the lyrics' lower edge, or the Home indicator's where they run on under it.
         let followBottom = min(placement.pane.maxY, state.geometry.size.height - state.geometry.bottomInset) - 8
         move(

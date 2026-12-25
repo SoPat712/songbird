@@ -9,8 +9,8 @@ struct HomeSections: View {
     let playMix: @MainActor (Mix) -> Void
     let playSong: @MainActor (LibraryTrack) -> Void
     var showsSongContextMenus = true
-    /// These sections are one half of a pair (`pairsRecentSections`), for the placeholder that stands in for it.
-    var isPaired = false
+    /// These sections are one half of a pair (`pairedRows`) of so many rows, for the placeholder that stands in for it.
+    var rowsOfPair: Int?
     var storedMixes: [HomeStoredMix]?
     var releases: [AllstarrRelease] = []
     var followedArtistCount = 0
@@ -35,10 +35,14 @@ struct HomeSections: View {
     @Environment(\.calendar) private var calendar
     @Environment(\.timeZone) private var timeZone
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var availableWidth: CGFloat = 390
+    @State private var measuredWidth: CGFloat?
+    /// The height of a song's row where Jump back in stands beside Recently played.
+    @State private var pairedRowHeight = WidePage.rowHeight
 
+    /// Until it has measured itself, a tablet's page is about as wide as the one before it.
+    private var availableWidth: CGFloat { measuredWidth ?? widePage?.width ?? 390 }
     private var usesGrid: Bool { usesWideContent }
-    /// A phone on its side puts the mixes in a grid; an upright phone and a tablet have a row that scrolls sideways.
+    /// A phone on its side shows every mix in its grid; an upright phone and a tablet show the first few.
     private var usesMixGrid: Bool { usesGrid && !usesTabletLayout }
     private var mixColumnCount: Int {
         let minimumWidth: CGFloat = dynamicTypeSize.isAccessibilitySize ? 340 : 240
@@ -56,25 +60,36 @@ struct HomeSections: View {
     private var mixColumns: [GridItem] {
         Array(repeating: GridItem(.fixed(mixWidth), spacing: 16, alignment: .top), count: mixColumnCount)
     }
-    private var mixRowSpacing: CGFloat { usesTabletLayout ? 16 : 14 }
+    private static let mixCardSpacing: CGFloat = 16
 
-    /// A card in the row. On a tablet as many equal cards as fit fill it from margin to margin, and with fewer mixes
-    /// than that they are wider rather than leaving a hole.
-    private func mixRowCardSize(count: Int) -> CGSize {
+    /// The rows of a tablet's mix cards: each full from margin to margin, so none is cut off at the page's edge.
+    private func mixShape(count: Int) -> (columns: Int, rows: Int) {
+        widePage?.mixCards(count: count, fitting: mixColumnCount)
+            ?? (columns: max(1, min(count, mixColumnCount)), rows: 1)
+    }
+
+    /// A card of an upright phone's row or of a tablet's grid.
+    private func mixCardSize(count: Int) -> CGSize {
         let room = availableWidth - 2 * pageMargin
         guard usesTabletLayout else {
             let side = dynamicTypeSize.isAccessibilitySize ? max(340, room) : 300
             return CGSize(width: side, height: side)
         }
         let width = WidePage.columnWidth(
-            in: room, columns: min(max(1, count), mixColumnCount), spacing: mixRowSpacing)
+            in: room, columns: mixShape(count: count).columns, spacing: Self.mixCardSpacing)
         return CGSize(width: width, height: min(width, 320))
+    }
+
+    private func tabletMixColumns(_ card: CGSize, count: Int) -> [GridItem] {
+        Array(
+            repeating: GridItem(.fixed(card.width), spacing: Self.mixCardSpacing, alignment: .top),
+            count: mixShape(count: count).columns)
     }
 
     var body: some View {
         let _ = DebugBodyCount.tick("HomeSections")
         VStack(alignment: .leading, spacing: usesGrid ? 22 : 24) {
-            let pairs = pairsRecentSections
+            let pairs = rowsOfPair == nil && pairedRows != nil
             ForEach([HomeLoadingSection.mixes, .recentlyPlayed, .releases, .jumpBackIn, .albums], id: \.self) {
                 section in
                 if pairs, section == .recentlyPlayed {
@@ -100,7 +115,7 @@ struct HomeSections: View {
         .onGeometryChange(for: CGFloat.self) { geometry in
             geometry.size.width
         } action: { width in
-            availableWidth = width
+            measuredWidth = width
         }
         #if DEBUG
         // The `home-made-for-you` route opens the Made for you list once the mixes are in, for a screenshot. On an
@@ -144,29 +159,38 @@ struct HomeSections: View {
         #endif
     }
 
-    /// Recently played and Jump back in stand beside each other where the page is wide and low, when it has both.
-    private var pairsRecentSections: Bool {
-        widePage?.pairsSections == true && !dynamicTypeSize.isAccessibilitySize
-            && [HomeLoadingSection.recentlyPlayed, .jumpBackIn].allSatisfy {
-                loadingSections.contains($0) || emptySections.contains($0) || hasContent($0)
-            }
+    /// The rows Recently played and Jump back in both have where they stand beside each other: on a wide, low page
+    /// that shows both. Nil where they are under each other.
+    private var pairedRows: Int? {
+        if let rowsOfPair { return rowsOfPair }
+        guard let widePage, widePage.pairsSections, !dynamicTypeSize.isAccessibilitySize,
+            isShown(.recentlyPlayed), isShown(.jumpBackIn)
+        else { return nil }
+        // With more sections under them they stay short, and those begin on the first screen.
+        guard !isShown(.releases), !isShown(.albums) else { return 4 }
+        let mixCount = storedMixes?.count ?? feed.madeForYou.count
+        return widePage.pairedRows(
+            underCards: isShown(.mixes) ? mixCardSize(count: mixCount == 0 ? .max : mixCount).height : 0,
+            songs: feed.recentlyPlayed.isEmpty ? .max : feed.recentlyPlayed.count,
+            tiles: feed.jumpBackIn.isEmpty ? .max : feed.jumpBackIn.count)
     }
 
-    private func isPaired(_ section: HomeLoadingSection) -> Bool {
-        isPaired || (pairsRecentSections && (section == .recentlyPlayed || section == .jumpBackIn))
+    /// Whether a section has its place on the page, with something in it, loading or saved empty.
+    private func isShown(_ section: HomeLoadingSection) -> Bool {
+        loadingSections.contains(section) || emptySections.contains(section) || hasContent(section)
     }
 
     @ViewBuilder
     private func sectionContent(_ section: HomeLoadingSection) -> some View {
         let isLoading = loadingSections.contains(section)
         if emptySections.contains(section), !isLoading, !hasContent(section) {
-            HomeSkeleton(now: now, section: section, isStill: true, isPaired: isPaired(section))
+            HomeSkeleton(now: now, section: section, isStill: true, rowsOfPair: pairedRows)
                 .transition(.opacity)
         } else if isLoading || hasContent(section) {
             PlaceholderReveal(isPlaceholder: isLoading, alignment: .leading) {
                 if !isLoading { loadedContent(section) }
             } placeholder: {
-                HomeSkeleton(now: now, section: section, isPaired: isPaired(section))
+                HomeSkeleton(now: now, section: section, rowsOfPair: pairedRows)
             }
             .transition(.opacity)
         }
@@ -226,25 +250,29 @@ struct HomeSections: View {
     /// allstarr's mixes Home shows: the first few of the day's order. For You lists every one, and the heading
     /// opens them all here too.
     static let storedMixLimit = 4
-    /// A tablet's row has room for one more on its side, which would otherwise be a wider card than the others need.
-    private var shownStoredMixLimit: Int {
-        usesTabletLayout ? max(Self.storedMixLimit, mixColumnCount) : Self.storedMixLimit
+
+    /// How many of the mixes stand on Home. A tablet shows those that fill its rows.
+    private func shownMixLimit(count: Int, phone: Int) -> Int {
+        guard usesTabletLayout else { return phone }
+        let shape = mixShape(count: count)
+        return shape.columns * shape.rows
     }
 
     private func storedMadeForYou(_ allMixes: [HomeStoredMix]) -> some View {
-        let mixes = Array(allMixes.prefix(shownStoredMixLimit))
-        let card = mixRowCardSize(count: mixes.count)
+        let limit = shownMixLimit(count: allMixes.count, phone: Self.storedMixLimit)
+        let mixes = Array(allMixes.prefix(limit))
+        let card = mixCardSize(count: allMixes.count)
         return VStack(alignment: .leading, spacing: 12) {
             Group {
                 if dynamicTypeSize.isAccessibilitySize {
                     VStack(alignment: .leading, spacing: 8) {
-                        storedMixHeading(allMixes)
+                        storedMixHeading(allMixes, shown: limit)
                         if !usesGrid { AllstarrBrandChip() }
                     }
                     .padding(.horizontal, pageMargin)
                 } else {
                     HStack(alignment: .center) {
-                        storedMixHeading(allMixes)
+                        storedMixHeading(allMixes, shown: limit)
                         Spacer(minLength: 8)
                         if !usesGrid { AllstarrBrandChip() }
                     }
@@ -252,12 +280,16 @@ struct HomeSections: View {
                 }
             }
             .revealSlot(Self.firstSlot(.mixes))
-            if usesMixGrid {
-                LazyVGrid(columns: mixColumns, alignment: .leading, spacing: 16) {
+            if usesGrid {
+                LazyVGrid(
+                    columns: usesMixGrid ? mixColumns : tabletMixColumns(card, count: allMixes.count),
+                    alignment: .leading, spacing: 16
+                ) {
                     ForEach(Array(mixes.enumerated()), id: \.element.id) { index, mix in
                         HomeStoredMixCard(
                             mix: mix,
-                            width: mixWidth,
+                            width: usesMixGrid ? mixWidth : card.width,
+                            height: usesMixGrid ? nil : card.height,
                             isGridTile: true,
                             isLoading: loadingMixID == mix.id,
                             open: { openStoredMix(mix) },
@@ -270,13 +302,12 @@ struct HomeSections: View {
                 .padding(.horizontal, pageMargin)
             } else {
                 ScrollView(.horizontal) {
-                    ShelfStack(spacing: mixRowSpacing) {
+                    ShelfStack(spacing: 14) {
                         ForEach(Array(mixes.enumerated()), id: \.element.id) { index, mix in
                             HomeStoredMixCard(
                                 mix: mix,
                                 width: card.width,
                                 height: card.height,
-                                isGridTile: usesTabletLayout,
                                 isLoading: loadingMixID == mix.id,
                                 open: { openStoredMix(mix) },
                                 play: { playStoredMix(mix) }
@@ -305,8 +336,8 @@ struct HomeSections: View {
 
     /// The title and when the mixes were refreshed share one line where they fit, and stack where they don't (large
     /// text): two lines took room above the cards for one short fact.
-    private func storedMixHeading(_ mixes: [HomeStoredMix]) -> some View {
-        let title = madeForYouTitle(opensList: mixes.count > 2, showsMore: mixes.count > shownStoredMixLimit)
+    private func storedMixHeading(_ mixes: [HomeStoredMix], shown: Int) -> some View {
+        let title = madeForYouTitle(opensList: mixes.count > 2, showsMore: mixes.count > shown)
         let updatedAt = mixes.compactMap(\.summary.updatedAt).max()
         return ViewThatFits(in: .horizontal) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
@@ -349,29 +380,36 @@ struct HomeSections: View {
     }
 
     private var madeForYou: some View {
-        let card = mixRowCardSize(count: feed.madeForYou.count)
+        let count = feed.madeForYou.count
+        let mixes = Array(feed.madeForYou.prefix(shownMixLimit(count: count, phone: count)))
+        let card = mixCardSize(count: count)
         return VStack(alignment: .leading, spacing: 12) {
-            madeForYouTitle(opensList: feed.madeForYou.count > 2)
+            madeForYouTitle(opensList: count > 2)
                 .padding(.horizontal, pageMargin)
                 .revealSlot(Self.firstSlot(.mixes))
-            if usesMixGrid {
-                LazyVGrid(columns: mixColumns, alignment: .leading, spacing: 16) {
-                    ForEach(Array(feed.madeForYou.enumerated()), id: \.element.id) { index, mix in
-                        HomeMixCard(mix: mix, width: mixWidth, isGridTile: true, play: { playMix(mix) })
-                            .offlineDimmed(onPhone.map { !$0.holds(mix: mix) } ?? false, opening: AnyHashable(mix))
-                            .revealSlot(Self.firstSlot(.mixes) + 1 + index)
+            if usesGrid {
+                LazyVGrid(
+                    columns: usesMixGrid ? mixColumns : tabletMixColumns(card, count: count),
+                    alignment: .leading, spacing: 16
+                ) {
+                    ForEach(Array(mixes.enumerated()), id: \.element.id) { index, mix in
+                        HomeMixCard(
+                            mix: mix, width: usesMixGrid ? mixWidth : card.width,
+                            height: usesMixGrid ? nil : card.height, isGridTile: true, play: { playMix(mix) }
+                        )
+                        .offlineDimmed(onPhone.map { !$0.holds(mix: mix) } ?? false, opening: AnyHashable(mix))
+                        .revealSlot(Self.firstSlot(.mixes) + 1 + index)
                     }
                 }
                 .padding(.horizontal, pageMargin)
             } else {
                 ScrollView(.horizontal) {
-                    HStack(alignment: .top, spacing: mixRowSpacing) {
-                        ForEach(Array(feed.madeForYou.enumerated()), id: \.element.id) { index, mix in
+                    HStack(alignment: .top, spacing: 14) {
+                        ForEach(Array(mixes.enumerated()), id: \.element.id) { index, mix in
                             HomeMixCard(
                                 mix: mix,
                                 width: card.width,
                                 height: card.height,
-                                isGridTile: usesTabletLayout,
                                 play: { playMix(mix) }
                             )
                             .offlineDimmed(onPhone.map { !$0.holds(mix: mix) } ?? false, opening: AnyHashable(mix))
@@ -390,10 +428,11 @@ struct HomeSections: View {
     }
 
     private var jumpBackIn: some View {
-        // Beside Recently played: as many rows as it has, lower by what the space between them takes, so both end at
-        // the same height.
-        let isPaired = isPaired(.jumpBackIn)
-        return VStack(alignment: .leading, spacing: isPaired ? 8 : 10) {
+        // Beside Recently played it has as many rows, each as tall as a song's with the gap under it: the first tile
+        // starts level with the first song's cover, and each ends on the line under a song.
+        let pairedRows = pairedRows
+        let gap: CGFloat = pairedRows != nil ? 8 : usesGrid ? 10 : 8
+        return VStack(alignment: .leading, spacing: pairedRows != nil ? 14 : 10) {
             SectionHeading(
                 title: String(localized: "Jump back in"),
                 opens: {
@@ -413,10 +452,11 @@ struct HomeSections: View {
             .revealSlot(Self.firstSlot(.jumpBackIn))
             LazyVGrid(
                 columns: Array(repeating: GridItem(.flexible(), spacing: usesGrid ? 10 : 8), count: jumpColumnCount),
-                spacing: usesGrid ? 10 : 8
+                spacing: gap
             ) {
-                ForEach(Array(feed.jumpBackIn.prefix(isPaired ? 8 : 6).enumerated()), id: \.element.id) { index, item in
-                    HomeJumpBackInTile(item: item, now: now, isShort: isPaired)
+                let shown = feed.jumpBackIn.prefix(pairedRows.map { $0 * 2 } ?? 6)
+                ForEach(Array(shown.enumerated()), id: \.element.id) { index, item in
+                    HomeJumpBackInTile(item: item, now: now, height: pairedRows == nil ? nil : pairedRowHeight - gap)
                         .offlineDimmed(onPhone.map { !$0.holds(item) } ?? false, opening: item.page)
                         .revealSlot(Self.firstSlot(.jumpBackIn) + 1 + index)
                 }
@@ -454,17 +494,27 @@ struct HomeSections: View {
     }
 
     private var recentlyPlayed: some View {
-        // Four rows, as on a phone, in as many columns as there is room for.
-        let width = isPaired(.recentlyPlayed) ? widePage?.halfWidth : widePage?.contentWidth
-        let columns = WidePage.songColumns(
-            in: width ?? 0, isAccessibilitySize: dynamicTypeSize.isAccessibilitySize)
+        // Four rows, as on a phone, in as many columns as there is room for; one column beside Jump back in.
+        let pairedRows = pairedRows
+        let width = pairedRows != nil ? widePage?.halfWidth : widePage?.contentWidth
+        let columns =
+            pairedRows != nil
+            ? 1
+            : WidePage.songColumns(in: width ?? 0, isAccessibilitySize: dynamicTypeSize.isAccessibilitySize)
+        let songs = Array(feed.recentlyPlayed.prefix(pairedRows ?? 4 * columns))
         return VStack(alignment: .leading, spacing: 6) {
             SectionHeading(title: String(localized: "Recently played"), opens: openRecentPlays)
                 .padding(.horizontal, pageMargin)
                 .revealSlot(Self.firstSlot(.recentlyPlayed))
-            SongColumns(items: Array(feed.recentlyPlayed.prefix(4 * columns)), width: width) { index, recent in
+            SongColumns(items: songs, width: width, isLazy: widePage == nil) { index, recent in
                 recentRow(recent)
                     .revealSlot(Self.firstSlot(.recentlyPlayed) + 1 + index % 4)
+            }
+            .onGeometryChange(for: CGFloat.self) {
+                $0.size.height
+            } action: { height in
+                // Larger text makes a song's row taller, and the tiles beside it follow.
+                if let pairedRows, songs.count == pairedRows { pairedRowHeight = height / CGFloat(pairedRows) }
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -482,14 +532,16 @@ struct HomeSections: View {
 
     private var jumpColumnCount: Int {
         if dynamicTypeSize.isAccessibilitySize { return 1 }
-        if isPaired(.jumpBackIn) { return 2 }
+        if pairedRows != nil { return 2 }
         return usesGrid ? max(1, min(3, Int((max(0, availableWidth - 2 * pageMargin) + 10) / 230))) : 2
     }
 
     private func recentRow(_ recent: RecentPlay) -> some View {
         HomeRecentSongRow(
             recent: recent, now: now, play: { playSong(recent.song) },
-            showsSongContextMenus: showsSongContextMenus
+            showsSongContextMenus: showsSongContextMenus,
+            // Beside other rows, all of them stand on the same lines.
+            keepsToOneLine: widePage != nil
         )
     }
 

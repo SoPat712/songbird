@@ -46,6 +46,7 @@ struct CertificateSheet: View {
             }
         }
         .tint(SongbirdColor.accent)
+        .padSheetShape(.fitted(about: 460))
     }
 
     private var form: some View {
@@ -82,6 +83,7 @@ struct CertificateSheet: View {
                 }
             }
         }
+        .reportsSheetHeight()
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
     }

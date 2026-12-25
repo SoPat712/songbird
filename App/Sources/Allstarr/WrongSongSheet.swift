@@ -276,6 +276,7 @@ private struct WrongSongContent: View {
                     )
                 }
                 .buttonStyle(AllstarrPrimaryButtonStyle())
+                .padButtonWidth()
                 // Not disabled while saving: the dimmed button read as a hang. A second tap is ignored instead.
                 .allowsHitTesting(!isSaving)
                 .accessibilityLabel(
@@ -317,7 +318,8 @@ private struct WrongSongContent: View {
         .font(.system(size: secondaryButtonSize))
         .padding(.horizontal, 16)
         .padding(.top, 12)
-        .padding(.bottom, 0)
+        // A phone's home bar keeps these off the edge; an iPad's sheet ends right under them.
+        .padding(.bottom, ThisDevice.isPad ? 20 : 0)
         .accessibilityValue(
             savedAction != nil ? String(localized: "Saved") : isSaving ? String(localized: "Saving") : "")
     }

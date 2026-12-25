@@ -12,6 +12,9 @@ struct AlbumTrackRow: View {
     var isPlaying: Bool? = nil
     /// The album mixes the listener's songs with streamed ones, so the listener's carry the server's mark.
     var marksOwnSongs = false
+    /// Some songs of the album carry a mark. On a wide page the others keep its place, so the lengths stand under
+    /// each other.
+    var keepsMarkPlace = false
     let play: @MainActor () -> Void
     @Environment(PlayerController.self) private var player: PlayerController?
     @Environment(ItemFactsStore.self) private var factsStore: ItemFactsStore?
@@ -110,6 +113,9 @@ struct AlbumTrackRow: View {
                     SongRowLength(duration: track.track.duration)
                 }
                 SongRowAccessories(itemId: track.id, song: track, marksOwnSongs: marksOwnSongs)
+                    .frame(
+                        minWidth: hasLengthColumn && keepsMarkPlace && factsStore?.isEnabled == true ? 26 : nil,
+                        alignment: .trailing)
             }
             .padding(.vertical, 8)
             .frame(minHeight: 60)

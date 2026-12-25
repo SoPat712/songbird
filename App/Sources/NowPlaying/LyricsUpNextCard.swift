@@ -6,9 +6,9 @@ import SongbirdModels
 import SwiftUI
 
 /// A small card over the lyrics, under the song's title, that says what plays next. It slides in from the right
-/// 15 seconds before the end, stays through the switch (the new song's colors spread out of it, as they do from the
-/// queue's next-song card), then names the new next song for 6 seconds and leaves. A tap opens the queue; a swipe
-/// to the right sends it away until the switch, and two swipes in a row keep it away for the rest of the session.
+/// 15 seconds before the end and leaves with the switch, as the new song's colors spread out of it (they do from the
+/// queue's next-song card too). A tap opens the queue; a swipe to the right sends it away for this song, and two
+/// swipes in a row keep it away for the rest of the session.
 /// Skip takes the song out of the queue and the card flips to the one after. Held, it can be turned off for good,
 /// which is the same switch as in Settings.
 ///
@@ -21,8 +21,8 @@ struct LyricsUpNextCard: View {
     let onOpenQueue: @MainActor () -> Void
     /// Whether the card is on screen, for the field behind the page to grow out of it.
     var onShowingChange: @MainActor (Bool) -> Void = { _ in }
-    /// The room the lyrics leave at their top for the card: a new song's first lines start below it rather than under
-    /// it, and so does the line being sung where the lyrics are short. They glide up once the card leaves.
+    /// The room the lyrics leave at their top for the card where they are short: the line being sung stays below it.
+    /// They glide up once the card leaves.
     var onLyricsTopInsetChange: @MainActor (CGFloat) -> Void = { _ in }
 
     nonisolated static let settingKey = "nowPlaying.upNextOverLyrics"
@@ -37,10 +37,10 @@ struct LyricsUpNextCard: View {
     @ScaledMetric(relativeTo: .caption) private var artistSize: CGFloat = 12.5
     @ScaledMetric(relativeTo: .body) private var coverSide: CGFloat = 40
 
-    /// Within the last 15 seconds of the song.
+    /// Within the last seconds of the song.
     @State private var isNearEnd = false
-    /// The card names the new next song after a switch, until this passes.
-    @State private var afterSwitchUntil: ContinuousClock.Instant?
+    /// The song the card was up for has just ended: the coming song's colors still need to know where it was.
+    @State private var hasJustSwitched = false
     /// The song the listener swiped the card away for; it stays away until that song's turn comes.
     @State private var dismissedEntryID: UUID?
     @State private var dragOffset: CGFloat = 0
@@ -54,9 +54,9 @@ struct LyricsUpNextCard: View {
     @MainActor private static var swipesInARow = 0
     @MainActor private static var isOffForSession = false
 
-    private static let leadTime: TimeInterval = 15
+    /// The card comes this long before the end, or in the last quarter of a song too short for that.
+    private static func leadTime(of duration: TimeInterval) -> TimeInterval { min(15, duration / 4) }
     private static let topPadding: CGFloat = 8
-    private static let afterSwitch: Duration = .seconds(6)
 
     /// The song that plays next: Playing Next, then the rest of what's playing, then Autoplay.
     private var next: QueueEntry? {
@@ -66,19 +66,18 @@ struct LyricsUpNextCard: View {
 
     private var isShowing: Bool {
         guard isOn, isActive, !Self.isOffForSession, let next else { return false }
-        if afterSwitchUntil != nil { return true }
         return isNearEnd && dismissedEntryID != next.id
     }
 
     /// Not behind the cover or with the phone locked, where nobody sees the card.
     private var watchesTheEnd: Bool { isOn && isActive && scenePhase == .active }
 
-    /// Before the switch only where the lyrics are short: down a whole page of them the line being sung sits below the
-    /// card, which covers lines already sung.
+    /// Only where the lyrics are short: down a whole page of them the line being sung sits below the card, which covers
+    /// lines already sung.
     private var lyricsTopInset: CGFloat {
         guard isShowing, cardHeight > 0 else { return 0 }
         let room = cardHeight + Self.topPadding + 6
-        return afterSwitchUntil != nil || sungLineTop < room ? room : 0
+        return sungLineTop < room ? room : 0
     }
 
     var body: some View {
@@ -93,15 +92,16 @@ struct LyricsUpNextCard: View {
         .animation(reduceMotion ? .easeInOut(duration: 0.25) : NowPlayingTransition.panel, value: showing)
         .onChange(of: showing, initial: true) { _, now in
             onShowingChange(now)
-            if !now { releasePlace() }
+            if !now, !hasJustSwitched { releasePlace() }
         }
         .onChange(of: lyricsTopInset, initial: true) { _, inset in onLyricsTopInsetChange(inset) }
         .onChange(of: player.currentTrack?.id) { songChanged() }
-        .task(id: afterSwitchUntil) {
-            guard let until = afterSwitchUntil else { return }
-            guard (try? await Task.sleep(until: until, clock: .continuous)) != nil, !Task.isCancelled else { return }
-            afterSwitchUntil = nil
-            Self.swipesInARow = 0
+        .task(id: hasJustSwitched) {
+            guard hasJustSwitched else { return }
+            try? await Task.sleep(for: .seconds(1))
+            guard !Task.isCancelled else { return }
+            hasJustSwitched = false
+            if !isShowing { releasePlace() }
         }
         .task(id: watchesTheEnd) {
             guard watchesTheEnd else { return }
@@ -112,7 +112,7 @@ struct LyricsUpNextCard: View {
                 let position = max(
                     0, anchor.position(at: PlaybackTimingAnchor.currentHostTime) - anchor.outputLatency)
                 let remaining = duration.flatMap { $0.isFinite && $0 > 0 ? $0 - position : nil }
-                let near = remaining.map { $0 > 0 && $0 <= Self.leadTime } ?? false
+                let near = remaining.map { $0 > 0 && $0 <= Self.leadTime(of: duration ?? 0) } ?? false
                 if isNearEnd != near { isNearEnd = near }
                 do { try await Task.sleep(for: .milliseconds(500)) } catch { return }
             } while !Task.isCancelled
@@ -240,16 +240,15 @@ struct LyricsUpNextCard: View {
         if Self.swipesInARow >= 2 { Self.isOffForSession = true }
         withAnimation(reduceMotion ? .easeInOut(duration: 0.2) : NowPlayingTransition.panel) {
             dismissedEntryID = entry.id
-            afterSwitchUntil = nil
         }
         dragOffset = 0
     }
 
     private func songChanged() {
-        if isShowing, dismissedEntryID == nil { Self.swipesInARow = 0 }
+        if isNearEnd, dismissedEntryID == nil { Self.swipesInARow = 0 }
         dismissedEntryID = nil
-        // The new next song, once the switch has happened.
-        afterSwitchUntil = player.currentTrack == nil ? nil : .now + Self.afterSwitch
+        hasJustSwitched = isNearEnd
+        isNearEnd = false
     }
 
     /// Tells the field behind the page where the card is, so the coming song's colors grow out of it.

@@ -337,6 +337,8 @@ struct NowPlayingSongArtwork: View {
 extension SongArtworkFace {
     /// The half turn a cover makes for each song change.
     static let turn = Spring(duration: 0.55, bounce: 0.1)
+    /// The song's name comes in with it.
+    static let nameSlide = Animation.spring(duration: 0.45, bounce: 0.05)
     /// Onwards, to the next song or to the notes on the back, the right edge comes over to the left like a page of a
     /// book. The way back is the same turn undone.
     static let forward = -180.0
@@ -388,6 +390,8 @@ struct LinerNotesContent: View {
     let color: Color
     var background: Color = ArtworkPalette.nowPlayingFallback.background
     var includesFlipHint = false
+    /// On a card as large as an iPad's, with more air between larger words.
+    var isLarge = false
     @Environment(\.calendar) private var calendar
     @Environment(\.locale) private var locale
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -417,12 +421,15 @@ struct LinerNotesContent: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
+    private var margin: CGFloat { isLarge ? 30 : 18 }
+    private var rowSpacing: CGFloat { isLarge ? 18 : 10 }
+
     private var standardContent: some View {
         ZStack(alignment: .bottom) {
             ScrollView {
                 rows
-                    .padding(.horizontal, 18)
-                    .padding(.top, 16)
+                    .padding(.horizontal, margin)
+                    .padding(.top, isLarge ? 26 : 16)
                     .padding(.bottom, actionsHeight + 10)
             }
             .scrollIndicators(.hidden)
@@ -450,8 +457,8 @@ struct LinerNotesContent: View {
                 fixActions
                 flipHint
             }
-            .padding(.horizontal, 18)
-            .padding(.bottom, 16)
+            .padding(.horizontal, margin)
+            .padding(.bottom, isLarge ? 24 : 16)
             .fixedSize(horizontal: false, vertical: true)
             .onGeometryChange(for: CGFloat.self) {
                 $0.size.height
@@ -479,7 +486,7 @@ struct LinerNotesContent: View {
     }
 
     private var rows: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: rowSpacing) {
             ViewThatFits(in: .horizontal) {
                 HStack {
                     heading
@@ -540,7 +547,7 @@ struct LinerNotesContent: View {
             repeating: GridItem(.flexible(minimum: 0), spacing: 10, alignment: .topLeading),
             count: dynamicTypeSize.isAccessibilitySize ? 1 : 3
         )
-        return VStack(alignment: .leading, spacing: 10) {
+        return VStack(alignment: .leading, spacing: rowSpacing) {
             if facts.album != nil || facts.sleeveLine != nil {
                 VStack(alignment: .leading, spacing: 2) {
                     if let album = facts.album {
@@ -559,7 +566,7 @@ struct LinerNotesContent: View {
                     }
                 }
             }
-            LazyVGrid(columns: columns, alignment: .leading, spacing: 8) {
+            LazyVGrid(columns: columns, alignment: .leading, spacing: isLarge ? 20 : 8) {
                 ForEach(facts.items) { item in
                     VStack(alignment: .leading, spacing: 2) {
                         Text(item.label)
@@ -578,7 +585,7 @@ struct LinerNotesContent: View {
                 }
             }
             if !facts.credits.isEmpty {
-                VStack(alignment: .leading, spacing: 4) {
+                VStack(alignment: .leading, spacing: isLarge ? 8 : 4) {
                     ForEach(Array(facts.credits.enumerated()), id: \.offset) { _, credit in
                         Text(
                             "\(Text(credit.role).fontWeight(.semibold).foregroundStyle(color.dimmed(0.55))) \(Text(credit.names).foregroundStyle(color.opacity(0.9)))"

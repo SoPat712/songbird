@@ -119,6 +119,46 @@ struct SettingsSection<Content: View>: View {
     }
 }
 
+private struct SettingsColumnsFit: ViewModifier {
+    @Binding var fit: Bool
+
+    func body(content: Content) -> some View {
+        content
+            .frame(maxWidth: .infinity)
+            .onGeometryChange(for: Bool.self) { geometry in
+                geometry.size.width >= SheetLayout.twoColumnWidth
+            } action: { isWide in
+                if ThisDevice.isPad, fit != isWide { fit = isWide }
+            }
+    }
+}
+
+extension View {
+    /// Keeps `fit` at whether two columns of cards have room side by side. Only an iPad's sheet is that wide.
+    func settingsColumnsFit(_ fit: Binding<Bool>) -> some View {
+        modifier(SettingsColumnsFit(fit: fit))
+    }
+}
+
+/// Two halves of a settings page: side by side where an iPad's sheet has the room, one under the other elsewhere.
+struct SettingsColumns<First: View, Second: View>: View {
+    @ViewBuilder let first: First
+    @ViewBuilder let second: Second
+    @State private var fit = ThisDevice.isPad
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    var body: some View {
+        let layout =
+            fit && !dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(HStackLayout(alignment: .top, spacing: 16)) : AnyLayout(VStackLayout(spacing: 18))
+        layout {
+            VStack(spacing: 18) { first }
+            VStack(spacing: 18) { second }
+        }
+        .settingsColumnsFit($fit)
+    }
+}
+
 struct SettingsRowText: View {
     let text: String
     @ScaledMetric(relativeTo: .body) private var fontSize: CGFloat = 16

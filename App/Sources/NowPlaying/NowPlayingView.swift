@@ -638,7 +638,10 @@ struct NowPlayingView: View {
                         Text("No lyrics for this song")
                             .font(.footnote)
                             .foregroundStyle(foreground.dimmed(0.6))
-                            .frame(width: pane.width, height: geometry.noteHeight, alignment: .topLeading)
+                            .frame(
+                                width: pane.width - geometry.queueInset(pane) * 2, height: geometry.noteHeight,
+                                alignment: .topLeading
+                            )
                             .offset(x: pane.midX - geometry.size.width / 2, y: pane.minY - geometry.noteHeight)
                             .allowsHitTesting(false)
                             .modifier(NowPlayingStageHidesWhileMoving(look: stageLook))
@@ -722,7 +725,7 @@ struct NowPlayingView: View {
             track: headerTrack,
             entryID: queueIsOnScreen ? queuePresentation.queue?.current?.id : player.queue.current?.id,
             presentation: queuePresentation, detail: detail, color: foreground,
-            artistMenu: stageArtistMenu(headerTrack),
+            artistMenu: stageArtistMenu(headerTrack), isWithQueue: queueIsOnScreen,
             onFullScreen: onFullScreen, onHeightChange: { stageNameHeight = $0 }
         )
         let controls = stageControls
@@ -732,7 +735,6 @@ struct NowPlayingView: View {
                 reduceMotion: reduceMotion, isArranging: isArranging, barIsAway: barIsAway,
                 frameColor: palette.primaryText
             ),
-            playbackID: player.playbackID,
             look: stageLook,
             actions: NowPlayingStageActions(
                 onSize: resizeStage, onTurn: { showsNotes = $0 },
@@ -765,12 +767,14 @@ struct NowPlayingView: View {
             smallButtons: NowPlayingStageSmallButtons(
                 shown: stageSmallButtons(isSideways: geometry.isSideways), track: player.currentTrack, palette: palette,
                 sleepTimer: player.sleepTimer, showsLyrics: showsLyrics, liesSideways: geometry.isSideways,
-                slot: stagePaneButtons, quality: detail?.quality, onSleepTimer: { showsSleepTimer = true }
+                isTablet: geometry.isTablet, slot: stagePaneButtons, quality: detail?.quality,
+                onSleepTimer: { showsSleepTimer = true }
             )
         )
         // In an iPad's narrow window the pieces look and behave as they do on a phone.
         .environment(\.isPadDevice, false)
         .environment(\.usesTabletLayout, false)
+        .environment(\.playerIsWide, geometry.isTablet)
         .environment(
             \.reportsControlHold, controlHold.reporting { isHeld in updateTouching { touch.controlIsHeld = isHeld } }
         )
@@ -955,8 +959,7 @@ struct NowPlayingView: View {
             textScale: NowPlayingStageGeometry.lyricsTextScale,
             fadeHeight: NowPlayingStageGeometry.paneFade(placement.pane.height) / placement.lyricsScale,
             centerShift: geometry.lyricsCenterShift(size), mayBeSmall: geometry.isSideways)
-        // Read out here: read inside the piece, the player and the loader redrew it by themselves, in the middle of a
-        // skip, however long the page held the new lyrics back.
+        // Read out here: read inside the piece, the player and the loader redrew it by themselves in the middle of a skip.
         let words = lyricsWords(overlayHeight: overlayHeight, topInset: topInset)
         let (playbackID, canAdjustTiming) = (player.playbackID, canAdjustTiming)
         return NowPlayingStagePiece(

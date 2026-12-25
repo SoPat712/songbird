@@ -1028,9 +1028,9 @@ private struct DebugStageScreen: View {
         _showsNotes = State(initialValue: options.contains("notes"))
         var sideways =
             options.contains("big")
-            ? NowPlayingSidewaysLayout.bigLyrics
+            ? (Self.isPad ? NowPlayingSidewaysLayout.tablet : .bigLyrics)
             : options.contains("clean")
-                ? .cleanCover
+                ? (Self.isPad ? .tabletCleanCover : .cleanCover)
                 : options.contains("panel")
                     ? (Self.isPad ? .tabletSidePanel : .sidePanel) : Self.isPad ? .tablet : .balanced
         if options.contains("right") { sideways.coverIsLeading = false }
@@ -1205,9 +1205,13 @@ private struct DebugStageScreen: View {
             smallButtons: NowPlayingStageSmallButtons(
                 shown: geometry.isSideways ? smallButtons.filter { !sideways.hides($0) } : smallButtons,
                 track: song.track, palette: palette, sleepTimer: nil, showsLyrics: !showsQueue,
-                liesSideways: geometry.isSideways, slot: paneButtons, quality: NowPlayingPreviewData.detail.quality,
-                onSleepTimer: {})
+                liesSideways: geometry.isSideways, isTablet: geometry.isTablet, slot: paneButtons,
+                quality: NowPlayingPreviewData.detail.quality, onSleepTimer: {})
         )
+        // As the player hands them on: with an iPad's own values the lyrics began in the middle of the page.
+        .environment(\.isPadDevice, false)
+        .environment(\.usesTabletLayout, false)
+        .environment(\.playerIsWide, geometry.isTablet)
     }
 
     private func select(queue: Bool) {

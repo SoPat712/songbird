@@ -17,7 +17,12 @@ struct LovedSongMark: ViewModifier {
     @Environment(\.layoutDirection) private var layoutDirection
     @Environment(\.redactionReasons) private var redactionReasons
     @Environment(\.songSelectionLead) private var selectionLead
+    @Environment(\.widePage) private var widePage
     @State private var downloads = DownloadManager.shared
+
+    /// A wide page's margin is wider than the star needs. Centered in it the star stood away from its song, halfway to
+    /// the page's edge or to the next column; it keeps the same small distance to its row everywhere instead.
+    private var gutter: CGFloat { widePage == nil ? gutterWidth : min(gutterWidth, 20) }
 
     @ViewBuilder
     func body(content: Content) -> some View {
@@ -30,9 +35,9 @@ struct LovedSongMark: ViewModifier {
                         // Grey, as Apple Music marks a favorite: black stood out more than the song's own title.
                         .foregroundStyle(.secondary)
                         .fixedSize()
-                        .frame(width: gutterWidth)
+                        .frame(width: gutter)
                         .offset(
-                            x: (contentInset - gutterWidth - selectionLead) * (layoutDirection == .rightToLeft ? -1 : 1)
+                            x: (contentInset - gutter - selectionLead) * (layoutDirection == .rightToLeft ? -1 : 1)
                         )
                         .opacity(isLoved ? 1 : 0)
                         .animation(reduceMotion ? nil : SongbirdMotion.quick, value: isLoved)

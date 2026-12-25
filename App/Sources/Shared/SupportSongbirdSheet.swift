@@ -43,7 +43,8 @@ struct SupportSongbirdSheet: View {
             // The same 16 points at the sides as a Settings page, and room for the grabber above the heart.
             .padding(.horizontal, 16)
             .padding(.top, 30)
-            .padding(.bottom, 12)
+            // An iPad's sheet has no home bar under its last line to leave room for.
+            .padding(.bottom, ThisDevice.isPad ? 26 : 12)
             .phoneLandscapeReadingWidth()
             .onGeometryChange(for: CGFloat.self) {
                 $0.size.height
@@ -53,6 +54,7 @@ struct SupportSongbirdSheet: View {
         }
         .scrollIndicators(.hidden)
         .scrollBounceBehavior(.basedOnSize)
+        .reportsSheetHeight()
         .overlay(alignment: .topTrailing) {
             closeButton
                 .padding(12)
@@ -64,10 +66,10 @@ struct SupportSongbirdSheet: View {
         .task { await jar.load() }
         .onChange(of: TipTransactions.shared.lastFinishedID) { jar.receivedTip() }
         .animation(reduceMotion ? nil : SongbirdMotion.large, value: jar.phase)
-        .presentationDetents(
-            dynamicTypeSize.isAccessibilitySize || isPhoneLandscape ? [.large] : [.height(contentHeight)]
+        .sheetShape(
+            phone: dynamicTypeSize.isAccessibilitySize || isPhoneLandscape ? [.large] : [.height(contentHeight)],
+            pad: .fitted(about: 420)
         )
-        .presentationDragIndicator(.visible)
     }
 
     private var heart: some View {
@@ -211,6 +213,7 @@ struct SupportSongbirdSheet: View {
             }
         }
         .buttonStyle(.songbirdPrimary)
+        .padButtonWidth()
         .disabled(jar.isPurchasing || jar.price(of: selectedTier.productID) == nil)
         .accessibilityValue(jar.price(of: selectedTier.productID) ?? "")
     }

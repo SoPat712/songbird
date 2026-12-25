@@ -5,6 +5,7 @@ import Player
 import ServerKit
 import SongbirdModels
 import SwiftUI
+import UIKit
 
 /// Playback controls in the tab bar's native accessory.
 extension EnvironmentValues {
@@ -62,6 +63,57 @@ struct MiniPlayerView: View {
                 do { try await Task.sleep(for: .seconds(1)) } catch { return }
                 await NowPlayingTypeSetUp.run()
             }
+        }
+    }
+}
+
+/// Holds the small player in a wide window's lower right corner, on its own glass.
+struct MiniPlayerCorner: ViewModifier {
+    /// The window's own room at its lower edge: none on an iPad with a Home button.
+    @State private var bottomInset: CGFloat = 20
+
+    func body(content: Content) -> some View {
+        content
+            // Clear glass let the covers of a grid under it show through the song's name.
+            .glassEffect(
+                .regular.tint(Color(uiColor: .systemBackground).opacity(0.5)).interactive(), in: .capsule
+            )
+            .padding(.trailing, 24)
+            .padding(.bottom, max(4, 16 - bottomInset))
+            .background {
+                WindowBottomInset { bottomInset = $0 }
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            }
+    }
+}
+
+/// Reports the window's lower safe area. What the page passes on is changed by the bar itself.
+private struct WindowBottomInset: UIViewRepresentable {
+    let onChange: @MainActor (CGFloat) -> Void
+
+    func makeUIView(context: Context) -> InsetView { InsetView() }
+    func updateUIView(_ view: InsetView, context: Context) { view.onChange = onChange }
+
+    final class InsetView: UIView {
+        var onChange: @MainActor (CGFloat) -> Void = { _ in }
+        private var reported: CGFloat?
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            report()
+        }
+
+        override func safeAreaInsetsDidChange() {
+            super.safeAreaInsetsDidChange()
+            report()
+        }
+
+        private func report() {
+            guard let inset = window?.safeAreaInsets.bottom, inset != reported else { return }
+            reported = inset
+            // After the update that put it here.
+            Task { onChange(inset) }
         }
     }
 }
@@ -176,7 +228,8 @@ private struct MiniPlayerContent: View {
                 }
                 .offset(x: swipeOffset)
                 .opacity(1 - min(1, abs(swipeOffset) / Self.swipeDistance))
-                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                // The source's badge hangs over the cover's lower edge, inside what is clipped.
+                .frame(maxWidth: .infinity, minHeight: usesTabletLayout ? 60 : 44, alignment: .leading)
                 .clipped()
                 .contentShape(.rect)
             }
@@ -208,7 +261,7 @@ private struct MiniPlayerContent: View {
         .foregroundStyle(.primary)
         .padding(.leading, 14)
         .padding(.trailing, usesTabletLayout ? 10 : 8)
-        .padding(.vertical, isInline ? 0 : (usesTabletLayout ? 8 : 1.5))
+        .padding(.vertical, isInline ? 0 : (usesTabletLayout ? 2 : 1.5))
         .frame(minHeight: isInline ? 44 : (usesTabletLayout ? 64 : 47))
         .frame(maxWidth: usesTabletLayout ? 420 : .infinity)
         .background {

@@ -90,9 +90,7 @@ struct WrongLyricsSheet: View {
         .allstarrFeedback($feedback)
         .sheet(item: $reportedTrack) { reported in
             ReportProblemSheet(track: reported, service: service, source: source, kind: .wrongLyrics)
-                .presentationDetents([.large])
-                .presentationDragIndicator(.visible)
-                .presentationCornerRadius(22)
+                .sheetShape(phone: [.large], cornerRadius: 22, pad: .fitted(about: 600))
                 .preferredColorScheme(.dark)
         }
         .onDisappear {
@@ -720,6 +718,7 @@ struct WrongLyricsContent: View {
                 .animation(SongbirdMotion.quickOut, value: savingClearedChoice)
             }
             .buttonStyle(AllstarrPrimaryButtonStyle())
+            .padButtonWidth()
             // Not disabled while saving: the dimmed button read as a hang. A second tap is ignored instead.
             .disabled(selectedIndex == nil || isLoading || hasLoadError)
             .allowsHitTesting(!isSaving)
@@ -750,7 +749,8 @@ struct WrongLyricsContent: View {
         }
         .font(.system(size: secondaryButtonSize))
         .padding(.horizontal, 16)
-        .padding(.bottom, 0)
+        // A phone's home bar keeps these off the edge; an iPad's sheet ends right under them.
+        .padding(.bottom, ThisDevice.isPad ? 20 : 0)
         .accessibilityValue(
             savedClearedChoice != nil ? String(localized: "Saved") : isSaving ? String(localized: "Saving") : "")
     }

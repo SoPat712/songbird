@@ -67,6 +67,7 @@ struct ListeningRecapContent: View {
     var isUnavailable = false
     var now = Date.now
     let refresh: @MainActor () async -> Void
+    @Environment(\.widePage) private var widePage
     @Environment(\.pageMargin) private var pageMargin
     @Environment(\.calendar) private var calendar
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -158,6 +159,26 @@ struct ListeningRecapContent: View {
     private func story(_ stats: ListeningStats) -> some View {
         hero(stats)
             .revealSlot(0)
+        if usesColumns {
+            PairedCards(spacing: 20) { cards(stats) }
+                .padding(.horizontal, pageMargin)
+        } else {
+            cards(stats)
+        }
+        days(stats)
+            .revealSlot(7)
+        if let previous, previous.playCount > 0 {
+            comparison(stats, previous: previous)
+                .padding(.horizontal, usesColumns ? pageMargin : 0)
+                .revealSlot(8)
+        }
+    }
+
+    /// A card says a few short things: on a wide page two stand beside each other.
+    private var usesColumns: Bool { widePage != nil && !dynamicTypeSize.isAccessibilitySize }
+
+    @ViewBuilder
+    private func cards(_ stats: ListeningStats) -> some View {
         if let song = stats.topSongs.first {
             topSongs(song, rest: Array(stats.topSongs.dropFirst().prefix(4)))
                 .revealSlot(1)
@@ -189,12 +210,6 @@ struct ListeningRecapContent: View {
                 ListeningGenreList(genres: stats.topGenres, limit: 5, showsTitle: false)
             }
             .revealSlot(6)
-        }
-        days(stats)
-            .revealSlot(7)
-        if let previous, previous.playCount > 0 {
-            comparison(stats, previous: previous)
-                .revealSlot(8)
         }
     }
 
@@ -431,8 +446,10 @@ struct ListeningRecapContent: View {
     }
 
     private func comparison(_ stats: ListeningStats, previous: ListeningStats) -> some View {
-        storyCard(String(localized: "Compared with \(String(year - 1))")) {
-            VStack(spacing: 0) {
+        let layout =
+            usesColumns ? AnyLayout(HStackLayout(alignment: .top, spacing: 16)) : AnyLayout(VStackLayout(spacing: 0))
+        return storyCard(String(localized: "Compared with \(String(year - 1))")) {
+            layout {
                 comparisonRow(
                     String(localized: "Plays"), current: Double(stats.playCount), previous: Double(previous.playCount),
                     value: ListeningFormatting.count(stats.playCount)
@@ -482,13 +499,15 @@ struct ListeningRecapContent: View {
 
     private func comparisonRow(_ title: String, current: Double?, previous: Double?, value: String) -> some View {
         let change = ListeningFormatting.change(from: previous, to: current)
+        // On a wide page the figures are columns: a name over its number, instead of one at each edge of the page.
         let layout =
-            dynamicTypeSize.isAccessibilitySize
+            dynamicTypeSize.isAccessibilitySize || usesColumns
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
             : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 12))
         return layout {
             Text(title)
-                .font(.body)
+                .font(usesColumns ? .subheadline : .body)
+                .foregroundStyle(usesColumns ? Color.secondary : Color.primary)
                 .frame(maxWidth: .infinity, alignment: .leading)
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Text(value)
@@ -526,10 +545,11 @@ struct ListeningRecapContent: View {
                 .accessibilityAddTraits(.isHeader)
             content()
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
+        // Beside another card it is as tall as that one, and the page has the margins.
+        .frame(maxWidth: .infinity, maxHeight: usesColumns ? .infinity : nil, alignment: .topLeading)
         .padding(16)
         .listeningCard(cornerRadius: SongbirdRadius.cardLarge)
-        .padding(.horizontal, pageMargin)
+        .padding(.horizontal, usesColumns ? 0 : pageMargin)
         .modifier(ListeningStoryTransition())
     }
 
@@ -574,11 +594,15 @@ struct ListeningRecapContent: View {
                 .fill(Color(.tertiarySystemFill))
                 .frame(height: 240)
                 .revealSlot(0)
-            ForEach(1..<3, id: \.self) { index in
-                RoundedRectangle(cornerRadius: SongbirdRadius.cardLarge)
-                    .fill(Color(.tertiarySystemFill))
-                    .frame(height: 210)
-                    .revealSlot(index)
+            let layout =
+                usesColumns ? AnyLayout(HStackLayout(spacing: 20)) : AnyLayout(VStackLayout(spacing: 20))
+            layout {
+                ForEach(1..<3, id: \.self) { index in
+                    RoundedRectangle(cornerRadius: SongbirdRadius.cardLarge)
+                        .fill(Color(.tertiarySystemFill))
+                        .frame(height: usesColumns ? 440 : 210)
+                        .revealSlot(index)
+                }
             }
         }
         .padding(.horizontal, pageMargin)

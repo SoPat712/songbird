@@ -220,13 +220,17 @@ struct ForYouContent: View {
         let empty = emptySections(daily: sections.daily, madeForYou: sections.madeForYou)
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                header
-                    .padding(.horizontal, pageMargin)
+                // A wide page has the room for the chip beside its first section's name.
+                let namesItself = showsMixes && !empty.contains(.daily) && marksDailyMixes
+                if !namesItself {
+                    header
+                        .padding(.horizontal, pageMargin)
+                }
 
                 if showsMixes {
                     if !empty.contains(.daily) {
                         dailyMixes(sections.daily)
-                            .padding(.top, 16)
+                            .padding(.top, namesItself ? 0 : 16)
                             .animation(reduceMotion ? nil : SongbirdMotion.quick, value: mixes)
                             .animation(reduceMotion ? nil : SongbirdMotion.quick, value: isLoadingMixes)
                     }
@@ -338,6 +342,9 @@ struct ForYouContent: View {
         .accessibilityElement(children: .combine)
     }
 
+    /// allstarr's chip stands at the end of the daily mixes' name, as it does beside Home's Made for you on a phone.
+    private var marksDailyMixes: Bool { widePage != nil && !dynamicTypeSize.isAccessibilitySize }
+
     private var header: some View {
         VStack(alignment: .leading, spacing: 0) {
             // The same chip as Home's Made for you, so allstarr's sections read the same on both tabs.
@@ -348,10 +355,16 @@ struct ForYouContent: View {
 
     private func dailyMixes(_ daily: [ForYouStoredMix]) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            sectionTitle(
-                String(localized: "Your daily mixes"),
-                opens: daily.isEmpty ? nil : { title in seeAllMixes(title, daily) }
-            )
+            HStack(spacing: 8) {
+                sectionTitle(
+                    String(localized: "Your daily mixes"),
+                    opens: daily.isEmpty ? nil : { title in seeAllMixes(title, daily) }
+                )
+                if marksDailyMixes {
+                    Spacer(minLength: 0)
+                    AllstarrBrandChip()
+                }
+            }
             .padding(.horizontal, pageMargin)
             if daily.isEmpty, unsavedSections.contains(.mixes) {
                 ForYouCarouselSkeleton(cover: .featured, cornerRadius: SongbirdRadius.cover, isStill: true)
@@ -360,11 +373,16 @@ struct ForYouContent: View {
                     if !daily.isEmpty {
                         ScrollView(.horizontal) {
                             ShelfStack(spacing: 12) {
+                                let cover = widePage.map {
+                                    ForYouDailyMixCard.cover(on: $0, count: daily.count, textSize: dynamicTypeSize)
+                                }
                                 ForEach(Array(daily.enumerated()), id: \.element.id) { index, mix in
-                                    ForYouDailyMixCard(mix: mix, isLoading: openingMixID == mix.id) { openMix(mix) }
-                                        .offlineDimmed(isUnavailable(mix)) { openMix(mix) }
-                                        .revealSlot(index)
-                                        .transition(.opacity)
+                                    ForYouDailyMixCard(mix: mix, isLoading: openingMixID == mix.id, cover: cover) {
+                                        openMix(mix)
+                                    }
+                                    .offlineDimmed(isUnavailable(mix)) { openMix(mix) }
+                                    .revealSlot(index)
+                                    .transition(.opacity)
                                 }
                             }
                             .padding(.horizontal, pageMargin)

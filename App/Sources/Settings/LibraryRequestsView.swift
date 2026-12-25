@@ -100,6 +100,7 @@ private struct LibraryRequestsContent: View {
             }
             .padding(.horizontal, 16)
             .padding(.bottom, 20)
+            .padReadingWidth()
         }
         .refreshable { await reload() }
         // A finished add moves from In progress to Done, and a cancelled one leaves, instead of popping.
