@@ -170,6 +170,9 @@ private struct DrivingModeContent: View {
         .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
     }
 
+    /// The widest the name, the progress and the buttons get when the device is upright.
+    private static let columnWidth: CGFloat = 640
+
     /// The cover takes what the buttons leave.
     private func upright(height: CGFloat) -> some View {
         let play = min(140, max(116, height * 0.18))
@@ -178,7 +181,9 @@ private struct DrivingModeContent: View {
                 doneButton(isOnCover: track?.artworkURL != nil)
                     .frame(maxWidth: .infinity, alignment: .trailing)
                 Spacer(minLength: 16)
+                // In the buttons' column, which an iPad's width leaves room around.
                 songName(isLarge: true)
+                    .frame(maxWidth: Self.columnWidth)
             }
             .padding(.horizontal, 20)
             .frame(maxHeight: .infinity)
@@ -192,7 +197,7 @@ private struct DrivingModeContent: View {
                     shortcuts(rowHeight: min(74, max(56, height * 0.095)))
                 }
             }
-            .frame(maxWidth: 640)
+            .frame(maxWidth: Self.columnWidth)
             .padding(.horizontal, 20)
             .padding(.bottom, 6)
         }
