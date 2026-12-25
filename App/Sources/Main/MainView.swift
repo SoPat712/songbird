@@ -652,19 +652,18 @@ struct MainView: View {
                     forYouTab
                 }
             }
-            // A plain tab rather than the search role, so a minimized tab bar shows only the current tab and
-            // leaves the mini player the room.
-            Tab("Search", systemImage: "magnifyingglass", value: MainDestination.tab(.search)) {
-                NavigationStack(path: $searchRouter.path) {
-                    SearchView()
-                        .offlineContent(.search)
-                        .browseDestinations()
-                }
-                .environment(searchRouter)
+            if usesTabletLayout {
+                // The search role keeps its place at the end of the bar over the page: a plain tab hidden in the
+                // sidebar was missing from the bar too, and Search took opening the sidebar first.
+                Tab(value: MainDestination.tab(.search), role: .search) { searchPage }
+                    .defaultVisibility(.hidden, for: .sidebar)
+                    .customizationID("search")
+                    .customizationBehavior(.disabled, for: .sidebar, .tabBar)
+            } else {
+                // A plain tab rather than the search role, so a minimized tab bar shows only the current tab and
+                // leaves the mini player the room.
+                Tab("Search", systemImage: "magnifyingglass", value: MainDestination.tab(.search)) { searchPage }
             }
-            .defaultVisibility(.hidden, for: .sidebar)
-            .customizationID("search")
-            .customizationBehavior(.disabled, for: .sidebar, .tabBar)
         }
         .tabViewStyle(.sidebarAdaptable)
         .modifier(EditableSidebar())
@@ -690,12 +689,14 @@ struct MainView: View {
             // The bar only softens the rows that pass under it, and a pin's name showed through beside the account's.
             // They fade into the sidebar's own gray instead.
             .background {
-                LinearGradient(
-                    stops: [
-                        .init(color: Color(.systemGray5).opacity(0), location: 0),
-                        .init(color: Color(.systemGray5), location: 0.2),
-                    ], startPoint: .top, endPoint: .bottom
-                )
+                VStack(spacing: 0) {
+                    LinearGradient(
+                        colors: [Color(.systemGray5).opacity(0), Color(.systemGray5)],
+                        startPoint: .top, endPoint: .bottom
+                    )
+                    .frame(height: 10)
+                    Color(.systemGray5)
+                }
                 .ignoresSafeArea()
             }
         }
@@ -747,6 +748,15 @@ struct MainView: View {
                 usesTabletLayout && tab == .library
                 ? .section(.playlists) : .tab(tab)
         }
+    }
+
+    private var searchPage: some View {
+        NavigationStack(path: $searchRouter.path) {
+            SearchView()
+                .offlineContent(.search)
+                .browseDestinations()
+        }
+        .environment(searchRouter)
     }
 
     private var forYouTab: some TabContent<MainDestination> {
@@ -1085,6 +1095,7 @@ private struct SidebarSearchRow: View {
         Button(action: action) {
             HStack(spacing: SidebarEdge.iconSpacing) {
                 Image(systemName: "magnifyingglass")
+                    .imageScale(.large)
                     .foregroundStyle(SongbirdColor.accent)
                     .frame(minWidth: SidebarEdge.iconWidth)
                 Text("Search")
