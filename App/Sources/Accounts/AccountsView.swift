@@ -104,6 +104,7 @@ struct AccountsView: View {
             }
             .padding(.horizontal, 16)
             .padding(.bottom, 20)
+            .padReadingWidth()
         }
         .phoneLandscapeReadingWidth()
         .settingsTheme()
@@ -171,15 +172,24 @@ struct AccountsView: View {
                 try await accounts.setTrustedCertificates(certificates, for: shown.accountId)
             }
         }
-        .fullScreenCover(isPresented: $addingAccount) {
-            OnboardingFlow(startsWithIntro: false, onCancel: { addingAccount = false }) {
-                addingAccount = false
-                close()
-            }
+        // One address and one name don't need an iPad's whole screen, so there it is a sheet like the others.
+        .fullScreenCover(isPresented: ThisDevice.isPad ? .constant(false) : $addingAccount) { addAccount }
+        .sheet(isPresented: ThisDevice.isPad ? $addingAccount : .constant(false)) {
+            addAccount
+                .padSheetShape(.form)
+                // What was typed isn't lost to a stray swipe; Cancel closes it.
+                .interactiveDismissDisabled()
         }
         #if DEBUG
         .task { UITestRouteSession.shared.loaded("accounts") }
         #endif
+    }
+
+    private var addAccount: some View {
+        OnboardingFlow(startsWithIntro: false, onCancel: { addingAccount = false }) {
+            addingAccount = false
+            close()
+        }
     }
 
     /// Signing out deletes what was downloaded with the account, which can be gigabytes.
@@ -589,6 +599,16 @@ struct AccountNameText: UIViewRepresentable {
     }
 }
 
+private struct AddAddressSheetShape: ViewModifier {
+    func body(content: Content) -> some View {
+        if ThisDevice.isPad {
+            content.padSheetShape(.fitted(about: 220))
+        } else {
+            content.presentationDetents([.medium])
+        }
+    }
+}
+
 /// Adds another address for the current account's server, checked before it's saved.
 private struct AddServerAddressSheet: View {
     let account: Account
@@ -650,6 +670,7 @@ private struct AddServerAddressSheet: View {
                     }
                 }
             }
+            .reportsSheetHeight()
             .onAppear { isFocused = true }
             .onChange(of: scenePhase) { _, phase in
                 guard phase == .active else { return }
@@ -658,7 +679,7 @@ private struct AddServerAddressSheet: View {
             }
         }
         .tint(SongbirdColor.accent)
-        .presentationDetents([.medium])
+        .modifier(AddAddressSheetShape())
     }
 
     /// The port the account's kind of server listens on unless told otherwise, for the example.

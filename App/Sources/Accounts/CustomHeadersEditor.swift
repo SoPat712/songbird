@@ -108,6 +108,7 @@ struct CustomHeadersEditor: View {
                     }
                 }
             }
+            .reportsSheetHeight()
             .navigationTitle("Custom Headers")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -126,6 +127,7 @@ struct CustomHeadersEditor: View {
             }
         }
         .tint(SongbirdColor.accent)
+        .padSheetShape(.fitted(about: 380))
     }
 
     /// Why a row can't be sent as it is. A row with nothing in it is simply left out.

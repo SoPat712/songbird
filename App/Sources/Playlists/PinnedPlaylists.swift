@@ -310,6 +310,7 @@ struct PinnedPlaylistsEditor: View {
                 }
             }
             .environment(\.editMode, .constant(.active))
+            .reportsSheetHeight()
             .navigationTitle("Pins")
             .navigationBarTitleDisplayMode(.inline)
             .toolbarBackground(.hidden, for: .navigationBar)
@@ -335,6 +336,7 @@ struct PinnedPlaylistsEditor: View {
             }
         }
         .tint(SongbirdColor.accent)
+        .padSheetShape(.fitted(about: 460))
         .onChange(of: accounts.currentAccountId) { dismiss() }
         .onDisappear { Task { await pins.flush() } }
     }

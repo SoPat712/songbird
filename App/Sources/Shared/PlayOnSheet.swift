@@ -52,22 +52,51 @@ struct PlayOnButton: View {
         .accessibilityLabel(label)
         .accessibilityValue(remoteDeviceName == nil && !route.isBuiltIn ? route.name : "")
         .onAppear { PlayOnAudioRouteWatch.shared.refresh() }
-        .sheet(isPresented: $showsPlayOn) {
-            PlayOnSheet(track: track ?? player?.currentTrack, palette: palette)
-                #if DEBUG
-            .onAppear { UITestRouteSession.shared.loaded("play-on") }
-                #endif
+        // On an iPad the devices open from the button itself, in the system's colors, as a menu would.
+        .popover(isPresented: ThisDevice.isPad ? $showsPlayOn : .constant(false)) {
+            playOn(palette: nil, isPopover: true)
+        }
+        .sheet(isPresented: ThisDevice.isPad ? .constant(false) : $showsPlayOn) {
+            playOn(palette: palette, isPopover: false)
         }
         #if DEBUG
         // The main-tab cluster's button opens the sheet for the tour.
         .task { if !showsDeviceName, UITestSupport.route?.name == "play-on" { showsPlayOn = true } }
         #endif
     }
+
+    private func playOn(palette: ArtworkPalette?, isPopover: Bool) -> some View {
+        PlayOnSheet(track: track ?? player?.currentTrack, palette: palette, isPopover: isPopover)
+            #if DEBUG
+        .onAppear { UITestRouteSession.shared.loaded("play-on") }
+            #endif
+    }
+}
+
+private struct PlayOnPresentation: ViewModifier {
+    let isPopover: Bool
+    /// The heights the sheet rests at on a phone.
+    let detents: Set<PresentationDetent>
+
+    func body(content: Content) -> some View {
+        if isPopover {
+            content.fittedPopover(width: 400, about: 420)
+        } else {
+            content
+                .sheetShape(phone: detents, cornerRadius: 36, pad: .fitted(about: 460), padCornerRadius: 36)
+                .presentationBackground {
+                    Color.clear
+                        .glassEffect(.regular, in: .rect(cornerRadius: SongbirdRadius.sheet))
+                }
+        }
+    }
 }
 
 struct PlayOnSheet: View {
     let track: PlayableTrack?
     var palette: ArtworkPalette? = nil
+    /// Opened from its button on an iPad, where a tap beside it closes it and it needs no ✕.
+    var isPopover = false
     @Environment(CastController.self) private var cast: CastController?
     @Environment(AccountManager.self) private var accounts: AccountManager?
     @Environment(\.dismiss) private var dismiss
@@ -144,22 +173,20 @@ struct PlayOnSheet: View {
                 .foregroundStyle(foreground.dimmed(0.6))
                 .fixedSize(horizontal: false, vertical: true)
             }
-            .padding(24)
-            .padding(.top, 12)
+            .padding(isPopover ? 18 : 24)
+            .padding(.top, isPopover ? 0 : 12)
             .phoneLandscapeReadingWidth()
         }
         .scrollIndicators(.hidden)
         .scrollBounceBehavior(.basedOnSize)
+        .reportsSheetHeight()
         .foregroundStyle(foreground)
-        .presentationDetents(
-            dynamicTypeSize.isAccessibilitySize || isPhoneLandscape ? [.large] : [.height(620), .large]
+        .modifier(
+            PlayOnPresentation(
+                isPopover: isPopover,
+                detents: dynamicTypeSize.isAccessibilitySize || isPhoneLandscape ? [.large] : [.height(620), .large]
+            )
         )
-        .presentationDragIndicator(.visible)
-        .presentationCornerRadius(36)
-        .presentationBackground {
-            Color.clear
-                .glassEffect(.regular, in: .rect(cornerRadius: SongbirdRadius.sheet))
-        }
         .onAppear {
             audioRoute = .current
             cast?.beginDiscovery()
@@ -204,7 +231,7 @@ struct PlayOnSheet: View {
                 }
             }
             Spacer(minLength: 0)
-            SheetCloseButton { dismiss() }
+            if !isPopover { SheetCloseButton { dismiss() } }
         }
     }
 

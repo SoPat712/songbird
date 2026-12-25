@@ -87,7 +87,9 @@ private struct EqualizerContent: View {
             VStack(alignment: .leading, spacing: 16) {
                 BrowseContentTitle(title: String(localized: "Equalizer"))
                 enabledToggle
-                    .padding(16)
+                    .padding(.horizontal, 16)
+                    // The bands and the preamp below fit an iPad's sheet without scrolling only under a plain row.
+                    .padding(.vertical, ThisDevice.isPad ? 1 : 16)
                     .settingsSurface(cornerRadius: SongbirdRadius.card)
                 VStack(alignment: .leading, spacing: 16) {
                     presetChips
@@ -104,6 +106,7 @@ private struct EqualizerContent: View {
             }
             .padding(.horizontal, 16)
             .padding(.bottom, 20)
+            .padReadingWidth()
         }
         .phoneLandscapeReadingWidth()
         .settingsTheme()

@@ -21,7 +21,9 @@ struct WelcomeView: View {
                         introduction
                     }
                 } else {
-                    WelcomeLayout(availableHeight: geometry.size.height) {
+                    WelcomeLayout(
+                        availableHeight: geometry.size.height, tallestCollage: ThisDevice.isPad ? 620 : 360
+                    ) {
                         CoverCollage()
                             .mask(
                                 LinearGradient(colors: [.black, .black, .clear], startPoint: .top, endPoint: .bottom)
@@ -35,7 +37,7 @@ struct WelcomeView: View {
             .scrollBounceBehavior(.basedOnSize)
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            if !dynamicTypeSize.isAccessibilitySize && !isPhoneLandscape {
+            if !buttonsFollowContent {
                 OnboardingBottomArea {
                     bottomControls
                         .padding(.horizontal, SongbirdSpacing.xxl)
@@ -88,13 +90,19 @@ struct WelcomeView: View {
             }
             .padding(.top, isShort ? SongbirdSpacing.m : 22)
 
-            if dynamicTypeSize.isAccessibilitySize || isPhoneLandscape {
+            if buttonsFollowContent {
                 bottomControls
                     .padding(.top, isShort ? SongbirdSpacing.m : SongbirdSpacing.xxl)
             }
         }
         .fixedSize(horizontal: false, vertical: true)
         .padding(.horizontal, SongbirdSpacing.xxl)
+        // Keeps Get Started off the edge of an iPad on its side, where the covers take all the room above.
+        .padding(.bottom, ThisDevice.isPad ? SongbirdSpacing.l : 0)
+    }
+
+    private var buttonsFollowContent: Bool {
+        OnboardingButtons.followContent(dynamicTypeSize, isPhoneLandscape: isPhoneLandscape)
     }
 
     private var bottomControls: some View {
@@ -105,12 +113,14 @@ struct WelcomeView: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             .buttonStyle(.songbirdPrimary)
+            .padButtonWidth()
         }
     }
 }
 
 private struct WelcomeLayout: Layout {
     let availableHeight: CGFloat
+    let tallestCollage: CGFloat
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         let width = proposal.width ?? 390
@@ -134,7 +144,7 @@ private struct WelcomeLayout: Layout {
 
     private func collageHeight(_ contentHeight: CGFloat) -> CGFloat {
         // Spend the available height on artwork only after the copy has its full height.
-        min(360, max(160, availableHeight - contentHeight - SongbirdSpacing.l))
+        min(tallestCollage, max(160, availableHeight - contentHeight - SongbirdSpacing.l))
     }
 }
 
@@ -156,7 +166,7 @@ struct AllstarrIntroView: View {
                 .foregroundStyle(.secondary)
 
                 Group {
-                    if isPhoneLandscape {
+                    if isPhoneLandscape || ThisDevice.isPad {
                         LazyVGrid(
                             columns: [
                                 GridItem(
@@ -172,8 +182,9 @@ struct AllstarrIntroView: View {
                 }
                 .padding(.top, SongbirdSpacing.m)
 
-                if dynamicTypeSize.isAccessibilitySize || isPhoneLandscape {
+                if buttonsFollowContent {
                     bottomControls
+                        .frame(maxWidth: ThisDevice.isPad ? .infinity : nil)
                         .padding(.top, SongbirdSpacing.m)
                 }
             }
@@ -181,10 +192,11 @@ struct AllstarrIntroView: View {
             .padding(.horizontal, SongbirdSpacing.xxl)
             .padding(.top, SongbirdSpacing.xl)
             .padding(.bottom, SongbirdSpacing.l)
-            .onboardingWidth()
+            .onboardingWidth(pad: 760)
         }
+        .onboardingCentersOnPad()
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            if !dynamicTypeSize.isAccessibilitySize && !isPhoneLandscape {
+            if !buttonsFollowContent {
                 OnboardingBottomArea {
                     bottomControls
                         .padding(.horizontal, SongbirdSpacing.xxl)
@@ -197,6 +209,10 @@ struct AllstarrIntroView: View {
         #endif
     }
 
+    private var buttonsFollowContent: Bool {
+        OnboardingButtons.followContent(dynamicTypeSize, isPhoneLandscape: isPhoneLandscape)
+    }
+
     private var bottomControls: some View {
         VStack(spacing: SongbirdSpacing.m) {
             if showsPageDots { PageDots(count: 3, current: 1) }
@@ -205,6 +221,7 @@ struct AllstarrIntroView: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             .buttonStyle(.songbirdPrimary)
+            .padButtonWidth()
             Text("Songbird also works with Jellyfin and Subsonic servers.")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
@@ -310,16 +327,43 @@ private struct CoverCollage: View {
 
     var body: some View {
         GeometryReader { proxy in
-            let side = proxy.size.width / 3.4
-            LazyVGrid(columns: Array(repeating: GridItem(.fixed(side), spacing: 12), count: 4), spacing: 12) {
-                ForEach(colors.indices, id: \.self) { index in
-                    RoundedRectangle(cornerRadius: SongbirdRadius.control)
-                        .fill(colors[index].gradient)
-                        .frame(width: side, height: side)
+            if ThisDevice.isPad {
+                padWall(proxy.size)
+            } else {
+                let side = proxy.size.width / 3.4
+                LazyVGrid(columns: Array(repeating: GridItem(.fixed(side), spacing: 12), count: 4), spacing: 12) {
+                    ForEach(colors.indices, id: \.self) { index in cover(index, side: side) }
+                }
+                .rotationEffect(.degrees(-8))
+                .offset(x: -side * 0.4, y: -side * 0.3)
+            }
+        }
+    }
+
+    /// Covers of an album tile's size, as many as fill the room: a phone's four across an iPad were giant tiles, cut
+    /// off after a row and a half.
+    private func padWall(_ size: CGSize) -> some View {
+        let side: CGFloat = 150
+        let step = side + 12
+        // Turned, the wall has to reach past every edge, by about a seventh of the edge beside it.
+        let columns = Int((size.width + size.height * 0.15) / step) + 2
+        let rows = Int((size.height + size.width * 0.15) / step) + 2
+        return VStack(spacing: 12) {
+            ForEach(0..<rows, id: \.self) { row in
+                HStack(spacing: 12) {
+                    // Five on from row to row, so that no color stands next to itself.
+                    ForEach(0..<columns, id: \.self) { column in cover(row * 5 + column, side: side) }
                 }
             }
-            .rotationEffect(.degrees(-8))
-            .offset(x: -side * 0.4, y: -side * 0.3)
         }
+        .fixedSize()
+        .rotationEffect(.degrees(-8))
+        .frame(width: size.width, height: size.height)
+    }
+
+    private func cover(_ index: Int, side: CGFloat) -> some View {
+        RoundedRectangle(cornerRadius: SongbirdRadius.control)
+            .fill(colors[index % colors.count].gradient)
+            .frame(width: side, height: side)
     }
 }

@@ -134,7 +134,7 @@ struct FindServerView: View {
                     advancedRow
                 }
 
-                if dynamicTypeSize.isAccessibilitySize || isPhoneLandscape {
+                if buttonsFollowContent {
                     continueButton
                 }
             }
@@ -144,9 +144,10 @@ struct FindServerView: View {
             .padding(.bottom, SongbirdSpacing.l)
             .onboardingWidth()
         }
+        .onboardingCentersOnPad()
         .scrollDismissesKeyboard(.interactively)
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            if !dynamicTypeSize.isAccessibilitySize && !isPhoneLandscape {
+            if !buttonsFollowContent {
                 OnboardingBottomArea {
                     continueButton
                         .padding(.horizontal, SongbirdSpacing.xxl)
@@ -194,6 +195,10 @@ struct FindServerView: View {
         #if DEBUG
         .debugRouteLoaded("onboarding-server")
         #endif
+    }
+
+    private var buttonsFollowContent: Bool {
+        OnboardingButtons.followContent(dynamicTypeSize, isPhoneLandscape: isPhoneLandscape)
     }
 
     private var insecureAddress: URL? {

@@ -22,6 +22,7 @@ struct YouSheet: View {
         .settingsSheetTheme()
         .additionNoticeInSheet()
         .modifier(SignOutFailureAlert(failedAccount: $signOut.failedAccount, isEnabled: true))
+        .padSheetShape(.wide)
         .onAppear {
             signOut.isShowingAccounts = true
             if signOut.failedAccount == nil {
@@ -276,72 +277,36 @@ private struct SettingsContent: View {
     @AppStorage(LyricsActivityBridge.settingKey) private var lyricsOnLockScreen = false
     /// The same switch as the translate button on the lyrics.
     @AppStorage("lyricsShowsTranslations") private var translatesLyrics = false
+    /// An iPad's sheet has room for two columns, each as wide as this page is on a phone. It starts with them, so the
+    /// page doesn't rearrange itself while the sheet opens.
+    @State private var hasTwoColumns = ThisDevice.isPad
 
     // Every row pushes with a closure link: value links never reached their destination in this sheet's stack.
     var body: some View {
         ScrollView {
             VStack(spacing: 18) {
                 BrowseContentTitle(title: String(localized: "Settings"))
-                if let account { accountCard(account) }
-                quickCard
                 // Grouped by what a setting changes. Your listening, Your taste and Following are
                 // pages about the listener, not settings, and live in the For You tab.
-                sound
-                playback
-                nowPlaying
-                if sections.showsYourMusic, showsStreaming { streaming }
-                onThisDevice
-                    .modifier(KaraokeSettingsSection())
-                if let dashboard {
-                    AllstarrDashboardSection(
-                        dashboard: dashboard, historyImports: historyImports, showsListening: showsListeningRow
-                    )
-                } else if let historyImports {
-                    SettingsSection(title: "allstarr") {
-                        ListeningImportsSettingsRow(client: historyImports)
-                        if showsListeningRow {
-                            SettingsDivider()
-                            ListeningSettingsRow()
+                if hasTwoColumns, !dynamicTypeSize.isAccessibilitySize {
+                    HStack(alignment: .top, spacing: 16) {
+                        VStack(spacing: 18) {
+                            accountAndSound
+                            streamingWhenOffered
+                        }
+                        VStack(spacing: 18) {
+                            nowPlaying
+                            deviceAndServer
                         }
                     }
-                }
-                SettingsSection(title: String(localized: "Songbird")) {
-                    NavigationLink {
-                        SourceLicensesView()
-                    } label: {
-                        SettingsValueRow(
-                            title: String(localized: "Source code & licenses"), value: "", showsDisclosure: true,
-                            symbol: "chevron.left.forwardslash.chevron.right"
-                        )
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Source code & licenses")
-                    SettingsDivider()
-                    NavigationLink {
-                        TipJarView()
-                    } label: {
-                        SettingsValueRow(
-                            title: String(localized: "Tip jar"), value: "", showsDisclosure: true, symbol: "heart")
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Tip jar")
-                    SettingsDivider()
-                    webRow(
-                        String(localized: "Support"), symbol: "questionmark.circle",
-                        address: "https://projects.joshpatra.me/songbird/support/")
-                    SettingsDivider()
-                    webRow(
-                        String(localized: "Report a Bug"), value: String(localized: "GitHub Issues"),
-                        symbol: "ladybug", address: "https://github.com/SoPat712/songbird/issues")
-                    SettingsDivider()
-                    webRow(
-                        String(localized: "Privacy policy"), symbol: "hand.raised",
-                        address: "https://projects.joshpatra.me/songbird/privacy/")
-                    SettingsDivider()
-                    SettingsValueRow(title: String(localized: "Version"), value: Self.version, symbol: "info.circle")
-                        .accessibilityElement(children: .combine)
+                } else {
+                    accountAndSound
+                    nowPlaying
+                    streamingWhenOffered
+                    deviceAndServer
                 }
             }
+            .settingsColumnsFit($hasTwoColumns)
             .padding(.horizontal, 16)
             .padding(.bottom, 20)
         }
@@ -350,6 +315,75 @@ private struct SettingsContent: View {
         .navigationTitle("Settings")
         .hiddenNavigationTitle()
         .tint(SongbirdColor.accent)
+    }
+
+    @ViewBuilder private var accountAndSound: some View {
+        if let account { accountCard(account) }
+        quickCard
+        sound
+        playback
+    }
+
+    @ViewBuilder private var streamingWhenOffered: some View {
+        if sections.showsYourMusic, showsStreaming { streaming }
+    }
+
+    @ViewBuilder private var deviceAndServer: some View {
+        onThisDevice
+            .modifier(KaraokeSettingsSection())
+        if let dashboard {
+            AllstarrDashboardSection(
+                dashboard: dashboard, historyImports: historyImports, showsListening: showsListeningRow
+            )
+        } else if let historyImports {
+            SettingsSection(title: "allstarr") {
+                ListeningImportsSettingsRow(client: historyImports)
+                if showsListeningRow {
+                    SettingsDivider()
+                    ListeningSettingsRow()
+                }
+            }
+        }
+        aboutSongbird
+    }
+
+    private var aboutSongbird: some View {
+        SettingsSection(title: String(localized: "Songbird")) {
+            NavigationLink {
+                SourceLicensesView()
+            } label: {
+                SettingsValueRow(
+                    title: String(localized: "Source code & licenses"), value: "", showsDisclosure: true,
+                    symbol: "chevron.left.forwardslash.chevron.right"
+                )
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Source code & licenses")
+            SettingsDivider()
+            NavigationLink {
+                TipJarView()
+            } label: {
+                SettingsValueRow(
+                    title: String(localized: "Tip jar"), value: "", showsDisclosure: true, symbol: "heart")
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Tip jar")
+            SettingsDivider()
+            webRow(
+                String(localized: "Support"), symbol: "questionmark.circle",
+                address: "https://projects.joshpatra.me/songbird/support/")
+            SettingsDivider()
+            webRow(
+                String(localized: "Report a Bug"), value: String(localized: "GitHub Issues"),
+                symbol: "ladybug", address: "https://github.com/SoPat712/songbird/issues")
+            SettingsDivider()
+            webRow(
+                String(localized: "Privacy policy"), symbol: "hand.raised",
+                address: "https://projects.joshpatra.me/songbird/privacy/")
+            SettingsDivider()
+            SettingsValueRow(title: String(localized: "Version"), value: Self.version, symbol: "info.circle")
+                .accessibilityElement(children: .combine)
+        }
     }
 
     /// A row that opens a page of Songbird's site or project in the browser.
@@ -532,7 +566,11 @@ private struct SettingsContent: View {
                 settingsToggle(
                     String(localized: "Lyrics on the Lock Screen"), symbol: "lock.fill", isOn: $lyricsOnLockScreen
                 )
-                .accessibilityHint("Shows the line being sung, in the Dynamic Island too.")
+                .accessibilityHint(
+                    isPadDevice
+                        ? String(localized: "Shows the line being sung.")
+                        : String(localized: "Shows the line being sung, in the Dynamic Island too.")
+                )
                 .onChange(of: lyricsOnLockScreen) { LyricsActivityBridge.current?.settingChanged() }
             }
             SettingsDivider()
@@ -853,7 +891,7 @@ private struct AllstarrDashboardSection: View {
         }
         .sheet(item: Binding(get: { openedURL.map(OpenedDashboard.init) }, set: { openedURL = $0?.url })) { opened in
             if let browser = InAppBrowser(url: opened.url) {
-                browser.ignoresSafeArea()
+                browser.ignoresSafeArea().padSheetShape(.wide)
             }
         }
     }

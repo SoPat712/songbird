@@ -39,6 +39,7 @@ struct SourceLicensesView: View {
             }
             .padding(.horizontal, 16)
             .padding(.bottom, 20)
+            .padReadingWidth()
         }
         .phoneLandscapeReadingWidth()
         .settingsTheme()
@@ -116,6 +117,7 @@ private struct LicenseTextView: View {
             }
             .padding(.horizontal, 16)
             .padding(.bottom, 20)
+            .padReadingWidth()
         }
         .phoneLandscapeReadingWidth()
         .settingsTheme()

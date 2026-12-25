@@ -170,6 +170,7 @@ struct SignInView: View {
             .padding(.bottom, SongbirdSpacing.l)
             .onboardingWidth()
         }
+        .onboardingCentersOnPad()
         .scrollDismissesKeyboard(.interactively)
         .navigationTitle("Sign In")
         .hiddenNavigationTitle()
