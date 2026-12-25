@@ -61,6 +61,7 @@ struct SavedItemsView: View {
         GeometryReader { page(height: $0.size.height) }
     }
 
+    @ViewBuilder
     private func page(height: CGFloat) -> some View {
         let connection = accounts.currentMusicConnection
         let source = LibrarySourceID(accountID: accounts.currentAccountId, musicConnection: connection)
