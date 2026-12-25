@@ -1616,9 +1616,14 @@ private final class NowPlayingStageBarView: UIView {
             self.handle.alpha = shows ? 1 : 0
         }
         guard animated else { return UIView.performWithoutAnimation(change) }
-        UIView.animate(
-            withDuration: shows ? 0.24 : 0.1, delay: shows ? 0.16 : 0,
-            options: [.allowUserInteraction, .beginFromCurrentState], animations: change)
+        let options: UIView.AnimationOptions = [.allowUserInteraction, .beginFromCurrentState]
+        guard shows else { return UIView.animate(withDuration: 0.1, delay: 0, options: options, animations: change) }
+        // Making the glass takes a few milliseconds. The page has just turned and has its busiest frame now, so it is
+        // made when it is due rather than ahead with a delay.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.16) { [weak self] in
+            guard let self, isShown else { return }
+            UIView.animate(withDuration: 0.24, delay: 0, options: options, animations: change)
+        }
     }
 }
 

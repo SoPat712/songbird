@@ -2242,6 +2242,7 @@ struct LyricsLineContent: View {
             .overlay(alignment: isTrailing ? .trailing : .leading) {
                 LyricsLineText(
                     text: text,
+                    words: row.line.text,
                     wrappingWidth: LyricsLayoutMetrics.wrappingWidth(
                         columnWidth: columnWidth, maximumScale: max(1, restingTextScale)),
                     isTrailing: isTrailing,
@@ -2329,6 +2330,8 @@ private struct LyricsTextScaleEffect: ViewModifier {
 
 private struct LyricsLineText: View {
     let text: Text
+    /// The same words without their looks, for telling one line from another.
+    let words: String
     let wrappingWidth: CGFloat
     let isTrailing: Bool
     let clockSource: LyricsClockSource
@@ -2585,8 +2588,13 @@ private struct LyricsLineText: View {
             hasher.combine(value)
         }
         hasher.combine(runs.count)
-        hasher.combine(String(describing: text))
-        hasher.combine(String(describing: color))
+        // The words themselves: writing out the whole `Text` for this took 4.5 ms of each turn of the phone.
+        hasher.combine(words)
+        for timing in timings {
+            hasher.combine(timing.start)
+            hasher.combine(timing.end)
+        }
+        hasher.combine(color)
         let scale = displayScale
         let separation = fontSize
         let poseHeight = canvas.height + CGFloat(max(0, lineCount - 1)) * separation
