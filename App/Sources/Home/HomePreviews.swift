@@ -215,12 +215,14 @@ private struct HomePreview: View {
 
 #Preview("Home · iPad") {
     HomePreview(showsAllstarr: true)
+        .measuresWidePage()
         .environment(\.usesTabletLayout, true)
         .frame(width: 870, height: 834)
 }
 
 #Preview("Home · iPad · Accessibility") {
     HomePreview(showsAllstarr: true)
+        .measuresWidePage()
         .environment(\.usesTabletLayout, true)
         .dynamicTypeSize(.accessibility3)
         .frame(width: 700, height: 834)

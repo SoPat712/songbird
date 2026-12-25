@@ -7,6 +7,13 @@ struct HomeSkeleton: View {
     var section: HomeLoadingSection? = nil
     /// Offline with nothing saved for the section, the same shapes stand still: nothing is on its way.
     var isStill = false
+    /// It stands in for one of two sections beside each other, and has half the page.
+    var isPaired = false
+    @Environment(\.widePage) private var widePage
+    @Environment(\.pageMargin) private var pageMargin
+
+    /// As many of each as the section shows, so nothing under it moves when the real ones arrive.
+    private var feed: HomeFeed { widePage == nil ? Self.phoneFeed : Self.wideFeed }
 
     var body: some View {
         Group {
@@ -30,51 +37,52 @@ struct HomeSkeleton: View {
                         .fill(Color(.systemGray5))
                         .frame(height: 176)
                 }
-                .padding(.horizontal, SongbirdSpacing.page)
+                .padding(.horizontal, pageMargin)
                 .revealSlot(HomeSections.firstSlot(.releases))
             } else {
                 AnyView(
                     HomeSections(
                         feed: HomeFeed(
-                            madeForYou: section == nil || section == .mixes ? Self.feed.madeForYou : [],
-                            jumpBackIn: section == nil || section == .jumpBackIn ? Self.feed.jumpBackIn : [],
+                            madeForYou: section == nil || section == .mixes ? feed.madeForYou : [],
+                            jumpBackIn: section == nil || section == .jumpBackIn ? feed.jumpBackIn : [],
                             recentlyPlayed: section == nil || section == .recentlyPlayed
-                                ? Self.feed.recentlyPlayed : [],
-                            albums: section == .albums ? Self.feed.albums : HomeAlbums()
+                                ? feed.recentlyPlayed : [],
+                            albums: section == .albums ? feed.albums : HomeAlbums()
                         ),
                         now: now,
                         playMix: { _ in },
                         playSong: { _ in },
-                        showsSongContextMenus: false
+                        showsSongContextMenus: false,
+                        isPaired: isPaired
                     )
                     .redacted(reason: .placeholder))
             }
         }
     }
 
-    private static let feed: HomeFeed = {
-        let tracks = (0..<4).map { index in
+    private static let phoneFeed = standIns(mixes: 2, songs: 4, albums: 4)
+    private static let wideFeed = standIns(mixes: 4, songs: 8, albums: 8)
+
+    private static func standIns(mixes: Int, songs: Int, albums: Int) -> HomeFeed {
+        let tracks = (0..<songs).map { index in
             PlayableTrack(id: "loading-\(index)", title: "Song title", artist: "Artist name", duration: 230)
         }
         return HomeFeed(
-            madeForYou: [
+            madeForYou: (0..<mixes).map { index in
                 Mix(
-                    id: "loading-rotation", title: "Heavy Rotation", reason: "Your most played, last 30 days",
-                    tracks: tracks, coverURLs: []),
-                Mix(
-                    id: "loading-lost", title: "Long Lost", reason: "Rediscover your library", tracks: tracks,
-                    coverURLs: []),
-            ],
-            jumpBackIn: (0..<6).map { index in
+                    id: "loading-mix-\(index)", title: index.isMultiple(of: 2) ? "Heavy Rotation" : "Long Lost",
+                    reason: "Your most played, last 30 days", tracks: Array(tracks.prefix(4)), coverURLs: [])
+            },
+            jumpBackIn: (0..<max(6, albums)).map { index in
                 .album(
                     AlbumSummary(id: "loading-album-\(index)", title: "Album title", artist: "Artist name"),
                     playedAt: .distantPast)
             },
             recentlyPlayed: tracks.map { RecentPlay(song: LibraryTrack(track: $0), playedAt: .distantPast) },
             albums: HomeAlbums(
-                recentlyAdded: (0..<4).map { index in
+                recentlyAdded: (0..<albums).map { index in
                     AlbumSummary(id: "loading-added-\(index)", title: "Album title", artist: "Artist name")
                 })
         )
-    }()
+    }
 }

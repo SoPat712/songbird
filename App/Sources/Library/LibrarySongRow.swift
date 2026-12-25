@@ -1,10 +1,10 @@
 import DesignSystem
+import ServerKit
 import SongbirdModels
 import SwiftUI
 
 #if DEBUG
 import Persistence
-import ServerKit
 #endif
 
 /// What every list's song row shows, drawn in one place: the cover with its
@@ -12,6 +12,9 @@ import ServerKit
 /// marks of a streamed or kept song, or the library server's mark on one of the listener's own where the list can
 /// hold both kinds. The lists differ only in what they wrap this in: their menus, swipes, dividers
 /// and what a tap does.
+///
+/// On a wide page (`wideSongRow`) the length stands at the right, in one column down the list, and so does the album
+/// where the row has the room for it.
 ///
 /// Before, eight lists each drew their own copy and they had drifted, the recent searches furthest: smaller, with
 /// no marks at all.
@@ -32,10 +35,25 @@ struct SongRowLabel: View {
     /// The listener's own songs carry the library server's mark. Off in a list that is the listener's alone
     /// (Songs, On this iPhone), where the same mark on every row would say nothing.
     var marksOwnSongs = true
+    /// The second line once the album has a column of its own; nil in a list that has no use for that column.
+    var besideAlbum: String? = nil
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.wideSongRow) private var wideSongRow
+    @Environment(ItemFactsStore.self) private var factsStore: ItemFactsStore?
     @ScaledMetric(relativeTo: .body) private var titleSize = 16
 
     private var oneLine: Bool { keepsToOneLine && !dynamicTypeSize.isAccessibilitySize }
+    /// The largest text needs the whole width for the words, on a tablet too.
+    private var rowWidth: CGFloat? { dynamicTypeSize.isAccessibilitySize ? nil : wideSongRow }
+    private var albumWidth: CGFloat? {
+        besideAlbum == nil ? nil : rowWidth.flatMap(WidePage.albumColumnWidth)
+    }
+    private var secondLine: String {
+        guard rowWidth != nil else {
+            return SongRowFormatting.subtitle(subtitle, duration: showsLength ? song.track.duration : nil)
+        }
+        return SongRowFormatting.subtitle(albumWidth == nil ? subtitle : besideAlbum ?? subtitle, duration: nil)
+    }
 
     var body: some View {
         HStack(spacing: 12) {
@@ -50,14 +68,26 @@ struct SongRowLabel: View {
                         .lineLimit(oneLine ? 1 : nil)
                     SongTitleExplicitMark(itemId: song.id, isExplicit: song.isExplicit)
                 }
-                Text(SongRowFormatting.subtitle(subtitle, duration: showsLength ? song.track.duration : nil))
+                Text(secondLine)
                     .font(.footnote)
                     .foregroundStyle(.secondary)
                     .lineLimit(oneLine ? 1 : nil)
             }
             .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity, alignment: .leading)
-            if let accessoryWidth {
+            if let albumWidth {
+                Text(MediaTitleFormatting.knownAlbum(song.track.album) ?? "")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(oneLine ? 1 : 2)
+                    .frame(width: albumWidth, alignment: .leading)
+            }
+            if rowWidth != nil {
+                SongRowLength(duration: song.track.duration)
+                // The mark's room is kept in rows without one, so the lengths stand under each other.
+                SongRowAccessories(itemId: song.id, song: song, marksOwnSongs: marksOwnSongs)
+                    .frame(minWidth: marksOwnSongs && factsStore?.isEnabled == true ? 26 : nil, alignment: .trailing)
+            } else if let accessoryWidth {
                 SongRowAccessories(itemId: song.id, song: song, marksOwnSongs: marksOwnSongs)
                     .frame(width: accessoryWidth, height: 44, alignment: .trailing)
             } else {
@@ -83,21 +113,44 @@ struct SongRowLabel: View {
     }
 }
 
+/// A song's length in the column wide rows have for it, right-aligned so the minutes stand under each other.
+struct SongRowLength: View {
+    let duration: TimeInterval?
+    @ScaledMetric(relativeTo: .footnote) private var width = 36
+
+    /// Nothing for a song whose length the server doesn't know.
+    private var text: String {
+        guard let duration, duration.isFinite, duration > 0 else { return "" }
+        return AlbumFormatting.trackDuration(duration)
+    }
+
+    var body: some View {
+        Text(text)
+            .font(.footnote.monospacedDigit())
+            .foregroundStyle(.secondary)
+            .fixedSize()
+            .frame(minWidth: width, alignment: .trailing)
+    }
+}
+
 struct LibrarySongRow: View {
     let song: LibraryTrack
     let subtitle: String
     let play: @MainActor () -> Void
     @Environment(\.usesTabletLayout) private var usesTabletLayout
+    @Environment(\.pageMargin) private var pageMargin
     var showsContextMenu = true
     /// Library lists keep the divider from the title.
     var isLibraryList = false
     /// Off on the Songs page, which holds only the listener's own (`SongRowLabel.marksOwnSongs`).
     var marksOwnSongs = true
+    /// The second line beside the album's own column, where it says more than the artist (`SongRowLabel`).
+    var besideAlbum: String?
 
     var body: some View {
         Group {
             if showsContextMenu {
-                button.songRowMenus(song, gutter: SongbirdSpacing.page)
+                button.songRowMenus(song, gutter: pageMargin)
             } else {
                 HStack(spacing: 0) {
                     button
@@ -108,7 +161,7 @@ struct LibrarySongRow: View {
                         .frame(width: 44, height: 44)
                         .accessibilityHidden(true)
                 }
-                .modifier(LovedSongMark(song: song, gutterWidth: SongbirdSpacing.page))
+                .modifier(LovedSongMark(song: song, gutterWidth: pageMargin))
             }
         }
         .overlay(alignment: .bottom) {
@@ -123,7 +176,9 @@ struct LibrarySongRow: View {
 
     private var button: some View {
         Button(action: play) {
-            SongRowLabel(song: song, subtitle: subtitle, dimsWhenUnavailable: true, marksOwnSongs: marksOwnSongs)
+            SongRowLabel(
+                song: song, subtitle: subtitle, dimsWhenUnavailable: true, marksOwnSongs: marksOwnSongs,
+                besideAlbum: besideAlbum ?? MediaTitleFormatting.artist(song.track.artist))
         }
         .buttonStyle(.plain)
         .hoverEffect(.highlight, isEnabled: usesTabletLayout)

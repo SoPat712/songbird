@@ -233,6 +233,7 @@ struct LibraryPageHeader: View {
     /// The count in words for VoiceOver, such as "551 artists".
     let spokenCount: String?
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.pageMargin) private var pageMargin
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
@@ -251,7 +252,7 @@ struct LibraryPageHeader: View {
                     .accessibilityLabel(spokenCount ?? count.map { $0.formatted() } ?? "")
                     .accessibilityHidden(count == nil)
             }
-            .padding(.horizontal, 16)
+            .padding(.horizontal, pageMargin)
             Spacer().frame(height: 12)
         }
         .id(Self.topID)

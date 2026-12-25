@@ -431,44 +431,73 @@ private struct PlaylistContent: View {
     @Environment(\.usesTabletLayout) private var usesTabletLayout
     @Environment(\.isPhoneLandscape) private var isPhoneLandscape
     @Environment(\.readingContentWidth) private var readingContentWidth
+    @Environment(\.widePage) private var widePage
+    @Environment(\.showsSideColumn) private var showsSideColumn
+    @Environment(\.pageMargin) private var pageMargin
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var headerScroll = PlaylistHeaderScroll()
     @State private var palette: ArtworkPalette?
     @State private var coverIsUnderStatusBar = true
 
+    /// The cover's colors, from the shared cache when the cover was sampled before, so a wide page's header opens in
+    /// them.
+    private var shownPalette: ArtworkPalette? {
+        palette ?? (widePage == nil ? nil : ArtworkPalette.cached(for: coverURLs.first))
+    }
+
+    /// The cover, or a wide page's header in its color, reaches under the bar.
+    private var headerIsUnderBar: Bool { coverIsUnderStatusBar && !showsSideColumn && !isPhoneLandscape }
+
     private var navigationColorScheme: ColorScheme? {
-        guard !usesTabletLayout, !isPhoneLandscape, coverIsUnderStatusBar, let palette else { return nil }
-        return palette.isDark ? .dark : .light
+        guard headerIsUnderBar else { return nil }
+        guard let shownPalette else { return widePage == nil ? nil : .dark }
+        return shownPalette.isDark ? .dark : .light
     }
 
     var body: some View {
         GeometryReader { geometry in
-            content(width: geometry.size.width, topInset: geometry.safeAreaInsets.top)
-                .ignoresSafeArea(.container, edges: usesTabletLayout || isPhoneLandscape ? [] : .top)
-                .navigationTitle(summary.name)
-                .hiddenNavigationTitle()
-                .toolbar { navigationControls }
-                .toolbarColorScheme(navigationColorScheme, for: .navigationBar)
-                // No system haze over the cover: the bar follows the art instead, and the haze returns
-                // once the page has scrolled past the cover.
-                .scrollEdgeEffectHidden(coverIsUnderStatusBar && !usesTabletLayout && !isPhoneLandscape, for: .top)
-                .onScrollGeometryChange(for: Bool.self) { scrollGeometry in
-                    !usesTabletLayout && !isPhoneLandscape
-                        && scrollGeometry.contentOffset.y + scrollGeometry.contentInsets.top
-                            < PlaylistCoverHeader.portraitCoverHeight(for: geometry.size.width)
-                            - geometry.safeAreaInsets.top
-                } action: { _, isUnderStatusBar in
-                    // The buttons over the cover change from its colors to the page's: eased, they turned black
-                    // in one frame.
-                    withAnimation(reduceMotion ? nil : SongbirdMotion.quick) {
-                        coverIsUnderStatusBar = isUnderStatusBar
+            // How far the page scrolls until its songs reach the bar.
+            let headerEnd =
+                widePage.map(\.headerCoverSize)
+                ?? PlaylistCoverHeader.portraitCoverHeight(for: geometry.size.width) - geometry.safeAreaInsets.top
+            WideDetailColumns(tint: CoverTint(shownPalette).background) {
+                header(width: geometry.size.width, topInset: 0)
+            } content: {
+                content(width: geometry.size.width, topInset: geometry.safeAreaInsets.top)
+                    .ignoresSafeArea(.container, edges: usesTabletLayout || isPhoneLandscape ? [] : .top)
+                    // No system haze over the cover: the bar follows the art instead, and the haze returns
+                    // once the page has scrolled past the cover.
+                    .scrollEdgeEffectHidden(headerIsUnderBar && widePage == nil, for: .top)
+                    .onScrollGeometryChange(for: Bool.self) { scrollGeometry in
+                        !isPhoneLandscape
+                            && scrollGeometry.contentOffset.y + scrollGeometry.contentInsets.top < headerEnd
+                    } action: { _, isUnderStatusBar in
+                        // The buttons over the cover change from its colors to the page's: eased, they turned black
+                        // in one frame.
+                        withAnimation(reduceMotion ? nil : SongbirdMotion.quick) {
+                            coverIsUnderStatusBar = isUnderStatusBar
+                        }
                     }
-                }
-                .onScrollGeometryChange(for: CGFloat.self) { geometry in
-                    max(0, -(geometry.contentOffset.y + geometry.contentInsets.top))
-                } action: { _, distance in
-                    headerScroll.pullDown = distance
-                }
+                    .onScrollGeometryChange(for: CGFloat.self) { geometry in
+                        max(0, -(geometry.contentOffset.y + geometry.contentInsets.top))
+                    } action: { _, distance in
+                        headerScroll.pullDown = distance
+                    }
+                    .onScrollGeometryChange(for: CGFloat.self) { [isWide = widePage != nil] geometry in
+                        isWide ? max(-headerEnd, -(geometry.contentOffset.y + geometry.contentInsets.top)) : 0
+                    } action: { _, top in
+                        headerScroll.top = top
+                    }
+                    .background(alignment: .top) {
+                        if widePage != nil, !showsSideColumn {
+                            PlaylistHeaderBand(scroll: headerScroll, tint: CoverTint(shownPalette).background)
+                        }
+                    }
+            }
+            .navigationTitle(summary.name)
+            .hiddenNavigationTitle()
+            .toolbar { navigationControls }
+            .toolbarColorScheme(navigationColorScheme, for: .navigationBar)
         }
         .background(Color(.systemBackground))
         .task(id: coverURLs.first) {
@@ -479,25 +508,32 @@ private struct PlaylistContent: View {
         }
     }
 
+    private func header(width: CGFloat, topInset: CGFloat) -> some View {
+        PlaylistHeader(
+            title: headerTitle,
+            subtitle: headerSubtitle,
+            coverURLs: coverURLs,
+            width: width,
+            topInset: topInset,
+            pullDown: 0,
+            canPlay: isOrderReady && !rows.isEmpty && !isSaving && hasPlayableSongs,
+            play: play,
+            titleMoved: { _ in },
+            sortDescription: sort.subtitle,
+            isPreparingSort: isPreparingSort,
+            scroll: headerScroll,
+            palette: shownPalette
+        )
+    }
+
     private func content(width: CGFloat, topInset: CGFloat) -> some View {
         List {
-            PlaylistHeader(
-                title: headerTitle,
-                subtitle: headerSubtitle,
-                coverURLs: coverURLs,
-                width: width,
-                topInset: topInset,
-                pullDown: 0,
-                canPlay: isOrderReady && !rows.isEmpty && !isSaving && hasPlayableSongs,
-                play: play,
-                titleMoved: { _ in },
-                sortDescription: sort.subtitle,
-                isPreparingSort: isPreparingSort,
-                scroll: headerScroll
-            )
-            .listRowInsets(EdgeInsets())
-            .listRowSeparator(.hidden)
-            .listRowBackground(Color.clear)
+            if !showsSideColumn {
+                header(width: width, topInset: topInset)
+                    .listRowInsets(EdgeInsets())
+                    .listRowSeparator(.hidden)
+                    .listRowBackground(Color.clear)
+            }
 
             if detail != nil {
                 ForEach(rows) { row in
@@ -512,16 +548,16 @@ private struct PlaylistContent: View {
                             .revealSlot(row.index, over: row.index < 6 ? ShimmerSkeletonRow(index: row.index) : nil)
                             .padding(.top, row.index == 0 ? 6 : 0)
                             .disabled(isEditing || !isOrderReady)
-                            .modifier(LovedSongMark(song: row.entry.song, gutterWidth: 16))
+                            .modifier(LovedSongMark(song: row.entry.song, gutterWidth: pageMargin))
                             // The trailing side is the list's delete only while editing; otherwise the row swipes
                             // both ways, as an album's rows do.
                             .songContextMenu(
-                                row.entry.song, swipes: isEditing ? [.leading] : [.leading, .trailing], swipeGutter: 16,
-                                moreInset: 0)
+                                row.entry.song, swipes: isEditing ? [.leading] : [.leading, .trailing],
+                                swipeGutter: pageMargin, moreInset: 0)
                     }
                     .deleteDisabled(!canEditEntries)
                     .moveDisabled(!canEditEntries)
-                    .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
+                    .listRowInsets(EdgeInsets(top: 0, leading: pageMargin, bottom: 0, trailing: pageMargin))
                     .listRowSeparator(.hidden)
                     .listRowBackground(Color(.systemBackground))
                     .onAppear { rowAppeared(row.index) }
@@ -544,13 +580,13 @@ private struct PlaylistContent: View {
                 ShimmerSkeleton(showsTitle: false)
                     .padding(.top, 6)
                     .accessibilityLabel("Loading playlist")
-                    .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
+                    .listRowInsets(EdgeInsets(top: 0, leading: pageMargin, bottom: 0, trailing: pageMargin))
                     .listRowSeparator(.hidden)
                     .listRowBackground(Color(.systemBackground))
             } else if hasError, isOffline {
                 SavedPagePlaceholder()
                     .padding(.top, 6)
-                    .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
+                    .listRowInsets(EdgeInsets(top: 0, leading: pageMargin, bottom: 0, trailing: pageMargin))
                     .listRowSeparator(.hidden)
                     .listRowBackground(Color(.systemBackground))
             } else if hasError {
@@ -674,6 +710,26 @@ private struct PlaylistContent: View {
 @Observable
 private final class PlaylistHeaderScroll {
     var pullDown: CGFloat = 0
+    /// Where a wide page's header starts: under the bar at rest, lower when pulled, higher once scrolled.
+    var top: CGFloat = 0
+}
+
+/// A wide page's color above its header, behind the bars and in a pull past the top. The header can't draw it there
+/// itself, as an album's does: it is a row of a list, which ends where the row does.
+private struct PlaylistHeaderBand: View {
+    let scroll: PlaylistHeaderScroll
+    let tint: Color
+    private static let height: CGFloat = 1_000
+    /// Reaches some way behind the header, so a quick pull opens no gap between the two.
+    private static let overlap: CGFloat = 60
+
+    var body: some View {
+        tint
+            .frame(height: Self.height)
+            .offset(y: scroll.top + Self.overlap - Self.height)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+    }
 }
 
 private struct PlaylistHeader: View {
@@ -689,12 +745,25 @@ private struct PlaylistHeader: View {
     var sortDescription: String? = nil
     var isPreparingSort = false
     var scroll: PlaylistHeaderScroll? = nil
-    @Environment(\.usesTabletLayout) private var usesTabletLayout
+    var palette: ArtworkPalette? = nil
+    @Environment(\.widePage) private var widePage
     @Environment(\.isPhoneLandscape) private var isPhoneLandscape
     @Environment(\.readingContentWidth) private var readingContentWidth
     @ScaledMetric(relativeTo: .caption) private var statusHeight = 20
 
     var body: some View {
+        if widePage != nil {
+            PlaylistWideHeader(
+                eyebrow: String(localized: "PLAYLIST"), title: title, subtitle: subtitle, coverURLs: coverURLs,
+                palette: palette, canPlay: canPlay, play: play, sortDescription: sortDescription,
+                isPreparingSort: isPreparingSort
+            )
+        } else {
+            phoneHeader
+        }
+    }
+
+    private var phoneHeader: some View {
         VStack(spacing: 10) {
             PlaylistCoverHeader(
                 eyebrow: String(localized: "PLAYLIST"), title: title, subtitle: subtitle,
@@ -725,13 +794,83 @@ private struct PlaylistHeader: View {
             if !isPhoneLandscape {
                 PlaylistPlaybackButtons(title: title, canPlay: canPlay, play: play)
                     .padding(.horizontal, 16)
-                    .frame(maxWidth: usesTabletLayout ? 900 : .infinity)
             }
         }
     }
 }
 
-/// The scrolling artwork and title shared by mix and playlist pages.
+/// A playlist's or a mix's header on a wide page, laid out as an album's (`WideDetailHeader`).
+struct PlaylistWideHeader: View {
+    let eyebrow: String
+    let title: String
+    let subtitle: String
+    let coverURLs: [URL]
+    let palette: ArtworkPalette?
+    let canPlay: Bool
+    let play: @MainActor (Int?, Bool) -> Void
+    var sortDescription: String?
+    var isPreparingSort = false
+    @Environment(\.showsSideColumn) private var showsSideColumn
+    @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        let tint = CoverTint(palette, contrast: contrast)
+        WideDetailHeader(tint: tint.background) {
+            PlaylistMosaic(urls: coverURLs)
+                .clipShape(.rect(cornerRadius: SongbirdRadius.cover))
+        } details: {
+            VStack(alignment: .leading, spacing: 6) {
+                details(tint)
+                // The playlist's own order needs no line.
+                if let sortDescription {
+                    HStack(spacing: 8) {
+                        Text(sortDescription)
+                            .font(.caption)
+                            .foregroundStyle(tint.secondary)
+                        if isPreparingSort {
+                            LoadingDots(size: .small, color: tint.secondary)
+                                .controlSize(.mini)
+                                .accessibilityLabel("Loading playlist order")
+                        }
+                    }
+                    .transition(.opacity)
+                }
+            }
+        } actions: {
+            PlaylistPlaybackButtons(title: title, canPlay: canPlay, play: play)
+                .foregroundStyle(tint.primary)
+                .environment(\.colorScheme, tint.colorScheme)
+        }
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.3), value: palette == nil)
+    }
+
+    private func details(_ tint: CoverTint) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text(eyebrow)
+                .font(.caption2.bold())
+                .tracking(1)
+                .foregroundStyle(tint.secondary)
+            Text(title)
+                .font((showsSideColumn ? Font.title : .largeTitle).weight(.heavy))
+                .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 3)
+                .foregroundStyle(tint.primary)
+                .padding(.top, 4)
+            Text(subtitle.breakingAfterDots)
+                .font(.caption)
+                .foregroundStyle(tint.secondary)
+                .padding(.top, 6)
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(eyebrow), \(title), \(subtitle)")
+        .accessibilityAddTraits(.isHeader)
+    }
+}
+
+/// The scrolling artwork and title shared by mix and playlist pages on a phone.
 struct PlaylistCoverHeader: View {
     let eyebrow: String
     let title: String
@@ -746,13 +885,12 @@ struct PlaylistCoverHeader: View {
     @Environment(\.self) private var environment
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.usesTabletLayout) private var usesTabletLayout
     @Environment(\.isPhoneLandscape) private var isPhoneLandscape
 
     private var background: Color { Color(.systemBackground) }
-    private var coverSize: CGFloat { max(1, usesTabletLayout ? min(width, 420) : width) }
+    private var coverSize: CGFloat { max(1, width) }
     private var coverHeight: CGFloat {
-        usesTabletLayout || isPhoneLandscape ? coverSize : Self.portraitCoverHeight(for: coverSize)
+        isPhoneLandscape ? coverSize : Self.portraitCoverHeight(for: coverSize)
     }
 
     static func portraitCoverHeight(for width: CGFloat) -> CGFloat {
@@ -799,15 +937,6 @@ struct PlaylistCoverHeader: View {
                     PlaylistPlaybackButtons(title: title, canPlay: canPlayInLandscape, play: playInLandscape)
                 }
             }
-        } else if usesTabletLayout {
-            VStack(alignment: .leading, spacing: 0) {
-                cover
-                details
-                    .padding(.horizontal, SongbirdSpacing.page)
-                    .padding(.bottom, 14)
-            }
-            .frame(width: coverSize)
-            .frame(maxWidth: .infinity)
         } else {
             details
                 .background {
@@ -844,18 +973,12 @@ struct PlaylistCoverHeader: View {
             .clipped()
             .overlay {
                 LinearGradient(
-                    stops: usesTabletLayout
-                        ? [
-                            .init(color: .clear, location: 0.5),
-                            .init(color: background.opacity(0.55), location: 0.72),
-                            .init(color: background, location: 1),
-                        ]
-                        : [
-                            .init(color: .clear, location: 0),
-                            .init(color: .clear, location: 0.68),
-                            .init(color: background.opacity(0.7), location: 0.84),
-                            .init(color: background, location: 1),
-                        ],
+                    stops: [
+                        .init(color: .clear, location: 0),
+                        .init(color: .clear, location: 0.68),
+                        .init(color: background.opacity(0.7), location: 0.84),
+                        .init(color: background, location: 1),
+                    ],
                     startPoint: .top, endPoint: .bottom
                 )
             }
@@ -999,7 +1122,8 @@ private struct PlaylistSongRow: View, Equatable {
             SongRowLabel(
                 song: song, subtitle: row.subtitle, keepsToOneLine: true,
                 // Facts arrive later; reserve the source and kept-copy width before they do.
-                accessoryWidth: accounts?.currentMusicConnection?.isAllstarr == true ? 52 : 0
+                accessoryWidth: accounts?.currentMusicConnection?.isAllstarr == true ? 52 : 0,
+                besideAlbum: MediaTitleFormatting.artist(song.track.artist)
             )
         }
         .buttonStyle(.plain)
@@ -1055,7 +1179,6 @@ private struct PlaylistPreviewContent: View {
                         }
                         .padding(.horizontal, 16)
                         .padding(.top, 6)
-                        .frame(maxWidth: usesTabletLayout ? 900 : .infinity)
                     }
                 }
                 .contentMargins(.top, 0, for: .scrollContent)
@@ -1093,6 +1216,7 @@ private struct PlaylistPreviewContent: View {
 
 #Preview("Playlist · iPad", traits: .fixedLayout(width: 1_024, height: 1_000)) {
     PlaylistPreviewContent()
+        .measuresWidePage()
         .environment(\.usesTabletLayout, true)
 }
 #endif

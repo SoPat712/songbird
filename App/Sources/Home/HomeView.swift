@@ -257,6 +257,7 @@ struct HomeContent: View {
     /// Offline, each opened Made for you mix's songs, which say whether it has anything on the phone.
     var savedMixSongs: [String: [String]] = [:]
     @Environment(\.usesTabletLayout) private var usesTabletLayout
+    @Environment(\.pageMargin) private var pageMargin
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.onPhoneIndex) private var onPhone
     @Environment(ItemFactsStore.self) private var itemFacts: ItemFactsStore?
@@ -308,8 +309,6 @@ struct HomeContent: View {
                             emptySections: visibleEmptySections,
                             savedMixSongs: savedMixSongs
                         )
-                        .padding(.leading, usesTabletLayout ? 4 : 0)
-                        .padding(.trailing, usesTabletLayout ? 16 : 0)
                     } else if hasError {
                         errorState
                             .frame(maxWidth: .infinity, minHeight: max(0, geometry.size.height - 100))
@@ -330,7 +329,7 @@ struct HomeContent: View {
                     if !isLoading, hasContent || !hasError {
                         ForEach(failedSections, id: \.self) { section in
                             sectionError(section)
-                                .padding(.horizontal, SongbirdSpacing.page)
+                                .padding(.horizontal, pageMargin)
                                 .transition(.opacity)
                         }
                     }

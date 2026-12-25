@@ -122,8 +122,17 @@ struct PinnedGridContent: View {
     let pins: [PlaylistPin]
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.usesWideContent) private var usesWideContent
+    @Environment(\.widePage) private var widePage
+    @Environment(\.pageMargin) private var pageMargin
 
     private var columns: [GridItem] {
+        if let widePage, !dynamicTypeSize.isAccessibilitySize {
+            // All six in one row where each stays large enough to tell, ending where the list under them does.
+            let count = WidePage.cardCount(in: widePage.contentWidth, narrowest: 100, spacing: 14)
+            return Array(
+                repeating: GridItem(.flexible(), spacing: 14, alignment: .top),
+                count: min(PlaylistPinStore.limit, count))
+        }
         if usesWideContent {
             return [
                 GridItem(
@@ -146,7 +155,7 @@ struct PinnedGridContent: View {
                 }
             }
         }
-        .padding(.horizontal, 16)
+        .padding(.horizontal, pageMargin)
     }
 }
 
@@ -202,7 +211,8 @@ private struct PinnedFavoritesTile: View {
 
     var body: some View {
         NavigationLink {
-            SavedItemsView(songsOnly: true)
+            // Pushed as a view and not by value, so it doesn't pass through `browseDestinations`.
+            SavedItemsView(songsOnly: true).measuresWidePage()
         } label: {
             PinnedTileLabel(name: String(localized: "Favorites")) {
                 RoundedRectangle(cornerRadius: SongbirdRadius.cover)

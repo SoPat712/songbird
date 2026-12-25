@@ -7,11 +7,12 @@ import SwiftUI
 struct AlbumShelf<Content: View>: View {
     let title: String
     @ViewBuilder let content: Content
+    @Environment(\.pageMargin) private var pageMargin
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             SectionHeading(title: title, size: .detail)
-                .padding(.horizontal, SongbirdSpacing.page)
+                .padding(.horizontal, pageMargin)
                 .padding(.top, 18)
                 .padding(.bottom, 10)
 
@@ -19,7 +20,7 @@ struct AlbumShelf<Content: View>: View {
                 HStack(alignment: .top, spacing: 12) {
                     content
                 }
-                .padding(.horizontal, SongbirdSpacing.page)
+                .padding(.horizontal, pageMargin)
             }
             .scrollIndicators(.hidden)
         }

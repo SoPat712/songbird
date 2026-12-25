@@ -469,6 +469,7 @@ private struct DecadePreview: View {
 
 #Preview("Decade · iPad") {
     DecadePreview()
+        .measuresWidePage()
         .environment(\.usesTabletLayout, true)
         .frame(width: 870, height: 834)
 }

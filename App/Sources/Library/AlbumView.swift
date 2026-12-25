@@ -330,9 +330,10 @@ struct AlbumContent: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.locale) private var locale
-    @Environment(\.usesTabletLayout) private var usesTabletLayout
     @Environment(\.readingContentWidth) private var readingContentWidth
     @Environment(\.isPhoneLandscape) private var isPhoneLandscape
+    @Environment(\.showsSideColumn) private var showsSideColumn
+    @Environment(\.pageMargin) private var pageMargin
     @State private var palette: ArtworkPalette?
     /// The cover's colors, from the shared cache when the cover was sampled before (Now Playing, an earlier
     /// visit), so the header opens in them rather than fading in from grey once the page's own load ends.
@@ -341,31 +342,62 @@ struct AlbumContent: View {
     @State private var headerIsVisible = true
 
     private var album: AlbumSummary { detail?.summary ?? summary }
-    private var navigationForeground: Color { headerIsVisible ? (shownPalette?.primaryText ?? .white) : .primary }
+    /// The bar's buttons stand on the cover's color. Beside the songs the header is never under them.
+    private var barIsOnHeader: Bool { headerIsVisible && !showsSideColumn }
+    private var navigationForeground: Color { barIsOnHeader ? (shownPalette?.primaryText ?? .white) : .primary }
+
+    private var header: some View {
+        AlbumHeader(
+            summary: album,
+            detail: detail,
+            palette: shownPalette,
+            isFavorite: isFavorite,
+            isSavingFavorite: isSavingFavorite,
+            canShowArtist: canShowArtist,
+            hasPlayableSongs: hasPlayableSongs,
+            play: play,
+            showArtist: showArtist,
+            toggleFavorite: toggleFavorite,
+            twins: detail == nil && libraryChoice?.servicePageID == nil ? nil : twins,
+            openTwin: openTwin,
+            libraryChoice: libraryChoice,
+            moreSearch: moreSearch
+        )
+    }
 
     var body: some View {
+        WideDetailColumns(tint: CoverTint(shownPalette).background) {
+            header
+        } content: {
+            songs
+        }
+        .background(Color(.systemBackground))
+        .navigationTitle(MediaTitleFormatting.album(album.title))
+        .hiddenNavigationTitle()
+        .toolbar { navigationControls }
+        .toolbarColorScheme(
+            barIsOnHeader ? (shownPalette?.isDark == false ? .light : .dark) : nil, for: .navigationBar
+        )
+        .task(id: album.artworkURL) {
+            palette = nil
+            let loaded = await ArtworkPalette.load(from: album.artworkURL)
+            guard !Task.isCancelled else { return }
+            withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.3)) {
+                palette = loaded
+            }
+        }
+    }
+
+    private var songs: some View {
         ScrollView {
             VStack(spacing: 0) {
-                AlbumHeader(
-                    summary: album,
-                    detail: detail,
-                    palette: shownPalette,
-                    isFavorite: isFavorite,
-                    isSavingFavorite: isSavingFavorite,
-                    canShowArtist: canShowArtist,
-                    hasPlayableSongs: hasPlayableSongs,
-                    play: play,
-                    showArtist: showArtist,
-                    toggleFavorite: toggleFavorite,
-                    twins: detail == nil && libraryChoice?.servicePageID == nil ? nil : twins,
-                    openTwin: openTwin,
-                    libraryChoice: libraryChoice,
-                    moreSearch: moreSearch
-                )
-                .onGeometryChange(for: CGFloat.self) { geometry in
-                    geometry.size.height
-                } action: { height in
-                    headerHeight = height
+                if !showsSideColumn {
+                    header
+                        .onGeometryChange(for: CGFloat.self) { geometry in
+                            geometry.size.height
+                        } action: { height in
+                            headerHeight = height
+                        }
                 }
 
                 PlaceholderReveal(isPlaceholder: detail == nil && isLoading) {
@@ -377,7 +409,7 @@ struct AlbumContent: View {
                             .revealSlot(detail.tracks.count)
                     } else if hasError, isOffline {
                         SavedPagePlaceholder(layout: .albumTracks)
-                            .padding(.horizontal, SongbirdSpacing.page)
+                            .padding(.horizontal, pageMargin)
                             .frame(maxWidth: readingContentWidth)
                             .revealSlot(0)
                     } else if hasError {
@@ -397,41 +429,28 @@ struct AlbumContent: View {
                                 .font(.subheadline)
                                 .foregroundStyle(.secondary)
                                 .multilineTextAlignment(.center)
-                                .padding(.horizontal, SongbirdSpacing.page)
+                                .padding(.horizontal, pageMargin)
                                 .padding(.top, SongbirdSpacing.xl)
                                 .padding(.bottom, SongbirdSpacing.s)
                                 .transition(.opacity)
                         }
                         ShimmerSkeleton(layout: .albumTracks, showsTitle: false)
-                            .padding(.horizontal, SongbirdSpacing.page)
+                            .padding(.horizontal, pageMargin)
                             .frame(maxWidth: readingContentWidth)
                             .accessibilityLabel("Loading songs")
                     }
                     .animation(reduceMotion ? nil : SongbirdMotion.quick, value: isStillWaiting)
                 }
             }
+            // Beside the header the first song starts level with the cover.
+            .padding(.top, showsSideColumn ? 4 : 0)
             .padding(.bottom, 20)
         }
         .scrollClipDisabled(isPhoneLandscape)
-        .background(Color(.systemBackground))
-        .navigationTitle(MediaTitleFormatting.album(album.title))
-        .hiddenNavigationTitle()
-        .toolbar { navigationControls }
-        .toolbarColorScheme(
-            headerIsVisible ? (shownPalette?.isDark == false ? .light : .dark) : nil, for: .navigationBar
-        )
         .onScrollGeometryChange(for: Bool.self) { geometry in
             geometry.contentOffset.y + geometry.contentInsets.top < max(1, headerHeight)
         } action: { _, isVisible in
             headerIsVisible = isVisible
-        }
-        .task(id: album.artworkURL) {
-            palette = nil
-            let loaded = await ArtworkPalette.load(from: album.artworkURL)
-            guard !Task.isCancelled else { return }
-            withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.3)) {
-                palette = loaded
-            }
         }
     }
 
@@ -485,7 +504,7 @@ struct AlbumContent: View {
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(.secondary)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.horizontal, SongbirdSpacing.page)
+                        .padding(.horizontal, pageMargin)
                         .padding(.top, 18)
                         .padding(.bottom, 8)
                         .accessibilityAddTraits(.isHeader)
@@ -513,7 +532,7 @@ struct AlbumContent: View {
                 Text(release.breakingAfterDots)
                     .font(.caption)
                     .foregroundStyle(.secondary)
-                    .padding(.horizontal, SongbirdSpacing.page)
+                    .padding(.horizontal, pageMargin)
                     .padding(.top, 10)
             }
 
@@ -661,6 +680,8 @@ private struct AlbumHeader: View {
     @Environment(\.self) private var environment
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.isPhoneLandscape) private var isPhoneLandscape
+    @Environment(\.widePage) private var widePage
+    @Environment(\.showsSideColumn) private var showsSideColumn
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @ScaledMetric(relativeTo: .title) private var titleSize = 26
     @ScaledMetric(relativeTo: .body) private var artistSize = 16
@@ -688,6 +709,15 @@ private struct AlbumHeader: View {
             }
             // Out to the screen's edges too: beside the notch the page's own color showed as a bar on each side.
             .background(alignment: .bottom) { background.padding(.top, -1000).padding(.horizontal, -1000) }
+        } else if widePage != nil {
+            WideDetailHeader(tint: background) {
+                ArtworkImage(
+                    url: summary.artworkURL, item: summary.id, cornerRadius: SongbirdRadius.cover, placeholder: .album)
+            } details: {
+                information.foregroundStyle(primaryText)
+            } actions: {
+                actions.foregroundStyle(primaryText)
+            }
         } else {
             portraitHeader
         }
@@ -722,6 +752,12 @@ private struct AlbumHeader: View {
         .background(alignment: .bottom) { background.padding(.top, -1000) }
     }
 
+    /// A wide page's title is as large as a playlist's there.
+    private var titleFont: Font {
+        guard widePage != nil else { return .system(size: titleSize, weight: .heavy) }
+        return (showsSideColumn ? Font.title : .largeTitle).weight(.heavy)
+    }
+
     private var information: some View {
         VStack(alignment: .leading, spacing: 0) {
             Text(AlbumFormatting.eyebrow(summary, genres: detail?.genres ?? []).breakingAfterDots)
@@ -729,7 +765,7 @@ private struct AlbumHeader: View {
                 .tracking(1)
                 .foregroundStyle(secondaryText)
             Text(MediaTitleFormatting.album(summary.title))
-                .font(.system(size: titleSize, weight: .heavy))
+                .font(titleFont)
                 .padding(.top, 4)
                 .accessibilityAddTraits(.isHeader)
             Button(action: showArtist) {

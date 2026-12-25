@@ -13,13 +13,14 @@ struct HomeReleasesSection: View {
     let open: @MainActor () -> Void
     @Environment(\.locale) private var locale
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.pageMargin) private var pageMargin
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             heading
             HomeReleasesCard(releases: releases, open: open)
         }
-        .padding(.horizontal, SongbirdSpacing.page)
+        .padding(.horizontal, pageMargin)
     }
 
     /// The name opens the whole list and carries the arrow, as Made for you and Jump back in do: an arrow on a
