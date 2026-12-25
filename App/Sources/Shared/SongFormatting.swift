@@ -33,7 +33,8 @@ enum SongFormatting {
         return joined([
             provider?.name,
             quality,
-            playCount.map { String(localized: "played \($0.formatted())×") },
+            // None is also what a song says whose plays aren't known, as one from the queue.
+            playCount.flatMap { $0 > 0 ? String(localized: "played \($0.formatted())×") : nil },
         ])
     }
 
