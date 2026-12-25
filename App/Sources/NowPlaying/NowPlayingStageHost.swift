@@ -175,6 +175,11 @@ struct NowPlayingStageHost<
         let environment = context.environment
         controller.actions = actions
         controller.stillness = environment.nowPlayingStillness
+        // The lyrics' blurred pictures are drawn with the view's own text size, which a limit set in SwiftUI misses.
+        let textSize = UIContentSizeCategory(environment.dynamicTypeSize)
+        if controller.traitCollection.preferredContentSizeCategory != textSize {
+            controller.traitOverrides.preferredContentSizeCategory = textSize
+        }
         let surroundings = NowPlayingStageSurroundings(environment)
         func show(_ piece: some View & Equatable, in host: UIHostingController<AnyView>) {
             controller.show(piece, in: host, environment, surroundings)
