@@ -15,8 +15,6 @@ struct PlaylistsView: View {
     @State private var isCreating = false
     @State private var hasError = false
     @State private var showsNewPlaylist = false
-    @State private var showsCreateError = false
-    @State private var name = ""
     @State private var generation = UUID()
     @State private var loadedSource: LibrarySourceID?
     @State private var hasSnapshot = false
@@ -47,7 +45,6 @@ struct PlaylistsView: View {
             hasNothingSaved: loadedSource?.accountID == source.accountID && isOffline && hasNothingSaved,
             canCreate: !isCreating && !isOffline && accounts.currentMusicConnection != nil,
             newPlaylist: {
-                name = ""
                 showsNewPlaylist = true
             },
             retry: { await load() },
@@ -66,7 +63,6 @@ struct PlaylistsView: View {
                 }
                 if accounts.musicFeatures.showsPlaylistEditing {
                     Button {
-                        name = ""
                         showsNewPlaylist = true
                     } label: {
                         Image(systemName: "plus")
@@ -77,26 +73,22 @@ struct PlaylistsView: View {
                 }
             }
         }
-        .alert("New Playlist", isPresented: $showsNewPlaylist) {
-            TextField("Name", text: $name)
-                .textInputAutocapitalization(.words)
-                .accessibilityLabel("Playlist name")
-            Button("Cancel", role: .cancel) {}
-            Button("Create") { create() }
-                .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-        }
-        .alert("Couldn't create playlist", isPresented: $showsCreateError) {
-            Button("OK", role: .cancel) {}
-        } message: {
-            Text("Try again.")
-        }
+        .modifier(
+            NewPlaylistPrompt(
+                isPresented: $showsNewPlaylist, isCreating: $isCreating,
+                known: { isLoading || hasError ? nil : Set(playlists.map(\.id)) },
+                onCreated: { playlist in
+                    playlists.removeAll { $0.id == playlist.id }
+                    playlists.insert(playlist, at: 0)
+                    router.show(playlist)
+                })
+        )
         .task(id: PlaylistsLoad(source: source, isOffline: isOffline)) {
             await AccountResponseCache.shared.use(accounts)
             await SavedPages.use(accounts)
             guard !Task.isCancelled else { return }
             isCreating = false
             showsNewPlaylist = false
-            showsCreateError = false
             pins.use(accounts)
             await load()
             guard !Task.isCancelled else { return }
@@ -202,37 +194,6 @@ struct PlaylistsView: View {
                 source == accounts.currentLibrarySource
             else { return }
             hasError = true
-        }
-    }
-
-    private func create() {
-        guard !OfflinePages.isOffline(accounts: accounts, downloads: downloads) else { return }
-        guard accounts.musicFeatures.showsPlaylistEditing, !isCreating, let connection = accounts.currentMusicConnection
-        else { return }
-        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return }
-        let source = LibrarySourceID(accountID: accounts.currentAccountId, musicConnection: connection)
-        isCreating = true
-        Task { @MainActor in
-            do {
-                // Only a list read from the server just now tells a playlist this makes from one that was there.
-                let known = isLoading || hasError ? nil : Set(playlists.map(\.id))
-                let library = connection.musicLibrary
-                let playlist = try await PlaylistCreation.shared.create(
-                    named: trimmed, accountID: source.accountID, known: known,
-                    list: { try await library.playlists() },
-                    make: { try await library.createPlaylist(named: trimmed, itemIds: []) }
-                ).playlist
-                guard source.accountID == accounts.currentAccountId else { return }
-                isCreating = false
-                playlists.removeAll { $0.id == playlist.id }
-                playlists.insert(playlist, at: 0)
-                router.show(playlist)
-            } catch {
-                guard source.accountID == accounts.currentAccountId else { return }
-                isCreating = false
-                showsCreateError = true
-            }
         }
     }
 }

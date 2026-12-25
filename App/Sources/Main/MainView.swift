@@ -36,6 +36,8 @@ struct MainView: View {
     @State private var playbackCoordinator = LibraryPlaybackCoordinator()
     @State private var pagesUnderPlayer = PagesUnderPlayer()
     @State private var sidebarEdge = SidebarEdge()
+    @State private var asksForNewPlaylist = false
+    @State private var isCreatingPlaylist = false
     @State private var playbackError: String?
     @State private var usesLiveCapabilities = false
     #if DEBUG
@@ -486,6 +488,14 @@ struct MainView: View {
         // On the tabs alone: the pages opened from the player lie over it and follow the phone.
         let tabs = self.tabs.environment(pagesUnderPlayer)
             .safeAreaInset(edge: .bottom, alignment: .trailing, spacing: 0) { cornerPlayer }
+            .modifier(
+                NewPlaylistPrompt(isPresented: $asksForNewPlaylist, isCreating: $isCreatingPlaylist) { playlist in
+                    selectedDestination = .section(.playlists)
+                    libraryRouter.path = []
+                    libraryRouter.show(playlist)
+                    PlaylistListChanges.shared.changed()
+                }
+            )
         let showsAccessory = player.currentTrack != nil && !usesTabletLayout
         if #available(iOS 26.1, *) {
             tabs
@@ -579,6 +589,8 @@ struct MainView: View {
                 }
                 .environment(homeRouter)
             }
+            .customizationID("home")
+            .customizationBehavior(.disabled, for: .sidebar, .tabBar)
             if usesTabletLayout {
                 if showsForYou {
                     forYouTab
@@ -589,6 +601,12 @@ struct MainView: View {
                     if showsGenres { listTab(.genres) }
                     listTab(.favorites)
                     sectionTab(.onDevice)
+                }
+                .customizationID("library")
+                .sectionActions {
+                    if canCreatePlaylist {
+                        Button("New Playlist", systemImage: "plus") { asksForNewPlaylist = true }
+                    }
                 }
                 if !pins.sidebarPlaylists.isEmpty {
                     TabSection("Pinned") {
@@ -614,8 +632,12 @@ struct MainView: View {
                                 }
                             }
                             .tabPlacement(.sidebarOnly)
+                            .customizationID("playlist.\(playlist.id)")
+                            // The pins keep their own order everywhere, and are taken away by unpinning.
+                            .customizationBehavior(.disabled, for: .sidebar, .tabBar)
                         }
                     }
+                    .customizationID("pinned")
                 }
             } else {
                 Tab("Library", systemImage: "books.vertical", value: MainDestination.tab(.library)) {
@@ -641,8 +663,11 @@ struct MainView: View {
                 .environment(searchRouter)
             }
             .defaultVisibility(.hidden, for: .sidebar)
+            .customizationID("search")
+            .customizationBehavior(.disabled, for: .sidebar, .tabBar)
         }
         .tabViewStyle(.sidebarAdaptable)
+        .modifier(EditableSidebar())
         .onChange(of: supportsForYou) {
             if !supportsForYou {
                 if selectedDestination != .tab(.forYou) { forYouRouter.path = [] }
@@ -657,18 +682,22 @@ struct MainView: View {
             }
         }
         .tabViewSidebarBottomBar {
-            SidebarProfileRow(accounts: accounts, edge: sidebarEdge) { showsYou = true }
-                // The bar only softens the rows that pass under it, and a pin's name showed through beside the account's.
-                // They fade into the sidebar's own gray instead.
-                .background {
-                    LinearGradient(
-                        stops: [
-                            .init(color: Color(.systemGray5).opacity(0), location: 0),
-                            .init(color: Color(.systemGray5), location: 0.2),
-                        ], startPoint: .top, endPoint: .bottom
-                    )
-                    .ignoresSafeArea()
-                }
+            VStack(spacing: 0) {
+                SidebarDownloadsRow { selectedDestination = .section(.onDevice) }
+                    .padding(.horizontal, sidebarEdge.leading)
+                SidebarProfileRow(accounts: accounts, edge: sidebarEdge) { showsYou = true }
+            }
+            // The bar only softens the rows that pass under it, and a pin's name showed through beside the account's.
+            // They fade into the sidebar's own gray instead.
+            .background {
+                LinearGradient(
+                    stops: [
+                        .init(color: Color(.systemGray5).opacity(0), location: 0),
+                        .init(color: Color(.systemGray5), location: 0.2),
+                    ], startPoint: .top, endPoint: .bottom
+                )
+                .ignoresSafeArea()
+            }
         }
         .background {
             VStack {
@@ -732,6 +761,12 @@ struct MainView: View {
             }
             .environment(forYouRouter)
         }
+        .customizationID("forYou")
+    }
+
+    private var canCreatePlaylist: Bool {
+        accounts.musicFeatures.showsPlaylistEditing && accounts.currentMusicConnection != nil && !isCreatingPlaylist
+            && !OfflinePages.isOffline(accounts: accounts)
     }
 
     private func sectionTab(_ section: LibrarySection) -> some TabContent<MainDestination> {
@@ -747,6 +782,7 @@ struct MainView: View {
             .environment(libraryRouter)
         }
         .tabPlacement(.sidebarOnly)
+        .customizationID("library.\(section)")
     }
 
     private func listTab(_ page: LibraryListPage) -> some TabContent<MainDestination> {
@@ -759,6 +795,7 @@ struct MainView: View {
             .environment(libraryRouter)
         }
         .tabPlacement(.sidebarOnly)
+        .customizationID("library.\(page)")
     }
 
     /// Genres need the server: offline the row goes, as on the phone's Library page, but not from under its own page.
@@ -1029,6 +1066,13 @@ private final class SidebarEdge {
     func note(_ position: CGFloat) {
         if (24...60).contains(position), position != leading { leading = position }
     }
+}
+
+/// Lets the iPad's sidebar be edited: rows hidden or put in another order, which the device remembers.
+private struct EditableSidebar: ViewModifier {
+    @AppStorage("sidebar.customization") private var customization: TabViewCustomization
+
+    func body(content: Content) -> some View { content.tabViewCustomization($customization) }
 }
 
 /// Search above the sidebar's rows: as wide as a chosen row, with its icon and its name in their columns.

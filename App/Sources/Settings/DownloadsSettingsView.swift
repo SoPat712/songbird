@@ -235,7 +235,7 @@ struct DownloadsSettingsView: View {
 }
 
 /// What the download queue is doing: how much is left, what it waits for, and what it gave up on.
-private struct DownloadsQueueStatus: Equatable {
+struct DownloadsQueueStatus: Equatable {
     var left = 0
     var failed = 0
     var hold: DownloadHold?
@@ -262,6 +262,36 @@ private struct DownloadsQueueStatus: Equatable {
     }
 
     var isEmpty: Bool { left == 0 && failed == 0 }
+
+    @MainActor var progress: (title: String, detail: String, symbol: String) {
+        let songs = DownloadsSettingsView.songs(left)
+        let left = String(localized: "\(songs) left", comment: "How many songs are still to be downloaded.")
+        if isOffline { return (String(localized: "Paused while offline"), left, "wifi.slash") }
+        switch hold {
+        case .needsWiFi:
+            return (String(localized: "Waiting for Wi-Fi"), left, "wifi")
+        case .needsSpace:
+            return (
+                String(localized: "Not enough space"),
+                String(localized: "\(songs) left. They go on when this \(ThisDevice.name) has room."),
+                "internaldrive"
+            )
+        case .needsSignIn:
+            return (
+                String(localized: "Sign in again"),
+                String(localized: "\(songs) left. The server no longer accepts this account's sign-in."),
+                "person.crop.circle.badge.exclamationmark"
+            )
+        case nil:
+            return (String(localized: "Downloading"), left, "arrow.down.circle")
+        }
+    }
+
+    /// The same in one line, for the iPad's sidebar.
+    @MainActor var line: String {
+        guard hold == nil, !isOffline else { return progress.title }
+        return String(localized: "Downloading \(DownloadsSettingsView.songs(left))")
+    }
 }
 
 /// The queue in a line or two, above the settings: a long download otherwise said nothing about how far it was, why
@@ -275,15 +305,15 @@ private struct DownloadsQueueCard: View {
             if status.left > 0 {
                 HStack(spacing: 12) {
                     VStack(alignment: .leading, spacing: 0) {
-                        SettingsRowText(text: progress.title)
-                        Text(progress.detail)
+                        SettingsRowText(text: status.progress.title)
+                        Text(status.progress.detail)
                             .font(.footnote)
                             .foregroundStyle(.secondaryText)
                             .fixedSize(horizontal: false, vertical: true)
                             .contentTransition(.numericText(countsDown: true))
                     }
                     Spacer(minLength: 0)
-                    Image(systemName: progress.symbol)
+                    Image(systemName: status.progress.symbol)
                         .font(.title3)
                         .foregroundStyle(.secondaryText)
                         .accessibilityHidden(true)
@@ -309,30 +339,6 @@ private struct DownloadsQueueCard: View {
                 .padding(.vertical, 6)
                 .frame(maxWidth: .infinity, minHeight: 46, alignment: .leading)
             }
-        }
-    }
-
-    private var progress: (title: String, detail: String, symbol: String) {
-        let songs = DownloadsSettingsView.songs(status.left)
-        let left = String(localized: "\(songs) left", comment: "How many songs are still to be downloaded.")
-        if status.isOffline { return (String(localized: "Paused while offline"), left, "wifi.slash") }
-        switch status.hold {
-        case .needsWiFi:
-            return (String(localized: "Waiting for Wi-Fi"), left, "wifi")
-        case .needsSpace:
-            return (
-                String(localized: "Not enough space"),
-                String(localized: "\(songs) left. They go on when this \(ThisDevice.name) has room."),
-                "internaldrive"
-            )
-        case .needsSignIn:
-            return (
-                String(localized: "Sign in again"),
-                String(localized: "\(songs) left. The server no longer accepts this account's sign-in."),
-                "person.crop.circle.badge.exclamationmark"
-            )
-        case nil:
-            return (String(localized: "Downloading"), left, "arrow.down.circle")
         }
     }
 }
