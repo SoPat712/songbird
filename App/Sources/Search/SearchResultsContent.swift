@@ -372,6 +372,8 @@ private struct RankedSearchRows: View {
         _freezesOrder = State(initialValue: isInteracting || !isAtTop)
     }
 
+    private var isOffline: Bool { accounts.map { OfflinePages.isOffline(accounts: $0) } == true }
+
     /// What the filter leaves of the results on screen, nil while it narrows nothing. It goes over the list as it
     /// stands, in the order kept for a listener who has scrolled: results that arrive meanwhile are in it like the
     /// others, and without the filter the list is the one from before.
@@ -504,7 +506,7 @@ private struct RankedSearchRows: View {
                     Label("No results for “\(query)”", systemImage: "magnifyingglass")
                 } description: {
                     // Offline the search looks through the phone's own songs alone, so the spelling may be fine.
-                    if accounts.map({ OfflinePages.isOffline(accounts: $0) }) == true {
+                    if isOffline {
                         Text("You're offline, so only music on this iPhone was searched.")
                     } else {
                         Text("Try a different spelling or fewer words.")
@@ -516,7 +518,7 @@ private struct RankedSearchRows: View {
             if let listing, isOver {
                 SearchNarrowedFooter(
                     query: query, narrowing: narrowing, isEmpty: listing.shown == 0 && listing.found > 0,
-                    searchEverywhere: searchEverywhere
+                    isOffline: isOffline, searchEverywhere: searchEverywhere
                 )
             }
         }
