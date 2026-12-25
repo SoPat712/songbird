@@ -123,9 +123,12 @@ struct WidePage: Equatable, Sendable {
     /// were most of what it showed.
     static let widestButtons: CGFloat = 420
 
-    /// The room the album has between a song's title and its length, or nil where the title needs it all.
+    /// The room the album has between a song's title and its length, or nil where the title needs it all. The wider
+    /// the row, the larger its share: titles don't get longer, and most ended far before the album began.
     static func albumColumnWidth(rowWidth: CGFloat) -> CGFloat? {
-        rowWidth >= 600 ? min(340, (rowWidth * 0.28).rounded()) : nil
+        guard rowWidth >= 600 else { return nil }
+        let wide = min(1, max(0, (rowWidth - 800) / 200))
+        return min(480, (rowWidth * (0.28 + 0.08 * wide)).rounded())
     }
 
     /// The items of each column, to be read down the first and then the second. Earlier columns take the odd one.

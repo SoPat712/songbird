@@ -69,6 +69,10 @@ import Testing
         #expect(WidePage.albumColumnWidth(rowWidth: Self.sideways.sideListWidth) != nil)
         #expect(WidePage.albumColumnWidth(rowWidth: Self.sideways.halfWidth) == nil)
         #expect(WidePage.albumColumnWidth(rowWidth: 370) == nil)
+        // More than a third of the widest rows, where a short title ended far before the album.
+        #expect(WidePage.albumColumnWidth(rowWidth: 750) == 210)
+        #expect(WidePage.albumColumnWidth(rowWidth: 1_000) == 360)
+        #expect(WidePage.albumColumnWidth(rowWidth: 1_300) == 468)
     }
 
     @Test func equalCardsFillTheWidth() {
