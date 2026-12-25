@@ -37,6 +37,29 @@ struct ItemFactsPersistenceTests {
         #expect(restoredUnknown.explicit == nil)
     }
 
+    /// Facts saved by an earlier version don't say whether a song is matched, so they are asked for again.
+    @Test func factsOfAnEarlierVersionAreForgottenAndNewOnesKept() async throws {
+        let queue = try DatabaseQueue()
+        try AppDatabase.migrator.migrate(queue, upTo: "v4-account-music-library")
+        let account = Account(
+            serverId: "server", serverName: "Music", userId: "listener", userName: "listener",
+            addresses: [URL(string: "https://music.example")!], isAllstarr: true
+        )
+        let accountId = account.id
+        try await queue.write { db in
+            try account.insert(db)
+            try db.execute(
+                sql: "INSERT INTO itemFacts (accountId, id, isExternal, accessOrder) VALUES (?, 'old', 1, 1)",
+                arguments: [accountId])
+        }
+
+        let database = try AppDatabase(queue)
+        #expect(try await database.itemFacts(accountId: accountId).isEmpty)
+        #expect(try database.accounts().map(\.id) == [accountId])
+        try await database.saveItemFacts([facts("new")], accountId: accountId)
+        #expect(try await database.itemFacts(accountId: accountId).map(\.canonicalRecordingId) == ["recording"])
+    }
+
     @Test func upsertReplacesProjectionAndClearsOptionalFields() async throws {
         let database = try AppDatabase.makeInMemory()
         let accountId = try await insertAccount(in: database)
