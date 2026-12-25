@@ -656,7 +656,16 @@ struct MainView: View {
         .tabViewSidebarBottomBar {
             SidebarProfileRow(accounts: accounts, edge: sidebarEdge) { showsYou = true }
                 // The bar only softens the rows that pass under it, and a pin's name showed through beside the account's.
-                .background(.thickMaterial, ignoresSafeAreaEdges: .all)
+                // They fade into the sidebar's own gray instead.
+                .background {
+                    LinearGradient(
+                        stops: [
+                            .init(color: Color(.systemGray5).opacity(0), location: 0),
+                            .init(color: Color(.systemGray5), location: 0.2),
+                        ], startPoint: .top, endPoint: .bottom
+                    )
+                    .ignoresSafeArea()
+                }
         }
         .background {
             VStack {
