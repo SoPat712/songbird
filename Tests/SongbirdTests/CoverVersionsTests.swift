@@ -159,6 +159,14 @@ struct CoverVersionsTests {
         #expect(covers.current(address("album")) == address("album", tag: "two"))
         #expect(
             await isReplacement { covers.note(itemId: "album", tag: "two", url: address("album", tag: "two")) } == nil)
+        // The queue waits for the answer of each of its songs, which have their pictures: told, but nothing changed.
+        _ = covers.cover(shownBy: "queued")
+        #expect(await isReplacement { covers.note(song: "queued", shows: address("album", tag: "two")) } == false)
+        // The song moved to another album.
+        #expect(await isReplacement { covers.note(song: "queued", shows: address("other", tag: "one")) } == true)
+        // A song shown without a picture gets one.
+        _ = covers.current(nil, itemId: "bare")
+        #expect(await isReplacement { covers.note(song: "bare", shows: address("album", tag: "two")) } == true)
     }
 
     @Test func otherAddressesAreLeftAlone() {

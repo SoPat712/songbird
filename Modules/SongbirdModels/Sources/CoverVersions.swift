@@ -31,6 +31,8 @@ public final class CoverVersions: Sendable {
         var met: Set<String> = []
         /// Something asked for this cover when no tag was known: it is told when one is.
         var isAwaited = false
+        /// Something that shows this item had no picture for it at all.
+        var isLacking = false
         /// An answer said the item has no cover.
         var isMissing = false
         /// The item whose cover an answer gave this one: a song shows its album's.
@@ -103,13 +105,17 @@ public final class CoverVersions: Sendable {
     /// cover while its album and Song details showed one.
     public func note(song itemId: String, shows url: URL) {
         guard !itemId.isEmpty, let named = Self.cover(in: url), named.itemId != itemId else { return }
-        let changed = state.withLock { state -> Bool in
+        let (changed, isReplacement) = state.withLock { state -> (Bool, Bool) in
             var cover = state.covers[itemId] ?? Cover()
-            guard cover.shows != named.itemId else { return false }
-            // Something asked for this song's cover, or was given another item's for it before.
-            let changed = cover.isAwaited || cover.shows != nil
+            guard cover.shows != named.itemId else { return (false, false) }
+            // Something had no picture for this song, or was given another item's for it before. A song that only
+            // waited for its answer has one: the queue waits for each of its songs, and counting those as replaced
+            // loaded Home again with every new song.
+            let isReplacement = cover.isLacking || cover.shows != nil
+            let changed = cover.isAwaited || isReplacement
             cover.shows = named.itemId
             cover.isAwaited = false
+            cover.isLacking = false
             state.covers[itemId] = cover
             if state.covers[named.itemId]?.url == nil {
                 var other = state.covers[named.itemId] ?? Cover()
@@ -117,10 +123,11 @@ public final class CoverVersions: Sendable {
                 state.covers[named.itemId] = other
             }
             if changed { state.revision &+= 1 }
-            return changed
+            return (changed, isReplacement)
         }
         if changed {
-            NotificationCenter.default.post(name: Self.didChange, object: self, userInfo: [Self.isReplacementKey: true])
+            NotificationCenter.default.post(
+                name: Self.didChange, object: self, userInfo: [Self.isReplacementKey: isReplacement])
         }
     }
 
@@ -163,6 +170,7 @@ public final class CoverVersions: Sendable {
             if let url = cover.url, !state.gone.contains(url) { return url }
             if let other = cover.shows, let url = state.covers[other]?.url, !state.gone.contains(url) { return url }
             cover.isAwaited = true
+            cover.isLacking = true
             state.covers[itemId] = cover
             return nil
         }
