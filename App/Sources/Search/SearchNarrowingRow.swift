@@ -224,6 +224,8 @@ struct SearchNarrowedFooter: View {
     let narrowing: SearchNarrowing
     /// The narrowing left none of the results the tab has.
     let isEmpty: Bool
+    /// Only the phone's own songs are searched.
+    let isOffline: Bool
     let searchEverywhere: @MainActor (String) -> Void
 
     private var everything: String {
@@ -254,10 +256,14 @@ struct SearchNarrowedFooter: View {
                     HStack(spacing: 10) {
                         Image(systemName: "magnifyingglass")
                             .accessibilityHidden(true)
-                        Text("Search everywhere for “\(everything)”")
-                            .multilineTextAlignment(.leading)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .frame(maxWidth: .infinity, alignment: .leading)
+                        Text(
+                            isOffline
+                                ? String(localized: "Search for “\(everything)”")
+                                : String(localized: "Search everywhere for “\(everything)”")
+                        )
+                        .multilineTextAlignment(.leading)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                     }
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(SongbirdColor.accent)

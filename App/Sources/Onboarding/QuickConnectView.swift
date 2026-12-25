@@ -94,8 +94,14 @@ struct QuickConnectView: View {
                 VStack(alignment: .leading, spacing: 14) {
                     Step(
                         number: 1,
-                        text: String(localized: "Open Jellyfin on a phone, computer or TV where you're signed in."))
-                    Step(number: 2, text: String(localized: "Go to your profile, then Quick Connect."))
+                        text: String(localized: "Open Jellyfin, or Songbird on another iPhone, where you're signed in.")
+                    )
+                    Step(
+                        number: 2,
+                        text: String(
+                            localized:
+                                "In Jellyfin, go to your profile, then Quick Connect. In Songbird, go to Settings, then Accounts."
+                        ))
                     Step(number: 3, text: String(localized: "Enter this code. Songbird signs in by itself."))
                 }
 
