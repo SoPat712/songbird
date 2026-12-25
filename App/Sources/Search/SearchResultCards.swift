@@ -350,27 +350,7 @@ struct SearchResultOrigin: Equatable {
     }
 }
 
-extension SearchResultSource {
-    func searchProvider(library: AllstarrProvider?) -> AllstarrProvider {
-        if let library, library.id == id { return library }
-        let icon = URL(string: "allstarr/v1/providers")?.appendingPathComponent(id).appendingPathComponent("icon")
-        return AllstarrProvider(
-            id: id, name: name ?? ForYouFormatting.serviceProvider(id)?.name ?? id,
-            iconURL: icon, glyphURL: icon?.appending(queryItems: [URLQueryItem(name: "variant", value: "glyph")])
-        )
-    }
-}
-
 extension SearchHit {
-    var searchIsLibrary: Bool {
-        switch self {
-        case .song(let song): !song.id.hasPrefix("ext-")
-        case .album(let album): !album.id.hasPrefix("ext-")
-        case .artist(let artist): !artist.id.hasPrefix("ext-")
-        case .playlist(let playlist): !playlist.id.hasPrefix("ext-")
-        }
-    }
-
     var searchLinkLabel: String {
         switch self {
         case .song: String(localized: "FROM YOUR LINK · SONG")

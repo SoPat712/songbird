@@ -35,6 +35,8 @@ struct SearchResultsContent: View {
     let hasError: Bool
     let supportsLyricsSearch: Bool
     @Binding var filter: SearchFilter
+    /// What the listener narrows these results with, in the row under the tabs.
+    @Binding var narrowing: SearchNarrowing
     let playingID: String?
     let open: @MainActor (SearchHit) -> Void
     let play: @MainActor (SearchHit) -> Void
@@ -57,6 +59,8 @@ struct SearchResultsContent: View {
     /// Ways to finish what is being typed, as chips under the filters (not on the Lyrics tab, where a line is typed).
     var completions: [String] = []
     var complete: @MainActor (String) -> Void = { _ in }
+    /// Searches for these words like typed ones: the search's own with the filter's behind them.
+    var searchEverywhere: @MainActor (String) -> Void = { _ in }
     /// The current search has run for more than 0.6 s; quicker ones show no progress line at all.
     @State private var isSlow = false
     @Environment(\.usesTabletLayout) private var usesTabletLayout
@@ -65,6 +69,9 @@ struct SearchResultsContent: View {
     @State private var isScrollingResults = false
     @State private var resultsAreAtTop = true
     @State private var scrollPosition = ScrollPosition(edge: .top)
+    @State private var filterTakesFocus = false
+    /// Kept here, over the tabs, so going from one to another doesn't split the same names again.
+    @State private var names = SearchNameIndex()
 
     private var displayHits: [SearchHit] {
         searchDisplayHits(results: results, sections: rankedSnapshot?.sections)
@@ -92,10 +99,22 @@ struct SearchResultsContent: View {
     private var awaitsFirstResults: Bool {
         (isLoading || isSearchingServices || (filter == .all && awaitsAllLyrics)) && !hasResults && !hasError
     }
+    /// Everything asked for this tab has answered.
+    private var isOver: Bool {
+        !isLoading && !isSearchingServices && !(filter == .all && awaitsAllLyrics)
+    }
     /// The line under the results that says more are being looked for. Only once a search has run for a while, so
     /// typing never shifts or flashes what is already on screen, and only under results: it has
     /// one place, the end of the list.
     private var showsProgressLine: Bool { isSlow && hasResults && (isSearchingServices || isLoading) }
+
+    /// The Lyrics tab lists what lines say, by library and lyrics service, and has no use for the filter.
+    private var showsFilterRow: Bool { narrowing.isOpen && filter != .lyrics }
+    /// Of all the results, whichever tab is open, so a source chosen on one tab is still there on the next.
+    private var places: [SearchPlace] {
+        SearchPlace.places(
+            of: displayHits, lyrics: allLyrics, sources: results?.sources ?? [:], library: libraryProvider)
+    }
 
     private func provider(for hit: SearchHit) -> SearchResultOrigin? {
         guard let source = results?.sources[hit.id] else { return nil }
@@ -108,7 +127,11 @@ struct SearchResultsContent: View {
     var body: some View {
         VStack(spacing: 0) {
             filters
-            if filter != .lyrics, !completions.isEmpty {
+            if showsFilterRow {
+                SearchNarrowingRow(narrowing: $narrowing, places: places, takesFocus: $filterTakesFocus)
+                    .transition(.opacity)
+            } else if filter != .lyrics, !completions.isEmpty {
+                // Ways to finish the search's words would read as the filter's under its field.
                 SearchCompletionRow(completions: completions, complete: complete)
             }
             ScrollView {
@@ -180,6 +203,9 @@ struct SearchResultsContent: View {
             }
             .onChange(of: filter) { scrollPosition.scrollTo(edge: .top) }
             .onChange(of: query) { scrollPosition.scrollTo(edge: .top) }
+            // What is left after a letter more is another list, and starts at its first result.
+            .onChange(of: narrowing.words) { scrollPosition.scrollTo(edge: .top) }
+            .onChange(of: narrowing.place) { scrollPosition.scrollTo(edge: .top) }
             .environment(\.searchRefresh, retry)
             .task(id: isLoading || isSearchingServices) {
                 guard isLoading || isSearchingServices else {
@@ -211,14 +237,18 @@ struct SearchResultsContent: View {
             query: query, hits: hits, top: top, filter: filter, playingID: playingID,
             isInteracting: isTouchingResults || isScrollingResults, isAtTop: resultsAreAtTop,
             isFinished: rankedSnapshot?.done == true || !isSearchingServices,
-            showsEmpty: !isLoading && !isSearchingServices && !hasError && !(filter == .all && awaitsAllLyrics),
+            showsEmpty: isOver && !hasError,
             provider: { provider(for: $0) }, open: open, play: play,
             seeAll: { filter = $0 },
             lyrics: filter == .all && supportsLyricsSearch ? allLyrics : [], lyricArtworkURLs: allLyricArtworkURLs,
             awaitsLyrics: filter == .all && supportsLyricsSearch && awaitsAllLyrics,
-            lyricPlayingID: lyricPlayingID, playLyric: playLyric
+            lyricPlayingID: lyricPlayingID, playLyric: playLyric,
+            narrowing: narrowing, sources: results?.sources ?? [:], names: names, isOver: isOver,
+            searchEverywhere: searchEverywhere
         )
         .id("\(query)-\(filter.rawValue)")
+        // Only the row under the tabs eases in and out; the results it brings back are there at once.
+        .transaction(value: narrowing) { $0.animation = nil }
 
         if hasError, !hasResults {
             PageLoadError(
@@ -229,10 +259,33 @@ struct SearchResultsContent: View {
     }
 
     private var filters: some View {
-        FilterChips(
-            options: SearchFilter.allCases.filter { $0 != .lyrics || supportsLyricsSearch }, selection: $filter,
-            animates: false
-        ) { $0.title }
+        HStack(spacing: 0) {
+            FilterChips(
+                options: SearchFilter.allCases.filter { $0 != .lyrics || supportsLyricsSearch }, selection: $filter,
+                animates: false
+            ) { $0.title }
+            if filter != .lyrics {
+                SearchNarrowingButton(isOpen: narrowing.isOpen) {
+                    withAnimation(reduceMotion ? nil : SongbirdMotion.small) {
+                        filterTakesFocus = !narrowing.isOpen
+                        narrowing = SearchNarrowing(isOpen: !narrowing.isOpen)
+                    }
+                }
+                // The tabs scroll away under the button instead of ending in a cut.
+                .background(alignment: .leading) {
+                    LinearGradient(
+                        colors: [Color(.systemBackground).opacity(0), Color(.systemBackground)],
+                        startPoint: .leading, endPoint: .trailing
+                    )
+                    .flipsForRightToLeftLayoutDirection(true)
+                    .frame(width: 14)
+                    .alignmentGuide(.leading) { $0[.trailing] }
+                    .allowsHitTesting(false)
+                }
+                // The circle ends where the rows' text does; its touch area reaches past it.
+                .padding(.trailing, 12)
+            }
+        }
         // The row keeps the room its 44-point chips had before they shared a view with the other chip rows.
         .padding(.vertical, 4)
         .padding(.bottom, 8)
@@ -260,6 +313,12 @@ private struct RankedSearchRows: View {
     let awaitsLyrics: Bool
     let lyricPlayingID: String?
     let playLyric: @MainActor (LyricSearchHit, Bool) -> Void
+    let narrowing: SearchNarrowing
+    let sources: [String: SearchResultSource]
+    let names: SearchNameIndex
+    /// Nothing more is on its way for this tab, so what the filter leaves is all it can.
+    let isOver: Bool
+    let searchEverywhere: @MainActor (String) -> Void
     @Environment(AccountManager.self) private var accounts: AccountManager?
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -279,7 +338,9 @@ private struct RankedSearchRows: View {
         seeAll: @escaping @MainActor (SearchFilter) -> Void,
         lyrics: [LyricSearchHit] = [], lyricArtworkURLs: [String: URL] = [:], awaitsLyrics: Bool = false,
         lyricPlayingID: String? = nil,
-        playLyric: @escaping @MainActor (LyricSearchHit, Bool) -> Void = { _, _ in }
+        playLyric: @escaping @MainActor (LyricSearchHit, Bool) -> Void = { _, _ in },
+        narrowing: SearchNarrowing, sources: [String: SearchResultSource], names: SearchNameIndex, isOver: Bool,
+        searchEverywhere: @escaping @MainActor (String) -> Void
     ) {
         self.query = query
         self.hits = hits
@@ -299,6 +360,11 @@ private struct RankedSearchRows: View {
         self.awaitsLyrics = awaitsLyrics
         self.lyricPlayingID = lyricPlayingID
         self.playLyric = playLyric
+        self.narrowing = narrowing
+        self.sources = sources
+        self.names = names
+        self.isOver = isOver
+        self.searchEverywhere = searchEverywhere
         _shown = State(initialValue: hits)
         _shownTop = State(initialValue: top)
         _shownLyrics = State(initialValue: lyrics)
@@ -306,11 +372,39 @@ private struct RankedSearchRows: View {
         _freezesOrder = State(initialValue: isInteracting || !isAtTop)
     }
 
+    /// What the filter leaves of the results on screen, nil while it narrows nothing. It goes over the list as it
+    /// stands, in the order kept for a listener who has scrolled: results that arrive meanwhile are in it like the
+    /// others, and without the filter the list is the one from before.
+    private var listing: SearchNarrowing.Listing? {
+        guard narrowing.isActive else { return nil }
+        return narrowing.listing(of: shown, top: shownTop, lyrics: shownLyrics, sources: sources, names: names)
+    }
+
     var body: some View {
+        let listing = listing
+        let listed = listing?.hits ?? shown
         LazyVStack(spacing: 0) {
+            if let listing, listing.found > 0 {
+                Text(
+                    "\(listing.shown) of \(listing.found)", comment: "How many of a search's results the filter leaves."
+                )
+                .font(.footnote.monospacedDigit())
+                .foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 16)
+                .padding(.bottom, 4)
+                .accessibilityLabel(
+                    String(localized: "Showing \(listing.shown) of \(listing.found) results")
+                )
+                .accessibilityAddTraits(.updatesFrequently)
+            }
             switch filter {
             case .all:
-                let lead = searchLead(query: query, top: shownTop, lyrics: shownLyrics, awaitsLyrics: shownAwaitsLyrics)
+                // Narrowed, the best match for the search alone isn't the answer any more.
+                let lead =
+                    listing == nil
+                    ? searchLead(query: query, top: shownTop, lyrics: shownLyrics, awaitsLyrics: shownAwaitsLyrics)
+                    : nil
                 if let top = lead?.result {
                     SearchTopResult(
                         hit: top, provider: provider(top), isLoading: playingID == top.id,
@@ -337,7 +431,7 @@ private struct RankedSearchRows: View {
                 }
                 // A typed line's song, with the line: the answer when the words aren't in any name.
                 // See all opens the Lyrics tab, which also asks the lyrics services.
-                let listedLyrics = shownLyrics.filter { $0.id != lead?.lyric?.id }
+                let listedLyrics = (listing?.lyrics ?? shownLyrics).filter { $0.id != lead?.lyric?.id }
                 if !listedLyrics.isEmpty {
                     sectionHeader(.lyrics)
                         .revealSlot(1)
@@ -355,7 +449,7 @@ private struct RankedSearchRows: View {
                     }
                 }
                 // Each section takes the placeholder's place a moment after the one above it.
-                let sections = searchAllSections(top: lead?.result, hits: shown)
+                let sections = searchAllSections(top: lead?.result, hits: listed)
                 ForEach(Array(sections.enumerated()), id: \.element.id) { index, section in
                     let slot = 1 + index * 3
                     sectionHeader(section.kind.filter)
@@ -377,7 +471,7 @@ private struct RankedSearchRows: View {
                     }
                 }
             case .songs:
-                songRows(shown, firstSlot: 0)
+                songRows(listed, firstSlot: 0)
             case .albums:
                 LazyVGrid(
                     columns: Array(
@@ -385,7 +479,7 @@ private struct RankedSearchRows: View {
                         count: dynamicTypeSize.isAccessibilitySize ? 1 : 2),
                     alignment: .leading, spacing: AlbumGrid.rowSpacing
                 ) {
-                    ForEach(shown) { hit in
+                    ForEach(listed) { hit in
                         SearchCoverTile(hit: hit, origin: provider(hit), showsSource: true) { open(hit) }
                     }
                 }
@@ -393,8 +487,8 @@ private struct RankedSearchRows: View {
                 .padding(.top, 8)
                 .revealSlot(0)
             case .artists:
-                let slots = PlaceholderRevealTiming.standard.slots(for: shown.prefix(12).map(\.id))
-                ForEach(shown) { hit in
+                let slots = PlaceholderRevealTiming.standard.slots(for: listed.prefix(12).map(\.id))
+                ForEach(listed) { hit in
                     SearchArtistRow(hit: hit, origin: provider(hit)) { open(hit) }
                         .revealSlot(slots[hit.id])
                 }
@@ -416,6 +510,14 @@ private struct RankedSearchRows: View {
                         Text("Try a different spelling or fewer words.")
                     }
                 }
+            }
+            // Only when every answer is in: more results could still be what the filter looks for, and the search
+            // under them would move away from a finger as they arrive.
+            if let listing, isOver {
+                SearchNarrowedFooter(
+                    query: query, narrowing: narrowing, isEmpty: listing.shown == 0 && listing.found > 0,
+                    searchEverywhere: searchEverywhere
+                )
             }
         }
         .onChange(of: hits, initial: true) { applyOrder() }
@@ -452,7 +554,7 @@ private struct RankedSearchRows: View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             // Under the item a pasted link names, the rest are other versions of it.
             SectionHeading(
-                title: searchIsLink(query) && filter == .all && scope == .songs
+                title: searchIsLink(query) && filter == .all && scope == .songs && !narrowing.isActive
                     ? String(localized: "Other versions") : scope.title,
                 size: .detail
             )
