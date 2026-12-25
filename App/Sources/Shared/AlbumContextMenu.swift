@@ -5,8 +5,8 @@ import SongbirdModels
 import SwiftUI
 
 extension View {
-    /// Touch and hold an album anywhere it is listed. The playlist menu's three ways to play, Add to Playlist and
-    /// Favorite, then what the album page's own menu offers.
+    /// Touch and hold an album anywhere it is listed. In the order of a song's menu: Favorite, Add to Library, Play
+    /// Next and Play Last as icons, then Play and Shuffle, where the album can go, and its download in one row.
     func albumContextMenu(_ album: AlbumSummary) -> some View {
         modifier(AlbumContextMenu(album: album))
     }
@@ -27,7 +27,8 @@ private struct AlbumContextMenu: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .contextMenu { actions }
+            .contextMenu { menu }
+            .accessibilityActions { accessibilityButtons }
             .alert("Couldn't load album", isPresented: $showsError) {
                 Button("OK", role: .cancel) {}
             } message: {
@@ -50,40 +51,79 @@ private struct AlbumContextMenu: ViewModifier {
     }
 
     @ViewBuilder
-    private var actions: some View {
+    private var menu: some View {
+        ControlGroup {
+            favoriteButton
+            libraryItem(.icons)
+            queueButtons
+        }
+        Section { playButtons }
+        Section { destinationButtons }
+        Section {
+            AlbumDownloadMenuItems(album: album, detail: nil)
+            libraryItem(.row)
+        }
+    }
+
+    /// What the menu does, one action each.
+    @ViewBuilder
+    private var accessibilityButtons: some View {
+        playButtons
+        favoriteButton
+        libraryItem(.actions)
+        queueButtons
+        destinationButtons
+        AlbumDownloadMenuItems(album: album, detail: nil, accessibilityOnly: true)
+    }
+
+    @ViewBuilder
+    private var playButtons: some View {
         Button("Play", systemImage: "play.fill") { perform(.play) }
             .disabled(isLoading)
         Button("Shuffle", systemImage: "shuffle") { perform(.shuffle) }
             .disabled(isLoading)
+    }
+
+    @ViewBuilder
+    private var queueButtons: some View {
         Button("Play Next", systemImage: "text.line.first.and.arrowtriangle.forward") { perform(.next) }
             .disabled(isLoading)
         Button("Play Last", systemImage: "text.line.last.and.arrowtriangle.forward") { perform(.queue) }
             .disabled(isLoading)
+    }
+
+    private var favoriteButton: some View {
+        // A list doesn't say whether an album is starred, so the menu says Unfavorite only once it knows: after
+        // a star set here. Favorite on an album that is one already changes nothing.
+        let isFavorite = factsStore?.isFavorite(for: album.id) == true
+        return Button(
+            isFavorite ? String(localized: "Unfavorite") : String(localized: "Favorite"),
+            systemImage: isFavorite ? "star.slash" : "star"
+        ) { setFavorite(!isFavorite) }
+    }
+
+    private func libraryItem(_ place: AlbumLibraryMenuItems.Place) -> some View {
+        AlbumLibraryMenuItems(album: album, place: place) { failure in
+            libraryFailure = failure
+            return true
+        }
+    }
+
+    @ViewBuilder
+    private var destinationButtons: some View {
         if accounts.musicFeatures.showsPlaylistEditing {
             // Every song of the album goes to the playlist; a playlist is changed on the server, so offline it is
             // greyed out, as in a song's menu.
             Button("Add to Playlist…", systemImage: "text.badge.plus") { perform(.playlist) }
                 .disabled(isLoading || OfflinePages.isOffline(accounts: accounts))
         }
-        // A list doesn't say whether an album is starred, so the menu says Unfavorite only once it knows: after
-        // a star set here. Favorite on an album that is one already changes nothing.
-        let isFavorite = factsStore?.isFavorite(for: album.id) == true
-        Button(
-            isFavorite ? String(localized: "Unfavorite") : String(localized: "Favorite"),
-            systemImage: isFavorite ? "star.slash" : "star"
-        ) { setFavorite(!isFavorite) }
-        if accounts.musicFeatures.showsRadio, !OfflinePages.isOffline(accounts: accounts) {
-            Button("Start Radio", systemImage: "dot.radiowaves.left.and.right") { perform(.radio) }
-                .disabled(isLoading)
-        }
         if router != nil, !OfflinePages.isOffline(accounts: accounts) {
             Button("Go to Artist", systemImage: "person") { perform(.artist) }
                 .disabled(isLoading)
         }
-        AlbumDownloadMenuItems(album: album, detail: nil)
-        AlbumLibraryMenuItems(album: album) { failure in
-            libraryFailure = failure
-            return true
+        if accounts.musicFeatures.showsRadio, !OfflinePages.isOffline(accounts: accounts) {
+            Button("Start Radio", systemImage: "dot.radiowaves.left.and.right") { perform(.radio) }
+                .disabled(isLoading)
         }
     }
 
