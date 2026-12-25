@@ -37,6 +37,32 @@ struct AllstarrAlbumTwinsTests {
         #expect(twins.couldBe.isEmpty)
     }
 
+    /// A single that is in the library belongs to an album that isn't: the album's own list names the song by its
+    /// recording, the missing songs by the library's copy, and the page showed it twice.
+    @Test func aSongNamedByAnotherOfItsIDsIsntMissing() throws {
+        let single = Self.song("libraryCopy", title: "First", disc: 1, track: 1)
+            .replacing(#""libraryItemId":null"#, with: #""libraryItemId":"library-1""#)
+            .replacing(
+                #""aliases":["ext-spotiflac-deezer-song-libraryCopy"]"#,
+                with: #""aliases":["trk_0123456789abcdef0123456789abcdef"]"#)
+        let body = #"""
+            {"album":{"id":"alb_lib","title":"Number Two"},
+             "serviceAlbum":{"id":"alb_service","title":"Number Two","aliases":["ext-spotiflac-deezer-album-77"]},
+             "missingSongs":[\#(single),\#(Self.song("2", title: "Second", disc: 1, track: 2))]}
+            """#
+        let twins = try #require(try AllstarrAlbumTwins.decode(Data(body.utf8), connection: connection))
+        #expect(twins.missingSongs.map(\.id) == ["library-1", "ext-spotiflac-deezer-song-2"])
+
+        func missing(from own: String...) -> [String] {
+            let songs = own.map { LibraryTrack(track: PlayableTrack(id: $0, title: "First", artist: "Ada Mirren")) }
+            return twins.songsMissing(from: songs).map(\.track.title)
+        }
+        #expect(missing(from: "ext-allstarr-song-01234567-89ab-cdef-0123-456789abcdef") == ["Second"])
+        #expect(missing(from: "library-1") == ["Second"])
+        #expect(missing(from: "ext-allstarr-song-ffffffff-89ab-cdef-0123-456789abcdef") == ["First", "Second"])
+        #expect(missing(from: "library-1", "ext-spotiflac-deezer-song-2").isEmpty)
+    }
+
     /// Nothing proven: the albums it could be, each with the server's reason. One that names only allstarr's id
     /// is kept, without a page to open.
     @Test func unprovenAlbumsComeWithTheirReasons() throws {

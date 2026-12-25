@@ -280,7 +280,7 @@ public final class DownloadManager {
             let collection = DownloadCollectionRecord(
                 accountId: accountId, id: key, kind: first.albumId == nil ? "songs" : "album",
                 title: first.album ?? first.title,
-                subtitle: first.albumId == nil ? first.artist : "Album · \(first.artist)",
+                subtitle: first.albumId == nil ? first.artist : "Album · \(AlbumCredit.artist(of: tracks))",
                 artworkURL: first.artworkURL, itemIds: tracks.map(\.id)
             )
             await engine.enqueue(tracks, collection: collection, quality: quality, announces: index == order.count - 1)

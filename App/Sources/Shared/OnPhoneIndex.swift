@@ -137,6 +137,7 @@ enum OnPhoneSearch {
         var seenArtists: Set<String> = []
         var seenAlbums: Set<String> = []
         var seenSongs: Set<String> = []
+        lazy var songsByAlbum = Dictionary(grouping: tracks) { $0.albumId ?? "" }
         for track in tracks {
             if let rank = rank(track.artist) {
                 let key = track.artistId ?? folded(track.artist)
@@ -146,7 +147,8 @@ enum OnPhoneSearch {
             }
             if let albumID = track.albumId, let rank = rank(track.album), seenAlbums.insert(albumID).inserted {
                 let album = AlbumSummary(
-                    id: albumID, title: track.album ?? "", artist: track.artist, artworkURL: track.artworkURL
+                    id: albumID, title: track.album ?? "",
+                    artist: AlbumCredit.artist(of: songsByAlbum[albumID] ?? [track]), artworkURL: track.artworkURL
                 )
                 albums.append((rank, .album(album)))
             }
