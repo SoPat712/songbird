@@ -238,51 +238,74 @@ struct ArtistContent: View {
         .frame(maxWidth: .infinity, minHeight: 300 + topInset, alignment: .bottomLeading)
         .background {
             GeometryReader { geometry in
-                // The sharp portrait runs to the very top. A flat band of its color above it read as a broken strip,
-                // worst in the player's sheet. Top alignment protects the head when a tall source
-                // photo needs cropping; a short shade keeps the status bar and the buttons over it legible.
-                let slide = photoSlide(in: geometry.size)
-                ZStack(alignment: .top) {
-                    headerPalette?.background ?? Color(.systemBackground)
-                    if slide > 0 {
-                        // What the slide opens above the photo is the photo's own top, blurred, so the picture
-                        // seems to go on: a flat band of its color there read as a broken strip.
-                        ArtworkImage(url: artist.artworkURL, cornerRadius: 0, placeholder: .person, alignment: .top)
-                            .frame(width: geometry.size.width, height: geometry.size.height)
-                            .scaleEffect(1.15, anchor: .top)
-                            .blur(radius: 26, opaque: true)
-                    }
-                    ArtworkImage(url: artist.artworkURL, cornerRadius: 0, placeholder: .person, alignment: .top)
-                        .frame(width: geometry.size.width, height: geometry.size.height)
-                        .mask {
-                            VStack(spacing: 0) {
-                                LinearGradient(
-                                    colors: [slide > 0 ? .clear : .black, .black], startPoint: .top, endPoint: .bottom
-                                )
-                                .frame(height: 40)
-                                Color.black
-                            }
-                        }
-                        .offset(y: slide)
-                    LinearGradient(colors: [.black.opacity(0.35), .clear], startPoint: .top, endPoint: .bottom)
-                        .frame(height: topInset + 28)
-                }
-                .frame(width: geometry.size.width, height: geometry.size.height, alignment: .top)
-                .clipped()
-                .animation(reduceMotion ? nil : SongbirdMotion.large, value: slide)
-                .overlay {
-                    LinearGradient(
-                        stops: [
-                            .init(color: .clear, location: 0.45),
-                            .init(color: headerPalette?.background ?? Color(.systemBackground), location: 1),
-                        ],
-                        startPoint: .top,
-                        endPoint: .bottom
-                    )
+                Group {
+                    if widePage == nil { photo(in: geometry.size) } else { widePhoto(in: geometry.size) }
                 }
                 .accessibilityHidden(true)
             }
         }
+    }
+
+    private func photo(in size: CGSize) -> some View {
+        // The sharp portrait runs to the very top. A flat band of its color above it read as a broken strip,
+        // worst in the player's sheet. Top alignment protects the head when a tall source
+        // photo needs cropping; a short shade keeps the status bar and the buttons over it legible.
+        let slide = photoSlide(in: size)
+        return ZStack(alignment: .top) {
+            headerPalette?.background ?? Color(.systemBackground)
+            if slide > 0 {
+                // What the slide opens above the photo is the photo's own top, blurred, so the picture
+                // seems to go on: a flat band of its color there read as a broken strip.
+                ArtworkImage(url: artist.artworkURL, cornerRadius: 0, placeholder: .person, alignment: .top)
+                    .frame(width: size.width, height: size.height)
+                    .scaleEffect(1.15, anchor: .top)
+                    .blur(radius: 26, opaque: true)
+            }
+            ArtworkImage(url: artist.artworkURL, cornerRadius: 0, placeholder: .person, alignment: .top)
+                .frame(width: size.width, height: size.height)
+                .mask {
+                    VStack(spacing: 0) {
+                        LinearGradient(
+                            colors: [slide > 0 ? .clear : .black, .black], startPoint: .top, endPoint: .bottom
+                        )
+                        .frame(height: 40)
+                        Color.black
+                    }
+                }
+                .offset(y: slide)
+            LinearGradient(colors: [.black.opacity(0.35), .clear], startPoint: .top, endPoint: .bottom)
+                .frame(height: topInset + 28)
+        }
+        .frame(width: size.width, height: size.height, alignment: .top)
+        .clipped()
+        .animation(reduceMotion ? nil : SongbirdMotion.large, value: slide)
+        .overlay {
+            LinearGradient(
+                stops: [
+                    .init(color: .clear, location: 0.45),
+                    .init(color: headerPalette?.background ?? Color(.systemBackground), location: 1),
+                ],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+        }
+    }
+
+    /// A wide page has the photo whole at its right end, fading into its own color toward the name. Stretched across
+    /// the page a portrait showed little more than a forehead.
+    private func widePhoto(in size: CGSize) -> some View {
+        ZStack(alignment: .topTrailing) {
+            headerPalette?.background ?? Color(.systemBackground)
+            ArtworkImage(url: artist.artworkURL, cornerRadius: 0, placeholder: .person, alignment: .top)
+                .frame(width: min(size.width * 0.62, size.height * 1.2), height: size.height)
+                .mask {
+                    LinearGradient(
+                        stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.5)],
+                        startPoint: .leading, endPoint: .trailing)
+                }
+        }
+        .frame(width: size.width, height: size.height)
+        .clipped()
     }
 
     /// How far the header's photo starts below the screen's top edge: as far as the head needs to clear the
