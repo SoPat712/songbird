@@ -57,6 +57,7 @@ struct LibraryChipPageView: View {
     @State private var shuffleRequest = UUID()
     @State private var isPreparingShuffle = false
     @State private var showsShuffleError = false
+    @State private var hasNoAlbums = false
 
     private var selection: LibrarySection { page.selection }
     private var albumSort: AlbumSort {
@@ -64,7 +65,7 @@ struct LibraryChipPageView: View {
     }
 
     var body: some View {
-        LibraryContent(selection: $page.selection) { AlbumsView(sort: albumSort) }
+        LibraryContent(selection: $page.selection) { AlbumsView(sort: albumSort, hasNoAlbums: $hasNoAlbums) }
             .toolbar {
                 if selection == .albums {
                     ToolbarItemGroup(placement: .topBarTrailing) {
@@ -84,7 +85,7 @@ struct LibraryChipPageView: View {
                         .disabled(
                             OfflinePages.isOffline(accounts: accounts)
                                 ? OnPhoneLibrary.shared.tracks(accountID: accounts.currentAccountId).isEmpty
-                                : accounts.currentMusicConnection == nil || isPreparingShuffle
+                                : accounts.currentMusicConnection == nil || isPreparingShuffle || hasNoAlbums
                         )
                         .accessibilityLabel("Shuffle all albums")
                     }

@@ -26,7 +26,7 @@ struct LicenseDocument: Hashable, Sendable {
     }
 }
 
-/// A project whose code is in the app, with the texts its license asks every copy to carry.
+/// A project whose code or artwork is in the app, with the texts its license asks every copy to carry.
 struct OpenSourcePackage: Hashable, Sendable {
     let name: String
     let license: String
@@ -61,5 +61,9 @@ struct OpenSourcePackage: Hashable, Sendable {
             name: "swift-collections", license: "Apache-2.0",
             repository: "https://github.com/apple/swift-collections",
             documents: [LicenseDocument("swift-collections-LICENSE")]),
+        // The app icon is its "bird" (fill), until the app's own icon replaces it.
+        OpenSourcePackage(
+            name: "Phosphor Icons", license: "MIT", repository: "https://github.com/phosphor-icons/core",
+            documents: [LicenseDocument("Phosphor-Icons-LICENSE")]),
     ]
 }

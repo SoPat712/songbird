@@ -315,8 +315,14 @@ struct HomeContent: View {
                             .frame(maxWidth: .infinity, minHeight: max(0, geometry.size.height - 100))
                             .transition(.opacity)
                     } else if failedSections.isEmpty {
+                        // Where the server lists its newest albums, none of them means there is nothing to play yet.
+                        let hasNoMusic = visibleSections?.contains(.albums) == true
                         ContentUnavailableView {
-                            Label("Play something and it'll show up here", systemImage: "music.note")
+                            Label(
+                                hasNoMusic ? "No music yet" : "Play something and it'll show up here",
+                                systemImage: "music.note")
+                        } description: {
+                            if hasNoMusic { Text("Add music to your server and it'll show up here.") }
                         }
                         .frame(maxWidth: .infinity, minHeight: max(0, geometry.size.height - 100))
                         .transition(.opacity)

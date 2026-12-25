@@ -58,6 +58,11 @@ struct SavedItemsView: View {
     }
 
     var body: some View {
+        GeometryReader { page(height: $0.size.height) }
+    }
+
+    @ViewBuilder
+    private func page(height: CGFloat) -> some View {
         let connection = accounts.currentMusicConnection
         let source = LibrarySourceID(accountID: accounts.currentAccountId, musicConnection: connection)
         let isCurrent = loadedSource != nil && loadedSource?.accountID == source.accountID
@@ -111,7 +116,9 @@ struct SavedItemsView: View {
                                 .revealSlot(0)
                                 .transition(.opacity)
                         } else if visibleItems.isEmpty {
+                            // In the middle of the page, as on Songs, Artists and Albums.
                             ContentUnavailableView("No favorites yet", systemImage: "star")
+                                .frame(maxWidth: .infinity, minHeight: max(0, height - 60))
                                 .revealSlot(0)
                                 .transition(.opacity)
                         }
