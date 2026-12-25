@@ -379,6 +379,7 @@ struct NowPlayingStageGeometry: Equatable, Sendable {
     static let lyricsTrailing: CGFloat = 22
     /// Up next's rows' own margin at either side.
     static let queueMargin: CGFloat = 20
+    private static let widestQueue: CGFloat = 760
     /// The width taken by the star and the menu.
     static let actionsWidth: CGFloat = 92
     static let smallButtonsHeight: CGFloat = 44
@@ -460,8 +461,12 @@ struct NowPlayingStageGeometry: Equatable, Sendable {
     /// with the page to itself, so out of sight it already has that size and a tap on its button finds it ready.
     func queueLayout(_ size: NowPlayingStageSize) -> CGSize {
         let pane = placement(isSideways ? size : .full).pane
-        return CGSize(width: pane.width + Self.queueMargin * 2, height: pane.height)
+        return CGSize(width: pane.width - queueInset(pane) * 2 + Self.queueMargin * 2, height: pane.height)
     }
+
+    /// The room left at either side of Up next where an iPad's pane is wider than its rows should be: between a song's
+    /// name and the handle at the row's end the eye lost its line.
+    func queueInset(_ pane: CGRect) -> CGFloat { isTablet ? max(0, (pane.width - Self.widestQueue) / 2) : 0 }
 
     /// How far the finger travels between two sizes.
     func travel(isUpright: Bool) -> CGFloat {

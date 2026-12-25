@@ -117,6 +117,7 @@ struct NowPlayingStageSurroundings: Equatable {
     private let scenePhase: ScenePhase
     private let accessibility: [Bool]
     private let suppressesAnnouncements: Bool
+    private let playerIsWide: Bool
     private let lyricsPalette: ArtworkPalette?
     private let objects: [ObjectIdentifier?]
 
@@ -136,6 +137,7 @@ struct NowPlayingStageSurroundings: Equatable {
             values.accessibilityDifferentiateWithoutColor, values.accessibilityShowButtonShapes,
         ]
         suppressesAnnouncements = values.lyricsAnnouncementsAreSuppressed
+        playerIsWide = values.playerIsWide
         lyricsPalette = values.lyricsArtworkPalette
         objects = [
             values[PlayerController.self].map(ObjectIdentifier.init),
@@ -699,7 +701,9 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
             scale: placement.lyricsScale)
         move(
             queueSurface,
-            to: CGPoint(x: placement.pane.minX - NowPlayingStageGeometry.queueMargin, y: placement.pane.minY))
+            to: CGPoint(
+                x: placement.pane.minX + state.geometry.queueInset(placement.pane)
+                    - NowPlayingStageGeometry.queueMargin, y: placement.pane.minY))
         // At the lyrics' lower edge, or the Home indicator's where they run on under it.
         let followBottom = min(placement.pane.maxY, state.geometry.size.height - state.geometry.bottomInset) - 8
         move(

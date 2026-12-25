@@ -5,6 +5,11 @@ import ServerKit
 import SongbirdModels
 import SwiftUI
 
+extension EnvironmentValues {
+    /// The player has an iPad's wide window. Everything else about its pieces is as on a phone.
+    @Entry var playerIsWide = false
+}
+
 /// The playing position and the five buttons: one row over the other, or all on one line where the page is wide.
 struct NowPlayingStageControls: View, Equatable {
     let playbackID: UUID?

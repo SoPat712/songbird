@@ -638,7 +638,10 @@ struct NowPlayingView: View {
                         Text("No lyrics for this song")
                             .font(.footnote)
                             .foregroundStyle(foreground.dimmed(0.6))
-                            .frame(width: pane.width, height: geometry.noteHeight, alignment: .topLeading)
+                            .frame(
+                                width: pane.width - geometry.queueInset(pane) * 2, height: geometry.noteHeight,
+                                alignment: .topLeading
+                            )
                             .offset(x: pane.midX - geometry.size.width / 2, y: pane.minY - geometry.noteHeight)
                             .allowsHitTesting(false)
                             .modifier(NowPlayingStageHidesWhileMoving(look: stageLook))
@@ -771,6 +774,7 @@ struct NowPlayingView: View {
         // In an iPad's narrow window the pieces look and behave as they do on a phone.
         .environment(\.isPadDevice, false)
         .environment(\.usesTabletLayout, false)
+        .environment(\.playerIsWide, geometry.isTablet)
         .environment(
             \.reportsControlHold, controlHold.reporting { isHeld in updateTouching { touch.controlIsHeld = isHeld } }
         )
