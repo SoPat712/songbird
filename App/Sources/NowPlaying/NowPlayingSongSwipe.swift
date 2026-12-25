@@ -66,10 +66,11 @@ final class NowPlayingSongSwipe {
         return queue.repeatMode == .all ? queue.peekNext() : nil
     }
 
-    func drag(translation: CGSize, travel: CGFloat, player: PlayerController) {
+    /// `wasTaken`: who reports the drag has already found that it goes sideways, maybe before it has gone anywhere.
+    func drag(translation: CGSize, travel: CGFloat, player: PlayerController, wasTaken: Bool = false) {
         guard travel > 0 else { return }
         if isSideways == nil {
-            isSideways = abs(translation.width) > 1.5 * abs(translation.height)
+            isSideways = wasTaken || abs(translation.width) > 1.5 * abs(translation.height)
             trace(
                 "touch moved \(Int(translation.width)), \(Int(translation.height)): \(isSideways == true ? "sideways" : "not a song swipe")"
             )
@@ -78,7 +79,9 @@ final class NowPlayingSongSwipe {
         guard isSideways == true else { return }
         let way = translation.width + start
         let step = way < 0 ? 1 : -1
-        let shown = Self.neighbour(step: step, in: player.queue).map { Neighbour(step: step, track: $0) }
+        // Not gone either way yet, it asks for neither song.
+        let shown =
+            way == 0 ? neighbour : Self.neighbour(step: step, in: player.queue).map { Neighbour(step: step, track: $0) }
         motion += 1
         flight = nil
         var transaction = Transaction()
@@ -137,7 +140,8 @@ final class NowPlayingSongSwipe {
     func follow(_ drag: NowPlayingSongDrag, player: PlayerController, reduceMotion: Bool) {
         switch drag.phase {
         case .moved:
-            if !reduceMotion { self.drag(translation: drag.translation, travel: drag.travel, player: player) }
+            guard !reduceMotion else { return }
+            self.drag(translation: drag.translation, travel: drag.travel, player: player, wasTaken: true)
         case .ended:
             release(
                 translation: drag.translation, predicted: drag.predicted, travel: drag.travel, player: player,
