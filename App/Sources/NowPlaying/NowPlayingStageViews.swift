@@ -588,15 +588,19 @@ struct NowPlayingStageName: View, Equatable {
     let detail: SongDetail?
     let color: Color
     let artistMenu: NowPlayingArtistMenu
+    /// Up next is open: its list moves the name along with its rows.
+    var isWithQueue = false
     var onFullScreen: (@MainActor () -> Void)? = nil
     let onHeightChange: @MainActor (CGFloat) -> Void
 
     nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
         lhs.track == rhs.track && lhs.entryID == rhs.entryID && lhs.detail == rhs.detail && lhs.color == rhs.color
-            && lhs.artistMenu.key == rhs.artistMenu.key && (lhs.onFullScreen == nil) == (rhs.onFullScreen == nil)
+            && lhs.artistMenu.key == rhs.artistMenu.key && lhs.isWithQueue == rhs.isWithQueue
+            && (lhs.onFullScreen == nil) == (rhs.onFullScreen == nil)
     }
 
     @Environment(ItemFactsStore.self) private var factsStore: ItemFactsStore?
+    @Environment(NowPlayingSongSwipe.self) private var swipe: NowPlayingSongSwipe?
     @ScaledMetric(relativeTo: .title2) private var titleSize: CGFloat = 24
     @ScaledMetric(relativeTo: .title3) private var artistSize: CGFloat = 18
 
@@ -605,8 +609,13 @@ struct NowPlayingStageName: View, Equatable {
             NowPlayingSwipeTitles { neighbour in titles(neighbour) }
                 .fixedSize(horizontal: false, vertical: true)
                 .id(entryID)
-                .transition(QueueSongTransition(presentation: presentation, isHeader: true))
+                .transition(
+                    QueueSongTransition(presentation: presentation, isHeader: true, isSideways: !isWithQueue))
         }
+        // A swipe has already brought its song's name to its place.
+        .animation(
+            isWithQueue || swipe?.arrivedTrackID == track.id ? nil : SongArtworkFace.nameSlide, value: entryID
+        )
         .frame(maxWidth: .infinity, alignment: .leading)
         .onGeometryChange(for: CGFloat.self) {
             $0.size.height

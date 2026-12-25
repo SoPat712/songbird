@@ -154,8 +154,6 @@ struct NowPlayingStageHost<
     SmallButtons: View & Equatable
 >: UIViewControllerRepresentable {
     let state: NowPlayingStageState
-    /// The play the lyrics belong to.
-    var playbackID: UUID? = nil
     let look: NowPlayingStageLook
     let actions: NowPlayingStageActions
     let cover: Cover
@@ -175,7 +173,6 @@ struct NowPlayingStageHost<
         let environment = context.environment
         controller.actions = actions
         controller.stillness = environment.nowPlayingStillness
-        controller.holdLyrics(for: playbackID)
         let surroundings = NowPlayingStageSurroundings(environment)
         func show(_ piece: some View & Equatable, in host: UIHostingController<AnyView>) {
             controller.show(piece, in: host, environment, surroundings)
@@ -236,11 +233,7 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
     let smallButtons = NowPlayingStageRow()
     var actions = NowPlayingStageActions()
     /// Told while the pieces move, so nothing out of sight is built under them.
-    var stillness: NowPlayingStillness? {
-        didSet { stillness?.retiredRows = retiredRows }
-    }
-    /// First in the page, so it hears before the lyrics do that the page is closing.
-    private let retiredRows = LyricsRetiredRows()
+    var stillness: NowPlayingStillness?
 
     private let look: NowPlayingStageLook
     private var state: NowPlayingStageState?
@@ -295,7 +288,6 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
         super.init(nibName: nil, bundle: nil)
         view = NowPlayingPassthroughView()
         view.backgroundColor = .clear
-        view.addSubview(retiredRows)
         page.layer.anchorPoint = .zero
         view.addSubview(page)
         pageFrame.isUserInteractionEnabled = false
@@ -371,33 +363,9 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
     }
 
     fileprivate func showWaitingLyrics() {
-        guard paneTurnID == nil, lyricsHold == nil, let waitingLyrics else { return }
+        guard paneTurnID == nil, let waitingLyrics else { return }
         self.waitingLyrics = nil
         waitingLyrics()
-    }
-
-    /// The play the lyrics on screen are for.
-    private var lyricsPlayback: UUID?
-    private var lyricsHold: Task<Void, Never>?
-
-    /// A new song's lyrics come two frames after the rest of the page. Rebuilt in the same turn as the cover, the title
-    /// and the controls, and once more when the loader had caught up, they were a third of a skip's stall on the phone.
-    /// Until then the last song's are out of sight, since they would follow the new song's clock.
-    fileprivate func holdLyrics(for playback: UUID?) {
-        guard lyricsPlayback != playback else { return }
-        let isFirst = lyricsPlayback == nil
-        lyricsPlayback = playback
-        guard !isFirst, view.window != nil, !NowPlayingDebugSkip.skips("lyricsHold") else { return }
-        lyrics.view.isHidden = true
-        lyricsHold?.cancel()
-        lyricsHold = Task { @MainActor [weak self] in
-            guard await LyricsReveal.waitForLayout(), !Task.isCancelled, let self else { return }
-            lyricsHold = nil
-            showWaitingLyrics()
-            // Drawn with the new song before it shows. Another skip in the meantime has its own hold.
-            guard await LyricsReveal.waitForLayout(frames: 1), lyricsHold == nil else { return }
-            lyrics.view.isHidden = false
-        }
     }
 
     // MARK: State
