@@ -610,13 +610,13 @@ struct SongMenuItems: View {
                 if accounts.musicFeatures.showsRadio { radioButton }
             }
             Section {
-                downloadButton
+                downloadMenu
                 selectButton
                 detailsButton
                 shareButton
             }
             Section {
-                correctionButtons
+                correctionMenu
             }
         }
     }
@@ -759,9 +759,7 @@ struct SongMenuItems: View {
 
     @ViewBuilder
     private var downloadButton: some View {
-        let isQueued =
-            downloads.accountId == accounts.currentAccountId
-            && downloads.state(for: song.id).map { $0 != .failed } == true
+        let isQueued = isDownloadQueued
         menuButton(
             isQueued ? String(localized: "Remove Download") : String(localized: "Download"),
             systemImage: isQueued ? "trash" : "arrow.down.circle"
@@ -786,14 +784,32 @@ struct SongMenuItems: View {
         .accessibilityValue(
             downloads.accountId == accounts.currentAccountId
                 ? SongDownloadFeedback.status(downloads.state(for: song.id), error: downloads.lastError) ?? "" : "")
-        if !isQueued {
-            DownloadQualityMenu(tracks: [song.track]) { quality in
-                guard let accountId = accounts.currentAccountId else { return }
-                SongDownloadFeedback.shared.download(
-                    song.track, quality: quality, accountId: accountId, connection: accounts.currentMusicConnection,
-                    accounts: accounts, reportError: reportDownloadError
-                )
-            }
+        if !isQueued { qualityMenu(String(localized: "Download at…"), symbol: "arrow.down.circle.dotted") }
+    }
+
+    private var isDownloadQueued: Bool {
+        downloads.accountId == accounts.currentAccountId
+            && downloads.state(for: song.id).map { $0 != .failed } == true
+    }
+
+    /// One row for a download: it opens the qualities, the usual one first. iOS builds each row of a menu before the
+    /// menu shows, so a second row for the other qualities made every song's menu open later.
+    @ViewBuilder
+    private var downloadMenu: some View {
+        if isDownloadQueued {
+            downloadButton
+        } else {
+            qualityMenu(String(localized: "Download"), symbol: "arrow.down.circle")
+        }
+    }
+
+    private func qualityMenu(_ title: String, symbol: String) -> some View {
+        DownloadQualityMenu(title: title, symbol: symbol, tracks: [song.track]) { quality in
+            guard let accountId = accounts.currentAccountId else { return }
+            SongDownloadFeedback.shared.download(
+                song.track, quality: quality, accountId: accountId, connection: accounts.currentMusicConnection,
+                accounts: accounts, reportError: reportDownloadError
+            )
         }
     }
 
@@ -804,6 +820,42 @@ struct SongMenuItems: View {
         .accessibilityLabel("Song Details")
     }
 
+    /// What is wrong with a song, behind one row; a server that offers only one of the fixes shows that one itself.
+    @ViewBuilder
+    private var correctionMenu: some View {
+        if canFixSong || canFixLyrics || canReport, !OfflinePages.isOffline(accounts: accounts, downloads: downloads) {
+            if [canFixSong, canFixLyrics, canReport].filter(\.self).count == 1 {
+                onlineCorrectionButtons
+            } else {
+                Menu {
+                    onlineCorrectionButtons
+                } label: {
+                    Label(
+                        String(
+                            localized: "Fix This Song",
+                            comment: "Song menu: opens Wrong Song, Wrong Lyrics and Report a Problem."),
+                        systemImage: "wrench.adjustable")
+                }
+            }
+        }
+    }
+
+    private var canFixSong: Bool {
+        supports(.fixesMatch)
+            && AllstarrPresentation.canRematch(
+                itemId: song.id, facts: facts, playback: factsStore?.playback(for: song.id))
+    }
+
+    private var canFixLyrics: Bool { supports(AllstarrFixDestination.wrongLyrics.feature) }
+
+    private var canReport: Bool { supports(.reports) }
+
+    private func supports(_ feature: AllstarrCapabilities.Feature) -> Bool {
+        AllstarrPresentation.supports(
+            feature, isAllstarr: accounts.currentMusicConnection?.isAllstarr == true,
+            capabilities: accounts.currentCapabilities)
+    }
+
     @ViewBuilder
     private var correctionButtons: some View {
         // Each fix is chosen from what the server offers, so offline the sheets could only fail to load.
@@ -812,14 +864,7 @@ struct SongMenuItems: View {
 
     @ViewBuilder
     private var onlineCorrectionButtons: some View {
-        if AllstarrPresentation.supports(
-            .fixesMatch, isAllstarr: accounts.currentMusicConnection?.isAllstarr == true,
-            capabilities: accounts.currentCapabilities
-        ),
-            AllstarrPresentation.canRematch(
-                itemId: song.id, facts: facts, playback: factsStore?.playback(for: song.id)
-            )
-        {
+        if canFixSong {
             menuButton(
                 String(localized: "Wrong Song?", comment: "Action to choose the correct recording."),
                 systemImage: "arrow.left.arrow.right"
@@ -828,20 +873,13 @@ struct SongMenuItems: View {
             }
             .accessibilityLabel(String(localized: "Wrong Song?", comment: "Action to choose the correct recording."))
         }
-        if AllstarrPresentation.supports(
-            AllstarrFixDestination.wrongLyrics.feature,
-            isAllstarr: accounts.currentMusicConnection?.isAllstarr == true,
-            capabilities: accounts.currentCapabilities
-        ) {
+        if canFixLyrics {
             menuButton(AllstarrFixDestination.wrongLyrics.title, systemImage: "text.badge.xmark") {
                 present(.wrongLyrics)
             }
             .accessibilityLabel(AllstarrFixDestination.wrongLyrics.title)
         }
-        if AllstarrPresentation.supports(
-            .reports, isAllstarr: accounts.currentMusicConnection?.isAllstarr == true,
-            capabilities: accounts.currentCapabilities
-        ) {
+        if canReport {
             menuButton(String(localized: "Report a Problem"), systemImage: "exclamationmark.bubble") {
                 present(.report)
             }
