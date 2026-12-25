@@ -368,8 +368,21 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
         }
         DebugBodyCount.tick("stage piece")
         shown[id] = Shown(piece: piece, surroundings: surroundings)
+        var environment = environment
+        if host === lyrics { sharpenLyrics(&environment) }
         // Hosting controllers start a new tree; forward the inherited objects and values together.
         host.rootView = AnyView(piece.environment(\.self, environment))
+    }
+
+    /// An iPad shows the words up to twice as large as they are laid out, on a screen with two pixels a point: they
+    /// were soft. Drawn with a phone's three they have as many pixels as there, and none of their layout changes.
+    private func sharpenLyrics(_ environment: inout EnvironmentValues) {
+        if environment.playerIsWide {
+            environment.displayScale = 3
+            if !lyrics.traitOverrides.contains(UITraitDisplayScale.self) { lyrics.traitOverrides.displayScale = 3 }
+        } else if lyrics.traitOverrides.contains(UITraitDisplayScale.self) {
+            lyrics.traitOverrides.remove(UITraitDisplayScale.self)
+        }
     }
 
     fileprivate func showWaitingLyrics() {
