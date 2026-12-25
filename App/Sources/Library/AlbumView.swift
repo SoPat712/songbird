@@ -332,6 +332,7 @@ struct AlbumContent: View {
     @Environment(\.locale) private var locale
     @Environment(\.readingContentWidth) private var readingContentWidth
     @Environment(\.isPhoneLandscape) private var isPhoneLandscape
+    @Environment(\.widePage) private var widePage
     @Environment(\.showsSideColumn) private var showsSideColumn
     @Environment(\.pageMargin) private var pageMargin
     @State private var palette: ArtworkPalette?
@@ -342,8 +343,8 @@ struct AlbumContent: View {
     @State private var headerIsVisible = true
 
     private var album: AlbumSummary { detail?.summary ?? summary }
-    /// The bar's buttons stand on the cover's color. Beside the songs the header is never under them.
-    private var barIsOnHeader: Bool { headerIsVisible && !showsSideColumn }
+    /// The bar's buttons stand on the cover's color. A wide page's header is as light or dark as the page.
+    private var barIsOnHeader: Bool { headerIsVisible && widePage == nil }
     private var navigationForeground: Color { barIsOnHeader ? (shownPalette?.primaryText ?? .white) : .primary }
 
     private var header: some View {
@@ -495,6 +496,7 @@ struct AlbumContent: View {
         // A library album with songs from a service mixes both: the listener's own then carry the server's mark, as
         // in the queue, so the one library song among streamed ones doesn't read as having no source.
         let mixesSources = detail.tracks.contains { $0.id.hasPrefix("ext-") && !$0.id.hasPrefix("ext-allstarr-") }
+        let hasServiceSongs = detail.tracks.contains { $0.id.hasPrefix("ext-") }
         return LazyVStack(spacing: 0) {
             ForEach(Array(detail.tracks.enumerated()), id: \.element.id) { index, track in
                 if index > 0,
@@ -516,7 +518,8 @@ struct AlbumContent: View {
                     number: track.track.trackNumber ?? index + 1,
                     isCurrent: currentTrackID == track.id,
                     isPlaying: isPlaying,
-                    marksOwnSongs: mixesSources
+                    marksOwnSongs: mixesSources,
+                    keepsMarkPlace: hasServiceSongs
                 ) {
                     play(index, false)
                 }
@@ -681,16 +684,24 @@ private struct AlbumHeader: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.isPhoneLandscape) private var isPhoneLandscape
     @Environment(\.widePage) private var widePage
-    @Environment(\.showsSideColumn) private var showsSideColumn
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @ScaledMetric(relativeTo: .title) private var titleSize = 26
     @ScaledMetric(relativeTo: .body) private var artistSize = 16
 
-    private var background: Color { palette?.background ?? Color(.darkGray) }
-    private var primaryText: Color { palette?.primaryText ?? .white }
+    /// The colors of a wide page's header, which are quieter than the phone's.
+    private var wideTint: CoverTint? {
+        widePage == nil ? nil : CoverTint(palette, contrast: environment.colorSchemeContrast)
+    }
+    private var background: Color { wideTint?.background ?? palette?.background ?? Color(.darkGray) }
+    private var primaryText: Color { wideTint?.primary ?? palette?.primaryText ?? .white }
     private var secondaryText: Color {
+        if let wideTint { return wideTint.secondary }
         if environment.colorSchemeContrast == .increased { return primaryText }
         return palette?.secondaryText ?? .white.opacity(0.85)
+    }
+    /// A mark drawn for the phone's strong color is white and would vanish on the wide header's pale one.
+    private var sourceIconStyle: SongProviderIcon.Style {
+        widePage == nil ? .nowPlaying(tint: background) : .neutral
     }
     private var keep: ItemFacts.Keep? { factsStore?.keep(for: detail?.tracks.map(\.id) ?? []) }
 
@@ -752,22 +763,22 @@ private struct AlbumHeader: View {
         .background(alignment: .bottom) { background.padding(.top, -1000) }
     }
 
-    /// A wide page's title is as large as a playlist's there.
-    private var titleFont: Font {
-        guard widePage != nil else { return .system(size: titleSize, weight: .heavy) }
-        return (showsSideColumn ? Font.title : .largeTitle).weight(.heavy)
-    }
-
     private var information: some View {
         VStack(alignment: .leading, spacing: 0) {
             Text(AlbumFormatting.eyebrow(summary, genres: detail?.genres ?? []).breakingAfterDots)
                 .font(.caption2.bold())
                 .tracking(1)
                 .foregroundStyle(secondaryText)
-            Text(MediaTitleFormatting.album(summary.title))
-                .font(titleFont)
-                .padding(.top, 4)
-                .accessibilityAddTraits(.isHeader)
+            Group {
+                if widePage != nil {
+                    WideDetailTitle(title: MediaTitleFormatting.album(summary.title))
+                } else {
+                    Text(MediaTitleFormatting.album(summary.title))
+                        .font(.system(size: titleSize, weight: .heavy))
+                }
+            }
+            .padding(.top, 4)
+            .accessibilityAddTraits(.isHeader)
             Button(action: showArtist) {
                 Text(MediaTitleFormatting.artist(summary.artist))
                     .font(.system(size: artistSize, weight: .semibold))
@@ -860,9 +871,9 @@ private struct AlbumHeader: View {
         if showsAllstarrSource {
             AlbumSourceLabel(
                 provider: DetailServicesRow.serviceProvider(id: "allstarr", name: "allstarr"),
-                iconStyle: .nowPlaying(tint: background))
+                iconStyle: sourceIconStyle)
         } else {
-            DetailServicesRow(itemID: summary.id, kind: .album, iconStyle: .nowPlaying(tint: background))
+            DetailServicesRow(itemID: summary.id, kind: .album, iconStyle: sourceIconStyle)
         }
     }
 
@@ -912,7 +923,13 @@ private struct AlbumHeader: View {
                 }
             }
         }
-        .environment(\.colorScheme, palette?.isDark == false ? .light : .dark)
+        .environment(\.colorScheme, buttonColorScheme)
+    }
+
+    /// The phone's buttons take after the cover's color they stand on; a wide page's keep the page's own.
+    private var buttonColorScheme: ColorScheme {
+        if widePage != nil { return environment.colorScheme }
+        return palette?.isDark == false ? .light : .dark
     }
 
     private func darkenedArtwork(by amount: Double) -> Color {

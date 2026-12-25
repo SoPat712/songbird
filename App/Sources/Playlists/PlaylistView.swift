@@ -445,13 +445,13 @@ private struct PlaylistContent: View {
         palette ?? (widePage == nil ? nil : ArtworkPalette.cached(for: coverURLs.first))
     }
 
-    /// The cover, or a wide page's header in its color, reaches under the bar.
-    private var headerIsUnderBar: Bool { coverIsUnderStatusBar && !showsSideColumn && !isPhoneLandscape }
+    /// The phone's cover reaches under the bar, whose buttons then take their color from it. A wide page's header is as
+    /// light or dark as the page.
+    private var coverIsUnderBar: Bool { coverIsUnderStatusBar && widePage == nil && !isPhoneLandscape }
 
     private var navigationColorScheme: ColorScheme? {
-        guard headerIsUnderBar else { return nil }
-        guard let shownPalette else { return widePage == nil ? nil : .dark }
-        return shownPalette.isDark ? .dark : .light
+        guard coverIsUnderBar, let palette else { return nil }
+        return palette.isDark ? .dark : .light
     }
 
     var body: some View {
@@ -467,7 +467,7 @@ private struct PlaylistContent: View {
                     .ignoresSafeArea(.container, edges: usesTabletLayout || isPhoneLandscape ? [] : .top)
                     // No system haze over the cover: the bar follows the art instead, and the haze returns
                     // once the page has scrolled past the cover.
-                    .scrollEdgeEffectHidden(headerIsUnderBar && widePage == nil, for: .top)
+                    .scrollEdgeEffectHidden(coverIsUnderBar, for: .top)
                     .onScrollGeometryChange(for: Bool.self) { scrollGeometry in
                         !isPhoneLandscape
                             && scrollGeometry.contentOffset.y + scrollGeometry.contentInsets.top < headerEnd
@@ -546,7 +546,8 @@ private struct PlaylistContent: View {
                             .equatable()
                             // The skeleton row can't outlive the list's diff, so each song covers its own placeholder row.
                             .revealSlot(row.index, over: row.index < 6 ? ShimmerSkeletonRow(index: row.index) : nil)
-                            .padding(.top, row.index == 0 ? 6 : 0)
+                            // Beside the header the first song's cover starts level with the playlist's.
+                            .padding(.top, row.index > 0 ? 0 : showsSideColumn ? 4 : 6)
                             .disabled(isEditing || !isOrderReady)
                             .modifier(LovedSongMark(song: row.entry.song, gutterWidth: pageMargin))
                             // The trailing side is the list's delete only while editing; otherwise the row swipes
@@ -810,9 +811,7 @@ struct PlaylistWideHeader: View {
     let play: @MainActor (Int?, Bool) -> Void
     var sortDescription: String?
     var isPreparingSort = false
-    @Environment(\.showsSideColumn) private var showsSideColumn
     @Environment(\.colorSchemeContrast) private var contrast
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
@@ -840,8 +839,6 @@ struct PlaylistWideHeader: View {
             }
         } actions: {
             PlaylistPlaybackButtons(title: title, canPlay: canPlay, play: play)
-                .foregroundStyle(tint.primary)
-                .environment(\.colorScheme, tint.colorScheme)
         }
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.3), value: palette == nil)
     }
@@ -852,9 +849,7 @@ struct PlaylistWideHeader: View {
                 .font(.caption2.bold())
                 .tracking(1)
                 .foregroundStyle(tint.secondary)
-            Text(title)
-                .font((showsSideColumn ? Font.title : .largeTitle).weight(.heavy))
-                .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 3)
+            WideDetailTitle(title: title)
                 .foregroundStyle(tint.primary)
                 .padding(.top, 4)
             Text(subtitle.breakingAfterDots)

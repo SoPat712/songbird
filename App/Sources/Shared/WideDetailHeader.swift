@@ -1,5 +1,6 @@
 import DesignSystem
 import SwiftUI
+import UIKit
 
 extension EnvironmentValues {
     /// The page about one album, playlist or mix has its cover, facts and buttons in a column of their own beside the
@@ -9,18 +10,32 @@ extension EnvironmentValues {
     }
 }
 
-/// The colors of what stands on a cover's own color.
+/// A wide page's header: the cover's color, washed out so that it stays quiet beside the songs (`CoverWash`), and what
+/// is written on it, black in light mode and white in dark mode.
 struct CoverTint {
+    /// How strong the quiet lines are, as a share of the title's color.
+    private static let quiet = 0.7
+
     let background: Color
-    let primary: Color
+    let primary = Color.primary
     let secondary: Color
-    let colorScheme: ColorScheme
+    /// What the bars over the header need: nothing of their own, since it is as light or dark as the rest of the page.
+    let colorScheme: ColorScheme? = nil
 
     init(_ palette: ArtworkPalette?, contrast: ColorSchemeContrast = .standard) {
-        background = palette?.background ?? Color(.darkGray)
-        primary = palette?.primaryText ?? .white
-        secondary = contrast == .increased ? primary : palette?.secondaryText ?? .white.opacity(0.85)
-        colorScheme = palette?.isDark == false ? .light : .dark
+        secondary = contrast == .increased ? .primary : .primary.opacity(Self.quiet)
+        guard let palette else {
+            // No cover, or one that hasn't been looked at yet.
+            background = Color(.secondarySystemBackground)
+            return
+        }
+        let cover = palette.background.resolve(in: EnvironmentValues())
+        let washes = [false, true].map { isDark in
+            let wash = CoverWash(
+                red: Double(cover.red), green: Double(cover.green), blue: Double(cover.blue), isDark: isDark)
+            return UIColor(red: wash.red, green: wash.green, blue: wash.blue, alpha: 1)
+        }
+        background = Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? washes[1] : washes[0] })
     }
 }
 
@@ -42,8 +57,8 @@ struct WideDetailColumns<Side: View, Content: View>: View {
                         .scrollBounceBehavior(.basedOnSize)
                         .scrollIndicators(.hidden)
                         .frame(width: widePage.sideColumnWidth)
-                        // Under the bars and out to the window's edge.
-                        .background(tint, ignoresSafeAreaEdges: .all)
+                        // Under the bars, and not under the sidebar, which would take on every cover's color.
+                        .background(tint, ignoresSafeAreaEdges: .vertical)
                 }
                 content
                     .songRowWidth(showsSideColumn ? widePage.sideListWidth : nil)
@@ -54,7 +69,27 @@ struct WideDetailColumns<Side: View, Content: View>: View {
     }
 }
 
-/// The cover, title, facts and buttons of an album, a playlist or a mix on a wide page, on the cover's color: under
+/// The name of an album, a playlist or a mix in that header. A long one is set smaller, so that the facts and the buttons
+/// under it stay in view.
+struct WideDetailTitle: View {
+    let title: String
+    @Environment(\.showsSideColumn) private var showsSideColumn
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    private var font: Font {
+        let isLong = title.count > 36
+        if showsSideColumn { return isLong ? .title2 : .title }
+        return isLong ? .title : .largeTitle
+    }
+
+    var body: some View {
+        Text(title)
+            .font(font.weight(.heavy))
+            .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 4)
+    }
+}
+
+/// The cover, title, facts and buttons of an album, a playlist or a mix on a wide page, on the cover's wash: under
 /// each other in the column beside the songs, or, on an upright page, the cover at the left and the rest beside it,
 /// ending at the same height.
 struct WideDetailHeader<Artwork: View, Details: View, Actions: View>: View {
