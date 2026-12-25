@@ -7,8 +7,14 @@ import SwiftUI
 // The parts every song row shares: star gutter · cover with its download badge · title with E /
 // subtitle with the duration · source icon · •••.
 
+/// What a wide row takes back of the space beside its "…": the dots end on the line the headings, dividers and buttons
+/// of the page end on, and their 44 points for a finger reach into the page's margin.
+private let songRowMoreOverhang: CGFloat = 13
+
 /// The "…" a song row opens its actions from.
 struct SongRowMoreLabel: View {
+    @Environment(\.wideSongRow) private var wideSongRow
+
     var body: some View {
         Image(systemName: "ellipsis")
             .font(.body.weight(.semibold))
@@ -18,14 +24,17 @@ struct SongRowMoreLabel: View {
             .foregroundStyle(.secondaryText)
             .frame(width: 44, height: 44)
             .contentShape(.rect)
+            .padding(.trailing, wideSongRow == nil ? 0 : -songRowMoreOverhang)
     }
 }
 
 /// The room a row keeps for the "…" its `songContextMenu(moreInset:)` puts there.
 struct SongRowMoreSpace: View {
+    @Environment(\.wideSongRow) private var wideSongRow
+
     var body: some View {
         Color.clear
-            .frame(width: 44, height: 44)
+            .frame(width: wideSongRow == nil ? 44 : 44 - songRowMoreOverhang, height: 44)
             .accessibilityHidden(true)
     }
 }
