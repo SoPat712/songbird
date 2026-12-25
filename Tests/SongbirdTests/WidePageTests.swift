@@ -51,6 +51,8 @@ import Testing
         }
         #expect(WidePage.songColumns(in: Self.sideways.halfWidth, isAccessibilitySize: false) == 1)
         #expect(WidePage.songColumns(in: 0, isAccessibilitySize: false) == 1)
+        #expect(Self.sideways.songColumnGap >= Self.sideways.margin + 20)
+        #expect(2 * Self.sideways.songColumnWidth + Self.sideways.songColumnGap == Self.sideways.contentWidth)
     }
 
     @Test func rowsThatOpenAPageStandSideBySide() {

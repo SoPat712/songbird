@@ -572,7 +572,13 @@ struct NowPlayingStageCover: View, Equatable {
                 }
             }
             .frame(width: side, height: side)
-            .background(palette.background, in: .rect(cornerRadius: look.coverRadius, style: .continuous))
+            .background {
+                if look.notesAreWanted || showsNotes {
+                    SongTintedCard(artworkURL: track.artworkURL, palette: palette).transition(.identity)
+                } else {
+                    palette.background
+                }
+            }
             .overlay {
                 RoundedRectangle(cornerRadius: look.coverRadius, style: .continuous)
                     .strokeBorder(palette.primaryText.opacity(0.12), lineWidth: 1)

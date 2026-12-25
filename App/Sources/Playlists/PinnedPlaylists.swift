@@ -120,17 +120,28 @@ final class PinnedPlaylists {
 
     func flush() async { await store.flush() }
 
-    /// All in one step, so the sidebar draws its rows once.
+    /// All in one step, so the sidebar draws its rows once. A cover that didn't come, on a line that dropped, is asked
+    /// for a few times more.
     func loadSidebarCovers(scale: CGFloat) async {
         var covers: [String: UIImage] = [:]
-        for playlist in playlists {
-            guard let url = playlist.artworkURL,
-                let cover = try? await ArtworkPipeline.shared.decodedImage(
-                    for: url, pixelSize: Int(Self.sidebarCoverSide * scale))
-            else { continue }
-            covers[playlist.id] = Self.sidebarCover(cover, scale: scale)
+        for wait in [5, 20, 80, 300, nil] {
+            var isMissingOne = false
+            for playlist in playlists where covers[playlist.id] == nil {
+                guard let url = playlist.artworkURL else { continue }
+                guard
+                    let cover = try? await ArtworkPipeline.shared.decodedImage(
+                        for: url, pixelSize: Int(Self.sidebarCoverSide * scale))
+                else {
+                    isMissingOne = true
+                    continue
+                }
+                covers[playlist.id] = Self.sidebarCover(cover, scale: scale)
+            }
+            guard !Task.isCancelled else { return }
+            if sidebarCovers != covers { sidebarCovers = covers }
+            guard isMissingOne, let wait else { return }
+            do { try await Task.sleep(for: .seconds(wait)) } catch { return }
         }
-        if !Task.isCancelled { sidebarCovers = covers }
     }
 
     private static let sidebarCoverSide: CGFloat = 28

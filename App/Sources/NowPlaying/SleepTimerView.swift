@@ -28,12 +28,9 @@ struct SleepTimerView: View {
                     cornerRadius: 36, pad: .fitted(about: 400), padCornerRadius: 36
                 )
                 .presentationBackground {
-                    let background = palette?.background ?? Color(.systemBackground)
-                    Color.clear
-                        .glassEffect(
-                            .regular.tint(background.opacity(0.78)), in: .rect(cornerRadius: SongbirdRadius.sheet)
-                        )
-                        .background(background.opacity(0.8))
+                    SongTintedBackground(
+                        artworkURL: player.currentTrack?.artworkURL, palette: palette ?? .nowPlayingFallback,
+                        isPlaying: player.isPlaying)
                 }
         }
     }

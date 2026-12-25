@@ -1178,6 +1178,8 @@ final class NowPlayingStageController: UIViewController, UIGestureRecognizerDele
     private func letGo() {
         guard drag != nil || pinched != nil || takenZone == .song else { return }
         let wasTurning = if case .turn? = drag { true } else { false }
+        // The song's swipe is told here: once the zone is forgotten, the recognizer's own end no longer reaches it.
+        if takenZone == .song { dragSong(.cancelled, .zero, .zero) }
         drag = nil
         pinched = nil
         takenZone = nil
