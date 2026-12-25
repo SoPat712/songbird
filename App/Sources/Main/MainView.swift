@@ -606,8 +606,11 @@ struct MainView: View {
                                 Label {
                                     Text(playlist.name)
                                 } icon: {
-                                    ArtworkImage(url: playlist.artworkURL, cornerRadius: SongbirdRadius.coverRow)
-                                        .frame(width: 30, height: 30)
+                                    if let cover = pins.sidebarCovers[playlist.id] {
+                                        Image(uiImage: cover)
+                                    } else {
+                                        Image(systemName: "music.note.list")
+                                    }
                                 }
                             }
                             .tabPlacement(.sidebarOnly)
@@ -677,6 +680,9 @@ struct MainView: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                // Level with the icons of the rows above; the bar itself starts at the window's edge.
+                .padding(.horizontal, 24)
+                .contentShape(.rect)
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Account, \(accounts.currentAccount?.userName ?? String(localized: "Accounts"))")
