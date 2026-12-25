@@ -63,7 +63,7 @@ struct SearchResultsContent: View {
     var searchEverywhere: @MainActor (String) -> Void = { _ in }
     /// The current search has run for more than 0.6 s; quicker ones show no progress line at all.
     @State private var isSlow = false
-    @Environment(\.usesTabletLayout) private var usesTabletLayout
+    @Environment(\.pageMargin) private var pageMargin
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var isTouchingResults = false
     @State private var isScrollingResults = false
@@ -148,7 +148,7 @@ struct SearchResultsContent: View {
                             resultsList
                         } placeholder: {
                             ShimmerSkeleton(showsTitle: false)
-                                .padding(.horizontal, 16)
+                                .padding(.horizontal, pageMargin)
                                 .accessibilityLabel("Searching")
                         }
                         if showsProgressLine {
@@ -158,7 +158,7 @@ struct SearchResultsContent: View {
                                     .font(.footnote).foregroundStyle(.secondary)
                                     .fixedSize(horizontal: false, vertical: true)
                             }
-                            .padding(.horizontal, 16)
+                            .padding(.horizontal, pageMargin)
                             .padding(.vertical, 8)
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .accessibilityElement(children: .combine)
@@ -167,7 +167,6 @@ struct SearchResultsContent: View {
                     }
                 }
                 .padding(.bottom, 20)
-                .frame(maxWidth: usesTabletLayout ? 900 : .infinity)
                 .frame(maxWidth: .infinity)
                 .animation(reduceMotion ? nil : SongbirdMotion.quick, value: showsProgressLine)
             }
@@ -217,7 +216,6 @@ struct SearchResultsContent: View {
             }
         }
         .padding(.top, 6)
-        .frame(maxWidth: usesTabletLayout ? 900 : .infinity)
         .phoneLandscapeReadingWidth()
         .frame(maxWidth: .infinity)
     }
@@ -230,7 +228,7 @@ struct SearchResultsContent: View {
                 spokenRetryLabel: String(localized: "Try searching again"), retry: { retry() }
             )
             .frame(maxWidth: .infinity)
-            .padding(.horizontal, 16)
+            .padding(.horizontal, pageMargin)
             .padding(.vertical, 8)
         }
         RankedSearchRows(
@@ -283,7 +281,7 @@ struct SearchResultsContent: View {
                     .allowsHitTesting(false)
                 }
                 // The circle ends where the rows' text does; its touch area reaches past it.
-                .padding(.trailing, 12)
+                .padding(.trailing, pageMargin - 4)
             }
         }
         // The row keeps the room its 44-point chips had before they shared a view with the other chip rows.
@@ -320,6 +318,8 @@ private struct RankedSearchRows: View {
     let isOver: Bool
     let searchEverywhere: @MainActor (String) -> Void
     @Environment(AccountManager.self) private var accounts: AccountManager?
+    @Environment(\.widePage) private var widePage
+    @Environment(\.pageMargin) private var pageMargin
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var shown: [SearchHit]
@@ -393,7 +393,7 @@ private struct RankedSearchRows: View {
                 .font(.footnote.monospacedDigit())
                 .foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 16)
+                .padding(.horizontal, pageMargin)
                 .padding(.bottom, 4)
                 .accessibilityLabel(
                     String(localized: "Showing \(listing.shown) of \(listing.found) results")
@@ -412,7 +412,7 @@ private struct RankedSearchRows: View {
                         hit: top, provider: provider(top), isLoading: playingID == top.id,
                         open: { open(top) }, play: { play(top) }, fromLink: searchIsLink(query)
                     )
-                    .padding(.horizontal, 16)
+                    .padding(.horizontal, pageMargin)
                     .padding(.top, 6)
                     .padding(.bottom, 4)
                     .revealSlot(0)
@@ -425,7 +425,7 @@ private struct RankedSearchRows: View {
                         play: { playLyric(line, $0) }
                     )
                     .songSwipes(line.libraryTrack(artworkURL: lyricArtworkURLs[line.id]))
-                    .padding(.horizontal, 16)
+                    .padding(.horizontal, pageMargin)
                     .padding(.top, 6)
                     .padding(.bottom, 4)
                     .revealSlot(0)
@@ -444,8 +444,8 @@ private struct RankedSearchRows: View {
                             play: { playLyric(hit, $0) }
                         )
                         .disabled(lyricPlayingID == hit.id)
-                        .padding(.leading, 16)
-                        .padding(.trailing, 4)
+                        .padding(.leading, pageMargin)
+                        .padding(.trailing, rowEnd)
                         .revealSlot(2)
                         .transition(.opacity)
                     }
@@ -466,7 +466,7 @@ private struct RankedSearchRows: View {
                                         .frame(width: ShelfCover.regular.side(at: dynamicTypeSize))
                                 }
                             }
-                            .padding(.horizontal, 16)
+                            .padding(.horizontal, pageMargin)
                         }
                         .scrollIndicators(.hidden)
                         .revealSlot(slot + 1)
@@ -478,24 +478,30 @@ private struct RankedSearchRows: View {
                 LazyVGrid(
                     columns: Array(
                         repeating: GridItem(.flexible(), spacing: AlbumGrid.columnSpacing, alignment: .top),
-                        count: dynamicTypeSize.isAccessibilitySize ? 1 : 2),
+                        count: albumColumns),
                     alignment: .leading, spacing: AlbumGrid.rowSpacing
                 ) {
                     ForEach(listed) { hit in
                         SearchCoverTile(hit: hit, origin: provider(hit), showsSource: true) { open(hit) }
                     }
                 }
-                .padding(.horizontal, 16)
+                .padding(.horizontal, pageMargin)
                 .padding(.top, 8)
                 .revealSlot(0)
             case .artists:
                 let slots = PlaceholderRevealTiming.standard.slots(for: listed.prefix(12).map(\.id))
-                ForEach(listed) { hit in
+                let rows = ForEach(listed) { hit in
                     SearchArtistRow(hit: hit, origin: provider(hit)) { open(hit) }
                         .revealSlot(slots[hit.id])
                 }
-                .padding(.leading, 16)
-                .padding(.trailing, 4)
+                if widePage == nil {
+                    rows
+                        .padding(.leading, pageMargin)
+                        .padding(.trailing, rowEnd)
+                } else {
+                    OpeningRows { rows }
+                        .padding(.horizontal, pageMargin)
+                }
             case .lyrics: EmptyView()
             }
 
@@ -538,6 +544,17 @@ private struct RankedSearchRows: View {
         .onChange(of: isFinished) { releaseAtTopIfNeeded() }
     }
 
+    /// After a row's … button, which reaches toward the edge of a phone.
+    private var rowEnd: CGFloat { widePage?.margin ?? 4 }
+
+    /// The Albums tab's covers: two across a phone, and those of the Albums page on a wide one.
+    private var albumColumns: Int {
+        let isAccessibilitySize = dynamicTypeSize.isAccessibilitySize
+        return widePage.map {
+            CoverLayout.large.columnCount(width: $0.contentWidth, isAccessibilitySize: isAccessibilitySize)
+        } ?? (isAccessibilitySize ? 1 : 2)
+    }
+
     /// Song rows; where they take a placeholder's place, the first few do so one after another from `firstSlot`.
     @ViewBuilder
     private func songRows(_ songs: [SearchHit], firstSlot: Int) -> some View {
@@ -548,8 +565,8 @@ private struct RankedSearchRows: View {
                     .revealSlot(firstSlot + slots[hit.id])
             }
         }
-        .padding(.leading, 16)
-        .padding(.trailing, 4)
+        .padding(.leading, pageMargin)
+        .padding(.trailing, rowEnd)
     }
 
     private func sectionHeader(_ scope: SearchFilter) -> some View {
@@ -566,7 +583,7 @@ private struct RankedSearchRows: View {
             ) { seeAll(scope) }
             .padding(.vertical, 8)
         }
-        .padding(.horizontal, 16)
+        .padding(.horizontal, pageMargin)
         .padding(.top, 4)
     }
 

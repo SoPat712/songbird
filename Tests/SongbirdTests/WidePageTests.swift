@@ -81,6 +81,19 @@ import Testing
         #expect(WidePage.cardCount(in: 0, narrowest: 240, spacing: 16) == 1)
     }
 
+    @Test(arguments: [
+        (1, 1, 1), (4, 1, 4), (6, 2, 3), (8, 2, 4), (9, 3, 3), (12, 3, 4), (20, 3, 4), (0, 2, 4),
+    ])
+    func stacksOfMixesEndAtTheMargin(count: Int, rows: Int, columns: Int) {
+        let shape = WidePage.stackShape(count: count, columns: 4)
+        #expect(shape.rows == rows)
+        #expect(shape.columns == columns)
+    }
+
+    @Test func tilesComeOutEven() {
+        #expect((1...9).map(WidePage.tileColumns) == [1, 2, 3, 4, 2, 3, 2, 4, 3])
+    }
+
     @Test func twoColumnsAreReadDownTheFirstAndThenTheSecond() {
         #expect(WidePage.columnRanges(count: 8, columns: 2) == [0..<4, 4..<8])
         #expect(WidePage.columnRanges(count: 5, columns: 2) == [0..<3, 3..<5])

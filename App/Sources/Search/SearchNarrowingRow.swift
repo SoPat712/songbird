@@ -37,6 +37,7 @@ struct SearchNarrowingRow: View {
     /// page leaves the keyboard down.
     @Binding var takesFocus: Bool
     @FocusState private var isFocused: Bool
+    @Environment(\.pageMargin) private var pageMargin
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
@@ -50,7 +51,7 @@ struct SearchNarrowingRow: View {
                 SearchPlaceMenu(places: places, chosen: $narrowing.place)
             }
         }
-        .padding(.horizontal, 16)
+        .padding(.horizontal, pageMargin)
         .padding(.top, -2)
         .padding(.bottom, 6)
         .onAppear {
@@ -235,6 +236,7 @@ struct SearchNarrowedFooter: View {
     /// Only the phone's own songs are searched.
     let isOffline: Bool
     let searchEverywhere: @MainActor (String) -> Void
+    @Environment(\.pageMargin) private var pageMargin
 
     private var everything: String {
         "\(query) \(narrowing.words.trimmingCharacters(in: .whitespacesAndNewlines))"
@@ -282,7 +284,7 @@ struct SearchNarrowedFooter: View {
                     .contentShape(.rect(cornerRadius: SongbirdRadius.card))
                 }
                 .buttonStyle(.plain)
-                .padding(.horizontal, 16)
+                .padding(.horizontal, pageMargin)
                 .padding(.top, 16)
             }
         }

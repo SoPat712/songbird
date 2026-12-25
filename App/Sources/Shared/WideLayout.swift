@@ -31,6 +31,11 @@ extension View {
         modifier(WidePageMeasuring())
     }
 
+    /// Keeps the phone's layout for a page shown in a sheet, which inherits the measures of the page under it.
+    func keepsPhoneLayout() -> some View {
+        environment(\.measuredWidePage, nil)
+    }
+
     /// The width of the song rows inside, for a list that doesn't have the whole page.
     func songRowWidth(_ width: CGFloat?) -> some View {
         environment(\.narrowedSongRow, width)

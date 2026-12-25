@@ -28,6 +28,7 @@ struct SearchStartContent: View {
     @State private var clipboardHasLink = UIPasteboard.general.hasURLs
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.usesTabletLayout) private var usesTabletLayout
+    @Environment(\.pageMargin) private var pageMargin
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @ScaledMetric(relativeTo: .subheadline) private var chipFontSize = 14
@@ -52,12 +53,12 @@ struct SearchStartContent: View {
             VStack(alignment: .leading, spacing: 18) {
                 if supportsLinks, clipboardHasLink {
                     pasteLinkCard
-                        .padding(.horizontal, SongbirdSpacing.page)
+                        .padding(.horizontal, pageMargin)
                         .transition(.opacity)
                 }
                 if supportsLyricsSearch, !hidesLyricsTip {
                     lyricsCard
-                        .padding(.horizontal, SongbirdSpacing.page)
+                        .padding(.horizontal, pageMargin)
                         .transition(.opacity)
                 }
 
@@ -90,7 +91,6 @@ struct SearchStartContent: View {
             }
             .padding(.top, 8)
             .padding(.bottom, 20)
-            .frame(maxWidth: usesTabletLayout ? 900 : .infinity)
             .phoneLandscapeReadingWidth()
             .frame(maxWidth: .infinity)
             // Each of those sections fades in as it loads. The recent searches are saved settings, which change
@@ -235,43 +235,40 @@ struct SearchStartContent: View {
                 // This row keeps its full 44 points: the recent searches start right under it.
                 .padding(.vertical, 8)
             }
-            .padding(.horizontal, SongbirdSpacing.page)
+            .padding(.horizontal, pageMargin)
 
-            LazyVStack(spacing: 0) {
-                ForEach(recent, id: \.identity) { entry in
-                    // A song is the same row as in every other list, with its marks and its menu; the other kinds
-                    // keep its measures, so the list is one column of covers and one of titles.
-                    HStack(spacing: 0) {
-                        Button {
-                            openRecent(entry)
-                        } label: {
-                            if let song = lovedSong(for: entry) {
-                                SongRowLabel(song: song, subtitle: entry.displaySubtitle)
-                            } else {
-                                recentLabel(entry)
-                            }
-                        }
-                        .buttonStyle(.plain)
-                        .hoverEffect(.highlight, isEnabled: usesTabletLayout)
-                        .accessibilityElement(children: .ignore)
-                        .accessibilityLabel("\(entry.displayTitle), \(entry.displaySubtitle)")
-                        .accessibilityHint(accessibilityHint(for: entry))
+            SongColumns(items: recent, id: \.identity) { _, entry in
+                // A song is the same row as in every other list, with its marks and its menu; the other kinds
+                // keep its measures, so the list is one column of covers and one of titles.
+                HStack(spacing: 0) {
+                    Button {
+                        openRecent(entry)
+                    } label: {
                         if let song = lovedSong(for: entry) {
-                            SongRowMoreButton(song: song, loadsFavorite: true)
+                            SongRowLabel(song: song, subtitle: entry.displaySubtitle)
+                        } else {
+                            recentLabel(entry)
                         }
                     }
-                    // The star first and its margin named, so it slides with a swiped row inside the card.
-                    .modifier(LovedSongMark(song: lovedSong(for: entry), gutterWidth: SongbirdSpacing.page))
-                    .modifier(SearchSongMenu(hit: entry.hit, loadsFavorite: true, swipeGutter: SongbirdSpacing.page))
-                    .overlay(alignment: .bottom) {
-                        Rectangle()
-                            .fill(Color(.separator))
-                            .frame(height: 0.5)
-                            .padding(.leading, 56)
+                    .buttonStyle(.plain)
+                    .hoverEffect(.highlight, isEnabled: usesTabletLayout)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel("\(entry.displayTitle), \(entry.displaySubtitle)")
+                    .accessibilityHint(accessibilityHint(for: entry))
+                    if let song = lovedSong(for: entry) {
+                        SongRowMoreButton(song: song, loadsFavorite: true)
                     }
                 }
+                // The star first and its margin named, so it slides with a swiped row inside the card.
+                .modifier(LovedSongMark(song: lovedSong(for: entry), gutterWidth: pageMargin))
+                .modifier(SearchSongMenu(hit: entry.hit, loadsFavorite: true, swipeGutter: pageMargin))
+                .overlay(alignment: .bottom) {
+                    Rectangle()
+                        .fill(Color(.separator))
+                        .frame(height: 0.5)
+                        .padding(.leading, 56)
+                }
             }
-            .padding(.leading, SongbirdSpacing.page)
         }
     }
 
@@ -313,13 +310,13 @@ struct SearchStartContent: View {
     ) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             SectionHeading(title: title)
-                .padding(.horizontal, SongbirdSpacing.page)
+                .padding(.horizontal, pageMargin)
 
             ScrollView(.horizontal) {
                 HStack(alignment: .top, spacing: spacing) {
                     content()
                 }
-                .padding(.horizontal, SongbirdSpacing.page)
+                .padding(.horizontal, pageMargin)
             }
             .scrollIndicators(.hidden)
         }

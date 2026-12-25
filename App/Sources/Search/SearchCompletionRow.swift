@@ -5,6 +5,7 @@ import SwiftUI
 struct SearchCompletionRow: View {
     let completions: [String]
     let complete: @MainActor (String) -> Void
+    @Environment(\.pageMargin) private var pageMargin
 
     var body: some View {
         ScrollView(.horizontal) {
@@ -31,7 +32,7 @@ struct SearchCompletionRow: View {
                     .accessibilityLabel(String(localized: "Search for \(completion)"))
                 }
             }
-            .padding(.horizontal, 16)
+            .padding(.horizontal, pageMargin)
         }
         .scrollIndicators(.hidden)
         // The chips' touch area is taller than their shape; the row keeps the shape's spacing.
