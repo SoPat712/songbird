@@ -90,6 +90,47 @@ import Testing
         #expect(shape.columns == columns)
     }
 
+    @Test func rowsOfMixesAreFull() {
+        /// Cards to a row, and rows.
+        func cards(_ page: WidePage, count: Int, fitting: Int) -> [Int] {
+            let shape = page.mixCards(count: count, fitting: fitting)
+            return [shape.columns, shape.rows]
+        }
+        // Four mixes and room for three: one row of three, not a fourth alone or cut off at the edge.
+        #expect(cards(Self.upright, count: 4, fitting: 3) == [3, 1])
+        #expect(cards(Self.upright, count: 12, fitting: 3) == [3, 2])
+        #expect(cards(Self.sideways, count: 12, fitting: 4) == [4, 1])
+        #expect(cards(Self.upright, count: 2, fitting: 3) == [2, 1])
+        #expect(cards(Self.upright, count: 0, fitting: 3) == [1, 1])
+        // Beside the sidebar a page is about as wide as it is tall.
+        #expect(cards(WidePage(width: 800, height: 810), count: 12, fitting: 3) == [3, 1])
+    }
+
+    @Test func sectionsBesideEachOtherFillThePageAndEndTogether() {
+        #expect(Self.sideways.pairedRows(underCards: 246, songs: 10, tiles: 18) == 5)
+        #expect(WidePage(width: 1_096, height: 1_024).pairedRows(underCards: 250, songs: 10, tiles: 18) == 8)
+        // No more rows than both have something for.
+        #expect(Self.largeSideways.pairedRows(underCards: 250, songs: 10, tiles: 12) == 6)
+        #expect(Self.largeSideways.pairedRows(underCards: 250, songs: 5, tiles: 40) == 5)
+        #expect(Self.largeSideways.pairedRows(underCards: 250, songs: 2, tiles: 3) == 4)
+        // While both load.
+        #expect(Self.sideways.pairedRows(underCards: 246, songs: .max, tiles: .max) == 5)
+    }
+
+    @Test func coversThatLeadAPageFillIt() {
+        /// Covers to a row, and how tall they are.
+        func covers(_ page: WidePage, count: Int) -> [CGFloat] {
+            let shape = page.leadingCovers(count: count, narrowest: 164, spacing: 12)
+            return [CGFloat(shape.columns), shape.height]
+        }
+        #expect(covers(WidePage(width: 800, height: 810), count: 4) == [4, 179])
+        #expect(covers(Self.upright, count: 6) == [4, 182])
+        #expect(covers(Self.sideways, count: 4) == [4, 249])
+        #expect(covers(Self.largeSideways, count: 4) == [4, 260])
+        // One alone keeps to half the page.
+        #expect(covers(Self.upright, count: 1) == [2, 260])
+    }
+
     @Test func tilesComeOutEven() {
         #expect((1...9).map(WidePage.tileColumns) == [1, 2, 3, 4, 2, 3, 2, 4, 3])
     }
