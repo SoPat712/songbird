@@ -56,4 +56,63 @@ struct AlbumSourcesTests {
             accountID: nil, summary: Self.album, library: nil, twins: AllstarrAlbumTwins(serviceAlbum: Self.service))
         #expect(origin.librarySongCount == nil && origin.wholeSongCount == nil)
     }
+
+    private static func server(isAllstarr: Bool = true) -> JellyfinConnection {
+        JellyfinConnection(
+            baseURL: URL(string: "https://jfm.example.com")!, authorization: "test-authorization",
+            deviceId: "device-1", userId: "user-1", isAllstarr: isAllstarr)
+    }
+
+    private static func capabilities(search: Bool = true) -> AllstarrCapabilities {
+        AllstarrCapabilities(
+            serverVersion: "test", apiVersion: 1, features: ["search": search, "albumTwins": true])
+    }
+
+    /// The Search page asks the services only on an allstarr server that announces its search, and offline it looks
+    /// through the phone alone.
+    @Test func moreIsSearchedForOnlyWhereTheServicesAreAsked() {
+        func words(
+            _ connection: JellyfinConnection?, _ capabilities: AllstarrCapabilities?, isOffline: Bool = false
+        ) -> String? {
+            AlbumSourceChoices.moreSearch(
+                for: Self.album, connection: connection, capabilities: capabilities, isOffline: isOffline)
+        }
+        #expect(words(Self.server(), Self.capabilities()) == "Paper Moons Juno Reyes")
+        #expect(words(Self.server(), Self.capabilities(), isOffline: true) == nil)
+        #expect(words(Self.server(), Self.capabilities(search: false)) == nil)
+        #expect(words(Self.server(), nil) == nil)
+        #expect(words(Self.server(isAllstarr: false), nil) == nil)
+        // A capability left over from another server doesn't make a plain one search the services.
+        #expect(words(Self.server(isAllstarr: false), Self.capabilities()) == nil)
+        #expect(words(nil, nil) == nil)
+    }
+
+    @Test func theAlbumIsSearchedForWithItsArtist() {
+        func words(_ title: String, by artist: String) -> String? {
+            AlbumSourceChoices.searchWords(for: AlbumSummary(id: "album-1", title: title, artist: artist))
+        }
+        #expect(words("Fields", by: "Low Hum") == "Fields Low Hum")
+        #expect(words(" Fields ", by: "") == "Fields")
+        #expect(words("Fields", by: "<Unknown>") == "Fields")
+        // Named after its artist, the album would be asked for by the same word twice.
+        #expect(words("Beyoncé", by: "BEYONCE") == "Beyoncé")
+        #expect(words("<Unknown>", by: "Low Hum") == nil)
+        #expect(words("", by: "Low Hum") == nil)
+        // The server refuses more than 200 characters.
+        let long = String(repeating: "a", count: 195)
+        #expect(words(long, by: "Hum") == long + " Hum")
+        #expect(words(long, by: "Low Hum") == long)
+    }
+
+    /// Without the search the line is a menu only for another source or version its page can open, as before.
+    @Test func theSourceLineIsAMenuOnlyWithSomethingToChoose() {
+        let unopenable = AllstarrAlbumTwins(couldBe: [.init(id: "alb_2", title: "Paper Moons")])
+        #expect(!AlbumSourceChoices.offersChoices(nil, moreSearch: nil))
+        #expect(!AlbumSourceChoices.offersChoices(AllstarrAlbumTwins(), moreSearch: nil))
+        #expect(!AlbumSourceChoices.offersChoices(unopenable, moreSearch: nil))
+        #expect(AlbumSourceChoices.offersChoices(AllstarrAlbumTwins(serviceAlbum: Self.service), moreSearch: nil))
+        #expect(AlbumSourceChoices.offersChoices(AllstarrAlbumTwins(couldBe: [Self.service]), moreSearch: nil))
+        #expect(AlbumSourceChoices.offersChoices(nil, moreSearch: "Paper Moons Juno Reyes"))
+        #expect(AlbumSourceChoices.offersChoices(unopenable, moreSearch: "Paper Moons Juno Reyes"))
+    }
 }

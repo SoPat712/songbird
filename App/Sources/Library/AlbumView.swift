@@ -45,6 +45,9 @@ struct AlbumView: View {
         let library = AlbumSourceOrigin(
             accountID: source.accountID, summary: model.detail?.summary ?? summary, library: model.detail,
             twins: model.twins ?? AllstarrAlbumTwins())
+        let moreSearch = AlbumSourceChoices.moreSearch(
+            for: (shown ?? prefetched)?.summary ?? summary, connection: connection?.jellyfin,
+            capabilities: capabilities, isOffline: OfflinePages.isOffline(accounts: accounts))
 
         AlbumContent(
             summary: summary,
@@ -199,7 +202,8 @@ struct AlbumView: View {
                     }
                     if libraryOnly { router.opensLibraryOnly.insert(origin.summary.id) }
                     router.replaceTop(with: origin.summary)
-                })
+                }),
+            moreSearch: moreSearch
         )
         .songSelectionHost(selection, songs: shown?.tracks ?? [])
         .reloadsWhenShownAgain {
@@ -321,6 +325,8 @@ struct AlbumContent: View {
     var twins: AllstarrAlbumTwins? = nil
     var openTwin: @MainActor (AllstarrAlbumTwins.Twin) -> Void = { _ in }
     var libraryChoice: AlbumLibraryChoice? = nil
+    /// What the source menu's "Search for More" looks for, nil where the services can't be searched.
+    var moreSearch: String? = nil
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.locale) private var locale
@@ -353,7 +359,8 @@ struct AlbumContent: View {
                     toggleFavorite: toggleFavorite,
                     twins: detail == nil && libraryChoice?.servicePageID == nil ? nil : twins,
                     openTwin: openTwin,
-                    libraryChoice: libraryChoice
+                    libraryChoice: libraryChoice,
+                    moreSearch: moreSearch
                 )
                 .onGeometryChange(for: CGFloat.self) { geometry in
                     geometry.size.height
@@ -638,8 +645,10 @@ private struct AlbumHeader: View {
     var twins: AllstarrAlbumTwins? = nil
     var openTwin: @MainActor (AllstarrAlbumTwins.Twin) -> Void = { _ in }
     var libraryChoice: AlbumLibraryChoice? = nil
+    var moreSearch: String? = nil
     @Environment(ItemFactsStore.self) private var factsStore: ItemFactsStore?
     @Environment(AccountManager.self) private var accounts: AccountManager?
+    @Environment(\.detailSearchOrigin) private var searchOrigin
     @Environment(\.self) private var environment
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.isPhoneLandscape) private var isPhoneLandscape
@@ -746,10 +755,11 @@ private struct AlbumHeader: View {
                         .transition(.opacity)
                 }
             }
-            // Where the album is, and when the listener's services have other versions of it, a menu of them.
-            if let twins, AlbumVersionsMenu<EmptyView>.offersChoices(twins) {
+            // Where the album is, and when there are other versions of it or services to search for them, a menu.
+            if AlbumSourceChoices.offersChoices(twins, moreSearch: offeredSearch) {
                 AlbumVersionsMenu(
-                    twins: twins, shownSongCount: detail?.tracks.count, libraryChoice: libraryChoice, open: openTwin
+                    twins: twins ?? AllstarrAlbumTwins(), shownSongCount: detail?.tracks.count,
+                    libraryChoice: libraryChoice, onlyService: onlyService, moreSearch: offeredSearch, open: openTwin
                 ) {
                     HStack(alignment: .bottom, spacing: 6) {
                         sourceLine
@@ -767,7 +777,7 @@ private struct AlbumHeader: View {
                 // The full album on the service loads while its menu is on screen, as a search result's or a new
                 // release's does: opened from the menu, it waited on the service from the tap.
                 .prefetchExternalAlbum(
-                    id: twins.serviceSources.first {
+                    id: twins?.serviceSources.first {
                         $0.isAvailable && $0.pageID != libraryChoice?.servicePageID
                     }?.pageID)
             } else {
@@ -786,9 +796,20 @@ private struct AlbumHeader: View {
     /// listener's services and fills in what the library lacks, so naming the media server undersold it. Showing
     /// only the library's songs names the media server again; a service's own album names its service.
     private var showsAllstarrSource: Bool {
-        accounts?.currentMusicConnection?.isAllstarr == true && !summary.id.hasPrefix("ext-")
-            && !summary.id.hasPrefix("alb_") && libraryChoice?.showsLibraryOnly != true
+        accounts?.currentMusicConnection?.isAllstarr == true && !isServiceAlbum
+            && libraryChoice?.showsLibraryOnly != true
     }
+
+    private var isServiceAlbum: Bool { summary.id.hasPrefix("ext-") || summary.id.hasPrefix("alb_") }
+    /// A service's album that isn't one of the library's, so its menu has no library entry.
+    private var isOnlyOnService: Bool { isServiceAlbum && libraryChoice?.servicePageID == nil }
+    /// The service the source line names on such an album.
+    private var onlyService: AllstarrProvider? {
+        guard isOnlyOnService else { return nil }
+        return DetailServicesRow.albumProvider(itemID: summary.id, accounts: accounts, searchOrigin: searchOrigin)
+    }
+    /// Where the source line has no service to name it draws nothing, and a menu there would be an arrow alone.
+    private var offeredSearch: String? { isOnlyOnService && onlyService == nil ? nil : moreSearch }
 
     @ViewBuilder private var sourceLine: some View {
         if showsAllstarrSource {

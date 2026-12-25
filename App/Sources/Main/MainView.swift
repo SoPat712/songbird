@@ -106,7 +106,7 @@ struct MainView: View {
             .modifier(KeptWritesSync(itemFacts: itemFacts))
             // Its own view, so only it reads the added songs' library ids.
             .background {
-                LibraryCopySwap(itemFacts: itemFacts, player: player) { selectedDestination = .tab(.search) }
+                LibraryCopySwap(itemFacts: itemFacts, player: player, showSearch: showSearch)
             }
             .onAppear { SongbirdIntentRuntime.shared.itemFacts = itemFacts }
             .onChange(
@@ -700,6 +700,13 @@ struct MainView: View {
             }
             selectedDestination = destination
         }
+    }
+
+    /// Shows the Search tab for words a page handed over. A page opened from the player lies over the tabs, so the
+    /// player closes with it.
+    private func showSearch() {
+        showsNowPlaying = false
+        selectedDestination = .tab(.search)
     }
 
     private var selectedTab: Binding<BrowseTab> {
