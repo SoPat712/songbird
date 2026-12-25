@@ -280,6 +280,8 @@ private struct SettingsContent: View {
     /// An iPad's sheet has room for two columns, each as wide as this page is on a phone. It starts with them, so the
     /// page doesn't rearrange itself while the sheet opens.
     @State private var hasTwoColumns = ThisDevice.isPad
+    /// The size a pinch on the lyrics sets, too.
+    @State private var lyricsSize = NowPlayingSidewaysSettings.saved(isPad: ThisDevice.isPad).layout.lyricsSize
 
     // Every row pushes with a closure link: value links never reached their destination in this sheet's stack.
     var body: some View {
@@ -550,6 +552,10 @@ private struct SettingsContent: View {
                         "Shows a translation under lyrics in another language."
                     )
                 SettingsDivider()
+                if isPadDevice {
+                    lyricsSizeRow
+                    SettingsDivider()
+                }
                 settingsToggle(
                     String(localized: "Up next card with Skip"), symbol: "text.line.last.and.arrowtriangle.forward",
                     isOn: $showsUpNextOverLyrics
@@ -590,6 +596,40 @@ private struct SettingsContent: View {
                 .accessibilityHint("Fills each line in as it plays.")
             }
         }
+    }
+
+    private var lyricsSizeRow: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 12) {
+                SettingsSymbol(name: "textformat.size")
+                SettingsRowText(text: String(localized: "Lyrics size"))
+                Spacer(minLength: 8)
+                SettingsRowText(text: lyricsSizeText)
+                    .foregroundStyle(.secondaryText)
+                    .monospacedDigit()
+            }
+            .accessibilityHidden(true)
+            Slider(value: $lyricsSize, in: NowPlayingSidewaysSettings.lyricsSizes, step: 0.05) {
+                Text("Lyrics size")
+            } minimumValueLabel: {
+                Text(verbatim: "A").font(.footnote.weight(.semibold))
+            } maximumValueLabel: {
+                Text(verbatim: "A").font(.title3.weight(.semibold))
+            }
+            .frame(minHeight: 44)
+            .accessibilityValue(lyricsSizeText)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 8)
+        .onChange(of: lyricsSize) {
+            var saved = NowPlayingSidewaysSettings.saved(isPad: ThisDevice.isPad)
+            saved.resizeLyrics(to: lyricsSize)
+            saved.save()
+        }
+    }
+
+    private var lyricsSizeText: String {
+        Double(lyricsSize).formatted(.percent.precision(.fractionLength(0)))
     }
 
     /// Whether allstarr offers anything for songs it streams from a service.
