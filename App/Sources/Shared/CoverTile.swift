@@ -135,12 +135,9 @@ struct CoverMenuChoices<Choice: Hashable, Options: View>: View {
     @ViewBuilder let options: Options
 
     var body: some View {
-        // The heading is the section's; a picker's own title isn't drawn the same way in every menu.
-        Section(title) {
-            Picker(title, selection: $selection) { options }
-                .pickerStyle(.inline)
-                .labelsHidden()
-        }
+        // The picker's own title is the heading. One from a section around it isn't drawn.
+        Picker(title, selection: $selection) { options }
+            .pickerStyle(.inline)
     }
 }
 
