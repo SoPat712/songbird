@@ -226,9 +226,7 @@ private struct NowPlayingPreview: View {
         GeometryReader { geometry in
             ZStack {
                 NowPlayingBackground(palette: palette)
-                if usesTabletLayout, geometry.size.width >= 700, !dynamicTypeSize.isAccessibilitySize {
-                    tabletStage
-                } else if verticalSizeClass == .compact, !isPadDevice {
+                if verticalSizeClass == .compact, !isPadDevice {
                     landscapeStage(size: geometry.size)
                 } else if dynamicTypeSize.isAccessibilitySize {
                     NowPlayingLargeTextPage(controlsStay: true) {
@@ -437,44 +435,6 @@ private struct NowPlayingPreview: View {
         landscapeCoverIsHidden = false
     }
 
-    private var tabletStage: some View {
-        NowPlayingTabletLayout(color: palette.primaryText, onDismiss: {}) { side in
-            VStack(alignment: .leading, spacing: 20) {
-                NowPlayingArtworkView(
-                    track: song.track, detail: NowPlayingPreviewData.detail,
-                    lyrics: NowPlayingPreviewData.lyrics, isLoading: false,
-                    palette: palette, showsNotes: $showsNotes, side: side, isTabletLayout: true
-                )
-                .cover(side: side)
-                NowPlayingTrackHeader(
-                    track: song.track, detail: NowPlayingPreviewData.detail, compact: false,
-                    isFavorite: isFavorite, favoriteIsUpdating: false, showsNotes: showsNotes,
-                    palette: palette, onFavorite: { isFavorite.toggle() }, onMore: {}, isTabletLayout: true
-                )
-                NowPlayingTabletTransport(
-                    playbackID: queue.current?.id, track: song.track,
-                    position: position, duration: song.track.duration, quality: NowPlayingPreviewData.detail.quality,
-                    isPlaying: isPlaying, canGoNext: true, color: palette.primaryText,
-                    onSeek: { position = $0 }, onPrevious: { position = 0 },
-                    onTogglePlayPause: { isPlaying.toggle() }, onNext: { queue.advance(userInitiated: true) }
-                )
-            }
-        } panel: {
-            if mode == .queue {
-                stage(side: 0)
-            } else {
-                NowPlayingLyricsContent(
-                    lyrics: NowPlayingPreviewData.lyrics, position: position,
-                    isLoading: false, color: palette.primaryText, onSeek: { position = $0 })
-            }
-        } modes: {
-            NowPlayingTabletModes(
-                showsLyrics: mode != .queue, color: palette.primaryText, background: palette.background,
-                onLyrics: { mode = .lyrics }, onQueue: { mode = .queue }
-            )
-        }
-    }
-
     @ViewBuilder
     private func stage(side: CGFloat) -> some View {
         switch mode {
@@ -638,21 +598,6 @@ private struct NowPlayingPreview: View {
         .environment(\.verticalSizeClass, .compact)
         .environment(\.isPadDevice, false)
         .dynamicTypeSize(.accessibility5)
-}
-
-#Preview("Now Playing · iPad landscape", traits: .fixedLayout(width: 1_194, height: 834)) {
-    NowPlayingPreview(mode: .lyrics)
-        .environment(\.usesTabletLayout, true)
-}
-
-#Preview("Now Playing · iPad portrait", traits: .fixedLayout(width: 834, height: 1_194)) {
-    NowPlayingPreview(mode: .lyrics)
-        .environment(\.usesTabletLayout, true)
-}
-
-#Preview("Now Playing · iPad queue", traits: .fixedLayout(width: 1_194, height: 834)) {
-    NowPlayingPreview(mode: .queue)
-        .environment(\.usesTabletLayout, true)
 }
 
 #Preview("Now Playing · Slide Over", traits: .fixedLayout(width: 390, height: 844)) {
@@ -1068,9 +1013,12 @@ private struct DebugStageScreen: View {
     @State private var nameHeight: CGFloat = 51
     @State private var controlsHeight: CGFloat = 104
     @Environment(\.verticalSizeClass) private var verticalSizeClass
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var palette = NowPlayingPreviewData.palette
     @State private var song = NowPlayingPreviewData.song
+
+    private static let isPad = UIDevice.current.userInterfaceIdiom == .pad
 
     init(query: String) {
         let options = Set(query.split(separator: "-").map(String.init))
@@ -1081,7 +1029,10 @@ private struct DebugStageScreen: View {
         var sideways =
             options.contains("big")
             ? NowPlayingSidewaysLayout.bigLyrics
-            : options.contains("clean") ? .cleanCover : options.contains("panel") ? .sidePanel : .balanced
+            : options.contains("clean")
+                ? .cleanCover
+                : options.contains("panel")
+                    ? (Self.isPad ? .tabletSidePanel : .sidePanel) : Self.isPad ? .tablet : .balanced
         if options.contains("right") { sideways.coverIsLeading = false }
         if options.contains("under") { sideways.controls = .underCover }
         if options.contains("tiny") { sideways.lyricsSize = NowPlayingSidewaysSettings.lyricsSizes.lowerBound }
@@ -1102,7 +1053,8 @@ private struct DebugStageScreen: View {
         return options.contains("plain") ? NowPlayingPreviewData.plainLyrics : NowPlayingPreviewData.lyrics
     }
 
-    private var isSideways: Bool { verticalSizeClass == .compact }
+    private var isSideways: Bool { verticalSizeClass == .compact || isTablet }
+    private var isTablet: Bool { Self.isPad && horizontalSizeClass == .regular }
 
     var body: some View {
         GeometryReader { proxy in
@@ -1111,7 +1063,7 @@ private struct DebugStageScreen: View {
                 size: CGSize(width: proxy.size.width, height: proxy.size.height + bottom), bottomInset: bottom,
                 isSideways: isSideways, nameHeight: nameHeight, controlsHeight: controlsHeight,
                 smallButtonCount: isSideways ? smallButtons.filter { !sideways.hides($0) }.count : smallButtons.count,
-                sidewaysLayout: sideways.layout)
+                sidewaysLayout: sideways.layout, isTablet: isTablet)
             ZStack(alignment: .top) {
                 palette.background.ignoresSafeArea()
                 // The page's own moving colors: one flat color would hide a piece that doesn't go with them.
@@ -1204,7 +1156,8 @@ private struct DebugStageScreen: View {
                 onBarAway: { barIsAway = true }),
             cover: NowPlayingStageCover(
                 track: song.track, detail: NowPlayingPreviewData.detail, lyrics: NowPlayingPreviewData.lyrics,
-                isLoading: false, palette: palette, showsNotes: showsNotes, isSmall: page.size == .full, look: look,
+                isLoading: false, palette: palette, showsNotes: showsNotes, isSmall: page.size == .full,
+                side: geometry.coverSide, look: look,
                 onTap: { if page.size == .full { resize(.half) } else if showsNotes { showsNotes = false } },
                 onTurn: { showsNotes.toggle() }
             ),

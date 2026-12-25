@@ -120,6 +120,7 @@ struct NowPlayingStageControls: View, Equatable {
         TransportSkipButton(direction: .previous, size: isOneLine ? 24 : 28, width: 56, height: 56, action: onPrevious)
             .modifier(SmallCoverSymbol(isActive: !isOneLine))
             .frame(width: 44)
+            .hoverEffect(.highlight)
             .keyboardShortcut(.leftArrow, modifiers: .command)
         if !isOneLine { Spacer(minLength: 0) }
         Button(action: onTogglePlayPause) {
@@ -133,11 +134,13 @@ struct NowPlayingStageControls: View, Equatable {
         .accessibilityLabel(isPlaying ? String(localized: "Pause") : String(localized: "Play"))
         .modifier(SmallCoverSymbol(isActive: !isOneLine))
         .frame(width: 44)
+        .hoverEffect(.highlight)
         .keyboardShortcut(.space, modifiers: [])
         if !isOneLine { Spacer(minLength: 0) }
         TransportSkipButton(direction: .next, size: isOneLine ? 24 : 28, width: 56, height: 56, action: onNext)
             .modifier(SmallCoverSymbol(isActive: !isOneLine))
             .frame(width: 44)
+            .hoverEffect(.highlight)
             .keyboardShortcut(.rightArrow, modifiers: .command)
             .disabled(!canGoNext)
             .opacity(canGoNext ? 1 : 0.4)
@@ -181,6 +184,7 @@ struct NowPlayingStageControls: View, Equatable {
                 .accessibilityHidden(true)
         }
         .buttonStyle(NowPlayingGlyphButtonStyle(isSelected: selected, touchOutset: 6))
+        .hoverEffect(.highlight)
         .accessibilityLabel(label)
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
@@ -495,6 +499,8 @@ struct NowPlayingStageCover: View, Equatable {
     let palette: ArtworkPalette
     let showsNotes: Bool
     let isSmall: Bool
+    /// The side it is drawn at (`NowPlayingStageGeometry.coverSide`).
+    let side: CGFloat
     let look: NowPlayingStageLook
     let onTap: @MainActor () -> Void
     let onTurn: @MainActor () -> Void
@@ -504,12 +510,12 @@ struct NowPlayingStageCover: View, Equatable {
     nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
         lhs.track == rhs.track && lhs.detail == rhs.detail && lhs.lyrics == rhs.lyrics
             && lhs.isLoading == rhs.isLoading && lhs.palette == rhs.palette && lhs.showsNotes == rhs.showsNotes
-            && lhs.isSmall == rhs.isSmall && (lhs.onFullScreen == nil) == (rhs.onFullScreen == nil)
+            && lhs.isSmall == rhs.isSmall && lhs.side == rhs.side
+            && (lhs.onFullScreen == nil) == (rhs.onFullScreen == nil)
     }
 
     var body: some View {
         let _ = DebugBodyCount.tick("NowPlayingStageCover")
-        let side = NowPlayingStageGeometry.coverSide
         ZStack {
             NowPlayingSongArtwork(
                 track: track, side: side, cornerRadius: look.coverRadius, isEnabled: !showsNotes,

@@ -52,6 +52,10 @@ struct NowPlayingSidewaysLayout: Equatable, Codable, Sendable {
     static let cleanCover = Self(coverShare: 1, lyricsSize: 0.9, controls: .belowLyrics, smallButtons: .hidden)
     static let sidePanel = Self(
         coverShare: 0.79, lyricsSize: 1.05, name: .underCover, controls: .underCover, smallButtons: .hidden)
+    /// An iPad has room for the controls beside the cover, under the lyrics.
+    static let tablet = Self(coverShare: 0.88, controls: .belowLyrics)
+    static let tabletSidePanel = Self(
+        coverShare: 0.8, lyricsSize: 1.05, name: .underCover, controls: .underCover, smallButtons: .underCover)
 
     var coverIsLeading = true
     /// The width of the cover's column as a share of the tallest cover the page has room for. The cover fills it, unless
@@ -83,12 +87,12 @@ extension NowPlayingSidewaysLayout {
 enum NowPlayingReadyLayout: CaseIterable, Sendable {
     case balanced, bigLyrics, cleanCover, sidePanel
 
-    var layout: NowPlayingSidewaysLayout {
+    func layout(isTablet: Bool) -> NowPlayingSidewaysLayout {
         switch self {
-        case .balanced: .balanced
-        case .bigLyrics: .bigLyrics
+        case .balanced: isTablet ? .tablet : .balanced
+        case .bigLyrics: isTablet ? .tablet : .bigLyrics
         case .cleanCover: .cleanCover
-        case .sidePanel: .sidePanel
+        case .sidePanel: isTablet ? .tabletSidePanel : .sidePanel
         }
     }
 
@@ -120,17 +124,19 @@ struct NowPlayingSidewaysSettings: Equatable, Codable, Sendable {
     }
 
     /// Takes over a ready layout. The side the cover is on stays: it goes with the hand that holds the phone.
-    mutating func use(_ ready: NowPlayingReadyLayout) {
-        let coverIsLeading = layout.coverIsLeading
-        layout = ready.layout
-        layout.coverIsLeading = coverIsLeading
+    mutating func use(_ ready: NowPlayingReadyLayout, on page: NowPlayingStageGeometry) {
         hidesCover = ready.hidesCover
+        // Upright, an iPad's pieces have one arrangement: only the cover comes and goes.
+        guard !page.isStacked else { return }
+        let coverIsLeading = layout.coverIsLeading
+        layout = ready.layout(isTablet: page.isTablet)
+        layout.coverIsLeading = coverIsLeading
         if layout.smallButtons != .hidden { hiddenButtons = [] }
     }
 
-    func uses(_ ready: NowPlayingReadyLayout) -> Bool {
+    func uses(_ ready: NowPlayingReadyLayout, on page: NowPlayingStageGeometry) -> Bool {
         var other = self
-        other.use(ready)
+        other.use(ready, on: page)
         return other.layout == layout && other.hidesCover == hidesCover
     }
 
@@ -143,8 +149,9 @@ struct NowPlayingSidewaysSettings: Equatable, Codable, Sendable {
 
     static let key = "nowPlaying.sideways"
 
-    static var saved: Self {
-        UserDefaults.standard.data(forKey: key).flatMap { try? JSONDecoder().decode(Self.self, from: $0) } ?? Self()
+    static func saved(isPad: Bool) -> Self {
+        UserDefaults.standard.data(forKey: key).flatMap { try? JSONDecoder().decode(Self.self, from: $0) }
+            ?? Self(layout: isPad ? .tablet : .balanced)
     }
 
     func save() {
@@ -356,11 +363,17 @@ struct NowPlayingStageGeometry: Equatable, Sendable {
     var noteHeight: CGFloat = 0
     /// Used while the phone lies sideways.
     var sidewaysLayout = NowPlayingSidewaysLayout()
+    /// A wide window on an iPad, whichever way it is held. `isSideways` is set with it: nothing hides there, the line
+    /// and the ready layouts work, and the buttons lie on the page.
+    var isTablet = false
+
+    /// Taller than wide, an iPad has the lyrics under the cover rather than beside it.
+    var isStacked: Bool { isTablet && size.height > size.width }
 
     /// The words' size in the lyrics' own layout, against the usual one.
     static let lyricsTextScale: CGFloat = 1.09
-    /// The side the cover is drawn at; every other size is this one scaled.
-    static let coverSide: CGFloat = 360
+    /// The side the cover is drawn at; every other size is this one scaled. An iPad's is drawn larger, to stay sharp.
+    var coverSide: CGFloat { isTablet ? 600 : 360 }
     /// The lyrics' own left edge inside their pane.
     static let lyricsLeading: CGFloat = 24
     static let lyricsTrailing: CGFloat = 22
@@ -379,12 +392,17 @@ struct NowPlayingStageGeometry: Equatable, Sendable {
     private static let barInset: CGFloat = 16
     private static let barTop: CGFloat = 20
     private static let barBottom: CGFloat = 6
-    private static let sidewaysMargin: CGFloat = 12
+    private var sidewaysMargin: CGFloat { isTablet ? 32 : 12 }
+    /// Between the cover's column and the lyrics', with the line in the middle.
+    private var sidewaysGap: CGFloat { isTablet ? 48 : 40 }
     private static let uprightLyricsScale: CGFloat = 0.8
     /// Sideways, words set in longer lines than this are hard to follow across the screen. In the lyrics' own layout,
     /// which keeps one text size both ways round, so turning the phone only changes where the lines break.
-    private static let widestSidewaysColumn: CGFloat = 484
+    private var widestSidewaysColumn: CGFloat { isTablet ? 372 : 484 }
     private static let sidewaysLyricsScale: CGFloat = 1.36
+    /// An iPad is read from farther away. With the page to themselves the words grow once more.
+    private static let tabletLyricsScale: CGFloat = 1.5
+    private static let tabletPageLyricsScale: CGFloat = 1.8
     /// The narrowest cover the controls fit on.
     private static let smallestCoverForControls: CGFloat = 230
     private static let smallNameScale: CGFloat = 0.8
@@ -412,7 +430,7 @@ struct NowPlayingStageGeometry: Equatable, Sendable {
     /// The width the words are set in. Larger words get a narrower column, so they still fit the pane once scaled.
     private func lyricsColumn(_ fullWidth: CGFloat) -> CGFloat {
         guard isSideways else { return fullWidth }
-        return (min(Self.widestSidewaysColumn, fullWidth) / max(0.5, sidewaysLayout.lyricsSize)).rounded()
+        return (min(widestSidewaysColumn, fullWidth) / max(0.5, sidewaysLayout.lyricsSize)).rounded()
     }
 
     /// The corner of a cover this wide, on its way between its small and its big place.
@@ -459,7 +477,9 @@ struct NowPlayingStageGeometry: Equatable, Sendable {
     }
 
     func placement(_ stageSize: NowPlayingStageSize, barIsAway: Bool = false) -> NowPlayingStagePlacement {
-        isSideways ? sideways(stageSize) : upright(stageSize, barIsAway: barIsAway)
+        guard isSideways else { return upright(stageSize, barIsAway: barIsAway) }
+        guard isTablet else { return sideways(stageSize) }
+        return stageSize == .full ? tabletPage : isStacked ? stacked : sideways(.half)
     }
 
     // MARK: Upright
@@ -542,19 +562,22 @@ struct NowPlayingStageGeometry: Equatable, Sendable {
             ), opacity: 0)
     }
 
-    /// The tallest cover the page has room for.
-    var widestSidewaysCover: CGFloat { max(1, sidewaysBottom - Self.sidewaysTop) }
+    /// The tallest cover the page has room for. On an iPad it also leaves the lyrics and the controls their width.
+    var widestSidewaysCover: CGFloat {
+        let tallest = max(1, sidewaysBottom - sidewaysTop)
+        return isTablet ? min(tallest, max(1, (size.width - sidewaysMargin * 2) * 0.58)) : tallest
+    }
     /// The narrowest: a smaller one goes away. The name or the buttons under it need more width than the cover does.
     var smallestSidewaysCover: CGFloat {
         let layout = sidewaysLayout
-        return [layout.name, layout.controls, layout.smallButtons].contains(.underCover) ? 220 : 130
+        return isTablet || [layout.name, layout.controls, layout.smallButtons].contains(.underCover) ? 220 : 130
     }
     /// The width of the cover's column, whose edge the line follows.
     var sidewaysCover: CGFloat {
         max(smallestSidewaysCover, min(1, sidewaysLayout.coverShare) * widestSidewaysCover)
     }
-    private static let sidewaysTop: CGFloat = 24
-    private var sidewaysBottom: CGFloat { usableHeight - (bottomInset > 0 ? 2 : 12) }
+    private var sidewaysTop: CGFloat { isTablet ? 40 : 24 }
+    private var sidewaysBottom: CGFloat { usableHeight - (bottomInset > 0 && !isTablet ? 2 : 12) }
 
     /// The page while the line is dragged and the cover is this wide. The lyrics keep their lower edge until it is let
     /// go, when the controls can change places; under its smallest size the cover makes way. `start` is the page the drag began on.
@@ -569,9 +592,9 @@ struct NowPlayingStageGeometry: Equatable, Sendable {
     private func sideways(_ stageSize: NowPlayingStageSize) -> NowPlayingStagePlacement {
         typealias Place = NowPlayingSidewaysLayout.Place
         let layout = sidewaysLayout
-        let left = Self.sidewaysMargin
-        let right = size.width - Self.sidewaysMargin
-        let top = Self.sidewaysTop
+        let left = sidewaysMargin
+        let right = size.width - sidewaysMargin
+        let top = sidewaysTop
         let bottom = sidewaysBottom
         let coverIsGone = stageSize == .full
         let smallWidth = CGFloat(smallButtonCount) * 46
@@ -600,8 +623,8 @@ struct NowPlayingStageGeometry: Equatable, Sendable {
         let side = coverIsGone ? 0 : max(80, min(wanted, bottom - top - underHeight))
         let column = coverIsGone ? 0 : wanted
         let columnX = layout.coverIsLeading ? left : right - column
-        let textX = coverIsGone || !layout.coverIsLeading ? left : left + column + 40
-        let textWidth = max(1, coverIsGone ? right - left : right - left - column - 40)
+        let textX = coverIsGone || !layout.coverIsLeading ? left : left + column + sidewaysGap
+        let textWidth = max(1, coverIsGone ? right - left : right - left - column - sidewaysGap)
         let coverY = top + max(0, (bottom - top - side - underHeight) / 2)
 
         var frames: [CGRect?] = [nil, nil, nil]
@@ -622,7 +645,7 @@ struct NowPlayingStageGeometry: Equatable, Sendable {
         }
         var isOneLine = false
         var smallBeside = small == .belowLyrics ? smallWidth + 14 : 0
-        if controls == .belowLyrics, textWidth >= Self.oneLineWidth {
+        if controls == .belowLyrics, !isTablet, textWidth >= Self.oneLineWidth {
             isOneLine = true
             let height = Self.oneLineHeight
             let isBeside = textWidth - smallBeside >= Self.oneLineWidth
@@ -687,20 +710,96 @@ struct NowPlayingStageGeometry: Equatable, Sendable {
         let divider =
             coverIsGone
             ? (layout.coverIsLeading ? textX - 11 : right + 11)
-            : layout.coverIsLeading ? columnX + column + 20 : columnX - 20
+            : layout.coverIsLeading ? columnX + column + sidewaysGap / 2 : columnX - sidewaysGap / 2
         // A narrow pane keeps its words a little larger than its width alone would make them.
         let natural = pane.width / lyricsColumn(right - left)
         return NowPlayingStagePlacement(
             cover: cover, coverRadius: coverIsGone ? Self.smallRadius : Self.bigRadius, name: nameRow,
             nameBelow: hiddenNameBelow(cover),
             nameBeside: NowPlayingStageNamePlace(frame: nameRow, opacity: name == .hidden ? 0 : 1),
-            pane: pane, lyricsScale: min(Self.sidewaysLyricsScale * layout.lyricsSize, natural),
+            pane: pane,
+            lyricsScale: min(
+                (isTablet ? Self.tabletLyricsScale : Self.sidewaysLyricsScale) * layout.lyricsSize, natural),
             controls: row(frames[1], height: controlsHeight, spot: controls, isOneLine: isOneLine),
             // Under controls that fold onto one line they move up or down with them, all at once.
             smallButtons: row(
                 frames[2], height: Self.smallButtonsHeight, spot: small, isOneLine: isOneLine && small == controls),
             coverShade: controls == .onCover ? 1 : 0,
             divider: divider)
+    }
+
+    // MARK: iPad
+
+    /// An iPad held upright: the cover with the name and the controls at its side, and the lyrics across the page.
+    private var stacked: NowPlayingStagePlacement {
+        let page = CGRect(
+            x: sidewaysMargin, y: sidewaysTop, width: max(1, size.width - sidewaysMargin * 2),
+            height: max(1, sidewaysBottom - sidewaysTop))
+        let side = min(page.width * 0.46, page.height * 0.36).rounded()
+        let cover = CGRect(x: page.minX, y: page.minY, width: side, height: side)
+        let columnX = cover.maxX + 32
+        let column = max(1, page.maxX - columnX)
+        let smallHeight = smallButtonCount > 0 ? Self.smallButtonsHeight + 6 : 0
+        // In the middle of the cover's height.
+        var y = cover.midY - (nameHeight + 20 + controlsHeight + smallHeight) / 2
+        let name = CGRect(x: columnX, y: y, width: column, height: nameHeight)
+        y = name.maxY + 20
+        let controls = CGRect(x: columnX, y: y, width: column, height: controlsHeight)
+        let small = CGRect(x: columnX, y: controls.maxY + 6, width: column, height: Self.smallButtonsHeight)
+        return tabletPlacement(
+            page: page, cover: cover, coverRadius: Self.bigRadius, name: name, controls: controls, small: small,
+            paneTop: cover.maxY + 24, lyricsScale: Self.tabletLyricsScale)
+    }
+
+    /// The lyrics or Up next with an iPad's page to themselves, under one strip with everything else.
+    private var tabletPage: NowPlayingStagePlacement {
+        let page = CGRect(
+            x: sidewaysMargin, y: sidewaysTop, width: max(1, size.width - sidewaysMargin * 2),
+            height: max(1, sidewaysBottom - sidewaysTop))
+        let height = max(controlsHeight, nameHeight + Self.smallButtonsHeight)
+        // In a narrow window the cover makes room for the name.
+        let side = min(height, (page.width * 0.13).rounded())
+        let cover = CGRect(x: page.minX, y: page.minY + (height - side) / 2, width: side, height: side)
+        let controlsWidth = min(460, max(300, page.width * 0.42))
+        let controls = CGRect(
+            x: page.maxX - controlsWidth, y: page.minY + (height - controlsHeight) / 2, width: controlsWidth,
+            height: controlsHeight)
+        let columnX = cover.maxX + 16
+        let column = max(1, controls.minX - 24 - columnX)
+        let smallHeight = smallButtonCount > 0 ? Self.smallButtonsHeight : 0
+        let name = CGRect(
+            x: columnX, y: page.minY + (height - nameHeight - smallHeight) / 2, width: column, height: nameHeight)
+        let small = CGRect(
+            x: columnX, y: name.maxY, width: min(column, CGFloat(smallButtonCount) * 46 + 10),
+            height: Self.smallButtonsHeight)
+        return tabletPlacement(
+            page: page, cover: cover, coverRadius: Self.smallRadius, name: name, controls: controls, small: small,
+            paneTop: page.minY + height + 20, lyricsScale: Self.tabletPageLyricsScale)
+    }
+
+    private func tabletPlacement(
+        page: CGRect, cover: CGRect, coverRadius: CGFloat, name: CGRect, controls: CGRect, small: CGRect,
+        paneTop: CGFloat, lyricsScale: CGFloat
+    ) -> NowPlayingStagePlacement {
+        let isLeading = sidewaysLayout.coverIsLeading
+        // The other way round, everything beside the cover changes sides with it.
+        func sided(_ frame: CGRect) -> CGRect {
+            isLeading ? frame : frame.offsetBy(dx: page.minX + page.maxX - frame.minX - frame.maxX, dy: 0)
+        }
+        let top = paneTop + noteHeight
+        // Nothing is under the lyrics: they run on to the screen's edge.
+        let pane = CGRect(x: page.minX, y: top, width: page.width, height: max(1, size.height - top))
+        let cover = sided(cover)
+        let name = sided(name)
+        let natural = pane.width / lyricsColumn(page.width)
+        return NowPlayingStagePlacement(
+            cover: cover, coverRadius: coverRadius, name: name, nameBelow: hiddenNameBelow(cover),
+            nameBeside: NowPlayingStageNamePlace(frame: name, opacity: 1), pane: pane,
+            lyricsScale: min(lyricsScale * sidewaysLayout.lyricsSize, natural),
+            controls: NowPlayingStageRowPlace(frame: sided(controls), opacity: 1, spot: .aboveLyrics),
+            smallButtons: NowPlayingStageRowPlace(
+                frame: sided(small), opacity: smallButtonCount > 0 ? 1 : 0, spot: .aboveLyrics),
+            divider: isStacked ? nil : isLeading ? page.minX - 16 : page.maxX + 16)
     }
 }
 

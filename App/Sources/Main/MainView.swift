@@ -476,19 +476,33 @@ struct MainView: View {
     private var tabsWithPlayer: some View {
         // On the tabs alone: the pages opened from the player lie over it and follow the phone.
         let tabs = self.tabs.environment(pagesUnderPlayer)
+            .safeAreaInset(edge: .bottom, alignment: .trailing, spacing: 0) { cornerPlayer }
+        let showsAccessory = player.currentTrack != nil && !usesTabletLayout
         if #available(iOS 26.1, *) {
             tabs
-                .tabViewBottomAccessory(isEnabled: player.currentTrack != nil) {
+                .tabViewBottomAccessory(isEnabled: showsAccessory) {
                     miniPlayer
                 }
         } else {
             // iOS 26.0 hides empty accessory content without replacing the tab view.
             tabs
                 .tabViewBottomAccessory {
-                    if player.currentTrack != nil {
+                    if showsAccessory {
                         miniPlayer
                     }
                 }
+        }
+    }
+
+    /// A wide window has no tab bar at its foot to sit on. The system's own bar would take the whole width there; this
+    /// one keeps to the corner, and the page shows beside it.
+    @ViewBuilder private var cornerPlayer: some View {
+        if usesTabletLayout, player.currentTrack != nil {
+            miniPlayer
+                .glassEffect(.regular.interactive(), in: .capsule)
+                .padding(.trailing, 24)
+                .padding(.bottom, 4)
+                .transition(reduceMotion ? .opacity : .opacity.combined(with: .move(edge: .bottom)))
         }
     }
 
