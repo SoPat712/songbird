@@ -1037,7 +1037,7 @@ private struct SidebarSearchRow: View {
             .font(.body)
             .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
             .padding(.horizontal, SidebarEdge.capsule)
-            .background(Color(isSelected ? .secondarySystemFill : .tertiarySystemFill), in: .capsule)
+            .background(isSelected ? Color(.secondarySystemFill) : Color(.tertiarySystemFill), in: .capsule)
             .contentShape(.capsule)
         }
         .buttonStyle(.plain)

@@ -98,7 +98,7 @@ private struct HomeReleasesCard: View {
                     .font(.footnote)
                     .opacity(0.85)
             }
-            .foregroundStyle(palette == nil ? .primary : panelText)
+            .foregroundStyle(palette == nil ? Color.primary : panelText)
             .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity, alignment: .leading)
             ForEach(Array(covers)) { release in

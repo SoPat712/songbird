@@ -64,7 +64,8 @@ struct HomeSections: View {
 
     /// The rows of a tablet's mix cards: each full from margin to margin, so none is cut off at the page's edge.
     private func mixShape(count: Int) -> (columns: Int, rows: Int) {
-        widePage?.mixCards(count: count, fitting: mixColumnCount) ?? (max(1, min(count, mixColumnCount)), 1)
+        widePage?.mixCards(count: count, fitting: mixColumnCount)
+            ?? (columns: max(1, min(count, mixColumnCount)), rows: 1)
     }
 
     /// A card of an upright phone's row or of a tablet's grid.
